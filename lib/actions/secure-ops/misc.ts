@@ -745,8 +745,36 @@ export async function replicateAccountAndKeychainSecure(_params: any) {
   return { success: true, keychainCount: 1, error: undefined };
 }
 
-export async function createSendthreadObjectSecure(_data: any) {
-  return { success: true };
+export async function createSendthreadObjectSecure(data: any) {
+  const actor = await getActor(data?.jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const now = new Date().toISOString();
+  const id = ulid();
+  const metadata = JSON.stringify({
+    threadSecret: data?.threadSecret || null,
+    expiresAt: data?.expiresAt || null,
+    sendObject: data?.sendObject || { kind: 'note' },
+    kind: 'sendthread',
+  });
+
+  const row = {
+    id,
+    userId: actor.$id,
+    title: String(data?.title || 'Untitled'),
+    content: String(data?.content || ''),
+    format: String(data?.format || 'markdown'),
+    isEncrypted: data?.isEncrypted !== false,
+    isPublic: false,
+    isGuest: false,
+    isWorkspace: false,
+    metadata,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await db.insert(schema.ideas).values(row);
+  return { success: true, ...row, $id: id, $createdAt: now, $updatedAt: now };
 }
 
 export async function searchGlobalUsersSecure(_query: string, _limit = 20, _callerUserId?: string) {
@@ -883,11 +911,85 @@ export async function getGlobalProfileStatusSecure(_userId: string) {
   return { status: 'offline', customStatus: null };
 }
 
-export async function attachObjectSecure(_params: any) {
-  return { success: true };
+export async function attachObjectSecure(params: {
+  parentId: string;
+  parentKind: string;
+  childId: string;
+  childKind: string;
+  metadata?: any;
+  jwt?: string;
+}) {
+  const actor = await getActor(params?.jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const parentId = String(params?.parentId || '').trim();
+  const parentKind = String(params?.parentKind || '').trim();
+  const childId = String(params?.childId || '').trim();
+  const childKind = String(params?.childKind || '').trim();
+  if (!parentId || !parentKind || !childId || !childKind) {
+    throw new Error('parentId, parentKind, childId and childKind are required');
+  }
+
+  const { and } = await import('drizzle-orm');
+  const existing = await db
+    .select({ id: schema.objects.id })
+    .from(schema.objects)
+    .where(
+      and(
+        eq(schema.objects.parentId, parentId),
+        eq(schema.objects.childId, childId),
+        eq(schema.objects.childKind, childKind),
+      ),
+    )
+    .limit(1);
+  if (existing.length > 0) {
+    return { success: true, $id: existing[0].id, id: existing[0].id };
+  }
+
+  const id = ulid();
+  const now = new Date().toISOString();
+  const metadata =
+    params?.metadata == null
+      ? null
+      : typeof params.metadata === 'string'
+        ? params.metadata
+        : JSON.stringify(params.metadata);
+
+  const row = {
+    id,
+    parentId,
+    parentKind,
+    childId,
+    childKind,
+    metadata,
+    userId: actor.$id,
+    createdAt: now,
+    updatedAt: now,
+    isPublic: false,
+    isGuest: false,
+    isGeneral: false,
+  };
+  await db.insert(schema.objects).values(row);
+  return { success: true, $id: id, id, ...row };
 }
 
-export async function detachObjectByRelationSecure(_params: any) {
+export async function detachObjectByRelationSecure(params: {
+  parentId: string;
+  childId: string;
+  childKind?: string;
+  isSecondary?: boolean;
+  bucketId?: string;
+  jwt?: string;
+}) {
+  const actor = await getActor(params?.jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const parentId = String(params?.parentId || '').trim();
+  const childId = String(params?.childId || '').trim();
+  if (!parentId || !childId) throw new Error('parentId and childId are required');
+
+  const { and } = await import('drizzle-orm');
+  const conditions = [eq(schema.objects.parentId, parentId), eq(schema.objects.childId, childId)];
+  if (params?.childKind) conditions.push(eq(schema.objects.childKind, String(params.childKind)));
+  await db.delete(schema.objects).where(and(...conditions));
   return { success: true };
 }
 
@@ -895,8 +997,33 @@ export async function getProfilePicturePreviewSecure(_fileId: string) {
   return null;
 }
 
-export async function getObjectsByParentSecure(_parentId: string, _parentKind: string, _jwt?: string) {
-  return { rows: [] };
+export async function getObjectsByParentSecure(parentId: string, parentKind: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) return [];
+  const pid = String(parentId || '').trim();
+  const kind = String(parentKind || '').trim();
+  if (!pid || !kind) return [];
+  try {
+    const { and, or } = await import('drizzle-orm');
+    const rows = await db
+      .select()
+      .from(schema.objects)
+      .where(
+        and(
+          eq(schema.objects.parentId, pid),
+          eq(schema.objects.parentKind, kind),
+          or(
+            eq(schema.objects.userId, actor.$id),
+            eq(schema.objects.isPublic, true),
+            eq(schema.objects.isGuest, true),
+          ),
+        ),
+      );
+    return rows.map((r) => ({ ...r, $id: r.id }));
+  } catch (err) {
+    console.warn('[misc] getObjectsByParentSecure failed:', err);
+    return [];
+  }
 }
 
 export async function toggleTaskReminderSecure(_taskId: string, _enabled: boolean, _jwt?: string) {

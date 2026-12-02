@@ -352,6 +352,10 @@ export const AppwriteService = {
   },
   async createSecurityLog(_data: any): Promise<any> { return { success: true }; },
   async hasMasterpass(userId?: string): Promise<boolean> { return KeychainService.hasMasterpass(userId); },
+  async createSendthreadObject(data: any): Promise<any> {
+    const { createSendthreadObject } = await import('@/lib/actions/client-ops');
+    return createSendthreadObject(data);
+  },
 };
 
 import { partyRealtime } from '@/lib/realtime/partykit';
