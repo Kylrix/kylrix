@@ -92,10 +92,17 @@ export function useProjectObjects(
             ? (result as any)
             : [];
         if (mountedRef.current) {
-          setRows(remoteList);
           const { LocalEngine } = await import('@/lib/services/LocalEngine');
-          void LocalEngine.cacheSet(primaryKey, remoteList);
-          void LocalEngine.cacheSet(fallbackKey, remoteList);
+          // Never let an empty remote page erase a warm local copy (a transient failure
+          // inside listProjectObjectsByKind also returns []), otherwise workspace items vanish.
+          setRows((prev) => {
+            const next = remoteList.length > 0 || force || prev.length === 0 ? remoteList : prev;
+            if (next !== prev) {
+              void LocalEngine.cacheSet(primaryKey, next);
+              void LocalEngine.cacheSet(fallbackKey, next);
+            }
+            return next;
+          });
         }
       } catch (err) {
         console.warn('[useProjectObjects] remote fetch failed:', err);

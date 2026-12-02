@@ -92,9 +92,12 @@ export function useSharedWorkspaceEntities<T = any>(
 
         const res = await getSharedWorkspaceEntitiesSecure(workspaceId, entityKind, jwt);
         if (res.success && Array.isArray(res.rows) && mountedRef.current) {
-          setRows(res.rows);
-          const { LocalEngine } = await import('@/lib/services/LocalEngine');
-          void LocalEngine.cacheSet(cacheKey, res.rows);
+          // Preserve a warm local copy if the server returns an empty page.
+          if (res.rows.length > 0 || force) {
+            setRows(res.rows);
+            const { LocalEngine } = await import('@/lib/services/LocalEngine');
+            void LocalEngine.cacheSet(cacheKey, res.rows);
+          }
         }
       } catch (err) {
         console.warn('[useSharedWorkspaceEntities] fetch failed:', err);
