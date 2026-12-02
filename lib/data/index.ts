@@ -675,6 +675,10 @@ export async function updateTag(tagId: string, data: any): Promise<any> {
 }
 
 export async function deleteTag(id: string): Promise<any> {
+  if (typeof window !== 'undefined') {
+    const { deleteRowSecure } = await import('@/lib/actions/secure-ops');
+    return deleteRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.TAGS, id);
+  }
   const { systemTables } = await import('./system-tables');
   const db = systemTables();
   return (db.deleteRow as any)({
@@ -821,8 +825,17 @@ export async function validatePublicNoteAccess(noteId: string): Promise<any> {
 }
 
 export async function createComment(noteId: string, content: string): Promise<any> {
-  const { systemTables } = await import('./system-tables');
   const id = `comment_${ulid()}`;
+  if (typeof window !== 'undefined') {
+    const { createRowSecure } = await import('@/lib/actions/secure-ops');
+    return createRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.COMMENTS, {
+      id,
+      noteId,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  const { systemTables } = await import('./system-tables');
   return systemTables().createRow({
     databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
     tableId: APPWRITE_CONFIG.TABLES.NOTE.COMMENTS,
@@ -837,6 +850,10 @@ export async function createComment(noteId: string, content: string): Promise<an
 }
 
 export async function getNote(noteId: string): Promise<any> {
+  if (typeof window !== 'undefined') {
+    const { getRowSecure } = await import('@/lib/actions/secure-ops');
+    return getRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.NOTES, noteId);
+  }
   const { systemTables } = await import('./system-tables');
   return systemTables().getRow({
     databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
