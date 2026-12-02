@@ -146,6 +146,19 @@ const NotesContext = createContext<NotesContextType>({
   isUnpersistedComposeDraft: () => false,
 });
 
+function normalizeNoteTagValue(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((t) => String(t || '').trim()).filter(Boolean);
+  if (typeof value !== 'string' || !value.trim()) return [];
+  const raw = value.trim();
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map((t) => String(t || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return raw.split(',').map((t) => t.trim()).filter(Boolean);
+}
+
 function normalizeVisibility(note: Notes, existingNote?: Notes): Notes {
   const meta = (() => {
     try {
@@ -184,6 +197,7 @@ function normalizeVisibility(note: Notes, existingNote?: Notes): Notes {
   return {
     ...note,
     isPublic: getNotePublicState(note),
+    tags: normalizeNoteTagValue((note as any).tags),
     projectId: isExplicitPersonal ? undefined : (rawProjectId || undefined),
     isWorkspace: isExplicitPersonal ? false : isWorkspace,
   } as Notes;
