@@ -364,11 +364,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const local = await loadNotesFromLocalCopy({
-        userId,
-        existingNotes: notesRef.current,
-        getCachedDataSync: (key) => getCachedData(key),
-        getCachedDataAsync: (key) => getCachedDataAsync(key)});
+      // Local copy is only a cushion; a stalled IndexedDB init must never block the live list.
+      const local = await Promise.race([
+        loadNotesFromLocalCopy({
+          userId,
+          existingNotes: notesRef.current,
+          getCachedDataSync: (key) => getCachedData(key),
+          getCachedDataAsync: (key) => getCachedDataAsync(key),
+        }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+      ]);
 
       if (cancelled) return;
 
@@ -645,7 +650,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const hasInitiallyFetchedForUserRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isAuthenticated && user?.$id && isCacheLoaded) {
+    // Server truth must not wait for IndexedDB. Hydration paints local rows independently.
+    if (isAuthenticated && user?.$id) {
       if (hasInitiallyFetchedForUserRef.current !== user.$id) {
         hasInitiallyFetchedForUserRef.current = user.$id;
         fetchBatch(true);
@@ -655,7 +661,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setHasMore(false);
       hasInitiallyFetchedForUserRef.current = null;
     }
-  }, [isAuthenticated, isAuthLoading, user?.$id, fetchBatch, isCacheLoaded]);
+  }, [isAuthenticated, isAuthLoading, user?.$id, fetchBatch]);
 
   const transferComposeSession = useCallback((ephemeralId: string, savedId: string) => {
     const guard = liveEditGuardsRef.current.get(ephemeralId);
