@@ -12,6 +12,11 @@ export async function unifiedRead<T = any>(
   _opts?: { bypassCache?: boolean }
 ): Promise<{ total: number; rows: T[] }> {
   try {
+    if (typeof window !== 'undefined') {
+      const { listRowsSecure } = await import('@/lib/actions/secure-ops');
+      const res = await listRowsSecure('turso', String(kind), queries as any);
+      return { total: res.total ?? res.rows?.length ?? 0, rows: (res.rows || []) as T[] };
+    }
     const tables = systemTables();
     const res = await tables.listRows({
       databaseId: 'turso',
@@ -26,6 +31,10 @@ export async function unifiedRead<T = any>(
 
 export async function unifiedGet<T = any>(kind: ObjectKind, id: string): Promise<T | null> {
   try {
+    if (typeof window !== 'undefined') {
+      const { getRowSecure } = await import('@/lib/actions/secure-ops');
+      return (await getRowSecure('turso', String(kind), id)) as unknown as T;
+    }
     const tables = systemTables();
     const doc = await tables.getRow({
       databaseId: 'turso',
