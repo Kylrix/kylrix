@@ -285,6 +285,19 @@ export async function createRowSecure(
   return JSON.parse(JSON.stringify(created));
 }
 
+function rowOwnerId(row: any): string {
+  if (!row) return '';
+  return String(row.userId || row.user_id || row.ownerId || row.creatorId || row.senderId || '').trim();
+}
+
+function canAccessRow(row: any, actor: any): boolean {
+  if (!row) return false;
+  if (isEnvAdminUser(actor)) return true;
+  const owner = rowOwnerId(row);
+  if (owner && owner === actor.$id) return true;
+  return Boolean(row.isPublic || row.is_public || row.isGuest || row.is_guest);
+}
+
 export async function updateRowSecure(
   databaseId: string,
   tableId: string,
@@ -297,6 +310,9 @@ export async function updateRowSecure(
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const tables = systemTables();
+  const existing: any = await tables.getRow({ databaseId, tableId, rowId }).catch(() => null);
+  if (existing && !canAccessRow(existing, actor)) throw new Error('Forbidden');
+
   const updated = await tables.updateRow({
     databaseId,
     tableId,
@@ -317,6 +333,9 @@ export async function deleteRowSecure(
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const tables = systemTables();
+  const existing: any = await tables.getRow({ databaseId, tableId, rowId }).catch(() => null);
+  if (existing && !canAccessRow(existing, actor)) throw new Error('Forbidden');
+
   await tables.deleteRow({
     databaseId,
     tableId,
@@ -620,20 +639,26 @@ export async function getResourcePublicGuestSecure(params: {
   };
 }
 
-export async function listRowsSecure(databaseId: string, tableId: string, queries: string[] = [], _jwt?: string) {
+export async function listRowsSecure(databaseId: string, tableId: string, queries: string[] = [], jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
   const tables = systemTables();
   const res = await tables.listRows({
     databaseId,
     tableId,
     queries: queries as any,
   });
-  return JSON.parse(JSON.stringify({ total: res.total, rows: res.rows }));
+  const rows = (res.rows as any[]).filter((row) => canAccessRow(row, actor));
+  return JSON.parse(JSON.stringify({ total: rows.length, rows }));
 }
 
-export async function getRowSecure(databaseId: string, tableId: string, rowId: string, _jwt?: string) {
+export async function getRowSecure(databaseId: string, tableId: string, rowId: string, jwt?: string) {
   try {
+    const actor = await getActor(jwt);
+    if (!actor?.$id) throw new Error('Unauthorized');
     const tables = systemTables();
-    const row = await tables.getRow({ databaseId, tableId, rowId });
+    const row: any = await tables.getRow({ databaseId, tableId, rowId });
+    if (!row || !canAccessRow(row, actor)) return null;
     return JSON.parse(JSON.stringify(row));
   } catch {
     return null;

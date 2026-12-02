@@ -217,12 +217,88 @@ export class Storage {
 
 export const client = {};
 
+type RowOpArgs = {
+  databaseId?: string;
+  tableId?: string;
+  rowId?: string | null;
+  data?: any;
+  permissions?: string[];
+};
+
+function normalizeRowArgs(first: any, second?: any, third?: any, fourth?: any, fifth?: any): {
+  databaseId: string; tableId: string; rowId?: string | null; data?: any; permissions?: string[];
+} {
+  if (first && typeof first === 'object') {
+    const a = first as RowOpArgs;
+    return {
+      databaseId: String(a.databaseId || ''),
+      tableId: String(a.tableId || ''),
+      rowId: a.rowId ?? null,
+      data: a.data,
+      permissions: a.permissions,
+    };
+  }
+  return {
+    databaseId: String(first || ''),
+    tableId: String(second || ''),
+    rowId: typeof third === 'string' ? third : null,
+    data: typeof third === 'string' ? fourth : third,
+    permissions: typeof third === 'string' ? fifth : fourth,
+  };
+}
+
 export const tablesDB = {
-  async getRow<T = any>(..._args: any[]): Promise<T | null> { return null; },
-  async listRows<T = any>(..._args: any[]): Promise<{ rows: T[]; total: number }> { return { rows: [], total: 0 }; },
-  async createRow<T = any>(..._args: any[]): Promise<T> { return {} as T; },
-  async updateRow<T = any>(..._args: any[]): Promise<T> { return {} as T; },
-  async deleteRow(..._args: any[]): Promise<any> { return {}; },
+  async getRow<T = any>(...args: any[]): Promise<T | null> {
+    const { databaseId, tableId, rowId } = normalizeRowArgs(...args);
+    if (!databaseId || !tableId || !rowId) return null;
+    if (typeof window === 'undefined') {
+      const { systemTables } = await import('./system-tables');
+      return systemTables().getRow({ databaseId, tableId, rowId }) as Promise<T | null>;
+    }
+    const { getRowSecure } = await import('@/lib/actions/secure-ops');
+    return getRowSecure(databaseId, tableId, rowId) as Promise<T | null>;
+  },
+  async listRows<T = any>(...args: any[]): Promise<{ rows: T[]; total: number }> {
+    const first = args[0];
+    const databaseId = String(first && typeof first === 'object' ? first.databaseId || '' : first || '');
+    const tableId = String(first && typeof first === 'object' ? first.tableId || '' : args[1] || '');
+    const queries = (first && typeof first === 'object' ? first.queries : args[2]) || [];
+    if (!databaseId || !tableId) return { rows: [], total: 0 };
+    if (typeof window === 'undefined') {
+      const { systemTables } = await import('./system-tables');
+      return systemTables().listRows({ databaseId, tableId, queries }) as Promise<{ rows: T[]; total: number }>;
+    }
+    const { listRowsSecure } = await import('@/lib/actions/secure-ops');
+    const res = await listRowsSecure(databaseId, tableId, queries);
+    return { rows: (res.rows || []) as T[], total: res.total ?? res.rows?.length ?? 0 };
+  },
+  async createRow<T = any>(...args: any[]): Promise<T> {
+    const { databaseId, tableId, rowId, data, permissions } = normalizeRowArgs(...args);
+    if (typeof window === 'undefined') {
+      const { systemTables } = await import('./system-tables');
+      return systemTables().createRow({ databaseId, tableId, rowId, data, permissions }) as Promise<T>;
+    }
+    const { createRowSecure } = await import('@/lib/actions/secure-ops');
+    return createRowSecure(databaseId, tableId, data, permissions, undefined) as Promise<T>;
+  },
+  async updateRow<T = any>(...args: any[]): Promise<T> {
+    const { databaseId, tableId, rowId, data, permissions } = normalizeRowArgs(...args);
+    if (typeof window === 'undefined') {
+      const { systemTables } = await import('./system-tables');
+      return systemTables().updateRow({ databaseId, tableId, rowId: String(rowId || ''), data, permissions }) as Promise<T>;
+    }
+    const { updateRowSecure } = await import('@/lib/actions/secure-ops');
+    return updateRowSecure(databaseId, tableId, String(rowId || ''), data, permissions, undefined) as Promise<T>;
+  },
+  async deleteRow(...args: any[]): Promise<any> {
+    const { databaseId, tableId, rowId } = normalizeRowArgs(...args);
+    if (typeof window === 'undefined') {
+      const { systemTables } = await import('./system-tables');
+      return systemTables().deleteRow({ databaseId, tableId, rowId: String(rowId || '') });
+    }
+    const { deleteRowSecure } = await import('@/lib/actions/secure-ops');
+    return deleteRowSecure(databaseId, tableId, String(rowId || ''));
+  },
 };
 
 export const databases = tablesDB;
