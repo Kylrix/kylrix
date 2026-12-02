@@ -24,3 +24,12 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - `LocalEngine` volatile cache entries carry timestamps; `cacheGet(maxAgeMs)` must evict stale entries and `invalidate()` must clear memory + snapshots + inflight + RxDB.
 - SQLite UPSERT still enforces NOT NULL on the attempted insert row: partial note patches must include `created_at`/`user_id` in the insert payload (`noteUpsertParts`), while update payloads omit a synthesized `created_at`.
 - Never push server-fetched pages back to Turso. `pushNotesBatchTurso` only flushes pending/dirty rows (baseline snapshot first).
+
+## 5. Partial-Update Survival Rules (web CRUD foundation)
+- **One writer per entity**: Notes persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the 300ms coalesced flush.
+- **Patch-aware upserts, not defaults**: A generic `onConflictDoUpdate({ set: payload })` built with `x || fallback` silently clobbers rows on partial patches. Every entity needs insert/update parts:
+  - `noteUpsertParts`, `goalUpsertParts`, `eventUpsertParts`, `formUpsertParts` in `lib/actions/turso-ops.ts` supply NOT NULL insert columns but only patch caller-provided update columns.
+  - Vault and TOTP upserts are inherently partial (pin, folder, tags): `upsertVaultItemTurso` / `upsertTotpSecretTurso` must patch only sent columns, never rewrite ciphertext/IV/metadata from `|| ''` defaults.
+- **Metadata is a merge target**: vault metadata JSON is rehydrated by reading the stored row and overlaying supplied fields; pin-only or folder-only edits must not wipe usernames/URLs/issuers.
+- **Secure *_Secure update wrappers must not invent defaults**: `updateEventSecure`/`updateGoalSecure` previously reset title/start/end on any partial patch. Build a `patch` from explicitly provided keys only.
+- **Sidebar edits are local-first**: `NoteDetailSidebar` edit handlers call `commitEdit` → `pushLiveNote` (engine enqueue) plus optional host callback. Host shells (e.g. `NoteCard`) may omit `onUpdate`/`onDelete`; never require them for persistence, and delete must fall back to `deleteNote`.

@@ -83,3 +83,15 @@ When an item is deleted locally:
 2. A tombstone record is saved in `LocalEngine` (`markDeleted(id, userId)`).
 3. Pending queue items for that ID are canceled (`cancelPendingSync(id)`).
 4. Subsequent inbound sync sweeps or soft refreshes check tombstones and skip resurrecting deleted items.
+
+---
+
+## 🧩 Partial-Update Semantics (CRUD Safety)
+
+Generic full-row upserts are banned for user-editable entities. SQLite validates NOT NULL columns on the attempted INSERT row even when `ON CONFLICT` resolves to an UPDATE, and defaulting missing fields with `|| ''` overwrites real data on partial patches.
+
+- **Notes / Goals / Events / Forms**: `noteUpsertParts`, `goalUpsertParts`, `eventUpsertParts`, `formUpsertParts` in `lib/actions/turso-ops.ts` build both payloads. Insert payload carries required columns (`user_id`, `title`, `start_time`/`end_time`, `schema_json`, `created_at`); update payload contains only caller-provided fields plus `updated_at`.
+- **Vault & TOTP**: `upsertVaultItemTurso` / `upsertTotpSecretTurso` patch only sent columns. Ciphertext, IV and metadata are preserved unless explicitly supplied; metadata edits merge over the stored JSON.
+- **Secure wrappers**: `updateEventSecure`, `updateGoalSecure`, `updateVaultCredentialSecure` must forward only provided keys. Secure `update*` functions never inject placeholder titles or timestamps.
+- **One remote writer for notes**: `pushLiveNote` writes the live copy and enqueues the sync engine only. `upsertNote` never pushes batches; the engine is the sole Turso writer for typed edits.
+- **Sidebar edits**: `NoteDetailSidebar` handlers commit through `commitEdit` → `pushLiveNote`; host callbacks (`onUpdate`/`onDelete`) are optional and must never gate persistence.
