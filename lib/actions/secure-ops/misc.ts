@@ -1002,8 +1002,65 @@ export async function deleteThreadSecure(threadId: string, jwt?: string) {
   return await ThreadService.deleteThread(threadId);
 }
 
-export async function getGlobalProfileStatusSecure(_userId: string) {
-  return { status: 'offline', customStatus: null };
+export async function getGlobalProfileStatusSecure(userId: string) {
+  const actor = await getActor();
+  if (!actor?.$id) return { status: 'offline', customStatus: null, exists: false, profile: null };
+
+  const id = String(userId || '').trim();
+  if (!id) return { status: 'offline', customStatus: null, exists: false, profile: null };
+
+  try {
+    const [profileRows, userRows] = await Promise.all([
+      db.select().from(schema.profiles).where(eq(schema.profiles.userId, id)).limit(1),
+      db.select().from(schema.user).where(eq(schema.user.id, id)).limit(1),
+    ]);
+    const profile = profileRows[0] || null;
+    const user = userRows[0] || null;
+    if (!profile && !user) return { status: 'offline', customStatus: null, exists: false, profile: null };
+
+    let prefs: Record<string, any> = {};
+    try {
+      prefs = profile?.preferences
+        ? (typeof profile.preferences === 'string' ? JSON.parse(profile.preferences) : profile.preferences)
+        : {};
+    } catch {}
+
+    const displayName = profile?.displayName || user?.name || null;
+    const shaped = {
+      $id: profile?.id || user?.id || id,
+      id: profile?.id || user?.id || id,
+      userId: id,
+      username: profile?.username || user?.username || null,
+      displayName,
+      name: displayName,
+      avatar: profile?.avatar || profile?.avatarUrl || user?.image || null,
+      avatarUrl: profile?.avatarUrl || profile?.avatar || user?.image || null,
+      bio: profile?.bio || null,
+      walletAddress: profile?.walletAddress || null,
+      publicKey: profile?.publicKey || null,
+      preferences: prefs,
+      isPublic: profile?.isPublic ?? true,
+      isGuest: profile?.isGuest ?? false,
+      isAvatar: profile?.isAvatar ?? true,
+      isContact: profile?.isContact ?? false,
+      bannerUrl: profile?.bannerUrl || null,
+      website: profile?.website || null,
+      socialLinks: profile?.socialLinks || null,
+      status: profile?.status || 'active',
+      tier: (user as any)?.isContributor ? 'contributor' : null,
+      email: user?.email || null,
+    };
+
+    return {
+      exists: true,
+      status: shaped.status,
+      customStatus: prefs.customStatus ?? null,
+      profile: shaped,
+    };
+  } catch (err) {
+    console.error('[secure-ops] getGlobalProfileStatusSecure failed:', err);
+    return { status: 'offline', customStatus: null, exists: false, profile: null };
+  }
 }
 
 export async function attachObjectSecure(params: {
@@ -1089,7 +1146,32 @@ export async function detachObjectByRelationSecure(params: {
 }
 
 export async function getProfilePicturePreviewSecure(_fileId: string) {
-  return null;
+  const actor = await getActor();
+  if (!actor?.$id) return null;
+
+  const ref = String(_fileId || '').trim();
+  if (!ref || ref === 'null' || ref === 'undefined') return null;
+  if (/^(https?:|data:|blob:)/i.test(ref)) return ref;
+
+  try {
+    const byUser = await db
+      .select({ avatar: schema.profiles.avatar, avatarUrl: schema.profiles.avatarUrl })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.userId, ref))
+      .limit(1);
+    const direct = byUser[0]?.avatar || byUser[0]?.avatarUrl;
+    if (direct) return direct;
+
+    const byId = await db
+      .select({ avatar: schema.profiles.avatar, avatarUrl: schema.profiles.avatarUrl })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.id, ref))
+      .limit(1);
+    return byId[0]?.avatar || byId[0]?.avatarUrl || null;
+  } catch (err) {
+    console.error('[secure-ops] getProfilePicturePreviewSecure failed:', err);
+    return null;
+  }
 }
 
 export async function getObjectsByParentSecure(parentId: string, parentKind: string, jwt?: string) {
