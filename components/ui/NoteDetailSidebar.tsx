@@ -348,8 +348,8 @@ export function NoteDetailSidebar({
     registerComposeSession(noteId);
     const draft: Notes = { ...liveNoteRef.current, title: next, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    commitEdit(draft);
-  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
+    try { onUpdate?.(draft); } catch {}
+  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
 
   const pendingSelRef = useRef<{ start: number; end: number } | null>(null);
   // Bare-metal content handler — no useLayoutEffect cursor restore needed for typing (uncontrolled DOM is SoT)
@@ -361,8 +361,8 @@ export function NoteDetailSidebar({
     registerComposeSession(noteId);
     const draft: Notes = { ...liveNoteRef.current, content: next, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    commitEdit(draft);
-  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
+    try { onUpdate?.(draft); } catch {}
+  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
 
   const handleTagsChange = useCallback((nextRaw: string) => {
     if (readOnly) return;
@@ -373,8 +373,8 @@ export function NoteDetailSidebar({
     const normalizedTags = nextRaw.split(',').map((t: string) => t.trim()).filter(Boolean);
     const draft: Notes = { ...liveNoteRef.current, tags: normalizedTags as any, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    commitEdit(draft);
-  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
+    try { onUpdate?.(draft); } catch {}
+  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
 
   const [isLoadingCollaborators, setIsLoadingCollaborators] = useState(false);
   const [collaboratorProfiles, setCollaboratorProfiles] = useState<any[]>([]);
