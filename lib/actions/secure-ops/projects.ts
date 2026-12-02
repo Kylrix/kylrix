@@ -338,8 +338,8 @@ export async function createFormSecure(data: any, jwt?: string) {
     userId: actor.$id,
     title: data.title || 'Untitled Form',
     description: data.description || '',
-    schema: JSON.stringify(data.schema || []),
-    settings: JSON.stringify(data.settings || {}),
+    schema: typeof data.schema === 'string' ? data.schema : JSON.stringify(data.schema || []),
+    settings: typeof data.settings === 'string' ? data.settings : JSON.stringify(data.settings || {}),
     createdAt: now,
     updatedAt: now,
   };

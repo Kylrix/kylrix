@@ -44,6 +44,10 @@ function mapRemoteEvent(doc: any): Event {
     $createdAt: safeIsoString(doc.$createdAt || doc.createdAt || doc.created_at),
     $updatedAt: safeIsoString(doc.$updatedAt || doc.updatedAt || doc.updated_at),
     isWorkspace: Boolean(doc.isWorkspace) || Boolean(doc.is_workspace),
+    isAllDay: Boolean(doc.isAllDay) || Boolean(doc.is_all_day),
+    projectId: doc.projectId || doc.project_id || doc.workspaceId || doc.workspace_id || null,
+    workspaceId: doc.workspaceId || doc.workspace_id || doc.projectId || doc.project_id || null,
+    metadata: doc.metadata || null,
   } as Event;
 }
 
