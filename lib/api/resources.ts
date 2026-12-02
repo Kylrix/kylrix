@@ -534,7 +534,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: DB, tableId: NOTES, rowId: nid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && !isExcludedNote(row)) {
+        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && !isExcludedNote(row) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeNote(row));
         }
       }
@@ -549,6 +549,7 @@ export const ApiResources = {
       tableId: NOTES,
       queries: [
         Query.equal('userId', actor.userId),
+        Query.equal('isTrash', false),
         ...ideaListExclusionQueries(),
         Query.orderDesc('$updatedAt'),
         Query.limit(Math.min(100, Math.max(1, limit))),
@@ -822,6 +823,7 @@ export const ApiResources = {
     const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'goal');
     const queries = [
       Query.equal('userId', actor.userId),
+      Query.equal('isTrash', false),
       Query.orderDesc('$updatedAt'),
       Query.limit(cap),
     ];
@@ -1657,7 +1659,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: 'events', rowId: eid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest)) {
+        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeEventListItem(row));
         }
       }
@@ -1670,6 +1672,7 @@ export const ApiResources = {
       tableId: 'events',
       queries: [
         Query.equal('userId', actor.userId),
+        Query.equal('isTrash', false),
         Query.orderDesc('$updatedAt'),
         Query.limit(Math.min(100, Math.max(1, limit))),
       ],
@@ -1711,7 +1714,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: 'forms', rowId: fid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest)) {
+        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeFormListItem(row));
         }
       }
@@ -1724,6 +1727,7 @@ export const ApiResources = {
       tableId: 'forms',
       queries: [
         Query.equal('userId', actor.userId),
+        Query.equal('isTrash', false),
         Query.orderDesc('$updatedAt'),
         Query.limit(Math.min(100, Math.max(1, limit))),
       ],
