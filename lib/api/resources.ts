@@ -667,7 +667,7 @@ export const ApiResources = {
     }).catch(() => {});
 
     const shapedNote = shapeNote(note);
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: noteId, action: 'create', payload: shapedNote });
+    void broadcastRealtimeEvent({ tableId: NOTES, rowId: noteId, action: 'create', payload: shapedNote, userId: actor.userId });
     return shapedNote;
   },
 
@@ -724,7 +724,7 @@ export const ApiResources = {
     }).catch(() => {});
 
     const shapedNote = shapeNote(row);
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote });
+    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote, userId: actor.userId });
     return shapedNote;
   },
 
@@ -748,7 +748,7 @@ export const ApiResources = {
       deleteNoteTurso(id).catch((e) => console.warn('[turso] ApiResources deleteNote mirror warning:', e));
     }).catch(() => {});
 
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true } });
+    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true }, userId: actor.userId });
     return { id, deleted: true, trashed: true };
   },
 

@@ -1280,6 +1280,7 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
           rowId: String(insertPayload.id),
           action: 'update',
           payload: { $id: insertPayload.id, ...insertPayload, ...updatePayload },
+          userId: String(insertPayload.userId),
         }).catch(() => {});
       }
     });
@@ -1314,6 +1315,7 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
         rowId: String(insertPayload.id),
         action: 'update',
         payload,
+        userId: String(insertPayload.userId),
       }).catch(() => {});
       void broadcastRealtimeEvent({
         databaseId: 'turso',
@@ -1321,6 +1323,7 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
         rowId: String(insertPayload.id),
         action: 'update',
         payload,
+        userId: String(insertPayload.userId),
       }).catch(() => {});
     } catch {}
 
@@ -1335,6 +1338,12 @@ export async function deleteNoteTurso(noteId: string) {
   try {
     invalidateResourceCache('notes', undefined, noteId);
     const updatedAt = new Date().toISOString();
+    const ownerRows = await db
+      .select({ userId: schema.notes.userId })
+      .from(schema.notes)
+      .where(eq(schema.notes.id, noteId))
+      .limit(1);
+    const ownerId = ownerRows[0]?.userId;
     await db
       .update(schema.notes)
       .set({ isTrashed: true, updatedAt })
@@ -1347,7 +1356,8 @@ export async function deleteNoteTurso(noteId: string) {
         tableId: 'ideas',
         rowId: noteId,
         action: 'delete',
-        payload: { $id: noteId, id: noteId, isDeleted: true, isTrash: true, updatedAt },
+        payload: { $id: noteId, id: noteId, isDeleted: true, isTrash: true, userId: ownerId || undefined, updatedAt },
+        userId: ownerId,
       }).catch(() => {});
     } catch {}
 

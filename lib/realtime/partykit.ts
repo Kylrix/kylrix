@@ -1,8 +1,12 @@
 /**
- * Sovereign PartyKit Realtime Engine for Kylrix.
- * Connects browser clients directly to the Cloudflare Durable Object worker via WebSockets.
- * Dispatches and receives instant CRUD events across all connected browser tabs and devices.
+ * Sovereign Realtime Engine for Kylrix.
+ * The browser subscribes through `realtimeRelay` (lib/realtime/client.ts) to per-user rooms on
+ * the Cloudflare Durable Object worker at realtime.kylrix.space. Server actions call
+ * `broadcastRealtimeEvent`, which emits a dual-shape payload (RelayMessage + channel/event lists)
+ * so every existing channel-based consumer keeps working without a second transport.
  */
+
+import { realtimeRelay } from '@/lib/realtime/client';
 
 export type RealtimeResponse<T = any> = {
   events: string[];
@@ -18,96 +22,108 @@ interface ChannelSubscription {
   callback: RealtimeCallback;
 }
 
-const DEFAULT_PARTY_HOST = 'kylrix-party.kylrix.workers.dev';
+const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space';
 
-export function getPartyHost(): string {
+export function getRealtimeHost(): string {
   if (typeof process !== 'undefined') {
     const raw =
+      process.env.NEXT_PUBLIC_REALTIME_HOST ||
       process.env.NEXT_PUBLIC_PARTY_HOST ||
       process.env.NEXT_PUBLIC_PARTYKIT_HOST ||
-      DEFAULT_PARTY_HOST;
+      DEFAULT_REALTIME_HOST;
+    // Only trust configured hosts that actually implement the DO worker protocol.
+    if (raw.includes('kylrix-party.workers.dev')) return DEFAULT_REALTIME_HOST;
     return raw.replace(/^https?:\/\//, '').replace(/\/+$/, '');
   }
-  return DEFAULT_PARTY_HOST;
+  return DEFAULT_REALTIME_HOST;
+}
+
+const TABLE_ALIASES: Record<string, string[]> = {
+  ideas: ['ideas', 'notes'],
+  notes: ['notes', 'ideas'],
+};
+
+function expandTables(tableId: string): string[] {
+  return Array.from(new Set([tableId, ...(TABLE_ALIASES[tableId] || [])]));
+}
+
+function buildEventLists(databaseId: string, tableId: string, rowId: string, action: string) {
+  const events = new Set<string>();
+  const channels = new Set<string>();
+  const dbIds = Array.from(new Set([databaseId, 'turso', 'passwordManagerDb']));
+
+  for (const dbId of dbIds) {
+    for (const table of expandTables(tableId)) {
+      events.add(`databases.${dbId}.collections.${table}.documents.${rowId}.${action}`);
+      events.add(`databases.${dbId}.tables.${table}.rows.${rowId}.${action}`);
+      events.add(`databases.${dbId}.collections.${table}.documents.${action}`);
+      events.add(`databases.${dbId}.tables.${table}.rows.${action}`);
+      channels.add(`databases.${dbId}.collections.${table}.documents`);
+      channels.add(`databases.${dbId}.tables.${table}.rows`);
+      channels.add(`databases.${dbId}.collections.${table}.documents.${rowId}`);
+      channels.add(`databases.${dbId}.tables.${table}.rows.${rowId}`);
+      events.add(`${table}.${action}`);
+      events.add(`${table}:${rowId}:${action}`);
+      events.add(`${table}.${rowId}.${action}`);
+      channels.add(table);
+      channels.add(`${table}:${rowId}`);
+      channels.add(`${table}.${rowId}`);
+    }
+  }
+
+  for (const suffix of ['row', 'doc']) {
+    events.add(`${suffix}:${rowId}:${action}`);
+    channels.add(`${suffix}:${rowId}`);
+  }
+
+  return { events: Array.from(events), channels: Array.from(channels) };
 }
 
 class PartyKitRealtimeClient {
-  private socket: WebSocket | null = null;
   private subscriptions: Set<ChannelSubscription> = new Set();
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private isConnecting: boolean = false;
-  private currentRoom: string = 'global';
+  private relayRooms = new Map<string, { unsub: () => void; handlers: Set<(msg: any) => void> }>();
+  private resolvedUserId: string | null = null;
+  private resolvePromise: Promise<string | null> | null = null;
 
-  private connect() {
-    if (typeof window === 'undefined') return;
-    if (
-      this.socket &&
-      (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
-
-    const host = getPartyHost();
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${host}/room/${this.currentRoom}`;
-
-    try {
-      this.isConnecting = true;
-      this.socket = new WebSocket(url);
-
-      this.socket.onopen = () => {
-        this.isConnecting = false;
-        if (this.reconnectTimer) {
-          clearTimeout(this.reconnectTimer);
-          this.reconnectTimer = null;
-        }
-        // Trigger instant flush when socket connects or reconnects
-        import('@/lib/services/sync-engine').then(({ autonomicSyncEngine }) => {
-          autonomicSyncEngine.flushImmediately();
-        }).catch(() => {});
-      };
-
-      this.socket.onmessage = (event) => {
-        try {
-          const data = typeof event.data === 'string' ? JSON.parse(event.data) : null;
-          if (!data || !data.events || !data.payload) return;
-          this.dispatchToSubscribers(data);
-        } catch {
-          // Ignore non-json frames / heartbeats
-        }
-      };
-
-      this.socket.onclose = () => {
-        this.isConnecting = false;
-        this.socket = null;
-        this.scheduleReconnect();
-      };
-
-      this.socket.onerror = () => {
-        this.isConnecting = false;
-        if (this.socket) {
-          try {
-            this.socket.close();
-          } catch {}
-          this.socket = null;
-        }
-        this.scheduleReconnect();
-      };
-    } catch {
-      this.isConnecting = false;
-      this.scheduleReconnect();
-    }
+  private async resolveUserId(): Promise<string | null> {
+    if (this.resolvedUserId) return this.resolvedUserId;
+    if (this.resolvePromise) return this.resolvePromise;
+    this.resolvePromise = (async () => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const { authClient } = await import('@/lib/auth/better-auth-client');
+        const session = await authClient.getSession().catch(() => null);
+        this.resolvedUserId = session?.data?.user?.id || null;
+      } catch {
+        this.resolvedUserId = null;
+      } finally {
+        this.resolvePromise = null;
+      }
+      return this.resolvedUserId;
+    })();
+    return this.resolvePromise;
   }
 
-  private scheduleReconnect() {
-    if (typeof window === 'undefined') return;
-    if (this.subscriptions.size === 0) return;
-    if (this.reconnectTimer) return;
-
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      this.connect();
-    }, 500);
+  private ensureRoom(roomId: string, handler: (msg: any) => void) {
+    let entry = this.relayRooms.get(roomId);
+    if (!entry) {
+      const handlers = new Set<(msg: any) => void>();
+      const unsub = realtimeRelay.subscribe(roomId, (msg: any) => {
+        for (const h of handlers) {
+          try { h(msg); } catch {}
+        }
+      });
+      entry = { unsub, handlers };
+      this.relayRooms.set(roomId, entry);
+    }
+    entry.handlers.add(handler);
+    return () => {
+      entry!.handlers.delete(handler);
+      if (entry!.handlers.size === 0) {
+        try { entry!.unsub?.(); } catch {}
+        this.relayRooms.delete(roomId);
+      }
+    };
   }
 
   private dispatchToSubscribers(data: {
@@ -119,14 +135,11 @@ class PartyKitRealtimeClient {
     for (const sub of this.subscriptions) {
       const isMatch = sub.channels.some((subChan) => {
         if (subChan === 'all' || subChan === '*') return true;
-        // Check exact match in channels
         if (data.channels && data.channels.includes(subChan)) return true;
-        // Check exact match or prefix match against events
         return data.events.some((evt) => {
           if (evt === subChan) return true;
           if (subChan.endsWith('.documents') && evt.includes(subChan)) return true;
           if (subChan.endsWith('.rows') && evt.includes(subChan)) return true;
-          // Channel can be databases.X.collections.Y.documents.Z
           if (evt.startsWith(subChan)) return true;
           const prefix = subChan.replace(/\.(documents|rows)$/, '');
           return evt.startsWith(prefix);
@@ -142,7 +155,7 @@ class PartyKitRealtimeClient {
             payload: data.payload,
           });
         } catch (err) {
-          console.error('[PartyKit Realtime] Error in subscriber callback:', err);
+          console.error('[Realtime] Error in subscriber callback:', err);
         }
       }
     }
@@ -153,50 +166,61 @@ class PartyKitRealtimeClient {
     const sub: ChannelSubscription = { channels: list, callback };
     this.subscriptions.add(sub);
 
-    this.connect();
+    const cleanups: Array<() => void> = [];
+    const handler = (msg: any) => {
+      if (!msg || !msg.data) return;
+      const events: string[] = Array.isArray(msg.events)
+        ? msg.events
+        : [msg.action ? `${msg.channel || msg.kind || 'object'}.${msg.action}` : 'mutation'];
+      const chans: string[] = Array.isArray(msg.channels)
+        ? msg.channels
+        : [msg.channel, msg.kind].filter(Boolean);
+      this.dispatchToSubscribers({
+        events,
+        channels: chans,
+        timestamp: msg.timestamp ? new Date(msg.timestamp).toISOString() : new Date().toISOString(),
+        payload: msg.data,
+      });
+    };
+
+    cleanups.push(this.ensureRoom('global', handler));
+    void this.resolveUserId().then((uid) => {
+      if (!uid || uid === 'guest' || !this.subscriptions.has(sub)) return;
+      cleanups.push(this.ensureRoom(`user-${uid}`, handler));
+    });
 
     return () => {
       this.subscriptions.delete(sub);
-      if (this.subscriptions.size === 0 && this.socket) {
-        setTimeout(() => {
-          if (this.subscriptions.size === 0 && this.socket) {
-            try {
-              this.socket.close();
-            } catch {}
-            this.socket = null;
-          }
-        }, 10_000);
+      for (const cleanup of cleanups.splice(0)) {
+        try { cleanup(); } catch {}
       }
     };
   }
 
-  /**
-   * Broadcast an event from client-side over the open WebSocket.
-   */
   broadcast(event: {
     events: string[];
     channels?: string[];
     payload: any;
     timestamp?: string;
   }) {
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+    void this.resolveUserId().then((uid) => {
       try {
-        this.socket.send(
-          JSON.stringify({
-            ...event,
-            timestamp: event.timestamp || new Date().toISOString(),
-          })
-        );
+        realtimeRelay.send(uid && uid !== 'guest' ? `user-${uid}` : 'global', {
+          type: 'mutation',
+          channel: event.channels?.[0],
+          data: event.payload,
+          timestamp: Date.now(),
+        });
       } catch {}
-    }
+    });
   }
 }
 
 export const partyRealtime = new PartyKitRealtimeClient();
 
 /**
- * Server-side broadcaster: sends HTTP POST to the Cloudflare PartyKit Durable Object worker,
- * which immediately fans out to all connected WebSockets in that room.
+ * Server-side broadcaster: POSTs a unified payload to the Cloudflare Durable Object room.
+ * User-scoped events go to `user-<id>`; legacy callers without an owner fall back to `global`.
  */
 export async function broadcastRealtimeEvent(params: {
   databaseId?: string;
@@ -204,8 +228,9 @@ export async function broadcastRealtimeEvent(params: {
   rowId: string;
   action: 'create' | 'update' | 'delete';
   payload: any;
+  userId?: string | null;
 }): Promise<void> {
-  const host = getPartyHost();
+  const host = getRealtimeHost();
   const dbId = params.databaseId || 'passwordManagerDb';
   const tableId = params.tableId;
   const rowId = params.rowId;
@@ -223,39 +248,31 @@ export async function broadcastRealtimeEvent(params: {
         data: params.payload,
       };
 
+  const { events, channels } = buildEventLists(dbId, tableId, rowId, action);
+  const userId = String(params.userId || normalizedPayload.userId || '').trim() || null;
+  const timestamp = new Date().toISOString();
+
   const eventPayload = {
-    events: [
-      `databases.${dbId}.collections.${tableId}.documents.${rowId}.${action}`,
-      `databases.${dbId}.tables.${tableId}.rows.${rowId}.${action}`,
-      `databases.${dbId}.collections.${tableId}.documents.${action}`,
-      `databases.${dbId}.tables.${tableId}.rows.${action}`,
-      `${tableId}.${action}`,
-      `${tableId}:${rowId}:${action}`,
-      `${tableId}.${rowId}.${action}`,
-      `row:${rowId}:${action}`,
-      `doc:${rowId}:${action}`,
-    ],
-    channels: [
-      `databases.${dbId}.collections.${tableId}.documents`,
-      `databases.${dbId}.tables.${tableId}.rows`,
-      `databases.${dbId}.collections.${tableId}.documents.${rowId}`,
-      `databases.${dbId}.tables.${tableId}.rows.${rowId}`,
-      tableId,
-      `${tableId}:${rowId}`,
-      `${tableId}.${rowId}`,
-      `row:${rowId}`,
-      `doc:${rowId}`,
-    ],
-    timestamp: new Date().toISOString(),
+    type: action === 'delete' ? 'delete' : 'mutation',
+    action,
+    channel: tableId,
+    kind: tableId,
+    id: rowId,
+    userId,
+    projectId: normalizedPayload.projectId || normalizedPayload.workspaceId || undefined,
+    events,
+    channels,
+    timestamp,
     payload: normalizedPayload,
+    data: normalizedPayload,
   };
 
   const body = JSON.stringify(eventPayload);
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http:' : 'https:';
+  const room = userId && userId !== 'guest' ? `user-${userId}` : 'global';
 
-  // Broadcast to global room non-blockingly
   try {
-    fetch(`${protocol}//${host}/room/global`, {
+    void fetch(`${protocol}//${host}/room/${encodeURIComponent(room)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,

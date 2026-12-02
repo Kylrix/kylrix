@@ -1089,28 +1089,14 @@ export async function handleTelegramUpdate(body: any): Promise<{
 
       try {
         const activeWs = getTelegramActiveWorkspace(chatId);
-        const ideaId = ulid();
-        const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
-
-        await upsertNoteTurso({
-          id: ideaId,
-          userId: actor.userId,
-          title,
-          content,
-          isWorkspace: Boolean(activeWs),
-          workspaceId: activeWs?.id || null,
-          projectId: activeWs?.id || null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-
-        const payload: any = { id: ideaId, title, content };
+        const payload: any = { title, content };
         if (activeWs) {
           payload.projectId = activeWs.id;
           payload.isWorkspace = true;
         }
 
-        ApiResources.createNote(actor, payload).catch(() => {});
+        const created = await ApiResources.createNote(actor, payload);
+        const ideaId = String(created?.$id || created?.id || ulid());
 
         await sendTelegramMessage(
           chatId,
@@ -1239,32 +1225,14 @@ export async function handleTelegramUpdate(body: any): Promise<{
       const title = firstLine || 'Quick Thought';
       try {
         const activeWs = getTelegramActiveWorkspace(chatId);
-        const ideaId = ulid();
-        const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
-
-        await upsertNoteTurso({
-          id: ideaId,
-          userId: actor.userId,
-          title,
-          content: rawText,
-          isWorkspace: Boolean(activeWs),
-          workspaceId: activeWs?.id || null,
-          projectId: activeWs?.id || null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-
-        const payload: any = {
-          id: ideaId,
-          title,
-          content: rawText,
-        };
+        const payload: any = { title, content: rawText };
         if (activeWs) {
           payload.projectId = activeWs.id;
           payload.isWorkspace = true;
         }
 
-        ApiResources.createNote(actor, payload).catch(() => {});
+        const created = await ApiResources.createNote(actor, payload);
+        const ideaId = String(created?.$id || created?.id || ulid());
 
         await sendTelegramMessage(
           chatId,

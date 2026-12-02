@@ -371,6 +371,7 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
     rowId: reservedRowId,
     action: 'create',
     payload: createdNote,
+    userId: actor.$id,
   });
 
   return JSON.parse(JSON.stringify(createdNote));
@@ -390,22 +391,25 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
     data.title = clampNoteTitle(data.title, 'Untitled Thought');
   }
 
-  await upsertNoteTurso({
-    id: noteId,
-    userId: actor.$id,
-    title: data?.title || '',
-    content: data?.content || '',
-    isLocked: Boolean(data?.isLocked),
-    isPublished: Boolean(data?.isPublished),
-    isPinned: Boolean(data?.isPinned),
-    isTrashed: Boolean(data?.isTrash || data?.isTrashed),
-    isWorkspace: Boolean(data?.isWorkspace),
-    projectId: data?.projectId || null,
-    category: data?.category || null,
-    tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags || null),
-    createdAt: data?.createdAt || now,
-    updatedAt: now,
-  });
+  // Partial patch: omit undefined fields so an edit never blanks title/content or resets createdAt.
+  const patch: Record<string, any> = { id: noteId, userId: actor.$id, updatedAt: now };
+  if (data.title !== undefined) patch.title = data.title;
+  if (data.content !== undefined) patch.content = String(data.content || '');
+  if (data.isLocked !== undefined) patch.isLocked = Boolean(data.isLocked);
+  if (data.isPublished !== undefined) patch.isPublished = Boolean(data.isPublished);
+  if (data.isPinned !== undefined) patch.isPinned = Boolean(data.isPinned);
+  if (data.isTrash !== undefined || data.isTrashed !== undefined) {
+    patch.isTrashed = Boolean(data.isTrash ?? data.isTrashed);
+  }
+  if (data.isWorkspace !== undefined) patch.isWorkspace = Boolean(data.isWorkspace);
+  if (data.projectId !== undefined) patch.projectId = data.projectId;
+  if (data.category !== undefined) patch.category = data.category;
+  if (data.tags !== undefined) {
+    patch.tags = Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags || null);
+  }
+  if (data.createdAt !== undefined) patch.createdAt = data.createdAt;
+
+  await upsertNoteTurso(patch as any);
 
   const updatedNote = {
     $id: noteId,
@@ -420,6 +424,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
     rowId: noteId,
     action: 'update',
     payload: updatedNote,
+    userId: actor.$id,
   });
 
   return JSON.parse(JSON.stringify(updatedNote));

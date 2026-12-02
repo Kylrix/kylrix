@@ -26,8 +26,7 @@ import {
   markNotePersistedRemote} from '@/lib/notes/compose-draft-registry';
 import {
   mergeServerPageWithLocalCopy,
-  sortPinnedThenCreatedAt,
-  shouldSoftPull} from '@/lib/sync/local-copy-sync';
+  sortPinnedThenCreatedAt} from '@/lib/sync/local-copy-sync';
 import { autonomicSyncEngine } from '@/lib/services/sync-engine';
 import { registerLiveNoteGetter } from '@/lib/sync/pending-sync-bridge';
 import { loadNotesFromLocalCopy, warmNotesLocalCopy } from '@/lib/notes/load-local-notes';
@@ -149,22 +148,29 @@ function normalizeVisibility(note: Notes, existingNote?: Notes): Notes {
     }
   })();
 
-  // Prefer real DB projectId; fall back to metadata or existing item in cache
-  const projectId = (note as any).projectId || meta.projectId || (note as any).workspaceId || meta.workspaceId || (existingNote as any)?.projectId || existingMeta?.projectId || undefined;
-  const isExplicitPersonal = projectId === 'inbox' || projectId === 'personal' || projectId === 'default';
-  const isActualWorkspaceId = Boolean(projectId && !isExplicitPersonal);
-  // Respect DB/metadata/existing isWorkspace flag or fallback to presence of actual workspace ID
-  const isWorkspace = !isExplicitPersonal && (
-    note.isWorkspace === true ||
-    meta.isWorkspace === true ||
-    (existingNote as any)?.isWorkspace === true ||
-    existingMeta?.isWorkspace === true ||
-    isActualWorkspaceId
-  );
+  // Prefer a field that is explicitly present (including null/empty) so moving an idea
+  // back to personal actually clears the workspace stamp instead of inheriting the old one.
+  const hasProjectField = Object.prototype.hasOwnProperty.call(note, 'projectId') || Object.prototype.hasOwnProperty.call(note, 'workspaceId');
+  const rawProjectId = hasProjectField
+    ? ((note as any).projectId ?? (note as any).workspaceId ?? undefined)
+    : (meta.projectId ?? meta.workspaceId ?? (note as any).projectId ?? (note as any).workspaceId ?? (existingNote as any)?.projectId ?? existingMeta?.projectId ?? undefined);
+  const isExplicitPersonal =
+    rawProjectId === 'inbox' ||
+    rawProjectId === 'personal' ||
+    rawProjectId === 'default' ||
+    rawProjectId === '' ||
+    rawProjectId === null;
+  const isActualWorkspaceId = Boolean(rawProjectId && !isExplicitPersonal);
+  const workspaceFlag =
+    note.isWorkspace ??
+    meta.isWorkspace ??
+    (existingNote as any)?.isWorkspace ??
+    existingMeta?.isWorkspace;
+  const isWorkspace = !isExplicitPersonal && (workspaceFlag === true || isActualWorkspaceId);
   return {
     ...note,
     isPublic: getNotePublicState(note),
-    projectId: isExplicitPersonal ? undefined : (projectId || undefined),
+    projectId: isExplicitPersonal ? undefined : (rawProjectId || undefined),
     isWorkspace: isExplicitPersonal ? false : isWorkspace,
   } as Notes;
 }
@@ -291,7 +297,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     isAuthLoading = false;
   }
 
-  const { fetchOptimized, setCachedData, invalidate, getCachedData, getCachedDataAsync, refreshInBackground } = useDataNexus();
+  const { setCachedData, invalidate, getCachedData, getCachedDataAsync } = useDataNexus();
   const { pinSets, isPinned: isResourcePinned, togglePin } = useResourcePins();
   const { activeWorkspace } = useWorkspace();
 
@@ -454,7 +460,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
       // Pinned repatriation is secondary — sorted in-memory via sortPinnedThenCreatedAt (like goals), not a separate fetch.
 
-      // If we are resetting, we can use fetchOptimized for the first page
+      // On reset always reconcile with the server; local copy already painted instantly.
       let res;
       if (reset && INITIAL_NOTES_CACHE_KEY) {
         const fetcher = async () => {
@@ -479,8 +485,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           });
         };
         
-        const optimizedRes = await fetchOptimized(INITIAL_NOTES_CACHE_KEY, fetcher, 15_000);
-        res = optimizedRes;
+        // Always hit the server directly. Local-copy hydration already painted instantly;
+        // routing this through LocalEngine.query returned a stale in-memory page forever.
+        res = await fetcher();
         
         // Update other states based on this initial fetch
         const batch = mergeFetchedNotesWithLocalDrafts(
@@ -513,35 +520,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           void warmNotesLocalCopy(user.$id, withthreads);
           pushNotesBatchTurso(withthreads, user.$id);
         }
-
-        // Trigger background revalidation so newly created notes from other devices/sync sweeps load immediately
-        refreshInBackground(INITIAL_NOTES_CACHE_KEY, fetcher, 15_000, ({ data }) => {
-          if (data && (data as any).rows) {
-            const revalidatedBatch = mergeFetchedNotesWithLocalDrafts(
-              ((data as any).rows || []).map((note: Notes) => normalizeVisibility(note)).filter((n: any) => !deletedIds.has(n.$id) && !isExcludedNote(n)),
-              notesRef.current,
-              liveEditGuardsRef.current,
-              deletedIds,
-            );
-            const revalidatedAll = dedupeNotesById([...threadNotes, ...revalidatedBatch]) as Notes[];
-            setNotes((prev) =>
-              mergeFetchedNotesWithLocalDrafts(
-                revalidatedAll,
-                Array.isArray(prev) ? prev : [],
-                liveEditGuardsRef.current,
-                deletedIds,
-              ),
-            );
-            setTotalNotes((data as any).total || 0);
-            setHasMore(!!(data as any).hasMore);
-            setCursor((data as any).nextCursor || null);
-            if (user?.$id) {
-              revalidatedAll.forEach(n => { if (n?.$id) LocalEngine.snapshotBaseline(n.$id, n); });
-              pushNotesBatchTurso(revalidatedAll, user.$id);
-            }
-          }
-        });
-
       } else {
         // Normal pagination or force refetch
         res = await listNotesPaginated({
@@ -605,7 +583,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       lastPullAtRef.current = Date.now();
       autonomicSyncEngine.markPullComplete();
     }
-  }, [isAuthenticated, isAuthLoading, user?.$id, PAGE_SIZE, fetchOptimized, setCachedData, INITIAL_NOTES_CACHE_KEY]);
+  }, [isAuthenticated, isAuthLoading, user?.$id, PAGE_SIZE, setCachedData, INITIAL_NOTES_CACHE_KEY]);
 
   const loadMore = useCallback(async () => {
     if (!hasMore || isFetchingRef.current) return;
@@ -621,30 +599,28 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     fetchBatch(true);
   }, [fetchBatch, INITIAL_NOTES_CACHE_KEY, invalidate]);
 
-  // Soft pull heartbeat: focus/visibility demand only (activity-gated). Relies on merge upserts — never a wipe.
+  // Soft pull heartbeat: focus/visibility/poll. The old 5-minute gate made remote bot writes
+  // invisible for far too long; 10s throttle keeps focus cheap while staying near-live.
   useEffect(() => {
     if (!isAuthenticated || !user?.$id) return;
 
     const maybeSoftPull = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (isFetchingRef.current) return;
-      if (
-        !shouldSoftPull({
-          lastPullAt: lastPullAtRef.current || autonomicSyncEngine.getLastPullAt(),
-          activityIntensity: autonomicSyncEngine.getActivityIntensity()})
-      ) {
-        return;
-      }
+      const last = lastPullAtRef.current || autonomicSyncEngine.getLastPullAt();
+      if (Date.now() - last < 10_000) return;
       void fetchBatch(true);
     };
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') maybeSoftPull();
     };
+    const pollTimer = window.setInterval(maybeSoftPull, 30_000);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
 
     return () => {
+      window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
@@ -966,10 +942,15 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !user?.$id) return;
 
-    // Listen to the entire collection and table to catch all relevant changes
+    // The unified realtime facade subscribes to the user room + global room on the live worker.
+    // `ideas`/`notes` prefixes match every emitted action; legacy channels are kept for older hubs.
     const channels = [
+      'ideas',
+      'notes',
       `databases.${APPWRITE_DATABASE_ID}.tables.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.rows`,
-      `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.documents`
+      `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.documents`,
+      'databases.turso.tables.ideas.rows',
+      'databases.turso.tables.notes.rows'
     ];
     
     const sub = realtime.subscribe(channels, (response: any) => {
@@ -1048,10 +1029,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         if (INITIAL_NOTES_CACHE_KEY) invalidate(INITIAL_NOTES_CACHE_KEY);
         void opportunisticallyDecryptNote(payload);
       } else if (isUpdate) {
-        liveEditGuardsRef.current.delete(payload.$id);
+        // Never clobber in-flight local typing with a stale echo of our own write.
+        if (liveEditGuardsRef.current.has(payload.$id) || autonomicSyncEngine.isPending(payload.$id)) {
+          return;
+        }
         autonomicSyncEngine.markConfirmed(payload.$id);
         const normalized = normalizeVisibility(payload);
-        setNotes(prev => prev.map(n => n.$id === payload.$id ? normalized : n));
+        const alreadyListed = notesRef.current.some(n => n.$id === payload.$id);
+        setNotes(prev => {
+          if (prev.some(n => n.$id === payload.$id)) {
+            return prev.map(n => n.$id === payload.$id ? { ...n, ...normalized } : n);
+          }
+          return dedupeNotesById([normalized, ...prev]);
+        });
+        if (!alreadyListed) setTotalNotes(prev => prev + 1);
         setCachedData(`note_${payload.$id}`, normalized);
         scheduleInvalidateInitialNotesPage();
         void opportunisticallyDecryptNote(payload);

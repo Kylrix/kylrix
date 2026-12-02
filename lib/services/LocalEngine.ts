@@ -384,8 +384,22 @@ export const LocalEngine = {
     } catch {}
   },
 
-  subscribeRealtime(_channel: string, _handler?: (event: any) => void): () => void {
-    return () => {};
+  subscribeRealtime(channel: string, handler?: (event: any) => void): () => void {
+    if (typeof window === 'undefined' || !channel || typeof handler !== 'function') return () => {};
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+
+    void import('@/lib/realtime/partykit').then(({ partyRealtime }) => {
+      if (cancelled) return;
+      unsubscribe = partyRealtime.subscribe([channel], (response) => {
+        try { handler(response.payload); } catch {}
+      });
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+      try { unsubscribe?.(); } catch {}
+    };
   },
 
   async query<T>(cacheKey: string, fetcher: (jwt?: string) => Promise<T>, opts?: { ttl?: number; realtimeChannel?: string; force?: boolean }): Promise<T> {
