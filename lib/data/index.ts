@@ -846,6 +846,15 @@ export async function getNote(noteId: string): Promise<any> {
 }
 
 export async function listNotes(): Promise<any[]> {
+  if (typeof window !== 'undefined') {
+    const { authClient } = await import('@/lib/auth/better-auth-client');
+    const session = await authClient.getSession().catch(() => null);
+    const userId = session?.data?.user?.id || getCurrentUserSnapshot()?.$id;
+    if (!userId) return [];
+    const { listNotesTurso } = await import('@/lib/actions/turso-ops');
+    const res = await listNotesTurso(userId);
+    return (res?.rows || []).map((r: any) => ({ ...r, $id: r.$id || r.id }));
+  }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
     databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
@@ -880,6 +889,10 @@ export async function listNotesPaginated(_options?: any): Promise<{ rows: any[];
 }
 
 export async function updateNote(id: string, data: any): Promise<any> {
+  if (typeof window !== 'undefined') {
+    const { updateNote: updateNoteAction } = await import('@/lib/actions/client-ops');
+    return updateNoteAction(id, data);
+  }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
     databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
