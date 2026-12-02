@@ -636,6 +636,8 @@ export const ApiResources = {
         isPublic,
         isGuest,
         isWorkspace: Boolean(wsId),
+        projectId: wsId || null,
+        workspaceId: wsId || null,
         metadata: JSON.stringify(metadataObj),
         tags: cleanTags,
         createdAt: now,
@@ -706,6 +708,10 @@ export const ApiResources = {
     }
 
     void import('@/lib/actions/turso-ops').then(({ upsertNoteTurso }) => {
+      const existingProjectId = (row as any).projectId ?? (row as any).project_id ?? null;
+      const existingWorkspaceId = (row as any).workspaceId ?? (row as any).workspace_id ?? null;
+      const nextWorkspaceId = requestedWs ?? existingProjectId ?? existingWorkspaceId ?? null;
+      const keepWorkspace = Boolean(nextWorkspaceId);
       upsertNoteTurso({
         id,
         userId: actor.userId,
@@ -715,8 +721,9 @@ export const ApiResources = {
         isPublished: Boolean((row as any).isPublic),
         isPinned: Boolean((row as any).isPinned),
         isTrashed: Boolean((row as any).isTrash),
-        isWorkspace: Boolean(requestedWs),
-        projectId: requestedWs || (row as any).projectId || null,
+        isWorkspace: keepWorkspace,
+        projectId: keepWorkspace ? nextWorkspaceId : null,
+        workspaceId: keepWorkspace ? nextWorkspaceId : null,
         tags: Array.isArray((row as any).tags) ? JSON.stringify((row as any).tags) : null,
         createdAt: (row as any).createdAt || (row as any).$createdAt || new Date().toISOString(),
         updatedAt: (patch.updatedAt as string) || new Date().toISOString(),
@@ -898,6 +905,7 @@ export const ApiResources = {
         dueDate: (body?.dueDate as string) || null,
         isWorkspace: Boolean(wsId),
         projectId: wsId || null,
+        workspaceId: wsId || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
