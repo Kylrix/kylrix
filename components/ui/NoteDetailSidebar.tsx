@@ -235,6 +235,7 @@ export function NoteDetailSidebar({
         ...existing,
         ...updated,
         projectId: isExplicitPersonal ? undefined : targetProjectId,
+        workspaceId: isExplicitPersonal ? undefined : ((updated as any).workspaceId ?? targetProjectId),
         isWorkspace: isExplicitPersonal ? false : isWorkspace,
       } as Notes;
       pushLiveNote(safeUpdated, { pending: false });

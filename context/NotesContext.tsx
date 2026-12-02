@@ -199,6 +199,8 @@ function normalizeVisibility(note: Notes, existingNote?: Notes): Notes {
     isPublic: getNotePublicState(note),
     tags: normalizeNoteTagValue((note as any).tags),
     projectId: isExplicitPersonal ? undefined : (rawProjectId || undefined),
+    // Keep both aliases consistent: a stale workspace_id would keep the row hidden in personal.
+    workspaceId: isExplicitPersonal ? undefined : ((note as any).workspaceId ?? rawProjectId ?? undefined),
     isWorkspace: isExplicitPersonal ? false : isWorkspace,
   } as Notes;
 }
