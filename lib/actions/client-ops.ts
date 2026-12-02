@@ -60,9 +60,16 @@ import {
 } from './secure-ops';
 import { PublicResourceType } from '@/lib/share/resource-types';
 
+// A queued edit flushed after a delete would resurrect the row; drop the outbox entry first.
+async function cancelPendingFlush(id: string) {
+  try {
+    const { autonomicSyncEngine } = await import('@/lib/services/sync-engine');
+    autonomicSyncEngine.cancelPending(id);
+  } catch {}
+}
+
 // Helper to fetch JWT securely from client-side SDK
-async function getJwt(): Promise<string | undefined> {
-  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
+async function getJwt(): Promise<string | undefined> {  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
     return undefined;
   }
   try {
@@ -98,6 +105,7 @@ export async function updateVaultCredential(id: string, data: any) {
 }
 
 export async function deleteVaultCredential(id: string) {
+  await cancelPendingFlush(id);
   const jwt = await getJwt();
   return await deleteVaultCredentialSecure(id, jwt);
 }
@@ -118,6 +126,7 @@ export async function updateVaultTotp(id: string, data: any) {
 }
 
 export async function deleteVaultTotp(id: string) {
+  await cancelPendingFlush(id);
   const jwt = await getJwt();
   return await deleteVaultTotpSecure(id, jwt);
 }
@@ -237,6 +246,7 @@ export async function updateNote(noteId: string, data: any) {
 }
 
 export async function deleteNote(noteId: string) {
+  await cancelPendingFlush(noteId);
   try {
     const { deleteNoteTurso } = await import('@/lib/actions/turso-ops');
     void deleteNoteTurso(noteId).catch(() => {});
@@ -363,6 +373,7 @@ export async function updateGoal(goalId: string, data: any) {
 }
 
 export async function deleteGoal(goalId: string) {
+  await cancelPendingFlush(goalId);
   try {
     const { deleteGoalTurso } = await import('@/lib/actions/turso-ops');
     void deleteGoalTurso(goalId).catch(() => {});
@@ -512,6 +523,7 @@ export async function updateForm(formId: string, data: any, opts?: { skipPending
 }
 
 export async function deleteForm(formId: string) {
+  await cancelPendingFlush(formId);
   const jwt = await getJwt();
   return deleteFormSecure(formId, jwt);
 }
@@ -562,6 +574,7 @@ export async function updateEvent(eventId: string, data: any, opts?: { skipPendi
 }
 
 export async function deleteEvent(eventId: string) {
+  await cancelPendingFlush(eventId);
   const jwt = await getJwt();
   return deleteEventSecure(eventId, jwt);
 }
