@@ -112,7 +112,7 @@ Generic full-row upserts are banned for user-editable entities. SQLite validates
 
 Drizzle `select()` expands every declared column, so a single phantom column makes an entire table unreadable (`no such column` → feature silently empty). The Drizzle models were aligned to the live database:
 
-- `goals`: removed phantom `is_trashed` (goals hard-delete); `listGoalsTurso` no longer filters on it. This restored web goal listing.
+- `goals`: `is_trashed` was re-added to the live DB and Drizzle model (deliberate soft-delete contract); `deleteGoalTurso` stamps it, `listGoalsTurso` filters it out, and Trash restore clears it. Missing it previously made goal delete permanently destructive and Trash queries return every goal.
 - `events`: added `is_all_day` and `metadata` (existed live, were dropped on write).
 - `forms`: added `is_closed`, `fields`, `is_published`, `metadata`.
 - `comments`: removed phantom `reply_to_id` / `is_deleted`.
@@ -124,7 +124,9 @@ Secure wrappers were also fixed to stop dropping fields: `createEventSecure` now
 
 ### Trash Alias Mapping
 
-`ideas` exposes `is_trashed`, while events/forms expose `is_trash`. API paths send Appwrite-style `isTrash`/`isDeleted`; the generic adapter now maps those aliases onto `isTrashed` only when the table has no native `isTrash` property. This makes `ApiResources.deleteNote` actually soft-delete the physical row instead of relying solely on the async Turso mirror.
+`ideas` and `goals` expose `is_trashed`, while events/forms expose `is_trash`. API paths send Appwrite-style `isTrash`/`isDeleted`; the generic adapter maps those aliases onto `isTrashed` only when the table has no native `isTrash` property (`getColumn` does the same for `listRows` filters, so `Query.equal('isTrash', ...)` works on every trashable table). This makes API deletes soft-delete the physical row instead of relying solely on the async Turso mirror.
+
+`updateRowSecure` broadcasts a realtime `update` when the patch restores an item (`isTrash: false` / `isDeleted: false`) so open boards and lists re-add the row without a manual refresh; permanent delete from Trash still goes through cascade delete/hard delete.
 
 ### Missing Live Tables (Applied Migration)
 
