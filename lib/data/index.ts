@@ -330,8 +330,16 @@ export const account = {
   async createSession(..._args: any[]): Promise<any> { return {}; },
   async createEmailPasswordSession(..._args: any[]): Promise<any> { return {}; },
   async deleteSession(..._args: any[]): Promise<any> { return {}; },
-  async getPrefs(): Promise<any> { return {}; },
-  async updatePrefs(..._args: any[]): Promise<any> { return {}; },
+  async getPrefs(): Promise<any> {
+    const userId = await resolveCurrentUserId();
+    if (!userId) return {};
+    return readUserPreferences(userId);
+  },
+  async updatePrefs(prefs: any): Promise<any> {
+    const userId = await resolveCurrentUserId();
+    if (!userId || !prefs) return {};
+    return writeUserPreferences(userId, prefs);
+  },
   async updateName(_name: string): Promise<any> { return { success: true }; },
   async hasMasterpass(): Promise<boolean> { return false; },
   async searchGlobalProfiles(..._args: any[]): Promise<any[]> { return []; },
@@ -362,12 +370,87 @@ export const storage = {
   async deleteFile(..._args: any[]): Promise<any> { return {}; },
 };
 
+async function readUserPreferences(userId: string): Promise<Record<string, any>> {
+  if (!userId) return {};
+  try {
+    const { getUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+    const res = await getUserSettingsTurso(userId);
+    if (res?.success && res.settings?.preferences) {
+      const parsed = JSON.parse(res.settings.preferences);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    }
+  } catch {}
+  return {};
+}
+
+async function writeUserPreferences(userId: string, patch: Record<string, any>): Promise<Record<string, any>> {
+  if (!userId || !patch) return {};
+  const { getUserSettingsTurso, upsertUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+  const existing = await getUserSettingsTurso(userId).catch(() => null);
+  const current = await readUserPreferences(userId);
+  const merged = { ...current, ...patch };
+  await upsertUserSettingsTurso({
+    id: existing?.settings?.id || `settings-${userId}`,
+    userId,
+    preferences: JSON.stringify(merged),
+    securityFlags: existing?.settings?.securityFlags || '{}',
+    createdAt: existing?.settings?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+  return merged;
+}
+
+async function resolveCurrentUserId(): Promise<string | null> {
+  if (typeof window !== 'undefined') {
+    const snapshot = getCurrentUserSnapshot();
+    if (snapshot?.$id) return snapshot.$id;
+    try {
+      const { authClient } = await import('@/lib/auth/better-auth-client');
+      const session = await authClient.getSession();
+      return session?.data?.user?.id || null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const { auth } = await import('@/lib/auth/better-auth');
+    const { headers } = await import('next/headers');
+    const session = await auth.api.getSession({ headers: await headers() });
+    return session?.user?.id || getCurrentUserSnapshot()?.$id || null;
+  } catch {
+    return getCurrentUserSnapshot()?.$id || null;
+  }
+}
+
 export const users = {
-  async get(_id: string): Promise<any> { return null; },
-  async getPrefs(_id?: string): Promise<any> { return {}; },
-  async list(_queries?: any[]): Promise<{ total: number; users: any[] }> { return { total: 0, users: [] }; },
+  async get(id: string): Promise<any> {
+    if (!id) return null;
+    try {
+      const { db } = await import('@/lib/db');
+      const schema = await import('@/lib/db/schema');
+      const { eq } = await import('drizzle-orm');
+      const rows = await db.select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
+      if (rows.length === 0) return null;
+      const u = rows[0] as any;
+      return { $id: u.id, id: u.id, name: u.name, email: u.email, prefs: {} };
+    } catch {
+      return null;
+    }
+  },
+  async getPrefs(id?: string): Promise<any> {
+    const userId = id || (await resolveCurrentUserId());
+    if (!userId) return {};
+    return readUserPreferences(userId);
+  },
+  async list(_queries?: any[]): Promise<{ total: number; users: any[] }> {
+    return { total: 0, users: [] };
+  },
   async create(_id: string, _email: string, _phone?: string, _password?: string, _name?: string): Promise<any> { return { $id: _id }; },
-  async updatePrefs(_id: string, _prefs: any): Promise<any> { return {}; },
+  async updatePrefs(id: string, prefs: any): Promise<any> {
+    const userId = id || (await resolveCurrentUserId());
+    if (!userId || !prefs) return {};
+    return writeUserPreferences(userId, prefs);
+  },
 };
 
 export const teams = {
