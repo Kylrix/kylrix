@@ -330,7 +330,7 @@ export async function createFormSecure(data: any, jwt?: string) {
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
-  const id = ulid();
+  const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
 
   await upsertFormTurso({
@@ -344,7 +344,7 @@ export async function createFormSecure(data: any, jwt?: string) {
     updatedAt: now,
   });
 
-  return JSON.parse(JSON.stringify({ $id: id, id, userId: actor.$id, ...data }));
+  return JSON.parse(JSON.stringify({ ...data, $id: id, id, userId: actor.$id }));
 }
 
 export async function listUserFormsSecure(userId?: string, jwt?: string) {
@@ -364,15 +364,30 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
 
-  await upsertFormTurso({
-    id: formId,
-    userId: actor.$id,
-    title: data.title || 'Untitled Form',
-    description: data.description || '',
-    updatedAt: now,
-  });
+  // Partial patches (close form, toggle visibility...) must not reset title or schema.
+  const patch: Record<string, any> = { id: formId, userId: actor.$id, updatedAt: now };
+  for (const key of [
+    'title', 'description', 'schema', 'settings', 'status', 'visibility',
+    'isPublic', 'isPinned', 'isTrash', 'isWorkspace', 'workspaceId',
+    'isMultiple', 'source', 'metadata', 'dek',
+  ]) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+  if (patch.schema !== undefined && typeof patch.schema !== 'string') {
+    patch.schema = JSON.stringify(patch.schema || []);
+  }
+  if (patch.settings !== undefined && typeof patch.settings !== 'string') {
+    patch.settings = JSON.stringify(patch.settings || {});
+  }
+  const personalIntent = patch.isWorkspace === false || patch.workspaceId === null;
+  if (personalIntent) {
+    patch.isWorkspace = false;
+    patch.workspaceId = null;
+  }
 
-  return JSON.parse(JSON.stringify({ $id: formId, id: formId, ...data }));
+  await upsertFormTurso(patch as any);
+
+  return JSON.parse(JSON.stringify({ ...data, $id: formId, id: formId }));
 }
 
 export async function deleteFormSecure(formId: string, jwt?: string) {
@@ -391,20 +406,22 @@ export async function createEventSecure(data: any, jwt?: string) {
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
-  const id = ulid();
+  // Honor the client/draft id so the UI never keeps an id that was not persisted.
+  const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
 
   await upsertEventTurso({
     id,
     userId: actor.$id,
     title: data.title || 'Event',
+    description: data.description || '',
     startTime: data.startTime || now,
     endTime: data.endTime || now,
     createdAt: now,
     updatedAt: now,
   });
 
-  return JSON.parse(JSON.stringify({ $id: id, id, ...data }));
+  return JSON.parse(JSON.stringify({ ...data, $id: id, id, userId: actor.$id }));
 }
 
 export async function updateEventSecure(eventId: string, data: any, jwt?: string) {
