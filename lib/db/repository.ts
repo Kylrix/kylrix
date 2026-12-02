@@ -700,6 +700,9 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       if (k.startsWith('$') || k === 'id' || v === undefined) continue;
       if (validKeys.has(k)) {
         insertData[k] = v;
+      } else if ((k === 'isTrash' || k === 'isDeleted') && validKeys.has('isTrashed')) {
+        // Trash aliases share one physical column on notes-style tables.
+        insertData.isTrashed = v;
       } else {
         const camel = k.replace(/_([a-z0-9])/g, (_, g) => g.toUpperCase());
         if (validKeys.has(camel)) {
@@ -813,6 +816,8 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       if (k.startsWith('$') || k === 'id' || v === undefined) continue;
       if (validKeys.has(k)) {
         updateData[k] = v;
+      } else if ((k === 'isTrash' || k === 'isDeleted') && validKeys.has('isTrashed')) {
+        updateData.isTrashed = v;
       } else {
         const camel = k.replace(/_([a-z0-9])/g, (_, g) => g.toUpperCase());
         if (validKeys.has(camel)) {

@@ -121,3 +121,7 @@ Drizzle `select()` expands every declared column, so a single phantom column mak
 - `agentic_sessions`: declared the live extras (`agent_id`, `agentic_meta`, `session_title`, `status`, `workspace_id`, `metadata`).
 
 Secure wrappers were also fixed to stop dropping fields: `createEventSecure` now forwards calendar/workspace/all-day/metadata and stamps workspace intent, and `createFormSecure`/`updateFormSecure` forward `isClosed`, `isPublished`, `fields`, `metadata` and workspace links. `TursoDatabaseAdapter.updateRow` now patches vault/TOTP normalized fields only when supplied, so renames and pin toggles no longer reset ciphertext, workspace, or trash flags.
+
+### Trash Alias Mapping
+
+`ideas` exposes `is_trashed`, while events/forms expose `is_trash`. API paths send Appwrite-style `isTrash`/`isDeleted`; the generic adapter now maps those aliases onto `isTrashed` only when the table has no native `isTrash` property. This makes `ApiResources.deleteNote` actually soft-delete the physical row instead of relying solely on the async Turso mirror.
