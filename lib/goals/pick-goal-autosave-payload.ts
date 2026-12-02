@@ -32,6 +32,12 @@ export function pickGoalAutosavePayload(task: Task): Record<string, unknown> {
   const rawTitle = typeof task.title === 'string' ? task.title.trim() : '';
   const title = clampNoteTitle(rawTitle || 'Untitled Goal', 'Untitled Goal').slice(0, 255);
 
+  // Offline/queued flushes must keep the goal in its workspace; without this the row is
+  // re-inserted into the personal workspace and disappears from the custom workspace grid.
+  const rawProjectId = typeof task.projectId === 'string' ? task.projectId.trim() : '';
+  const workspaceLink =
+    rawProjectId && !['inbox', 'personal', 'default'].includes(rawProjectId) ? rawProjectId : null;
+
   const assigneeIds = (task.assigneeIds || [])
     .filter((id) => !!id && id !== 'guest' && id !== 'thread')
     .map((id) => String(id).trim().slice(0, 36))
@@ -80,6 +86,9 @@ export function pickGoalAutosavePayload(task: Task): Record<string, unknown> {
     isArchived: !!task.isArchived,
     isDeleted: false,
     isTrash: false,
+    isWorkspace: Boolean(workspaceLink),
+    projectId: workspaceLink,
+    workspaceId: workspaceLink,
     dek: task.dek ? String(task.dek).slice(0, 1000) : null,
     tags: sanitizedTags,
   };
