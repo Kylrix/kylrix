@@ -39,15 +39,32 @@ export async function updateUserPreferencesAction(
   const actor = await getActor(jwt);
   if (!actor) throw new Error('Unauthorized');
 
-  const merged = { ...(actor.prefs || {}), ...newPrefs };
+  // A single preference change must merge into stored settings instead of replacing them.
+  let currentPrefs: Record<string, any> = {};
+  let securityFlags = '{}';
+  let createdAt = new Date().toISOString();
+  try {
+    const res = await getUserSettingsTurso(actor.$id);
+    if (res.success && res.settings) {
+      if (res.settings.preferences) {
+        try { currentPrefs = JSON.parse(res.settings.preferences) || {}; } catch {}
+      }
+      if (res.settings.securityFlags) securityFlags = res.settings.securityFlags;
+      if (res.settings.createdAt) createdAt = res.settings.createdAt;
+    }
+  } catch (err: any) {
+    console.warn('[updateUserPreferencesAction] Existing settings read warning:', err.message);
+  }
+
+  const merged = { ...(actor.prefs || {}), ...currentPrefs, ...newPrefs };
 
   try {
     await upsertUserSettingsTurso({
       id: `settings-${actor.$id}`,
       userId: actor.$id,
       preferences: JSON.stringify(merged),
-      securityFlags: '{}',
-      createdAt: new Date().toISOString(),
+      securityFlags,
+      createdAt,
       updatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
