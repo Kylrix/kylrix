@@ -23,6 +23,7 @@ import {
   markComposeDraft,
   markComposePersisted,
   isUnpersistedComposeDraft,
+  isEphemeralComposeNoteId,
   markNotePersistedRemote} from '@/lib/notes/compose-draft-registry';
 import {
   mergeServerPageWithLocalCopy,
@@ -50,10 +51,23 @@ function mergeFetchedNotesWithLocalDrafts(
   localNotes: Notes[],
   guards: Map<string, LiveEditGuard>,
   deletedIds?: Set<string>,
+  opts?: { completeServerPage?: boolean },
 ): Notes[] {
+  const localOnlyIsLive = (row: Notes) => {
+    if (!row?.$id) return false;
+    if (isEphemeralComposeNoteId(row.$id)) return true;
+    if (guards.has(row.$id)) return true;
+    if (autonomicSyncEngine.isPending(row.$id)) return true;
+    if (LocalEngine.hasObjectDiff(row.$id, row)) return true;
+    // Unclaimed guest drafts can still be claimed by the signed-in user.
+    return !row.userId || row.userId === 'guest';
+  };
+
   return mergeServerPageWithLocalCopy<Notes>({
     serverBatch,
-    localNotes,
+    // When the server page is complete, clean local-only rows are phantoms (hard-deleted
+    // remotely, or legacy unscoped cache from another account) and must not linger.
+    localNotes: opts?.completeServerPage ? localNotes.filter(localOnlyIsLive) : localNotes,
     guards,
     deletedIds,
     normalize: normalizeVisibility,
@@ -467,7 +481,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           if (user?.$id) {
             try {
               const { listNotesTurso } = await import('@/lib/actions/turso-ops');
-              const tursoRes = await listNotesTurso(user.$id);
+              const tursoRes = await listNotesTurso(user.$id, { fresh: true });
               if (tursoRes?.success && Array.isArray(tursoRes.rows) && tursoRes.rows.length > 0) {
                 return {
                   rows: tursoRes.rows.map((r: any) => ({ ...r, $id: r.id || r.$id })),
@@ -503,6 +517,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             Array.isArray(prev) ? prev : [],
             liveEditGuardsRef.current,
             deletedIds,
+            { completeServerPage: !res?.hasMore },
           ),
         );
         setTotalNotes(res?.total || 0);
@@ -734,28 +749,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       updatedAt: isPending ? nowIso : (note.updatedAt || note.$updatedAt || nowIso),
     };
     upsertNote(stamped);
-    // Aggressive Tier 1: Mirror directly to Turso so ideas are never lost
-    if (activeUserId && activeUserId !== 'guest') {
-      void import('@/lib/actions/turso-ops').then(({ upsertNoteTurso }) => {
-        upsertNoteTurso({
-          id: stamped.$id,
-          userId: activeUserId,
-          title: stamped.title || '',
-          content: stamped.content || '',
-          isLocked: Boolean((stamped as any).isLocked),
-          isPublished: Boolean((stamped as any).isPublished),
-          isPinned: Boolean((stamped as any).isPinned),
-          isTrashed: Boolean((stamped as any).isTrash || (stamped as any).isTrashed),
-          isWorkspace: Boolean((stamped as any).isWorkspace),
-          projectId: (stamped as any).projectId || null,
-          workspaceId: (stamped as any).workspaceId || (stamped as any).projectId || null,
-          category: (stamped as any).category || null,
-          tags: Array.isArray(stamped.tags) ? JSON.stringify(stamped.tags) : ((stamped.tags as any) || null),
-          createdAt: stamped.createdAt || stamped.$createdAt || nowIso,
-          updatedAt: stamped.updatedAt || stamped.$updatedAt || nowIso,
-        }).catch((err) => console.warn('[NotesContext] Turso upsertNoteTurso failed:', err));
-      }).catch(() => {});
-    }
+    // Remote persistence is exclusively the sync engine's job. Writing Turso here made every
+    // keystroke a network round-trip and raced the 300ms coalesced flush.
     // Sync engine is SoT for amber — enqueue live revision (never an Appwrite field).
     if (isPending) {
       autonomicSyncEngine.markPending(stamped.$id, stamped.updatedAt, stamped);
@@ -977,6 +972,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (isDelete || isTrash) {
         liveEditGuardsRef.current.delete(payload.$id);
         autonomicSyncEngine.markConfirmed(payload.$id);
+        // Tombstone locally so hydration/soft-refresh cannot resurrect a remote delete.
+        void LocalEngine.markDeleted(payload.$id, activeUserId);
         setNotes(prev => prev.filter(n => n.$id !== payload.$id));
         setTotalNotes(prev => Math.max(0, prev - 1));
         setPinnedIds(prev => prev.filter(id => id !== payload.$id));
@@ -1056,7 +1053,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         (sub as any).unsubscribe();
       }
     };
-  }, [isAuthenticated, user?.$id, setCachedData, invalidate, opportunisticallyDecryptNote, INITIAL_NOTES_CACHE_KEY, scheduleInvalidateInitialNotesPage, transferComposeSession]);
+  }, [isAuthenticated, user?.$id, activeUserId, setCachedData, invalidate, opportunisticallyDecryptNote, INITIAL_NOTES_CACHE_KEY, scheduleInvalidateInitialNotesPage, transferComposeSession]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

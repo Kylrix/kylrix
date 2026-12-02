@@ -84,7 +84,9 @@ export async function loadNotesFromLocalCopy(opts: {
     if (db?.notes) {
       const selector: any = { _deleted: { $ne: true } };
       if (userId && userId !== 'guest') {
-        selector.$or = [{ userId: { $eq: userId } }, { userId: { $eq: 'guest' } }, { userId: { $exists: false } }];
+        // Never hydrate another account's guest rows into a signed-in session. Rows with no
+        // owner are unclaimed local drafts and may still be claimed by this user.
+        selector.$or = [{ userId: { $eq: userId } }, { userId: { $exists: false } }];
       }
       const rxRows = (await db.notes.find({ selector }).exec().catch(() => []))
         .map((d: any) => (d.toJSON ? d.toJSON() : d));
@@ -104,16 +106,21 @@ export async function loadNotesFromLocalCopy(opts: {
   // 3) LocalEngine flat list — check f_notes_list_${userId}, f_ideas_${userId}, f_notes_list, f_notes_list_guest, and f_ideas_guest
   try {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
-    const [userList, userIdeasObj, unPrefixedList, guestList, guestIdeasObj] = await Promise.all([
-      LocalEngine.cacheGet<any[]>(`f_notes_list_${userId}`).catch(() => null),
-      LocalEngine.cacheGet<{ rows?: any[] } | any[]>(`f_ideas_${userId}`).catch(() => null),
-      LocalEngine.cacheGet<any[]>('f_notes_list').catch(() => null),
-      LocalEngine.cacheGet<any[]>('f_notes_list_guest').catch(() => null),
-      LocalEngine.cacheGet<{ rows?: any[] } | any[]>('f_ideas_guest').catch(() => null),
-    ]);
+    // Unscoped/guest pockets are legacy shared buckets and can contain another account's rows.
+    // Only a guest session may read them.
+    const userList = await LocalEngine.cacheGet<any[]>(`f_notes_list_${userId}`).catch(() => null);
+    const userIdeasObj = await LocalEngine.cacheGet<{ rows?: any[] } | any[]>(`f_ideas_${userId}`).catch(() => null);
     const userIdeasList = Array.isArray(userIdeasObj) ? userIdeasObj : userIdeasObj?.rows;
-    const guestIdeasList = Array.isArray(guestIdeasObj) ? guestIdeasObj : guestIdeasObj?.rows;
-    const candidates = (userList?.length ? userList : (userIdeasList?.length ? userIdeasList : (unPrefixedList?.length ? unPrefixedList : (guestList?.length ? guestList : guestIdeasList)))) || [];
+    let candidates: any[] = userList?.length ? userList : (userIdeasList || []);
+    if (!candidates.length && userId === 'guest') {
+      const [unPrefixedList, guestList, guestIdeasObj] = await Promise.all([
+        LocalEngine.cacheGet<any[]>('f_notes_list').catch(() => null),
+        LocalEngine.cacheGet<any[]>('f_notes_list_guest').catch(() => null),
+        LocalEngine.cacheGet<{ rows?: any[] } | any[]>('f_ideas_guest').catch(() => null),
+      ]);
+      const guestIdeasList = Array.isArray(guestIdeasObj) ? guestIdeasObj : guestIdeasObj?.rows;
+      candidates = unPrefixedList?.length ? unPrefixedList : (guestList?.length ? guestList : (guestIdeasList || []));
+    }
     const notes = candidates.map((row) => normalizeNoteRow(row, userId)).filter((n): n is Notes => !!n);
     if (notes.length) {
       return {

@@ -364,7 +364,8 @@ function NoteDetailContainer({
     if ((notes || []).some((n) => n.$id === noteId)) return;
     const seedNote = (seed?.$id === noteId ? seed : null) || getCachedData<Notes>(`note_${noteId}`);
     if (!seedNote?.$id) return;
-    pushLiveNote(seedNote);
+    // Seed already exists remotely; never enqueue it as a pending write.
+    pushLiveNote(seedNote, { pending: false });
     setCachedData(`note_${noteId}`, seedNote);
   }, [noteId, notes, seed, pushLiveNote, setCachedData, getCachedData]);
 

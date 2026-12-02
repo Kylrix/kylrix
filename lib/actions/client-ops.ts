@@ -128,6 +128,13 @@ export async function listVaultTotps(userId: string, workspaceId?: string | null
 }
 
 // --- Notes CRUD ---
+function resolveNoteWorkspaceId(data: any): string | null {
+  const raw = data?.projectId ?? data?.project_id ?? data?.workspaceId ?? data?.workspace_id ?? null;
+  if (!raw) return null;
+  if (raw === 'inbox' || raw === 'personal' || raw === 'default') return null;
+  return String(raw);
+}
+
 export async function createNote(data: any) {
   const noteId = data?.$id || data?.id || `note_${Date.now()}`;
   let userId = data?.userId || data?.creatorId;
@@ -136,6 +143,9 @@ export async function createNote(data: any) {
       userId = await getBetterAuthUserId();
     } catch {}
   }
+
+  // A row can only belong to a workspace if it has a concrete workspace id.
+  const workspaceId = resolveNoteWorkspaceId(data);
 
   // Primary write to Turso
   if (userId && userId !== 'guest') {
@@ -149,9 +159,9 @@ export async function createNote(data: any) {
      isPublished: Boolean(data?.isPublished),
      isPinned: Boolean(data?.isPinned),
      isTrashed: Boolean(data?.isTrash || data?.isTrashed),
-     isWorkspace: Boolean(data?.isWorkspace),
-     projectId: data?.projectId || null,
-     workspaceId: data?.projectId || null,
+     isWorkspace: Boolean(workspaceId),
+     projectId: workspaceId,
+     workspaceId,
      category: data?.category || null,
      tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags || null),
      createdAt: data?.createdAt || new Date().toISOString(),
@@ -159,7 +169,7 @@ export async function createNote(data: any) {
     });
   }
 
-  return { $id: noteId, ...data };
+  return { $id: noteId, ...data, isWorkspace: Boolean(workspaceId), projectId: workspaceId ?? undefined };
 }
 
 export async function updateNote(noteId: string, data: any) {
@@ -169,6 +179,14 @@ export async function updateNote(noteId: string, data: any) {
       userId = await getBetterAuthUserId();
     } catch {}
   }
+
+  // Only touch workspace columns when the caller actually expresses workspace intent.
+  // Otherwise a title-only patch would silently move the note out of its workspace.
+  const hasWorkspaceField =
+    !!data && ('projectId' in data || 'project_id' in data || 'workspaceId' in data || 'workspace_id' in data);
+  const hasWorkspaceIntent = hasWorkspaceField || typeof data?.isWorkspace === 'boolean';
+  const workspaceId = hasWorkspaceField ? resolveNoteWorkspaceId(data) : undefined;
+  const personalIntent = data?.isWorkspace === false || (hasWorkspaceField && workspaceId === null);
 
   // 1. Primary write to Turso (MUST happen unconditionally so Turso stays in sync)
   if (userId && userId !== 'guest') {
@@ -182,9 +200,9 @@ export async function updateNote(noteId: string, data: any) {
      isPublished: typeof data?.isPublished === 'boolean' ? data.isPublished : undefined,
      isPinned: typeof data?.isPinned === 'boolean' ? data.isPinned : undefined,
      isTrashed: typeof (data?.isTrash ?? data?.isTrashed) === 'boolean' ? Boolean(data?.isTrash ?? data?.isTrashed) : undefined,
-     isWorkspace: typeof data?.isWorkspace === 'boolean' ? data.isWorkspace : undefined,
-     projectId: data?.projectId,
-     workspaceId: data?.projectId || data?.workspaceId,
+     isWorkspace: hasWorkspaceIntent ? (personalIntent ? false : Boolean(workspaceId)) : undefined,
+     projectId: hasWorkspaceIntent ? (workspaceId ?? null) : undefined,
+     workspaceId: hasWorkspaceIntent ? (workspaceId ?? null) : undefined,
      category: data?.category,
      tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags ?? undefined),
      updatedAt: new Date().toISOString(),

@@ -38,9 +38,27 @@ const inMemoryCacheSnapshots = new Map<string, string>();
 const inMemoryCacheData = new Map<string, { data: any; timestamp: number }>();
 const inMemoryDeletedIds = new Set<string>();
 
+let deletedIdsUserId: string | null = null;
+
 function ensureDeletedIdsLoaded(userId?: string): Set<string> {
   if (typeof window === 'undefined') return inMemoryDeletedIds;
   const uid = userId || 'guest';
+  // Tombstones are per-account. Reusing the in-memory set across a user switch would hide
+  // unrelated rows of the next account.
+  if (deletedIdsUserId !== uid) {
+    inMemoryDeletedIds.clear();
+    deletedIdsUserId = uid;
+    try {
+      const raw = localStorage.getItem(`f_deleted_ids_${uid}`);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          arr.forEach((id) => inMemoryDeletedIds.add(String(id)));
+        }
+      }
+    } catch {}
+    return inMemoryDeletedIds;
+  }
   if (inMemoryDeletedIds.size === 0) {
     try {
       const raw = localStorage.getItem(`f_deleted_ids_${uid}`);

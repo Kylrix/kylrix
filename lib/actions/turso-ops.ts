@@ -33,7 +33,18 @@ function asBoolean(value: unknown): boolean | undefined {
  * constraints (created_at/updated_at/user_id), which previously broke every web edit.
  */
 function shapeNoteWrite(data: Record<string, any>, fallbackNow: string) {
-  const projectId = data.projectId ?? data.project_id ?? data.workspaceId ?? data.workspace_id ?? undefined;
+  const hasProjectField = 'projectId' in data || 'project_id' in data;
+  const hasWorkspaceField = 'workspaceId' in data || 'workspace_id' in data;
+  const projectId = hasProjectField ? (data.projectId ?? data.project_id ?? null) : undefined;
+  const workspaceId = hasWorkspaceField ? (data.workspaceId ?? data.workspace_id ?? null) : projectId;
+  const isWorkspace = asBoolean(data.isWorkspace ?? data.is_workspace);
+  // Explicit personal intent must clear BOTH columns, otherwise stale workspace_id keeps
+  // the idea hidden from the personal view.
+  const personalIntent =
+    isWorkspace === false ||
+    (hasProjectField && projectId === null) ||
+    (!hasProjectField && hasWorkspaceField && workspaceId === null);
+
   const hasCreatedAt = data.createdAt || data.$createdAt || data.created_at;
   const tags = Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags ?? undefined);
   return stripUndefined({
@@ -46,9 +57,9 @@ function shapeNoteWrite(data: Record<string, any>, fallbackNow: string) {
     isPublished: asBoolean(data.isPublished ?? data.is_published),
     isPinned: asBoolean(data.isPinned ?? data.is_pinned),
     isTrashed: asBoolean(data.isTrashed ?? data.isTrash ?? data.is_trashed),
-    isWorkspace: asBoolean(data.isWorkspace ?? data.is_workspace),
-    workspaceId: data.workspaceId ?? data.workspace_id ?? projectId ?? undefined,
-    projectId: projectId ?? undefined,
+    isWorkspace: personalIntent ? false : isWorkspace,
+    workspaceId: personalIntent ? null : workspaceId,
+    projectId: personalIntent ? null : projectId,
     category: data.category ?? undefined,
     tags,
     createdAt: hasCreatedAt || fallbackNow,
@@ -1368,10 +1379,10 @@ export async function deleteNoteTurso(noteId: string) {
   }
 }
 
-export const listNotesTurso = cache(async function listNotesTurso(userId: string) {
+export const listNotesTurso = cache(async function listNotesTurso(userId: string, opts?: { fresh?: boolean }) {
   const cacheKey = `notes:${userId}`;
   const cached = resourceCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!opts?.fresh && cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
 
