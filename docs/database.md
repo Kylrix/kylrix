@@ -21,7 +21,7 @@ The database architecture is built on top of **Turso (LibSQL / SQLite)**.
 | **Accounts** | `account` | `account` | `id`, `userId`, `providerId`, `accountAccountId` |
 | **Sessions** | `session` | `session` | `id`, `token`, `userId`, `expiresAt` |
 | **Notes** | `notes` | `notes` | `id`, `userId`, `title`, `body`, `tags`, `isPublic`, `isGuest`, `projectId` |
-| **Goals** | `goals` | `goals` | `id`, `userId`, `title`, `status`, `urgency`, `progress`, `milestones`, `projectId` |
+| **Goals** | `goals` | `goals` | `id`, `userId`, `title`, `status`, `priority`, `dueDate`, `completedAt`, `projectId`, `metadata` |
 | **Vault Credentials** | `vault` | `credentials` | `id`, `userId`, `title`, `type`, `encryptedData`, `account`, `metadata` |
 | **TOTP Secrets** | `totp` | `totp_secrets` | `id`, `userId`, `title`, `encryptedSecret`, `account`, `issuer`, `period`, `digits` |
 | **Keychain** | `keychain` | `keychain` | `id`, `userId`, `wrappedKey`, `salt`, `params`, `isArgon` |
@@ -60,6 +60,8 @@ const result = await repository.listRows('default', 'notes', [
 
 ### Legacy Payload Normalization
 When creating or updating rows (`createRow`, `updateRow`, `upsertVaultItemTurso`, `upsertTotpSecretTurso`), legacy properties from client payloads (e.g. `name`, `itemType`, `encrypted_data`, `password`, `secret`, `accountName`) are automatically mapped to standard schema columns (`title`, `type`, `encryptedData`, `account`, `encryptedSecret`) and packed into `metadata` JSON before execution. Unmapped keys are removed to prevent invalid column SQL insertion errors.
+
+Goal rows have no dedicated columns for UI-only task fields. `reminders`, `isPinned`, `isLocked`, `scheduled`, `subtasks`, `comments`, `attachments`, `timeEntries`, `assigneeIds`, `parentTaskId`, `position`, `linkedNotes`, `dek`, and label fallbacks are packed into `goals.metadata` JSON by `lib/goals/metadata.ts`. `upsertGoalTurso` shallow-merges incoming metadata with the stored object so partial patches (pin, reminder, lock toggles) never wipe sibling fields; `TaskContext` re-hydrates them on Turso fetch and realtime update.
 
 ---
 

@@ -32,4 +32,12 @@ description: System operations, dependency injection registry, Server SDK action
 - `listActivityLogs` now delegates to `listAccountLogsSecure`.
 - `getAllTags` delegates to `listTagsSecure` in the browser.
 - Services converted to `typeof window` branching + secure actions: forms, chat, threads, users, social, agentic, agent-identity, wallets, workspace hydration.
-- Still-stubbed low-priority actions: `getProfilePicturePreviewSecure`, `getGlobalProfileStatusSecure`, `getSweptConfigSecure`, `attachObjectSecure`, `detachObjectByRelationSecure`, `getObjectsByParentSecure`.
+- `tablesDB`/`databases` shims now delegate for real: server → `systemTables()`, browser → `createRowSecure`/`updateRowSecure`/`deleteRowSecure`/`listRowsSecure`/`getRowSecure`/`listRowsSecure` (owner-scoped via `canAccessRow`). This restored Trash restore/delete, ProjectAddObjectModal, and billing/coupon writes.
+- `account.getPrefs/updatePrefs` and `users.getPrefs/updatePrefs` persist in `user_settings.preferences` (pro subscription, dev mode, feed settings, active agent session all depend on this).
+- Note helpers in `lib/data` now branch: `listNotes`/`listNotesPaginated` → `listNotesTurso`; `updateNote`/`lockNote`/`unlockNote`/`toggleNoteVisibility` → `client-ops.updateNote`; `getNote` → `getRowSecure`; `createComment` → `createRowSecure`; `deleteTag` → `deleteRowSecure`.
+- `listFlowTasks`/`listKeepCredentials` (used by ProjectAddObjectModal) → `listGoalsTurso`/`listVaultCredentials`; `lockGoal`/`unlockGoal` → `client-ops.updateGoal`.
+- User resource pins use `listResourcePinsSecure`/`pinResourceSecure`/`unpinResourceSecure`; object relations use `attachObjectSecure`/`detachObjectByRelationSecure`/`getObjectsByParentSecure`.
+- `getSweptConfigSecure`/`upsertSweptConfigSecure` persist per-project auto-sweep config inside `user_settings.preferences.sweptConfigs`.
+- Notification activity (`TelemetryService.recordActivity`) and read-marking now broadcast `app_activity` create/update events on the PartyKit user room.
+- Goal extras (reminders, isPinned, isLocked, scheduled, subtasks, comments, attachments, timeEntries, assigneeIds, parentTaskId, dek, labels fallbacks) have no dedicated columns; they persist in `goals.metadata` JSON via `lib/goals/metadata.ts` (`buildGoalMetadata`/`parseGoalMetadata`). `upsertGoalTurso` merges metadata server-side so partial patches never wipe siblings.
+- Still-stubbed low-priority actions: `getProfilePicturePreviewSecure`, `getGlobalProfileStatusSecure`, `promoteThreadResourceThreadToStorySecure`.
