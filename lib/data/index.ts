@@ -983,6 +983,13 @@ export async function getCurrentPublicNoteShareUrl(id: string): Promise<string> 
 }
 
 export async function listFlowTasks(_queries?: any[]): Promise<{ rows: any[]; total: number }> {
+  if (typeof window !== 'undefined') {
+    const userId = await resolveCurrentUserId();
+    if (!userId) return { rows: [], total: 0 };
+    const { listGoalsTurso } = await import('@/lib/actions/turso-ops');
+    const res = await listGoalsTurso(userId);
+    return { rows: res?.rows || [], total: res?.rows?.length || 0 };
+  }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
     databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
@@ -1001,6 +1008,13 @@ export async function listFlowEvents(_queries?: any[]): Promise<{ rows: any[]; t
 }
 
 export async function listKeepCredentials(_queries?: any[]): Promise<{ rows: any[]; total: number }> {
+  if (typeof window !== 'undefined') {
+    const userId = await resolveCurrentUserId();
+    if (!userId) return { rows: [], total: 0 };
+    const { listVaultCredentials } = await import('@/lib/actions/client-ops');
+    const rows = await listVaultCredentials(userId);
+    return { rows: rows || [], total: rows?.length || 0 };
+  }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
     databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
@@ -1019,6 +1033,10 @@ export function isGoalLocked(goal: any): boolean {
 }
 
 export async function lockGoal(id: string): Promise<any> {
+  if (typeof window !== 'undefined') {
+    const { updateGoal } = await import('@/lib/actions/client-ops');
+    return updateGoal(id, { isLocked: true });
+  }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
     databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
@@ -1029,6 +1047,10 @@ export async function lockGoal(id: string): Promise<any> {
 }
 
 export async function unlockGoal(id: string): Promise<any> {
+  if (typeof window !== 'undefined') {
+    const { updateGoal } = await import('@/lib/actions/client-ops');
+    return updateGoal(id, { isLocked: false });
+  }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
     databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
