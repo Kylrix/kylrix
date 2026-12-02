@@ -390,13 +390,25 @@ export async function addObjectToProjectSecure(
 }
 
 export async function listProjectTaggedResourcesSecure(
-  _projectId: string,
+  projectId: string,
   _tagIds: string[],
   jwt?: string
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
-  return { notes: [], tasks: [], credentials: [], totps: [], events: [], forms: [], moments: [] };
+  const { listWorkspaceTaggedResources } = await import('@/lib/workspaces/workspace-payloads');
+  return await listWorkspaceTaggedResources(projectId);
+}
+
+export async function listProjectObjectsByKindSecure(
+  workspaceId: string,
+  entityKind: string,
+  jwt?: string
+) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { listWorkspaceObjectsByKind } = await import('@/lib/workspaces/workspace-payloads');
+  return await listWorkspaceObjectsByKind(workspaceId, entityKind);
 }
 
 export async function getSweptConfigSecure(projectId: string, jwt?: string) {
