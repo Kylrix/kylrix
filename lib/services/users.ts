@@ -81,6 +81,13 @@ export const UsersService = {
   async getProfileById(userId: string): Promise<any | null> {
     if (!userId) return null;
 
+    if (typeof window !== 'undefined') {
+      const { getProfileByIdSecure } = await import('@/lib/actions/secure-ops');
+      const row = await getProfileByIdSecure(userId).catch(() => null);
+      if (row) rememberProfileRow(row, userId);
+      return row || null;
+    }
+
     const hit = profileRowCache.get(userId);
     if (hit && Date.now() - hit.at < PROFILE_ROW_TTL_MS) {
       return hit.row ? { ...hit.row, $id: hit.row.id } : null;
@@ -104,6 +111,13 @@ export const UsersService = {
   },
 
   async updateProfile(userId: string, data: any) {
+    if (typeof window !== 'undefined') {
+      const { updateProfileSecure } = await import('@/lib/actions/secure-ops');
+      const updated = await updateProfileSecure(userId, data);
+      if (updated) rememberProfileRow(updated, userId);
+      return updated;
+    }
+
     let profile = await this.getProfileById(userId);
     if (!profile) {
       // Auto-create profile row if it doesn't exist yet
@@ -148,6 +162,10 @@ export const UsersService = {
   },
 
   async isUsernameAvailable(username: string): Promise<boolean> {
+    if (typeof window !== 'undefined') {
+      const { isUsernameAvailableSecure } = await import('@/lib/actions/secure-ops');
+      return await isUsernameAvailableSecure(username);
+    }
     const normalized = username.trim().toLowerCase().replace(/^@/, '');
     if (!normalized) return false;
 
@@ -165,6 +183,17 @@ export const UsersService = {
   },
 
   async ensureProfileForUser(user: any) {
+    if (typeof window !== 'undefined') {
+      try {
+        const { ensureProfileSecure } = await import('@/lib/actions/secure-ops');
+        const ensured = await ensureProfileSecure(user);
+        if (ensured) rememberProfileRow(ensured, ensured.userId || ensured.$id);
+        return ensured;
+      } catch (error) {
+        console.warn('[UsersService] Failed to ensure profile:', error);
+        return null;
+      }
+    }
     try {
       const userId = user.$id || user.id;
       const existing = await this.getProfileById(userId);
@@ -201,6 +230,13 @@ export const UsersService = {
   async getProfile(username: string): Promise<any | null> {
     if (!username) return null;
     const normalized = username.replace(/^@/, '').toLowerCase().trim();
+
+    if (typeof window !== 'undefined') {
+      const { getProfileByUsernameSecure } = await import('@/lib/actions/secure-ops');
+      const row = await getProfileByUsernameSecure(normalized).catch(() => null);
+      if (row) rememberProfileRow(row, normalized);
+      return row || null;
+    }
 
     try {
       const rows = await db
@@ -244,6 +280,10 @@ export const UsersService = {
 
   async getUsersByIds(ids: string[]): Promise<any[]> {
     if (!ids?.length) return [];
+    if (typeof window !== 'undefined') {
+      const { getUsersByIdsSecure } = await import('@/lib/actions/secure-ops');
+      return await getUsersByIdsSecure(ids).catch(() => []);
+    }
     try {
       const rows = await db
         .select()

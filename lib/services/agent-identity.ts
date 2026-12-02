@@ -77,6 +77,17 @@ export const AgentIdentityService = {
     framework?: string;
     avatar?: string;
   }): Promise<any> {
+    if (typeof window !== 'undefined') {
+      const { syncAgentProfileAction } = await import('@/lib/actions/agentic');
+      return await syncAgentProfileAction({
+        agentId: params.agentId,
+        name: params.name,
+        role: params.role,
+        goal: params.goal,
+        framework: params.framework,
+        avatar: params.avatar,
+      }).catch(() => null);
+    }
     const { agentId, ownerId, name, role, goal, framework = 'kylrix', avatar } = params;
     const agentUserId = `agent_${agentId}`;
     const cleanHandle = `ag_${name.trim().toLowerCase().replace(/[^a-z0-9_]/g, '') || agentId.slice(0, 8)}`;
@@ -137,6 +148,10 @@ export const AgentIdentityService = {
   },
 
   async getAgentProfile(agentId: string): Promise<any | null> {
+    if (typeof window !== 'undefined') {
+      const { getAgentProfileAction } = await import('@/lib/actions/agentic');
+      return await getAgentProfileAction(agentId).catch(() => null);
+    }
     const agentUserId = agentId.startsWith('agent_') ? agentId : `agent_${agentId}`;
     try {
       const rows = await db

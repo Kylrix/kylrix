@@ -33,6 +33,10 @@ export const WalletService = {
     supportedChains: ['eth', 'usdc', 'sol', 'btc', 'sui', 'base', 'polygon', 'arbitrum'] as SupportedWalletChain[],
 
     async listMainWallets(userId: string): Promise<WalletSummary[]> {
+        if (typeof window !== 'undefined') {
+            const { listMainWalletsSecure } = await import('@/lib/actions/secure-ops');
+            return await listMainWalletsSecure().catch(() => []);
+        }
         try {
             const rows = await db
                 .select()

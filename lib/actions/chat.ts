@@ -382,6 +382,120 @@ export async function getConversationsAction(payload: {
   );
 }
 
+export async function getConversationByIdAction(payload: {
+  conversationId: string;
+  jwt?: string;
+}) {
+  const validatedConversationId = IDSchema.parse(payload.conversationId);
+  const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(validatedJwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { eq } = await import('drizzle-orm');
+
+  const rows = await db
+    .select()
+    .from(schema.conversations)
+    .where(eq(schema.conversations.id, validatedConversationId))
+    .limit(1);
+  if (rows.length === 0) return null;
+
+  const row = rows[0];
+  let participants: string[] = [];
+  try {
+    participants = typeof row.participants === 'string' ? JSON.parse(row.participants) : (row.participants || []);
+  } catch {
+    participants = [];
+  }
+  if (row.creatorId !== actor.$id && !participants.includes(actor.$id)) {
+    throw new Error('Forbidden');
+  }
+
+  return { ...row, $id: row.id, participants };
+}
+
+async function assertMessageAccess(messageId: string, actorId: string) {
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { eq } = await import('drizzle-orm');
+
+  const rows = await db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, messageId))
+    .limit(1);
+  const message = rows[0];
+  if (!message) return null;
+
+  const convRows = await db
+    .select({ creatorId: schema.conversations.creatorId, participants: schema.conversations.participants })
+    .from(schema.conversations)
+    .where(eq(schema.conversations.id, message.conversationId))
+    .limit(1);
+  const conv = convRows[0];
+  let participants: string[] = [];
+  try {
+    participants = conv?.participants ? JSON.parse(conv.participants) : [];
+  } catch {
+    participants = [];
+  }
+
+  const isSender = message.senderId === actorId;
+  const isMember = conv?.creatorId === actorId || participants.includes(actorId);
+  if (!isSender && !isMember) throw new Error('Forbidden');
+  return message;
+}
+
+export async function deleteMessageAction(payload: { messageId: string; jwt?: string }) {
+  const validatedMessageId = IDSchema.parse(payload.messageId);
+  const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(validatedJwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const message = await assertMessageAccess(validatedMessageId, actor.$id);
+  if (!message) return { success: true };
+  if (message.senderId !== actor.$id) throw new Error('Only the sender can delete this message');
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { eq } = await import('drizzle-orm');
+  await db.delete(schema.messages).where(eq(schema.messages.id, validatedMessageId));
+  return { success: true };
+}
+
+export async function updateMessageAction(payload: {
+  messageId: string;
+  data: Record<string, unknown>;
+  jwt?: string;
+}) {
+  const validatedMessageId = IDSchema.parse(payload.messageId);
+  const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
+  if (!payload.data || typeof payload.data !== 'object') throw new Error('Invalid data');
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(validatedJwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const message = await assertMessageAccess(validatedMessageId, actor.$id);
+  if (!message) throw new Error('Message not found');
+  if (message.senderId !== actor.$id) throw new Error('Only the sender can edit this message');
+
+  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  for (const key of ['content', 'isPinned', 'isBookmark', 'metadata'] as const) {
+    if (payload.data[key] !== undefined) patch[key] = payload.data[key];
+  }
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { eq } = await import('drizzle-orm');
+  await db.update(schema.messages).set(patch as any).where(eq(schema.messages.id, validatedMessageId));
+
+  return { $id: validatedMessageId, id: validatedMessageId, ...payload.data };
+}
+
 export async function getMessagesAction(payload: {
   conversationId: string;
   limit?: number;

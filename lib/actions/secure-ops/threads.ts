@@ -42,6 +42,12 @@ export async function findThreadSecure(data: {
   return ThreadService.findByScopeKey(scopeKey);
 }
 
+export async function getThreadByIdSecure(threadId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  return ThreadService.getById(threadId);
+}
+
 export async function listThreadMessagesSecure(
   threadId: string,
   opts?: { limit?: number; rootMessageId?: string; topLevelOnly?: boolean },

@@ -23,6 +23,10 @@ const agentsCache = getNamedListCache<AgentRecord[]>('agents', 45000);
 
 export const AgenticService = {
   async listMyAgents(userId: string, force = false): Promise<AgentRecord[]> {
+    if (typeof window !== 'undefined') {
+      const { listMyAgentsAction } = await import('@/lib/actions/agentic');
+      return await listMyAgentsAction(undefined, force).catch(() => []);
+    }
     return agentsCache.fetch(async () => {
       const rows = await db
         .select()
@@ -43,6 +47,14 @@ export const AgenticService = {
     goal?: string;
     framework?: AgentFramework;
   }) {
+    if (typeof window !== 'undefined') {
+      const { createMyAgentAction } = await import('@/lib/actions/agentic');
+      return await createMyAgentAction({
+        name: input.name,
+        goal: input.goal,
+        framework: input.framework,
+      });
+    }
     const framework = input.framework === 'openclaw' || input.framework === 'hermes' ? input.framework : 'kylrix';
     const agentId = ulid();
     const now = new Date().toISOString();
@@ -97,6 +109,10 @@ export const AgenticService = {
   },
 
   async setMyAgentStatus(userId: string, agentId: string, status: AgentStatus) {
+    if (typeof window !== 'undefined') {
+      const { setMyAgentStatusAction } = await import('@/lib/actions/agentic');
+      return await setMyAgentStatusAction(agentId, status);
+    }
     const now = new Date().toISOString();
     await db
       .update(schema.agents)

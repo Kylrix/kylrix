@@ -1259,3 +1259,57 @@ export async function flagAgentConversationPointAction(
 
   return { success: true };
 }
+
+export async function listMyAgentsAction(jwt?: string, force = false) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { AgenticService } = await import('@/lib/services/agentic');
+  return await AgenticService.listMyAgents(actor.$id, force);
+}
+
+export async function createMyAgentAction(
+  input: { name: string; goal?: string; framework?: 'kylrix' | 'openclaw' | 'hermes' },
+  jwt?: string,
+) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (!input?.name?.trim()) throw new Error('Agent name is required');
+  const { AgenticService } = await import('@/lib/services/agentic');
+  return await AgenticService.createMyAgent({ ...input, userId: actor.$id });
+}
+
+export async function setMyAgentStatusAction(agentId: string, status: 'idle' | 'working', jwt?: string) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { AgenticService } = await import('@/lib/services/agentic');
+  return await AgenticService.setMyAgentStatus(actor.$id, agentId, status);
+}
+
+export async function syncAgentProfileAction(
+  params: {
+    agentId: string;
+    name: string;
+    role?: string;
+    goal?: string;
+    framework?: string;
+    avatar?: string;
+  },
+  jwt?: string,
+) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { AgentIdentityService } = await import('@/lib/services/agent-identity');
+  return await AgentIdentityService.syncAgentProfile({ ...params, ownerId: actor.$id });
+}
+
+export async function getAgentProfileAction(agentId: string, jwt?: string) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { AgentIdentityService } = await import('@/lib/services/agent-identity');
+  return await AgentIdentityService.getAgentProfile(agentId);
+}

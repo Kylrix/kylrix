@@ -196,6 +196,73 @@ export async function getUsersByIdsSecure(ids: string[]) {
   return JSON.parse(JSON.stringify(profiles));
 }
 
+export async function followUserSecure(targetUserId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (!targetUserId || targetUserId === actor.$id) throw new Error('Invalid follow target');
+  await db.insert(schema.follows).values({
+    id: ulid(),
+    followerId: actor.$id,
+    followingId: targetUserId,
+    createdAt: new Date().toISOString(),
+  }).onConflictDoNothing();
+  return { success: true, following: true };
+}
+
+export async function unfollowUserSecure(targetUserId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { and } = await import('drizzle-orm');
+  await db
+    .delete(schema.follows)
+    .where(and(eq(schema.follows.followerId, actor.$id), eq(schema.follows.followingId, targetUserId)));
+  return { success: true, following: false };
+}
+
+export async function isFollowingSecure(targetUserId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) return false;
+  const { and } = await import('drizzle-orm');
+  const rows = await db
+    .select({ id: schema.follows.id })
+    .from(schema.follows)
+    .where(and(eq(schema.follows.followerId, actor.$id), eq(schema.follows.followingId, targetUserId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function getFollowStatsSecure(userId: string) {
+  const { SocialService } = await import('@/lib/services/social');
+  const stats = await SocialService.getFollowStats(userId);
+  return JSON.parse(JSON.stringify({ followers: stats.followers, following: stats.following }));
+}
+
+async function profilesForUserIds(userIds: string[]) {
+  if (!userIds.length) return [];
+  const { inArray } = await import('drizzle-orm');
+  const rows = await db
+    .select()
+    .from(schema.profiles)
+    .where(inArray(schema.profiles.userId, userIds.slice(0, 100)));
+  return rows.map((r) => ({ ...r, $id: r.id, id: r.id }));
+}
+
+export async function listMainWalletsSecure(jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { WalletService } = await import('@/lib/services/wallets');
+  return await WalletService.listMainWallets(actor.$id);
+}
+
+export async function getFollowListSecure(userId: string, direction: 'followers' | 'following') {
+  if (!userId) return [];
+  const rows = direction === 'followers'
+    ? await db.select().from(schema.follows).where(eq(schema.follows.followingId, userId))
+    : await db.select().from(schema.follows).where(eq(schema.follows.followerId, userId));
+  const ids = rows.map((r) => (direction === 'followers' ? r.followerId : r.followingId));
+  return JSON.parse(JSON.stringify(await profilesForUserIds(ids)));
+}
+
 export async function createRowSecure(
   databaseId: string,
   tableId: string,
@@ -686,8 +753,90 @@ export async function searchGlobalUsersSecure(_query: string, _limit = 20, _call
   return [];
 }
 
-export async function getProfileByUsernameSecure(_username: string) {
+export async function getProfileByUsernameSecure(username: string) {
+  const normalized = String(username || '').replace(/^@/, '').toLowerCase().trim();
+  if (!normalized) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(schema.profiles)
+      .where(eq(schema.profiles.username, normalized))
+      .limit(1);
+    if (rows.length > 0) return { ...rows[0], $id: rows[0].id };
+  } catch {}
   return null;
+}
+
+export async function getProfileByIdSecure(userId: string) {
+  if (!userId) return null;
+  try {
+    const rows = await db
+      .select()
+      .from(schema.profiles)
+      .where(eq(schema.profiles.userId, userId))
+      .limit(1);
+    if (rows.length > 0) return { ...rows[0], $id: rows[0].id };
+  } catch {}
+  return null;
+}
+
+export async function ensureProfileSecure(user: any, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const targetId = user?.$id || user?.id;
+  if (!targetId || (targetId !== actor.$id && !isEnvAdminUser(actor))) throw new Error('Forbidden');
+
+  const { UsersService } = await import('@/lib/services/users');
+  return await UsersService.ensureProfileForUser({ ...user, $id: targetId });
+}
+
+export async function isUsernameAvailableSecure(username: string) {
+  const normalized = String(username || '').trim().toLowerCase().replace(/^@/, '');
+  if (!normalized) return false;
+  try {
+    const rows = await db
+      .select({ id: schema.profiles.id })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.username, normalized))
+      .limit(1);
+    return rows.length === 0;
+  } catch {
+    return true;
+  }
+}
+
+export async function updateProfileSecure(userId: string, data: Record<string, any>, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (userId !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');
+
+  const allowed = [
+    'username', 'displayName', 'bio', 'avatar', 'avatarUrl', 'bannerUrl', 'website',
+    'socialLinks', 'preferences', 'publicKey', 'walletAddress', 'status', 'metadata',
+    'isPublic', 'isGuest', 'isAvatar', 'isContact', 'isOnlineVisible',
+  ] as const;
+  const patch: Record<string, any> = {};
+  for (const key of allowed) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+  patch.updatedAt = new Date().toISOString();
+
+  const existing = await db
+    .select({ id: schema.profiles.id })
+    .from(schema.profiles)
+    .where(eq(schema.profiles.userId, userId))
+    .limit(1);
+
+  if (existing.length === 0) {
+    const { UsersService } = await import('@/lib/services/users');
+    const username =
+      (typeof data?.username === 'string' && data.username.trim()) ||
+      `u${userId.slice(0, 12)}`;
+    return await UsersService.createProfile(userId, username.replace(/^@/, '').toLowerCase(), patch);
+  }
+
+  await db.update(schema.profiles).set(patch).where(eq(schema.profiles.userId, userId));
+  return { ...existing[0], ...patch, userId, $id: existing[0].id };
 }
 
 export async function promotethreadResourceThreadToStorySecure(_resourceId: string, _resourceType: string, _jwt?: string) {
@@ -698,8 +847,16 @@ export async function deletethreadThreadSecure(_threadId: string, _jwt?: string)
   return { success: true };
 }
 
-export async function deleteThreadSecure(_threadId: string, _jwt?: string) {
-  return { success: true };
+export async function deleteThreadSecure(threadId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { ThreadService } = await import('@/lib/services/threads');
+  const thread = await ThreadService.getById(threadId);
+  if (!thread) return { success: true };
+  if (thread.ownerId !== actor.$id && thread.creatorId !== actor.$id && !isEnvAdminUser(actor)) {
+    throw new Error('Forbidden');
+  }
+  return await ThreadService.deleteThread(threadId);
 }
 
 export async function getGlobalProfileStatusSecure(_userId: string) {

@@ -86,6 +86,10 @@ export const SocialService = {
   },
 
   async followUser(followerId: string, followingId: string) {
+    if (typeof window !== 'undefined') {
+      const { followUserSecure } = await import('@/lib/actions/secure-ops');
+      return await followUserSecure(followingId);
+    }
     const id = ulid();
     await db.insert(schema.follows).values({
       id,
@@ -97,6 +101,10 @@ export const SocialService = {
   },
 
   async unfollowUser(followerId: string, followingId: string) {
+    if (typeof window !== 'undefined') {
+      const { unfollowUserSecure } = await import('@/lib/actions/secure-ops');
+      return await unfollowUserSecure(followingId);
+    }
     await db
       .delete(schema.follows)
       .where(and(eq(schema.follows.followerId, followerId), eq(schema.follows.followingId, followingId)));
@@ -104,6 +112,10 @@ export const SocialService = {
   },
 
   async isFollowing(followerId: string, followingId: string) {
+    if (typeof window !== 'undefined') {
+      const { isFollowingSecure } = await import('@/lib/actions/secure-ops');
+      return await isFollowingSecure(followingId);
+    }
     const rows = await db
       .select()
       .from(schema.follows)
@@ -113,6 +125,11 @@ export const SocialService = {
   },
 
   async getFollowStats(userId: string) {
+    if (typeof window !== 'undefined') {
+      const { getFollowStatsSecure } = await import('@/lib/actions/secure-ops');
+      const stats = await getFollowStatsSecure(userId);
+      return { ...stats, followerRows: [], followingRows: [] };
+    }
     try {
       const followers = await db
         .select()
@@ -134,12 +151,40 @@ export const SocialService = {
     }
   },
 
-  async getFollowers(_userId: string, _currentUserId?: string) {
-    return [];
+  async getFollowers(userId: string, _currentUserId?: string) {
+    if (typeof window !== 'undefined') {
+      const { getFollowListSecure } = await import('@/lib/actions/secure-ops');
+      return await getFollowListSecure(userId, 'followers');
+    }
+    try {
+      const rows = await db.select().from(schema.follows).where(eq(schema.follows.followingId, userId));
+      return await this._profilesForUsers(rows.map((r) => r.followerId));
+    } catch {
+      return [];
+    }
   },
 
-  async getFollowing(_userId: string, _currentUserId?: string) {
-    return [];
+  async getFollowing(userId: string, _currentUserId?: string) {
+    if (typeof window !== 'undefined') {
+      const { getFollowListSecure } = await import('@/lib/actions/secure-ops');
+      return await getFollowListSecure(userId, 'following');
+    }
+    try {
+      const rows = await db.select().from(schema.follows).where(eq(schema.follows.followerId, userId));
+      return await this._profilesForUsers(rows.map((r) => r.followingId));
+    } catch {
+      return [];
+    }
+  },
+
+  async _profilesForUsers(userIds: string[]) {
+    if (!userIds.length) return [];
+    const { inArray } = await import('drizzle-orm');
+    const rows = await db
+      .select()
+      .from(schema.profiles)
+      .where(inArray(schema.profiles.userId, userIds.slice(0, 100)));
+    return rows.map((r) => ({ ...r, $id: r.id, id: r.id }));
   },
 
   async searchMoments(_query: string, _userId?: string) {

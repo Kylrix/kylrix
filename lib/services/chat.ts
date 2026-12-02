@@ -4,7 +4,14 @@ import * as schema from '@/lib/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import {
   getConversationsAction,
+  getConversationByIdAction,
+  getMessagesAction,
   createMessageAction,
+  createConversationTransactionalAction,
+  deleteConversationFullyAction,
+  deleteMessageAction,
+  updateMessageAction,
+  updateConversationAction,
 } from '@/lib/actions/chat';
 
 export function rememberConversationRoster(_conversations: any[]) {}
@@ -21,6 +28,9 @@ export const ChatService = {
   },
 
   async getConversationById(conversationId: string, _userId?: string) {
+    if (typeof window !== 'undefined') {
+      return await getConversationByIdAction({ conversationId });
+    }
     try {
       const rows = await db
         .select()
@@ -55,6 +65,18 @@ export const ChatService = {
   },
 
   async createConversation(participants: string[], type: 'direct' | 'group' = 'direct', name?: string, _opts?: any) {
+    if (typeof window !== 'undefined') {
+      return await createConversationTransactionalAction({
+        participants,
+        type,
+        name,
+        isEncrypted: Boolean(_opts?.encrypted),
+        isWorkspace: Boolean(_opts?.isWorkspace),
+        contextType: _opts?.contextType,
+        contextId: _opts?.contextId,
+        isPublic: Boolean(_opts?.isPublic),
+      });
+    }
     const id = ulid();
     const now = new Date().toISOString();
 
@@ -102,6 +124,9 @@ export const ChatService = {
   },
 
   async getMessages(conversationId: string, limit = 50) {
+    if (typeof window !== 'undefined') {
+      return await getMessagesAction({ conversationId, limit });
+    }
     try {
       const rows = await db
         .select()
@@ -125,11 +150,17 @@ export const ChatService = {
   },
 
   async deleteMessage(messageId: string) {
+    if (typeof window !== 'undefined') {
+      return await deleteMessageAction({ messageId });
+    }
     await db.delete(schema.messages).where(eq(schema.messages.id, messageId));
     return { success: true };
   },
 
   async updateMessage(messageId: string, data: any) {
+    if (typeof window !== 'undefined') {
+      return await updateMessageAction({ messageId, data });
+    }
     await db
       .update(schema.messages)
       .set(data)
@@ -138,6 +169,9 @@ export const ChatService = {
   },
 
   async updateConversation(conversationId: string, data: any) {
+    if (typeof window !== 'undefined') {
+      return await updateConversationAction({ conversationId, data });
+    }
     const now = new Date().toISOString();
     await db
       .update(schema.conversations)
@@ -148,6 +182,9 @@ export const ChatService = {
   },
 
   async deleteConversationFully(conversationId: string) {
+    if (typeof window !== 'undefined') {
+      return await deleteConversationFullyAction({ conversationId });
+    }
     await db.delete(schema.conversations).where(eq(schema.conversations.id, conversationId));
     await db.delete(schema.messages).where(eq(schema.messages.id, conversationId));
     return { success: true, conversationId };

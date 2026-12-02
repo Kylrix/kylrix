@@ -57,6 +57,10 @@ export const ThreadService = {
   },
 
   async getById(threadId: string): Promise<ThreadRecord | null> {
+    if (typeof window !== 'undefined') {
+      const { getThreadByIdSecure } = await import('@/lib/actions/secure-ops');
+      return await getThreadByIdSecure(threadId).catch(() => null);
+    }
     try {
       const rows = await db
         .select()
@@ -305,6 +309,10 @@ export const ThreadService = {
   },
 
   async deleteThread(threadId: string) {
+    if (typeof window !== 'undefined') {
+      const { deleteThreadSecure } = await import('@/lib/actions/secure-ops');
+      return await deleteThreadSecure(threadId);
+    }
     await db.delete(schema.threads).where(eq(schema.threads.id, threadId));
     await db.delete(schema.threadMessages).where(eq(schema.threadMessages.threadId, threadId));
     return { success: true, threadId };
