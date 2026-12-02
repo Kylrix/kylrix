@@ -89,8 +89,8 @@ export type NoteAccessRole = 'owner' | 'write-collab' | 'read-collab' | 'guest' 
 
 export interface NoteDetailSidebarProps {
   note: Notes;
-  onUpdate: (updatedNote: Notes) => void;
-  onDelete: (noteId: string) => void;
+  onUpdate?: (updatedNote: Notes) => void;
+  onDelete?: (noteId: string) => void;
   onClose?: () => void;
   onBack?: () => void;
   layout?: 'page' | 'drawer';
@@ -155,7 +155,7 @@ export function NoteDetailSidebar({
       activeWorkspace.role !== 'member'
   );
   const readOnly = readOnlyProp || isWorkspaceReadOnly;
-  const { notes: allNotes, isPinned, pinNote, unpinNote, pushLiveNote, registerComposeSession } = useNotes();
+  const { notes: allNotes, isPinned, pinNote, unpinNote, pushLiveNote, registerComposeSession, removeNote } = useNotes();
   const isPinnedFunc = useMemo(() => typeof isPinned === 'function' ? isPinned : () => false, [isPinned]);
   const pinNoteFunc = useMemo(() => typeof pinNote === 'function' ? pinNote : async () => {}, [pinNote]);
   const unpinNoteFunc = useMemo(() => typeof unpinNote === 'function' ? unpinNote : async () => {}, [unpinNote]);
@@ -240,10 +240,10 @@ export function NoteDetailSidebar({
       } as Notes;
       pushLiveNote(safeUpdated, { pending: false });
       void setCachedData(`note_${safeUpdated.$id}`, safeUpdated);
-      onUpdate(safeUpdated);
+      try { onUpdate?.(safeUpdated); } catch {}
       return;
     }
-    onUpdate(updated);
+    try { onUpdate?.(updated); } catch {}
   }, [onUpdate, pushLiveNote, setCachedData]);
 
   useEffect(() => {
@@ -251,6 +251,12 @@ export function NoteDetailSidebar({
   }, [note]);
 
   const { markDirty, getLastEditAt, resetEditClock } = useInstantNoteInput(liveNote.$id, readOnly);
+
+  /** Local edits must always reach the live copy + sync engine; host shells may omit onUpdate. */
+  const commitEdit = useCallback((draft: Notes) => {
+    pushLiveNote(draft);
+    try { onUpdate?.(draft); } catch {}
+  }, [pushLiveNote, onUpdate]);
 
   // Seed local copy once per id when sync has not delivered it yet (no network in detail).
   useEffect(() => {
@@ -342,8 +348,8 @@ export function NoteDetailSidebar({
     registerComposeSession(noteId);
     const draft: Notes = { ...liveNoteRef.current, title: next, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    onUpdate(draft);
-  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
+    commitEdit(draft);
+  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
 
   const pendingSelRef = useRef<{ start: number; end: number } | null>(null);
   // Bare-metal content handler — no useLayoutEffect cursor restore needed for typing (uncontrolled DOM is SoT)
@@ -355,8 +361,8 @@ export function NoteDetailSidebar({
     registerComposeSession(noteId);
     const draft: Notes = { ...liveNoteRef.current, content: next, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    onUpdate(draft);
-  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
+    commitEdit(draft);
+  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
 
   const handleTagsChange = useCallback((nextRaw: string) => {
     if (readOnly) return;
@@ -367,8 +373,8 @@ export function NoteDetailSidebar({
     const normalizedTags = nextRaw.split(',').map((t: string) => t.trim()).filter(Boolean);
     const draft: Notes = { ...liveNoteRef.current, tags: normalizedTags as any, $updatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as Notes;
     markDirty(draft);
-    onUpdate(draft);
-  }, [readOnly, registerComposeSession, markDirty, onUpdate]);
+    commitEdit(draft);
+  }, [readOnly, registerComposeSession, markDirty, commitEdit]);
 
   const [isLoadingCollaborators, setIsLoadingCollaborators] = useState(false);
   const [collaboratorProfiles, setCollaboratorProfiles] = useState<any[]>([]);
@@ -638,10 +644,22 @@ export function NoteDetailSidebar({
   }, [isPublic, isT4Encrypted, liveNote.$id, liveNote, getCurrentPublicNoteShareUrl, getShareableUrl, showSuccess, showError]);
 
   const handleDelete = useCallback(() => {
-    onDelete(liveNote.$id);
+    if (typeof onDelete === 'function') {
+      onDelete(liveNote.$id);
+    } else {
+      void (async () => {
+        try {
+          const { deleteNote } = await import('@/lib/actions/client-ops');
+          await deleteNote(liveNote.$id);
+          removeNote?.(liveNote.$id);
+        } catch (err) {
+          console.error('[NoteDetailSidebar] direct delete failed:', err);
+        }
+      })();
+    }
     closeSidebar();
     closeOverlay();
-  }, [onDelete, liveNote.$id, closeSidebar, closeOverlay]);
+  }, [onDelete, liveNote.$id, removeNote, closeSidebar, closeOverlay]);
 
   const { setActiveDetail } = useSection();
 
@@ -1211,7 +1229,7 @@ export function NoteDetailSidebar({
               accentColor="#6366F1"
               onPublished={({ isPublic, isGuest }) => {
                   const updated = { ...note, isPublic, isGuest };
-                  onUpdate(updated);
+                  commitEdit(updated);
               }}
               canPublish={true}
             />
