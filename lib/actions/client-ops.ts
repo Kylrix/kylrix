@@ -281,6 +281,9 @@ export async function createGoal(data: any) {
   if (userId && userId !== 'guest') {
     try {
       const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
+      // The link alone defines workspace membership; a client that only sends workspaceId
+      // must still get isWorkspace stamped or the row hides from every workspace view.
+      const workspaceId = resolveNoteWorkspaceId(data);
       void upsertGoalTurso({
         id: goalId,
         userId,
@@ -290,9 +293,9 @@ export async function createGoal(data: any) {
         priority: data?.priority || 'medium',
         dueDate: data?.dueDate || null,
         completedAt: data?.completedAt || null,
-        isWorkspace: Boolean(data?.isWorkspace),
-        projectId: data?.projectId || null,
-        workspaceId: data?.projectId || null,
+        isWorkspace: Boolean(workspaceId),
+        projectId: workspaceId,
+        workspaceId,
         tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags || null),
         createdAt: data?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
