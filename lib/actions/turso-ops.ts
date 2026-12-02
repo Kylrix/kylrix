@@ -638,31 +638,21 @@ export async function upsertVaultItemTurso(data: any) {
     if (sensitiveValue && String(sensitiveValue).trim() && (!wrappedDek || !String(wrappedDek).trim())) {
       throw new Error('Refusing plaintext vault item write: encrypted fields require wrapped DEK');
     }
-    const vaultItemId = rawData.id || rawData.$id;
-    invalidateResourceCache('vault', rawData.userId, vaultItemId);
-    const titleVal = rawData.title || rawData.name || 'Untitled Secret';
-    const typeVal = rawData.type || rawData.itemType || 'login';
-    const encryptedDataVal = rawData.encrypted_data || rawData.encryptedData || rawData.password || rawData.secret || '';
-    let ivVal = rawData.iv && String(rawData.iv).trim() !== '' ? String(rawData.iv).trim() : null;
-    if (!ivVal) {
-      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-        const bytes = new Uint8Array(12);
-        crypto.getRandomValues(bytes);
-        ivVal = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-      } else {
-        ivVal = '000000000000000000000000';
-      }
+    const has = (k: string) => rawData[k] !== undefined;
+    const vaultItemId = String(rawData.id || rawData.$id || '').trim();
+    const userId = rawData.userId || rawData.user_id;
+    if (!vaultItemId || !userId) {
+      return { success: false, error: 'Missing vault item id or userId' };
     }
-    const isTrashedVal = Boolean(rawData.isTrashed ?? rawData.isDeleted ?? rawData.isTrash ?? false);
-    const isWorkspaceVal = Boolean(rawData.isWorkspace ?? false);
-    const workspaceIdVal = rawData.workspaceId || rawData.projectId || null;
+    invalidateResourceCache('vault', userId, vaultItemId);
 
-    let metaObj: Record<string, any> = {};
-    if (typeof rawData.metadata === 'string') {
-      try { metaObj = JSON.parse(rawData.metadata); } catch { metaObj = {}; }
-    } else if (rawData.metadata && typeof rawData.metadata === 'object') {
-      metaObj = { ...rawData.metadata };
-    }
+    const hasEncrypted = has('encrypted_data') || has('encryptedData') || has('password') || has('secret');
+    const hasTitle = has('title') || has('name');
+    const hasType = has('type') || has('itemType');
+    const hasTrash = has('isTrashed') || has('isDeleted') || has('isTrash');
+    const hasWorkspaceFlag = has('isWorkspace');
+    const hasWorkspaceSource =
+      has('workspaceId') || has('workspace_id') || has('projectId') || has('project_id');
 
     const extraFields = [
       'name', 'username', 'password', 'url', 'notes', 'customFields',
@@ -670,39 +660,113 @@ export async function upsertVaultItemTurso(data: any) {
       'cardExpiry', 'cardCVV', 'cardPIN', 'cardType', 'isFavorite', 'isPinned',
       'isEnv', 'dek', 'faviconUrl', 'attachments'
     ];
-    for (const field of extraFields) {
-      if (rawData[field] !== undefined && !(field in metaObj)) {
+    const hasMetadataChange = has('metadata') || extraFields.some((f) => has(f));
+
+    const titleVal = rawData.title || rawData.name || 'Untitled Secret';
+    const typeVal = rawData.type || rawData.itemType || 'login';
+    const encryptedDataVal =
+      rawData.encrypted_data ?? rawData.encryptedData ?? rawData.password ?? rawData.secret ?? '';
+    const isTrashedVal = Boolean(rawData.isTrashed ?? rawData.isDeleted ?? rawData.isTrash ?? false);
+    const rawWorkspaceId = rawData.workspaceId ?? rawData.workspace_id ?? rawData.projectId ?? rawData.project_id;
+    const personalIntent =
+      rawData.isWorkspace === false ||
+      ((has('workspaceId') || has('workspace_id')) && (rawData.workspaceId ?? rawData.workspace_id) === null) ||
+      ((has('projectId') || has('project_id')) && (rawData.projectId ?? rawData.project_id) === null);
+
+    const newIv = () => {
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      return '000000000000000000000000';
+    };
+
+    // Metadata is the storage home for extra vault fields. Merge over the stored document so a
+    // partial edit (e.g. pin only) never wipes usernames, URLs or notes.
+    let metaObj: Record<string, any> | null = null;
+    if (hasMetadataChange) {
+      metaObj = {};
+      if (typeof rawData.metadata === 'string') {
+        try { metaObj = JSON.parse(rawData.metadata); } catch { metaObj = {}; }
+      } else if (rawData.metadata && typeof rawData.metadata === 'object') {
+        metaObj = { ...rawData.metadata };
+      } else {
+        try {
+          const rows = await db
+            .select()
+            .from(schema.vaultItems)
+            .where(eq(schema.vaultItems.id, vaultItemId))
+            .limit(1);
+          const stored = rows?.[0]?.metadata;
+          if (typeof stored === 'string' && stored.trim()) {
+            try { metaObj = JSON.parse(stored) || {}; } catch {}
+          } else if (stored && typeof stored === 'object') {
+            metaObj = { ...(stored as any) };
+          }
+        } catch {}
+      }
+      for (const field of extraFields) {
+        if (!has(field)) continue;
+        // Explicit metadata wins over legacy top-level aliases; merged stored metadata does not.
+        if (rawData.metadata !== undefined && field in metaObj) continue;
         metaObj[field] = rawData[field];
       }
     }
 
-    const payload: typeof schema.vaultItems.$inferInsert = {
-      id: rawData.id || rawData.$id,
-      userId: rawData.userId,
-      title: titleVal,
-      type: typeVal,
-      encryptedData: encryptedDataVal,
-      iv: ivVal,
-      metadata: JSON.stringify(metaObj),
-      isTrashed: isTrashedVal,
-      isWorkspace: isWorkspaceVal,
-      workspaceId: workspaceIdVal,
-      createdAt: rawData.createdAt || new Date().toISOString(),
-      updatedAt: rawData.updatedAt || new Date().toISOString(),
+    const nowIso = new Date().toISOString();
+    const insertPayload: typeof schema.vaultItems.$inferInsert = {
+      id: vaultItemId,
+      userId,
+      title: hasTitle ? titleVal : 'Untitled Secret',
+      type: hasType ? typeVal : 'login',
+      encryptedData: hasEncrypted ? String(encryptedDataVal) : '',
+      iv: rawData.iv && String(rawData.iv).trim()
+        ? String(rawData.iv).trim()
+        : (hasEncrypted ? newIv() : null),
+      metadata: metaObj ? JSON.stringify(metaObj) : '{}',
+      isTrashed: hasTrash ? isTrashedVal : false,
+      isWorkspace: hasWorkspaceFlag ? Boolean(rawData.isWorkspace) : false,
+      workspaceId: personalIntent ? null : (rawWorkspaceId ?? null),
+      createdAt: rawData.createdAt || nowIso,
+      updatedAt: rawData.updatedAt || nowIso,
     };
 
-    await db.insert(schema.vaultItems).values(payload).onConflictDoUpdate({
+    // Only patch columns the caller actually sent; defaults above exist solely to satisfy
+    // SQLite NOT NULL checks on the attempted insert row.
+    const updatePayload: Record<string, any> = { updatedAt: rawData.updatedAt || nowIso };
+    if (hasTitle) updatePayload.title = titleVal;
+    if (hasType) updatePayload.type = typeVal;
+    if (hasEncrypted) {
+      updatePayload.encryptedData = String(encryptedDataVal);
+      const explicitIv = rawData.iv && String(rawData.iv).trim() !== '' ? String(rawData.iv).trim() : null;
+      updatePayload.iv = explicitIv || newIv();
+    } else if (rawData.iv !== undefined) {
+      updatePayload.iv = rawData.iv && String(rawData.iv).trim() !== '' ? String(rawData.iv).trim() : null;
+    }
+    if (metaObj) updatePayload.metadata = JSON.stringify(metaObj);
+    if (hasTrash) updatePayload.isTrashed = isTrashedVal;
+    if (personalIntent) {
+      updatePayload.isWorkspace = false;
+      updatePayload.workspaceId = null;
+    } else {
+      if (hasWorkspaceFlag) updatePayload.isWorkspace = Boolean(rawData.isWorkspace);
+      if (rawWorkspaceId !== undefined) updatePayload.workspaceId = rawWorkspaceId;
+    }
+
+    await db.insert(schema.vaultItems).values(insertPayload).onConflictDoUpdate({
       target: schema.vaultItems.id,
-      set: { ...payload, updatedAt: payload.updatedAt || new Date().toISOString() },
+      set: updatePayload,
     });
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       void broadcastRealtimeEvent({
         tableId: 'credentials',
-        rowId: payload.id,
+        rowId: String(vaultItemId),
         action: 'update',
-        payload: { $id: payload.id, ...payload },
+        payload: { $id: vaultItemId, ...insertPayload, ...updatePayload, userId },
+        userId: String(userId),
       }).catch(() => {});
     } catch {}
 
@@ -845,49 +909,82 @@ export async function upsertTotpSecretTurso(data: any) {
     if (sensitiveValue && String(sensitiveValue).trim() && (!wrappedDek || !String(wrappedDek).trim())) {
       throw new Error('Refusing plaintext TOTP write: encrypted fields require wrapped DEK');
     }
-    const totpId = rawData.id || rawData.$id;
-    invalidateResourceCache('totp', rawData.userId, totpId);
+    const has = (k: string) => rawData[k] !== undefined;
+    const totpId = String(rawData.id || rawData.$id || '').trim();
+    const userId = rawData.userId || rawData.user_id;
+    if (!totpId || !userId) {
+      return { success: false, error: 'Missing TOTP id or userId' };
+    }
+    invalidateResourceCache('totp', userId, totpId);
+
+    const hasAccount = has('account') || has('accountName');
+    const hasSecret = has('encryptedSecret') || has('secretKey') || has('secret');
     const accountVal = rawData.account || rawData.accountName || 'Account';
     const encryptedSecretVal = rawData.encryptedSecret || rawData.secretKey || rawData.secret || '';
-
-    let metaObj: Record<string, any> = {};
-    if (typeof rawData.metadata === 'string') {
-      try { metaObj = JSON.parse(rawData.metadata); } catch { metaObj = {}; }
-    } else if (rawData.metadata && typeof rawData.metadata === 'object') {
-      metaObj = { ...rawData.metadata };
-    }
 
     const extraFields = [
       'accountName', 'issuer', 'algorithm', 'digits', 'period', 'url',
       'folderId', 'tags', 'dek', 'isPinned', 'isFavorite', 'isPublic', 'isGuest', 'isShared'
     ];
-    for (const field of extraFields) {
-      if (rawData[field] !== undefined && !(field in metaObj)) {
+    const hasMetadataChange = has('metadata') || extraFields.some((f) => has(f));
+
+    // Merge over stored metadata so partial edits (pin, folder) never wipe issuer/algorithm.
+    let metaObj: Record<string, any> | null = null;
+    if (hasMetadataChange) {
+      metaObj = {};
+      if (typeof rawData.metadata === 'string') {
+        try { metaObj = JSON.parse(rawData.metadata); } catch { metaObj = {}; }
+      } else if (rawData.metadata && typeof rawData.metadata === 'object') {
+        metaObj = { ...rawData.metadata };
+      } else {
+        try {
+          const rows = await db
+            .select()
+            .from(schema.totpSecrets)
+            .where(eq(schema.totpSecrets.id, totpId))
+            .limit(1);
+          const stored = rows?.[0]?.metadata;
+          if (typeof stored === 'string' && stored.trim()) {
+            try { metaObj = JSON.parse(stored) || {}; } catch {}
+          } else if (stored && typeof stored === 'object') {
+            metaObj = { ...(stored as any) };
+          }
+        } catch {}
+      }
+      for (const field of extraFields) {
+        if (!has(field)) continue;
+        if (rawData.metadata !== undefined && field in metaObj) continue;
         metaObj[field] = rawData[field];
       }
     }
 
-    const payload: typeof schema.totpSecrets.$inferInsert = {
-      id: rawData.id || rawData.$id,
-      userId: rawData.userId,
-      account: accountVal,
-      encryptedSecret: encryptedSecretVal,
-      metadata: JSON.stringify(metaObj),
+    const insertPayload: typeof schema.totpSecrets.$inferInsert = {
+      id: totpId,
+      userId,
+      account: hasAccount ? accountVal : 'Account',
+      encryptedSecret: hasSecret ? String(encryptedSecretVal) : '',
+      metadata: metaObj ? JSON.stringify(metaObj) : '{}',
       createdAt: rawData.createdAt || new Date().toISOString(),
     };
 
-    await db.insert(schema.totpSecrets).values(payload).onConflictDoUpdate({
+    const updatePayload: Record<string, any> = {};
+    if (hasAccount) updatePayload.account = accountVal;
+    if (hasSecret) updatePayload.encryptedSecret = String(encryptedSecretVal);
+    if (metaObj) updatePayload.metadata = JSON.stringify(metaObj);
+
+    await db.insert(schema.totpSecrets).values(insertPayload).onConflictDoUpdate({
       target: schema.totpSecrets.id,
-      set: payload,
+      set: updatePayload,
     });
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       void broadcastRealtimeEvent({
         tableId: 'totpSecrets',
-        rowId: payload.id,
+        rowId: String(totpId),
         action: 'update',
-        payload: { $id: payload.id, ...payload },
+        payload: { $id: totpId, ...insertPayload, ...updatePayload, userId },
+        userId: String(userId),
       }).catch(() => {});
     } catch {}
 
@@ -1593,19 +1690,46 @@ export async function deleteGoalTurso(goalId: string) {
 
 export async function upsertFormTurso(data: typeof schema.forms.$inferInsert) {
   try {
-    invalidateResourceCache('forms', data.userId, data.id);
-    await db.insert(schema.forms).values(data).onConflictDoUpdate({
+    const raw = (data || {}) as Record<string, any>;
+    if (!raw.id || !raw.userId) {
+      return { success: false, error: 'Missing form id or userId' };
+    }
+    invalidateResourceCache('forms', raw.userId, raw.id);
+    const nowIso = new Date().toISOString();
+
+    // SQLite validates NOT NULL insert columns even when the conflict becomes an UPDATE.
+    const insertPayload: Record<string, any> = stripUndefined({
+      ...raw,
+      id: raw.id,
+      userId: raw.userId,
+      title: raw.title ?? '',
+      schema: raw.schema ?? '[]',
+      createdAt: raw.createdAt || nowIso,
+      updatedAt: raw.updatedAt || nowIso,
+    });
+    delete insertPayload.$id;
+    delete insertPayload.creatorId;
+
+    const updatePayload: Record<string, any> = stripUndefined({ ...raw });
+    delete updatePayload.$id;
+    delete updatePayload.id;
+    delete updatePayload.creatorId;
+    if (!raw.createdAt) delete updatePayload.createdAt;
+    updatePayload.updatedAt = raw.updatedAt || nowIso;
+
+    await db.insert(schema.forms).values(insertPayload as any).onConflictDoUpdate({
       target: schema.forms.id,
-      set: data,
+      set: updatePayload as any,
     });
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       void broadcastRealtimeEvent({
         tableId: 'forms',
-        rowId: data.id,
+        rowId: String(raw.id),
         action: 'update',
-        payload: { $id: data.id, ...data },
+        payload: { $id: raw.id, ...insertPayload, ...updatePayload, userId: raw.userId },
+        userId: String(raw.userId),
       }).catch(() => {});
     } catch {}
 
