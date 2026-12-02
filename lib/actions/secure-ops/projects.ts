@@ -425,7 +425,21 @@ export async function listProjectObjectsByKindSecure(
 export async function getSweptConfigSecure(projectId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
-  return { userId: actor.$id, projectId, enabled: false };
+  const { getUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+  const res = await getUserSettingsTurso(actor.$id).catch(() => null);
+  let prefs: Record<string, any> = {};
+  try {
+    prefs = res?.settings?.preferences ? JSON.parse(res.settings.preferences) : {};
+  } catch {}
+  const cfg = prefs?.sweptConfigs?.[projectId] || {};
+  return {
+    userId: actor.$id,
+    projectId,
+    scopeType: cfg.scopeType || 'project',
+    anchorKind: cfg.anchorKind || 'tag',
+    enabled: Boolean(cfg.enabled),
+    ...cfg,
+  };
 }
 
 export async function upsertSweptConfigSecure(
@@ -435,7 +449,25 @@ export async function upsertSweptConfigSecure(
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
-  return { userId: actor.$id, projectId, enabled: Boolean(patch.enabled) };
+  const { getUserSettingsTurso, upsertUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+  const existing = await getUserSettingsTurso(actor.$id).catch(() => null);
+  let prefs: Record<string, any> = {};
+  try {
+    prefs = existing?.settings?.preferences ? JSON.parse(existing.settings.preferences) : {};
+  } catch {}
+  const current = prefs?.sweptConfigs?.[projectId] || {};
+  const merged = { ...current, ...patch, enabled: Boolean(patch?.enabled ?? current.enabled) };
+  prefs.sweptConfigs = { ...(prefs.sweptConfigs || {}), [projectId]: merged };
+  const createdAt = existing?.settings?.createdAt || new Date().toISOString();
+  await upsertUserSettingsTurso({
+    id: existing?.settings?.id || `settings-${actor.$id}`,
+    userId: actor.$id,
+    preferences: JSON.stringify(prefs),
+    securityFlags: existing?.settings?.securityFlags || '{}',
+    createdAt,
+    updatedAt: new Date().toISOString(),
+  });
+  return { userId: actor.$id, projectId, ...merged };
 }
 
 export async function removeObjectFromProjectSecure(objectId: string, jwt?: string) {
