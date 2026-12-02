@@ -378,6 +378,40 @@ const TABLE_MAP: Record<string, any> = {
   'subscription': schema.subscriptions,
 };
 
+/**
+ * Tables like events/forms only carry `workspace_id`, while UI payloads speak `projectId`.
+ * Mirror the alias so a workspace-scoped write is never silently dropped, and auto-stamp
+ * `is_workspace` when a non-null workspace link is written.
+ */
+function mirrorWorkspaceColumns(table: any, source: Record<string, any>, record: Record<string, any>) {
+  const hasWorkspaceCol = Boolean(table?.workspaceId);
+  const hasProjectCol = Boolean(table?.projectId);
+  if (!hasWorkspaceCol && !hasProjectCol) return;
+
+  const srcWorkspace = source?.workspaceId ?? source?.workspace_id;
+  const srcProject = source?.projectId ?? source?.project_id;
+
+  if (hasWorkspaceCol && record.workspaceId === undefined) {
+    if (source?.workspaceId !== undefined || source?.workspace_id !== undefined) {
+      record.workspaceId = srcWorkspace ?? null;
+    } else if (srcProject !== undefined) {
+      record.workspaceId = srcProject ?? null;
+    }
+  }
+
+  if (hasProjectCol && record.projectId === undefined) {
+    if (source?.projectId !== undefined || source?.project_id !== undefined) {
+      record.projectId = srcProject ?? null;
+    } else if (srcWorkspace !== undefined) {
+      record.projectId = srcWorkspace ?? null;
+    }
+  }
+
+  if (table?.isWorkspace && record.isWorkspace === undefined && record.workspaceId) {
+    record.isWorkspace = true;
+  }
+}
+
 export class TursoDatabaseAdapter implements DatabaseRepository {
   private resolveTable(tableId: string): any {
     const raw = (tableId || '').trim();
@@ -663,7 +697,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
 
     const validKeys = new Set(Object.keys(table));
     for (const [k, v] of Object.entries(data || {})) {
-      if (k.startsWith('$') || k === 'id') continue;
+      if (k.startsWith('$') || k === 'id' || v === undefined) continue;
       if (validKeys.has(k)) {
         insertData[k] = v;
       } else {
@@ -673,6 +707,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
         }
       }
     }
+    mirrorWorkspaceColumns(table, (data || {}) as Record<string, any>, insertData);
 
     if (table === schema.vaultItems) {
       Object.assign(insertData, normalizeVaultItemData(data as any));
@@ -785,6 +820,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
         }
       }
     }
+    mirrorWorkspaceColumns(table, (data || {}) as Record<string, any>, updateData);
 
     if (table === schema.vaultItems) {
       Object.assign(updateData, normalizeVaultItemData(data as any));

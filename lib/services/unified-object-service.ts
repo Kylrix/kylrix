@@ -1,4 +1,3 @@
-import { ulid } from '@/lib/utils/ulid';
 import { systemTables } from '@/lib/data/system-tables';
 
 export type ObjectKind =
@@ -44,26 +43,12 @@ export async function unifiedCreate<T = any>(
   data: Record<string, any>,
   opts?: { permissions?: string[]; ownerId?: string }
 ): Promise<T> {
-  const localId = data.$id || data.id || ulid();
-  const now = new Date().toISOString();
-
-  try {
-    if (typeof window !== 'undefined') {
-      const { createRow } = await import('@/lib/actions/client-ops');
-      return await createRow('turso', String(kind), data, opts?.permissions) as unknown as T;
-    } else {
-      const { createRowSecure } = await import('@/lib/actions/secure-ops');
-      return await createRowSecure('turso', String(kind), data, opts?.permissions) as unknown as T;
-    }
-  } catch {
-    return {
-      $id: localId,
-      id: localId,
-      ...data,
-      $createdAt: now,
-      $updatedAt: now,
-    } as unknown as T;
+  if (typeof window !== 'undefined') {
+    const { createRow } = await import('@/lib/actions/client-ops');
+    return await createRow('turso', String(kind), data, opts?.permissions) as unknown as T;
   }
+  const { createRowSecure } = await import('@/lib/actions/secure-ops');
+  return await createRowSecure('turso', String(kind), data, opts?.permissions) as unknown as T;
 }
 
 export async function systemCreate<T = any>(kind: ObjectKind, data: Record<string, any>): Promise<T> {
@@ -84,13 +69,9 @@ export async function unifiedUpdate<T = any>(
       const { updateRowSecure } = await import('@/lib/actions/secure-ops');
       return await updateRowSecure('turso', String(kind), id, data, opts?.permissions) as unknown as T;
     }
-  } catch {
-    return {
-      $id: id,
-      id,
-      ...data,
-      $updatedAt: new Date().toISOString(),
-    } as unknown as T;
+  } catch (err: any) {
+    console.error(`[unified-object-service] update ${kind}/${id} failed:`, err?.message || err);
+    throw err;
   }
 }
 
@@ -111,7 +92,10 @@ export async function unifiedDelete(
       const { deleteRowSecure } = await import('@/lib/actions/secure-ops');
       await deleteRowSecure('turso', String(kind), id);
     }
-  } catch {}
+  } catch (err: any) {
+    console.error(`[unified-object-service] delete ${kind}/${id} failed:`, err?.message || err);
+    throw err;
+  }
 }
 
 export async function systemDelete(kind: ObjectKind, id: string): Promise<void> {

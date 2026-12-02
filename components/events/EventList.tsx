@@ -104,6 +104,8 @@ export default function EventList() {
         const isCustomWorkspace = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
         const newDoc = await eventApi.create(
           {
+            $id: eventData.id,
+            id: eventData.id,
             userId: currentUserId,
             calendarId: currentUserId,
             title: eventData.title,

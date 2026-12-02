@@ -95,3 +95,11 @@ Generic full-row upserts are banned for user-editable entities. SQLite validates
 - **Secure wrappers**: `updateEventSecure`, `updateGoalSecure`, `updateVaultCredentialSecure` must forward only provided keys. Secure `update*` functions never inject placeholder titles or timestamps.
 - **One remote writer for notes**: `pushLiveNote` writes the live copy and enqueues the sync engine only. `upsertNote` never pushes batches; the engine is the sole Turso writer for typed edits.
 - **Sidebar edits**: `NoteDetailSidebar` handlers commit through `commitEdit` → `pushLiveNote`; host callbacks (`onUpdate`/`onDelete`) are optional and must never gate persistence.
+
+---
+
+## 🪪 Create Identity, Phantom Rows & Workspace Aliases
+
+- **Draft ids are final ids**: composers flush a pending draft row under a client ULID before commit. The commit handler must pass that same `$id`/`id` to `eventApi.create` / `tasks.create` / form create; otherwise an orphan draft row stays in SQLite and a duplicate appears in the grid. `EventList.handleCommitEvent` now reuses `eventData.id`.
+- **No phantom successes**: `lib/services/unified-object-service.ts` no longer fabricates `$id` rows on failure. It logs and rethrows so `lib/kylrixflow.ts` and `FormsService` fall back to the typed client/server actions, and workflow handlers surface `Workflow Failed` instead of a false success.
+- **Workspace alias mirroring**: the generic `TursoDatabaseAdapter` mirrors `projectId` ⇄ `workspaceId` on insert/update (events/forms only have `workspace_id`) and stamps `is_workspace = true` when a non-null workspace link is written. Undefined values are skipped instead of being inserted as NULL.
