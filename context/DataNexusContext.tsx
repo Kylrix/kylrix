@@ -113,10 +113,12 @@ export function DataNexusProvider({ children }: { children: ReactNode }) {
         // Update Synchronous Mirror
         memoryCache.current.set(key, entry);
 
-        // Update RxDB Substrate
+        // Update RxDB Substrate + volatile LocalEngine mirror (single source for fetchOptimized)
         try {
             const db = await getRxDB();
             await db.cache.upsert({ id: key, data: data as any, timestamp });
+            const { LocalEngine } = await import('@/lib/services/LocalEngine');
+            await LocalEngine.cacheSet(key, data);
         } catch (e) {
             console.error(`[Nexus] RxDB Persist failed for ${key}:`, e);
         }
@@ -154,6 +156,10 @@ export function DataNexusProvider({ children }: { children: ReactNode }) {
             } catch (e) {
                 console.error(`[Nexus] RxDB Wildcard Invalidate failed for ${key}:`, e);
             }
+            try {
+                const { LocalEngine } = await import('@/lib/services/LocalEngine');
+                await LocalEngine.invalidate(`${prefix}*`);
+            } catch {}
         } else {
             memoryCache.current.delete(key);
             activeRequests.current.delete(key);
@@ -166,6 +172,10 @@ export function DataNexusProvider({ children }: { children: ReactNode }) {
             } catch (e) {
                 console.error(`[Nexus] RxDB Invalidate failed for ${key}:`, e);
             }
+            try {
+                const { LocalEngine } = await import('@/lib/services/LocalEngine');
+                await LocalEngine.invalidate(key);
+            } catch {}
         }
     }, []);
 

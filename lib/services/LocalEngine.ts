@@ -35,7 +35,7 @@ function scheduleBatchFlush() {
 const inflightQueries = new Map<string, Promise<any>>();
 const backgroundRevalidationCooldowns = new Map<string, number>();
 const inMemoryCacheSnapshots = new Map<string, string>();
-const inMemoryCacheData = new Map<string, any>();
+const inMemoryCacheData = new Map<string, { data: any; timestamp: number }>();
 const inMemoryDeletedIds = new Set<string>();
 
 function ensureDeletedIdsLoaded(userId?: string): Set<string> {
@@ -162,8 +162,13 @@ export const LocalEngine = {
 
   async cacheGet<T = any>(id: string, maxAgeMs?: number): Promise<T | null> {
     if (typeof window === 'undefined') return null;
-    if (inMemoryCacheData.has(id)) {
-      return inMemoryCacheData.get(id) as T;
+    const memoryEntry = inMemoryCacheData.get(id);
+    if (memoryEntry) {
+      if (maxAgeMs && Date.now() - memoryEntry.timestamp > maxAgeMs) {
+        inMemoryCacheData.delete(id);
+      } else {
+        return memoryEntry.data as T;
+      }
     }
     try {
       const db = await getRxDB().catch(() => null);
@@ -176,6 +181,7 @@ export const LocalEngine = {
           return null;
         }
       }
+      inMemoryCacheData.set(id, { data: doc.data, timestamp: doc.timestamp || Date.now() });
       return doc.data as T;
     } catch (_err) {
       return null;
@@ -186,7 +192,7 @@ export const LocalEngine = {
     if (typeof window === 'undefined') return;
     try {
       const serialized = typeof data === 'string' ? data : JSON.stringify(data);
-      inMemoryCacheData.set(id, data);
+      inMemoryCacheData.set(id, { data, timestamp: Date.now() });
       if (inMemoryCacheSnapshots.get(id) === serialized) {
         return;
       }
@@ -226,6 +232,42 @@ export const LocalEngine = {
     } catch (_err) {
       // Non-blocking
     }
+  },
+
+  /**
+   * Clears a single key or a `prefix*` wildcard from BOTH the volatile mirror and RxDB.
+   * DataNexus invalidate() routes here so callers cannot leave a stale LocalEngine copy behind.
+   */
+  async invalidate(idOrPrefix: string): Promise<void> {
+    if (typeof window === 'undefined' || !idOrPrefix) return;
+    if (!idOrPrefix.includes('*')) {
+      await this.cacheDelete(idOrPrefix);
+      return;
+    }
+
+    const prefix = idOrPrefix.split('*')[0];
+    const keysToDrop = new Set<string>();
+    for (const key of inMemoryCacheData.keys()) {
+      if (key.startsWith(prefix)) keysToDrop.add(key);
+    }
+    for (const key of inMemoryCacheSnapshots.keys()) {
+      if (key.startsWith(prefix)) keysToDrop.add(key);
+    }
+    for (const key of inflightQueries.keys()) {
+      if (key.startsWith(prefix)) keysToDrop.add(key);
+    }
+    for (const key of keysToDrop) {
+      inMemoryCacheData.delete(key);
+      inMemoryCacheSnapshots.delete(key);
+      inflightQueries.delete(key);
+    }
+
+    try {
+      const db = await getRxDB().catch(() => null);
+      if (!db) return;
+      const docs = await db.cache.find({ selector: { id: { $regex: `^${prefix}` } } }).exec().catch(() => []);
+      await Promise.all(docs.map((doc: any) => doc.remove().catch(() => {})));
+    } catch {}
   },
 
   async writeTelemetry(kind: string, payload: Record<string, any>): Promise<void> {
@@ -357,17 +399,17 @@ export const LocalEngine = {
 
       const lastReval = backgroundRevalidationCooldowns.get(cacheKey) || 0;
       const now = Date.now();
-      if (now - lastReval > 1000 * 60 * 3 && !inflightQueries.has(cacheKey)) {
+      if (now - lastReval > 10_000 && !inflightQueries.has(cacheKey)) {
         backgroundRevalidationCooldowns.set(cacheKey, now);
         const revalPromise = (async () => {
           try {
             const jwt = await getFreshJWT();
             const fresh = await fetcher(jwt);
             if (JSON.stringify(fresh) === JSON.stringify(cached)) return;
-            const isFreshEmpty = Array.isArray(fresh) ? (fresh as any).length === 0 : (fresh as any)?.rows ? (fresh as any).rows.length === 0 : !fresh;
-            const isCachedPopulated = Array.isArray(cached) ? (cached as any).length > 0 : (cached as any)?.rows ? (cached as any).rows.length > 0 : !!cached;
-            if (isCachedPopulated && isFreshEmpty) return;
             await this.cacheSet(cacheKey, fresh as any);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('kylrix:nexus:update', { detail: { key: cacheKey, data: fresh } }));
+            }
           } catch {} finally {
             inflightQueries.delete(cacheKey);
           }
