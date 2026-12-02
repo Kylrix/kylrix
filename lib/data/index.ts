@@ -418,16 +418,70 @@ export async function tryOwnerDirectUpdateEvent(id: string, data: any): Promise<
   });
 }
 
-export async function getSettings(_id?: string): Promise<any> {
+export async function getSettings(id?: string): Promise<any> {
+  if (!id) return null;
+  try {
+    const { getUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+    const res = await getUserSettingsTurso(id);
+    if (res?.success && res.settings) {
+      let prefs: Record<string, any> = {};
+      try {
+        prefs = res.settings.preferences ? JSON.parse(res.settings.preferences) : {};
+      } catch {}
+      const webSettings = prefs?.webSettings;
+      if (!webSettings) return null;
+      return {
+        id: res.settings.id,
+        userId: res.settings.userId,
+        settings: JSON.stringify(webSettings),
+        createdAt: res.settings.createdAt,
+        updatedAt: res.settings.updatedAt,
+      };
+    }
+  } catch {}
   return null;
 }
 
-export async function updateSettings(_id: string, _data: any): Promise<any> {
-  return { success: true };
+export async function updateSettings(id: string, data: any): Promise<any> {
+  if (!id || !data) return { success: false };
+  try {
+    const { getUserSettingsTurso, upsertUserSettingsTurso } = await import('@/lib/actions/turso-ops');
+    const existing = await getUserSettingsTurso(id).catch(() => null);
+    let prefs: Record<string, any> = {};
+    let securityFlags = '{}';
+    let createdAt = new Date().toISOString();
+    if (existing?.success && existing.settings) {
+      try {
+        prefs = existing.settings.preferences ? JSON.parse(existing.settings.preferences) : {};
+      } catch {}
+      securityFlags = existing.settings.securityFlags || '{}';
+      createdAt = existing.settings.createdAt || createdAt;
+    }
+    if (data.settings !== undefined) {
+      let webSettings: any = data.settings;
+      if (typeof webSettings === 'string') {
+        try { webSettings = JSON.parse(webSettings); } catch {}
+      }
+      prefs.webSettings = webSettings;
+    }
+    await upsertUserSettingsTurso({
+      id: existing?.settings?.id || `settings-${id}`,
+      userId: id,
+      preferences: JSON.stringify(prefs),
+      securityFlags,
+      createdAt,
+      updatedAt: new Date().toISOString(),
+    });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
 }
 
-export async function createSettings(_data: any): Promise<any> {
-  return { success: true };
+export async function createSettings(data: any): Promise<any> {
+  const userId = data?.userId || data?.$id || data?.id;
+  if (!userId) return { success: false };
+  return updateSettings(userId, { settings: data?.settings ?? {} });
 }
 
 export async function updateRow(..._args: any[]): Promise<any> {
@@ -435,7 +489,13 @@ export async function updateRow(..._args: any[]): Promise<any> {
 }
 
 export async function listActivityLogs(): Promise<any[]> {
-  return [];
+  try {
+    const { listAccountLogsSecure } = await import('@/lib/actions/auth-actions');
+    const res = await listAccountLogsSecure();
+    return res.logs || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function createTag(arg1: any, arg2?: any): Promise<any> {
@@ -462,13 +522,26 @@ export async function deleteTag(id: string): Promise<any> {
 }
 
 export async function getAllTags(): Promise<any[]> {
-  const { systemTables } = await import('./system-tables');
-  const db = systemTables();
-  const res = await (db.listRows as any)({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.TAGS,
-  });
-  return res.rows;
+  if (typeof window !== 'undefined') {
+    try {
+      const { listTagsSecure } = await import('@/lib/actions/secure-ops');
+      const res = await listTagsSecure();
+      return res?.rows || [];
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const { systemTables } = await import('./system-tables');
+    const db = systemTables();
+    const res = await (db.listRows as any)({
+      databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
+      tableId: APPWRITE_CONFIG.TABLES.NOTE.TAGS,
+    });
+    return res.rows;
+  } catch {
+    return [];
+  }
 }
 
 export async function listTagsByUser(): Promise<any[]> {
