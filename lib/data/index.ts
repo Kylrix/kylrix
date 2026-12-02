@@ -608,7 +608,13 @@ export async function listNotesPaginated(_options?: any): Promise<{ rows: any[];
     if (!userId) return { rows: [], total: 0, hasMore: false, nextCursor: null };
     const { listNotesTurso } = await import('@/lib/actions/turso-ops');
     const res = await listNotesTurso(userId);
-    return { rows: res.rows, total: res.rows.length, hasMore: false, nextCursor: null };
+    const rows = (res.rows || []).map((r: any) => ({
+      ...r,
+      $id: r.$id || r.id,
+      $createdAt: r.$createdAt || r.createdAt,
+      $updatedAt: r.$updatedAt || r.updatedAt,
+    }));
+    return { rows, total: rows.length, hasMore: false, nextCursor: null };
   } catch (err) {
     console.warn('[data] Turso note list failed:', err);
     return { rows: [], total: 0, hasMore: false, nextCursor: null };

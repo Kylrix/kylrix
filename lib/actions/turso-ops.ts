@@ -14,6 +14,59 @@ type CacheEntry<T> = {
 const queryTTLMs = 60000; // 60 seconds short TTL for list queries with write-invalidation
 const resourceCache = new Map<string, CacheEntry<any>>();
 
+function stripUndefined<T extends Record<string, any>>(value: T): T {
+  const out: Record<string, any> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== undefined) out[key] = entry;
+  }
+  return out as T;
+}
+
+function asBoolean(value: unknown): boolean | undefined {
+  if (value === undefined || value === null) return undefined;
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+/**
+ * Normalizes Appwrite-shaped live rows / partial patches into the physical `ideas` columns.
+ * Partial patches rely on this because `onConflictDoUpdate` still evaluates NOT NULL insert
+ * constraints (created_at/updated_at/user_id), which previously broke every web edit.
+ */
+function shapeNoteWrite(data: Record<string, any>, fallbackNow: string) {
+  const projectId = data.projectId ?? data.project_id ?? data.workspaceId ?? data.workspace_id ?? undefined;
+  const hasCreatedAt = data.createdAt || data.$createdAt || data.created_at;
+  const tags = Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags ?? undefined);
+  return stripUndefined({
+    id: String(data.id || data.$id || '').trim() || undefined,
+    userId: String(data.userId || data.user_id || data.creatorId || '').trim() || undefined,
+    title: data.title ?? undefined,
+    content: data.content ?? undefined,
+    summary: data.summary ?? undefined,
+    isLocked: asBoolean(data.isLocked ?? data.is_locked),
+    isPublished: asBoolean(data.isPublished ?? data.is_published),
+    isPinned: asBoolean(data.isPinned ?? data.is_pinned),
+    isTrashed: asBoolean(data.isTrashed ?? data.isTrash ?? data.is_trashed),
+    isWorkspace: asBoolean(data.isWorkspace ?? data.is_workspace),
+    workspaceId: data.workspaceId ?? data.workspace_id ?? projectId ?? undefined,
+    projectId: projectId ?? undefined,
+    category: data.category ?? undefined,
+    tags,
+    createdAt: hasCreatedAt || fallbackNow,
+    updatedAt: data.updatedAt || data.$updatedAt || data.updated_at || fallbackNow,
+    _hasExplicitCreatedAt: Boolean(hasCreatedAt),
+  });
+}
+
+function noteUpsertParts(data: Record<string, any>, fallbackNow: string) {
+  const shaped = shapeNoteWrite(data, fallbackNow);
+  const hasExplicitCreatedAt = shaped._hasExplicitCreatedAt;
+  delete (shaped as any)._hasExplicitCreatedAt;
+  const insertPayload = stripUndefined({ ...shaped });
+  const updatePayload = stripUndefined({ ...shaped });
+  if (!hasExplicitCreatedAt) delete (updatePayload as any).createdAt;
+  return { insertPayload, updatePayload };
+}
+
 export async function invalidateResourceCache(keyPrefix?: string, userId?: string, rowId?: string) {
   if (!keyPrefix && !userId && !rowId) {
     resourceCache.clear();
@@ -1210,22 +1263,23 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
 
     await db.transaction(async (tx) => {
-      for (const data of items) {
-        if (!data || !data.id) continue;
-        const updatedAt = data.updatedAt || new Date().toISOString();
-        const payload = { ...data, updatedAt };
+      for (const raw of items) {
+        if (!raw || !raw.id) continue;
+        const nowIso = new Date().toISOString();
+        const { insertPayload, updatePayload } = noteUpsertParts(raw as any, nowIso);
+        if (!insertPayload.id || !insertPayload.userId) continue;
 
-        await tx.insert(schema.notes).values(payload).onConflictDoUpdate({
+        await tx.insert(schema.notes).values(insertPayload as any).onConflictDoUpdate({
           target: schema.notes.id,
-          set: payload,
+          set: updatePayload as any,
         });
 
         void broadcastRealtimeEvent({
           databaseId: 'turso',
           tableId: 'ideas',
-          rowId: data.id,
+          rowId: String(insertPayload.id),
           action: 'update',
-          payload: { $id: data.id, ...payload },
+          payload: { $id: insertPayload.id, ...insertPayload, ...updatePayload },
         }).catch(() => {});
       }
     });
@@ -1240,29 +1294,33 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
 export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
   try {
     invalidateResourceCache('notes', data.userId, data.id);
-    const updatedAt = data.updatedAt || new Date().toISOString();
-    const payload = { ...data, updatedAt };
+    const nowIso = new Date().toISOString();
+    const { insertPayload, updatePayload } = noteUpsertParts(data as any, nowIso);
+    if (!insertPayload.id || !insertPayload.userId) {
+      return { success: false, error: 'Missing note id or userId' };
+    }
 
-    await db.insert(schema.notes).values(payload).onConflictDoUpdate({
+    await db.insert(schema.notes).values(insertPayload as any).onConflictDoUpdate({
       target: schema.notes.id,
-      set: payload,
+      set: updatePayload as any,
     });
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+      const payload = { $id: insertPayload.id, ...insertPayload, ...updatePayload };
       void broadcastRealtimeEvent({
         databaseId: 'turso',
         tableId: 'ideas',
-        rowId: data.id,
+        rowId: String(insertPayload.id),
         action: 'update',
-        payload: { $id: data.id, ...payload },
+        payload,
       }).catch(() => {});
       void broadcastRealtimeEvent({
         databaseId: 'turso',
         tableId: 'notes',
-        rowId: data.id,
+        rowId: String(insertPayload.id),
         action: 'update',
-        payload: { $id: data.id, ...payload },
+        payload,
       }).catch(() => {});
     } catch {}
 
@@ -1315,7 +1373,14 @@ export const listNotesTurso = cache(async function listNotesTurso(userId: string
       .from(schema.notes)
       .where(and(inArray(schema.notes.userId, allUserIds), eq(schema.notes.isTrashed, false)))
       .orderBy(desc(schema.notes.updatedAt));
-    const result = { success: true, rows };
+    // Live copy + merge layer key rows by `$id`; Drizzle returns the physical `id`.
+    const shapedRows = rows.map((row) => ({
+      ...row,
+      $id: row.id,
+      $createdAt: row.createdAt,
+      $updatedAt: row.updatedAt,
+    }));
+    const result = { success: true, rows: shapedRows };
     resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
     return result;
   } catch (err: any) {
@@ -1332,7 +1397,8 @@ export async function getNoteTurso(noteId: string) {
       .where(eq(schema.notes.id, noteId))
       .limit(1);
     if (rows.length > 0) {
-      return { success: true, row: rows[0] };
+      const row = { ...rows[0], $id: rows[0].id, $createdAt: rows[0].createdAt, $updatedAt: rows[0].updatedAt };
+      return { success: true, row };
     }
     return { success: false, row: null };
   } catch (err: any) {
