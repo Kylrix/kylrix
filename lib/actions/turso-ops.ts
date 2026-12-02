@@ -47,6 +47,10 @@ function shapeNoteWrite(data: Record<string, any>, fallbackNow: string) {
 
   const hasCreatedAt = data.createdAt || data.$createdAt || data.created_at;
   const tags = Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags ?? undefined);
+  const jsonText = (value: unknown) =>
+    value === undefined || value === null
+      ? undefined
+      : (typeof value === 'object' ? JSON.stringify(value) : String(value));
   return stripUndefined({
     id: String(data.id || data.$id || '').trim() || undefined,
     userId: String(data.userId || data.user_id || data.creatorId || '').trim() || undefined,
@@ -57,11 +61,22 @@ function shapeNoteWrite(data: Record<string, any>, fallbackNow: string) {
     isPublished: asBoolean(data.isPublished ?? data.is_published),
     isPinned: asBoolean(data.isPinned ?? data.is_pinned),
     isTrashed: asBoolean(data.isTrashed ?? data.isTrash ?? data.is_trashed),
+    isPublic: asBoolean(data.isPublic ?? data.is_public),
+    isEncrypted: asBoolean(data.isEncrypted ?? data.is_encrypted),
+    isAgentic: asBoolean(data.isAgentic ?? data.is_agentic),
     isWorkspace: personalIntent ? false : isWorkspace,
     workspaceId: personalIntent ? null : workspaceId,
     projectId: personalIntent ? null : projectId,
     category: data.category ?? undefined,
     tags,
+    metadata: jsonText(data.metadata),
+    format: data.format ?? undefined,
+    dek: data.dek ?? undefined,
+    article: data.article ?? undefined,
+    crdt: jsonText(data.crdt),
+    attachments: jsonText(data.attachments),
+    parentNoteId: data.parentNoteId ?? data.parent_note_id ?? undefined,
+    status: data.status ?? undefined,
     createdAt: hasCreatedAt || fallbackNow,
     updatedAt: data.updatedAt || data.$updatedAt || data.updated_at || fallbackNow,
     _hasExplicitCreatedAt: Boolean(hasCreatedAt),

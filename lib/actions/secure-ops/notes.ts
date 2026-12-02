@@ -339,19 +339,33 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
   const validated = NoteSchema.parse(data);
 
   const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
+  const createWorkspaceId = data?.workspaceId ?? data?.projectId ?? null;
   await upsertNoteTurso({
     id: reservedRowId,
     userId: actor.$id,
     title: validated.title || '',
     content: validated.content || '',
+    summary: data?.summary || null,
     isLocked: Boolean(data?.isLocked),
     isPublished: Boolean(data?.isPublished),
     isPinned: Boolean(data?.isPinned),
     isTrashed: Boolean(data?.isTrash || data?.isTrashed),
-    isWorkspace: Boolean(data?.isWorkspace),
-    projectId: data?.projectId || null,
+    isPublic: Boolean(data?.isPublic),
+    isEncrypted: Boolean(data?.isEncrypted),
+    isAgentic: Boolean(data?.isAgentic),
+    isWorkspace: Boolean(data?.isWorkspace || createWorkspaceId),
+    projectId: createWorkspaceId,
+    workspaceId: createWorkspaceId,
     category: data?.category || null,
     tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags || null),
+    metadata: data?.metadata ?? null,
+    format: data?.format ?? null,
+    dek: data?.dek ?? null,
+    article: data?.article ?? null,
+    crdt: data?.crdt ?? null,
+    attachments: data?.attachments ?? null,
+    parentNoteId: data?.parentNoteId ?? data?.parent_note_id ?? null,
+    status: data?.status ?? null,
     createdAt: data?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
@@ -395,18 +409,38 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
   const patch: Record<string, any> = { id: noteId, userId: actor.$id, updatedAt: now };
   if (data.title !== undefined) patch.title = data.title;
   if (data.content !== undefined) patch.content = String(data.content || '');
+  if (data.summary !== undefined) patch.summary = data.summary;
   if (data.isLocked !== undefined) patch.isLocked = Boolean(data.isLocked);
   if (data.isPublished !== undefined) patch.isPublished = Boolean(data.isPublished);
   if (data.isPinned !== undefined) patch.isPinned = Boolean(data.isPinned);
   if (data.isTrash !== undefined || data.isTrashed !== undefined) {
     patch.isTrashed = Boolean(data.isTrash ?? data.isTrashed);
   }
+  if (data.isPublic !== undefined || data.is_public !== undefined) {
+    patch.isPublic = Boolean(data.isPublic ?? data.is_public);
+  }
+  if (data.isEncrypted !== undefined) patch.isEncrypted = Boolean(data.isEncrypted);
+  if (data.isAgentic !== undefined) patch.isAgentic = Boolean(data.isAgentic);
   if (data.isWorkspace !== undefined) patch.isWorkspace = Boolean(data.isWorkspace);
+  const hasWorkspaceField = data.projectId !== undefined || data.workspaceId !== undefined;
   if (data.projectId !== undefined) patch.projectId = data.projectId;
+  if (data.workspaceId !== undefined) patch.workspaceId = data.workspaceId;
+  if (hasWorkspaceField && data.workspaceId === undefined) patch.workspaceId = data.projectId ?? null;
+  if (hasWorkspaceField && data.projectId === undefined) patch.projectId = data.workspaceId ?? null;
   if (data.category !== undefined) patch.category = data.category;
   if (data.tags !== undefined) {
     patch.tags = Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags || null);
   }
+  if (data.metadata !== undefined) patch.metadata = data.metadata;
+  if (data.format !== undefined) patch.format = data.format;
+  if (data.dek !== undefined) patch.dek = data.dek;
+  if (data.article !== undefined) patch.article = data.article;
+  if (data.crdt !== undefined) patch.crdt = data.crdt;
+  if (data.attachments !== undefined) patch.attachments = data.attachments;
+  if (data.parentNoteId !== undefined || data.parent_note_id !== undefined) {
+    patch.parentNoteId = data.parentNoteId ?? data.parent_note_id;
+  }
+  if (data.status !== undefined) patch.status = data.status;
   if (data.createdAt !== undefined) patch.createdAt = data.createdAt;
 
   await upsertNoteTurso(patch as any);

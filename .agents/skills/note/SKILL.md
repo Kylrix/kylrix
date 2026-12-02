@@ -25,3 +25,8 @@ description: Notes architecture, decoupled SDK, private/shared/public filtering,
 - **Complete server pages reject clean local-only rows.** On a full reset fetch (`hasMore: false`), only pending/guarded/ephemeral/guest drafts survive; stale unscoped cache rows must not linger.
 - **Local tombstones are per-account.** `LocalEngine` clears and reloads `f_deleted_ids_<uid>` on user switch; never reuse another account's tombstone set.
 - **Initial notes fetch bypasses LocalEngine.query.** Local copy paints instantly, then `listNotesTurso(userId, { fresh: true })` reconciles directly (30s poll / 10s focus fallback).
+
+## 5. Physical Column Coverage (Do Not Regress)
+- The live `ideas` table has `metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status` (see `turso-schema.sql:420`). `lib/db/schema.ts` must declare every one of them or Drizzle silently drops writes and never returns them on select — this made web public-share toggles, metadata and encrypted-note fields invisible while the API kept writing them.
+- `shapeNoteWrite` / `createNote` / `updateNote` / `createNoteSecure` / `updateNoteSecure` / `pushNotesBatchTurso` must forward those columns (patch-only on update). `isPublic` is a separate physical column from `isPublished`; never conflate them.
+- `projectId` ⇄ `workspaceId` are aliases: always write both (`shapeNoteWrite` + `resolveNoteWorkspaceId`), and never send a title-only patch that touches workspace columns.

@@ -103,3 +103,7 @@ Generic full-row upserts are banned for user-editable entities. SQLite validates
 - **Draft ids are final ids**: composers flush a pending draft row under a client ULID before commit. The commit handler must pass that same `$id`/`id` to `eventApi.create` / `tasks.create` / form create; otherwise an orphan draft row stays in SQLite and a duplicate appears in the grid. `EventList.handleCommitEvent` now reuses `eventData.id`.
 - **No phantom successes**: `lib/services/unified-object-service.ts` no longer fabricates `$id` rows on failure. It logs and rethrows so `lib/kylrixflow.ts` and `FormsService` fall back to the typed client/server actions, and workflow handlers surface `Workflow Failed` instead of a false success.
 - **Workspace alias mirroring**: the generic `TursoDatabaseAdapter` mirrors `projectId` ⇄ `workspaceId` on insert/update (events/forms only have `workspace_id`) and stamps `is_workspace = true` when a non-null workspace link is written. Undefined values are skipped instead of being inserted as NULL.
+
+### Notes Column Coverage
+
+`ideas` carries more columns than the original Drizzle model (`metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status`). They are now declared in `lib/db/schema.ts` and forwarded by `shapeNoteWrite` and the note create/update wrappers, so public-share toggles, metadata (workspace stamps), and encrypted-note fields survive the web round-trip. `isPublic` (share link) and `isPublished` (legacy) are distinct columns.
