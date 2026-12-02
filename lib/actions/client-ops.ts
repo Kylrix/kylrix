@@ -270,7 +270,8 @@ export async function createGoal(data: any) {
   if (jwt) {
     try {
       const { createGoalSecure } = await import('./secure-ops');
-      return await createGoalSecure(data, jwt);
+      // Pin the client-mirrored id so the secure write upserts the same row instead of minting a twin.
+      return await createGoalSecure({ ...data, $id: goalId, id: goalId }, jwt);
     } catch (err: any) {
       console.warn('[client-ops] Appwrite createGoalSecure bypassed (saved to Turso):', err?.message);
       return { $id: goalId, ...data };
