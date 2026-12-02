@@ -386,6 +386,17 @@ export async function addObjectToProjectSecure(
     createdAt: now,
   });
 
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    void broadcastRealtimeEvent({
+      tableId: 'project_objects',
+      rowId: id,
+      action: 'create',
+      payload: { $id: id, id, workspaceId: projectId, projectId, entityKind, entityId, userId: actor.$id },
+      userId: actor.$id,
+    }).catch(() => {});
+  } catch {}
+
   return JSON.parse(JSON.stringify({ $id: id, id, workspaceId: projectId, entityKind, entityId }));
 }
 
@@ -432,6 +443,16 @@ export async function removeObjectFromProjectSecure(objectId: string, jwt?: stri
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   await db.delete(schema.projectObjects).where(eq(schema.projectObjects.id, objectId));
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    void broadcastRealtimeEvent({
+      tableId: 'project_objects',
+      rowId: objectId,
+      action: 'delete',
+      payload: { $id: objectId, id: objectId },
+      userId: actor.$id,
+    }).catch(() => {});
+  } catch {}
   return { success: true };
 }
 
