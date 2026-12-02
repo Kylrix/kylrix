@@ -228,7 +228,29 @@ export const tablesDB = {
 export const databases = tablesDB;
 
 export const account = {
-  async get(): Promise<any> { return null; },
+  async get(): Promise<any> {
+    if (typeof window === 'undefined') return null;
+    const cached = getCurrentUserSnapshot();
+    if (cached && Date.now() - userSnapshotFetchedAt < USER_SNAPSHOT_TTL_MS) return cached;
+    try {
+      const res = await fetch('/api/auth/get-session', { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) return cached;
+      const data = await res.json();
+      const u = data?.user || data?.session?.user;
+      if (!u?.id) return cached;
+      const snapshot = {
+        $id: u.id,
+        id: u.id,
+        name: u.name || null,
+        email: u.email || null,
+        prefs: {},
+      };
+      setCurrentUserSnapshot(snapshot);
+      return snapshot;
+    } catch {
+      return cached;
+    }
+  },
   async createSession(..._args: any[]): Promise<any> { return {}; },
   async createEmailPasswordSession(..._args: any[]): Promise<any> { return {}; },
   async deleteSession(..._args: any[]): Promise<any> { return {}; },
@@ -765,7 +787,25 @@ export function getCurrentUserSnapshot(): any {
   }
 }
 
+let userSnapshotFetchedAt = 0;
+const USER_SNAPSHOT_TTL_MS = 60_000;
+
+export function setCurrentUserSnapshot(user: any): void {
+  if (typeof window === 'undefined' || !user) return;
+  const snapshot = {
+    ...user,
+    $id: user.$id || user.id,
+    id: user.$id || user.id,
+  };
+  try {
+    localStorage.setItem('kylrix_user_snapshot', JSON.stringify(snapshot));
+    localStorage.setItem('kylrix_auth_hint', '1');
+    userSnapshotFetchedAt = Date.now();
+  } catch {}
+}
+
 export function invalidateCurrentUserCache(): void {
+  userSnapshotFetchedAt = 0;
   if (typeof window !== 'undefined') {
     localStorage.removeItem('kylrix_user_snapshot');
   }

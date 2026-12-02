@@ -4,6 +4,7 @@ import { ulid } from '@/lib/utils/ulid';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { authClient } from '@/lib/auth/better-auth-client';
+import { setCurrentUserSnapshot, invalidateCurrentUserCache } from '@/lib/data';
 import { getEcosystemUrl } from '@/lib/ecosystem';
 import { toast } from 'react-hot-toast';
 
@@ -67,6 +68,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const previousId = lastSeenUserIdRef.current;
         lastSeenUserIdRef.current = bUser.id;
         setUser(userObj);
+        setCurrentUserSnapshot(userObj);
 
         if (typeof window !== 'undefined' && previousId !== bUser.id) {
           window.dispatchEvent(new CustomEvent('kylrix:auth:login', { detail: { user: userObj } }));
@@ -106,10 +108,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       lastSeenUserIdRef.current = null;
       setUser(null);
+      invalidateCurrentUserCache();
       return null;
     } catch (_error) {
       lastSeenUserIdRef.current = null;
       setUser(null);
+      invalidateCurrentUserCache();
       return null;
     } finally {
       setIsLoading(false);
@@ -195,6 +199,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(async () => {
     lastSeenUserIdRef.current = null;
+    invalidateCurrentUserCache();
     try {
       await authClient.signOut().catch(() => {});
     } catch {}
