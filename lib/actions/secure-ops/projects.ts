@@ -218,14 +218,18 @@ export async function updateProjectSecure(projectId: string, data: any, _permiss
   const { upsertProjectTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
 
-  await upsertProjectTurso({
-    id: projectId,
-    creatorId: actor.$id,
-    name: data.title || data.name || 'Workspace',
-    description: data.summary || data.description || '',
-    createdAt: now,
-    updatedAt: now,
-  });
+  // Forward only what was provided; defaulting the name here renamed workspaces on
+  // privacy/metadata toggles.
+  const patch: Record<string, any> = { id: projectId, creatorId: actor.$id, updatedAt: now };
+  for (const key of [
+    'title', 'name', 'description', 'summary', 'slug', 'inviteCode', 'status',
+    'visibility', 'parentProjectId', 'kind', 'dek', 'isPublic', 'isAgentic',
+    'isLocked', 'privacyMode', 'metadata',
+  ]) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+
+  await upsertProjectTurso(patch as any);
 
   return JSON.parse(JSON.stringify({ $id: projectId, id: projectId, creatorId: actor.$id, updatedAt: now, ...data }));
 }

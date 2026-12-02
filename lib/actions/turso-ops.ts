@@ -1105,46 +1105,83 @@ export async function upsertProjectTurso(data: Partial<typeof schema.projects.$i
   try {
     invalidateResourceCache('workspaces', data.creatorId);
     const now = new Date().toISOString();
+    const has = (k: string) => (data as any)[k] !== undefined;
     const nameVal = data.name || data.title || 'Workspace';
     const titleVal = data.title || data.name || nameVal;
 
-    let metaObj: Record<string, any> = {};
-    if (data.metadata) {
-      try {
-        metaObj = typeof data.metadata === 'string' ? JSON.parse(data.metadata) : (data.metadata as Record<string, any> || {});
-      } catch {}
+    // Partial-safe: a rename or privacy toggle must not reset every other column.
+    const updatePayload: Record<string, any> = { updatedAt: now };
+    if (has('name') || has('title')) {
+      updatePayload.name = nameVal;
+      updatePayload.title = titleVal;
     }
-    if (data.isExternal !== undefined) metaObj.isExternal = Boolean(data.isExternal);
-    if (data.externalClient !== undefined) metaObj.externalClient = data.externalClient;
+    if (has('ownerId')) updatePayload.ownerId = data.ownerId || data.creatorId;
+    if (has('description') || has('summary')) {
+      updatePayload.description = data.description ?? data.summary ?? '';
+      updatePayload.summary = data.summary ?? data.description ?? null;
+    }
+    if (has('slug')) updatePayload.slug = data.slug;
+    if (has('inviteCode')) updatePayload.inviteCode = data.inviteCode;
+    if (has('status')) updatePayload.status = data.status;
+    if (has('visibility')) updatePayload.visibility = data.visibility;
+    else if (has('isPublic')) updatePayload.visibility = data.isPublic ? 'public' : 'private';
+    if (has('parentProjectId')) updatePayload.parentProjectId = data.parentProjectId;
+    if (has('kind')) updatePayload.kind = data.kind;
+    if (has('dek')) updatePayload.dek = data.dek;
+    if (has('isPublic')) updatePayload.isPublic = Boolean(data.isPublic);
+    if (has('isAgentic')) updatePayload.isAgentic = Boolean(data.isAgentic);
+    if (has('isLocked')) updatePayload.isLocked = Boolean(data.isLocked);
+    if (has('privacyMode')) updatePayload.privacyMode = Boolean(data.privacyMode);
 
-    const payload: typeof schema.projects.$inferInsert = {
+    if (has('metadata') || has('isExternal') || has('externalClient')) {
+      let metaObj: Record<string, any> = {};
+      if (typeof data.metadata === 'string') {
+        try { metaObj = JSON.parse(data.metadata) || {}; } catch { metaObj = {}; }
+      } else if (data.metadata && typeof data.metadata === 'object') {
+        metaObj = { ...(data.metadata as Record<string, any>) };
+      } else {
+        try {
+          const rows = await db
+            .select({ metadata: schema.projects.metadata })
+            .from(schema.projects)
+            .where(eq(schema.projects.id, data.id))
+            .limit(1);
+          const stored = rows?.[0]?.metadata;
+          if (typeof stored === 'string' && stored.trim()) metaObj = JSON.parse(stored) || {};
+        } catch {}
+      }
+      if (data.isExternal !== undefined) metaObj.isExternal = Boolean(data.isExternal);
+      if (data.externalClient !== undefined) metaObj.externalClient = data.externalClient;
+      updatePayload.metadata = Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null;
+    }
+
+    const insertPayload = stripUndefined({
       id: data.id,
       creatorId: data.creatorId,
       ownerId: data.ownerId || data.creatorId,
       name: nameVal,
       title: titleVal,
-      description: data.description || data.summary || '',
-      summary: data.summary || data.description || '',
-      slug: data.slug || null,
-      inviteCode: data.inviteCode || null,
+      description: data.description ?? data.summary ?? '',
+      summary: data.summary ?? data.description ?? null,
+      slug: data.slug ?? null,
+      inviteCode: data.inviteCode ?? null,
       status: data.status || 'active',
-      visibility: data.visibility || (data.isPublic ? 'public' : 'private'),
-      parentProjectId: data.parentProjectId || null,
+      visibility: data.visibility ?? (has('isPublic') ? (data.isPublic ? 'public' : 'private') : 'private'),
+      parentProjectId: data.parentProjectId ?? null,
       kind: data.kind || 'workspace',
-      dek: data.dek || null,
-      isPublic: Boolean(data.isPublic),
-      isAgentic: Boolean(data.isAgentic),
-      isLocked: Boolean(data.isLocked),
-      privacyMode: Boolean(data.privacyMode),
-      metadata: Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : (data.metadata || null),
+      dek: data.dek ?? null,
+      isPublic: data.isPublic !== undefined ? Boolean(data.isPublic) : false,
+      isAgentic: data.isAgentic !== undefined ? Boolean(data.isAgentic) : false,
+      isLocked: data.isLocked !== undefined ? Boolean(data.isLocked) : false,
+      privacyMode: data.privacyMode !== undefined ? Boolean(data.privacyMode) : false,
+      metadata: updatePayload.metadata !== undefined ? updatePayload.metadata : (data.metadata ?? null),
       createdAt: data.createdAt || now,
       updatedAt: data.updatedAt || now,
-    };
+    });
 
-    const { id: _id, createdAt: _ca, ...updateData } = payload;
-    await db.insert(schema.projects).values(payload).onConflictDoUpdate({
+    await db.insert(schema.projects).values(insertPayload).onConflictDoUpdate({
       target: schema.projects.id,
-      set: { ...updateData, updatedAt: now },
+      set: updatePayload as any,
     });
     return { success: true };
   } catch (err: any) {
