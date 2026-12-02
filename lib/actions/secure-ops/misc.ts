@@ -390,6 +390,24 @@ export async function updateRowSecure(
     data,
   });
 
+  const touchesTrash =
+    data && ('isTrash' in data || 'isDeleted' in data || 'isTrashed' in data);
+  if (touchesTrash) {
+    try {
+      const restoring =
+        data.isTrash === false || data.isDeleted === false || data.isTrashed === false;
+      const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+      void broadcastRealtimeEvent({
+        databaseId,
+        tableId,
+        rowId,
+        action: restoring ? 'update' : 'delete',
+        payload: { ...(updated as any), isTrash: !restoring, isDeleted: !restoring },
+        userId: actor.$id,
+      }).catch(() => {});
+    } catch {}
+  }
+
   return JSON.parse(JSON.stringify(updated));
 }
 
