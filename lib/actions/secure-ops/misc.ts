@@ -750,7 +750,27 @@ export async function createSendthreadObjectSecure(_data: any) {
 }
 
 export async function searchGlobalUsersSecure(_query: string, _limit = 20, _callerUserId?: string) {
-  return [];
+  const actor = await getActor();
+  if (!actor?.$id) return [];
+  const q = String(_query || '').trim().toLowerCase().replace(/^@/, '');
+  if (q.length < 2) return [];
+  const max = Math.max(1, Math.min(Number(_limit) || 20, 50));
+  try {
+    const { or, like } = await import('drizzle-orm');
+    const rows = await db
+      .select()
+      .from(schema.profiles)
+      .where(
+        or(
+          like(schema.profiles.username, `%${q}%`),
+          like(schema.profiles.displayName, `%${q}%`),
+        ),
+      )
+      .limit(max);
+    return JSON.parse(JSON.stringify(rows.map((r) => ({ ...r, $id: r.id, id: r.id }))));
+  } catch {
+    return [];
+  }
 }
 
 export async function getProfileByUsernameSecure(username: string) {

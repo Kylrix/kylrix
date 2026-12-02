@@ -779,13 +779,15 @@ export async function joinWorkspaceByInviteCodeSecure(workspaceId: string, _invi
 
 export async function getSharedWorkspaceEntitiesSecure(
   workspaceId: string,
-  _entityKind: string,
+  entityKind: string,
   jwt?: string,
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
 
-  return { success: true, rows: [] };
+  const { listSharedWorkspaceEntities } = await import('@/lib/workspaces/workspace-payloads');
+  const rows = await listSharedWorkspaceEntities(workspaceId, entityKind);
+  return JSON.parse(JSON.stringify({ success: true, rows }));
 }
 
 export async function resolveAgentKeyBlobSecure(

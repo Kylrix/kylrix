@@ -32,6 +32,75 @@ export async function listWorkspaceObjectsByKind(workspaceId: string, entityKind
   return rows.map((r) => ({ ...r, $id: r.id }));
 }
 
+export async function listSharedWorkspaceEntities(workspaceId: string, entityKind: string) {
+  if (!workspaceId) return [];
+  try {
+    const aliases = getWorkspaceKindAliases(entityKind);
+    const objects = await db
+      .select()
+      .from(schema.workspaceObjects)
+      .where(
+        and(
+          eq(schema.workspaceObjects.workspaceId, workspaceId),
+          inArray(schema.workspaceObjects.entityKind, aliases),
+        ),
+      );
+    const idsByKind = new Map<string, string[]>();
+    for (const o of objects) {
+      const key = o.entityKind;
+      if (!idsByKind.has(key)) idsByKind.set(key, []);
+      idsByKind.get(key)!.push(o.entityId);
+    }
+
+    const tableForKind = (kind: string) => {
+      switch (kind) {
+        case 'note':
+        case 'idea':
+        case 'notes':
+        case 'ideas':
+          return schema.ideas;
+        case 'task':
+        case 'goal':
+        case 'tasks':
+        case 'goals':
+          return schema.goals;
+        case 'event':
+        case 'events':
+        case 'calendar_event':
+          return schema.events;
+        case 'form':
+        case 'forms':
+          return schema.forms;
+        case 'credential':
+        case 'vault_item':
+        case 'credentials':
+        case 'vault_items':
+          return schema.vaultItems;
+        case 'totp':
+        case 'totp_secret':
+        case 'totp_secrets':
+          return schema.totpSecrets;
+        default:
+          return null;
+      }
+    };
+
+    const collected: any[] = [];
+    for (const [kind, ids] of idsByKind.entries()) {
+      const table = tableForKind(kind);
+      if (!table || ids.length === 0) continue;
+      const rows = await db.select().from(table).where(inArray((table as any).id, ids));
+      for (const row of rows as any[]) {
+        collected.push({ ...row, $id: row.id, projectId: workspaceId, workspaceId, isWorkspace: true });
+      }
+    }
+    return collected;
+  } catch (err) {
+    console.warn('[workspace-payloads] listSharedWorkspaceEntities failed:', err);
+    return [];
+  }
+}
+
 export async function listWorkspaceTaggedResources(wsId: string) {
   const empty = { totps: [], notes: [], tasks: [], events: [], forms: [], credentials: [] };
   if (!wsId) return empty;
