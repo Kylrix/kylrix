@@ -1182,3 +1182,169 @@ CREATE INDEX oauthRefreshToken_sessionId_idx ON oauth_refresh_token(session_id);
 CREATE INDEX oauthRefreshToken_userId_idx ON oauth_refresh_token(user_id);
 
 CREATE UNIQUE INDEX `user_email_unique` ON `user` (`email`);
+
+-- ========================================================
+-- Late additive tables (were declared in Drizzle but missing live)
+-- ========================================================
+CREATE TABLE IF NOT EXISTS passkey (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  public_key TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL,
+  counter INTEGER NOT NULL,
+  device_type TEXT NOT NULL,
+  backed_up INTEGER NOT NULL,
+  transports TEXT,
+  created_at INTEGER,
+  aaguid TEXT
+);
+CREATE INDEX IF NOT EXISTS passkey_userId_idx ON passkey (user_id);
+CREATE INDEX IF NOT EXISTS passkey_credentialId_idx ON passkey (credential_id);
+
+CREATE TABLE IF NOT EXISTS threads (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  title TEXT,
+  is_locked INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS thread_messages (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL,
+  sender_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_thread_messages_thread ON thread_messages (thread_id, created_at);
+
+CREATE TABLE IF NOT EXISTS calendars (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT 'Personal',
+  color TEXT DEFAULT '#6366F1',
+  is_default INTEGER DEFAULT 1,
+  is_public INTEGER DEFAULT 0,
+  is_guest INTEGER DEFAULT 0,
+  is_pinned INTEGER DEFAULT 0,
+  created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_calendars_user ON calendars (user_id);
+
+CREATE TABLE IF NOT EXISTS call_signals (
+  id TEXT PRIMARY KEY,
+  call_id TEXT NOT NULL,
+  sender_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_call_signals_call ON call_signals (call_id, created_at);
+
+CREATE TABLE IF NOT EXISTS contexts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  project_id TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  type TEXT DEFAULT 'memory',
+  metadata TEXT,
+  is_public INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_contexts_user ON contexts (user_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS knowledge_graph (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  subject TEXT NOT NULL,
+  predicate TEXT NOT NULL,
+  object TEXT NOT NULL,
+  confidence TEXT DEFAULT '1.0',
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_graph_user ON knowledge_graph (user_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS patterns (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  name TEXT NOT NULL,
+  pattern TEXT NOT NULL,
+  category TEXT DEFAULT 'general',
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_patterns_user ON patterns (user_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS agent_byok_keys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  key_hash TEXT,
+  key_hint TEXT,
+  encrypted_key TEXT NOT NULL,
+  iv TEXT,
+  status TEXT DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_byok_keys_user ON agent_byok_keys (user_id, provider);
+
+CREATE TABLE IF NOT EXISTS user_convenience_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  device_id TEXT,
+  public_key TEXT,
+  expires_at TEXT,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_user_convenience_sessions_user ON user_convenience_sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS security_logs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  ip TEXT,
+  user_agent TEXT,
+  status TEXT DEFAULT 'success',
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_logs_user ON security_logs (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS extensions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT DEFAULT '1.0.0',
+  manifest TEXT,
+  enabled INTEGER DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_extensions_user ON extensions (user_id);
+
+CREATE TABLE IF NOT EXISTS activity_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  resource_id TEXT,
+  resource_type TEXT,
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_log_user ON activity_log (user_id, created_at);
