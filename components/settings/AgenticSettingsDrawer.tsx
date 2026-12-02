@@ -189,30 +189,14 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
         toast.success(`${name} created successfully!`);
         mode.onCreated?.(created);
       } else if (mode.type === 'edit_custom') {
-        const { tablesDB } = await import('@/lib/data');
-        const { APPWRITE_CONFIG } = await import('@/lib/data');
-        await tablesDB.updateRow(
-          APPWRITE_CONFIG.DATABASES.FLOW,
-          APPWRITE_CONFIG.TABLES.FLOW.AGENTS,
-          mode.agent.$id,
-          {
-            config: JSON.stringify({
-              name: name.trim(),
-              role: role.trim(),
-              goal: prompt.trim(),
-              framework,
-            }),
-          }
-        );
-        const { AgentIdentityService } = await import('@/lib/services/agent-identity');
-        await AgentIdentityService.syncAgentProfile({
+        const { updateMyAgentAction } = await import('@/lib/actions/agentic');
+        await updateMyAgentAction({
           agentId: mode.agent.$id,
-          ownerId: user.$id,
           name: name.trim(),
           role: role.trim(),
           goal: prompt.trim(),
           framework,
-        }).catch(() => null);
+        });
         toast.success('Agent updated');
         mode.onSaved?.();
       }

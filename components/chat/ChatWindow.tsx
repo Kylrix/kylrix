@@ -6,9 +6,8 @@ import { ChatService } from '@/lib/services/chat';
 import { useAuth } from '@/lib/auth';
 import { UsersService } from '@/lib/services/users';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { tablesDB, realtime } from '@/lib/data';
+import { realtime } from '@/lib/data';
 import { APPWRITE_CONFIG } from '@/lib/data';
-import { Query } from '@/lib/data';
 import { formatTime } from '@/lib/time-util';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import {
@@ -560,10 +559,8 @@ export const ChatWindow = ({
 
     const loadReactions = React.useCallback(async () => {
         try {
-            const response = await tablesDB.listRows(APPWRITE_CONFIG.DATABASES.CHAT, APPWRITE_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS, [
-                Query.equal('conversationId', conversationId),
-                Query.limit(1000),
-                Query.orderAsc('createdAt')]);
+            const { listChatReactionsAction } = await import('@/lib/actions/chat');
+            const response = await listChatReactionsAction({ conversationId });
 
             const reactionRows = dedupeReactionsByUser((response.rows || []) as unknown as ChatReaction[]);
             const grouped = reactionRows.reduce((acc: Record<string, ChatReaction[]>, reaction: ChatReaction) => {

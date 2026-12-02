@@ -1,7 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and } from 'drizzle-orm';
 import {
   getConversationsAction,
   getConversationByIdAction,
@@ -217,7 +217,35 @@ export const ChatService = {
     return { success: true, conversationId };
   },
 
-  async reactToMessage(messageId: string, emoji: string, userId: string) {
-    return { success: true, messageId, emoji, userId };
+  async reactToMessage(conversationId: string, messageId: string, emoji: string, userId?: string) {
+    if (typeof window !== 'undefined') {
+      const { toggleChatReactionAction } = await import('@/lib/actions/chat');
+      return await toggleChatReactionAction({ conversationId, messageId, emoji });
+    }
+    if (!userId) return { success: true, conversationId, messageId, emoji };
+    const existing = await db
+      .select({ id: schema.reactions.id })
+      .from(schema.reactions)
+      .where(and(
+        eq(schema.reactions.resourceId, messageId),
+        eq(schema.reactions.resourceType, 'chat_message'),
+        eq(schema.reactions.userId, userId),
+        eq(schema.reactions.emoji, emoji),
+      ))
+      .limit(1);
+    if (existing[0]) {
+      await db.delete(schema.reactions).where(eq(schema.reactions.id, existing[0].id));
+      return { success: true, added: false };
+    }
+    const id = ulid();
+    await db.insert(schema.reactions).values({
+      id,
+      resourceId: messageId,
+      resourceType: 'chat_message',
+      userId,
+      emoji,
+      createdAt: new Date().toISOString(),
+    });
+    return { success: true, added: true, id };
   },
 };

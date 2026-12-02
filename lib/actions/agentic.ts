@@ -1313,3 +1313,87 @@ export async function getAgentProfileAction(agentId: string, jwt?: string) {
   const { AgentIdentityService } = await import('@/lib/services/agent-identity');
   return await AgentIdentityService.getAgentProfile(agentId);
 }
+
+export async function updateMyAgentAction(
+  input: {
+    agentId: string;
+    name: string;
+    role?: string;
+    goal?: string;
+    framework?: string;
+  },
+  jwt?: string,
+) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (!input?.agentId) throw new Error('Agent id is required');
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { and, eq } = await import('drizzle-orm');
+
+  const rows = await db
+    .select({ id: schema.agents.id, config: schema.agents.config })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.id, input.agentId), eq(schema.agents.ownerId, actor.$id)))
+    .limit(1);
+  if (!rows[0]) throw new Error('Agent not found');
+
+  let existingConfig: Record<string, any> = {};
+  try {
+    existingConfig = rows[0].config ? JSON.parse(rows[0].config) : {};
+  } catch {}
+
+  const config = JSON.stringify({
+    ...existingConfig,
+    name: input.name.trim(),
+    role: input.role?.trim() || existingConfig.role || input.name.trim(),
+    goal: input.goal?.trim() || null,
+    framework: input.framework || existingConfig.framework || 'kylrix',
+  });
+
+  await db
+    .update(schema.agents)
+    .set({ config, updatedAt: new Date().toISOString() })
+    .where(eq(schema.agents.id, input.agentId));
+
+  try {
+    const { AgentIdentityService } = await import('@/lib/services/agent-identity');
+    await AgentIdentityService.syncAgentProfile({
+      agentId: input.agentId,
+      ownerId: actor.$id,
+      name: input.name.trim(),
+      role: input.role?.trim(),
+      goal: input.goal?.trim(),
+      framework: input.framework,
+    });
+  } catch {}
+
+  return { id: input.agentId, config };
+}
+
+export async function deleteMyAgentAction(agentId: string, jwt?: string) {
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (!agentId) throw new Error('Agent id is required');
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { and, eq, inArray } = await import('drizzle-orm');
+
+  const rows = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.id, agentId), eq(schema.agents.ownerId, actor.$id)))
+    .limit(1);
+  if (!rows[0]) throw new Error('Agent not found');
+
+  await db.delete(schema.agents).where(eq(schema.agents.id, agentId));
+  await db
+    .delete(schema.profiles)
+    .where(inArray(schema.profiles.userId, [`agent_${agentId}`, agentId]));
+
+  return { success: true, id: agentId };
+}

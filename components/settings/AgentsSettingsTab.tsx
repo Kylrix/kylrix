@@ -116,21 +116,8 @@ export function AgentsSettingsTab() {
     if (!id) return;
     if (!confirm(`Delete custom agent "${agentName}"?`)) return;
     try {
-      const { tablesDB } = await import('@/lib/data');
-      const { APPWRITE_CONFIG } = await import('@/lib/data');
-      await tablesDB.deleteRow(
-        APPWRITE_CONFIG.DATABASES.FLOW,
-        APPWRITE_CONFIG.TABLES.FLOW.AGENTS,
-        id
-      );
-
-      try {
-        await tablesDB.deleteRow(
-          APPWRITE_CONFIG.DATABASES.CHAT,
-          APPWRITE_CONFIG.TABLES.CHAT.PROFILES,
-          `agent_${id}`
-        );
-      } catch {}
+      const { deleteMyAgentAction } = await import('@/lib/actions/agentic');
+      await deleteMyAgentAction(id);
 
       toast.success('Agent deleted');
       setCustomAgents((prev) => prev.filter((a) => a.$id !== id));

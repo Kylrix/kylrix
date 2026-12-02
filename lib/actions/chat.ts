@@ -618,3 +618,109 @@ export async function createConversationTransactionalAction(payload: {
     isPublic: payload.isPublic,
   });
 }
+
+async function assertConversationMember(conversationId: string, actorId: string) {
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { eq } = await import('drizzle-orm');
+  const rows = await db
+    .select({ creatorId: schema.conversations.creatorId, participants: schema.conversations.participants })
+    .from(schema.conversations)
+    .where(eq(schema.conversations.id, conversationId))
+    .limit(1);
+  const conv = rows[0];
+  if (!conv) throw new Error('Conversation not found');
+  let participants: string[] = [];
+  try {
+    participants = conv.participants ? JSON.parse(conv.participants) : [];
+  } catch {}
+  if (conv.creatorId !== actorId && !participants.includes(actorId)) throw new Error('Forbidden');
+}
+
+export async function listChatReactionsAction(payload: { conversationId: string; jwt?: string }) {
+  const validatedConversationId = IDSchema.parse(payload.conversationId);
+  const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(validatedJwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  await assertConversationMember(validatedConversationId, actor.$id);
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { and, eq, inArray } = await import('drizzle-orm');
+
+  const messages = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(eq(schema.messages.conversationId, validatedConversationId));
+  const messageIds = messages.map((m) => m.id);
+  if (messageIds.length === 0) return { rows: [] };
+
+  const rows = await db
+    .select()
+    .from(schema.reactions)
+    .where(and(
+      eq(schema.reactions.resourceType, 'chat_message'),
+      inArray(schema.reactions.resourceId, messageIds),
+    ));
+
+  return {
+    rows: rows.map((r) => ({
+      $id: r.id,
+      id: r.id,
+      conversationId: validatedConversationId,
+      messageId: r.resourceId,
+      userId: r.userId,
+      emoji: r.emoji,
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+export async function toggleChatReactionAction(payload: {
+  conversationId: string;
+  messageId: string;
+  emoji: string;
+  jwt?: string;
+}) {
+  const validatedConversationId = IDSchema.parse(payload.conversationId);
+  const validatedMessageId = IDSchema.parse(payload.messageId);
+  const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
+  if (!payload.emoji) throw new Error('Emoji is required');
+  const { getActor } = await import('./secure-ops');
+  const actor = await getActor(validatedJwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  await assertConversationMember(validatedConversationId, actor.$id);
+
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { and, eq } = await import('drizzle-orm');
+
+  const existing = await db
+    .select({ id: schema.reactions.id })
+    .from(schema.reactions)
+    .where(and(
+      eq(schema.reactions.resourceId, validatedMessageId),
+      eq(schema.reactions.resourceType, 'chat_message'),
+      eq(schema.reactions.userId, actor.$id),
+      eq(schema.reactions.emoji, payload.emoji),
+    ))
+    .limit(1);
+
+  if (existing[0]) {
+    await db.delete(schema.reactions).where(eq(schema.reactions.id, existing[0].id));
+    return { success: true, added: false };
+  }
+
+  const { ulid } = await import('@/lib/utils/ulid');
+  const id = ulid();
+  await db.insert(schema.reactions).values({
+    id,
+    resourceId: validatedMessageId,
+    resourceType: 'chat_message',
+    userId: actor.$id,
+    emoji: payload.emoji,
+    createdAt: new Date().toISOString(),
+  });
+  return { success: true, added: true, id };
+}
