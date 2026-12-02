@@ -742,10 +742,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setTotalNotes((prev) => prev + 1);
     }
     setCachedData(`note_${finalNormalized.$id}`, finalNormalized);
-    if (activeUserId && activeUserId !== 'guest') {
-      pushNotesBatchTurso([finalNormalized], activeUserId);
-    }
-  }, [setCachedData, INITIAL_NOTES_CACHE_KEY, activeUserId]);
+    // Remote persistence belongs to the sync engine only. This fired on every keystroke
+    // (pushLiveNote -> upsertNote) and raced the 300ms coalesced engine flush.
+  }, [setCachedData, INITIAL_NOTES_CACHE_KEY]);
 
   const pushLiveNote = useCallback((note: Notes, options?: { pending?: boolean }) => {
     if (!note?.$id) return;
