@@ -1428,6 +1428,28 @@ export async function getNoteTurso(noteId: string) {
   }
 }
 
+function goalUpsertParts(data: Record<string, any>, now: string) {
+  const insertPayload: Record<string, any> = stripUndefined({
+    ...data,
+    id: data.id,
+    userId: data.userId,
+    // Required insert columns. SQLite validates the attempted insert row even when the
+    // conflict turns into an UPDATE, so partial patches must still supply these.
+    title: data.title ?? '',
+    status: data.status ?? 'todo',
+    createdAt: data.createdAt || now,
+    updatedAt: data.updatedAt || now,
+  });
+  delete insertPayload.$id;
+
+  const updatePayload: Record<string, any> = stripUndefined({ ...data });
+  delete updatePayload.$id;
+  delete updatePayload.id;
+  if (!data.createdAt) delete updatePayload.createdAt;
+  updatePayload.updatedAt = data.updatedAt || now;
+  return { insertPayload, updatePayload };
+}
+
 export async function upsertGoalsBatchTurso(
   items: (Partial<typeof schema.goals.$inferInsert> & { id: string; userId: string; title: string })[]
 ) {
@@ -1442,24 +1464,19 @@ export async function upsertGoalsBatchTurso(
     await db.transaction(async (tx) => {
       for (const data of items) {
         if (!data || !data.id) continue;
-        const now = new Date().toISOString();
-        const shapedPayload: any = {
-          ...data,
-          $id: data.id,
-          createdAt: data.createdAt || now,
-          updatedAt: data.updatedAt || now,
-        };
+        const { insertPayload, updatePayload } = goalUpsertParts(data as any, new Date().toISOString());
 
-        await tx.insert(schema.goals).values(shapedPayload as any).onConflictDoUpdate({
+        await tx.insert(schema.goals).values(insertPayload as any).onConflictDoUpdate({
           target: schema.goals.id,
-          set: shapedPayload as any,
+          set: updatePayload as any,
         });
 
         void broadcastRealtimeEvent({
           tableId: 'tasks',
           rowId: data.id,
           action: 'update',
-          payload: shapedPayload,
+          payload: { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId },
+          userId: data.userId,
         }).catch(() => {});
       }
     });
@@ -1476,17 +1493,12 @@ export async function upsertGoalTurso(
 ) {
   try {
     invalidateResourceCache('goals', data.userId, data.id);
-    const now = new Date().toISOString();
-    const shapedPayload: any = {
-      ...data,
-      $id: data.id,
-      createdAt: data.createdAt || now,
-      updatedAt: data.updatedAt || now,
-    };
+    const { insertPayload, updatePayload } = goalUpsertParts(data as any, new Date().toISOString());
+    const eventPayload = { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId };
 
-    await db.insert(schema.goals).values(shapedPayload as any).onConflictDoUpdate({
+    await db.insert(schema.goals).values(insertPayload as any).onConflictDoUpdate({
       target: schema.goals.id,
-      set: shapedPayload as any,
+      set: updatePayload as any,
     });
 
     try {
@@ -1495,13 +1507,15 @@ export async function upsertGoalTurso(
         tableId: 'tasks',
         rowId: data.id,
         action: 'update',
-        payload: shapedPayload,
+        payload: eventPayload,
+        userId: data.userId,
       }).catch(() => {});
       void broadcastRealtimeEvent({
         tableId: 'goals',
         rowId: data.id,
         action: 'update',
-        payload: shapedPayload,
+        payload: eventPayload,
+        userId: data.userId,
       }).catch(() => {});
     } catch {}
 
