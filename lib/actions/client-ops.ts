@@ -425,6 +425,24 @@ export async function submitPublicFormData(input: {
   return submitPublicFormDataSecure(input);
 }
 
+export async function listFormSubmissions(formId: string) {
+  const jwt = await getJwt();
+  const { listFormSubmissionsSecure } = await import('./secure-ops');
+  return listFormSubmissionsSecure(formId, jwt);
+}
+
+export async function updateFormSubmission(submissionId: string, data: Record<string, any>) {
+  const jwt = await getJwt();
+  const { updateFormSubmissionSecure } = await import('./secure-ops');
+  return updateFormSubmissionSecure(submissionId, data, jwt);
+}
+
+export async function deleteFormSubmission(submissionId: string) {
+  const jwt = await getJwt();
+  const { deleteFormSubmissionSecure } = await import('./secure-ops');
+  return deleteFormSubmissionSecure(submissionId, jwt);
+}
+
 export async function grantPermission(input: any) {
   const jwt = await getJwt();
   return grantPermissionSecure({ ...input, jwt });

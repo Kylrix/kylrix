@@ -165,6 +165,37 @@ export const FormsService = {
     const submissionId = ulid();
     const nowIso = new Date().toISOString();
 
+    if (typeof window !== 'undefined') {
+      // Browser callers must go through the server action; the local db client has no credentials.
+      const { submitPublicFormData } = await import('@/lib/actions/client-ops');
+      const created = await submitPublicFormData({
+        formId,
+        payload,
+        submitterId: userId || null,
+        status: 'unread',
+      });
+      if (form.userId) {
+        try {
+          await sendKylrixEmailNotification({
+            eventType: 'form_response_submitted',
+            sourceApp: 'flow',
+            actorName: userId || 'Anonymous',
+            recipientIds: [form.userId],
+            resourceId: formId,
+            resourceTitle: form.title || 'Form',
+            resourceType: 'form',
+            templateKey: 'flow:form-response-submitted',
+            ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${created?.$id || created?.id || submissionId}`,
+            ctaText: 'View submission detail',
+            metadata: { submissionId: created?.$id || created?.id || submissionId },
+          });
+        } catch (e) {
+          console.error('[Forms] Failed to queue submission email', e);
+        }
+      }
+      return created;
+    }
+
     await db.insert(schema.formSubmissions).values({
       id: submissionId,
       formId,
@@ -203,6 +234,11 @@ export const FormsService = {
   },
 
   async listSubmissions(formId: string) {
+    if (typeof window !== 'undefined') {
+      const { listFormSubmissions } = await import('@/lib/actions/client-ops');
+      return await listFormSubmissions(formId);
+    }
+
     const rows = await db
       .select()
       .from(schema.formSubmissions)
@@ -219,6 +255,10 @@ export const FormsService = {
   },
 
   async updateSubmission(submissionId: string, data: any) {
+    if (typeof window !== 'undefined') {
+      const { updateFormSubmission } = await import('@/lib/actions/client-ops');
+      return await updateFormSubmission(submissionId, data);
+    }
     await db
       .update(schema.formSubmissions)
       .set(data)
@@ -227,6 +267,10 @@ export const FormsService = {
   },
 
   async deleteSubmission(submissionId: string) {
+    if (typeof window !== 'undefined') {
+      const { deleteFormSubmission } = await import('@/lib/actions/client-ops');
+      return await deleteFormSubmission(submissionId);
+    }
     await db.delete(schema.formSubmissions).where(eq(schema.formSubmissions.id, submissionId));
     return { success: true };
   },

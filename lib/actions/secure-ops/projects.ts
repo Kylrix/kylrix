@@ -114,6 +114,100 @@ export async function submitPublicFormDataSecure(input: {
   };
 }
 
+async function assertFormSubmissionAccess(formId: string, actorId: string) {
+  const rows = await db
+    .select({
+      userId: schema.forms.userId,
+      creatorId: schema.forms.creatorId,
+      workspaceId: schema.forms.workspaceId,
+    })
+    .from(schema.forms)
+    .where(eq(schema.forms.id, formId))
+    .limit(1);
+  const form = rows[0];
+  if (!form) throw new Error('Form not found');
+  if (form.userId === actorId || form.creatorId === actorId) return;
+  if (form.workspaceId) {
+    const { and } = await import('drizzle-orm');
+    const members = await db
+      .select({ id: schema.workspaceMembers.id })
+      .from(schema.workspaceMembers)
+      .where(
+        and(
+          eq(schema.workspaceMembers.workspaceId, form.workspaceId),
+          eq(schema.workspaceMembers.userId, actorId),
+        ),
+      )
+      .limit(1);
+    if (members.length > 0) return;
+  }
+  throw new Error('Forbidden');
+}
+
+export async function listFormSubmissionsSecure(formId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  await assertFormSubmissionAccess(formId, actor.$id);
+
+  const { and } = await import('drizzle-orm');
+  const rows = await db
+    .select()
+    .from(schema.formSubmissions)
+    .where(and(eq(schema.formSubmissions.formId, formId), eq(schema.formSubmissions.isTrash, false)));
+
+  return {
+    success: true,
+    rows: rows.map((row) => ({
+      ...row,
+      $id: row.id,
+      submitterName: row.submitterId ? row.submitterId : 'Anonymous',
+    })),
+    total: rows.length,
+  };
+}
+
+export async function updateFormSubmissionSecure(
+  submissionId: string,
+  data: Record<string, any>,
+  jwt?: string,
+) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const rows = await db
+    .select({ formId: schema.formSubmissions.formId })
+    .from(schema.formSubmissions)
+    .where(eq(schema.formSubmissions.id, submissionId))
+    .limit(1);
+  if (!rows[0]) throw new Error('Submission not found');
+  await assertFormSubmissionAccess(rows[0].formId, actor.$id);
+
+  const patch: Record<string, any> = {};
+  for (const key of ['status', 'metadata', 'isTrash']) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+  if (Object.keys(patch).length === 0) return { $id: submissionId, id: submissionId, ...data };
+
+  await db.update(schema.formSubmissions).set(patch).where(eq(schema.formSubmissions.id, submissionId));
+  return { $id: submissionId, id: submissionId, ...data };
+}
+
+export async function deleteFormSubmissionSecure(submissionId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  const rows = await db
+    .select({ formId: schema.formSubmissions.formId })
+    .from(schema.formSubmissions)
+    .where(eq(schema.formSubmissions.id, submissionId))
+    .limit(1);
+  if (!rows[0]) return { success: true };
+  await assertFormSubmissionAccess(rows[0].formId, actor.$id);
+
+  await db.delete(schema.formSubmissions).where(eq(schema.formSubmissions.id, submissionId));
+  return { success: true };
+}
+
 export async function getPublicGoalDataSecure(goalId: string, _jwt?: string) {
   const { getGoalTurso } = await import('@/lib/actions/turso-ops');
   const tursoRes = await getGoalTurso(goalId);
