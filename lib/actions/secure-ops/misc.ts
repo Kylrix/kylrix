@@ -247,6 +247,76 @@ async function profilesForUserIds(userIds: string[]) {
   return rows.map((r) => ({ ...r, $id: r.id, id: r.id }));
 }
 
+export async function listResourcePinsSecure(userId: string, resourceType?: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (String(userId || '') !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');
+  const { and, eq: eqOp } = await import('drizzle-orm');
+  const conditions = [eqOp(schema.userResourcePins.userId, actor.$id)];
+  if (resourceType) conditions.push(eqOp(schema.userResourcePins.resourceType, String(resourceType)));
+  const rows = await db.select().from(schema.userResourcePins).where(and(...conditions));
+  return rows.map((r) => ({ ...r, $id: r.id }));
+}
+
+export async function pinResourceSecure(
+  userId: string,
+  resourceType: string,
+  resourceId: string,
+  jwt?: string
+) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (String(userId || '') !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');
+  const type = String(resourceType || '').trim();
+  const rid = String(resourceId || '').trim();
+  if (!type || !rid) throw new Error('resourceType and resourceId are required');
+  const { and } = await import('drizzle-orm');
+  const existing = await db
+    .select({ id: schema.userResourcePins.id })
+    .from(schema.userResourcePins)
+    .where(
+      and(
+        eq(schema.userResourcePins.userId, actor.$id),
+        eq(schema.userResourcePins.resourceType, type),
+        eq(schema.userResourcePins.resourceId, rid),
+      ),
+    )
+    .limit(1);
+  if (existing.length > 0) return { success: true, $id: existing[0].id, id: existing[0].id };
+  const id = ulid();
+  const row = {
+    id,
+    userId: actor.$id,
+    resourceType: type,
+    resourceId: rid,
+    pinnedAt: new Date().toISOString(),
+  };
+  await db.insert(schema.userResourcePins).values(row);
+  return { success: true, ...row, $id: id };
+}
+
+export async function unpinResourceSecure(
+  userId: string,
+  resourceType: string,
+  resourceId: string,
+  jwt?: string
+) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  if (String(userId || '') !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');
+  const { and } = await import('drizzle-orm');
+  await db
+    .delete(schema.userResourcePins)
+    .where(
+      and(
+        eq(schema.userResourcePins.userId, actor.$id),
+        eq(schema.userResourcePins.resourceType, String(resourceType || '')),
+        eq(schema.userResourcePins.resourceId, String(resourceId || '')),
+      ),
+    );
+  return { success: true };
+}
+
 export async function listMainWalletsSecure(jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');

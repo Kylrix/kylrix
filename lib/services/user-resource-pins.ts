@@ -30,6 +30,19 @@ export interface UserResourcePinRow {
 
 export const UserResourcePinService = {
   async listForUser(userId: string, resourceType?: PinnableResourceType): Promise<UserResourcePinRow[]> {
+    if (typeof window !== 'undefined') {
+      try {
+        const { listResourcePinsSecure } = await import('@/lib/actions/secure-ops');
+        const rows = await listResourcePinsSecure(userId, resourceType);
+        return (rows || []).map((r: any) => ({
+          ...r,
+          $id: r.id,
+          resourceType: r.resourceType as PinnableResourceType,
+        }));
+      } catch {
+        return [];
+      }
+    }
     try {
       const conditions = [eq(schema.userResourcePins.userId, userId)];
       if (resourceType) {
@@ -51,6 +64,18 @@ export const UserResourcePinService = {
   },
 
   async pin(userId: string, resourceType: PinnableResourceType, resourceId: string): Promise<UserResourcePinRow> {
+    if (typeof window !== 'undefined') {
+      const { pinResourceSecure } = await import('@/lib/actions/secure-ops');
+      const row = await pinResourceSecure(userId, resourceType, resourceId);
+      return {
+        $id: (row as any).$id || (row as any).id,
+        id: (row as any).id,
+        userId,
+        resourceType,
+        resourceId,
+        pinnedAt: (row as any).pinnedAt || new Date().toISOString(),
+      };
+    }
     const existing = await this.findPin(userId, resourceType, resourceId);
     if (existing) return existing;
 
@@ -73,6 +98,11 @@ export const UserResourcePinService = {
   },
 
   async unpin(userId: string, resourceType: PinnableResourceType, resourceId: string): Promise<void> {
+    if (typeof window !== 'undefined') {
+      const { unpinResourceSecure } = await import('@/lib/actions/secure-ops');
+      await unpinResourceSecure(userId, resourceType, resourceId).catch(() => {});
+      return;
+    }
     try {
       await db
         .delete(schema.userResourcePins)

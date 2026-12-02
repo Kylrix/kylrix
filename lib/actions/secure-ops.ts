@@ -131,6 +131,9 @@ import {
   upgradeKeychainToArgonAction,
   createStandaloneTagSecure,
   toggleTaskReminderSecure,
+  listResourcePinsSecure,
+  pinResourceSecure,
+  unpinResourceSecure,
   purgeExpiredTrashSecure} from './secure-ops/misc';
 
 import {
@@ -300,6 +303,9 @@ export {
   
   createStandaloneTagSecure,
   toggleTaskReminderSecure,
+  listResourcePinsSecure,
+  pinResourceSecure,
+  unpinResourceSecure,
   purgeExpiredTrashSecure,
   installFlowSecure,
   listMyFlowInstallsSecure,
