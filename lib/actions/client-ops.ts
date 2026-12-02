@@ -1,5 +1,7 @@
 'use client';
 
+import { buildGoalMetadata } from '@/lib/goals/metadata';
+
 import { account } from '@/lib/data';
 import {
   deleteNoteSecure,
@@ -260,23 +262,6 @@ export async function deleteNote(noteId: string) {
 }
 
 // --- Goals CRUD ---
-const GOAL_META_KEYS = [
-  'parentTaskId', 'startDate', 'estimatedTime', 'actualTime', 'recurrence',
-  'isArchived', 'isPinned', 'isPublic', 'isGuest', 'discussionId', 'isLocked',
-  'linkedNotes', 'linkedEvents', 'linkedMeetings', 'linkedCalendarEvents',
-  'scheduled', 'isAgentic', 'dek', 'subtasks', 'comments', 'attachments',
-  'reminders', 'timeEntries', 'assigneeIds', 'position', 'labels',
-] as const;
-
-function buildGoalMetadata(data: any): Record<string, any> | undefined {
-  if (!data || typeof data !== 'object') return undefined;
-  const out: Record<string, any> = {};
-  for (const key of GOAL_META_KEYS) {
-    if (data[key] !== undefined) out[key] = data[key];
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 export async function createGoal(data: any) {
   const goalId = data?.$id || data?.id || `goal_${Date.now()}`;
   let userId = data?.userId || data?.creatorId;

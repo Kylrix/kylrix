@@ -715,6 +715,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
   const id = data?.$id || data?.id || ulid();
   const workspaceId = data?.projectId || data?.workspaceId || null;
 
+  const { buildGoalMetadata } = await import('@/lib/goals/metadata');
   await upsertGoalTurso({
     id,
     userId: actor.$id,
@@ -730,6 +731,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
     tags: Array.isArray(data.tags || data.labels)
       ? JSON.stringify(data.tags || data.labels)
       : (data.tags ?? null),
+    metadata: buildGoalMetadata(data),
   } as any);
 
   return { $id: id, id, userId: actor.$id, ...data };
@@ -752,6 +754,9 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
     patch.tags = JSON.stringify(patch.tags || patch.labels);
   }
   delete patch.labels;
+  const { buildGoalMetadata } = await import('@/lib/goals/metadata');
+  const metaPatch = buildGoalMetadata(data);
+  if (metaPatch) patch.metadata = metaPatch;
   const personalIntent = patch.isWorkspace === false || patch.projectId === null;
   if (personalIntent) {
     patch.isWorkspace = false;
