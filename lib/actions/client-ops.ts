@@ -239,6 +239,7 @@ export async function createGoal(data: any) {
         const u = await getCurrentUser().catch(() => null);
         if (u?.$id) userId = u.$id;
       }
+      if (!userId) userId = await getBetterAuthUserId();
     } catch {}
   }
 
@@ -290,6 +291,7 @@ export async function updateGoal(goalId: string, data: any) {
         const u = await getCurrentUser().catch(() => null);
         if (u?.$id) userId = u.$id;
       }
+      if (!userId) userId = await getBetterAuthUserId();
     } catch {}
   }
 
