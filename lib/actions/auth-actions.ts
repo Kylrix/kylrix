@@ -137,6 +137,22 @@ export async function markActivityLogReadSecure(id: string, details: string, jwt
     .update(schema.activityLog)
     .set({ metadata: details })
     .where(and(eq(schema.activityLog.id, rowId), eq(schema.activityLog.userId, actor.$id)));
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    void broadcastRealtimeEvent({
+      tableId: 'app_activity',
+      rowId,
+      action: 'update',
+      payload: {
+        $id: rowId,
+        id: rowId,
+        userId: actor.$id,
+        metadata: details,
+        details,
+      },
+      userId: actor.$id,
+    }).catch(() => {});
+  } catch {}
   return { success: true };
 }
 

@@ -36,13 +36,34 @@ export const TelemetryService = {
     metadata?: Record<string, any> | null;
   }): Promise<void> {
     try {
+      const id = ulid();
+      const createdAt = new Date().toISOString();
+      const metadata = params.metadata ? JSON.stringify(params.metadata) : null;
       await db.insert(schema.activityLog).values({
-        id: ulid(),
+        id,
         userId: params.userId,
         action: params.action,
-        metadata: params.metadata ? JSON.stringify(params.metadata) : null,
-        createdAt: new Date().toISOString(),
+        metadata,
+        createdAt,
       });
+      try {
+        const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+        void broadcastRealtimeEvent({
+          tableId: 'app_activity',
+          rowId: id,
+          action: 'create',
+          payload: {
+            $id: id,
+            id,
+            userId: params.userId,
+            action: params.action,
+            metadata,
+            details: metadata,
+            createdAt,
+          },
+          userId: params.userId,
+        }).catch(() => {});
+      } catch {}
     } catch {}
   },
 
