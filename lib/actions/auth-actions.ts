@@ -127,6 +127,19 @@ export async function getPasskeyLoginOptionsAction(email?: string, hostname?: st
   }
 }
 
+export async function markActivityLogReadSecure(id: string, details: string, jwt?: string) {
+  const { getActor } = await import('./secure-ops/shared');
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const rowId = String(id || '').trim();
+  if (!rowId || rowId.startsWith('sess-log-')) return { success: true };
+  await db
+    .update(schema.activityLog)
+    .set({ metadata: details })
+    .where(and(eq(schema.activityLog.id, rowId), eq(schema.activityLog.userId, actor.$id)));
+  return { success: true };
+}
+
 export async function listAccountLogsSecure(jwt?: string) {
   try {
     const { getActor } = await import('./secure-ops/shared');
@@ -151,7 +164,12 @@ export async function listAccountLogsSecure(jwt?: string) {
             $id: l.id,
             event: l.action,
             eventType: l.action,
+            action: l.action,
             userId: l.userId,
+            targetType: l.resourceType || 'System',
+            targetId: l.resourceId || null,
+            details: l.metadata,
+            metadata: l.metadata,
             ip: '127.0.0.1',
             geo: '',
             clientName: l.resourceType || 'Kylrix System',

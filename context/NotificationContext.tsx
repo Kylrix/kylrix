@@ -3,10 +3,7 @@
 import React, { createContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { 
   realtime, 
-  listActivityLogs, 
-  updateRow,
-  APPWRITE_DATABASE_ID, 
-  APPWRITE_TABLE_ID_ACTIVITYLOG 
+  listActivityLogs,
 } from '@/lib/data';
 import { APPWRITE_CONFIG } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
@@ -187,9 +184,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       // Pessimistic UI update for immediate feedback
       setNotifications(prev => prev.map(n => n.$id === id ? { ...n, details: JSON.stringify(newMetadata) } : n));
 
-      await updateRow(APPWRITE_DATABASE_ID, APPWRITE_TABLE_ID_ACTIVITYLOG, id, {
-        details: JSON.stringify(newMetadata)
-      });
+      const { markActivityLogReadSecure } = await import('@/lib/actions/auth-actions');
+      await markActivityLogReadSecure(id, JSON.stringify(newMetadata));
     } catch (error: any) {
       console.error('Failed to sync read state to cloud:', error);
       // Revert on failure if necessary, or just rely on next fetch
