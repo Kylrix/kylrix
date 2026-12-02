@@ -42,8 +42,9 @@ The `autonomicSyncEngine` manages background bidirectional synchronization betwe
 
 To balance near-instantaneous sync responsiveness with server request efficiency during active typing:
 
-- **Typing Debounce (`FLUSH_TYPING_DEBOUNCE_MS`):** `150ms`.
-- **Hard Ceiling (`HARD_CEILING_MS`):** `500ms`. Ensures queued edits are force-flushed to the server within 500ms even during continuous typing.
+- **Typing Debounce (`FLUSH_TYPING_DEBOUNCE_MS`):** `300ms`.
+- **Hard Ceiling (`FLUSH_DISCRETE_MS`):** `300ms`. Ensures queued edits are force-flushed to the server within 300ms of the last edit.
+- **Single Writer Rule:** `pushLiveNote` never calls Turso directly. It updates the live copy and enqueues the sync engine; the engine is the only remote writer. Direct writes made every keystroke a network round-trip and raced the coalesced flush.
 - **Freshness Cache Threshold:** `requestObjectFreshness` skips remote document fetches if a local baseline exists in `LocalEngine` and was verified within 30,000ms (30 seconds).
 
 ---
@@ -65,9 +66,11 @@ Queue item keys in `PENDING_QUEUE_KEY` map directly to entity flush handlers:
 
 ---
 
-## 🌐 Real-Time WebSockets (PartyKit)
+## 🌐 Real-Time WebSockets (Cloudflare Durable Objects)
 
-- **Connection Setup (`lib/realtime/partykit.ts`):** Reconnection delay is configured to `500ms`.
+- **Canonical Host:** `realtime.kylrix.space` (`/room/<roomId>`). The legacy `kylrix-party.kylrix.workers.dev` host is dead; `getRealtimeHost()` redirects it.
+- **Room Model:** Server broadcasts target `user-<userId>` (fallback `global`). Clients join both through `realtimeRelay`; auth contexts seed the id with `partyRealtime.setUserId()` so the user room is joined without a session round-trip.
+- **Connection Setup (`lib/realtime/partykit.ts`):** Reconnection delay is configured to `3000ms`.
 - **On-Open Sync Flush:** Establishing or re-establishing a WebSocket connection (`onopen`) immediately triggers `autonomicSyncEngine.flushImmediately()` to flush pending local mutations.
 - **Event Channels:** Shared client views (`IdeaPageClient`, `SharedGoalClient`, `SharedVaultClient`, `SharedTotpClient`, `/form/[id]`) align `realtime.subscribe` channel names with `broadcastRealtimeEvent` table prefixes (`ideas`, `tasks`, `credentials`, `totpSecrets`, `forms`) to trigger live remote revalidation upon updates.
 

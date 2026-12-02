@@ -17,3 +17,10 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 
 ## 3. Cascading-on-Demand (CoD) & Client-Side Filtering
 - Prefer fetching clean baseline entity sets and applying fast client-side filtering/sorting for pinned and shared views rather than complex, brittle multi-compound database queries.
+
+## 4. Realtime + Cache Hard-Won Rules
+- Canonical realtime host is `realtime.kylrix.space` (`/room/<roomId>`). `kylrix-party.kylrix.workers.dev` is dead and must always be redirected.
+- Server broadcasts go to `user-<userId>` rooms (fallback `global`) via `broadcastRealtimeEvent`; clients subscribe through `realtimeRelay` in `lib/realtime/partykit.ts`. Auth contexts should call `partyRealtime.setUserId(user.$id)` so the user room is joined even if the client session lookup is slow.
+- `LocalEngine` volatile cache entries carry timestamps; `cacheGet(maxAgeMs)` must evict stale entries and `invalidate()` must clear memory + snapshots + inflight + RxDB.
+- SQLite UPSERT still enforces NOT NULL on the attempted insert row: partial note patches must include `created_at`/`user_id` in the insert payload (`noteUpsertParts`), while update payloads omit a synthesized `created_at`.
+- Never push server-fetched pages back to Turso. `pushNotesBatchTurso` only flushes pending/dirty rows (baseline snapshot first).

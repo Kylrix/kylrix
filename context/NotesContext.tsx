@@ -948,6 +948,10 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       'databases.turso.tables.notes.rows'
     ];
     
+    // Seed the realtime facade with the authenticated id so the user room is joined
+    // even if a client session lookup is slow or unavailable.
+    void import('@/lib/realtime/partykit').then(({ partyRealtime }) => partyRealtime.setUserId(user.$id));
+
     const sub = realtime.subscribe(channels, (response: any) => {
       const payload = normalizeVisibility(response.payload as Notes);
       const isKnownNote = notesRef.current.some(n => n.$id === payload.$id);

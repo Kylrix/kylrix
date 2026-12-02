@@ -17,3 +17,11 @@ description: Notes architecture, decoupled SDK, private/shared/public filtering,
 
 ## 3. Global Note Cache & Decoupled SDK
 - Notes loaded in views are cached in the local RxDB/NotesContext layer for instant navigation.
+
+## 4. Hard-Won Persistence Rules (Do Not Regress)
+- **Never write Turso from `pushLiveNote`.** `pushLiveNote(..., { pending: true })` only updates the live copy and enqueues `autonomicSyncEngine`; the engine's 300ms coalesced flush is the sole remote writer. Writing inside `pushLiveNote` caused one network round-trip per keystroke.
+- **Client `updateNote` must express workspace intent explicitly.** `projectId: null` / `isWorkspace: false` clears BOTH `project_id` and `workspace_id` (`shapeNoteWrite` personalIntent), otherwise legacy `workspace_id` keeps the idea out of the personal view.
+- **`$id` mapping is mandatory.** Drizzle rows use `id`; every list/detail mapper must add `$id` (and `$createdAt`/`$updatedAt`) or the live-copy merge silently drops the row.
+- **Complete server pages reject clean local-only rows.** On a full reset fetch (`hasMore: false`), only pending/guarded/ephemeral/guest drafts survive; stale unscoped cache rows must not linger.
+- **Local tombstones are per-account.** `LocalEngine` clears and reloads `f_deleted_ids_<uid>` on user switch; never reuse another account's tombstone set.
+- **Initial notes fetch bypasses LocalEngine.query.** Local copy paints instantly, then `listNotesTurso(userId, { fresh: true })` reconciles directly (30s poll / 10s focus fallback).

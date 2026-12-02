@@ -85,6 +85,13 @@ class PartyKitRealtimeClient {
   private resolvedUserId: string | null = null;
   private resolvePromise: Promise<string | null> | null = null;
 
+  /** Auth context already knows the id; avoid depending on a client session round-trip. */
+  setUserId(userId?: string | null) {
+    if (typeof userId === 'string' && userId.trim() && userId !== 'guest') {
+      this.resolvedUserId = userId.trim();
+    }
+  }
+
   private async resolveUserId(): Promise<string | null> {
     if (this.resolvedUserId) return this.resolvedUserId;
     if (this.resolvePromise) return this.resolvePromise;
