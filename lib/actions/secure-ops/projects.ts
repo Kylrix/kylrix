@@ -333,7 +333,7 @@ export async function createFormSecure(data: any, jwt?: string) {
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
 
-  await upsertFormTurso({
+  const payload: Record<string, any> = {
     id,
     userId: actor.$id,
     title: data.title || 'Untitled Form',
@@ -342,7 +342,29 @@ export async function createFormSecure(data: any, jwt?: string) {
     settings: JSON.stringify(data.settings || {}),
     createdAt: now,
     updatedAt: now,
-  });
+  };
+  for (const key of [
+    'creatorId', 'visibility', 'isPublic', 'isClosed', 'isPublished', 'fields',
+    'metadata', 'isPinned', 'isTrash', 'isWorkspace', 'workspaceId', 'projectId',
+    'isMultiple', 'source', 'dek', 'status',
+  ]) {
+    if (data?.[key] !== undefined) payload[key] = data[key];
+  }
+  if (payload.fields !== undefined && typeof payload.fields !== 'string') {
+    payload.fields = JSON.stringify(payload.fields || []);
+  }
+  if (payload.metadata !== undefined && typeof payload.metadata !== 'string') {
+    payload.metadata = JSON.stringify(payload.metadata || {});
+  }
+  const createWorkspaceId = payload.workspaceId ?? payload.projectId ?? null;
+  if (createWorkspaceId) {
+    payload.isWorkspace = true;
+    payload.workspaceId = createWorkspaceId;
+  } else if (payload.isWorkspace === false) {
+    payload.workspaceId = null;
+  }
+
+  await upsertFormTurso(payload as any);
 
   return JSON.parse(JSON.stringify({ ...data, $id: id, id, userId: actor.$id }));
 }
@@ -368,8 +390,9 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   const patch: Record<string, any> = { id: formId, userId: actor.$id, updatedAt: now };
   for (const key of [
     'title', 'description', 'schema', 'settings', 'status', 'visibility',
-    'isPublic', 'isPinned', 'isTrash', 'isWorkspace', 'workspaceId',
-    'isMultiple', 'source', 'metadata', 'dek',
+    'isPublic', 'isClosed', 'isPublished', 'fields', 'isPinned', 'isTrash',
+    'isWorkspace', 'workspaceId', 'projectId', 'isMultiple', 'source',
+    'metadata', 'dek',
   ]) {
     if (data?.[key] !== undefined) patch[key] = data[key];
   }
@@ -410,7 +433,9 @@ export async function createEventSecure(data: any, jwt?: string) {
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
 
-  await upsertEventTurso({
+  // Forward every persisted event field; dropping workspace/calendar/all-day here silently
+  // wrote events into the personal workspace with wrong metadata.
+  const payload: Record<string, any> = {
     id,
     userId: actor.$id,
     title: data.title || 'Event',
@@ -419,7 +444,24 @@ export async function createEventSecure(data: any, jwt?: string) {
     endTime: data.endTime || now,
     createdAt: now,
     updatedAt: now,
-  });
+  };
+  for (const key of [
+    'calendarId', 'location', 'isAllDay', 'meetingUrl', 'visibility', 'status',
+    'coverImageId', 'recurrenceRule', 'isPublic', 'isPinned', 'isDeleted',
+    'isTrash', 'isWorkspace', 'workspaceId', 'projectId', 'attendeeCount',
+    'source', 'dek', 'metadata',
+  ]) {
+    if (data?.[key] !== undefined) payload[key] = data[key];
+  }
+  const createWorkspaceId = payload.workspaceId ?? payload.projectId ?? null;
+  if (createWorkspaceId) {
+    payload.isWorkspace = true;
+    payload.workspaceId = createWorkspaceId;
+  } else if (payload.isWorkspace === false) {
+    payload.workspaceId = null;
+  }
+
+  await upsertEventTurso(payload as any);
 
   return JSON.parse(JSON.stringify({ ...data, $id: id, id, userId: actor.$id }));
 }

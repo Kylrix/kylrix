@@ -107,3 +107,17 @@ Generic full-row upserts are banned for user-editable entities. SQLite validates
 ### Notes Column Coverage
 
 `ideas` carries more columns than the original Drizzle model (`metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status`). They are now declared in `lib/db/schema.ts` and forwarded by `shapeNoteWrite` and the note create/update wrappers, so public-share toggles, metadata (workspace stamps), and encrypted-note fields survive the web round-trip. `isPublic` (share link) and `isPublished` (legacy) are distinct columns.
+
+### Live Schema Alignment (Drizzle ⇄ Turso)
+
+Drizzle `select()` expands every declared column, so a single phantom column makes an entire table unreadable (`no such column` → feature silently empty). The Drizzle models were aligned to the live database:
+
+- `goals`: removed phantom `is_trashed` (goals hard-delete); `listGoalsTurso` no longer filters on it. This restored web goal listing.
+- `events`: added `is_all_day` and `metadata` (existed live, were dropped on write).
+- `forms`: added `is_closed`, `fields`, `is_published`, `metadata`.
+- `comments`: removed phantom `reply_to_id` / `is_deleted`.
+- `web3_transactions`: `from`/`to` now map to physical `from_addr` / `to_addr`.
+- `key_mapping`: aligned to live key columns (`key_id`, `public_key`, `wrapped_key`, `key_hash`, `resource_id`, `resource_type`, `grantee`, `encrypted_key`, share flags).
+- `agentic_sessions`: declared the live extras (`agent_id`, `agentic_meta`, `session_title`, `status`, `workspace_id`, `metadata`).
+
+Secure wrappers were also fixed to stop dropping fields: `createEventSecure` now forwards calendar/workspace/all-day/metadata and stamps workspace intent, and `createFormSecure`/`updateFormSecure` forward `isClosed`, `isPublished`, `fields`, `metadata` and workspace links. `TursoDatabaseAdapter.updateRow` now patches vault/TOTP normalized fields only when supplied, so renames and pin toggles no longer reset ciphertext, workspace, or trash flags.

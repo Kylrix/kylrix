@@ -823,7 +823,31 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     mirrorWorkspaceColumns(table, (data || {}) as Record<string, any>, updateData);
 
     if (table === schema.vaultItems) {
-      Object.assign(updateData, normalizeVaultItemData(data as any));
+      // Partial updates must not re-normalize absent fields: unconditional defaults would
+      // reset title/secret/workspace/trash flags on every rename or pin toggle.
+      const raw = data as Record<string, any>;
+      const has = (k: string) => raw[k] !== undefined;
+      const normalized = normalizeVaultItemData(raw);
+      if (has('title') || has('name')) updateData.title = normalized.title;
+      if (has('type') || has('itemType')) updateData.type = normalized.type;
+      if (has('encrypted_data') || has('encryptedData') || has('password') || has('secret')) {
+        updateData.encryptedData = normalized.encryptedData;
+      }
+      if (has('iv')) updateData.iv = normalized.iv;
+      if (has('metadata') || has('name') || has('username') || has('password') ||
+          has('url') || has('notes') || has('customFields') || has('itemType') ||
+          has('tags') || has('folderId') || has('totpId') || has('cardNumber') ||
+          has('cardholderName') || has('cardExpiry') || has('cardCVV') || has('cardPIN') ||
+          has('cardType') || has('isFavorite') || has('isPinned') || has('isEnv') ||
+          has('dek') || has('faviconUrl') || has('attachments')) {
+        updateData.metadata = normalized.metadata;
+      }
+      if (has('isTrashed') || has('isDeleted') || has('isTrash')) updateData.isTrashed = normalized.isTrashed;
+      if (has('isWorkspace')) updateData.isWorkspace = normalized.isWorkspace;
+      if (has('workspaceId') || has('workspace_id') || has('projectId') || has('project_id')) {
+        updateData.workspaceId = normalized.workspaceId;
+        if (!has('isWorkspace')) updateData.isWorkspace = Boolean(normalized.workspaceId);
+      }
       delete updateData.encrypted_data;
       delete updateData.encryptedSecret;
       delete updateData.secret;
@@ -833,7 +857,19 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       delete updateData.accountName;
       delete updateData.secretKey;
     } else if (table === schema.totpSecrets) {
-      Object.assign(updateData, normalizeTotpSecretData(data as any));
+      const raw = data as Record<string, any>;
+      const has = (k: string) => raw[k] !== undefined;
+      const normalized = normalizeTotpSecretData(raw);
+      if (has('account') || has('accountName')) updateData.account = normalized.account;
+      if (has('encryptedSecret') || has('secretKey') || has('secret')) {
+        updateData.encryptedSecret = normalized.encryptedSecret;
+      }
+      if (has('metadata') || has('accountName') || has('issuer') || has('algorithm') ||
+          has('digits') || has('period') || has('url') || has('folderId') || has('tags') ||
+          has('dek') || has('isPinned') || has('isFavorite') || has('isPublic') ||
+          has('isGuest') || has('isShared')) {
+        updateData.metadata = normalized.metadata;
+      }
       delete updateData.encrypted_data;
       delete updateData.encryptedData;
       delete updateData.secret;

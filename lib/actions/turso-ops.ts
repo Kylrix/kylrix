@@ -1651,7 +1651,7 @@ export const listGoalsTurso = cache(async function listGoalsTurso(userId: string
     const rows = await db
       .select()
       .from(schema.goals)
-      .where(and(inArray(schema.goals.userId, allUserIds), eq(schema.goals.isTrashed, false)))
+      .where(and(inArray(schema.goals.userId, allUserIds)))
       .orderBy(desc(schema.goals.updatedAt));
     const result = { success: true, rows };
     if (rows.length > 0) {
