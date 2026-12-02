@@ -45,3 +45,7 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - **Property alias pattern**: keep the app-facing property name and map the physical name (`from: text('from_addr')`, `to: text('to_addr')`) so callers do not change.
 - **Remove never-written phantom columns**: `goals` has no soft-delete column (hard delete), `comments` has no `reply_to_id`/`is_deleted` live. Do not keep them "for later" — they break `select()` today.
 - **Adapter partial-update normalizers**: `TursoDatabaseAdapter.updateRow` must only apply normalized vault/TOTP fields that the caller actually sent. Unconditional `Object.assign(updateData, normalizeVaultItemData(data))` reset title, ciphertext, workspace and trash flags on every rename/pin.
+
+### Missing Live Tables
+
+Thirteen Drizzle-declared tables were absent from live Turso (passkey, threads, thread_messages, calendars, call_signals, contexts, knowledge_graph, patterns, agent_byok_keys, user_convenience_sessions, security_logs, extensions, activity_log), silently breaking passkey auth, BYOK, and thread/comment surfaces. Canonical DDL lives in the "Late additive tables" section of `turso-schema.sql`; apply it with `CREATE TABLE IF NOT EXISTS` statements through an additive script against Turso (never print env secret values). After applying, verify with `PRAGMA table_info(<table>)` per drifted table.

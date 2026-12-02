@@ -125,3 +125,7 @@ Secure wrappers were also fixed to stop dropping fields: `createEventSecure` now
 ### Trash Alias Mapping
 
 `ideas` exposes `is_trashed`, while events/forms expose `is_trash`. API paths send Appwrite-style `isTrash`/`isDeleted`; the generic adapter now maps those aliases onto `isTrashed` only when the table has no native `isTrash` property. This makes `ApiResources.deleteNote` actually soft-delete the physical row instead of relying solely on the async Turso mirror.
+
+### Missing Live Tables (Applied Migration)
+
+Thirteen tables declared in the Drizzle schema did not exist in the live Turso database, so any feature reading or writing them failed silently (passkey sign-in, BYOK settings, threads/comments, calendars, call signals, contexts, knowledge graph, patterns, activity/security logs, extensions). Canonical `CREATE TABLE IF NOT EXISTS` DDL plus indexes was appended to `turso-schema.sql` under "Late additive tables" and applied additively to live Turso. `PRAGMA table_info` now confirms every expected column on `goals`, `events`, `forms`, `comments`, `passkey`, `agent_byok_keys`, `activity_log`, and `web3_transactions`.
