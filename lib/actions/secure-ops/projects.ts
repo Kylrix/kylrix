@@ -583,8 +583,24 @@ export async function deleteFormSecure(formId: string, jwt?: string) {
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('forms', undefined, formId);
 
-  await db.delete(schema.forms).where(eq(schema.forms.id, formId));
-  return { $id: formId, success: true };
+  const updatedAt = new Date().toISOString();
+  await db
+    .update(schema.forms)
+    .set({ isTrash: true, updatedAt })
+    .where(eq(schema.forms.id, formId));
+
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    await broadcastRealtimeEvent({
+      tableId: 'forms',
+      rowId: formId,
+      action: 'delete',
+      payload: { $id: formId, id: formId, isTrash: true, isDeleted: true, userId: actor.$id, updatedAt },
+      userId: actor.$id,
+    }).catch(() => {});
+  } catch {}
+
+  return { $id: formId, success: true, trashed: true };
 }
 
 export async function createEventSecure(data: any, jwt?: string) {
@@ -659,8 +675,24 @@ export async function deleteEventSecure(eventId: string, jwt?: string) {
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('events', undefined, eventId);
 
-  await db.delete(schema.events).where(eq(schema.events.id, eventId));
-  return { success: true };
+  const updatedAt = new Date().toISOString();
+  await db
+    .update(schema.events)
+    .set({ isTrash: true, updatedAt })
+    .where(eq(schema.events.id, eventId));
+
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    await broadcastRealtimeEvent({
+      tableId: 'events',
+      rowId: eventId,
+      action: 'delete',
+      payload: { $id: eventId, id: eventId, isTrash: true, isDeleted: true, userId: actor.$id, updatedAt },
+      userId: actor.$id,
+    }).catch(() => {});
+  } catch {}
+
+  return { success: true, trashed: true };
 }
 
 export async function addEventManagerSecure(_eventId: string, _targetUserId: string, _permissionLevel: string = 'viewer', _jwt?: string) {

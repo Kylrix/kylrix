@@ -1840,21 +1840,24 @@ export const listFormsTurso = cache(async function listFormsTurso(userId: string
       ? wsRes.rows.map((w: any) => w.id).filter(Boolean)
       : [];
 
-    // Map queries to check or(inArray(schema.forms.userId, allUserIds), inArray(schema.forms.creatorId, allUserIds))
-    const conditions = [
+    // Ownership scope is a union (own rows, co-owned rows, workspace rows); trash is an AND filter.
+    const ownership = [
       or(
         inArray(schema.forms.userId, allUserIds),
         inArray(schema.forms.creatorId, allUserIds)
       ),
     ];
     if (workspaceIds.length > 0) {
-      conditions.push(inArray(schema.forms.workspaceId, workspaceIds));
+      ownership.push(inArray(schema.forms.workspaceId, workspaceIds));
     }
 
     const rows = await db
       .select()
       .from(schema.forms)
-      .where(or(...conditions))
+      .where(and(
+        or(...ownership),
+        or(eq(schema.forms.isTrash, false), isNull(schema.forms.isTrash)),
+      ))
       .orderBy(desc(schema.forms.createdAt));
     const result = { success: true, rows };
     resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
@@ -1936,21 +1939,24 @@ export const listEventsTurso = cache(async function listEventsTurso(userId: stri
       ? wsRes.rows.map((w: any) => w.id).filter(Boolean)
       : [];
 
-    // Map queries to check or(inArray(schema.events.userId, allUserIds), inArray(schema.events.creatorId, allUserIds))
-    const conditions = [
+    // Ownership scope is a union (own rows, co-owned rows, workspace rows); trash is an AND filter.
+    const ownership = [
       or(
         inArray(schema.events.userId, allUserIds),
         inArray(schema.events.creatorId, allUserIds)
       ),
     ];
     if (workspaceIds.length > 0) {
-      conditions.push(inArray(schema.events.workspaceId, workspaceIds));
+      ownership.push(inArray(schema.events.workspaceId, workspaceIds));
     }
 
     const rows = await db
       .select()
       .from(schema.events)
-      .where(or(...conditions))
+      .where(and(
+        or(...ownership),
+        or(eq(schema.events.isTrash, false), isNull(schema.events.isTrash)),
+      ))
       .orderBy(desc(schema.events.createdAt));
     const result = { success: true, rows };
     resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
