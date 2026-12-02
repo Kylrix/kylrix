@@ -20,3 +20,10 @@ description: Workspaces architecture, projects table, project_objects join mappi
 ## 3. Flow Workflows & Drafts Persistence
 - Workflows live under `/flows` with install counters, review gates, and reversible action negations.
 - Localized form drafts persist in uncommitted drafts storage (`form_draft_${formId}`) in LocalEngine without clobbering remote state.
+
+## 4. Server-Action Hydration (Client-Safe Workspace Reads)
+- `ProjectsService.listTaggedResources` and `listProjectObjectsByKind` are called from client contexts (`NotesContext`, `TaskContext`, `WorkspaceContext`, EventList, AgenticPanel, `useProjectObjects`). They must never execute `db` queries in the browser; both now branch on `typeof window` and call secure actions.
+- Shared server logic lives in `lib/workspaces/workspace-payloads.ts`: `listWorkspaceTaggedResources`, `listWorkspaceObjectsByKind`, `listSharedWorkspaceEntities`.
+- Secure actions: `listProjectTaggedResourcesSecure`, `listProjectObjectsByKindSecure`, `getSharedWorkspaceEntitiesSecure` (previously stubs returning empty rows — that stub caused custom/shared workspace lists to always look empty).
+- Kind aliases (`note`↔`idea`, `task`↔`goal`, `credential`↔`vault_item`, etc.) are centralized in `getWorkspaceKindAliases`; reuse it instead of ad-hoc arrays.
+- `fetchRemoteProjects` is already safe: it calls the `listWorkspacesTurso` server action rather than `db`.

@@ -24,3 +24,12 @@ description: System operations, dependency injection registry, Server SDK action
 - Server modules are safe to import lazily (`await import('@/lib/actions/...')`) from client code; top-level `lib/db` imports are not.
 - Example fixed this way: `lib/services/forms.ts` submission CRUD (`submitForm`/`listSubmissions`/`updateSubmission`/`deleteSubmission`) now routes through `submitPublicFormData`, `listFormSubmissions`, `updateFormSubmission`, `deleteFormSubmission`.
 - Audit suspects: `lib/services/{users,social,threads,chat,agentic,agent-identity,wallets,pats,workflows}.ts` still import `db` directly; check every call site in `components/` and `app/` before relying on them client-side.
+
+## 5. Known No-Op Shim Traps (As Of Fix Pass)
+- `lib/data` exports legacy Appwrite-style shims: `tablesDB.createRow/updateRow/deleteRow/listRows`, `storage.*`, `users.get`, and `account.get()` originally returned empty/null on both client and server. Never call these for real CRUD.
+- `account.get()` is now real: it fetches `/api/auth/get-session`, seeds `kylrix_user_snapshot`, and `AuthContext.refreshUser` keeps the snapshot in sync. Use `getCurrentUserSnapshot()` for synchronous identity.
+- `getSettings/updateSettings/createSettings` now persist via `user_settings.preferences` under a `webSettings` key (shared with user prefs without clobbering).
+- `listActivityLogs` now delegates to `listAccountLogsSecure`.
+- `getAllTags` delegates to `listTagsSecure` in the browser.
+- Services converted to `typeof window` branching + secure actions: forms, chat, threads, users, social, agentic, agent-identity, wallets, workspace hydration.
+- Still-stubbed low-priority actions: `getProfilePicturePreviewSecure`, `getGlobalProfileStatusSecure`, `getSweptConfigSecure`, `attachObjectSecure`, `detachObjectByRelationSecure`, `getObjectsByParentSecure`.
