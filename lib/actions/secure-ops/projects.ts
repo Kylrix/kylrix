@@ -414,14 +414,18 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
 
-  await upsertEventTurso({
-    id: eventId,
-    userId: actor.$id,
-    title: data.title || 'Event',
-    startTime: data.startTime || now,
-    endTime: data.endTime || now,
-    updatedAt: now,
-  });
+  // Partial patches (RSVP, description, color...) must not reset title or times to defaults.
+  const patch: Record<string, any> = { id: eventId, userId: actor.$id, updatedAt: now };
+  for (const key of [
+    'title', 'description', 'startTime', 'endTime', 'location', 'isAllDay',
+    'isPublic', 'isWorkspace', 'workspaceId', 'calendarId', 'meetingUrl',
+    'visibility', 'status', 'coverImageId', 'recurrenceRule', 'metadata',
+    'isPinned', 'source',
+  ]) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+
+  await upsertEventTurso(patch as any);
 
   return JSON.parse(JSON.stringify({ $id: eventId, id: eventId, ...data }));
 }
@@ -487,6 +491,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
   const id = data?.$id || data?.id || ulid();
+  const workspaceId = data?.projectId || data?.workspaceId || null;
 
   await upsertGoalTurso({
     id,
@@ -495,7 +500,15 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
     description: data.description || '',
     status: data.status || 'todo',
     priority: data.priority || 'medium',
-  });
+    dueDate: data.dueDate ?? null,
+    completedAt: data.completedAt ?? null,
+    isWorkspace: Boolean(workspaceId),
+    projectId: workspaceId,
+    workspaceId,
+    tags: Array.isArray(data.tags || data.labels)
+      ? JSON.stringify(data.tags || data.labels)
+      : (data.tags ?? null),
+  } as any);
 
   return { $id: id, id, userId: actor.$id, ...data };
 }
@@ -505,14 +518,28 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
-  await upsertGoalTurso({
-    id: goalId,
-    userId: actor.$id,
-    title: data.title || 'Untitled Goal',
-    description: data.description || '',
-    status: data.status || 'todo',
-    priority: data.priority || 'medium',
-  });
+  // Partial patches (status toggle, priority change...) must not reset title/description.
+  const patch: Record<string, any> = { id: goalId, userId: actor.$id };
+  for (const key of [
+    'title', 'description', 'status', 'priority', 'dueDate', 'completedAt',
+    'projectId', 'workspaceId', 'isWorkspace', 'tags', 'labels', 'order',
+  ]) {
+    if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+  if (Array.isArray(patch.tags || patch.labels)) {
+    patch.tags = JSON.stringify(patch.tags || patch.labels);
+  }
+  delete patch.labels;
+  const personalIntent = patch.isWorkspace === false || patch.projectId === null;
+  if (personalIntent) {
+    patch.isWorkspace = false;
+    patch.projectId = null;
+    patch.workspaceId = null;
+  } else if (patch.projectId !== undefined && patch.workspaceId === undefined) {
+    patch.workspaceId = patch.projectId;
+  }
+
+  await upsertGoalTurso(patch as any);
 
   return { $id: goalId, id: goalId, userId: actor.$id, ...data };
 }

@@ -297,6 +297,15 @@ export async function updateGoal(goalId: string, data: any) {
   if (userId && userId !== 'guest') {
     try {
       const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
+      const hasProjectField = 'projectId' in data || 'project_id' in data;
+      const hasWorkspaceField = 'workspaceId' in data || 'workspace_id' in data;
+      const projectId = hasProjectField ? (data.projectId ?? data.project_id ?? null) : undefined;
+      const workspaceId = hasWorkspaceField
+        ? (data.workspaceId ?? data.workspace_id ?? null)
+        : projectId;
+      // Explicit personal intent must clear BOTH columns, or the goal stays hidden in personal.
+      const personalIntent = data?.isWorkspace === false || (hasProjectField && projectId === null);
+
       const result = await upsertGoalTurso({
         id: goalId,
         userId,
@@ -306,9 +315,11 @@ export async function updateGoal(goalId: string, data: any) {
         priority: data?.priority,
         dueDate: data?.dueDate,
         completedAt: data?.completedAt,
-        isWorkspace: typeof data?.isWorkspace === 'boolean' ? data.isWorkspace : undefined,
-        projectId: data?.projectId,
-        workspaceId: data?.projectId,
+        isWorkspace: personalIntent
+          ? false
+          : (typeof data?.isWorkspace === 'boolean' ? data.isWorkspace : undefined),
+        projectId: personalIntent ? null : projectId,
+        workspaceId: personalIntent ? null : workspaceId,
         tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags ?? undefined),
         updatedAt: new Date().toISOString(),
       } as any);

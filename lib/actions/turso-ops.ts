@@ -1654,21 +1654,54 @@ export const listFormsTurso = cache(async function listFormsTurso(userId: string
   }
 });
 
+function eventUpsertParts(data: Record<string, any>, now: string) {
+  const userId = data.userId || data.creatorId;
+  const insertPayload: Record<string, any> = stripUndefined({
+    ...data,
+    id: data.id,
+    userId,
+    // Same SQLite UPSERT constraint as notes/goals: NOT NULL insert columns are validated
+    // even when the conflict resolves to an UPDATE, so partial patches must supply them.
+    title: data.title ?? '',
+    startTime: data.startTime || now,
+    endTime: data.endTime || now,
+    createdAt: data.createdAt || now,
+    updatedAt: data.updatedAt || now,
+  });
+  delete insertPayload.$id;
+  delete insertPayload.creatorId;
+
+  const updatePayload: Record<string, any> = stripUndefined({ ...data });
+  delete updatePayload.$id;
+  delete updatePayload.id;
+  delete updatePayload.creatorId;
+  if (!data.createdAt) delete updatePayload.createdAt;
+  updatePayload.updatedAt = data.updatedAt || now;
+  return { insertPayload, updatePayload };
+}
+
 export async function upsertEventTurso(data: typeof schema.events.$inferInsert) {
   try {
     invalidateResourceCache('events', data.userId, data.id);
-    await db.insert(schema.events).values(data).onConflictDoUpdate({
+    const nowIso = new Date().toISOString();
+    const { insertPayload, updatePayload } = eventUpsertParts(data as any, nowIso);
+    if (!insertPayload.id || !insertPayload.userId) {
+      return { success: false, error: 'Missing event id or userId' };
+    }
+
+    await db.insert(schema.events).values(insertPayload as any).onConflictDoUpdate({
       target: schema.events.id,
-      set: data,
+      set: updatePayload as any,
     });
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       void broadcastRealtimeEvent({
         tableId: 'events',
-        rowId: data.id,
+        rowId: String(insertPayload.id),
         action: 'update',
-        payload: { $id: data.id, ...data },
+        payload: { $id: insertPayload.id, ...insertPayload, ...updatePayload },
+        userId: String(insertPayload.userId),
       }).catch(() => {});
     } catch {}
 
