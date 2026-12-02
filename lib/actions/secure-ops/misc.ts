@@ -1121,6 +1121,43 @@ export async function getObjectsByParentSecure(parentId: string, parentKind: str
   }
 }
 
-export async function toggleTaskReminderSecure(_taskId: string, _enabled: boolean, _jwt?: string) {
-  return { success: true };
+export async function toggleTaskReminderSecure(taskId: string, enabled: boolean, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const rows = await db
+    .select()
+    .from(schema.goals)
+    .where(eq(schema.goals.id, taskId))
+    .limit(1);
+  const row = rows[0];
+  if (!row) throw new Error('Task not found');
+  let meta: Record<string, any> = {};
+  try {
+    meta = row.metadata ? JSON.parse(row.metadata) : {};
+  } catch {}
+  const nextMeta = { ...meta, scheduled: Boolean(enabled) };
+  const updatedAt = new Date().toISOString();
+  await db
+    .update(schema.goals)
+    .set({ metadata: JSON.stringify(nextMeta), updatedAt })
+    .where(eq(schema.goals.id, taskId));
+  const payload = { ...row, scheduled: Boolean(enabled), metadata: JSON.stringify(nextMeta), updatedAt, $id: taskId, id: taskId };
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    void broadcastRealtimeEvent({
+      tableId: 'tasks',
+      rowId: taskId,
+      action: 'update',
+      payload,
+      userId: row.userId,
+    }).catch(() => {});
+    void broadcastRealtimeEvent({
+      tableId: 'goals',
+      rowId: taskId,
+      action: 'update',
+      payload,
+      userId: row.userId,
+    }).catch(() => {});
+  } catch {}
+  return payload;
 }

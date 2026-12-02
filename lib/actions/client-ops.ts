@@ -260,6 +260,23 @@ export async function deleteNote(noteId: string) {
 }
 
 // --- Goals CRUD ---
+const GOAL_META_KEYS = [
+  'parentTaskId', 'startDate', 'estimatedTime', 'actualTime', 'recurrence',
+  'isArchived', 'isPinned', 'isPublic', 'isGuest', 'discussionId', 'isLocked',
+  'linkedNotes', 'linkedEvents', 'linkedMeetings', 'linkedCalendarEvents',
+  'scheduled', 'isAgentic', 'dek', 'subtasks', 'comments', 'attachments',
+  'reminders', 'timeEntries', 'assigneeIds', 'position', 'labels',
+] as const;
+
+function buildGoalMetadata(data: any): Record<string, any> | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const out: Record<string, any> = {};
+  for (const key of GOAL_META_KEYS) {
+    if (data[key] !== undefined) out[key] = data[key];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export async function createGoal(data: any) {
   const goalId = data?.$id || data?.id || `goal_${Date.now()}`;
   let userId = data?.userId || data?.creatorId;
@@ -297,6 +314,7 @@ export async function createGoal(data: any) {
         projectId: workspaceId,
         workspaceId,
         tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags || null),
+        metadata: buildGoalMetadata(data),
         createdAt: data?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }).catch((e) => console.warn('[client-ops] Turso createGoal mirror failed:', e));
@@ -361,6 +379,7 @@ export async function updateGoal(goalId: string, data: any) {
         projectId: personalIntent ? null : projectId,
         workspaceId: personalIntent ? null : workspaceId,
         tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags ?? undefined),
+        metadata: buildGoalMetadata(data),
         updatedAt: new Date().toISOString(),
       } as any);
       if (!result.success) {

@@ -411,6 +411,7 @@ export const goals = sqliteTable('goals', {
   workspaceId: text('workspace_id'),
   projectId: text('project_id'),
   tags: text('tags'),
+  metadata: text('metadata'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 }, (table) => [

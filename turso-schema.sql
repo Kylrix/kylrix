@@ -399,7 +399,7 @@ CREATE TABLE goals (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT);
+  , project_id TEXT, metadata TEXT);
 
 CREATE TABLE ideas (
     id TEXT PRIMARY KEY,

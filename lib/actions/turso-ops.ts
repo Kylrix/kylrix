@@ -1641,6 +1641,27 @@ export async function upsertGoalTurso(
   data: Partial<typeof schema.goals.$inferInsert> & { id: string; userId: string; title: string }
 ) {
   try {
+    const incomingMeta = (data as any).metadata;
+    if (incomingMeta !== undefined) {
+      let incoming: any = incomingMeta;
+      if (typeof incoming === 'string') {
+        try { incoming = JSON.parse(incoming); } catch { incoming = null; }
+      }
+      if (incoming && typeof incoming === 'object') {
+        let existing: Record<string, any> = {};
+        try {
+          const rows = await db
+            .select({ metadata: schema.goals.metadata })
+            .from(schema.goals)
+            .where(eq(schema.goals.id, data.id))
+            .limit(1);
+          if (rows[0]?.metadata) {
+            try { existing = JSON.parse(rows[0].metadata); } catch {}
+          }
+        } catch {}
+        (data as any).metadata = JSON.stringify({ ...existing, ...incoming });
+      }
+    }
     invalidateResourceCache('goals', data.userId, data.id);
     const { insertPayload, updatePayload } = goalUpsertParts(data as any, new Date().toISOString());
     const eventPayload = { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId };

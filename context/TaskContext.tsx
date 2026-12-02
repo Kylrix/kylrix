@@ -200,18 +200,27 @@ async function persistGoalsLocalCopy(userId: string | null | undefined, tasks: T
 
 export const mapAppwriteTaskToTask = (doc: AppwriteTask): Task => {
   const raw = doc as any;
+  let meta: Record<string, any> = {};
+  try {
+    meta = raw.metadata
+      ? (typeof raw.metadata === 'string' ? JSON.parse(raw.metadata) : raw.metadata)
+      : {};
+  } catch {}
+  const metaArr = (key: string) => (Array.isArray(meta[key]) ? meta[key] : []);
   // Extract project ID from tags if present (format: "project:ID")
   const projectTag = raw.tags?.find((t: string) => String(t).startsWith('project:'));
   const rawProjectId = projectTag ? projectTag.split(':')[1] : (raw.projectId || raw.project_id || raw.workspaceId || 'inbox');
   const userLabels = raw.tags
     ? raw.tags.filter((t: string) => !String(t).startsWith('project:') && !String(t).startsWith('source:'))
-    : (Array.isArray(raw.labels) ? raw.labels : []);
-  const linkedNotes = parseSourceNoteIdsFromTags(raw.tags || []);
+    : (Array.isArray(raw.labels) ? raw.labels : metaArr('labels'));
+  const linkedNotes = parseSourceNoteIdsFromTags(raw.tags || []).length
+    ? parseSourceNoteIdsFromTags(raw.tags || [])
+    : metaArr('linkedNotes');
   const comments = Array.isArray(raw.comments)
     ? raw.comments.map((entry: any) => parseCommentEntry(entry))
-    : [];
+    : metaArr('comments').map((entry: any) => parseCommentEntry(entry));
 
-  const rawParent = raw.parentId || raw.parentTaskId || null;
+  const rawParent = raw.parentId || raw.parentTaskId || meta.parentTaskId || null;
   const docId = doc.$id || raw.id;
   const parentTaskId =
     rawParent &&
@@ -239,30 +248,31 @@ export const mapAppwriteTaskToTask = (doc: AppwriteTask): Task => {
     priority: (doc.priority as Priority) || (raw.priority as Priority) || 'medium',
     projectId: rawProjectId,
     labels: userLabels,
-    linkedNotes: linkedNotes.length ? linkedNotes : (Array.isArray(raw.linkedNotes) ? raw.linkedNotes : []),
-    subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+    linkedNotes,
+    subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : metaArr('subtasks'),
     comments,
-    attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
-    reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
-    timeEntries: Array.isArray(raw.timeEntries) ? raw.timeEntries : [],
-    assigneeIds: raw.assigneeIds || [],
+    attachments: Array.isArray(raw.attachments) ? raw.attachments : metaArr('attachments'),
+    reminders: Array.isArray(raw.reminders) ? raw.reminders : metaArr('reminders'),
+    timeEntries: Array.isArray(raw.timeEntries) ? raw.timeEntries : metaArr('timeEntries'),
+    assigneeIds: raw.assigneeIds || metaArr('assigneeIds'),
     creatorId: raw.userId || raw.creatorId || 'guest',
     userId: raw.userId || raw.creatorId || 'guest',
     parentTaskId,
     dueDate: parseSafeOptionalDate(doc.dueDate || raw.dueDate),
     createdAt: parseSafeDate(doc.$createdAt || raw.createdAt),
     updatedAt: parseSafeDate(doc.$updatedAt || raw.updatedAt),
-    position: typeof raw.position === 'number' ? raw.position : 0,
-    isArchived: raw.isArchived === true || String(raw.isArchived) === 'true',
-    isPinned: raw.isPinned === true || String(raw.isPinned) === 'true',
-    isPublic: raw.isPublic === true || String(raw.isPublic) === 'true',
-    isGuest: raw.isGuest === true || String(raw.isGuest) === 'true',
-    discussionId: raw.discussionId || null,
-    scheduled: raw.scheduled === true || String(raw.scheduled) === 'true',
-    isAgentic: raw.isAgentic === true || String(raw.isAgentic) === 'true',
+    position: typeof raw.position === 'number' ? raw.position : (typeof meta.position === 'number' ? meta.position : 0),
+    isArchived: raw.isArchived === true || String(raw.isArchived) === 'true' || meta.isArchived === true,
+    isPinned: raw.isPinned === true || String(raw.isPinned) === 'true' || meta.isPinned === true,
+    isPublic: raw.isPublic === true || String(raw.isPublic) === 'true' || meta.isPublic === true,
+    isGuest: raw.isGuest === true || String(raw.isGuest) === 'true' || meta.isGuest === true,
+    discussionId: raw.discussionId || meta.discussionId || null,
+    scheduled: raw.scheduled === true || String(raw.scheduled) === 'true' || meta.scheduled === true,
+    isAgentic: raw.isAgentic === true || String(raw.isAgentic) === 'true' || meta.isAgentic === true,
     isWorkspace: isWs,
-    dek: raw.dek || null,
-  };
+    dek: raw.dek || meta.dek || null,
+    isLocked: raw.isLocked === true || String(raw.isLocked) === 'true' || meta.isLocked === true,
+  } as Task;
 };
 
 async function notifyTaskAssignment(params: {
@@ -977,7 +987,15 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         const { listGoalsTurso } = await import('@/lib/actions/turso-ops');
         const res = await listGoalsTurso(uid);
         if (res.success && Array.isArray(res.rows) && res.rows.length > 0) {
-          tursoGoals = res.rows.map((row: any) => ({
+          tursoGoals = res.rows.map((row: any) => {
+            let meta: Record<string, any> = {};
+            try {
+              meta = row.metadata
+                ? (typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata)
+                : {};
+            } catch {}
+            const metaArr = (key: string) => (Array.isArray(meta[key]) ? meta[key] : []);
+            return {
             id: row.id,
             title: row.title || 'Untitled Goal',
             description: row.description || '',
@@ -987,28 +1005,31 @@ export function TaskProvider({ children }: { children: ReactNode }) {
             completedAt: parseSafeOptionalDate(row.completedAt),
             isWorkspace: Boolean(row.isWorkspace),
             projectId: row.projectId || row.workspaceId || 'inbox',
-            labels: row.tags ? (typeof row.tags === 'string' && row.tags.startsWith('[') ? JSON.parse(row.tags) : [row.tags]) : [],
-            linkedNotes: [],
-            subtasks: [],
-            comments: [],
-            attachments: [],
-            reminders: [],
-            timeEntries: [],
-            assigneeIds: [uid],
+            labels: row.tags ? (typeof row.tags === 'string' && row.tags.startsWith('[') ? JSON.parse(row.tags) : [row.tags]) : metaArr('labels'),
+            linkedNotes: metaArr('linkedNotes'),
+            subtasks: metaArr('subtasks'),
+            comments: metaArr('comments').map((entry: any) => parseCommentEntry(entry)),
+            attachments: metaArr('attachments'),
+            reminders: metaArr('reminders'),
+            timeEntries: metaArr('timeEntries'),
+            assigneeIds: metaArr('assigneeIds').length ? metaArr('assigneeIds') : [uid],
             creatorId: uid,
             userId: uid,
-            parentTaskId: null,
+            parentTaskId: meta.parentTaskId || null,
             createdAt: parseSafeDate(row.createdAt),
             updatedAt: parseSafeDate(row.updatedAt),
-            position: 0,
-            isArchived: false,
-            isPinned: false,
-            isPublic: false,
-            isGuest: false,
-            scheduled: false,
-            isAgentic: false,
-            dek: null,
-          } as Task));
+            position: typeof meta.position === 'number' ? meta.position : 0,
+            isArchived: meta.isArchived === true,
+            isPinned: meta.isPinned === true,
+            isPublic: meta.isPublic === true,
+            isGuest: meta.isGuest === true,
+            discussionId: meta.discussionId || null,
+            scheduled: meta.scheduled === true,
+            isAgentic: meta.isAgentic === true,
+            dek: meta.dek || null,
+            isLocked: meta.isLocked === true,
+          } as Task;
+          });
         }
       } catch (tursoErr) {
         console.warn('[TaskContext] Turso primary goals fetch failed, falling back to secondary:', tursoErr);
@@ -1040,6 +1061,25 @@ export function TaskProvider({ children }: { children: ReactNode }) {
             projectId: m.projectId || null,
             workspaceId: m.projectId || null,
             tags: Array.isArray(m.labels) ? JSON.stringify(m.labels) : null,
+            metadata: JSON.stringify({
+              parentTaskId: m.parentTaskId ?? null,
+              position: m.position ?? 0,
+              isArchived: !!m.isArchived,
+              isPinned: !!m.isPinned,
+              isPublic: !!m.isPublic,
+              isGuest: !!m.isGuest,
+              discussionId: m.discussionId ?? null,
+              scheduled: !!m.scheduled,
+              isAgentic: !!m.isAgentic,
+              dek: m.dek ?? null,
+              linkedNotes: m.linkedNotes || [],
+              subtasks: m.subtasks || [],
+              comments: m.comments || [],
+              attachments: m.attachments || [],
+              reminders: m.reminders || [],
+              timeEntries: m.timeEntries || [],
+              assigneeIds: m.assigneeIds || [],
+            }),
             createdAt: m.createdAt ? m.createdAt.toISOString() : new Date().toISOString(),
             updatedAt: m.updatedAt ? m.updatedAt.toISOString() : new Date().toISOString(),
           };

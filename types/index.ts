@@ -107,6 +107,8 @@ export interface Task {
   dek?: string | null;
   /** True when this goal belongs to a named workspace (hidden from default workspace). */
   isWorkspace?: boolean;
+  /** Vault-style lock flag tracked for the goal tile lock toggle. */
+  isLocked?: boolean;
 }
 
 export type CollaboratorPermission = 'read' | 'write' | 'admin';
