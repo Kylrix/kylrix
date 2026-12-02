@@ -61,10 +61,6 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
     { type: 'Event', db: APPWRITE_CONFIG.DATABASES.FLOW, table: APPWRITE_CONFIG.TABLES.FLOW.EVENTS, titleField: 'title', defaultTitle: 'Untitled Event', userField: 'userId' },
     { type: 'Form', db: APPWRITE_CONFIG.DATABASES.FLOW, table: APPWRITE_CONFIG.TABLES.FLOW.FORMS, titleField: 'title', defaultTitle: 'Untitled Form', userField: 'userId' },
     { type: 'Credential', db: APPWRITE_CONFIG.DATABASES.VAULT, table: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS, titleField: 'name', defaultTitle: 'Untitled Credential', userField: 'userId' },
-    { type: 'TOTP Secret', db: APPWRITE_CONFIG.DATABASES.VAULT, table: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS, titleField: 'issuer', defaultTitle: 'Untitled TOTP Secret', userField: 'userId' },
-    { type: 'Project', db: APPWRITE_CONFIG.DATABASES.CHAT, table: 'projects', titleField: 'title', defaultTitle: 'Untitled Project', userField: 'ownerId' },
-    { type: 'File', db: APPWRITE_CONFIG.DATABASES.NOTE, table: 'objects', titleField: 'label', defaultTitle: 'Untitled File', userField: 'userId' },
-    { type: 'GitHub Repository', db: APPWRITE_CONFIG.DATABASES.CONNECT, table: 'source_control', titleField: 'name', defaultTitle: 'Untitled Repository', userField: 'userId' },
   ], []);
 
   const fetchAllTrash = useCallback(async (force = false) => {
@@ -159,7 +155,7 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
       if (activeTab === 'Goals') return it.type === 'Goal';
       if (activeTab === 'Forms') return it.type === 'Form';
       if (activeTab === 'Inbox' || activeTab === 'Hangouts') return it.type === 'Inbox' || it.type === 'Hangout';
-      if (activeTab === 'Vault') return it.type === 'Credential' || it.type === 'TOTP Secret';
+      if (activeTab === 'Vault') return it.type === 'Credential';
       if (activeTab === 'Workspaces') return it.type === 'Project';
       return it.type === activeTab;
     });
@@ -336,7 +332,7 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
 
       {/* Filter Tabs */}
       <div className="p-3 border-b border-white/4 flex items-center gap-1.5 overflow-x-auto scrollbar-none bg-[#161412]">
-        {['All', 'Ideas', 'Goals', 'Forms', 'Inbox', 'Vault', 'Workspaces'].map((tab) => (
+        {['All', 'Ideas', 'Goals', 'Forms', 'Inbox', 'Vault'].map((tab) => (
           <button
             key={tab}
             type="button"

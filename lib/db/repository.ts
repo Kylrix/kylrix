@@ -432,6 +432,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     if (attr === '$id' && table.id) return table.id;
     if (attr === '$createdAt' && table.createdAt) return table.createdAt;
     if (attr === '$updatedAt' && table.updatedAt) return table.updatedAt;
+    if ((attr === 'isTrash' || attr === 'isDeleted') && table.isTrashed) return table.isTrashed;
 
     if (table[attr]) return table[attr];
 

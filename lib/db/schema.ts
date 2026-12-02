@@ -412,11 +412,13 @@ export const goals = sqliteTable('goals', {
   projectId: text('project_id'),
   tags: text('tags'),
   metadata: text('metadata'),
+  isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 }, (table) => [
   index('idx_goals_created_at').on(table.createdAt),
   index('idx_goals_user_id').on(table.userId),
+  index('idx_goals_user_trash').on(table.userId, table.isTrashed),
 ]);
 export const tasks = goals;
 

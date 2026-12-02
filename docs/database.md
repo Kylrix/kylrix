@@ -63,6 +63,8 @@ When creating or updating rows (`createRow`, `updateRow`, `upsertVaultItemTurso`
 
 Goal rows have no dedicated columns for UI-only task fields. `reminders`, `isPinned`, `isLocked`, `scheduled`, `subtasks`, `comments`, `attachments`, `timeEntries`, `assigneeIds`, `parentTaskId`, `position`, `linkedNotes`, `dek`, and label fallbacks are packed into `goals.metadata` JSON by `lib/goals/metadata.ts`. `upsertGoalTurso` shallow-merges incoming metadata with the stored object so partial patches (pin, reminder, lock toggles) never wipe sibling fields; `TaskContext` re-hydrates them on Turso fetch and realtime update.
 
+Goal deletion is a soft delete: `deleteGoalTurso` stamps `goals.is_trashed = 1` (physical column; Drizzle `isTrashed`) instead of removing the row, and `listGoalsTurso` filters trashed rows out of active boards. The Trash page restores via `updateRow(..., { isTrash: false })` (the repository maps `isTrash`/`isDeleted` to `isTrashed`) and permanently purges via cascade delete. Only tables with a real trash column (ideas, goals, vault_items, tags, forms, events) may appear in the Trash query config; join/mapping tables (`objects`) and tables without trash support (`totp_secrets`, `workspaces`, `source_control`) must not be queried there because `listRows` drops conditions for unmapped columns.
+
 ---
 
 ## ⚡ Performance Optimization & Caching Invalidation

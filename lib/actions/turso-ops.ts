@@ -3,7 +3,7 @@
 import { cache } from 'react';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, and, or, inArray, desc } from 'drizzle-orm';
+import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
 import { invalidateRowCache } from '@/lib/actions/secure-ops/shared';
 
 type CacheEntry<T> = {
@@ -1709,7 +1709,10 @@ export const listGoalsTurso = cache(async function listGoalsTurso(userId: string
     const rows = await db
       .select()
       .from(schema.goals)
-      .where(and(inArray(schema.goals.userId, allUserIds)))
+      .where(and(
+        inArray(schema.goals.userId, allUserIds),
+        or(eq(schema.goals.isTrashed, false), isNull(schema.goals.isTrashed)),
+      ))
       .orderBy(desc(schema.goals.updatedAt));
     const result = { success: true, rows };
     if (rows.length > 0) {
@@ -1744,14 +1747,25 @@ export async function getGoalTurso(goalId: string) {
 export async function deleteGoalTurso(goalId: string) {
   try {
     invalidateResourceCache('goals', undefined, goalId);
-    await db.delete(schema.goals).where(eq(schema.goals.id, goalId));
+    const updatedAt = new Date().toISOString();
+    const ownerRows = await db
+      .select({ userId: schema.goals.userId })
+      .from(schema.goals)
+      .where(eq(schema.goals.id, goalId))
+      .limit(1);
+    const ownerId = ownerRows[0]?.userId;
+    await db
+      .update(schema.goals)
+      .set({ isTrashed: true, updatedAt })
+      .where(eq(schema.goals.id, goalId));
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       await broadcastRealtimeEvent({
         tableId: 'tasks',
         rowId: goalId,
         action: 'delete',
-        payload: { id: goalId, $id: goalId, isTrash: true, isDeleted: true },
+        payload: { id: goalId, $id: goalId, isTrash: true, isDeleted: true, userId: ownerId || undefined, updatedAt },
+        userId: ownerId,
       }).catch(() => {});
     } catch {}
     return { success: true };

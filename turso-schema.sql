@@ -399,7 +399,7 @@ CREATE TABLE goals (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT);
+  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0);
 
 CREATE TABLE ideas (
     id TEXT PRIMARY KEY,
@@ -1072,6 +1072,7 @@ CREATE INDEX idx_goals_status ON goals(status);
 CREATE INDEX idx_goals_user_id ON goals(user_id);
 
 CREATE INDEX idx_goals_workspace_id ON goals(workspace_id);
+CREATE INDEX idx_goals_user_trash ON goals(user_id, is_trashed);
 
 CREATE INDEX idx_ideas_created_at ON ideas(created_at);
 
