@@ -26,6 +26,42 @@ type CouponRow = {
   $createdAt?: string;
 };
 
+const PLAN_OPTIONS = [
+  { value: 'PRO_MONTH', label: 'Pro Monthly — 1 month', months: '1' },
+  { value: 'PRO_YEAR', label: 'Pro Yearly — 12 months', months: '12' },
+  { value: 'TEAMS_MONTH', label: 'Teams Monthly — 1 month', months: '1' },
+  { value: 'TEAMS_YEAR', label: 'Teams Yearly — 12 months', months: '12' },
+  { value: 'LIFETIME', label: '👑 Lifetime Access (In-House) — permanent', months: '' },
+] as const;
+
+function isLifetimePlan(planId?: string | null): boolean {
+  return String(planId || '').toUpperCase().includes('LIFETIME');
+}
+
+/** Months granted by a plan. Explicit months still win for custom durations. */
+function monthsForPlan(planId?: string | null, explicit?: unknown): number | null {
+  if (isLifetimePlan(planId)) return null;
+  const parsed = Number.parseInt(String(explicit ?? ''), 10);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return String(planId || '').toUpperCase().endsWith('_YEAR') ? 12 : 1;
+}
+
+function planLabel(planId?: string | null): string {
+  const id = String(planId || 'PRO_MONTH').toUpperCase();
+  if (id.includes('LIFETIME')) return 'Lifetime';
+  if (id === 'PRO_YEAR') return 'Pro Yearly';
+  if (id === 'TEAMS_MONTH') return 'Teams Monthly';
+  if (id === 'TEAMS_YEAR') return 'Teams Yearly';
+  return 'Pro Monthly';
+}
+
+function durationLabel(planId?: string | null, explicit?: unknown): string {
+  const months = monthsForPlan(planId, explicit);
+  if (months === null) return 'Permanent';
+  const years = months % 12 === 0 ? months / 12 : null;
+  return years ? `${months} Months (${years} Year${years === 1 ? '' : 's'})` : `${months} Month${months === 1 ? '' : 's'}`;
+}
+
 function CouponTargetBadge({ targetUserId }: { targetUserId: string }) {
   const { getJWT } = useAuth();
   const [identity, setIdentity] = useState<CachedIdentity | null>(() => getCachedIdentityById(targetUserId));
@@ -142,6 +178,7 @@ export default function AdminCouponsPage() {
     redemptionLimit: '1',
     months: '1',
     planId: 'PRO_MONTH'});
+  const selectedPlanMonths = monthsForPlan(form.planId, form.months);
 
   const loadCoupons = useCallback(async (force = false) => {
     const cacheKey = getAdminCouponsCacheKey(user?.$id);
@@ -308,7 +345,7 @@ export default function AdminCouponsPage() {
         title: form.title || undefined,
         note: form.note || undefined,
         redemptionLimit: Number.parseInt(form.redemptionLimit, 10) || 1,
-        months: form.planId === 'LIFETIME' ? undefined : (Number.parseInt(form.months, 10) || 1),
+        months: form.planId === 'LIFETIME' ? undefined : (monthsForPlan(form.planId, form.months) ?? 1),
         planId: form.planId || 'PRO_MONTH',
         metadata: {
           scope: targetUserIds.length > 0 ? 'targeted' : 'open'}}, jwt || undefined);
@@ -703,7 +740,7 @@ export default function AdminCouponsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-[10px] text-white/50 font-black font-mono uppercase tracking-wider block">Expires At</span>
+              <span className="text-[10px] text-white/50 font-black font-mono uppercase tracking-wider block">Coupon Valid Until</span>
               <input
                 type="datetime-local"
                 value={form.expiresAt}
@@ -721,21 +758,37 @@ export default function AdminCouponsPage() {
                 onChange={(event) => setForm((prev) => ({ ...prev, months: event.target.value }))}
                 className="w-full bg-[#000000] px-4 py-3 rounded-xl border-2 border-white/20 text-white text-xs font-bold focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/20 focus:outline-none transition-all font-mono disabled:opacity-50 disabled:bg-white/[0.02]"
               />
+              <span className="text-[10px] text-white/40 font-mono block">
+                {form.planId === 'LIFETIME'
+                  ? 'Lifetime passes never expire.'
+                  : `Auto-set by the plan. This pass grants ${selectedPlanMonths} month${selectedPlanMonths === 1 ? '' : 's'}.`}
+              </span>
             </div>
 
             <div className="space-y-1.5">
               <span className="text-[10px] text-white/50 font-black font-mono uppercase tracking-wider block">Target Plan</span>
               <select
                 value={form.planId}
-                onChange={(event) => setForm((prev) => ({ ...prev, planId: event.target.value }))}
+                onChange={(event) => {
+                  const planId = event.target.value;
+                  const option = PLAN_OPTIONS.find((item) => item.value === planId);
+                  setForm((prev) => ({
+                    ...prev,
+                    planId,
+                    months: option ? option.months : prev.months,
+                  }));
+                }}
                 className="w-full bg-[#000000] px-4 py-3 rounded-xl border-2 border-white/20 text-white text-xs font-bold focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/20 focus:outline-none transition-all font-mono"
               >
-                <option value="PRO_MONTH">Pro Monthly (default)</option>
-                <option value="PRO_YEAR">Pro Yearly</option>
-                <option value="TEAMS_MONTH">Teams Monthly</option>
-                <option value="TEAMS_YEAR">Teams Yearly</option>
-                <option value="LIFETIME">👑 Lifetime Access (In-House)</option>
+                {PLAN_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
+              <span className="text-[10px] text-emerald-400/80 font-mono block">
+                Redeeming grants: {planLabel(form.planId)} · {durationLabel(form.planId, form.months)}
+              </span>
             </div>
           </div>
 
@@ -811,7 +864,7 @@ export default function AdminCouponsPage() {
                       {coupon.discountPercent || parseMetadata(coupon.metadata)?.coupon?.discountPercent || 0}% Off
                     </span>
                     <span className="px-2.5 py-1 rounded-md text-[10px] font-black font-mono uppercase tracking-wider border-2 bg-amber-500/15 border-amber-500/30 text-amber-400">
-                      {parseMetadata(coupon.metadata)?.planId || 'PRO_MONTH'}
+                      {planLabel(parseMetadata(coupon.metadata)?.planId)}
                     </span>
                     {String(parseMetadata(coupon.metadata)?.planId || '').toUpperCase().includes('LIFETIME') ? (
                       <span className="px-2.5 py-1 rounded-md text-[10px] font-black font-mono uppercase tracking-wider border-2 bg-amber-500/15 border-amber-500/30 text-amber-300">
@@ -819,7 +872,7 @@ export default function AdminCouponsPage() {
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-md text-[10px] font-black font-mono uppercase tracking-wider border-2 bg-emerald-500/15 border-emerald-500/30 text-emerald-400">
-                        {parseMetadata(coupon.metadata)?.months || 1} Month(s)
+                        {durationLabel(parseMetadata(coupon.metadata)?.planId, parseMetadata(coupon.metadata)?.months)}
                       </span>
                     )}
                     <span className="px-2.5 py-1 rounded-md text-[10px] font-black font-mono uppercase tracking-wider border-2 bg-white/10 border-white/20 text-white/70">
