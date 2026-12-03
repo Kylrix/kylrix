@@ -525,7 +525,7 @@ export function NoteDetailSidebar({
       if (!liveNote.$id) return;
       try {
         const { getObjectsByParent } = await import('@/lib/actions/client-ops');
-        const rows = await getObjectsByParent(liveNote.$id, 'note');
+        const rows: any = await getObjectsByParent(liveNote.$id, 'note');
         if (active) setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []);
       } catch (err) {
         console.warn('[NoteDetailSidebar] Failed to load attached objects:', err);
@@ -1028,7 +1028,7 @@ export function NoteDetailSidebar({
       appTheme: theme as any,
       label: payload.item?.title || payload.item?.name || payload.item?.issuer || payload.item?.caption || undefined}));
     const { getObjectsByParent } = await import('@/lib/actions/client-ops');
-    { const rows = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
+    { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
   }, [canAttachSecondaryObject, showError, liveNote.$id, getCursorLineNumber, insertObjectBlockAtCursor]);
 
   const onPickExternalFile = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1060,7 +1060,7 @@ export function NoteDetailSidebar({
         appTheme: 'idea',
         metadata: { mimeType: file.type, fileName: file.name }}));
       const { getObjectsByParent } = await import('@/lib/actions/client-ops');
-      { const rows = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
+      { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
       showSuccess('Attachment added');
     } catch (err: any) {
       showError('Attach failed', err?.message || 'Unable to upload and attach file.');
@@ -1097,7 +1097,7 @@ export function NoteDetailSidebar({
           })
         );
         const { getObjectsByParent } = await import('@/lib/actions/client-ops');
-        { const rows = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
+        { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
       } catch (err) {
         console.warn('Failed object reconciliation after markdown update:', err);
       }
@@ -1829,7 +1829,7 @@ export function NoteDetailSidebar({
                   try {
                     const { detachObjectByRelation, getObjectsByParent } = await import('@/lib/actions/client-ops');
                     await detachObjectByRelation({ parentId: liveNote.$id, childId: block.payload.childId });
-                    { const rows = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
+                    { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
                   } catch {}
                   setPendingBlockDelete(null);
                 }}

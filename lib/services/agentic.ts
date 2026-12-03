@@ -46,7 +46,7 @@ export const AgenticService = {
     name: string;
     goal?: string;
     framework?: AgentFramework;
-  }) {
+  }): Promise<AgentRecord> {
     if (typeof window !== 'undefined') {
       const { createMyAgentAction } = await import('@/lib/actions/agentic');
       return await createMyAgentAction({
@@ -108,7 +108,7 @@ export const AgenticService = {
     return res;
   },
 
-  async setMyAgentStatus(userId: string, agentId: string, status: AgentStatus) {
+  async setMyAgentStatus(userId: string, agentId: string, status: AgentStatus): Promise<{ id: string; status: AgentStatus }> {
     if (typeof window !== 'undefined') {
       const { setMyAgentStatusAction } = await import('@/lib/actions/agentic');
       return await setMyAgentStatusAction(agentId, status);

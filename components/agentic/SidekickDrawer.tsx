@@ -389,7 +389,7 @@ export function SidekickDrawer({
     try {
       const { detachObjectByRelation, getObjectsByParent } = await import('@/lib/actions/client-ops');
       await detachObjectByRelation({ parentId: currentSessionId, childId });
-      const updated = await getObjectsByParent(currentSessionId, 'sidekick').catch(() => []);
+      const updated: any = await getObjectsByParent(currentSessionId, 'sidekick').catch(() => []);
       setAttachedSessionObjects(Array.isArray(updated) ? updated : updated?.rows || []);
       const cacheKey = `sidekick:attachments:${currentSessionId}`;
       LocalEngine.cacheSet(cacheKey, updated).catch(() => {});

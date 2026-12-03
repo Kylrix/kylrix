@@ -1096,7 +1096,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
         }
 
         const created = await ApiResources.createNote(actor, payload);
-        const ideaId = String(created?.$id || created?.id || ulid());
+        const ideaId = String((created as any)?.$id || created?.id || ulid());
 
         await sendTelegramMessage(
           chatId,
@@ -1232,7 +1232,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
         }
 
         const created = await ApiResources.createNote(actor, payload);
-        const ideaId = String(created?.$id || created?.id || ulid());
+        const ideaId = String((created as any)?.$id || created?.id || ulid());
 
         await sendTelegramMessage(
           chatId,

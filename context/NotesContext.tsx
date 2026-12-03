@@ -507,7 +507,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       // Pinned repatriation is secondary — sorted in-memory via sortPinnedThenCreatedAt (like goals), not a separate fetch.
 
       // On reset always reconcile with the server; local copy already painted instantly.
-      let res;
+      let res: { rows: any[]; total?: number; hasMore?: boolean; nextCursor?: string | null } | undefined;
       if (reset && INITIAL_NOTES_CACHE_KEY) {
         const fetcher = async () => {
           if (user?.$id) {

@@ -719,6 +719,7 @@ export async function upsertVaultItemTurso(data: any) {
           }
         } catch {}
       }
+      if (!metaObj) metaObj = {};
       for (const field of extraFields) {
         if (!has(field)) continue;
         // Explicit metadata wins over legacy top-level aliases; merged stored metadata does not.
@@ -964,6 +965,7 @@ export async function upsertTotpSecretTurso(data: any) {
           }
         } catch {}
       }
+      if (!metaObj) metaObj = {};
       for (const field of extraFields) {
         if (!has(field)) continue;
         if (rawData.metadata !== undefined && field in metaObj) continue;

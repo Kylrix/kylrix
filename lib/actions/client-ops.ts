@@ -299,7 +299,7 @@ export async function createGoal(data: any) {
         projectId: workspaceId,
         workspaceId,
         tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags || null),
-        metadata: buildGoalMetadata(data),
+        metadata: buildGoalMetadata(data) ? JSON.stringify(buildGoalMetadata(data)) : undefined,
         createdAt: data?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }).catch((e) => console.warn('[client-ops] Turso createGoal mirror failed:', e));

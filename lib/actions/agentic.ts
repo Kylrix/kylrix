@@ -1271,7 +1271,7 @@ export async function listMyAgentsAction(jwt?: string, force = false) {
 export async function createMyAgentAction(
   input: { name: string; goal?: string; framework?: 'kylrix' | 'openclaw' | 'hermes' },
   jwt?: string,
-) {
+): Promise<import('@/lib/services/agentic').AgentRecord> {
   const { getActor } = await import('./secure-ops');
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
@@ -1280,7 +1280,7 @@ export async function createMyAgentAction(
   return await AgenticService.createMyAgent({ ...input, userId: actor.$id });
 }
 
-export async function setMyAgentStatusAction(agentId: string, status: 'idle' | 'working', jwt?: string) {
+export async function setMyAgentStatusAction(agentId: string, status: 'idle' | 'working', jwt?: string): Promise<{ id: string; status: 'idle' | 'working' }> {
   const { getActor } = await import('./secure-ops');
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');

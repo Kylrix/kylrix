@@ -76,7 +76,7 @@ async function listRows<T extends Models.Row>(
                 return { ...res, rows: filteredRows, total: filteredRows.length };
             } catch {
                 // If strict select query failed due to missing columns in table schema, fallback to base query
-                const fallbackQueries = finalQueries.filter(q => !q.includes('select(') && !q.includes('isTrash'));
+                const fallbackQueries = finalQueries.filter((q: any) => !q.includes('select(') && !q.includes('isTrash'));
                 const res = await tablesDB.listRows<T>(FLOW_DATABASE_ID, tableId, fallbackQueries);
                 const filteredRows = (res.rows || []).filter((r: any) => !r.isTrash && !r.isDeleted);
                 return { ...res, rows: filteredRows, total: filteredRows.length };

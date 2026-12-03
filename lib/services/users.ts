@@ -182,7 +182,7 @@ export const UsersService = {
     }
   },
 
-  async ensureProfileForUser(user: any) {
+  async ensureProfileForUser(user: any): Promise<any> {
     if (typeof window !== 'undefined') {
       try {
         const { ensureProfileSecure } = await import('@/lib/actions/secure-ops');

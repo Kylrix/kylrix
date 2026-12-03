@@ -225,9 +225,10 @@ type RowOpArgs = {
   permissions?: string[];
 };
 
-function normalizeRowArgs(first: any, second?: any, third?: any, fourth?: any, fifth?: any): {
+function normalizeRowArgs(...params: any[]): {
   databaseId: string; tableId: string; rowId?: string | null; data?: any; permissions?: string[];
 } {
+  const [first, second, third, fourth, fifth] = params;
   if (first && typeof first === 'object') {
     const a = first as RowOpArgs;
     return {
@@ -276,7 +277,7 @@ export const tablesDB = {
     const { databaseId, tableId, rowId, data, permissions } = normalizeRowArgs(...args);
     if (typeof window === 'undefined') {
       const { systemTables } = await import('./system-tables');
-      return systemTables().createRow({ databaseId, tableId, rowId, data, permissions }) as Promise<T>;
+      return systemTables().createRow({ databaseId, tableId, rowId: String(rowId || ''), data, permissions }) as Promise<T>;
     }
     const { createRowSecure } = await import('@/lib/actions/secure-ops');
     return createRowSecure(databaseId, tableId, data, permissions, undefined) as Promise<T>;

@@ -85,7 +85,7 @@ export async function postThreadMessageSecure(data: {
   });
 }
 
-export async function deleteThreadSecure(threadId: string, jwt?: string) {
+export async function deleteThreadSecure(threadId: string, jwt?: string): Promise<{ success: boolean; threadId?: string }> {
   const { deleteThreadSecure: delSecure } = await import('./misc');
   return delSecure(threadId, jwt);
 }

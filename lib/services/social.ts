@@ -124,7 +124,7 @@ export const SocialService = {
     return rows.length > 0;
   },
 
-  async getFollowStats(userId: string) {
+  async getFollowStats(userId: string): Promise<{ followers: number; following: number; followerRows: any[]; followingRows: any[] }> {
     if (typeof window !== 'undefined') {
       const { getFollowStatsSecure } = await import('@/lib/actions/secure-ops');
       const stats = await getFollowStatsSecure(userId);

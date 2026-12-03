@@ -231,7 +231,7 @@ export async function isFollowingSecure(targetUserId: string, jwt?: string) {
   return rows.length > 0;
 }
 
-export async function getFollowStatsSecure(userId: string) {
+export async function getFollowStatsSecure(userId: string): Promise<{ followers: number; following: number }> {
   const { SocialService } = await import('@/lib/services/social');
   const stats = await SocialService.getFollowStats(userId);
   return JSON.parse(JSON.stringify({ followers: stats.followers, following: stats.following }));
@@ -941,7 +941,7 @@ export async function getProfileByIdSecure(userId: string) {
   return null;
 }
 
-export async function ensureProfileSecure(user: any, jwt?: string) {
+export async function ensureProfileSecure(user: any, jwt?: string): Promise<any> {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
   const targetId = user?.$id || user?.id;
@@ -1008,7 +1008,7 @@ export async function deletethreadThreadSecure(_threadId: string, _jwt?: string)
   return { success: true };
 }
 
-export async function deleteThreadSecure(threadId: string, jwt?: string) {
+export async function deleteThreadSecure(threadId: string, jwt?: string): Promise<{ success: boolean; threadId?: string }> {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
   const { ThreadService } = await import('@/lib/services/threads');
@@ -1139,7 +1139,7 @@ export async function attachObjectSecure(params: {
     isGeneral: false,
   };
   await db.insert(schema.objects).values(row);
-  return { success: true, $id: id, id, ...row };
+  return { ...row, success: true, $id: id };
 }
 
 export async function detachObjectByRelationSecure(params: {

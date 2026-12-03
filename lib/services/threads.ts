@@ -308,7 +308,7 @@ export const ThreadService = {
     }));
   },
 
-  async deleteThread(threadId: string) {
+  async deleteThread(threadId: string): Promise<{ success: boolean; threadId?: string }> {
     if (typeof window !== 'undefined') {
       const { deleteThreadSecure } = await import('@/lib/actions/secure-ops');
       return await deleteThreadSecure(threadId);
