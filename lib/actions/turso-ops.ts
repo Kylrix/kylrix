@@ -13,6 +13,13 @@ type CacheEntry<T> = {
 
 const queryTTLMs = 60000; // 60 seconds short TTL for list queries with write-invalidation
 const resourceCache = new Map<string, CacheEntry<any>>();
+// Account identity resolution is stable between signups; React `cache()` only dedupes
+// within one render/request, so each server action invocation would re-run 5+ queries.
+const resolvedUserIdsTTLMs = 5 * 60 * 1000;
+const resolvedUserIdsCache = new Map<string, CacheEntry<string[]>>();
+// Hard safety caps: every list read must be bounded so a runaway row count can never
+// amplify reads/writes or payload sizes on the free Turso tier.
+const LIST_SAFETY_LIMIT = 500;
 
 function stripUndefined<T extends Record<string, any>>(value: T): T {
   const out: Record<string, any> = {};
@@ -96,6 +103,7 @@ function noteUpsertParts(data: Record<string, any>, fallbackNow: string) {
 export async function invalidateResourceCache(keyPrefix?: string, userId?: string, rowId?: string) {
   if (!keyPrefix && !userId && !rowId) {
     resourceCache.clear();
+    resolvedUserIdsCache.clear();
     await invalidateRowCache();
     return;
   }
@@ -448,6 +456,11 @@ export const resolveAllUserIds = cache(async function resolveAllUserIds(userId: 
   const cleanId = String(userId || '').trim();
   if (!cleanId) return [];
 
+  const cachedIds = resolvedUserIdsCache.get(cleanId);
+  if (cachedIds && cachedIds.expiresAt > Date.now()) {
+    return cachedIds.data;
+  }
+
   const allUserIds = new Set<string>([cleanId]);
   const emailsToQuery = new Set<string>();
 
@@ -616,7 +629,12 @@ export const resolveAllUserIds = cache(async function resolveAllUserIds(userId: 
     console.warn('[turso-ops] resolveAllUserIds warning:', err);
   }
 
-  return Array.from(allUserIds).filter(Boolean);
+  const resolvedIds = Array.from(allUserIds).filter(Boolean);
+  resolvedUserIdsCache.set(cleanId, {
+    data: resolvedIds,
+    expiresAt: Date.now() + resolvedUserIdsTTLMs,
+  });
+  return resolvedIds;
 });
 
 export async function listKeychainTurso(userId: string) {
@@ -825,7 +843,8 @@ export const listVaultItemsTurso = cache(async function listVaultItemsTurso(user
               eq(schema.workspaceObjects.entityKind, 'secret')
             )
           )
-        );
+        )
+        .limit(2_000);
       const attachedItemIds = attachedObjects.map((o) => o.entityId).filter(Boolean);
 
       const conditions = [eq(schema.vaultItems.workspaceId, wsKey)];
@@ -841,13 +860,15 @@ export const listVaultItemsTurso = cache(async function listVaultItemsTurso(user
             eq(schema.vaultItems.isTrashed, false),
             or(...conditions)
           )
-        );
+        )
+        .limit(LIST_SAFETY_LIMIT);
     } else {
       const allUserIds = await resolveAllUserIds(userId);
       rows = await db
         .select()
         .from(schema.vaultItems)
-        .where(and(inArray(schema.vaultItems.userId, allUserIds), eq(schema.vaultItems.isTrashed, false)));
+        .where(and(inArray(schema.vaultItems.userId, allUserIds), eq(schema.vaultItems.isTrashed, false)))
+        .limit(LIST_SAFETY_LIMIT);
     }
     const normalizedRows = rows.map((row: any) => {
       const parsed = parseMetadata(row.metadata);
@@ -1029,14 +1050,16 @@ export const listTotpSecretsTurso = cache(async function listTotpSecretsTurso(us
             eq(schema.workspaceObjects.workspaceId, wsKey),
             eq(schema.workspaceObjects.entityKind, 'totp')
           )
-        );
+        )
+        .limit(2_000);
       const attachedItemIds = attachedObjects.map((o) => o.entityId).filter(Boolean);
 
       if (attachedItemIds.length > 0) {
         rows = await db
           .select()
           .from(schema.totpSecrets)
-          .where(inArray(schema.totpSecrets.id, attachedItemIds));
+          .where(inArray(schema.totpSecrets.id, attachedItemIds))
+          .limit(LIST_SAFETY_LIMIT);
       } else {
         rows = [];
       }
@@ -1045,7 +1068,8 @@ export const listTotpSecretsTurso = cache(async function listTotpSecretsTurso(us
       rows = await db
         .select()
         .from(schema.totpSecrets)
-        .where(inArray(schema.totpSecrets.userId, allUserIds));
+        .where(inArray(schema.totpSecrets.userId, allUserIds))
+        .limit(LIST_SAFETY_LIMIT);
     }
     const normalizedRows = rows.map((row: any) => {
       const parsed = parseMetadata(row.metadata);
@@ -1229,15 +1253,18 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
             inArray(schema.projects.creatorId, allUserIds),
             inArray(schema.projects.ownerId, allUserIds)
           )
-        ),
+        )
+        .limit(LIST_SAFETY_LIMIT),
       db
         .select({ workspaceId: schema.projectObjects.workspaceId })
         .from(schema.projectObjects)
-        .where(inArray(schema.projectObjects.userId, allUserIds)),
+        .where(inArray(schema.projectObjects.userId, allUserIds))
+        .limit(2_000),
       db
         .select({ workspaceId: schema.workspaceMembers.workspaceId })
         .from(schema.workspaceMembers)
-        .where(inArray(schema.workspaceMembers.userId, allUserIds)),
+        .where(inArray(schema.workspaceMembers.userId, allUserIds))
+        .limit(2_000),
       db
         .select({ resourceId: schema.collaborators.resourceId })
         .from(schema.collaborators)
@@ -1246,7 +1273,8 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
             inArray(schema.collaborators.userId, allUserIds),
             eq(schema.collaborators.resourceType, 'project')
           )
-        ),
+        )
+        .limit(2_000),
       db
         .select()
         .from(schema.projects)
@@ -1261,7 +1289,8 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
               inArray(schema.projects.ownerId, allUserIds)
             )
           )
-        ),
+        )
+        .limit(LIST_SAFETY_LIMIT),
     ]);
 
     const memberIds = Array.from(new Set([
@@ -1271,7 +1300,7 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
     ])).filter(Boolean);
 
     const sharedRows = memberIds.length
-      ? await db.select().from(schema.projects).where(inArray(schema.projects.id, memberIds))
+      ? await db.select().from(schema.projects).where(inArray(schema.projects.id, memberIds)).limit(LIST_SAFETY_LIMIT)
       : [];
 
     const combinedMap = new Map<string, any>();
@@ -1477,14 +1506,6 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
         payload,
         userId: String(insertPayload.userId),
       }).catch(() => {});
-      void broadcastRealtimeEvent({
-        databaseId: 'turso',
-        tableId: 'notes',
-        rowId: String(insertPayload.id),
-        action: 'update',
-        payload,
-        userId: String(insertPayload.userId),
-      }).catch(() => {});
     } catch {}
 
     return { success: true };
@@ -1542,7 +1563,8 @@ export const listNotesTurso = cache(async function listNotesTurso(userId: string
       .select()
       .from(schema.notes)
       .where(and(inArray(schema.notes.userId, allUserIds), eq(schema.notes.isTrashed, false)))
-      .orderBy(desc(schema.notes.updatedAt));
+      .orderBy(desc(schema.notes.updatedAt))
+      .limit(LIST_SAFETY_LIMIT);
     // Live copy + merge layer key rows by `$id`; Drizzle returns the physical `id`.
     const shapedRows = rows.map((row) => ({
       ...row,
@@ -1713,7 +1735,8 @@ export const listGoalsTurso = cache(async function listGoalsTurso(userId: string
         inArray(schema.goals.userId, allUserIds),
         or(eq(schema.goals.isTrashed, false), isNull(schema.goals.isTrashed)),
       ))
-      .orderBy(desc(schema.goals.updatedAt));
+      .orderBy(desc(schema.goals.updatedAt))
+      .limit(LIST_SAFETY_LIMIT);
     const result = { success: true, rows };
     if (rows.length > 0) {
       resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
@@ -1858,7 +1881,8 @@ export const listFormsTurso = cache(async function listFormsTurso(userId: string
         or(...ownership),
         or(eq(schema.forms.isTrash, false), isNull(schema.forms.isTrash)),
       ))
-      .orderBy(desc(schema.forms.createdAt));
+      .orderBy(desc(schema.forms.createdAt))
+      .limit(LIST_SAFETY_LIMIT);
     const result = { success: true, rows };
     resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
     return result;
@@ -1957,7 +1981,8 @@ export const listEventsTurso = cache(async function listEventsTurso(userId: stri
         or(...ownership),
         or(eq(schema.events.isTrash, false), isNull(schema.events.isTrash)),
       ))
-      .orderBy(desc(schema.events.createdAt));
+      .orderBy(desc(schema.events.createdAt))
+      .limit(LIST_SAFETY_LIMIT);
     const result = { success: true, rows };
     resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
     return result;

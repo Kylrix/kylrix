@@ -3,7 +3,7 @@
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import {
   ProjectSchema
 } from '@/lib/validations/schemas';
@@ -374,6 +374,26 @@ export async function addObjectToProjectSecure(
   }
 
   const { upsertWorkspaceObjectTurso } = await import('@/lib/actions/turso-ops');
+
+  // Autosave calls this on every write. Reuse the existing join row instead of
+  // inserting a fresh ulid each time, which duplicated workspace_objects endlessly.
+  const existing = await db
+    .select({ id: schema.projectObjects.id })
+    .from(schema.projectObjects)
+    .where(
+      and(
+        eq(schema.projectObjects.workspaceId, projectId),
+        eq(schema.projectObjects.entityKind, entityKind),
+        eq(schema.projectObjects.entityId, entityId),
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    const id = existing[0].id;
+    return JSON.parse(JSON.stringify({ $id: id, id, workspaceId: projectId, entityKind, entityId }));
+  }
+
   const id = ulid();
   const now = new Date().toISOString();
 

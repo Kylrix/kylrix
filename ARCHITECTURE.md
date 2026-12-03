@@ -113,8 +113,8 @@ UI Action → LocalEngine (0ms UI Paint) ──► Mark Pending (rev)
 ### 5.1 Local-First Architecture
 - **0ms UI Hydration:** Local cache in `LocalEngine` (RxDB / Dexie) acts as the primary source of truth for UI state. Content paints instantly before background sync cycles execute.
 - **Autonomic Sync Engine (`lib/services/sync-engine.ts`):**
-  - **Adaptive Debouncing:** Uses a 1500ms debounce window during active typing/keystrokes to minimize network overhead and database write operations.
-  - **Microtask Flushing:** Discrete edit actions trigger immediate 0ms microtask flushes (`autonomicSyncEngine.nudge(true)`), opportunistically sweeping and flushing unsynced pending entities across goals, notes, events, forms, secrets, and TOTPs.
+  - **Adaptive Debouncing:** Typing coalesces at 1200ms, discrete edits at 700ms, with a 15s hard ceiling for uninterrupted typing — never one write per keystroke.
+  - **Coalesced Flushing:** `autonomicSyncEngine.nudge(true)` joins the idle debounce window; only `flushImmediately()`/`force` flushes synchronously. Failed items retry with 2s→30s backoff and are dropped after 12 attempts, so a dead item can never hammer Vercel/Turso indefinitely.
   - **Confirmation Acknowledgment:** Server confirmations invoke `autonomicSyncEngine.markConfirmed` when `pending: false` to clear pending indicators across active tasks and goals.
 
 ### 5.2 Persistent Tombstone Deletion

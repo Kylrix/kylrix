@@ -28,6 +28,37 @@ interface UseProjectObjectsResult {
   invalidate: () => void;
 }
 
+// Multiple components mount this hook for the same workspace. Share one remote
+// read per (project, kind) instead of firing N identical server actions.
+const sharedProjectObjectsCache = new Map<string, { data: any; expiresAt: number }>();
+const sharedProjectObjectsInflight = new Map<string, Promise<any>>();
+
+async function fetchProjectObjectsShared(projectId: string, entityKind: string, force: boolean) {
+  const key = `${projectId}:${entityKind}`;
+  if (!force) {
+    const cached = sharedProjectObjectsCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const inflight = sharedProjectObjectsInflight.get(key);
+    if (inflight) return inflight;
+  }
+
+  const promise = ProjectsService.listProjectObjectsByKind(projectId, entityKind)
+    .then((res) => {
+      const count = Array.isArray((res as any)?.rows)
+        ? (res as any).rows.length
+        : Array.isArray(res) ? res.length : 0;
+      // Empty results are cached only briefly so transient failures don't hide items.
+      const ttl = count > 0 ? 20_000 : 3_000;
+      sharedProjectObjectsCache.set(key, { data: res, expiresAt: Date.now() + ttl });
+      return res;
+    })
+    .finally(() => {
+      sharedProjectObjectsInflight.delete(key);
+    });
+  sharedProjectObjectsInflight.set(key, promise);
+  return promise;
+}
+
 export function useProjectObjects(
   projectId: string | null | undefined,
   entityKind: string,
@@ -85,7 +116,7 @@ export function useProjectObjects(
           nexusInvalidate(primaryKey);
           nexusInvalidate(fallbackKey);
         }
-        const result = await ProjectsService.listProjectObjectsByKind(projectId, entityKind);
+        const result = await fetchProjectObjectsShared(projectId, entityKind, force);
         const remoteList: ProjectObjects[] = Array.isArray((result as any)?.rows)
           ? (result as any).rows
           : Array.isArray(result)
@@ -182,6 +213,7 @@ export function useProjectObjects(
     if (!projectId) return;
     const primaryKey = projectObjectsKindCacheKey(projectId, entityKind);
     const fallbackKey = `project_objects_${projectId}_${entityKind}`;
+    sharedProjectObjectsCache.delete(`${projectId}:${entityKind}`);
     nexusInvalidate(primaryKey);
     nexusInvalidate(fallbackKey);
     // Also bust the LocalEngine entry so next read hits remote

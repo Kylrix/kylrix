@@ -19,12 +19,12 @@ description: Notes architecture, decoupled SDK, private/shared/public filtering,
 - Notes loaded in views are cached in the local RxDB/NotesContext layer for instant navigation.
 
 ## 4. Hard-Won Persistence Rules (Do Not Regress)
-- **Never write Turso from `pushLiveNote`.** `pushLiveNote(..., { pending: true })` only updates the live copy and enqueues `autonomicSyncEngine`; the engine's 300ms coalesced flush is the sole remote writer. Writing inside `pushLiveNote` caused one network round-trip per keystroke.
+- **Never write Turso from `pushLiveNote`.** `pushLiveNote(..., { pending: true })` only updates the live copy and enqueues `autonomicSyncEngine`; the engine's coalesced idle flush (1200ms typing / 700ms discrete, 15s hard ceiling) is the sole remote writer. Writing inside `pushLiveNote` caused one network round-trip per keystroke.
 - **Client `updateNote` must express workspace intent explicitly.** `projectId: null` / `isWorkspace: false` clears BOTH `project_id` and `workspace_id` (`shapeNoteWrite` personalIntent), otherwise legacy `workspace_id` keeps the idea out of the personal view.
 - **`$id` mapping is mandatory.** Drizzle rows use `id`; every list/detail mapper must add `$id` (and `$createdAt`/`$updatedAt`) or the live-copy merge silently drops the row.
 - **Complete server pages reject clean local-only rows.** On a full reset fetch (`hasMore: false`), only pending/guarded/ephemeral/guest drafts survive; stale unscoped cache rows must not linger.
 - **Local tombstones are per-account.** `LocalEngine` clears and reloads `f_deleted_ids_<uid>` on user switch; never reuse another account's tombstone set.
-- **Initial notes fetch bypasses LocalEngine.query.** Local copy paints instantly, then `listNotesTurso(userId, { fresh: true })` reconciles directly (30s poll / 10s focus fallback).
+- **Initial notes fetch bypasses LocalEngine.query.** Local copy paints instantly, then `listNotesTurso(userId, { fresh })` reconciles directly. Only mount/user-change forces `fresh: true`; the 60s poll and 10s-throttled focus pull pass `fresh: false` so the server's 60s cache absorbs them.
 
 ## 5. Physical Column Coverage (Do Not Regress)
 - The live `ideas` table has `metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status` (see `turso-schema.sql:420`). `lib/db/schema.ts` must declare every one of them or Drizzle silently drops writes and never returns them on select — this made web public-share toggles, metadata and encrypted-note fields invisible while the API kept writing them.

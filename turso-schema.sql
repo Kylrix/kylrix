@@ -1142,6 +1142,8 @@ CREATE INDEX idx_wo_user_id ON workspace_objects(user_id);
 
 CREATE INDEX idx_wo_workspace_id ON workspace_objects(workspace_id);
 
+CREATE INDEX IF NOT EXISTS idx_wo_workspace_kind ON workspace_objects(workspace_id, entity_kind);
+
 CREATE UNIQUE INDEX idx_workspace_members_pair ON workspace_members(workspace_id, user_id);
 
 CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);

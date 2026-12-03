@@ -351,6 +351,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const notesRef = useRef<Notes[]>([]);
   const cursorRef = useRef<string | null>(null);
   const lastPullAtRef = useRef(0);
+  const lastFreshFetchAtRef = useRef(0);
   const liveEditGuardsRef = useRef(new Map<string, LiveEditGuard>());
   const activeComposeNoteIdsRef = useRef(new Set<string>());
   useEffect(() => { notesRef.current = notes; }, [notes]);
@@ -466,7 +467,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const PAGE_SIZE = Number(process.env.NEXT_PUBLIC_NOTES_PAGE_SIZE || 50);
 
-  const fetchBatch = useCallback(async (reset: boolean = false) => {
+  const fetchBatch = useCallback(async (reset: boolean = false, fresh: boolean = reset) => {
     if (isFetchingRef.current) return;
 
     if (!isAuthenticated) {
@@ -479,6 +480,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     }
     
     isFetchingRef.current = true;
+    // StrictMode double-mounts (and rapid remounts) must not issue duplicate fresh reads.
+    const bypassServerCache = fresh && Date.now() - lastFreshFetchAtRef.current > 2_000;
+    if (bypassServerCache) lastFreshFetchAtRef.current = Date.now();
     if (reset) {
       setError(null);
     }
@@ -513,7 +517,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           if (user?.$id) {
             try {
               const { listNotesTurso } = await import('@/lib/actions/turso-ops');
-              const tursoRes = await listNotesTurso(user.$id, { fresh: true });
+              const tursoRes = await listNotesTurso(user.$id, { fresh: bypassServerCache });
               if (tursoRes?.success && Array.isArray(tursoRes.rows) && tursoRes.rows.length > 0) {
                 return {
                   rows: tursoRes.rows.map((r: any) => ({ ...r, $id: r.id || r.$id })),
@@ -656,13 +660,15 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (isFetchingRef.current) return;
       const last = lastPullAtRef.current || autonomicSyncEngine.getLastPullAt();
       if (Date.now() - last < 10_000) return;
-      void fetchBatch(true);
+      // Soft pull relies on the server-side 60s cache + realtime events; only explicit
+      // user actions/mounts should force a fresh database read.
+      void fetchBatch(true, false);
     };
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') maybeSoftPull();
     };
-    const pollTimer = window.setInterval(maybeSoftPull, 30_000);
+    const pollTimer = window.setInterval(maybeSoftPull, 60_000);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
 
@@ -786,8 +792,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     // Sync engine is SoT for amber — enqueue live revision (never an Appwrite field).
     if (isPending) {
       autonomicSyncEngine.markPending(stamped.$id, stamped.updatedAt, stamped);
-      // Discrete nudge: microtask flush coalesce — typing still batches via markPending timer,
-      // but we never wait on a stuck empty queue.
+      // Nudge coalesces into the engine's idle debounce; it never flushes per keystroke.
       autonomicSyncEngine.nudge(true);
     } else {
       autonomicSyncEngine.markConfirmed(stamped.$id);

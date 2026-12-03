@@ -27,3 +27,11 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - Secure actions: `listProjectTaggedResourcesSecure`, `listProjectObjectsByKindSecure`, `getSharedWorkspaceEntitiesSecure` (previously stubs returning empty rows — that stub caused custom/shared workspace lists to always look empty).
 - Kind aliases (`note`↔`idea`, `task`↔`goal`, `credential`↔`vault_item`, etc.) are centralized in `getWorkspaceKindAliases`; reuse it instead of ad-hoc arrays.
 - `fetchRemoteProjects` is already safe: it calls the `listWorkspacesTurso` server action rather than `db`.
+
+## 5. Attachment Cost Guards (Do Not Regress)
+- `addObjectToProjectSecure` is idempotent: it SELECTs `(workspace_id, entity_kind, entity_id)` and returns the existing join row before inserting. It must never mint a fresh `ulid()` per call — autosave invokes it repeatedly and that duplicated `workspace_objects` rows.
+- `attachEntityToActiveWorkspace` dedupes per session (`attachedEntityKeysRef`) and only retries on failure.
+- Read paths (`listWorkspaceObjectsByKind`, `listSharedWorkspaceEntities`, `listWorkspaceTaggedResources`) dedupe join rows by `entityKind:entityId` and carry `LIMIT`s (1–2k) so legacy duplicates or runaway rows cannot amplify payloads.
+- `useProjectObjects` and `useSharedWorkspaceEntities` share a module-level in-flight/TTL cache per `(workspace, kind)` (20s warm / 3s empty); do not call the secure action directly from each mounted list.
+- The `projects`/`project_objects`/`Collaborators` realtime subscription debounces `refreshWorkspaces` by 800ms.
+- Index `idx_wo_workspace_kind` on `workspace_objects(workspace_id, entity_kind)` is required for these lookups.

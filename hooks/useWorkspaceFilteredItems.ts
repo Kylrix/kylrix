@@ -9,6 +9,45 @@ import { account } from '@/lib/data';
 
 import { useAuth } from '@/context/auth/AuthContext';
 
+// Every mounted list on a shared workspace called the same server action.
+// Share one in-flight/remote result per (workspace, kind).
+const sharedWorkspaceEntitiesCache = new Map<string, { data: any; expiresAt: number }>();
+const sharedWorkspaceEntitiesInflight = new Map<string, Promise<any>>();
+
+async function fetchSharedWorkspaceEntities(
+  workspaceId: string,
+  entityKind: string,
+  force: boolean,
+): Promise<{ success: boolean; rows: any[] }> {
+  const key = `${workspaceId}:${entityKind}`;
+  if (!force) {
+    const cached = sharedWorkspaceEntitiesCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const inflight = sharedWorkspaceEntitiesInflight.get(key);
+    if (inflight) return inflight;
+  }
+
+  const promise = (async () => {
+    let jwt: string | undefined = undefined;
+    try {
+      const res = await Promise.race([
+        account.createJWT(),
+        new Promise<null>((r) => setTimeout(() => r(null), 800)),
+      ]);
+      jwt = res?.jwt;
+    } catch {}
+    const result = await getSharedWorkspaceEntitiesSecure(workspaceId, entityKind, jwt);
+    const ttl = result?.rows && result.rows.length > 0 ? 20_000 : 3_000;
+    sharedWorkspaceEntitiesCache.set(key, { data: result, expiresAt: Date.now() + ttl });
+    return result;
+  })().finally(() => {
+    sharedWorkspaceEntitiesInflight.delete(key);
+  });
+
+  sharedWorkspaceEntitiesInflight.set(key, promise);
+  return promise;
+}
+
 export interface WorkspaceItemLike {
   $id?: string | null;
   id?: string | null;
@@ -81,16 +120,7 @@ export function useSharedWorkspaceEntities<T = any>(
 
       // 2. Fetch from privileged Server Action using Server SDK
       try {
-        let jwt: string | undefined = undefined;
-        try {
-          const res = await Promise.race([
-            account.createJWT(),
-            new Promise<null>((r) => setTimeout(() => r(null), 800)),
-          ]);
-          jwt = res?.jwt;
-        } catch {}
-
-        const res = await getSharedWorkspaceEntitiesSecure(workspaceId, entityKind, jwt);
+        const res = await fetchSharedWorkspaceEntities(workspaceId, entityKind, force);
         if (res.success && Array.isArray(res.rows) && mountedRef.current) {
           // Preserve a warm local copy if the server returns an empty page.
           if (res.rows.length > 0 || force) {

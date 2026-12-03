@@ -26,7 +26,7 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - Never push server-fetched pages back to Turso. `pushNotesBatchTurso` only flushes pending/dirty rows (baseline snapshot first).
 
 ## 5. Partial-Update Survival Rules (web CRUD foundation)
-- **One writer per entity**: Notes persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the 300ms coalesced flush.
+- **One writer per entity**: Notes persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the coalesced idle flush.
 - **Patch-aware upserts, not defaults**: A generic `onConflictDoUpdate({ set: payload })` built with `x || fallback` silently clobbers rows on partial patches. Every entity needs insert/update parts:
   - `noteUpsertParts`, `goalUpsertParts`, `eventUpsertParts`, `formUpsertParts` in `lib/actions/turso-ops.ts` supply NOT NULL insert columns but only patch caller-provided update columns.
   - Vault and TOTP upserts are inherently partial (pin, folder, tags): `upsertVaultItemTurso` / `upsertTotpSecretTurso` must patch only sent columns, never rewrite ciphertext/IV/metadata from `|| ''` defaults.
@@ -49,3 +49,17 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 ### Missing Live Tables
 
 Thirteen Drizzle-declared tables were absent from live Turso (passkey, threads, thread_messages, calendars, call_signals, contexts, knowledge_graph, patterns, agent_byok_keys, user_convenience_sessions, security_logs, extensions, activity_log), silently breaking passkey auth, BYOK, and thread/comment surfaces. Canonical DDL lives in the "Late additive tables" section of `turso-schema.sql`; apply it with `CREATE TABLE IF NOT EXISTS` statements through an additive script against Turso (never print env secret values). After applying, verify with `PRAGMA table_info(<table>)` per drifted table.
+
+## 8. Vercel/Turso Free-Tier Amplification Guards (v0.46)
+
+The web client once turned a single note edit into hundreds of server actions and DB reads. These are now invariants — never reintroduce them:
+
+- **Never retry from inside a React state updater.** `WorkspaceContext` used to `setTimeout(refreshWorkspaces, 3000)` inside `setWorkspaces(prev => …)` when the non-personal list looked empty; under StrictMode this self-perpetuated. Preserve `prev` state only; no timers in reducers/updaters.
+- **No per-keystroke flush.** `sync-engine` constants: typing debounce `1_200ms`, discrete debounce `700ms`, hard ceiling `15_000ms` (immediate safety write at most once per 15s), retry base `2_000ms`, retry max `30_000ms`. `markPending` must never map `opts.discrete` to an immediate flush; only `force`/`flushImmediately()` is immediate.
+- **Bounded retries.** After `MAX_SYNC_ATTEMPTS` (12) failures an item is dropped from the queue (local draft remains; next edit re-queues). `runCycle` must not reschedule failed items forever.
+- **Cached identity.** `runCycle`/`requestObjectFreshness` share `resolveActiveUserId()` with a 60s cache (invalidated on `kylrix:auth:login`/`logout`). Never call `authClient.getSession()` inside every flush.
+- **Idempotent workspace attach.** `addObjectToProjectSecure` SELECTs `(workspace_id, entity_kind, entity_id)` first and returns the existing join row; `attachEntityToActiveWorkspace` additionally dedupes per browser session. Never mint a fresh `ulid()` join row on every autosave.
+- **Bounded reads + shared fetches.** All list queries carry a `LIMIT` (`LIST_SAFETY_LIMIT=500` in `turso-ops.ts`; 1–2k in `workspace-payloads.ts`). `resolveAllUserIds` has a 5-minute module cache. `useProjectObjects` and `useSharedWorkspaceEntities` share one in-flight/TTL remote call per `(workspace, kind)`.
+- **Coalesce workspace refreshes.** The realtime `projects/project_objects/Collaborators` subscription debounces `refreshWorkspaces` by 800ms.
+- **Soft pulls use the server cache.** `NotesContext` polls every 60s with `fetchBatch(true, false)`; only mount/user change forces `fresh: true` DB reads.
+- **Indexes required**: `workspace_objects(workspace_id, entity_kind)` (`idx_wo_workspace_kind`) plus the existing per-user/workspace indexes.

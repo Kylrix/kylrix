@@ -36,20 +36,52 @@ let flushQueuedDuringSync = false;
 let persistWriteChain: Promise<void> = Promise.resolve();
 let firstPendingTimestamp: number | null = null;
 
+// Every sync cycle used to call /api/auth/get-session, tripling function invocations
+// per write. Cache the identity briefly and invalidate it on auth events.
+let cachedActiveUserId: { id: string; expiresAt: number } | null = null;
+const ACTIVE_USER_CACHE_MS = 60_000;
+
+async function resolveActiveUserId(): Promise<string | null> {
+  if (cachedActiveUserId && cachedActiveUserId.expiresAt > Date.now()) {
+    return cachedActiveUserId.id;
+  }
+  try {
+    const { authClient } = await import('@/lib/auth/better-auth-client');
+    const sessionRes = await authClient.getSession().catch(() => null);
+    const id = sessionRes?.data?.user?.id || null;
+    if (id) {
+      cachedActiveUserId = { id, expiresAt: Date.now() + ACTIVE_USER_CACHE_MS };
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('kylrix:auth:login', () => {
+  window.addEventListener('kylrix:auth:login', (event: any) => {
+    const id = event?.detail?.user?.id;
+    if (id) cachedActiveUserId = { id, expiresAt: Date.now() + ACTIVE_USER_CACHE_MS };
     if (isAuthPaused) {
       isAuthPaused = false;
       scheduleDemandFlush({ immediate: true });
     }
   });
+  window.addEventListener('kylrix:auth:logout', () => {
+    cachedActiveUserId = null;
+  });
 }
 
-const FLUSH_TYPING_DEBOUNCE_MS = 300;
-const FLUSH_DISCRETE_MS = 300;
-const HARD_CEILING_MS = 500;
-const RETRY_BASE_MS = 100;
-const RETRY_MAX_MS = 1_500;
+// Coalesce keystrokes into a single server write. Per-keystroke flushes were
+// the primary source of Vercel/Turso amplification on the web client.
+const FLUSH_TYPING_DEBOUNCE_MS = 1_200;
+const FLUSH_DISCRETE_MS = 700;
+const HARD_CEILING_MS = 15_000;
+const RETRY_BASE_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
+// After this many failed flushes an item is dropped from the queue instead of
+// retrying forever; the local draft is preserved and the next edit re-queues it.
+const MAX_SYNC_ATTEMPTS = 12;
 
 const activityListeners = new Set<(intensity: number) => void>();
 
@@ -148,7 +180,7 @@ function scheduleDemandFlush(opts?: { immediate?: boolean; retry?: boolean; disc
   }, delay);
 }
 
-function triggerAutonomicSyncScheduler(opts?: { activeEditing?: boolean }) {
+function triggerAutonomicSyncScheduler(opts?: { activeEditing?: boolean; discrete?: boolean }) {
   scheduleDemandFlush(opts);
 }
 
@@ -586,11 +618,7 @@ export const autonomicSyncEngine = {
       try {
         let activeUserId: string | null = null;
         try {
-          const { authClient } = await import('@/lib/auth/better-auth-client');
-          const sessionRes = await authClient.getSession().catch(() => null);
-          if (sessionRes?.data?.user?.id) {
-            activeUserId = sessionRes.data.user.id;
-          }
+          activeUserId = await resolveActiveUserId();
         } catch {}
 
         if (kind === 'note' && cleanId) {
@@ -679,11 +707,16 @@ export const autonomicSyncEngine = {
     notifyStatusListeners();
 
     const duration = Date.now() - (firstPendingTimestamp || Date.now());
-    if (duration >= HARD_CEILING_MS || opts?.force || opts?.discrete) {
+    if (opts?.force) {
+      firstPendingTimestamp = Date.now();
+      scheduleDemandFlush({ immediate: true });
+    } else if (duration >= HARD_CEILING_MS) {
+      // Safety write for very long uninterrupted typing: at most once per 15s,
+      // far below the old per-keystroke ceiling.
       firstPendingTimestamp = Date.now();
       scheduleDemandFlush({ immediate: true });
     } else {
-      triggerAutonomicSyncScheduler();
+      triggerAutonomicSyncScheduler({ activeEditing: !opts?.discrete, discrete: opts?.discrete });
     }
   },
 
@@ -776,13 +809,7 @@ export const autonomicSyncEngine = {
 
     let activeUserId: string | null = null;
     if (typeof window !== 'undefined') {
-      try {
-        const { authClient } = await import('@/lib/auth/better-auth-client');
-        const sessionRes = await authClient.getSession().catch(() => null);
-        if (sessionRes?.data?.user?.id) {
-          activeUserId = sessionRes.data.user.id;
-        }
-      } catch {}
+      activeUserId = await resolveActiveUserId();
     }
 
     if (!activeUserId) return;
@@ -832,12 +859,25 @@ export const autonomicSyncEngine = {
     } finally {
       isSyncing = false;
       if (!isAuthPaused) {
+        // Terminal handling: stop retrying forever. Leaving a permanently failing item in
+        // the queue caused an infinite retry storm against Vercel/Turso.
+        for (const [key, info] of Array.from(failedSyncAttempts.entries())) {
+          if (info.count >= MAX_SYNC_ATTEMPTS && pendingById.has(key)) {
+            console.warn(`[SyncEngine] Dropping pending item after ${info.count} failed attempts: ${key}`);
+            autonomicSyncEngine.cancelPending(key);
+          }
+        }
         const hasFlushable = pendingById.size > 0;
         if (!hasFlushable) {
           firstPendingTimestamp = null;
         }
-        if (flushQueuedDuringSync || hasFlushable) {
-          scheduleDemandFlush({ retry: true });
+        if (hasFlushable) {
+          const hasFailures = Array.from(failedSyncAttempts.values()).some((info) => info.count > 0);
+          if (hasFailures) {
+            scheduleDemandFlush({ retry: true });
+          } else if (flushQueuedDuringSync) {
+            triggerAutonomicSyncScheduler();
+          }
         }
       }
       flushQueuedDuringSync = false;

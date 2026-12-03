@@ -84,6 +84,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const pendingPrefSyncRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUserIdRef = useRef<string | null>(userId);
   const pendingProjectObjectsRef = useRef<Map<string, Set<string>>>(new Map());
+  // Dedupes server-side join writes: autosave calls this repeatedly per entity.
+  const attachedEntityKeysRef = useRef<Set<string>>(new Set());
   const isEntityPendingInActiveWorkspace = useCallback(
     (entityKind: string, entityId: string) => {
       if (!activeWorkspaceId || activeWorkspaceId === userId) return false;
@@ -215,8 +217,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           for (const existing of prevNonPersonal) {
             byId.set(existing.id, existing);
           }
-          // Schedule silent background retry
-          setTimeout(() => void refreshWorkspaces(), 3000);
         } else {
           for (const existing of prev) {
             if (existing.id && existing.id !== personalWorkspace.id && !byId.has(existing.id)) {
@@ -730,18 +730,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Live realtime sync for workspace creations, updates, deletions, and object attachments
   useEffect(() => {
     let unsub: any;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     void (async () => {
       try {
         const { realtime } = await import('@/lib/data');
         const channels = ['projects', 'project_objects', 'Collaborators'];
         unsub = realtime.subscribe(channels, (response: any) => {
           if (response?.events?.some((evt: string) => evt.includes('.create') || evt.includes('.update') || evt.includes('.delete'))) {
-            void refreshWorkspaces();
+            // Coalesce event bursts (e.g. attaching several objects) into one refresh.
+            if (refreshTimer) return;
+            refreshTimer = setTimeout(() => {
+              refreshTimer = null;
+              void refreshWorkspaces();
+            }, 800);
           }
         });
       } catch {}
     })();
     return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
       if (typeof unsub === 'function') unsub();
       else if (unsub?.unsubscribe) unsub.unsubscribe();
     };
@@ -921,6 +928,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const attachEntityToActiveWorkspace = useCallback(
     async (entityKind: string, entityId: string) => {
       if (!activeWorkspace || activeWorkspace.isPersonal) return;
+      const attachKey = `${activeWorkspace.id}:${entityKind}:${entityId}`;
+      if (attachedEntityKeysRef.current.has(attachKey)) return;
+      attachedEntityKeysRef.current.add(attachKey);
       // Track in-memory pending attachment
       const key = `${activeWorkspace.id}:${entityKind}`;
       if (!pendingProjectObjectsRef.current.has(key)) {
@@ -958,6 +968,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             entityId,
           });
         } catch (err) {
+          attachedEntityKeysRef.current.delete(attachKey);
           console.warn(`[WorkspaceContext] Auto-attach entity ${entityKind} ${entityId} failed:`, err);
         }
       })();
