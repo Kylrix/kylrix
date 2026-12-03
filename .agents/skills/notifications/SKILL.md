@@ -28,5 +28,5 @@
 ## Debugging
 - Test without a dev server: `pnpm dlx tsx --env-file=.env --env-file=.env.local <script>.mts <userId>`.
 - Direct probe: call `sendMailerooEmail` and `dispatchUnorganicEmails` separately to isolate credential vs. pipeline bugs.
-- Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. `sendMailerooEmail` retries a network failure once.
+- Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. Both senders retry a network failure once (15s timeout each).
 - Never print secret values from `.env*`; report keys as present/absent and lengths only.
