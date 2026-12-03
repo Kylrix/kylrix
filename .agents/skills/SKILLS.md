@@ -42,6 +42,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 |---|---|
 | `sync` | Canonical offline-first sync engine: RxDB/IndexedDB substrate (LocalEngine), autonomic sync queue, local-copy merge reconciliation, and read-through caching. |
 | `storage` | File upload standards, storage buckets, subscription plan upload gates, and client-side image compression. |
+| `data-transfer` | Universal export/import format (`kylrix-export` v1), category-selective export, opportunistic client-side decryption, encrypted round-trip import, markdown + dependency-free ZIP import, API/MCP export surface. |
 
 ---
 

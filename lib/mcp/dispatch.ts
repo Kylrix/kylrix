@@ -191,6 +191,13 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
   claim_billing_coupon: (actor, args) => ApiResources.claimBillingCoupon(actor, args as any),
   list_supported_payment_coins: (actor) => ApiResources.listSupportedBillingCoins(actor),
 
+  // Portable data export
+  export_user_data: (actor, args) =>
+    ApiResources.exportUserData(actor, {
+      categories: args.categories,
+      workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+    }),
+
   // Scheduled jobs / automation
   schedule_job: async (actor, args) => {
     requireScope(actor, 'tools:execute');

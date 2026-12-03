@@ -550,6 +550,27 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
     outputSchema: SUPPORTED_COINS_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.7 },
   },
+  {
+    name: 'export_user_data',
+    description:
+      'Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: notes, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        categories: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: ['notes', 'goals', 'forms', 'events', 'secrets', 'codes', 'workspaces', 'profile'],
+          },
+          description: 'Categories to include. Defaults to everything.',
+        },
+        workspaceId: { type: 'string', description: 'Optional workspace scope.' },
+      },
+    },
+    outputSchema: { type: 'object', properties: {} },
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.75 },
+  },
 
   // ── 16. Scheduled jobs / automation ──
   {

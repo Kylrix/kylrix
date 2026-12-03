@@ -470,6 +470,28 @@ export async function resolveWorkspaceMekBytes(
  * Tools stay internal; routes do not expose tool.execute.
  */
 export const ApiResources = {
+  async exportUserData(
+    actor: ApiActor,
+    options?: { categories?: unknown; workspaceId?: string | null },
+  ) {
+    const { normalizeExportCategories } = await import('@/lib/data-transfer/format');
+    const categories = normalizeExportCategories(options?.categories);
+    const scopeByCategory: Record<string, PatScope> = {
+      notes: 'notes:read',
+      goals: 'goals:read',
+      forms: 'forms:read',
+      events: 'events:read',
+      secrets: 'vault:read',
+      codes: 'vault:read',
+      workspaces: 'workspaces:read',
+      profile: 'profile:read',
+    };
+    for (const category of categories) requireScope(actor, scopeByCategory[category]);
+    const wsId = enforceWorkspaceJailing(actor, options?.workspaceId);
+    const { buildUserExport } = await import('@/lib/data-transfer/export');
+    return buildUserExport({ userId: actor.userId, categories, workspaceId: wsId });
+  },
+
   async me(actor: ApiActor) {
     requireScope(actor, 'profile:read');
     let tier = 'FREE';

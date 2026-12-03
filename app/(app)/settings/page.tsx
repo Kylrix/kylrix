@@ -34,6 +34,7 @@ import { SecurityTab } from '@/components/settings/SecurityTab';
 import { PrivacyTab } from '@/components/settings/PrivacyTab';
 import { DevelopersTab } from '@/components/settings/DevelopersTab';
 import { useOpenEcosystemPorter } from '@/components/porter/useOpenEcosystemPorter';
+import DataTransferDrawer from '@/components/transfer/DataTransferDrawer';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { useAuth } from '@/lib/auth';
 import { KeychainService } from '@/lib/data';
@@ -57,7 +58,6 @@ import ConnectedIdentities from '@/components/ConnectedIdentities';
 import PreferencesManager from '@/components/PreferencesManager';
 import { TwoFactorPanel } from '@/components/overlays/TwoFactorDrawer';
 import { BillingDrawer, BillingContent } from '@/components/overlays/BillingDrawer';
-import { account } from '@/lib/data';
 import AdminDashboardPage from '@/components/admin/AdminDashboard';
 import UsersManagement from '@/components/admin/UsersManagement';
 import EmailOrchestrator from '@/components/admin/EmailOrchestrator';
@@ -542,42 +542,17 @@ function SettingsPageInner() {
         tabsList.push({ id: 'admin', label: 'Admin', icon: AdminIcon });
     }
 
-    const handleExport = async () => {
-        try {
-            const [appPrefs, sessions] = await Promise.all([
-                account.getPrefs().catch(() => ({})),
-                account.listSessions().catch(() => ({ rows: [] }))
-            ]);
-            
-            const exportData = {
-                profile: {
-                    userId: user?.$id,
-                    email: user?.email,
-                    name: user?.name},
-                preferences: appPrefs,
-                sessions: (sessions as any).sessions || (sessions as any).rows || [],
-                exportDate: new Date().toISOString()};
-            
-            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData, null, 2));
-            const downloadAnchor = document.createElement('a');
-            downloadAnchor.setAttribute("href", dataStr);
-            downloadAnchor.setAttribute("download", `kylrix_account_export_${user?.$id}.json`);
-            document.body.appendChild(downloadAnchor);
-            downloadAnchor.click();
-            downloadAnchor.remove();
-            toast.success('Account data exported successfully.');
-        } catch (err: any) {
-            toast.error(err.message || 'Export failed.');
+    const openTransfer = () => {
+        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+        if (isDesktop) {
+            openSidebar(
+                <DataTransferDrawer embedded onClose={() => closeSidebar()} />,
+                'data-transfer',
+                { hideHeader: true },
+            );
+        } else {
+            openOverlay(<DataTransferDrawer onClose={() => closeOverlay()} />);
         }
-    };
-
-    const triggerExport = () => {
-        openDrawer('delete-confirm', {
-            title: 'Export Account Data',
-            description: 'Are you sure you want to download a copy of your account profile, preferences, and session details?',
-            confirmLabel: 'Export',
-            onConfirm: handleExport
-        });
     };
 
     const triggerDeleteAccount = () => {
@@ -967,14 +942,14 @@ function SettingsPageInner() {
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
                                             <h4 className="text-base font-black text-white font-clash m-0">
-                                                Export Sovereign Account Archive
+                                                Export or Import Your Data
                                             </h4>
                                             <span className="px-2 py-0.5 rounded bg-white/5 border-2 border-white/15 text-[9px] font-mono text-white/60 font-bold uppercase">
-                                                JSON
+                                                JSON · MD · ZIP
                                             </span>
                                         </div>
                                         <p className="text-xs text-white/50 leading-relaxed font-medium mt-1 m-0">
-                                            Download a complete, offline snapshot of your public identity, app preferences, and active authentication session records. Client-side encrypted secrets remain protected under your local master key.
+                                            Choose exactly what leaves your account — ideas, goals, forms, events, secrets, and codes. Import your own markdown, ZIP archives, or a previous Kylrix export at any time. Secrets stay protected under your local master key.
                                         </p>
                                     </div>
                                 </div>
@@ -1008,11 +983,11 @@ function SettingsPageInner() {
 
                                 <button
                                     type="button"
-                                    onClick={triggerExport}
+                                    onClick={openTransfer}
                                     className="w-full sm:w-auto h-11 px-6 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#6366F1]/10 border-2 border-[#6366F1]"
                                 >
-                                    <Download size={14} />
-                                    <span>Download Account Archive</span>
+                                    <ArrowUpDown size={14} />
+                                    <span>Export or Import Data</span>
                                 </button>
 
                                 <button

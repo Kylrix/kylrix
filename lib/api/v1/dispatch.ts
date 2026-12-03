@@ -87,6 +87,22 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
     }
   }
 
+  // Portable data export (universal Kylrix exchange format)
+  if ((a === 'export' || a === 'export-data') && !b) {
+    if (method === 'GET') {
+      return jsonOk(await ApiResources.exportUserData(actor, { workspaceId: workspaceIdParam(params) || null }));
+    }
+    if (method === 'POST') {
+      const body = await readBody();
+      return jsonOk(
+        await ApiResources.exportUserData(actor, {
+          categories: body.categories,
+          workspaceId: workspaceIdParam(params) || body.workspaceId || null,
+        }),
+      );
+    }
+  }
+
   // Ideas / Notes
   if ((a === S.notes || a === 'ideas') && !b) {
     if (method === 'GET') {
