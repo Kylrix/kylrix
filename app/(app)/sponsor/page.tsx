@@ -4,9 +4,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Heart,
   Sparkles,
-  Zap,
-  Check,
-  Copy,
   ExternalLink,
   ArrowRight,
   Globe,
@@ -60,24 +57,6 @@ const PRESET_TIERS: { tier: BadgeTier; amount: number; label: string; desc: stri
   },
 ];
 
-const DIRECT_ADDRESSES = [
-  {
-    label: 'Bitcoin (BTC / Lightning)',
-    address: 'bc1qlw48y8x37szu4v623dsv2y79j24s4v42r7k24f',
-    network: 'Bitcoin Native SegWit',
-  },
-  {
-    label: 'Ethereum & EVM (ETH, USDT, USDC)',
-    address: '0x221370B36C8145Fa6263B0d13Ce04eE605fB0a22',
-    network: 'Ethereum, Base, Arbitrum, Polygon',
-  },
-  {
-    label: 'Solana (SOL, USDC)',
-    address: 'KylrX9J29v47szP19n8Z7M42U87X113o9Sg8vL32p9X',
-    network: 'Solana Mainnet',
-  },
-];
-
 export default function SponsorPage() {
   const { user } = useAuth();
 
@@ -89,11 +68,10 @@ export default function SponsorPage() {
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<'sponsor' | 'zap' | 'wall'>('sponsor');
+  const [activeTab, setActiveTab] = useState<'sponsor' | 'wall'>('sponsor');
   const [publicSponsors, setPublicSponsors] = useState<Sponsorship[]>([]);
   const [userBadges, setUserBadges] = useState<UserBadge[]>([]);
   const [loadingSponsors, setLoadingSponsors] = useState<boolean>(true);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const currentAmount = parseFloat(customAmount) || 0;
@@ -141,15 +119,6 @@ export default function SponsorPage() {
       const b = resolveBadgeForAmount(num);
       setSelectedTier(b?.tier || 'custom');
     }
-  };
-
-  const handleCopy = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    toast.success('Address copied to clipboard');
-    setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev));
-    }, 2500);
   };
 
   const handleStartCheckout = async (e: React.FormEvent) => {
@@ -234,17 +203,6 @@ export default function SponsorPage() {
             }`}
           >
             Become a Sponsor
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('zap')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              activeTab === 'zap'
-                ? 'bg-[#161412] text-white border border-white/10'
-                : 'text-white/50 hover:text-white'
-            }`}
-          >
-            Lightning & Crypto Zaps
           </button>
           <button
             type="button"
@@ -453,60 +411,6 @@ export default function SponsorPage() {
               Available User Badges & Recognition Tiers
             </div>
             <BadgesShowcaseGrid />
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'zap' && (
-        <div className="space-y-6">
-          <div className="p-6 rounded-2xl bg-[#161412] border border-white/[0.06] space-y-6">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-mono text-[#F59E0B] uppercase tracking-wider mb-1">
-                <Zap className="w-3.5 h-3.5 fill-[#F59E0B]" />
-                <span>Instant Micro-Tips & Zaps</span>
-              </div>
-              <h3 className="text-lg font-clash font-medium text-white mb-1">Direct Lightning & On-Chain Addresses</h3>
-              <p className="text-xs text-white/60 leading-relaxed">
-                Prefer direct peer-to-peer micro-tips? Send an instant micro-tip or on-chain transfer to the addresses below.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              {DIRECT_ADDRESSES.map((da, idx) => (
-                <div key={idx} className="p-4 rounded-xl bg-[#0A0908] border border-white/[0.06]">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-medium text-white">{da.label}</span>
-                    <span className="text-[10px] font-mono text-white/40">{da.network}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#161412] border border-white/[0.06] font-mono text-xs text-white/90">
-                    <span className="truncate">{da.address}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(da.address, `addr-${idx}`)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-sans border transition-all cursor-pointer ${
-                          copiedKey === `addr-${idx}`
-                            ? 'bg-[#10B981]/20 border-[#10B981]/40 text-[#10B981]'
-                            : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/80'
-                        }`}
-                      >
-                        {copiedKey === `addr-${idx}` ? (
-                          <>
-                            <Check className="w-3 h-3 text-[#10B981]" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 opacity-60" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       )}
