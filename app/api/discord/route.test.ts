@@ -48,6 +48,12 @@ vi.mock('@/lib/services/pairing', () => ({
       }
       return { status: 'authorization_pending' };
     }),
+    peekPairingStatus: vi.fn().mockImplementation(async (code: string) => {
+      if (code === 'dev_granted') {
+        return { status: 'approved', userId: 'user_paired_99' };
+      }
+      return { status: 'pending' };
+    }),
   },
 }));
 
