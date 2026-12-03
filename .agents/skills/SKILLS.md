@@ -4,7 +4,7 @@
 
 Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `passwordManagerDb`, no new in-app `app/api` routes, pnpm only, `/flows` + `/workspace/[id]` share routing — never `/workspaces`).
 
-*Consolidated catalog covers 22 core skills (streamlined from 100+ to prevent model hallucination).*
+*Consolidated catalog covers 23 core skills (streamlined from 100+ to prevent model hallucination).*
 
 ---
 
@@ -73,6 +73,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `threads` | Unified plaintext discussions, comments, thread messages, and reactions across notes, goals, workspaces, and objects. |
 | `workspace` | Workspaces UI over `projects` table, `project_objects` join mapping, workspace filtering, and workflow engine. |
 | `billing` | BlockBee Pro/Teams crypto checkout, subscription ledger, coupons, and $KYLRIX token ledger minting. |
+| `notifications` | Email + Telegram delivery pipeline, Maileroo sending-key vs account-key trap, queue semantics, and inline-send debugging. |
 
 ---
 

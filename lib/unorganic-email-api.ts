@@ -431,17 +431,92 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
         continue;
       }
 
-      // Mark queued
-      emailQueueCache.set(queueRowId, 'queued');
+      // Telegram is preferred; fall back to a real Maileroo email send.
+      const { sendMailerooEmail } = await import('@/lib/email/maileroo');
+      const emailHtml = buildEmailHtml({
+        recipientName: recipient.name,
+        sourceApp,
+        eventType,
+        title: copy.title,
+        body: copy.body,
+        ctaText: copy.ctaText,
+        ctaUrl: copy.ctaUrl,
+      });
+      const emailSend = await sendMailerooEmail({
+        to: recipient.email,
+        subject: copy.subject,
+        html: emailHtml,
+      });
+
+      if (emailSend.success) {
+        const sentAt = new Date().toISOString();
+        const expiresAt = new Date(now.getTime() + UNORGANIC_EMAIL_WINDOW_MS).toISOString();
+        const messageId = emailSend.messageId || `maileroo_${recipient.userId}_${Date.now()}`;
+
+        await tables.createRow({
+          databaseId: 'chat',
+          tableId: 'unorganic_emails',
+          rowId: queueRowId,
+          data: {
+            eventType,
+            sourceApp,
+            actorId: pickText(input.actorId) || null,
+            recipientId: recipient.userId,
+            recipientEmail: recipient.email,
+            resourceType: pickText(input.resourceType) || null,
+            resourceId: pickText(input.resourceId) || null,
+            templateKey,
+            priority: priorityScore,
+            status: 'sent',
+            dedupeKey,
+            attempts: 1,
+            sentAt,
+            expiresAt,
+            processedAt: sentAt,
+            blockedReason: null,
+            metadata: buildQueueMetadata({
+              input: { ...input, eventType, sourceApp },
+              recipient,
+              copy,
+              templateKey,
+              priority,
+              priorityScore,
+              quotaRemaining: 5,
+              queueRowId,
+              status: 'sent',
+              messageId,
+            }),
+          },
+        }).catch(() => {});
+
+        emailQueueCache.set(queueRowId, 'sent');
+        queueResults.push({
+          recipientId: recipient.userId,
+          email: recipient.email,
+          queueRowId,
+          queueStatus: 'sent',
+          messageId,
+          sentAt,
+          templateKey,
+          priority,
+          priorityScore,
+          quotaRemaining: 5,
+        });
+        continue;
+      }
+
+      emailQueueCache.set(queueRowId, 'failed');
       queueResults.push({
         recipientId: recipient.userId,
         email: recipient.email,
         queueRowId,
-        queueStatus: 'queued',
+        queueStatus: 'failed',
+        error: emailSend.error || 'Email dispatch failed',
+        blockedReason: emailSend.error || null,
         templateKey,
         priority,
         priorityScore,
-        quotaRemaining: 5,
+        quotaRemaining: 0,
       });
     } catch (error: any) {
       if (!queueRowId) {

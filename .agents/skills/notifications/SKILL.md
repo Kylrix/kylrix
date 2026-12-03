@@ -1,0 +1,32 @@
+# Notifications (Email + Telegram)
+
+## Delivery Pipeline
+1. `sendKylrixEmailNotification` → `dispatchEmailSecure` → `dispatchEmail`.
+2. `dispatchEmail` calls `Registry.getMessaging().dispatchUnorganicEmail(...)`.
+3. `Registry.getMessaging()` returns `MailerooMessagingAdapter` when `MAILEROO_API_KEY` is set, otherwise `StubMessagingAdapter` (silent no-op — this masked a dead pipeline for months).
+4. `dispatchUnorganicEmails` (`lib/unorganic-email-api.ts`) resolves recipients from the `user` table, then:
+   - **Telegram first** via `dispatchTelegramNotification` (requires a row in `telegram_connections` keyed by the user id).
+   - **Email fallback** via `sendMailerooEmail` (`lib/email/maileroo.ts`).
+5. Every attempt writes a row to `chat / unorganic_emails` (`status: sent|failed`, metadata JSON). There is **no background worker**; emails are sent inline, so a "queued" row would never drain. Never leave a code path that only queues.
+
+## Maileroo Contract (Email API v2)
+- `POST https://smtp.maileroo.com/api/v2/emails` (`MAILEROO_API_URL` override supported).
+- Auth: `X-Api-Key: <sending key>` (docs also allow `Authorization: Bearer`).
+- Body: `{ from: {address, display_name?}, to: [{address}], subject, html, plain }`.
+- Success `200`: `{ success: true, message, data: { reference_id } }` — read the id from `data.reference_id`.
+- `503` includes `Retry-After` seconds — retry once after that delay.
+- `401` = invalid key for the Email API.
+
+## Key Type Trap (caused the outage)
+- **Account API keys** work at `https://api.maileroo.com/v1` with `Bearer` and manage the account. They are **NOT** Email API sending keys and get a 401 on `smtp.maileroo.com`.
+- **Sending keys are per-domain.** Manage them with the Account key:
+  - `GET  https://api.maileroo.com/v1/domains/:domain_id/sending-keys` (`domains.sending_keys.read`)
+  - `POST https://api.maileroo.com/v1/domains/:domain_id/sending-keys` body `{ "name": "..." }` (`domains.sending_keys.write`) → `201 { data: { id, name, sending_key } }`
+- Env convention: `MAILEROO_API_KEY` = domain sending key (send path), `MAILEROO_ACCOUNT_API_KEY` = account key (management/diagnostics only).
+- Verified sending domain: `kylrix.space` (domain id `73876`); `EMAIL_FROM=noreply@kylrix.space`. `from` must be on a verified domain.
+
+## Debugging
+- Test without a dev server: `pnpm dlx tsx --env-file=.env --env-file=.env.local <script>.mts <userId>`.
+- Direct probe: call `sendMailerooEmail` and `dispatchUnorganicEmails` separately to isolate credential vs. pipeline bugs.
+- Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. `sendMailerooEmail` retries a network failure once.
+- Never print secret values from `.env*`; report keys as present/absent and lengths only.
