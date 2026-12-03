@@ -550,6 +550,63 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
     outputSchema: SUPPORTED_COINS_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.7 },
   },
+
+  // ── 16. Scheduled jobs / automation ──
+  {
+    name: 'schedule_job',
+    description:
+      'Schedule any tool or agent task to run later, one-shot or repeating. Use toolId "agent.run" (params.prompt required) to run an autonomous agent task, "notify.email" or "notify.telegram" to deliver a message, or any registered ecosystem tool id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        toolId: { type: 'string', description: 'Tool id: agent.run, notify.email, notify.telegram, or any registered tool.' },
+        params: { type: 'object', description: 'Parameters passed to the tool on execution.' },
+        runAt: { type: 'string', description: 'ISO timestamp for the first run.' },
+        intervalSeconds: { type: 'number', description: 'Optional repeat interval in seconds (minimum 60).' },
+        maxAttempts: { type: 'number', description: 'Retry cap, default 5.' },
+      },
+      required: ['toolId', 'runAt'],
+    },
+    outputSchema: { type: 'object', properties: {} },
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.8 },
+  },
+  {
+    name: 'list_scheduled_jobs',
+    description: 'List scheduled jobs owned by the current actor with status, next run time, and last result or error.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Max jobs to return (default 50, max 100).' },
+      },
+    },
+    outputSchema: { type: 'object', properties: {} },
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.7 },
+  },
+  {
+    name: 'cancel_scheduled_job',
+    description: 'Cancel a pending, running, or failed scheduled job by id.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Scheduled job id.' } },
+      required: ['id'],
+    },
+    outputSchema: { type: 'object', properties: {} },
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: true, priority: 0.7 },
+  },
+  {
+    name: 'reschedule_scheduled_job',
+    description: 'Move a pending, failed, or cancelled scheduled job to a new run time.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Scheduled job id.' },
+        runAt: { type: 'string', description: 'New ISO timestamp.' },
+      },
+      required: ['id', 'runAt'],
+    },
+    outputSchema: { type: 'object', properties: {} },
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.7 },
+  },
 ];
 
 /** Materialized MCP tool list (schemas resolved from sdk/contracts). */

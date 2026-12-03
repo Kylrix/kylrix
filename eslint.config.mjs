@@ -17,6 +17,7 @@ const _eslintConfig = [
       "dist/**",
       "packages/**",
       "packages/*/dist/**",
+      "workers/**",
       "out/**",
       "build/**",
       "**/generated/**",

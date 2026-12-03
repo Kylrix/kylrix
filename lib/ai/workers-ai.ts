@@ -61,7 +61,11 @@ export const WORKERS_AI_MODELS = {
  */
 export function isWorkersAiAvailable(): boolean {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
-  const token = process.env.CLOUDFLARE_API_TOKEN || process.env.CF_API_TOKEN || process.env.CLOUDFLARE_D1_TOKEN;
+  const token =
+    process.env.CLOUDFLARE_API_TOKEN ||
+    process.env.CF_API_TOKEN ||
+    process.env.CLOUDFLARE_D1_TOKEN ||
+    process.env.CLOUDFLARE_API;
   return Boolean(accountId && token);
 }
 
@@ -79,7 +83,8 @@ export async function executeWorkersAiChat(options: WorkersAICompletionOptions):
     options.apiToken ||
     process.env.CLOUDFLARE_API_TOKEN ||
     process.env.CF_API_TOKEN ||
-    process.env.CLOUDFLARE_D1_TOKEN
+    process.env.CLOUDFLARE_D1_TOKEN ||
+    process.env.CLOUDFLARE_API
   )?.trim();
 
   if (!accountId || !apiToken) {
@@ -148,7 +153,8 @@ export async function executeWorkersAiEmbeddings(options: WorkersAIEmbeddingOpti
     options.apiToken ||
     process.env.CLOUDFLARE_API_TOKEN ||
     process.env.CF_API_TOKEN ||
-    process.env.CLOUDFLARE_D1_TOKEN
+    process.env.CLOUDFLARE_D1_TOKEN ||
+    process.env.CLOUDFLARE_API
   )?.trim();
 
   if (!accountId || !apiToken) {

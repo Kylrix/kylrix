@@ -5,6 +5,9 @@ import {
   timingSafeBearerMatchesConfiguredSecret} from '@/lib/runtime-functions/job-auth';
 import { executeSystemRuntimeJob, isSystemRuntimeJobId } from '@/lib/runtime-functions/system-jobs';
 
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
 /**
  * Ecosystem / project-scoped jobs — **never** callable from the browser.
  * Requires `KYLRIX_INTERNAL_JOBS_SECRET` (min 32 chars) as Bearer or `x-kylrix-jobs-secret` header.

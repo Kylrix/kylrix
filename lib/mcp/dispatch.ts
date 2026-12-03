@@ -1,5 +1,5 @@
 import { ApiResources } from '@/lib/api/resources';
-import type { ApiActor } from '@/lib/api/guard';
+import { requireScope, type ApiActor } from '@/lib/api/guard';
 import { mcpListResult } from '@/sdk/contracts';
 import { assertActorFeatureAccess } from '@/lib/tools/gate';
 import { featureIdForMcpTool } from '@/lib/tools/features';
@@ -190,6 +190,37 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
   get_billing_status: (actor) => ApiResources.getBillingStatus(actor),
   claim_billing_coupon: (actor, args) => ApiResources.claimBillingCoupon(actor, args as any),
   list_supported_payment_coins: (actor) => ApiResources.listSupportedBillingCoins(actor),
+
+  // Scheduled jobs / automation
+  schedule_job: async (actor, args) => {
+    requireScope(actor, 'tools:execute');
+    const { createScheduledJob } = await import('@/lib/scheduler/service');
+    return createScheduledJob({
+      userId: actor.userId,
+      toolId: String(args.toolId || ''),
+      params: args.params && typeof args.params === 'object' ? args.params : {},
+      runAt: String(args.runAt || ''),
+      intervalSeconds: typeof args.intervalSeconds === 'number' ? args.intervalSeconds : undefined,
+      maxAttempts: typeof args.maxAttempts === 'number' ? args.maxAttempts : undefined,
+    });
+  },
+  list_scheduled_jobs: async (actor, args) => {
+    requireScope(actor, 'tools:execute');
+    const { listScheduledJobs } = await import('@/lib/scheduler/service');
+    return listScheduledJobs(actor.userId, getLimit(args, 50));
+  },
+  cancel_scheduled_job: async (actor, args) => {
+    requireScope(actor, 'tools:execute');
+    const { cancelScheduledJob } = await import('@/lib/scheduler/service');
+    const cancelled = await cancelScheduledJob(actor.userId, String(args.id || ''));
+    return { success: cancelled, id: String(args.id || '') };
+  },
+  reschedule_scheduled_job: async (actor, args) => {
+    requireScope(actor, 'tools:execute');
+    const { rescheduleJob } = await import('@/lib/scheduler/service');
+    const ok = await rescheduleJob(actor.userId, String(args.id || ''), String(args.runAt || ''));
+    return { success: ok, id: String(args.id || '') };
+  },
 };
 
 export async function executeMcpTool(

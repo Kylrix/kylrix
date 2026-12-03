@@ -33,7 +33,8 @@ interface EcosystemToolDefinition {
     | 'wallet'
     | 'developer'
     | 'markdown'
-    | 'math';
+    | 'math'
+    | 'scheduler';
   action: 'create' | 'read' | 'update' | 'delete' | 'search' | 'custom';
   name: string;
   description: string;
@@ -841,6 +842,91 @@ function registerCoreTools() {
         features: { math: false, charts: false, htmlPreview: true },
       });
       return { success: true, data: { html } };
+    },
+  });
+
+  // 9. Scheduled jobs (one-shot or repeating tool/agent execution)
+  toolRegistry.register({
+    id: 'scheduler.job.create',
+    domain: 'scheduler',
+    action: 'create',
+    name: 'Schedule job',
+    description: 'Schedule any tool or agent task to run later, optionally repeating on an interval.',
+    parameters: {
+      toolId: { type: 'string', description: 'Tool id (agent.run, notify.email, notify.telegram, or any registered tool)', required: true },
+      params: { type: 'object', description: 'Parameters passed to the tool' },
+      runAt: { type: 'string', description: 'ISO timestamp for the first run', required: true },
+      intervalSeconds: { type: 'number', description: 'Repeat interval in seconds (optional)' },
+      maxAttempts: { type: 'number', description: 'Retry cap, default 5' },
+    },
+    execute: async (params, context) => {
+      if (!context?.userId) return { success: false, error: 'Unauthorized' };
+      const { createScheduledJob } = await import('@/lib/scheduler/service');
+      const job = await createScheduledJob({
+        userId: String(context.userId),
+        toolId: String(params.toolId || ''),
+        params: params.params && typeof params.params === 'object' ? params.params : {},
+        runAt: params.runAt,
+        intervalSeconds: params.intervalSeconds ?? null,
+        maxAttempts: params.maxAttempts,
+      });
+      return { success: true, data: job };
+    },
+  });
+
+  toolRegistry.register({
+    id: 'scheduler.job.list',
+    domain: 'scheduler',
+    action: 'read',
+    name: 'List scheduled jobs',
+    description: 'List scheduled jobs for the current user.',
+    parameters: {
+      limit: { type: 'number', description: 'Max jobs to return (default 50)' },
+    },
+    execute: async (params, context) => {
+      if (!context?.userId) return { success: false, error: 'Unauthorized' };
+      const { listScheduledJobs } = await import('@/lib/scheduler/service');
+      const jobs = await listScheduledJobs(String(context.userId), Number(params.limit) || 50);
+      return { success: true, data: jobs };
+    },
+  });
+
+  toolRegistry.register({
+    id: 'scheduler.job.cancel',
+    domain: 'scheduler',
+    action: 'delete',
+    name: 'Cancel scheduled job',
+    description: 'Cancel a pending, running, or failed scheduled job.',
+    parameters: {
+      id: { type: 'string', description: 'Scheduled job id', required: true },
+    },
+    execute: async (params, context) => {
+      if (!context?.userId) return { success: false, error: 'Unauthorized' };
+      const { cancelScheduledJob } = await import('@/lib/scheduler/service');
+      const cancelled = await cancelScheduledJob(String(context.userId), String(params.id || ''));
+      return cancelled
+        ? { success: true, data: { cancelledId: params.id } }
+        : { success: false, error: 'Job not found or already finished.' };
+    },
+  });
+
+  toolRegistry.register({
+    id: 'scheduler.job.reschedule',
+    domain: 'scheduler',
+    action: 'update',
+    name: 'Reschedule job',
+    description: 'Move a scheduled job to a new run time.',
+    parameters: {
+      id: { type: 'string', description: 'Scheduled job id', required: true },
+      runAt: { type: 'string', description: 'New ISO timestamp', required: true },
+    },
+    execute: async (params, context) => {
+      if (!context?.userId) return { success: false, error: 'Unauthorized' };
+      const { rescheduleJob } = await import('@/lib/scheduler/service');
+      const ok = await rescheduleJob(String(context.userId), String(params.id || ''), params.runAt);
+      return ok
+        ? { success: true, data: { id: params.id, runAt: params.runAt } }
+        : { success: false, error: 'Job not found or cannot be rescheduled.' };
     },
   });
 }

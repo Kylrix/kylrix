@@ -6,12 +6,14 @@ import { executeCascadeDeleteSecure } from '@/lib/actions/cascade-delete';
 export type SystemRuntimeJobId = 
   | 'cleanup_expired_public_thread_notes' 
   | 'sweep_stale_live_call_presence'
-  | 'sweep_stale_action_threads';
+  | 'sweep_stale_action_threads'
+  | 'run_scheduled_jobs';
 
 const SYSTEM_JOB_IDS = new Set<SystemRuntimeJobId>([
   'cleanup_expired_public_thread_notes',
   'sweep_stale_live_call_presence',
-  'sweep_stale_action_threads'
+  'sweep_stale_action_threads',
+  'run_scheduled_jobs'
 ]);
 
 async function sweepStaleLiveCallPresenceBatch(_limit: number) {
@@ -119,6 +121,10 @@ export async function executeSystemRuntimeJob(
       return sweepStaleLiveCallPresenceBatch(payload?.sweepLimit ?? payload?.batchSize ?? 160);
     case 'sweep_stale_action_threads':
       return sweepStaleActionThreads({ batchSize: payload?.batchSize });
+    case 'run_scheduled_jobs': {
+      const { runDueScheduledJobs } = await import('@/lib/scheduler/service');
+      return runDueScheduledJobs({ limit: payload?.batchSize });
+    }
     default:
       throw new Error('Unsupported system job');
   }

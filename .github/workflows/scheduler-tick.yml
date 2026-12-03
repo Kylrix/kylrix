@@ -1,0 +1,37 @@
+name: Scheduler tick
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduler-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Lease and run due scheduled jobs
+        env:
+          APP_URL: ${{ vars.KYLRIX_APP_URL }}
+          JOBS_SECRET: ${{ secrets.KYLRIX_INTERNAL_JOBS_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ]; then
+            echo "::error::Repository variable KYLRIX_APP_URL is not set."; exit 1
+          fi
+          if [ -z "${JOBS_SECRET:-}" ]; then
+            echo "::error::Repository secret KYLRIX_INTERNAL_JOBS_SECRET is not set."; exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -X POST "${APP_URL%/}/api/internal/runtime-functions" \
+            -H 'content-type: application/json' \
+            -H "x-kylrix-jobs-secret: ${JOBS_SECRET}" \
+            -H 'user-agent: kylrix-scheduler-github/1.0' \
+            -d '{"job":"run_scheduled_jobs","payload":{"batchSize":8}}'

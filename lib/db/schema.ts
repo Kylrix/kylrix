@@ -1336,3 +1336,24 @@ export const apiUserRateState = sqliteTable('api_user_rate_state', {
   hourCount: integer('hour_count').default(0),
   updatedAt: text('updated_at'),
 });
+
+export const scheduledJobs = sqliteTable('scheduled_jobs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  toolId: text('tool_id').notNull(),
+  params: text('params').notNull().default('{}'),
+  status: text('status').notNull().default('pending'),
+  nextRunAt: integer('next_run_at').notNull(),
+  intervalSeconds: integer('interval_seconds'),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(5),
+  leaseUntil: integer('lease_until'),
+  lastError: text('last_error'),
+  result: text('result'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  completedAt: integer('completed_at'),
+}, (table) => [
+  index('idx_scheduled_jobs_due').on(table.status, table.nextRunAt),
+  index('idx_scheduled_jobs_user').on(table.userId, table.status, table.nextRunAt),
+]);
