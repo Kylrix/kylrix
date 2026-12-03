@@ -1,4 +1,5 @@
 import { db, client } from '@/lib/db';
+import type { InValue } from '@libsql/client';
 import * as schema from '@/lib/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
 import { ulid } from '@/lib/utils/ulid';
@@ -57,7 +58,7 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   throw lastError;
 }
 
-async function exec(sql: string, args: unknown[] = []) {
+async function exec(sql: string, args: InValue[] = []) {
   return withRetry(() => client.execute({ sql, args }));
 }
 
