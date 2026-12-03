@@ -689,6 +689,7 @@ export async function upsertVaultItemTurso(data: any) {
       'name', 'username', 'password', 'url', 'notes', 'customFields',
       'itemType', 'tags', 'folderId', 'totpId', 'cardNumber', 'cardholderName',
       'cardExpiry', 'cardCVV', 'cardPIN', 'cardType', 'isFavorite', 'isPinned',
+      'isPublic', 'isGuest', 'isShared',
       'isEnv', 'dek', 'faviconUrl', 'attachments'
     ];
     const hasMetadataChange = has('metadata') || extraFields.some((f) => has(f));

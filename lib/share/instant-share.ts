@@ -107,6 +107,7 @@ async function enqueueShareFlush(
         $id: resourceId,
         isPublic: true,
         isGuest: true,
+        isPublished: true,
         updatedAt: new Date().toISOString(),
         $updatedAt: new Date().toISOString(),
       };

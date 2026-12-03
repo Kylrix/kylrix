@@ -19,7 +19,9 @@ export function ResourceItem({
     onUnlink,
     keepPermission,
     onToggleKeepPermission,
-    projectId
+    projectId,
+    isPublic,
+    isGuest
 }: { 
     id: string,
     title: string, 
@@ -30,7 +32,9 @@ export function ResourceItem({
     onExtractGoals?: () => void,
     keepPermission?: boolean | null,
     onToggleKeepPermission?: (checked: boolean) => void,
-    projectId?: string
+    projectId?: string,
+    isPublic?: boolean,
+    isGuest?: boolean
 }) {
     const [menuAnchor, setMenuAnchor] = useState<{ x: number, y: number } | null>(null);
     const longPressTimerRef = useRef<any>(null);
@@ -164,10 +168,10 @@ export function ResourceItem({
 
                     <div className="bg-white/3 rounded-[10px] border border-white/6 p-0.5 flex items-center">
                         <ShareLockButton 
-                            resourceType={kind === 'goal' ? 'goal' : kind as any}
+                            resourceType={(kind === 'password' ? 'credential' : kind) as any}
                             resourceId={id}
-                            isPublic={false} 
-                            isGuest={false}
+                            isPublic={Boolean(isPublic)}
+                            isGuest={Boolean(isGuest ?? isPublic)}
                             accentColor={accent}
                             projectId={projectId}
                             onPublished={() => {}}
@@ -304,6 +308,8 @@ export function TaggedResourcesTabs({
             projectId={projectId}
             title={note.title || 'Untitled Note'} 
             kind="note"
+            isPublic={Boolean(note.isPublic || note.isPublished || note.published)}
+            isGuest={Boolean(note.isGuest ?? note.isPublic ?? note.isPublished ?? note.published)}
             metadata={note.tags?.slice(0, 3).join(' • ') || 'Auto-swept'}
             onOpen={() => openSidebar(
               <NoteDetailSidebar 
@@ -327,6 +333,8 @@ export function TaggedResourcesTabs({
             projectId={projectId}
             title={task.title} 
             kind="goal"
+            isPublic={Boolean(task.isPublic)}
+            isGuest={Boolean(task.isGuest ?? task.isPublic)}
             metadata={`${task.status.replace('-', ' ')} • ${task.priority}`}
             onOpen={() => openSecondarySidebar('task', task.$id)}
             onUnlink={() => handleUnlinkTagged(task.title)}
@@ -344,6 +352,8 @@ export function TaggedResourcesTabs({
                 projectId={projectId}
                 title={cred.name} 
                 kind="password"
+                isPublic={Boolean(cred.isPublic || cred.isShared)}
+                isGuest={Boolean(cred.isGuest ?? cred.isPublic ?? cred.isShared)}
                 metadata={cred.username || 'Shared secret'}
                 onOpen={() => openOverlay(
                   <CredentialDialog 
@@ -365,6 +375,8 @@ export function TaggedResourcesTabs({
                 projectId={projectId}
                 title={totp.issuer || totp.name || 'Smart Code'} 
                 kind="totp"
+                isPublic={Boolean(totp.isPublic || totp.isShared)}
+                isGuest={Boolean(totp.isGuest ?? totp.isPublic ?? totp.isShared)}
                 metadata={totp.accountName || 'TOTP secret'}
                 onOpen={() => openOverlay(
                   <NewTotpDialog 
@@ -393,6 +405,8 @@ export function TaggedResourcesTabs({
                 projectId={projectId}
                 title={form.title || 'Untitled Form'} 
                 kind="form"
+                isPublic={Boolean(form.isPublic || form.status === 'published')}
+                isGuest={Boolean(form.isGuest ?? form.isPublic ?? form.status === 'published')}
                 metadata={form.description || 'Interactive Flow Schema'}
                 onOpen={() => openOverlay(
                   <FormDialog 
@@ -412,6 +426,8 @@ export function TaggedResourcesTabs({
                 projectId={projectId}
                 title={event.title} 
                 kind="event"
+                isPublic={Boolean(event.isPublic || event.visibility === 'public')}
+                isGuest={Boolean(event.isGuest ?? event.isPublic ?? event.visibility === 'public')}
                 metadata={`${event.location || 'No location'} • ${new Date(event.startTime).toLocaleString()}`}
                 onOpen={() => openSecondarySidebar('event', event.$id, event)}
                 onUnlink={() => handleUnlinkTagged(event.title)}

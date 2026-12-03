@@ -576,47 +576,125 @@ export async function toggleResourcePublicGuestSecure(params: {
   const isGuest = mode === 'publish' || mode === 'guest_on' || mode === 'copy_only';
   const now = new Date().toISOString();
 
+  const mergeMetadataFlags = async (
+    current: string | null | undefined,
+    patch: Record<string, unknown>,
+  ): Promise<string> => {
+    let meta: Record<string, unknown> = {};
+    if (typeof current === 'string' && current.trim()) {
+      // Never clobber a vault/goal metadata blob we cannot parse.
+      meta = JSON.parse(current) || {};
+    } else if (current && typeof current === 'object') {
+      meta = { ...(current as any) };
+    }
+    return JSON.stringify({ ...meta, ...patch });
+  };
+
   const kind = String(resourceType);
+  let payloadPatch: Record<string, unknown> = {};
+  let cachePrefix: string | null = null;
+  let cacheUserId: string | undefined;
   try {
     if (kind === 'note' || kind === 'idea') {
+      const rows = await db.select({ userId: schema.notes.userId }).from(schema.notes)
+        .where(eq(schema.notes.id, resourceId)).limit(1);
+      cacheUserId = rows[0]?.userId;
       await db.update(schema.notes).set({
+        isPublic,
         isPublished: isPublic,
         updatedAt: now,
       }).where(eq(schema.notes.id, resourceId));
+      payloadPatch = { isPublic, isGuest, isPublished: isPublic, updatedAt: now };
+      cachePrefix = 'notes';
     } else if (kind === 'goal' || kind === 'task') {
+      const rows = await db.select({ userId: schema.goals.userId, metadata: schema.goals.metadata })
+        .from(schema.goals).where(eq(schema.goals.id, resourceId)).limit(1);
+      cacheUserId = rows[0]?.userId;
+      const metadata = await mergeMetadataFlags(rows[0]?.metadata, { isPublic, isGuest });
       await db.update(schema.goals).set({
+        metadata,
         updatedAt: now,
       }).where(eq(schema.goals.id, resourceId));
+      payloadPatch = { isPublic, isGuest, metadata, updatedAt: now };
+      cachePrefix = 'goals';
+    } else if (kind === 'credential' || kind === 'secret') {
+      const rows = await db.select({ userId: schema.vaultItems.userId, metadata: schema.vaultItems.metadata })
+        .from(schema.vaultItems).where(eq(schema.vaultItems.id, resourceId)).limit(1);
+      cacheUserId = rows[0]?.userId;
+      const metadata = await mergeMetadataFlags(rows[0]?.metadata, {
+        isPublic,
+        isGuest,
+        isShared: isPublic,
+      });
+      await db.update(schema.vaultItems).set({
+        metadata,
+        updatedAt: now,
+      }).where(eq(schema.vaultItems.id, resourceId));
+      payloadPatch = { isPublic, isGuest, isShared: isPublic, metadata, updatedAt: now };
+      cachePrefix = 'vault';
+    } else if (kind === 'totp') {
+      const rows = await db.select({ userId: schema.totpSecrets.userId, metadata: schema.totpSecrets.metadata })
+        .from(schema.totpSecrets).where(eq(schema.totpSecrets.id, resourceId)).limit(1);
+      cacheUserId = rows[0]?.userId;
+      const metadata = await mergeMetadataFlags(rows[0]?.metadata, {
+        isPublic,
+        isGuest,
+        isShared: isPublic,
+      });
+      await db.update(schema.totpSecrets).set({ metadata })
+        .where(eq(schema.totpSecrets.id, resourceId));
+      payloadPatch = { isPublic, isGuest, isShared: isPublic, metadata, updatedAt: now };
+      cachePrefix = 'totp';
     } else if (kind === 'form') {
       await db.update(schema.forms).set({
         isPublic,
         updatedAt: now,
       }).where(eq(schema.forms.id, resourceId));
+      payloadPatch = { isPublic, isGuest, isPublished: isPublic, updatedAt: now };
+      cachePrefix = 'forms';
+      cacheUserId = actor.$id;
     } else if (kind === 'event') {
       await db.update(schema.events).set({
         isPublic,
         updatedAt: now,
       }).where(eq(schema.events.id, resourceId));
+      payloadPatch = { isPublic, isGuest, updatedAt: now };
+      cachePrefix = 'events';
+      cacheUserId = actor.$id;
     } else if (kind === 'project' || kind === 'workspace') {
       await db.update(schema.workspaces).set({
         isPublic,
         visibility: isPublic ? 'public' : 'private',
         updatedAt: now,
       }).where(eq(schema.workspaces.id, resourceId));
+      payloadPatch = { isPublic, isGuest, updatedAt: now };
+      cachePrefix = 'workspaces';
+      cacheUserId = actor.$id;
     } else if (kind === 'agentic' || kind === 'agent_session') {
       await db.update(schema.agenticSessions).set({
         isPublic,
         isGuest,
         updatedAt: now,
       }).where(eq(schema.agenticSessions.id, resourceId));
+      payloadPatch = { isPublic, isGuest, updatedAt: now };
     } else if (kind === 'workflow' || kind === 'flow') {
       await db.update(schema.workflows).set({
         isPublic,
         isGuest,
       }).where(eq(schema.workflows.id, resourceId));
+      payloadPatch = { isPublic, isGuest, updatedAt: now };
     }
   } catch (dbErr) {
     console.warn('[toggleResourcePublicGuestSecure] DB update warning:', dbErr);
+  }
+
+  if (cachePrefix) {
+    try {
+      const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+      await invalidateResourceCache(cachePrefix, cacheUserId, resourceId);
+    } catch (cacheErr) {
+      console.warn('[toggleResourcePublicGuestSecure] Cache invalidation warning:', cacheErr);
+    }
   }
 
   try {
@@ -628,6 +706,9 @@ export async function toggleResourcePublicGuestSecure(params: {
       task: 'goals',
       form: 'forms',
       event: 'events',
+      credential: 'credentials',
+      secret: 'credentials',
+      totp: 'totpSecrets',
       project: 'projects',
       workspace: 'projects',
       agentic: 'agentic_sessions',
@@ -642,10 +723,7 @@ export async function toggleResourcePublicGuestSecure(params: {
       payload: {
         id: resourceId,
         $id: resourceId,
-        isPublic,
-        isGuest,
-        isPublished: isPublic,
-        updatedAt: now,
+        ...payloadPatch,
       },
     });
   } catch (rtErr) {
@@ -674,11 +752,51 @@ export async function getResourcePublicGuestSecure(params: {
       const rows = await db.select().from(schema.notes).where(eq(schema.notes.id, resourceId));
       if (rows.length > 0) {
         const row = rows[0];
+        const shared = Boolean(row.isPublic || row.isPublished);
         return {
-          isPublic: Boolean(row.isPublished),
-          isGuest: Boolean(row.isPublished),
+          isPublic: shared,
+          isGuest: shared,
           isPinned: Boolean(row.isPinned),
           userId: row.userId,
+        };
+      }
+    } else if (kind === 'goal' || kind === 'task') {
+      const rows = await db.select().from(schema.goals).where(eq(schema.goals.id, resourceId));
+      if (rows.length > 0) {
+        const row = rows[0];
+        let meta: any = {};
+        try { meta = row.metadata ? JSON.parse(row.metadata) : {}; } catch {}
+        return {
+          isPublic: meta.isPublic === true,
+          isGuest: meta.isGuest === true,
+          isPinned: meta.isPinned === true,
+          userId: row.userId,
+        };
+      }
+    } else if (kind === 'credential' || kind === 'secret' || kind === 'totp') {
+      const rows = kind === 'totp'
+        ? await db.select().from(schema.totpSecrets).where(eq(schema.totpSecrets.id, resourceId))
+        : await db.select().from(schema.vaultItems).where(eq(schema.vaultItems.id, resourceId));
+      if (rows.length > 0) {
+        const row = rows[0] as any;
+        let meta: any = {};
+        try { meta = row.metadata ? JSON.parse(row.metadata) : {}; } catch {}
+        return {
+          isPublic: meta.isPublic === true || meta.isShared === true,
+          isGuest: meta.isGuest === true || meta.isShared === true,
+          isPinned: meta.isPinned === true,
+          userId: row.userId,
+        };
+      }
+    } else if (kind === 'workflow' || kind === 'flow') {
+      const rows = await db.select().from(schema.workflows).where(eq(schema.workflows.id, resourceId));
+      if (rows.length > 0) {
+        const row = rows[0];
+        return {
+          isPublic: Boolean(row.isPublic),
+          isGuest: Boolean(row.isGuest),
+          isPinned: false,
+          userId: row.ownerId || '',
         };
       }
     } else if (kind === 'form') {

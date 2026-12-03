@@ -938,7 +938,7 @@ export async function getNotesByTag(tagId: string): Promise<any[]> {
 }
 
 export function getNotePublicState(note: any): boolean {
-  return Boolean(note?.isPublic || note?.published);
+  return Boolean(note?.isPublic || note?.published || note?.isPublished);
 }
 
 export function isNoteEditableByAnyone(_note: any): boolean {
