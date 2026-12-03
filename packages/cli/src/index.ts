@@ -99,6 +99,7 @@ import {
 import { adminStatusCommand } from './commands/admin';
 import { listTagsCommand, createTagCommand, deleteTagCommand } from './commands/tags';
 import { listTrashCommand, restoreTrashCommand, purgeTrashCommand } from './commands/trash';
+import { exportDataCommand } from './commands/export';
 import { updateCommand } from './commands/update';
 import { syncCommand } from './commands/sync';
 import { runStdioMcpServer } from './mcp/stdio';
@@ -791,6 +792,14 @@ trash
   .command('purge <kind> <id>')
   .description('Permanently purge a deleted item')
   .action((kind, id, cmdOpts) => purgeTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
+
+// ── 18a. Portable Data Export ──
+program
+  .command('export')
+  .description('Export your Kylrix data as a portable kylrix-export JSON bundle')
+  .option('-c, --categories <list>', 'Comma-separated categories (notes,goals,forms,events,secrets,codes,workspaces,profile)')
+  .option('-o, --out <file>', 'Write to this file, or "-" for stdout')
+  .action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 18. Sync Local to Cloud ──
 program

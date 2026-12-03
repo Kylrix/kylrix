@@ -107,7 +107,9 @@ var require_picocolors = __commonJS({
 var extension_exports = {};
 __export(extension_exports, {
   activate: () => activate,
-  deactivate: () => deactivate
+  copyAgentKeyCommand: () => copyAgentKeyCommand,
+  deactivate: () => deactivate,
+  injectTerminalSecretsCommand: () => injectTerminalSecretsCommand
 });
 module.exports = __toCommonJS(extension_exports);
 var vscode17 = __toESM(require("vscode"), 1);
@@ -119,6 +121,69 @@ var vscode = __toESM(require("vscode"), 1);
 var fs = __toESM(require("fs"), 1);
 var path = __toESM(require("path"), 1);
 var os = __toESM(require("os"), 1);
+
+// ../../lib/security/zero-knowledge.ts
+var ZeroKnowledgeError = class extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+    this.name = "ZeroKnowledgeError";
+  }
+  code;
+};
+var AET_PREFIX = "kyl_aet_";
+var AET_REGEX = /^kyl_aet_([0-9a-f]{8})_([A-Za-z0-9_-]{32})\.etk_([0-9a-f]{64})$/;
+function isAgentEnclaveToken(value) {
+  return typeof value === "string" && AET_REGEX.test(value.trim());
+}
+function toBearerCredential(value) {
+  const t = value.trim();
+  if (t.startsWith(AET_PREFIX) && t.includes(".")) return t.slice(0, t.indexOf("."));
+  return t;
+}
+function parseAgentToken(input) {
+  if (typeof input !== "string") throw new ZeroKnowledgeError("invalid_token", "Agent key must be text");
+  const t = input.trim();
+  if (t.startsWith("kyl_apk_") && t.includes(".")) {
+    throw new ZeroKnowledgeError(
+      "legacy_token_format",
+      "This agent key uses an old preview format. Create a new agent key in Settings."
+    );
+  }
+  const m = AET_REGEX.exec(t);
+  if (!m) throw new ZeroKnowledgeError("invalid_token", "Not a valid agent key");
+  const [, prefix, authSecret, etkHex] = m;
+  return { prefix, bearer: `kyl_aet_${prefix}_${authSecret}`, etkSecret: hexToBytes(etkHex) };
+}
+function validateAgentTokenInput(value) {
+  if (!value?.trim()) return "Paste your agent key";
+  try {
+    const p = parseAgentToken(value);
+    zeroClearBytes(p.etkSecret);
+    return null;
+  } catch (e) {
+    if (e instanceof ZeroKnowledgeError && e.code === "legacy_token_format") return e.message;
+    return "This does not look like an agent key. It should start with kyl_aet_";
+  }
+}
+var HEX_RE = /^(?:[0-9a-f]{2})+$/;
+function hexToBytes(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) {
+    throw new ZeroKnowledgeError("invalid_encoding", "Invalid hex input");
+  }
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+function zeroClearBytes(bytes) {
+  if (bytes && bytes instanceof Uint8Array) {
+    bytes.fill(0);
+  }
+}
+
+// ../cli/src/config.ts
 var DEFAULT_API_URL = "https://www.kylrix.space";
 var DEFAULT_OFFLINE_ACCOUNT = "default";
 var CONFIG_DIR = path.join(os.homedir(), ".kylrix");
@@ -413,7 +478,7 @@ function resolveEnvironment(cliOptions = {}) {
   const partitionKey = getBaseUriPartitionKey(apiUrl);
   const server = config.servers[apiUrl];
   const account = server?.activeAccountId ? server.accounts[server.activeAccountId] : void 0;
-  let token = cliOptions.token || process.env.KYLRIX_API_KEY || process.env.KYLRIX_PAT || process.env.KYLRIX_TOKEN || account?.token || config.token;
+  let token = cliOptions.token || process.env.KYLRIX_API_KEY || process.env.KYLRIX_PAT || process.env.KYLRIX_TOKEN || (isAgentEnclaveToken(process.env.KYLRIX_AGENT_KEY) ? toBearerCredential(process.env.KYLRIX_AGENT_KEY) : void 0) || account?.token || config.token;
   if (!token && config.servers) {
     for (const s of Object.values(config.servers)) {
       if (s.activeAccountId && s.accounts[s.activeAccountId]?.token) {
@@ -657,7 +722,7 @@ var KylrixClient = class {
       ...options.headers
     };
     if (this.token) {
-      headers["Authorization"] = `Bearer ${this.token}`;
+      headers["Authorization"] = `Bearer ${toBearerCredential(this.token)}`;
     }
     let body = void 0;
     if (options.body !== void 0) {
@@ -686,6 +751,7 @@ var KylrixClient = class {
   auth = {
     me: () => this.request("GET", "/me"),
     tokenInfo: () => this.request("GET", "/token"),
+    enclave: () => this.request("GET", "/token/enclave"),
     scopes: () => this.request("GET", "/token/scopes"),
     updateScopes: (scopes, mode = "grant") => this.request("POST", "/token/scopes", { body: { scopes, mode } }),
     listPats: () => this.request("GET", "/pats"),
@@ -863,7 +929,8 @@ var KylrixClient = class {
       const raw = await this.request("GET", "/vault", {
         query: {
           limit: opts.limit ?? 50,
-          workspaceId: opts.workspaceId || this.activeWorkspaceId
+          workspaceId: opts.workspaceId || this.activeWorkspaceId,
+          sealed: opts.sealed ? 1 : void 0
         },
         headers: opts.mek ? { "x-mek": opts.mek } : void 0
       });
@@ -872,7 +939,8 @@ var KylrixClient = class {
     get: (id, opts = {}) => this.request("GET", `/vault/${id}`, {
       query: {
         format: opts.format,
-        pure: opts.pure
+        pure: opts.pure,
+        sealed: opts.sealed ? 1 : void 0
       },
       headers: {
         ...opts.mek ? { "x-mek": opts.mek } : {},
@@ -909,13 +977,17 @@ var KylrixClient = class {
       const raw = await this.request("GET", "/totp", {
         query: {
           limit: opts.limit ?? 50,
-          workspaceId: opts.workspaceId || this.activeWorkspaceId
+          workspaceId: opts.workspaceId || this.activeWorkspaceId,
+          sealed: opts.sealed ? 1 : void 0
         },
         headers: opts.mek ? { "x-mek": opts.mek } : void 0
       });
       return toListResult(raw);
     },
     get: (id, opts = {}) => this.request("GET", `/totp/${id}`, {
+      query: {
+        sealed: opts.sealed ? 1 : void 0
+      },
       headers: {
         ...opts.mek ? { "x-mek": opts.mek } : {},
         ...opts.masterPassword ? { "x-master-password": opts.masterPassword } : {}
@@ -1039,7 +1111,8 @@ function getClient(cliOptions = {}) {
   const env4 = resolveEnvironment(cliOptions);
   return new KylrixClient({
     baseUrl: env4.apiUrl,
-    token: env4.token,
+    // Single choke point: an agent key's unlock part never goes on the wire.
+    token: env4.token ? toBearerCredential(env4.token) : env4.token,
     workspaceId: env4.workspaceId
   });
 }
@@ -4353,28 +4426,8 @@ function activate(context) {
     vscode17.commands.registerCommand("kylrix.search", globalSearchCommand),
     vscode17.commands.registerCommand("kylrix.sync", () => syncCommand(refreshAllViews)),
     vscode17.commands.registerCommand("kylrix.connectWorkspace", () => connectWorkspaceCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.copyAgentKey", async () => {
-      const key = await vscode17.window.showInputBox({
-        prompt: "Enter or confirm Zero-Knowledge Agent Enclave Token (kyl_apk_...)",
-        placeHolder: "kyl_apk_<tokenId>.<etkSecret>"
-      });
-      if (key) {
-        await vscode17.env.clipboard.writeText(key);
-        vscode17.window.showInformationMessage("Copied Zero-Knowledge Agent Key to clipboard.");
-      }
-    }),
-    vscode17.commands.registerCommand("kylrix.injectTerminalSecrets", async () => {
-      const terminal = vscode17.window.activeTerminal || vscode17.window.createTerminal("Kylrix Enclave");
-      const token = await vscode17.window.showInputBox({
-        prompt: "Agent Enclave Token (kyl_apk_...)",
-        placeHolder: "kyl_apk_<tokenId>.<etkSecret>"
-      });
-      if (token) {
-        terminal.sendText(`export KYLRIX_AGENT_KEY="${token}"`);
-        terminal.show();
-        vscode17.window.showInformationMessage("Injected Agent Enclave Secrets into Terminal session.");
-      }
-    })
+    vscode17.commands.registerCommand("kylrix.copyAgentKey", () => copyAgentKeyCommand()),
+    vscode17.commands.registerCommand("kylrix.injectTerminalSecrets", () => injectTerminalSecretsCommand())
   );
   statusBarItem = vscode17.window.createStatusBarItem(vscode17.StatusBarAlignment.Right, 100);
   statusBarItem.command = "kylrix.whoami";
@@ -4404,9 +4457,42 @@ Click to view identity`;
 function deactivate() {
   console.log("[Kylrix] Kylrix Extension deactivated.");
 }
+async function copyAgentKeyCommand() {
+  const key = await vscode17.window.showInputBox({
+    prompt: "Paste your Kylrix agent key to copy it",
+    placeHolder: "kyl_aet_\u2026",
+    password: true,
+    ignoreFocusOut: true,
+    validateInput: validateAgentTokenInput
+  });
+  if (!key) return;
+  await vscode17.env.clipboard.writeText(key.trim());
+  vscode17.window.showInformationMessage("Agent key copied.");
+}
+async function injectTerminalSecretsCommand() {
+  const token = await vscode17.window.showInputBox({
+    prompt: "Paste your Kylrix agent key",
+    placeHolder: "kyl_aet_\u2026",
+    password: true,
+    ignoreFocusOut: true,
+    validateInput: validateAgentTokenInput
+  });
+  if (!token) return;
+  const terminal = vscode17.window.createTerminal({
+    name: "Kylrix Agent",
+    env: { KYLRIX_AGENT_KEY: token.trim() },
+    isTransient: true
+  });
+  terminal.show();
+  vscode17.window.showInformationMessage(
+    "Opened a new Kylrix terminal with your agent key loaded. The key is not shown in the terminal."
+  );
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   activate,
-  deactivate
+  copyAgentKeyCommand,
+  deactivate,
+  injectTerminalSecretsCommand
 });
 //# sourceMappingURL=extension.cjs.map

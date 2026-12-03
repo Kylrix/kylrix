@@ -1,10 +1,17 @@
 import { randomBytes } from 'crypto';
+import { eq, inArray } from 'drizzle-orm';
 import { PatService } from '@/lib/services/pats';
 import { normalizeScopes } from '@/lib/api/scopes';
 import { ulid } from '@/lib/utils/ulid';
 
 const PAIRING_EXPIRY_SECONDS = 900;
 const POLLING_INTERVAL_SECONDS = 5;
+
+// Pairing sessions are persisted in the Better Auth `verification` table so
+// request -> verify -> approve -> exchange can land on different serverless
+// instances without losing the session.
+const USER_IDENTIFIER_PREFIX = 'pairing:user:';
+const DEVICE_IDENTIFIER_PREFIX = 'pairing:device:';
 
 function generateHumanUserCode(): string {
   const chars = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -60,13 +67,90 @@ pairingGlobal[pairingStoreKey] = pairingStore;
 const memorySessionsByUserCode = pairingStore.byUserCode;
 const memorySessionsByDeviceCode = pairingStore.byDeviceCode;
 
-function pruneMemorySessions() {
-  const now = Date.now();
-  for (const [code, sess] of memorySessionsByUserCode.entries()) {
-    if (new Date(sess.expiresAt).getTime() < now) {
-      memorySessionsByUserCode.delete(code);
-      memorySessionsByDeviceCode.delete(sess.deviceCode);
+function userIdentifier(userCode: string): string {
+  return `${USER_IDENTIFIER_PREFIX}${normalizeUserCode(userCode)}`;
+}
+
+function deviceIdentifier(deviceCode: string): string {
+  return `${DEVICE_IDENTIFIER_PREFIX}${deviceCode.trim()}`;
+}
+
+async function readingDb() {
+  const [{ db }, schema] = await Promise.all([import('@/lib/db'), import('@/lib/db/schema')]);
+  return { db, schema };
+}
+
+async function deleteIdentifiers(identifiers: string[]): Promise<void> {
+  if (identifiers.length === 0) return;
+  const { db, schema } = await readingDb();
+  await db.delete(schema.verification).where(inArray(schema.verification.identifier, identifiers));
+}
+
+async function readRecord(identifier: string): Promise<MemoryPairingRecord | null> {
+  try {
+    const { db, schema } = await readingDb();
+    const rows = await db
+      .select()
+      .from(schema.verification)
+      .where(eq(schema.verification.identifier, identifier))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    if (row.expiresAt.getTime() <= Date.now()) {
+      await deleteIdentifiers([identifier]).catch(() => undefined);
+      return null;
     }
+    const parsed = JSON.parse(row.value);
+    return parsed && typeof parsed === 'object' ? (parsed as MemoryPairingRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function persistRecord(record: MemoryPairingRecord): Promise<boolean> {
+  const identifiers = [userIdentifier(record.userCode), deviceIdentifier(record.deviceCode)];
+  const value = JSON.stringify(record);
+  const expiresAt = new Date(record.expiresAt);
+  const now = new Date();
+  try {
+    const { db, schema } = await readingDb();
+    await db.delete(schema.verification).where(inArray(schema.verification.identifier, identifiers));
+    await db.insert(schema.verification).values(
+      identifiers.map((identifier, index) => ({
+        id: `${record.id}_${index}`,
+        identifier,
+        value,
+        expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+  } catch (err) {
+    // Local development may run without a database; the in-memory mirror still
+    // serves single-instance flows.
+    console.error('[pairing] Failed to persist session:', err);
+    return false;
+  }
+
+  memorySessionsByUserCode.set(normalizeUserCode(record.userCode), record);
+  memorySessionsByDeviceCode.set(record.deviceCode, record);
+  return true;
+}
+
+function findInMemory(userCode: string): MemoryPairingRecord | null {
+  const normalized = normalizeUserCode(userCode);
+  return memorySessionsByUserCode.get(normalized) || memorySessionsByUserCode.get(userCode.trim().toUpperCase()) || null;
+}
+
+function isExpired(record: MemoryPairingRecord): boolean {
+  return new Date(record.expiresAt).getTime() < Date.now();
+}
+
+function parseMeta(record: MemoryPairingRecord): Record<string, any> {
+  try {
+    return JSON.parse(record.requestMeta || '{}');
+  } catch {
+    return {};
   }
 }
 
@@ -88,8 +172,7 @@ export const PairingService = {
     const verificationUri = `${baseUrl}/pair`;
     const verificationUriComplete = `${baseUrl}/pair?code=${encodeURIComponent(userCode)}`;
 
-    pruneMemorySessions();
-    const memoryRecord: MemoryPairingRecord = {
+    const record: MemoryPairingRecord = {
       id: requestId,
       clientId: `pairing_${clientType}`,
       redirectUri: verificationUri,
@@ -103,12 +186,13 @@ export const PairingService = {
         userCode,
         clientName,
         clientType,
+        pairingMetadata: input.pairingMetadata || null,
       }),
       createdAt: now.toISOString(),
       expiresAt: expiresAt.toISOString(),
     };
-    memorySessionsByUserCode.set(normalizeUserCode(userCode), memoryRecord);
-    memorySessionsByDeviceCode.set(deviceCode, memoryRecord);
+
+    await persistRecord(record);
 
     return {
       id: requestId,
@@ -128,32 +212,28 @@ export const PairingService = {
   },
 
   async lookupByUserCode(userCode: string) {
-    const rawClean = userCode.trim().toUpperCase();
-    const normalized = normalizeUserCode(rawClean);
+    const normalized = normalizeUserCode(userCode.trim().toUpperCase());
 
-    pruneMemorySessions();
-    const mem = memorySessionsByUserCode.get(normalized) || memorySessionsByUserCode.get(rawClean);
-    if (mem) {
-      if (new Date(mem.expiresAt).getTime() < Date.now()) {
-        mem.status = 'expired';
-        return null;
-      }
-      let meta: any = {};
-      try {
-        meta = JSON.parse(mem.requestMeta || '{}');
-      } catch {}
+    const record = (await readRecord(userIdentifier(normalized))) || findInMemory(normalized);
+    if (!record) return null;
 
-      return {
-        id: mem.id,
-        clientName: meta.clientName || 'Kylrix Client',
-        clientType: meta.clientType || 'cli',
-        requestedScopes: mem.requestedScopes,
-        status: mem.status,
-        expiresAt: mem.expiresAt,
-      };
+    if (isExpired(record)) {
+      record.status = 'expired';
+      await persistRecord(record).catch(() => undefined);
+      return null;
     }
 
-    return null;
+    const meta = parseMeta(record);
+
+    return {
+      id: record.id,
+      clientName: meta.clientName || 'Kylrix Client',
+      clientType: meta.clientType || 'cli',
+      requestedScopes: record.requestedScopes,
+      status: record.status,
+      expiresAt: record.expiresAt,
+      pairingMetadata: meta.pairingMetadata || null,
+    };
   },
 
   async decidePairing(params: {
@@ -165,56 +245,78 @@ export const PairingService = {
     const rawClean = params.userCode.trim().toUpperCase();
     const normalized = normalizeUserCode(rawClean);
 
-    pruneMemorySessions();
-    const mem = memorySessionsByUserCode.get(normalized) || memorySessionsByUserCode.get(rawClean);
-    if (mem) {
-      if (mem.status !== 'pending') {
-        return { ok: false, error: `Pairing session has already been ${mem.status}.` };
-      }
-      if (new Date(mem.expiresAt).getTime() < Date.now()) {
-        mem.status = 'expired';
-        return { ok: false, error: 'Pairing session has expired.' };
-      }
+    const record = (await readRecord(userIdentifier(normalized))) || findInMemory(normalized);
+    if (!record) {
+      return { ok: false, error: 'Pairing session not found or expired.' };
+    }
 
-      if (params.action === 'deny') {
-        mem.status = 'denied';
-        mem.decidedAt = new Date().toISOString();
-        return { ok: true };
-      }
+    if (record.status !== 'pending') {
+      return { ok: false, error: `Pairing session has already been ${record.status}.` };
+    }
+    if (isExpired(record)) {
+      record.status = 'expired';
+      await persistRecord(record).catch(() => undefined);
+      return { ok: false, error: 'Pairing session has expired.' };
+    }
 
-      const scopes = params.grantedScopes && params.grantedScopes.length > 0
-        ? normalizeScopes(params.grantedScopes)
-        : mem.requestedScopes;
-
-      const finalScopes = scopes.length > 0 ? scopes : normalizeScopes(['*']);
-      let meta: any = {};
-      try {
-        meta = JSON.parse(mem.requestMeta || '{}');
-      } catch {}
-
-      const clientName = meta.clientName || 'Paired Client';
-      const { token, pat } = await PatService.create({
-        userId: params.userId,
-        name: `${clientName} (Punch Grant)`,
-        scopes: finalScopes,
-        keyCategory: 'punch_token',
-      });
-
-      mem.userId = params.userId;
-      mem.status = 'approved';
-      mem.decidedAt = new Date().toISOString();
-      mem.requestMeta = JSON.stringify({
-        ...meta,
-        punchToken: token,
-        punchPatId: pat.id,
-        grantedUserId: params.userId,
-        grantedScopes: finalScopes,
-      });
-
+    if (params.action === 'deny') {
+      record.status = 'denied';
+      record.decidedAt = new Date().toISOString();
+      await persistRecord(record);
       return { ok: true };
     }
 
-    return { ok: false, error: 'Pairing session not found or expired.' };
+    const scopes = params.grantedScopes && params.grantedScopes.length > 0
+      ? normalizeScopes(params.grantedScopes)
+      : record.requestedScopes;
+
+    const finalScopes = scopes.length > 0 ? scopes : normalizeScopes(['*']);
+    const meta = parseMeta(record);
+
+    const clientName = meta.clientName || 'Paired Client';
+    const { token, pat } = await PatService.create({
+      userId: params.userId,
+      name: `${clientName} (Punch Grant)`,
+      scopes: finalScopes,
+      keyCategory: 'punch_token',
+    });
+
+    record.userId = params.userId;
+    record.status = 'approved';
+    record.decidedAt = new Date().toISOString();
+    record.requestMeta = JSON.stringify({
+      ...meta,
+      punchToken: token,
+      punchPatId: pat.id,
+      grantedUserId: params.userId,
+      grantedScopes: finalScopes,
+    });
+
+    await persistRecord(record);
+
+    return { ok: true };
+  },
+
+  /**
+   * Read-only status probe. Unlike exchangeDeviceCode this never burns the
+   * punch token, so integrations (e.g. Discord) can poll "Check Status"
+   * repeatedly without invalidating the grant.
+   */
+  async peekPairingStatus(deviceCode: string): Promise<{
+    status: 'pending' | 'approved' | 'denied' | 'expired' | 'unknown';
+    userId?: string;
+  }> {
+    const clean = deviceCode.trim();
+    if (!clean) return { status: 'unknown' };
+
+    const record = (await readRecord(deviceIdentifier(clean))) || memorySessionsByDeviceCode.get(clean) || null;
+    if (!record) return { status: 'unknown' };
+    if (isExpired(record) || record.status === 'expired') return { status: 'expired' };
+
+    return {
+      status: record.status,
+      userId: record.userId,
+    };
   },
 
   async exchangeDeviceCode(deviceCode: string) {
@@ -223,44 +325,49 @@ export const PairingService = {
       return { status: 'access_denied', error: 'device_code is required' };
     }
 
-    pruneMemorySessions();
-    const mem = memorySessionsByDeviceCode.get(cleanDeviceCode);
-    if (mem) {
-      if (new Date(mem.expiresAt).getTime() < Date.now() || mem.status === 'expired') {
-        return { status: 'expired', error: 'Pairing code expired' };
+    const record =
+      (await readRecord(deviceIdentifier(cleanDeviceCode))) ||
+      memorySessionsByDeviceCode.get(cleanDeviceCode) ||
+      null;
+
+    if (!record) {
+      return { status: 'access_denied', error: 'Invalid pairing session state' };
+    }
+
+    if (isExpired(record) || record.status === 'expired') {
+      record.status = 'expired';
+      await persistRecord(record).catch(() => undefined);
+      return { status: 'expired', error: 'Pairing code expired' };
+    }
+
+    if (record.status === 'denied') {
+      return { status: 'access_denied', error: 'User denied authorization' };
+    }
+
+    if (record.status === 'pending') {
+      return { status: 'authorization_pending' };
+    }
+
+    if (record.status === 'approved') {
+      const meta = parseMeta(record);
+
+      const punchToken = meta.punchToken;
+      if (!punchToken || punchToken === '[exchanged]') {
+        return { status: 'access_denied', error: 'Pairing grant has already been exchanged' };
       }
 
-      if (mem.status === 'denied') {
-        return { status: 'access_denied', error: 'User denied authorization' };
-      }
+      meta.punchToken = '[exchanged]';
+      meta.exchangedAt = new Date().toISOString();
+      record.requestMeta = JSON.stringify(meta);
+      await persistRecord(record);
 
-      if (mem.status === 'pending') {
-        return { status: 'authorization_pending' };
-      }
-
-      if (mem.status === 'approved') {
-        let meta: any = {};
-        try {
-          meta = JSON.parse(mem.requestMeta || '{}');
-        } catch {}
-
-        const punchToken = meta.punchToken;
-        if (!punchToken) {
-          return { status: 'access_denied', error: 'Punch token missing from approval record' };
-        }
-
-        meta.punchToken = '[exchanged]';
-        meta.exchangedAt = new Date().toISOString();
-        mem.requestMeta = JSON.stringify(meta);
-
-        return {
-          status: 'approved',
-          token: punchToken,
-          tokenType: 'Bearer',
-          userId: mem.userId || 'user',
-          scopes: meta.grantedScopes || mem.requestedScopes,
-        };
-      }
+      return {
+        status: 'approved',
+        token: punchToken,
+        tokenType: 'Bearer',
+        userId: record.userId || 'user',
+        scopes: meta.grantedScopes || record.requestedScopes,
+      };
     }
 
     return { status: 'access_denied', error: 'Invalid pairing session state' };

@@ -168,8 +168,9 @@ function validateAetEnvelope(e2) {
   const env = e2;
   if (env.v !== 1 || env.alg !== "AES-256-GCM" || env.kdf !== "HKDF-SHA256") fail();
   if (typeof env.salt !== "string") fail();
+  const salt = env.salt;
   try {
-    if (base64ToBytes(env.salt).byteLength !== 16) fail();
+    if (base64ToBytes(salt).byteLength !== 16) fail();
   } catch {
     fail();
   }
@@ -188,8 +189,10 @@ function validateAetEnvelope(e2) {
     const en = entry;
     if (en.algorithm !== "AES-256-GCM") fail();
     if (typeof en.iv !== "string" || typeof en.wrappedDek !== "string") fail();
+    const iv = en.iv;
+    const wrappedDek = en.wrappedDek;
     try {
-      if (base64ToBytes(en.iv).byteLength !== 12 || base64ToBytes(en.wrappedDek).byteLength !== 48) fail();
+      if (base64ToBytes(iv).byteLength !== 12 || base64ToBytes(wrappedDek).byteLength !== 48) fail();
     } catch {
       fail();
     }
@@ -285,18 +288,18 @@ var init_pairing_client = __esm({
             };
           }
           if (res.status === 428 || json2?.error?.code === "authorization_pending") {
-            await new Promise((resolve3) => setTimeout(resolve3, interval));
+            await new Promise((resolve4) => setTimeout(resolve4, interval));
             continue;
           }
           if (res.status === 429 || json2?.error?.code === "slow_down" || json2?.error === "edge_rate_limited" || json2?.error === "rate_limit_exceeded") {
             const retryHeader = res.headers?.get?.("retry-after");
             const retrySec = Number(retryHeader || json2?.retry_after || 5);
             const delay = Math.max(retrySec * 1e3, interval + 2e3);
-            await new Promise((resolve3) => setTimeout(resolve3, delay));
+            await new Promise((resolve4) => setTimeout(resolve4, delay));
             continue;
           }
           if (res.status >= 500 && res.status < 600) {
-            await new Promise((resolve3) => setTimeout(resolve3, interval));
+            await new Promise((resolve4) => setTimeout(resolve4, interval));
             continue;
           }
           throw new Error(json2?.error?.message || `Pairing rejected or failed: HTTP ${res.status}`);
@@ -7534,17 +7537,70 @@ async function purgeTrashCommand(kind, id, opts) {
   }
 }
 
+// src/commands/export.ts
+init_client2();
+init_formatter();
+import { writeFileSync as writeFileSync6 } from "fs";
+import { resolve as resolve3 } from "path";
+import pc25 from "picocolors";
+var ALL_CATEGORIES = [
+  "notes",
+  "goals",
+  "forms",
+  "events",
+  "secrets",
+  "codes",
+  "workspaces",
+  "profile"
+];
+async function exportDataCommand(opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const categories = opts.categories ? opts.categories.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean) : [...ALL_CATEGORIES];
+    const unknown2 = categories.filter(
+      (item) => !ALL_CATEGORIES.includes(item)
+    );
+    if (unknown2.length > 0) {
+      printError(`Unknown export categories: ${unknown2.join(", ")}`);
+      printInfo(`Valid categories: ${ALL_CATEGORIES.join(", ")}`);
+      process.exit(1);
+    }
+    const bundle = await client.request("POST", "/export", {
+      body: {
+        categories,
+        workspaceId: opts.workspace || void 0
+      }
+    });
+    if (opts.out === "-" || opts.out === "stdout") {
+      printJson(bundle);
+      return;
+    }
+    const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const fileName = opts.out || `kylrix_export_${date5}.json`;
+    const filePath = resolve3(process.cwd(), fileName);
+    writeFileSync6(filePath, `${JSON.stringify(bundle, null, 2)}
+`, "utf8");
+    printSuccess(`Exported ${categories.length} categories to ${pc25.bold(filePath)}`);
+    printInfo(
+      `Vault secrets stay in raw encrypted form. Decrypt on import in the app with your MasterPass.`
+    );
+  } catch (err) {
+    printError("Export failed", err);
+    process.exit(1);
+  }
+}
+
 // src/commands/update.ts
-import pc26 from "picocolors";
+import pc27 from "picocolors";
 
 // src/updater/index.ts
 import * as fs9 from "fs";
 import * as path8 from "path";
 import * as os4 from "os";
 import { spawn as spawn4 } from "child_process";
-import pc25 from "picocolors";
+import pc26 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.23";
+var CURRENT_VERSION = "1.0.24";
 var CACHE_DIR = path8.join(os4.homedir(), ".kylrix");
 var CACHE_FILE = path8.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -7618,12 +7674,12 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     bun: ["add", "-g", `${PACKAGE_NAME}@${targetVersion}`]
   };
   const args = installArgs[pm] || installArgs.npm;
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve4, reject) => {
     const child = spawn4(pm, args, { stdio: opts.silent ? "ignore" : "inherit" });
     child.on("close", (code) => {
       if (code === 0) {
         writeCachedUpdate(targetVersion === "latest" ? CURRENT_VERSION : targetVersion);
-        resolve3();
+        resolve4();
       } else {
         reject(new Error(`Command "${pm} ${args.join(" ")}" exited with code ${code}`));
       }
@@ -7646,10 +7702,10 @@ async function checkAndAutoUpdateOnRun() {
     if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
       return false;
     }
-    console.error(pc25.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc25.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc25.green(pc25.bold(`v${latest}`))})...`));
+    console.error(pc26.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc26.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc26.green(pc26.bold(`v${latest}`))})...`));
     await executeUpgrade(latest, { silent: true });
     writeCachedUpdate(latest);
-    console.error(pc25.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
+    console.error(pc26.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
     const { spawnSync } = await import("child_process");
     const child = spawnSync(process.argv[0], process.argv.slice(1), {
       stdio: "inherit",
@@ -7666,14 +7722,14 @@ async function checkAndAutoUpdateOnRun() {
 }
 function printUpdateBanner(latest) {
   const boxWidth = 58;
-  const title = `Update available! ${pc25.dim(CURRENT_VERSION)} \u2192 ${pc25.green(pc25.bold(latest))}`;
+  const title = `Update available! ${pc26.dim(CURRENT_VERSION)} \u2192 ${pc26.green(pc26.bold(latest))}`;
   const pm = detectPackageManager();
   const cmd = pm === "pnpm" ? `pnpm add -g ${PACKAGE_NAME}` : `npm i -g ${PACKAGE_NAME}`;
-  const hint = `Run ${pc25.cyan("kylrix update")} or ${pc25.cyan(cmd)}`;
-  console.error("\n" + pc25.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
-  console.error(pc25.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc25.yellow("\u2502"));
-  console.error(pc25.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc25.yellow("\u2502"));
-  console.error(pc25.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
+  const hint = `Run ${pc26.cyan("kylrix update")} or ${pc26.cyan(cmd)}`;
+  console.error("\n" + pc26.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
+  console.error(pc26.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc26.yellow("\u2502"));
+  console.error(pc26.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc26.yellow("\u2502"));
+  console.error(pc26.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
 }
 function scheduleBackgroundUpdateCheck() {
   const argv = process.argv;
@@ -7717,28 +7773,28 @@ async function updateCommand(opts) {
     });
     return;
   }
-  we(pc26.bgCyan(pc26.black(" Kylrix CLI Updater ")));
+  we(pc27.bgCyan(pc27.black(" Kylrix CLI Updater ")));
   v2.step("Checking for updates on npm registry...");
   const latest = await fetchLatestVersion(5e3);
   if (!latest) {
     v2.warn("Could not reach npm registry or version not published yet.");
-    fe(pc26.dim("Please check your network connection and try again."));
+    fe(pc27.dim("Please check your network connection and try again."));
     return;
   }
   const hasUpdate = compareSemver(latest, CURRENT_VERSION) > 0;
   if (!hasUpdate && !opts.force) {
-    v2.success(pc26.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
+    v2.success(pc27.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
     writeCachedUpdate(CURRENT_VERSION);
-    fe(pc26.dim("No update required."));
+    fe(pc27.dim("No update required."));
     return;
   }
   v2.info(
-    hasUpdate ? `New version available: ${pc26.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc26.green(pc26.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
+    hasUpdate ? `New version available: ${pc27.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc27.green(pc27.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
   );
   try {
     await executeUpgrade(latest);
     writeCachedUpdate(latest);
-    fe(pc26.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
+    fe(pc27.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
   } catch (err) {
     printError("Update failed", err);
     process.exit(1);
@@ -7746,7 +7802,7 @@ async function updateCommand(opts) {
 }
 
 // src/commands/sync.ts
-import pc27 from "picocolors";
+import pc28 from "picocolors";
 init_client2();
 init_formatter();
 init_config();
@@ -7756,7 +7812,7 @@ async function syncCommand(opts) {
     if (opts.json) {
       printJson({ synced: false, error: "Authentication required to sync local items to cloud" });
     } else {
-      console.log(pc27.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
+      console.log(pc28.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
     }
     return;
   }
@@ -7769,19 +7825,19 @@ async function syncCommand(opts) {
         error: "Free accounts operate 100% offline and do not sync to cloud. Cloud sync requires Kylrix Pro."
       });
     } else {
-      console.log(pc27.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
-      console.log(pc27.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
+      console.log(pc28.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
+      console.log(pc28.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
     }
     return;
   }
   const verdict = evaluateOfflineAutoSync(env.apiUrl, env.userId);
   if (verdict.canAutoSync && verdict.sourceContainer && verdict.itemCount > 0) {
     if (!opts.json) {
-      console.log(pc27.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
+      console.log(pc28.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
     }
     migrateOfflineData(verdict.sourceContainer, env.userId, "default");
   } else if (!verdict.canAutoSync && verdict.reason && !opts.json) {
-    console.log(pc27.yellow(`\u26A0 Warning: ${verdict.reason}`));
+    console.log(pc28.yellow(`\u26A0 Warning: ${verdict.reason}`));
   }
   const spinner = L2();
   if (!opts.json) {
@@ -7790,7 +7846,7 @@ async function syncCommand(opts) {
   try {
     const syncRes = await bidirectionalSync(opts);
     if (!opts.json) {
-      spinner.stop(pc27.green("Sync complete!"));
+      spinner.stop(pc28.green("Sync complete!"));
     }
     const config2 = loadConfig();
     if (config2.pendingWarning) {
@@ -7810,15 +7866,15 @@ async function syncCommand(opts) {
     console.log();
     printSuccess("Synchronized with Kylrix Cloud:");
     console.log(
-      pc27.cyan(
+      pc28.cyan(
         `  \u2191 Pushed to cloud: ${pushedTotal} items (${pushed.pushedIdeas} ideas, ${pushed.pushedGoals} goals, ${pushed.pushedEvents || 0} events, ${pushed.pushedForms || 0} forms, ${pushed.pushedFlows || 0} flows)`
       )
     );
-    console.log(pc27.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
-    console.log(pc27.dim("  \u26A1 Local SQLite database is up to date.\n"));
+    console.log(pc28.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
+    console.log(pc28.dim("  \u26A1 Local SQLite database is up to date.\n"));
   } catch (err) {
     if (!opts.json) {
-      spinner.stop(pc27.red("Sync interrupted"));
+      spinner.stop(pc28.red("Sync interrupted"));
     }
     printError("Sync failed", err);
     process.exit(1);
@@ -12952,7 +13008,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve3) {
+function isRecursive(inst, stack, resolve4) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -12962,7 +13018,7 @@ function isRecursive(inst, stack, resolve3) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve3);
+      const answer = isRecursive(child, stack, resolve4);
       if (answer > result)
         result = answer;
     }
@@ -12973,7 +13029,7 @@ function isRecursive(inst, stack, resolve3) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve4) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -13037,7 +13093,7 @@ function isRecursive(inst, stack, resolve3) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve4 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -29042,6 +29098,81 @@ var MCP_TOOL_ENTRIES = [
     inputSchema: MCP_BILLING_COINS_INPUT,
     outputSchema: SUPPORTED_COINS_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.7 }
+  },
+  {
+    name: "export_user_data",
+    description: "Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: notes, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        categories: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["notes", "goals", "forms", "events", "secrets", "codes", "workspaces", "profile"]
+          },
+          description: "Categories to include. Defaults to everything."
+        },
+        workspaceId: { type: "string", description: "Optional workspace scope." }
+      }
+    },
+    outputSchema: { type: "object", properties: {} },
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.75 }
+  },
+  // ── 16. Scheduled jobs / automation ──
+  {
+    name: "schedule_job",
+    description: 'Schedule any tool or agent task to run later, one-shot or repeating. Use toolId "agent.run" (params.prompt required) to run an autonomous agent task, "notify.email" or "notify.telegram" to deliver a message, or any registered ecosystem tool id.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        toolId: { type: "string", description: "Tool id: agent.run, notify.email, notify.telegram, or any registered tool." },
+        params: { type: "object", description: "Parameters passed to the tool on execution." },
+        runAt: { type: "string", description: "ISO timestamp for the first run." },
+        intervalSeconds: { type: "number", description: "Optional repeat interval in seconds (minimum 60)." },
+        maxAttempts: { type: "number", description: "Retry cap, default 5." }
+      },
+      required: ["toolId", "runAt"]
+    },
+    outputSchema: { type: "object", properties: {} },
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.8 }
+  },
+  {
+    name: "list_scheduled_jobs",
+    description: "List scheduled jobs owned by the current actor with status, next run time, and last result or error.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "number", description: "Max jobs to return (default 50, max 100)." }
+      }
+    },
+    outputSchema: { type: "object", properties: {} },
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.7 }
+  },
+  {
+    name: "cancel_scheduled_job",
+    description: "Cancel a pending, running, or failed scheduled job by id.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Scheduled job id." } },
+      required: ["id"]
+    },
+    outputSchema: { type: "object", properties: {} },
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: true, priority: 0.7 }
+  },
+  {
+    name: "reschedule_scheduled_job",
+    description: "Move a pending, failed, or cancelled scheduled job to a new run time.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Scheduled job id." },
+        runAt: { type: "string", description: "New ISO timestamp." }
+      },
+      required: ["id", "runAt"]
+    },
+    outputSchema: { type: "object", properties: {} },
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.7 }
   }
 ];
 var MCP_TOOLS = MCP_TOOL_ENTRIES.map(defineMcpTool);
@@ -29195,8 +29326,8 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
     const { loadConfig: loadConfig2 } = (init_config(), __toCommonJS(config_exports));
     const config2 = loadConfig2();
     if (config2.pendingWarning) {
-      const pc28 = __require("picocolors");
-      console.warn(pc28.yellow(`
+      const pc29 = __require("picocolors");
+      console.warn(pc29.yellow(`
 \u26A0 Warning: ${config2.pendingWarning}
 `));
     }
@@ -29340,6 +29471,7 @@ var trash = program.command("trash").description("Inspect and restore soft-delet
 trash.command("list").description("List deleted items in trash").action((cmdOpts) => listTrashCommand({ ...program.opts(), ...cmdOpts }));
 trash.command("restore <kind> <id>").description("Restore a soft-deleted item").action((kind, id, cmdOpts) => restoreTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 trash.command("purge <kind> <id>").description("Permanently purge a deleted item").action((kind, id, cmdOpts) => purgeTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
+program.command("export").description("Export your Kylrix data as a portable kylrix-export JSON bundle").option("-c, --categories <list>", "Comma-separated categories (notes,goals,forms,events,secrets,codes,workspaces,profile)").option("-o, --out <file>", 'Write to this file, or "-" for stdout').action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
 program.command("sync").description("Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace").action((cmdOpts) => syncCommand({ ...program.opts(), ...cmdOpts }));
 program.command("update").alias("upgrade").description("Check for updates and automatically upgrade the CLI to the latest version").option("--force", "Force re-installation even if already on latest version").action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
 program.command("mcp").description("Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)").action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));

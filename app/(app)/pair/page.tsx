@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { ShieldCheck, ShieldAlert, CheckCircle2, Loader2, ArrowRight, Laptop, Key } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { ShieldCheck, ShieldAlert, CheckCircle2, Loader2, ArrowRight, Laptop, Key, LogIn } from 'lucide-react';
 import { account } from '@/lib/data';
+import { useAuth } from '@/context/auth/AuthContext';
+import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import toast from 'react-hot-toast';
 
 export default function PairPage() {
@@ -22,7 +24,8 @@ export default function PairPage() {
 
 function PairContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const { user: authUser, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { open: openDrawer } = useUnifiedDrawer();
   const initialCode = searchParams.get('code') || '';
 
   const [code, setCode] = useState(initialCode);
@@ -62,6 +65,11 @@ function PairContent() {
   }, []);
 
   useEffect(() => {
+    if (authUser?.$id) {
+      setCurrentUser(authUser);
+      return;
+    }
+    if (authLoading) return;
     let active = true;
     account.get()
       .then((user) => {
@@ -73,7 +81,7 @@ function PairContent() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authUser, authLoading]);
 
   useEffect(() => {
     if (initialCode) {
@@ -81,20 +89,12 @@ function PairContent() {
     }
   }, [initialCode, lookupCode]);
 
-  const handleDecide = async (action: 'approve' | 'deny') => {
-    let resolvedUser = currentUser;
-    if (!resolvedUser) {
-      try {
-        resolvedUser = await account.get();
-        setCurrentUser(resolvedUser);
-      } catch {
-        resolvedUser = null;
-      }
-    }
+  const needsSignIn = !authLoading && !isAuthenticated && !currentUser;
 
-    if (!resolvedUser) {
-      toast.error('Please sign in to authorize this client.');
-      router.push('/app');
+  const handleDecide = async (action: 'approve' | 'deny') => {
+    if (action === 'approve' && needsSignIn) {
+      toast.error('Sign in on this browser first, then approve again.');
+      openDrawer('login');
       return;
     }
 
@@ -102,15 +102,20 @@ function PairContent() {
     try {
       const res = await fetch('/api/v1/pairing/approve', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           userCode: code.trim().toUpperCase(),
-          userId: resolvedUser?.$id,
           action,
         }),
       });
 
       const json = await res.json();
+      if (res.status === 401) {
+        toast.error(json?.error?.message || 'Sign in on this browser to authorize this client.');
+        openDrawer('login');
+        return;
+      }
       if (json.ok && json.data?.ok) {
         setDecisionDone(action === 'approve' ? 'approved' : 'denied');
         if (action === 'approve') {
@@ -242,10 +247,22 @@ function PairContent() {
             </div>
 
             {/* Current Account Indicator */}
-            {currentUser && (
+            {authLoading ? (
+              <div className="text-[11px] font-mono text-white/40 text-center bg-white/5 p-2 rounded-lg border border-white/10 flex items-center justify-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" /> Checking your session…
+              </div>
+            ) : currentUser ? (
               <div className="text-[11px] font-mono text-white/50 text-center bg-white/5 p-2 rounded-lg border border-white/10">
                 Authorizing as <strong className="text-white">{currentUser.email || currentUser.name || currentUser.$id}</strong>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openDrawer('login')}
+                className="w-full text-[11px] font-mono text-amber-300 bg-amber-500/10 p-2 rounded-lg border border-amber-500/30 flex items-center justify-center gap-1.5 hover:bg-amber-500/15 transition-colors cursor-pointer"
+              >
+                <LogIn size={12} /> Not signed in — sign in to authorize this client
+              </button>
             )}
 
             {/* Action Buttons */}

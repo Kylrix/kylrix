@@ -1932,8 +1932,10 @@ export async function POST(req: NextRequest) {
     if (customId.startsWith('check_pair:')) {
       const deviceCode = customId.replace('check_pair:', '');
       try {
-        const exchange = await PairingService.exchangeDeviceCode(deviceCode);
-        if ((exchange.status === 'approved' || exchange.status === 'granted') && exchange.userId) {
+        // Peek instead of exchange so repeated status checks never burn the
+        // one-time punch token before the account is actually linked.
+        const exchange = await PairingService.peekPairingStatus(deviceCode);
+        if (exchange.status === 'approved' && exchange.userId) {
           await linkDiscordUserAccount(callerId, exchange.userId, callerName);
           return NextResponse.json({
             type: 7,
@@ -1961,7 +1963,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        if (exchange.status === 'authorization_pending') {
+        if (exchange.status === 'pending') {
           return NextResponse.json({
             type: 7,
             data: {

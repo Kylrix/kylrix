@@ -67,18 +67,18 @@ export async function handlePairingUnauthenticated(req: NextRequest, parts: stri
         );
       }
 
-      // Try discovering logged-in user:
-      // 1. Check web session cookie via getActor()
+      // Resolve the approver from this request only. A client-supplied userId
+      // is never trusted here, otherwise anyone holding a pairing code could
+      // mint a token for an arbitrary account.
       let userId: string | undefined;
       try {
-        const { getActor } = await import('@/lib/actions/secure-ops');
-        const sessionActor = await getActor();
-        if (sessionActor?.$id) {
-          userId = sessionActor.$id;
+        const { auth } = await import('@/lib/auth/better-auth');
+        const session = await auth.api.getSession({ headers: req.headers }).catch(() => null);
+        if (session?.user?.id) {
+          userId = session.user.id;
         }
       } catch {}
 
-      // 2. Fallback to API Bearer token if provided
       if (!userId) {
         try {
           const { resolveApiActor } = await import('@/lib/api/guard');
@@ -87,14 +87,15 @@ export async function handlePairingUnauthenticated(req: NextRequest, parts: stri
         } catch {}
       }
 
-      // 3. Fallback to userId passed in body if already authenticated on client
-      if (!userId && rawBody.userId) {
-        userId = String(rawBody.userId).trim();
-      }
-
       if (!userId && action === 'approve') {
         return NextResponse.json(
-          { ok: false, error: { code: 'unauthorized', message: 'You must be signed in to authorize this client' } },
+          {
+            ok: false,
+            error: {
+              code: 'unauthorized',
+              message: 'Sign in on this browser to authorize this client, then approve again.',
+            },
+          },
           { status: 401 }
         );
       }

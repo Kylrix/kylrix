@@ -15,3 +15,9 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## 3. Endpoints & Resource Coverage
 - Complete REST coverage for notes, goals, workspaces, events, forms, moments, threads, feeds, and tokens.
+
+## 4. Device Pairing (/api/v1/pairing)
+- Flow: `POST /pairing/request` → user approves at `/pair?code=...` → client polls `POST /pairing/exchange`.
+- Sessions persist in the Better Auth `verification` table (identifiers `pairing:user:<CODE>` / `pairing:device:<deviceCode>`), NOT process memory. Serverless instances do not share memory, so any in-memory-only store breaks verify/approve/exchange across instances.
+- Approval resolves the user exclusively from the request (Better Auth cookie or Bearer). Never trust a `userId` in the approve body.
+- `exchange` is one-time (consumes the punch token). Integrations that only need identity (e.g. Discord `check_pair`) must use `PairingService.peekPairingStatus(deviceCode)`, which never consumes the grant.

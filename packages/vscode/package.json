@@ -10,6 +10,7 @@
     "url": "https://github.com/Kylrix/kylrix"
   },
   "main": "./dist/extension.cjs",
+  "icon": "assets/icon.png",
   "type": "module",
   "engines": {
     "vscode": "^1.80.0"
