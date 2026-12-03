@@ -666,8 +666,6 @@ export async function upsertVaultItemTurso(data: any) {
     const hasType = has('type') || has('itemType');
     const hasTrash = has('isTrashed') || has('isDeleted') || has('isTrash');
     const hasWorkspaceFlag = has('isWorkspace');
-    const hasWorkspaceSource =
-      has('workspaceId') || has('workspace_id') || has('projectId') || has('project_id');
 
     const extraFields = [
       'name', 'username', 'password', 'url', 'notes', 'customFields',
