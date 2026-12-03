@@ -97,7 +97,7 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
       return jsonOk(
         await ApiResources.exportUserData(actor, {
           categories: body.categories,
-          workspaceId: workspaceIdParam(params) || body.workspaceId || null,
+          workspaceId: workspaceIdParam(params) || (body.workspaceId ? String(body.workspaceId) : null),
         }),
       );
     }
