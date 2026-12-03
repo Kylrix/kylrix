@@ -2,7 +2,7 @@
   "name": "kylrix-vscode",
   "displayName": "Kylrix - AI Vault, Notes & Sovereign Assistant",
   "description": "Zero-leak vault, sovereign local notes, 2FA authenticator, and AI context sidebar for VS Code",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "nathfavour",
   "homepage": "https://www.kylrix.space",
   "repository": {
