@@ -769,7 +769,7 @@ CREATE TABLE subscriptions (
       metadata TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    , current_period_end INTEGER, plan TEXT, seats INTEGER DEFAULT 1, current_period_start TEXT);
+    , current_period_end TEXT, plan TEXT, seats INTEGER DEFAULT 1, current_period_start TEXT);
 
 CREATE TABLE tags (
   id TEXT PRIMARY KEY,

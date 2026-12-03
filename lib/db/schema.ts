@@ -456,7 +456,7 @@ export const subscriptions = sqliteTable('subscriptions', {
   plan: text('plan'),
   seats: integer('seats').default(1),
   currentPeriodStart: text('current_period_start'),
-  currentPeriodEnd: integer('current_period_end', { mode: 'timestamp' }),
+  currentPeriodEnd: text('current_period_end'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
