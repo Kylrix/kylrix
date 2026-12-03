@@ -72,6 +72,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | Skill | Description |
 |---|---|
 | `note` | Notes SDK, private/shared/public partitioning, crosslinks tagging relations, and shared caching. |
+| `share` | Public share/publish flags: per-table storage map, metadata merges, list cache invalidation, and ShareLockButton state. |
 | `threads` | Unified plaintext discussions, comments, thread messages, and reactions across notes, goals, workspaces, and objects. |
 | `workspace` | Workspaces UI over `projects` table, `project_objects` join mapping, workspace filtering, and workflow engine. |
 | `billing` | BlockBee Pro/Teams crypto checkout, subscription ledger, coupons, and $KYLRIX token ledger minting. |
