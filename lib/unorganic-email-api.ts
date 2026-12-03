@@ -9,6 +9,7 @@ import {
   SOURCE_PRIORITY,
   EVENT_PRIORITY,
   escapeHtml,
+  escapeTelegramHtml,
   redactSensitiveEnvContent,
   resolveEventCopy,
   buildEmailHtml,
@@ -361,9 +362,9 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
       let tgDelivered = false;
       try {
         const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
-        let tgText = `🔔 <b>${copy.title || copy.subject}</b>\n\n${copy.body}`;
+        let tgText = `🔔 <b>${escapeTelegramHtml(copy.title || copy.subject)}</b>\n\n${escapeTelegramHtml(copy.body)}`;
         if (copy.ctaUrl) {
-          tgText += `\n\n👉 <a href="${copy.ctaUrl}">${copy.ctaText || 'Open in Kylrix'}</a>`;
+          tgText += `\n\n👉 <a href="${escapeTelegramHtml(copy.ctaUrl)}">${escapeTelegramHtml(copy.ctaText || 'Open in Kylrix')}</a>`;
         }
         tgDelivered = await dispatchTelegramNotification(recipient.userId, tgText, {
           notificationType: eventType.includes('invite') ? 'invite' : 'standard',

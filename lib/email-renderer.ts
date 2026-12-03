@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { getEmailTemplateMeta } from './email-template-catalog';
+import { getEmailTemplateMeta, type EmailTemplateId } from './email-template-catalog';
+import { buildEmailHtml } from './email/renderer';
 
 export type EmailRenderVars = Record<string, string | number | boolean | null | undefined>;
 
@@ -23,6 +24,38 @@ function applyVariables(template: string, vars: EmailRenderVars = {}): string {
   });
 }
 
+const FALLBACK_BODY: Record<EmailTemplateId, string> = {
+  welcome: 'Your Kylrix account is ready. Start private notes, goals, secure vault items, and shared workspaces from one place.',
+  'ecosystem-update': 'Here is what is new across Kylrix: faster sync, cleaner workspaces, and smarter notifications.',
+  'security-alert':
+    'We detected an important security event on your account. If this was you, no action is needed. If not, review your sessions and update your MasterPass right away.',
+  maintenance:
+    'Kylrix will undergo brief scheduled maintenance. Nothing will be lost — your data stays safe and synced.',
+  'subscription-update': 'Your Kylrix subscription is active. Everything unlocked is available on your account right now.',
+  'gift-coupon': 'A Kylrix gift is waiting for you. Open your account to claim it before it expires.',
+};
+
+function buildFallbackHtml(meta: NonNullable<ReturnType<typeof getEmailTemplateMeta>>, vars: EmailRenderVars): string {
+  const bodyCopy = String(vars.bodyCopy || vars.message || FALLBACK_BODY[meta.id] || '');
+  const details = [
+    vars.planLabel ? `Plan: ${vars.planLabel}` : '',
+    vars.durationLabel ? `Duration: ${vars.durationLabel}` : '',
+    vars.currentPeriodEnd ? `Active until: ${vars.currentPeriodEnd}` : '',
+    vars.sourceLabel ? `Source: ${vars.sourceLabel}` : '',
+  ].filter(Boolean);
+
+  return buildEmailHtml({
+    recipientName: String(vars.recipientName || 'there'),
+    sourceApp: 'accounts',
+    eventType: 'feature_announcement',
+    title: meta.name,
+    body: details.length > 0 ? `${bodyCopy}\n\n${details.join('\n')}` : bodyCopy,
+    ctaText: String(vars.ctaText || 'Open Kylrix'),
+    ctaUrl: String(vars.ctaUrl || 'https://www.kylrix.space/accounts'),
+    footerLabel: meta.name,
+  });
+}
+
 export async function renderEmailTemplate(
   templateId: string,
   vars: EmailRenderVars = {}): Promise<{ subject: string; html: string }> {
@@ -33,10 +66,15 @@ export async function renderEmailTemplate(
   }
 
   const filePath = path.join(EMAILS_DIR, meta.filename);
-  const raw = await readFile(filePath, 'utf8');
+  let raw: string | null = null;
+  try {
+    raw = await readFile(filePath, 'utf8');
+  } catch (error: any) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
 
   return {
     subject: meta.subject,
-    html: applyVariables(raw, vars)};
+    html: raw === null ? buildFallbackHtml(meta, vars) : applyVariables(raw, vars)};
 }
 

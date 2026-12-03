@@ -1,5 +1,6 @@
 import { dispatchEmail } from './emailDispatch';
 import { dispatchTelegramNotification } from './telegram-dispatch';
+import { escapeTelegramHtml } from '@/lib/email/renderer';
 
 export interface SecureNotificationInput {
   targetUserId: string;
@@ -27,7 +28,7 @@ export async function dispatchSecureNotification(input: SecureNotificationInput)
     }
   }
 
-  const tgMessage = `🔔 <b>${input.title}</b>\n\n${input.body}${ctaUrl ? `\n\n👉 <a href="${ctaUrl}">View Details</a>` : ''}`;
+  const tgMessage = `🔔 <b>${escapeTelegramHtml(input.title)}</b>\n\n${escapeTelegramHtml(input.body)}${ctaUrl ? `\n\n👉 <a href="${escapeTelegramHtml(ctaUrl)}">View Details</a>` : ''}`;
 
   let tgSuccess = false;
   try {

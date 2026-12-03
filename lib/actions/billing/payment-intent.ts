@@ -4,7 +4,8 @@ import { createSystemClient } from '@/lib/data';
 import { getActor } from '@/lib/actions/secure-ops';
 import { dispatchTelegramNotification } from '@/lib/services/internal/telegram-dispatch';
 import { renderEmailTemplate } from '@/lib/email-renderer';
-import { ulid } from '@/lib/utils/ulid';
+import { sendMailerooEmail } from '@/lib/email/maileroo';
+import { escapeTelegramHtml } from '@/lib/email/renderer';
 
 export interface PaymentIntentRecord {
   tier: string;
@@ -127,7 +128,7 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
     const planDuration = `${record.months} month${record.months > 1 ? 's' : ''}`;
 
     // 1. Dispatch Telegram notification if linked & verified
-    const tgMessage = `✨ <b>Finish upgrading your Kylrix workspace</b>\n\nYou started an upgrade to <b>${tierName}</b> (${planDuration}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${record.checkoutUrl || 'https://www.kylrix.space'}">Complete Checkout →</a>`;
+    const tgMessage = `✨ <b>Finish upgrading your Kylrix workspace</b>\n\nYou started an upgrade to <b>${escapeTelegramHtml(tierName)}</b> (${escapeTelegramHtml(planDuration)}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${escapeTelegramHtml(record.checkoutUrl || 'https://www.kylrix.space')}">Complete Checkout →</a>`;
 
     const tgSent = await dispatchTelegramNotification(actor.$id, tgMessage, {
       title: 'Upgrade Reminder',
@@ -136,7 +137,6 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
     // 2. If Telegram was not delivered, send a clean email
     if (!tgSent && userDoc.email) {
       try {
-        const { messaging } = createSystemClient();
         const rendered = await renderEmailTemplate('subscription-update', {
           recipientName: userDoc.name || userDoc.email.split('@')[0],
           planLabel: tierName,
@@ -147,13 +147,14 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
           ctaUrl: record.checkoutUrl || 'https://www.kylrix.space',
         });
 
-        await messaging.createEmail({
-          messageId: ulid(),
+        const result = await sendMailerooEmail({
+          to: userDoc.email,
           subject: `Finish setting up ${tierName}`,
-          content: rendered.html,
-          users: [actor.$id],
-          html: true,
+          html: rendered.html,
         });
+        if (!result.success) {
+          console.warn('Reminder email was not sent:', result.error);
+        }
       } catch (emailErr) {
         console.warn('Could not dispatch reminder email:', emailErr);
       }

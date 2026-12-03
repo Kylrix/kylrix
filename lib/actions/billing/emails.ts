@@ -1,12 +1,12 @@
 'use server';
 
 import { Query } from '@/lib/data';
-import { ulid } from '@/lib/utils/ulid';
 import { getActor } from '@/lib/actions/secure-ops';
 import { requireAdmin } from '@/lib/services/internal/admin';
 import { createAdminClient } from '@/lib/data';
 import { getEmailTemplateMeta } from '@/lib/email-template-catalog';
 import { renderEmailTemplate } from '@/lib/email-renderer';
+import { sendMailerooEmail } from '@/lib/email/maileroo';
 
 type SendEmailBody = {
   templateId?: string;
@@ -26,7 +26,7 @@ export async function sendAdminEmailsAction(body: SendEmailBody, jwt?: string) {
   }
   requireAdmin(actor);
 
-  const { users, messaging } = createAdminClient();
+  const { users } = createAdminClient();
   const templateId = body.templateId?.trim();
   const recipientIds = (body.recipientIds || []).filter(Boolean);
   const recipientEmails = (body.recipientEmails || []).filter(Boolean);
@@ -70,13 +70,12 @@ export async function sendAdminEmailsAction(body: SendEmailBody, jwt?: string) {
     const userList = await users.list([Query.equal('email', recipient.email.trim())]);
     const targetUser = userList.users[0];
     if (!targetUser) throw new Error(`No Appwrite user found for ${recipient.email}`);
-    const info = await messaging.createEmail({
-      messageId: ulid(),
+    const info = await sendMailerooEmail({
+      to: recipient.email,
       subject,
-      content: html,
-      users: [targetUser.$id],
-      html: true});
-    sendResults.push({ email: recipient.email, messageId: info.$id, status: info.status });
+      html,
+    });
+    sendResults.push({ email: recipient.email, messageId: info.messageId, status: info.success ? 'sent' : 'failed' });
   }
   return { ok: true, sent: sendResults.length, results: sendResults };
 }

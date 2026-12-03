@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { renderEmailTemplate } from '@/lib/email-renderer';
+import { sendMailerooEmail } from '@/lib/email/maileroo';
 
 const PLAN_LABELS: Record<string, string> = {
   PRO: 'Kylrix Pro',
@@ -44,7 +45,20 @@ async function sendTemplatedEmail(
     ctaUrl: 'https://www.kylrix.space/accounts',
     ...vars});
 
-  return { success: true, messageId: ulid(), subject: rendered.subject };
+  const result = await sendMailerooEmail({
+    to: recipient.email,
+    subject: rendered.subject,
+    html: rendered.html});
+
+  if (!result.success) {
+    console.warn('[subscription-notifications] Email send failed:', result.error);
+  }
+
+  return {
+    success: result.success,
+    messageId: result.messageId || ulid(),
+    subject: rendered.subject,
+    error: result.error};
 }
 
 export async function notifySubscriptionActivated(input: {

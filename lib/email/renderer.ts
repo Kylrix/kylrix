@@ -78,6 +78,14 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export function escapeTelegramHtml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function redactSensitiveEnvContent(text: string): string {
   if (!text || typeof text !== 'string') return '';
   return text
@@ -274,81 +282,94 @@ export function buildEmailHtml(params: {
   body: string;
   ctaText: string;
   ctaUrl: string;
+  footerLabel?: string;
   metadata?: Record<string, unknown> | null;
 }): string {
   const theme = SOURCE_THEMES[params.sourceApp];
   const year = new Date().getFullYear();
+  const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const preheader = escapeHtml(params.body.replace(/\s+/g, ' ').slice(0, 120));
+  const bodyHtml = escapeHtml(params.body).replace(/\r?\n/g, '<br>');
+
   const chatBubblesHtml = params.metadata?.chatMessages && Array.isArray(params.metadata.chatMessages)
-    ? `<div style="margin: 20px 0; padding: 16px; background: rgba(0,0,0,0.4); border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
-        <div style="font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,0.4); margin-bottom: 12px; font-weight: 800;">Recent messages</div>
-        ${params.metadata.chatMessages.map((msg: any) => {
-          const rawContent = String(msg.content || '');
-          const redactedContent = redactSensitiveEnvContent(rawContent);
-          return `
-          <div style="margin-bottom: 10px; display: flex; flex-direction: column;">
-            <div style="align-self: flex-start; max-width: 85%; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.25); color: #fff; padding: 10px 14px; border-radius: 14px 14px 14px 4px; font-size: 14px; line-height: 1.4;">
-              ${escapeHtml(redactedContent)}
-            </div>
-          </div>
-        `;
-        }).join('')}
-       </div>`
+    ? `
+          <tr>
+            <td style="padding:0 28px 8px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0E0D0C;border:1px solid #2A2724;border-radius:12px;">
+                <tr>
+                  <td style="padding:16px;">
+                    <div style="font-family:${font};font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8A837B;padding-bottom:10px;">Recent messages</div>
+                    ${params.metadata.chatMessages.map((msg: any) => {
+                      const redacted = escapeHtml(redactSensitiveEnvContent(String(msg.content || '')));
+                      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:6px 0;">
+                        <div style="background-color:#1D1A16;border-left:3px solid ${theme.color};border-radius:6px;padding:10px 12px;font-family:${font};font-size:14px;line-height:1.5;color:#E9E4DD;">${redacted}</div>
+                      </td></tr></table>`;
+                    }).join('')}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`
     : '';
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body { margin: 0; padding: 0; background: #0A0908; color: #fff; font-family: Arial, sans-serif; }
-    .wrap { max-width: 640px; margin: 0 auto; padding: 32px 16px; }
-    .card { background: #161412; border: 1px solid rgba(255,255,255,0.06); border-radius: 28px; overflow: hidden; }
-    .top { padding: 28px 28px 18px; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .badge { display:inline-block; padding: 8px 12px; border-radius: 999px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.72); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-    .logo { margin-top: 18px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
-    .content { padding: 28px; }
-    .title { font-size: 26px; line-height: 1.1; font-weight: 900; margin: 0 0 16px; }
-    .body { font-size: 16px; line-height: 1.6; color: rgba(255,255,255,0.72); margin: 0 0 24px; }
-    .button { display:inline-block; padding: 14px 22px; background: ${theme.color}; color: #000; text-decoration:none; border-radius: 14px; font-weight: 900; }
-    .footer { padding: 0 28px 28px; color: rgba(255,255,255,0.25); font-size: 12px; }
-  </style>
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>${escapeHtml(params.title)}</title>
 </head>
-<body>
-  <div class="wrap">
-    <div class="card">
-      <div class="top">
-        <div class="badge">${escapeHtml(theme.label)} update</div>
-        <div class="logo">
-          <svg viewBox="0 0 100 100" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3))">
-            <line x1="15" y1="30" x2="50" y2="10" stroke="#EC4899" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="50" y1="10" x2="85" y2="30" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="85" y1="30" x2="85" y2="70" stroke="#EC4899" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="85" y1="70" x2="50" y2="90" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="50" y1="90" x2="15" y2="70" stroke="#EC4899" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="15" y1="70" x2="15" y2="30" stroke="#F59E0B" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="50" y1="50" x2="15" y2="30" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="50" y1="50" x2="85" y2="30" stroke="#F59E0B" stroke-width="3.5" stroke-linecap="round" />
-            <line x1="50" y1="50" x2="50" y2="90" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" />
-            <circle cx="50" cy="10" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="15" cy="30" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="85" cy="30" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="15" cy="70" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="50" cy="90" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="85" cy="70" r="4" fill="${theme.color}" stroke="#0A0908" stroke-width="1.5" />
-            <circle cx="50" cy="50" r="5.5" fill="${theme.color}" stroke="#0A0908" stroke-width="2" />
-          </svg>
-        </div>
-      </div>
-      <div class="content">
-        <h1 class="title">${escapeHtml(params.title)}</h1>
-        <p class="body">Hello ${escapeHtml(params.recipientName)},<br><br>${escapeHtml(params.body)}</p>
-        ${chatBubblesHtml}
-        <a class="button" href="${escapeHtml(params.ctaUrl)}">${escapeHtml(params.ctaText)}</a>
-      </div>
-      <div class="footer">© ${year} Kylrix. Event: ${escapeHtml(params.eventType)}</div>
-    </div>
-  </div>
+<body style="margin:0;padding:0;background-color:#0A0908;font-family:${font};">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0A0908;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#161412;border:1px solid #2A2724;border-radius:16px;">
+          <tr>
+            <td style="padding:24px 28px;border-bottom:1px solid #2A2724;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-family:${font};font-size:15px;font-weight:800;letter-spacing:.18em;color:#FFFFFF;text-transform:uppercase;">Kylrix</td>
+                  <td align="right">
+                    <span style="display:inline-block;background-color:#221F1B;color:#C9C2B8;font-family:${font};font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;border-radius:999px;">${escapeHtml(theme.label)}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 28px 4px;">
+              <h1 style="margin:0 0 14px;font-family:${font};font-size:24px;line-height:1.25;font-weight:800;color:#FFFFFF;">${escapeHtml(params.title)}</h1>
+              <p style="margin:0;font-family:${font};font-size:15px;line-height:1.6;color:#B8B2AA;">Hello ${escapeHtml(params.recipientName)},</p>
+              <p style="margin:12px 0 0;font-family:${font};font-size:15px;line-height:1.6;color:#B8B2AA;">${bodyHtml}</p>
+            </td>
+          </tr>
+          ${chatBubblesHtml}
+          <tr>
+            <td style="padding:16px 28px 4px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td bgcolor="${theme.color}" style="border-radius:10px;">
+                    <a href="${escapeHtml(params.ctaUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 24px;font-family:${font};font-size:15px;font-weight:700;color:#0A0908;text-decoration:none;border-radius:10px;">${escapeHtml(params.ctaText)}</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px 28px;">
+              <div style="border-top:1px solid #2A2724;padding-top:16px;font-family:${font};font-size:12px;line-height:1.6;color:#8A837B;">
+                You received this because of activity on your Kylrix account.<br>
+                © ${year} Kylrix · ${escapeHtml(params.footerLabel || params.eventType).replace(/_/g, ' ')}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
