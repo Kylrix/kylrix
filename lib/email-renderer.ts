@@ -25,7 +25,7 @@ function applyVariables(template: string, vars: EmailRenderVars = {}): string {
 }
 
 const FALLBACK_BODY: Record<EmailTemplateId, string> = {
-  welcome: 'Your Kylrix account is ready. Start private notes, goals, secure vault items, and shared workspaces from one place.',
+  welcome: 'Your Kylrix account is ready. Start private ideas, goals, secure secrets, and shared workspaces from one place.',
   'ecosystem-update': 'Here is what is new across Kylrix: faster sync, cleaner workspaces, and smarter notifications.',
   'security-alert':
     'We detected an important security event on your account. If this was you, no action is needed. If not, review your sessions and update your MasterPass right away.',

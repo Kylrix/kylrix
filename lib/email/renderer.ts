@@ -10,7 +10,6 @@ export type UnorganicEmailEventType =
   | 'event_registered'
   | 'password_shared'
   | 'message_streak'
-  | 'call_started'
   | 'token_transfer_received'
   | 'project_invited'
   | 'subscription_expiry_reminder'
@@ -38,8 +37,8 @@ export const SOURCE_THEMES: Record<UnorganicEmailSource, SourceTheme> = {
   accounts: { color: '#6366F1', shape: 'Diamond', label: 'Accounts' },
   flow: { color: '#6366F1', shape: 'Slanted Square', label: 'Flow' },
   connect: { color: '#6366F1', shape: 'Slanted Square', label: 'Connect' },
-  note: { color: '#6366F1', shape: 'Slanted Square', label: 'Note' },
-  vault: { color: '#6366F1', shape: 'Slanted Square', label: 'Vault' },
+  note: { color: '#6366F1', shape: 'Slanted Square', label: 'Ideas' },
+  vault: { color: '#6366F1', shape: 'Slanted Square', label: 'Secrets' },
 };
 
 export const SOURCE_PRIORITY: Record<UnorganicEmailSource, number> = {
@@ -52,7 +51,6 @@ export const SOURCE_PRIORITY: Record<UnorganicEmailSource, number> = {
 
 export const EVENT_PRIORITY: Record<UnorganicEmailEventType, number> = {
   task_assigned: 50,
-  call_started: 45,
   token_transfer_received: 44,
   form_response_submitted: 42,
   password_shared: 38,
@@ -132,25 +130,25 @@ export function resolveEventCopy(input: {
   switch (input.eventType) {
     case 'project_invited':
       return {
-        subject: `Invitation to join project: ${resourceTitle}`,
-        title: 'Project Invitation',
-        body: `${actorName} has invited you to collaborate on the project "${resourceTitle}"${rightsLabel ? ` with ${rightsLabel} permissions` : ''}.`.trim(),
+        subject: `Invitation to join workspace: ${resourceTitle}`,
+        title: 'Workspace invitation',
+        body: `${actorName} invited you to collaborate on the workspace "${resourceTitle}"${rightsLabel ? ` with ${rightsLabel} permissions` : ''}.`.trim(),
         ctaText,
         ctaUrl,
       };
     case 'task_assigned':
       return {
-        subject: `New task assignment: ${resourceTitle}`,
-        title: 'Task assignment',
-        body: `${actorName} assigned you to ${resourceTitle}.${rightsLabel ? ` You have ${rightsLabel}.` : ''}`.trim(),
+        subject: `New goal assignment: ${resourceTitle}`,
+        title: 'Goal assignment',
+        body: `${actorName} assigned you to the goal ${resourceTitle}.${rightsLabel ? ` You have ${rightsLabel}.` : ''}`.trim(),
         ctaText,
         ctaUrl,
       };
     case 'note_collaborator_added':
       return {
         subject: `Added to ${resourceTitle}`,
-        title: 'Note collaboration',
-        body: `${actorName} added you as a collaborator to ${resourceTitle}${rightsLabel ? ` with ${rightsLabel}` : ''}.`.trim(),
+        title: 'Idea collaboration',
+        body: `${actorName} added you as a collaborator to the idea ${resourceTitle}${rightsLabel ? ` with ${rightsLabel}` : ''}.`.trim(),
         ctaText,
         ctaUrl,
       };
@@ -181,8 +179,8 @@ export function resolveEventCopy(input: {
     case 'password_shared':
       return {
         subject: `A secret was shared with you`,
-        title: 'Vault share',
-        body: `${actorName} shared a password or TOTP with you${resourceTitle ? `: ${resourceTitle}` : ''}.`.trim(),
+        title: 'Secret share',
+        body: `${actorName} shared a secret with you${resourceTitle ? `: ${resourceTitle}` : ''}.`.trim(),
         ctaText,
         ctaUrl,
       };
@@ -196,17 +194,9 @@ export function resolveEventCopy(input: {
       };
     case 'message_streak':
       return {
-        subject: `You have unread messages from ${actorName}`,
-        title: 'Message reminder',
-        body: `${actorName} has sent you multiple messages without a reply. It may be time to respond.`.trim(),
-        ctaText,
-        ctaUrl,
-      };
-    case 'call_started':
-      return {
-        subject: `${actorName} started a call`,
-        title: 'Incoming call',
-        body: `${actorName} started a call and is waiting for you to join.`.trim(),
+        subject: `You have unread inbox messages from ${actorName}`,
+        title: 'Inbox reminder',
+        body: `${actorName} has sent you multiple messages in your inbox and is waiting for a reply.`.trim(),
         ctaText,
         ctaUrl,
       };
@@ -291,7 +281,8 @@ export function buildEmailHtml(params: {
   const preheader = escapeHtml(params.body.replace(/\s+/g, ' ').slice(0, 120));
   const bodyHtml = escapeHtml(params.body).replace(/\r?\n/g, '<br>');
 
-  const chatBubblesHtml = params.metadata?.chatMessages && Array.isArray(params.metadata.chatMessages)
+  const isEncrypted = params.metadata?.encrypted === true;
+  const chatBubblesHtml = !isEncrypted && params.metadata?.chatMessages && Array.isArray(params.metadata.chatMessages)
     ? `
           <tr>
             <td style="padding:0 28px 8px;">
@@ -305,6 +296,22 @@ export function buildEmailHtml(params: {
                         <div style="background-color:#1D1A16;border-left:3px solid ${theme.color};border-radius:6px;padding:10px 12px;font-family:${font};font-size:14px;line-height:1.5;color:#E9E4DD;">${redacted}</div>
                       </td></tr></table>`;
                     }).join('')}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`
+    : '';
+
+  const encryptedNoticeHtml = isEncrypted
+    ? `
+          <tr>
+            <td style="padding:0 28px 8px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0E0D0C;border:1px solid #2A2724;border-radius:12px;">
+                <tr>
+                  <td style="padding:16px;">
+                    <div style="font-family:${font};font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8A837B;padding-bottom:8px;">Encrypted</div>
+                    <div style="font-family:${font};font-size:14px;line-height:1.5;color:#E9E4DD;">This message is end-to-end encrypted. We never include its content in email or Telegram notifications — open Kylrix to read it.</div>
                   </td>
                 </tr>
               </table>
@@ -347,6 +354,7 @@ export function buildEmailHtml(params: {
             </td>
           </tr>
           ${chatBubblesHtml}
+          ${encryptedNoticeHtml}
           <tr>
             <td style="padding:16px 28px 4px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">

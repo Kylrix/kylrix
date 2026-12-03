@@ -25,3 +25,10 @@ description: Core architectural guardrails, routing policies, shipping velocity,
 - **Zero Speculation**: When fixing a specific error, fix only that error and stop. Do not refactor adjacent files without prompt request.
 - **Strict Scope Enforcement**: Do not edit files outside the user request.
 - **Dead Code Cleanup**: Use Knip for locating unused exports/files. Do not leave stray files or commented blocks.
+
+## 4. Product Vocabulary (frontend rebrand, backend legacy — do not confuse)
+- **User-facing names**: Ideas (never notes), Forms, Goals (never tasks), Events, Secrets + auth codes (never passwords/TOTP), Workspaces (never projects), Inbox (full name "agent inbox", but it is for everyone — never "chat"/"messages" in UI), Flows (`/flows`).
+- **Backend keeps legacy names on purpose**: tables/columns/event ids still say `notes`, `projects`, `tasks`, `passwords`, `totp`, `calls`, `messages`. Keep those ids in code; translate only user-visible UI, emails, and Telegram text. Do not rename tables for terminology alone.
+- **Calls are gone from the frontend**: do not add call UI or call notifications; Inbox replaces them.
+- **Kylrix ledger/wallet stays** (in-app credits, referral tokens, future systems): keep token-transfer notifications; do not scrap the ledger.
+- **Encrypted vs open inbox**: encrypted inbox content must never appear in email/Telegram previews (we hold no keys) — say "Encrypted" and link to the app; unencrypted inbox may include a preview.

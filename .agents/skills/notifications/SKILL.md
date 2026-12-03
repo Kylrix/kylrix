@@ -30,3 +30,18 @@
 - Direct probe: call `sendMailerooEmail` and `dispatchUnorganicEmails` separately to isolate credential vs. pipeline bugs.
 - Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. Both senders retry a network failure once (15s timeout each).
 - Never print secret values from `.env*`; report keys as present/absent and lengths only.
+
+## Product Terminology in Notifications (frontend rebrand)
+Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_invited`, `password_shared`, `message_streak`); only the copy shown to users changes:
+- Notes → **Ideas** ("Idea collaboration"; source pill "Ideas").
+- Tasks → **Goals** ("Goal assignment" + "assigned you to the goal …").
+- Projects → **Workspaces** ("Workspace invitation").
+- Vault/password/TOTP → **Secrets and auth codes** ("Secret share"; source pill "Secrets").
+- Messages/chat → **Inbox** ("Inbox reminder").
+- Calls were removed from the product; `call_started` is deleted — never reintroduce call notifications.
+- Kylrix ledger/wallet remains: keep `token_transfer_received`.
+
+## Encrypted Inbox Previews
+- `metadata.encrypted === true` means we hold no keys. `dispatchUnorganicEmails` replaces the body with an "encrypted activity" message, and `buildEmailHtml` skips `chatMessages` bubbles, showing an "Encrypted" notice instead.
+- Telegram gets the same masked body — never send ciphertext or decrypted previews.
+- Unencrypted inbox notifications may include preview content (env-secret redaction still applies).

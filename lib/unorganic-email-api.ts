@@ -281,6 +281,13 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
     eventType,
     sourceApp,
   });
+  // Encrypted inbox items never expose content outside the app.
+  const displayCopy = input.metadata?.encrypted === true
+    ? {
+        ...copy,
+        body: 'You have new encrypted activity in your inbox. We never include encrypted content in notifications — open Kylrix to read it.',
+      }
+    : copy;
   const now = new Date();
   const queueResults: DispatchOutcome[] = [];
   const resolvedRecipients = new Set<string>();
@@ -316,10 +323,11 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
         recipientName: verifiedRecipients[0]?.name || 'Someone',
         sourceApp,
         eventType,
-        title: copy.title,
-        body: copy.body,
-        ctaText: copy.ctaText,
-        ctaUrl: copy.ctaUrl,
+        title: displayCopy.title,
+        body: displayCopy.body,
+        ctaText: displayCopy.ctaText,
+        ctaUrl: displayCopy.ctaUrl,
+        metadata: input.metadata,
       }),
     };
   }
@@ -362,13 +370,13 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
       let tgDelivered = false;
       try {
         const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
-        let tgText = `🔔 <b>${escapeTelegramHtml(copy.title || copy.subject)}</b>\n\n${escapeTelegramHtml(copy.body)}`;
-        if (copy.ctaUrl) {
-          tgText += `\n\n👉 <a href="${escapeTelegramHtml(copy.ctaUrl)}">${escapeTelegramHtml(copy.ctaText || 'Open in Kylrix')}</a>`;
+        let tgText = `🔔 <b>${escapeTelegramHtml(displayCopy.title || displayCopy.subject)}</b>\n\n${escapeTelegramHtml(displayCopy.body)}`;
+        if (displayCopy.ctaUrl) {
+          tgText += `\n\n👉 <a href="${escapeTelegramHtml(displayCopy.ctaUrl)}">${escapeTelegramHtml(displayCopy.ctaText || 'Open in Kylrix')}</a>`;
         }
         tgDelivered = await dispatchTelegramNotification(recipient.userId, tgText, {
           notificationType: eventType.includes('invite') ? 'invite' : 'standard',
-          title: copy.title,
+          title: displayCopy.title,
           resourceType: input.resourceType || undefined,
           resourceId: input.resourceId || undefined,
         });
@@ -438,10 +446,11 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
         recipientName: recipient.name,
         sourceApp,
         eventType,
-        title: copy.title,
-        body: copy.body,
-        ctaText: copy.ctaText,
-        ctaUrl: copy.ctaUrl,
+        title: displayCopy.title,
+        body: displayCopy.body,
+        ctaText: displayCopy.ctaText,
+        ctaUrl: displayCopy.ctaUrl,
+        metadata: input.metadata,
       });
       const emailSend = await sendMailerooEmail({
         to: recipient.email,
