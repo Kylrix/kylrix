@@ -35,7 +35,21 @@ interface CachedConnection {
 
 let connectionCache: CachedConnection | null = null;
 
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const media = window.matchMedia('(min-width: 768px)');
+    setIsDesktop(media.matches);
+    const listener = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
+  }, []);
+  return isDesktop;
+}
+
 export function TelegramDrawer({ open, onClose, onSuccess }: TelegramDrawerProps) {
+  const isDesktop = useIsDesktop();
   const [loading, setLoading] = useState(false);
   const [pairCode, setPairCode] = useState<string | null>(null);
   const [deepLink, setDeepLink] = useState<string | null>(null);
@@ -496,29 +510,43 @@ export function TelegramDrawer({ open, onClose, onSuccess }: TelegramDrawerProps
 
   return (
     <Drawer
-      anchor="bottom"
+      anchor={isDesktop ? 'right' : 'bottom'}
       open={open}
       onClose={onClose}
       keepMounted={false}
       disablePortal={true}
       PaperProps={{
-        sx: {
-          display: 'flex',
-          flexDirection: 'column',
-          height: 'auto',
-          maxHeight: '60vh',
-          overflow: 'hidden',
-          borderTopLeftRadius: '24px',
-          borderTopRightRadius: '24px',
-          bgcolor: '#161514',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-          color: 'white',
-          boxShadow: '0 -12px 36px rgba(0, 0, 0, 0.5)',
-          width: { xs: '100%', md: 540 },
-          mx: 'auto',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          backgroundImage: 'radial-gradient(circle at 50% -20%, rgba(245, 158, 11, 0.08) 0%, transparent 60%)'}}}
+        sx: isDesktop
+          ? {
+              display: 'flex',
+              flexDirection: 'column',
+              height: '100%',
+              width: 480,
+              maxWidth: '92vw',
+              overflow: 'hidden',
+              bgcolor: '#161514',
+              borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
+              color: 'white',
+              boxShadow: '-12px 0 36px rgba(0, 0, 0, 0.5)',
+              backgroundImage: 'radial-gradient(circle at 50% -20%, rgba(245, 158, 11, 0.08) 0%, transparent 60%)'}
+          : {
+              display: 'flex',
+              flexDirection: 'column',
+              height: 'auto',
+              maxHeight: '60vh',
+              overflow: 'hidden',
+              borderTopLeftRadius: '24px',
+              borderTopRightRadius: '24px',
+              bgcolor: '#161514',
+              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+              color: 'white',
+              boxShadow: '0 -12px 36px rgba(0, 0, 0, 0.5)',
+              width: '100%',
+              maxWidth: 540,
+              mx: 'auto',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              backgroundImage: 'radial-gradient(circle at 50% -20%, rgba(245, 158, 11, 0.08) 0%, transparent 60%)'}}}
     >
       {/* Header */}
       <div className="px-5 py-4 flex justify-between items-center border-b border-white/5 shrink-0">
