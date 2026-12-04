@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { ulid } from '@/lib/utils/ulid';
 import { systemTables } from '@/lib/data/system-tables';
 import { ApiResources } from '@/lib/api/resources';
@@ -767,8 +767,8 @@ export async function handleTelegramUpdate(body: any): Promise<{
       try {
         const databases = systemTables();
         doc = await databases.getRow({
-          databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-          tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+          databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+          tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
           rowId: userId
         });
       } catch (_err: any) {
@@ -816,8 +816,8 @@ export async function handleTelegramUpdate(body: any): Promise<{
       try {
         const databases = systemTables();
         await databases.updateRow({
-          databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-          tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+          databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+          tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
           rowId: userId,
           data: {
             is_verified: true,

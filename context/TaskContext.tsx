@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { tasks as taskApi, calendars as calendarApi, taskCollaborators, subscribeToTable, buildTaskPermissions } from '@/lib/kylrixflow';
 import { getCurrentUserSnapshot } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { Query } from '@/lib/data';
 import { getEcosystemUrl } from '@/lib/constants';
 import { Task as AppwriteTask, Calendar as AppwriteCalendar } from '@/types/kylrixflow';
@@ -1435,7 +1435,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
 
     const initRealtime = async () => {
       // Subscribe to Tasks
-      unsubTasks = await subscribeToTable<AppwriteTask>(APPWRITE_CONFIG.TABLES.FLOW.TASKS, ({ type, payload }) => {
+      unsubTasks = await subscribeToTable<AppwriteTask>(KYLRIX_CONFIG.TABLES.FLOW.TASKS, ({ type, payload }) => {
         const payloadId = payload.$id || payload.id;
         if (!payloadId) return;
         const isBelonging = Boolean(

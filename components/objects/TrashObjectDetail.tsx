@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { databases } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { Query } from '@/lib/data';
 
 import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
@@ -55,12 +55,12 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
   const PAGE_SIZE = 20;
 
   const queriesCfg = useMemo(() => [
-    { type: 'Note', db: APPWRITE_CONFIG.DATABASES.NOTE, table: APPWRITE_CONFIG.TABLES.NOTE.NOTES, titleField: 'title', defaultTitle: 'Untitled Note', userField: 'userId' },
-    { type: 'Tag', db: APPWRITE_CONFIG.DATABASES.NOTE, table: APPWRITE_CONFIG.TABLES.NOTE.TAGS, titleField: 'name', defaultTitle: 'Untitled Tag', userField: 'userId' },
-    { type: 'Goal', db: APPWRITE_CONFIG.DATABASES.FLOW, table: APPWRITE_CONFIG.TABLES.FLOW.TASKS, titleField: 'title', defaultTitle: 'Untitled Goal', userField: 'userId' },
-    { type: 'Event', db: APPWRITE_CONFIG.DATABASES.FLOW, table: APPWRITE_CONFIG.TABLES.FLOW.EVENTS, titleField: 'title', defaultTitle: 'Untitled Event', userField: 'userId' },
-    { type: 'Form', db: APPWRITE_CONFIG.DATABASES.FLOW, table: APPWRITE_CONFIG.TABLES.FLOW.FORMS, titleField: 'title', defaultTitle: 'Untitled Form', userField: 'userId' },
-    { type: 'Credential', db: APPWRITE_CONFIG.DATABASES.VAULT, table: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS, titleField: 'name', defaultTitle: 'Untitled Credential', userField: 'userId' },
+    { type: 'Note', db: KYLRIX_CONFIG.DATABASES.NOTE, table: KYLRIX_CONFIG.TABLES.NOTE.NOTES, titleField: 'title', defaultTitle: 'Untitled Note', userField: 'userId' },
+    { type: 'Tag', db: KYLRIX_CONFIG.DATABASES.NOTE, table: KYLRIX_CONFIG.TABLES.NOTE.TAGS, titleField: 'name', defaultTitle: 'Untitled Tag', userField: 'userId' },
+    { type: 'Goal', db: KYLRIX_CONFIG.DATABASES.FLOW, table: KYLRIX_CONFIG.TABLES.FLOW.TASKS, titleField: 'title', defaultTitle: 'Untitled Goal', userField: 'userId' },
+    { type: 'Event', db: KYLRIX_CONFIG.DATABASES.FLOW, table: KYLRIX_CONFIG.TABLES.FLOW.EVENTS, titleField: 'title', defaultTitle: 'Untitled Event', userField: 'userId' },
+    { type: 'Form', db: KYLRIX_CONFIG.DATABASES.FLOW, table: KYLRIX_CONFIG.TABLES.FLOW.FORMS, titleField: 'title', defaultTitle: 'Untitled Form', userField: 'userId' },
+    { type: 'Credential', db: KYLRIX_CONFIG.DATABASES.VAULT, table: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS, titleField: 'name', defaultTitle: 'Untitled Credential', userField: 'userId' },
   ], []);
 
   const fetchAllTrash = useCallback(async (force = false) => {
@@ -113,7 +113,7 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
             title: h.title || 'Untitled Conversation',
             type: 'Inbox',
             deletedAt: h.deletedAt || new Date().toISOString(),
-            databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
+            databaseId: KYLRIX_CONFIG.DATABASES.CHAT,
             tableId: h.kind === 'secure' ? 'conversations' : 'threads',
             kind: h.kind,
           } as any);

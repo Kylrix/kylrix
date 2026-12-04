@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { UsersService } from '@/lib/services/users';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { realtime } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { formatTime } from '@/lib/time-util';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import {
@@ -1145,18 +1145,18 @@ export const ChatWindow = ({
         const initRealtime = async () => {
             const sub = await realtime.subscribe(
                 [
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGES}.rows`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.rows`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.${APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS}.rows`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGES}.documents`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.documents`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.${APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS}.documents`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGES}.rows`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.rows`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.${KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS}.rows`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGES}.documents`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.documents`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.${KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS}.documents`,
                 ],
                 async (response: any) => {
                     const payload = response.payload as any;
                     if (!payload) return;
                     const events: string[] = response.events || [];
-                    const convTable = APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS;
+                    const convTable = KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS;
                     const activeId = String(conversationId);
 
                     if (
@@ -1312,10 +1312,10 @@ export const ChatWindow = ({
         const initRealtime = async () => {
             const sub = await realtime.subscribe(
                 [
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.rows`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGES}.rows`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.documents`,
-                    `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.${APPWRITE_CONFIG.TABLES.CHAT.MESSAGES}.documents`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.rows`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGES}.rows`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGE_REACTIONS}.documents`,
+                    `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.${KYLRIX_CONFIG.TABLES.CHAT.MESSAGES}.documents`,
                 ],
                 async (response: any) => {
                     const payload = response.payload as Partial<ChatReaction>;

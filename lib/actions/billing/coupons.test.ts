@@ -57,7 +57,7 @@ vi.mock('@/lib/data', () => ({
       updatePrefs: vi.fn(async () => ({})),
     },
   })),
-  APPWRITE_CONFIG: {
+  KYLRIX_CONFIG: {
     DATABASES: { NOTE: 'passwordManagerDb', CHAT: 'passwordManagerDb' },
     TABLES: {
       NOTE: { SUBSCRIPTIONS: 'subscriptions', COUPONS: 'coupons' },

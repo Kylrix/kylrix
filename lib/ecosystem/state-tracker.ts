@@ -1,7 +1,7 @@
 import {
   isPublicResumePath,
   LAST_ROUTE_COOKIE} from '@/lib/ecosystem/resume-route';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 
 const STATE_STORAGE_KEY = 'kylrix_ecosystem_state_tracker';
 const MAX_HISTORY = 15;
@@ -18,7 +18,7 @@ function mirrorLastRouteCookie(path: string) {
     const domain =
       hostname === 'localhost' || hostname.startsWith('127.')
         ? ''
-        : `.${APPWRITE_CONFIG.SYSTEM.DOMAIN}`;
+        : `.${KYLRIX_CONFIG.SYSTEM.DOMAIN}`;
     const domainStr = domain ? `domain=${domain}; ` : '';
     const secureStr = window.location.protocol === 'https:' ? 'Secure; ' : '';
     document.cookie = `${LAST_ROUTE_COOKIE}=${encodeURIComponent(path)}; path=/; ${domainStr}${secureStr}max-age=2592000; SameSite=Lax`;

@@ -7,7 +7,7 @@ import { Forms } from '@/lib/data';
 import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fields';
 import { GhostFieldsNotice } from '@/components/forms/GhostFieldsNotice';
 import { secureUploadFile, createthreadNoteChat } from '@/lib/actions/client-ops';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { exportToMarkdown, exportToPDF } from '@/lib/utils/export';
 import UserSearch from '@/components/UserSearch';
 import { UsersService } from '@/lib/services/users';
@@ -510,11 +510,11 @@ export default function PublicFormPage({ params }: { params: Promise<{ id: strin
                                             try {
                                                 const fData = new FormData();
                                                 fData.append('file', file);
-                                                fData.append('bucketId', APPWRITE_CONFIG.BUCKETS.FORM_ATTACHMENTS);
+                                                fData.append('bucketId', KYLRIX_CONFIG.BUCKETS.FORM_ATTACHMENTS);
                                                 const uploaded = await secureUploadFile(fData);
                                                 handleFieldChange(field.id, {
                                                     fileId: uploaded.$id,
-                                                    bucketId: APPWRITE_CONFIG.BUCKETS.FORM_ATTACHMENTS,
+                                                    bucketId: KYLRIX_CONFIG.BUCKETS.FORM_ATTACHMENTS,
                                                     originalName: file.name
                                                 });
                                             } catch (err: any) {

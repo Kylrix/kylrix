@@ -7,11 +7,11 @@ import { ulid } from '@/lib/utils/ulid';
 
 import { MeshProtocol } from './mesh';
 import { tablesDB } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { Query } from '@/lib/data';
 import { decodeBase64ToBytes, normalizeStoredSecretString } from '@/lib/crypto/public-key';
 
-const PW_DB = APPWRITE_CONFIG.DATABASES.PASSWORD_MANAGER;
+const PW_DB = KYLRIX_CONFIG.DATABASES.PASSWORD_MANAGER;
 
 class EcosystemSecurity {
   private static instance: EcosystemSecurity;
@@ -676,21 +676,21 @@ class EcosystemSecurity {
       savedAt: new Date().toISOString(),
       ...metadata}));
 
-    const tableId = APPWRITE_CONFIG.TABLES.VAULT.USER;
+    const tableId = KYLRIX_CONFIG.TABLES.VAULT.USER;
     const existing = await tablesDB.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
       tableId,
       queries: [
         Query.equal('userId', userId),
         Query.limit(1)]});
 
     if (existing.rows[0]) {
-      await tablesDB.updateRow(APPWRITE_CONFIG.DATABASES.VAULT, tableId, existing.rows[0].$id, {
+      await tablesDB.updateRow(KYLRIX_CONFIG.DATABASES.VAULT, tableId, existing.rows[0].$id, {
         backupCodes: encryptedPayload});
       return true;
     }
 
-    await tablesDB.createRow(APPWRITE_CONFIG.DATABASES.VAULT, tableId, ulid(), {
+    await tablesDB.createRow(KYLRIX_CONFIG.DATABASES.VAULT, tableId, ulid(), {
       userId,
       backupCodes: encryptedPayload});
     return true;
@@ -700,9 +700,9 @@ class EcosystemSecurity {
     if (!this.masterKey) throw new Error('VAULT_LOCKED');
     if (!userId) return null;
 
-    const tableId = APPWRITE_CONFIG.TABLES.VAULT.USER;
+    const tableId = KYLRIX_CONFIG.TABLES.VAULT.USER;
     const existing = await tablesDB.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
       tableId,
       queries: [
         Query.equal('userId', userId),
@@ -935,7 +935,7 @@ class EcosystemSecurity {
       network: async () =>
         tablesDB.listRows({
           databaseId: PW_DB,
-          tableId: APPWRITE_CONFIG.TABLES.PASSWORD_MANAGER.IDENTITIES,
+          tableId: KYLRIX_CONFIG.TABLES.PASSWORD_MANAGER.IDENTITIES,
           queries: [
             Query.equal('userId', userId),
             Query.equal('identityType', 'e2e_connect'),
@@ -958,7 +958,7 @@ class EcosystemSecurity {
     const privBase64 = this.encodeBase64(new Uint8Array(privExport));
     const encryptedPriv = await this.encrypt(privBase64);
 
-    const created = await tablesDB.createRow(PW_DB, APPWRITE_CONFIG.TABLES.PASSWORD_MANAGER.IDENTITIES, ulid(), {
+    const created = await tablesDB.createRow(PW_DB, KYLRIX_CONFIG.TABLES.PASSWORD_MANAGER.IDENTITIES, ulid(), {
       userId,
       identityType: 'e2e_connect',
       label: 'Connect E2E Identity',
@@ -1249,9 +1249,9 @@ class EcosystemSecurity {
   }
 
   async setPasskeyReminder(userId: string, date: Date | null) {
-    const tableId = APPWRITE_CONFIG.TABLES.VAULT.USER;
+    const tableId = KYLRIX_CONFIG.TABLES.VAULT.USER;
     const existing = await tablesDB.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
       tableId,
       queries: [
         Query.equal('userId', userId),
@@ -1260,10 +1260,10 @@ class EcosystemSecurity {
     const reminderAt = date ? date.toISOString() : null;
 
     if (existing.rows[0]) {
-      await tablesDB.updateRow(APPWRITE_CONFIG.DATABASES.VAULT, tableId, existing.rows[0].$id, {
+      await tablesDB.updateRow(KYLRIX_CONFIG.DATABASES.VAULT, tableId, existing.rows[0].$id, {
         passkey_reminder_at: reminderAt});
     } else {
-      await tablesDB.createRow(APPWRITE_CONFIG.DATABASES.VAULT, tableId, ulid(), {
+      await tablesDB.createRow(KYLRIX_CONFIG.DATABASES.VAULT, tableId, ulid(), {
         userId,
         passkey_reminder_at: reminderAt});
     }

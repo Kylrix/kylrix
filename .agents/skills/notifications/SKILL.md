@@ -45,3 +45,8 @@ Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_in
 - `metadata.encrypted === true` means we hold no keys. `dispatchUnorganicEmails` replaces the body with an "encrypted activity" message, and `buildEmailHtml` skips `chatMessages` bubbles, showing an "Encrypted" notice instead.
 - Telegram gets the same masked body — never send ciphertext or decrypted previews.
 - Unencrypted inbox notifications may include preview content (env-secret redaction still applies).
+
+## Telegram status reads must stay read-only
+- `checkTelegramConnection` is polled from settings and the pairing drawer. It must be **one Turso read** on `telegram_connections` (single source of truth). Never re-add the Appwrite/systemTables fallback and never kick `syncServerTelegramListener()` from a status check — doing so fired a `getUpdates` Telegram API call on every poll and caused minute-long loads. The listener starts only from `initializeTelegramConnection`.
+- Telegram notification prefs live in `user_settings.preferences[telegram_notification_prefs]` via `getUserPreferences`/`mergeUserPreferences` (`lib/data`). `users.get().prefs` is always `{}` — never read prefs from it.
+- Client screens hydrate the last known `{ isVerified }` from `lib/local-first/snapshot.ts` (localStorage snapshot with TTL) and revalidate in the background; offline keeps the snapshot.

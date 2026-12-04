@@ -251,16 +251,16 @@ export default function ProjectAddObjectModal({
         // Mark row as workspace-scoped so default views hide it — batched via LocalEngine (high activity)
         try {
           const { LocalEngine } = await import('@/lib/services/LocalEngine');
-          const { APPWRITE_CONFIG } = await import('@/lib/data');
+          const { KYLRIX_CONFIG } = await import('@/lib/data');
           const tableByKind: Record<string, string> = {
-            note: APPWRITE_CONFIG.TABLES.NOTES,
-            goal: APPWRITE_CONFIG.TABLES.TASKS,
-            task: APPWRITE_CONFIG.TABLES.TASKS,
-            form: APPWRITE_CONFIG.TABLES.FLOW.FORMS,
-            event: APPWRITE_CONFIG.TABLES.EVENTS,
-            credential: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS,
-            password: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS,
-            totp: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS,
+            note: KYLRIX_CONFIG.TABLES.NOTES,
+            goal: KYLRIX_CONFIG.TABLES.TASKS,
+            task: KYLRIX_CONFIG.TABLES.TASKS,
+            form: KYLRIX_CONFIG.TABLES.FLOW.FORMS,
+            event: KYLRIX_CONFIG.TABLES.EVENTS,
+            credential: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS,
+            password: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS,
+            totp: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS,
           };
           const tableId = tableByKind[kind];
           if (tableId) {
@@ -268,7 +268,7 @@ export default function ProjectAddObjectModal({
             await LocalEngine.batchedWrite(cacheKey, { isWorkspace: true }, async (_jwt) => {
               // Use LocalEngine's batched path — increases write frequency but coalesces under high activity
               const { databases } = await import('@/lib/data');
-              return databases.updateRow(APPWRITE_CONFIG.DATABASE_ID, tableId, entityId, { isWorkspace: true });
+              return databases.updateRow(KYLRIX_CONFIG.DATABASE_ID, tableId, entityId, { isWorkspace: true });
             });
           }
         } catch (flagErr) {

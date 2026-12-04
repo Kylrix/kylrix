@@ -1,4 +1,4 @@
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 
 export const APP_BASE_PATHS: Record<string, string> = {
   accounts: '/accounts',
@@ -13,7 +13,7 @@ export const APP_BASE_PATHS: Record<string, string> = {
 export const KYLRIX_AUTH_URI =
   typeof window !== 'undefined'
     ? `${window.location.origin}${APP_BASE_PATHS.accounts}`
-    : `https://${(APPWRITE_CONFIG.SYSTEM as any).AUTH_SUBDOMAIN || 'auth'}.${APPWRITE_CONFIG.SYSTEM.DOMAIN}`;
+    : `https://${(KYLRIX_CONFIG.SYSTEM as any).AUTH_SUBDOMAIN || 'auth'}.${KYLRIX_CONFIG.SYSTEM.DOMAIN}`;
 
 export function getEcosystemUrl(subdomain: string, path = '') {
   if (!subdomain) {

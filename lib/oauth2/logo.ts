@@ -1,17 +1,23 @@
 'use client';
 import { ulid } from '@/lib/utils/ulid';
-
-import { Permission, Role } from '@/lib/data';
-import { account, storage } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { compressImageToWebP, validateFileUploadLimit } from '@/lib/storage/framework';
 
-const BUCKET = APPWRITE_CONFIG.BUCKETS.APP_LOGOS;
+const BUCKET = KYLRIX_CONFIG.BUCKETS.APP_LOGOS;
 const MAX_BYTES = 1 * 1024 * 1024;
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read logo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
- * Compress an OAuth app logo on the client, gate at 1MB, upload to `app_logos`,
- * and return a public view URL for Appwrite Apps `logoUri`.
+ * Compress an OAuth app logo on the client and return an inline data URL.
+ * Logos stay with the app record, so no external file bucket is required.
  */
 export async function uploadOAuthAppLogo(file: File): Promise<{
   fileId: string;
@@ -31,15 +37,5 @@ export async function uploadOAuthAppLogo(file: File): Promise<{
 
   validateFileUploadLimit(compressed, BUCKET);
 
-  const user = await account.get();
-  const fileId = ulid();
-  await storage.createFile(BUCKET, fileId, compressed, [
-    Permission.read(Role.any()),
-    Permission.read(Role.user(user?.$id || user?.id || 'guest')),
-  ]);
-
-  const view = storage.getFilePreview(BUCKET, fileId);
-  const logoUri = typeof view === 'string' ? view : String(view);
-
-  return { fileId, logoUri };
+  return { fileId: ulid(), logoUri: await blobToDataUrl(compressed) };
 }

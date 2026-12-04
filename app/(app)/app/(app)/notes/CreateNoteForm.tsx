@@ -30,7 +30,7 @@ import { useUnifiedFileDrawer } from '@/context/UnifiedFileDrawerContext';
 import { getNote, getNotePublicState, toggleNoteVisibility } from '@/lib/data';
 import { createNote, updateNote, attachObject } from '@/lib/actions/client-ops';
 import type { Notes } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { serializeObjectBlock } from '@/lib/note-object-secondary';
 import type { ParsedObjectBlock } from '@/lib/note-object-secondary';
 import { useNotes } from '@/context/NotesContext';
@@ -214,7 +214,7 @@ export default function CreateNoteForm({
     if (!noteId) return;
     setIsAttachingFile(true);
     try {
-      const bucketId = APPWRITE_CONFIG.BUCKETS.GENERAL_STORAGE;
+      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
       const uploaded = await StorageService.uploadFile(file, bucketId);
       const childKind = file.type.startsWith('image/') ? 'image' : 'file';
       const relation = await attachObject({

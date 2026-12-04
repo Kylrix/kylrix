@@ -1,7 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { Permission, Query, Role } from '@/lib/data';
 import { systemTables, type SystemTablesPort } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import type { ApiActor } from '@/lib/api/guard';
 import { requireScope } from '@/lib/api/guard';
 import { resolveParentRef } from '@/lib/api/v1/query';
@@ -85,10 +85,10 @@ import { and, asc, eq } from 'drizzle-orm';
 import { ensureInboxSchema } from '@/lib/services/internal/inbox-schema';
 import { createMessageInternal } from '@/lib/services/internal/chat';
 
-const DB = APPWRITE_CONFIG.DATABASES.NOTE;
-const NOTES = APPWRITE_CONFIG.TABLES.NOTE?.NOTES || APPWRITE_CONFIG.TABLES.NOTES;
-const FLOW_DB = APPWRITE_CONFIG.DATABASES.FLOW;
-const TASKS = APPWRITE_CONFIG.TABLES.FLOW.TASKS;
+const DB = KYLRIX_CONFIG.DATABASES.NOTE;
+const NOTES = KYLRIX_CONFIG.TABLES.NOTE?.NOTES || KYLRIX_CONFIG.TABLES.NOTES;
+const FLOW_DB = KYLRIX_CONFIG.DATABASES.FLOW;
+const TASKS = KYLRIX_CONFIG.TABLES.FLOW.TASKS;
 const WORKFLOWS = 'workflows';
 
 const RESERVED_INBOX_CHANNEL_SLUGS = new Set(['general', 'new', 'all']);
@@ -265,7 +265,7 @@ async function assertOwnedGoal(tables: SystemTablesPort, actor: ApiActor, id: st
   return row;
 }
 
-const CHAT_DB = APPWRITE_CONFIG.DATABASES.CHAT;
+const CHAT_DB = KYLRIX_CONFIG.DATABASES.CHAT;
 const PROJECT_OBJECTS = 'project_objects';
 
 async function linkObjectToWorkspace(
@@ -338,7 +338,7 @@ async function unlinkObjectFromWorkspace(
   }
 }
 
-const TAGS_TABLE = APPWRITE_CONFIG.TABLES.TAGS || APPWRITE_CONFIG.TABLES.NOTE.TAGS || '67ff06280034908cf08a';
+const TAGS_TABLE = KYLRIX_CONFIG.TABLES.TAGS || KYLRIX_CONFIG.TABLES.NOTE.TAGS || '67ff06280034908cf08a';
 
 async function ensureTagsExist(
   tables: SystemTablesPort,
@@ -467,7 +467,7 @@ export async function resolveWorkspaceMekBytes(
       const proj = (await tables
         .getRow({
           databaseId: FLOW_DB,
-          tableId: (APPWRITE_CONFIG.TABLES as any).PROJECTS || 'projects',
+          tableId: (KYLRIX_CONFIG.TABLES as any).PROJECTS || 'projects',
           rowId: opts.workspaceId,
         })
         .catch(() => null)) as any;
@@ -492,7 +492,7 @@ export async function resolveWorkspaceMekBytes(
       const agentRow = (await tables
         .getRow({
           databaseId: FLOW_DB,
-          tableId: APPWRITE_CONFIG.TABLES.FLOW.AGENTS,
+          tableId: KYLRIX_CONFIG.TABLES.FLOW.AGENTS,
           rowId: targetAgentId,
         })
         .catch(() => null)) as any;
@@ -509,7 +509,7 @@ export async function resolveWorkspaceMekBytes(
       const profileRow = (await tables
         .getRow({
           databaseId: CHAT_DB,
-          tableId: APPWRITE_CONFIG.TABLES.CHAT.PROFILES,
+          tableId: KYLRIX_CONFIG.TABLES.CHAT.PROFILES,
           rowId: `agent_${targetAgentId}`,
         })
         .catch(() => null)) as any;
@@ -1424,8 +1424,8 @@ export const ApiResources = {
 
     // 5. Create or sync profile in profiles table
     await tables.createRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
-      tableId: APPWRITE_CONFIG.TABLES.CHAT.PROFILES,
+      databaseId: KYLRIX_CONFIG.DATABASES.CHAT,
+      tableId: KYLRIX_CONFIG.TABLES.CHAT.PROFILES,
       rowId: agentUserId,
       data: {
         userId: agentUserId,
@@ -1454,8 +1454,8 @@ export const ApiResources = {
       permissions: [Permission.read(Role.any()), Permission.update(Role.user(actor.userId))],
     }).catch(async () => {
       await tables.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
-        tableId: APPWRITE_CONFIG.TABLES.CHAT.PROFILES,
+        databaseId: KYLRIX_CONFIG.DATABASES.CHAT,
+        tableId: KYLRIX_CONFIG.TABLES.CHAT.PROFILES,
         rowId: agentUserId,
         data: {
           username: cleanHandle,
@@ -1575,7 +1575,7 @@ export const ApiResources = {
     // 2. Workspaces where user/agent is a collaborator
     const collabRes = await tables.listRows({
       databaseId: FLOW_DB,
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
       queries: [
         Query.equal('userId', actor.userId),
         Query.equal('resourceType', 'project'),
@@ -1631,7 +1631,7 @@ export const ApiResources = {
     if (row.ownerId !== actor.userId) {
       const collabRes = await tables.listRows({
         databaseId: FLOW_DB,
-        tableId: APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
+        tableId: KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
         queries: [
           Query.equal('resourceId', id),
           Query.equal('userId', actor.userId),
@@ -1660,7 +1660,7 @@ export const ApiResources = {
 
     const tables = systemTables();
     const FLOW_DATABASE_ID = FLOW_DB;
-    const COLLABORATORS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
+    const COLLABORATORS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
     const now = new Date().toISOString();
 
     // Check existing
@@ -1728,7 +1728,7 @@ export const ApiResources = {
     const tables = systemTables();
     const res = await tables.listRows({
       databaseId: FLOW_DB,
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
       queries: [
         Query.equal('resourceId', workspaceId),
         Query.equal('resourceType', 'project'),
@@ -1995,8 +1995,8 @@ export const ApiResources = {
     const participantId = String(body.participantId || body.recipientId || body.userId || '').trim();
     if (!participantId) badRequest('participantId or recipientId required');
     const tables = systemTables();
-    const chatDb = APPWRITE_CONFIG.DATABASES.CHAT;
-    const convTable = APPWRITE_CONFIG.TABLES.CONNECT?.CONVERSATIONS || APPWRITE_CONFIG.TABLES.CHAT?.CONVERSATIONS || 'conversations';
+    const chatDb = KYLRIX_CONFIG.DATABASES.CHAT;
+    const convTable = KYLRIX_CONFIG.TABLES.CONNECT?.CONVERSATIONS || KYLRIX_CONFIG.TABLES.CHAT?.CONVERSATIONS || 'conversations';
 
     // 1. Check existing direct conversation
     const existing = await tables.listRows({
@@ -2020,7 +2020,7 @@ export const ApiResources = {
       // 2. Check if recipient has published public key
       const profiles = await tables.listRows({
         databaseId: chatDb,
-        tableId: APPWRITE_CONFIG.TABLES.CHAT.PROFILES,
+        tableId: KYLRIX_CONFIG.TABLES.CHAT.PROFILES,
         queries: [
           Query.equal('userId', participantId),
           Query.limit(1),
@@ -2128,10 +2128,10 @@ export const ApiResources = {
     // 2. Query Appwrite and merge
     try {
       const tables = systemTables();
-      const chatDb = APPWRITE_CONFIG.DATABASES.CHAT;
+      const chatDb = KYLRIX_CONFIG.DATABASES.CHAT;
       const convTable =
-        APPWRITE_CONFIG.TABLES.CONNECT?.CONVERSATIONS ||
-        APPWRITE_CONFIG.TABLES.CHAT?.CONVERSATIONS ||
+        KYLRIX_CONFIG.TABLES.CONNECT?.CONVERSATIONS ||
+        KYLRIX_CONFIG.TABLES.CHAT?.CONVERSATIONS ||
         'conversations';
       const res = await tables.listRows({
         databaseId: chatDb,
@@ -2155,9 +2155,9 @@ export const ApiResources = {
     requireScope(actor, 'chats:read');
     const tables = systemTables();
     const convTable =
-      APPWRITE_CONFIG.TABLES.CONNECT?.CONVERSATIONS || 'conversations';
+      KYLRIX_CONFIG.TABLES.CONNECT?.CONVERSATIONS || 'conversations';
     let row = (await tables
-      .getRow({ databaseId: APPWRITE_CONFIG.DATABASES.CHAT, tableId: convTable, rowId: id })
+      .getRow({ databaseId: KYLRIX_CONFIG.DATABASES.CHAT, tableId: convTable, rowId: id })
       .catch(() => null)) as any;
 
     if (!row) {
@@ -2881,8 +2881,8 @@ export const ApiResources = {
         seen.add(cid);
         const row = (await tables
           .getRow({
-            databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-            tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+            databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+            tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
             rowId: cid,
           })
           .catch(() => null)) as any;
@@ -2895,8 +2895,8 @@ export const ApiResources = {
     } else {
       const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'credential');
       const res = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         queries: [
           Query.equal('userId', actor.userId),
           Query.equal('isDeleted', false),
@@ -2960,8 +2960,8 @@ export const ApiResources = {
     const tables = systemTables();
     const r = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -2981,8 +2981,8 @@ export const ApiResources = {
     if (opts?.masterPassword) {
       try {
         const kcRes = await tables.listRows({
-          databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-          tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN || 'keychain',
+          databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+          tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN || 'keychain',
           queries: [Query.equal('userId', actor.userId), Query.limit(1)],
         });
         const kc = kcRes.rows?.[0];
@@ -3078,8 +3078,8 @@ export const ApiResources = {
 
     const r = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: cleanId,
       })
       .catch(() => null)) as any;
@@ -3126,8 +3126,8 @@ export const ApiResources = {
     requireScope(actor, 'vault:read');
     const tables = systemTables();
     const kcRes = await tables.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN || 'keychain',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN || 'keychain',
       queries: [Query.equal('userId', actor.userId), Query.limit(1)],
     });
     const kc = kcRes.rows?.[0];
@@ -3240,8 +3240,8 @@ export const ApiResources = {
     const tags = Array.isArray(body.tags) ? body.tags.map(String) : [];
 
     const row = await tables.createRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
       rowId: itemId,
       data: {
         userId: actor.userId,
@@ -3323,8 +3323,8 @@ export const ApiResources = {
     const tables = systemTables();
     const existing = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -3405,8 +3405,8 @@ export const ApiResources = {
     }
 
     await tables.updateRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
       rowId: id,
       data: patch as any,
     });
@@ -3430,8 +3430,8 @@ export const ApiResources = {
     const tables = systemTables();
     const existing = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -3439,8 +3439,8 @@ export const ApiResources = {
     if (!existing || existing.userId !== actor.userId) notFound('Vault item not found');
 
     await tables.updateRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
       rowId: id,
       data: {
         isDeleted: true,
@@ -3484,8 +3484,8 @@ export const ApiResources = {
         seen.add(tid);
         const row = (await tables
           .getRow({
-            databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-            tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+            databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+            tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
             rowId: tid,
           })
           .catch(() => null)) as any;
@@ -3498,8 +3498,8 @@ export const ApiResources = {
     } else {
       const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'totp');
       const res = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
         queries: [
           Query.equal('userId', actor.userId),
           Query.equal('isDeleted', false),
@@ -3554,8 +3554,8 @@ export const ApiResources = {
     const tables = systemTables();
     const r = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -3640,8 +3640,8 @@ export const ApiResources = {
     const now = new Date().toISOString();
 
     const row = await tables.createRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
       rowId: itemId,
       data: {
         userId: actor.userId,
@@ -3707,8 +3707,8 @@ export const ApiResources = {
     const tables = systemTables();
     const existing = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -3773,8 +3773,8 @@ export const ApiResources = {
     }
 
     await tables.updateRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
       rowId: id,
       data: patch as any,
     });
@@ -3795,8 +3795,8 @@ export const ApiResources = {
     const tables = systemTables();
     const existing = (await tables
       .getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
         rowId: id,
       })
       .catch(() => null)) as any;
@@ -3804,8 +3804,8 @@ export const ApiResources = {
     if (!existing || existing.userId !== actor.userId) notFound('TOTP secret not found');
 
     await tables.updateRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-      tableId: APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+      databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+      tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
       rowId: id,
       data: {
         isDeleted: true,
@@ -3864,8 +3864,8 @@ export const ApiResources = {
     // 3. Trashed Vault Credentials
     if (!targetKind || targetKind === 'vault' || targetKind === 'secret' || targetKind === 'credential' || targetKind === 'credentials') {
       const vaultRes = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         queries: [
           Query.equal('userId', actor.userId),
           Query.equal('isDeleted', true),
@@ -3942,8 +3942,8 @@ export const ApiResources = {
 
     if (kind === 'vault' || kind === 'secret' || kind === 'credential') {
       await tables.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
         data: { isDeleted: false, updatedAt: now },
       });
@@ -4010,8 +4010,8 @@ export const ApiResources = {
 
     if (kind === 'vault' || kind === 'secret' || kind === 'credential') {
       await tables.deleteRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
       });
       void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
@@ -4384,7 +4384,7 @@ export const ApiResources = {
     const tables = systemTables();
     const res = await tables.listRows({
       databaseId: FLOW_DB,
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.OBJECTS || 'objects',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.OBJECTS || 'objects',
       queries: [
         Query.equal('userId', actor.userId),
         Query.orderDesc('$createdAt'),
@@ -4427,8 +4427,8 @@ export const ApiResources = {
     let keychainCount = 0;
     try {
       const res = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN,
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN,
         queries: [Query.equal('userId', actor.userId), Query.limit(20)],
       });
       keychainCount = res.rows.length;
@@ -4512,8 +4512,8 @@ export const ApiResources = {
       const now = new Date().toISOString();
 
       const existingKeychain = await sysTables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-        tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN,
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN,
         queries: [Query.equal('userId', targetUserId), Query.limit(20)],
       }).catch(() => ({ rows: [] }));
 
@@ -4529,8 +4529,8 @@ export const ApiResources = {
 
         if (!existingRow) {
           await sysTables.createRow({
-            databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-            tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN,
+            databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+            tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN,
             rowId: ulid(),
             data: {
               userId: targetUserId,
@@ -4555,8 +4555,8 @@ export const ApiResources = {
         } else {
           if (existingRow.wrappedKey !== entry.wrappedKey || existingRow.salt !== entry.salt) {
             await sysTables.updateRow({
-              databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-              tableId: APPWRITE_CONFIG.TABLES.VAULT.KEYCHAIN,
+              databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+              tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN,
               rowId: existingRow.$id,
               data: {
                 wrappedKey: String(entry.wrappedKey),
@@ -4641,7 +4641,7 @@ export const ApiResources = {
       // Record in billing_transactions
       const { databases } = createSystemClient();
       await databases.createRow(
-        APPWRITE_CONFIG.DATABASES.NOTE,
+        KYLRIX_CONFIG.DATABASES.NOTE,
         'billing_transactions',
         ulid(),
         {
@@ -4721,7 +4721,7 @@ export const ApiResources = {
       (async () => {
         try {
           const { databases } = createSystemClient();
-          const list = await databases.listRows(APPWRITE_CONFIG.DATABASES.NOTE, 'billing_transactions', [
+          const list = await databases.listRows(KYLRIX_CONFIG.DATABASES.NOTE, 'billing_transactions', [
             Query.equal('userId', actor.userId),
             Query.orderDesc('$createdAt'),
             Query.limit(20),

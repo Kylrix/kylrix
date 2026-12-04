@@ -69,7 +69,7 @@ import {
   decryptPublicEncryptedNote
 } from '@/lib/data';
 import { convertNoteToGoalAgentic } from '@/lib/ai-actions';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { StorageService } from '@/lib/services/storage';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
@@ -192,7 +192,7 @@ export function NoteDetailSidebar({
     let unsub: (() => void) | null = null;
     void (async () => {
       const { LocalEngine } = await import('@/lib/services/LocalEngine');
-      const channel = `databases.${APPWRITE_CONFIG.DATABASE_ID}.collections.${APPWRITE_CONFIG.TABLES.NOTES}.documents.${note.$id}`;
+      const channel = `databases.${KYLRIX_CONFIG.DATABASE_ID}.collections.${KYLRIX_CONFIG.TABLES.NOTES}.documents.${note.$id}`;
       unsub = await LocalEngine.subscribeRealtime(channel, (payload: any) => {
         if (payload?.$id === note.$id) {
           if (payload.isTrash === true || payload.isDeleted === true) {
@@ -1043,7 +1043,7 @@ export function NoteDetailSidebar({
     }
     setIsAttachingObject(true);
     try {
-      const bucketId = APPWRITE_CONFIG.BUCKETS.GENERAL_STORAGE;
+      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
       const uploaded = await StorageService.uploadFile(file, bucketId);
       const childKind = file.type.startsWith('image/') ? 'image' : 'file';
       const relation = await attachObject({
@@ -1089,7 +1089,7 @@ export function NoteDetailSidebar({
               childId: block.payload.childId,
             });
             if (block.payload.childKind === 'file' || block.payload.childKind === 'image') {
-              const bucketId = block.payload.bucketId || APPWRITE_CONFIG.BUCKETS.GENERAL_STORAGE;
+              const bucketId = block.payload.bucketId || KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
               try {
                 await storage.deleteFile(bucketId, block.payload.childId);
               } catch {

@@ -16,7 +16,7 @@ import {
   createConversationTransactionalInternal
 } from '@/lib/services/internal/chat';
 import { Query } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 
 
 import { 
@@ -329,8 +329,8 @@ export async function getConversationsAction(payload: {
   // 2. Fetch from Appwrite (best-effort merge & mirror to Turso)
   try {
     const tables = systemTables();
-    const DB_ID = APPWRITE_CONFIG.DATABASES.CHAT;
-    const CONV_TABLE = APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS;
+    const DB_ID = KYLRIX_CONFIG.DATABASES.CHAT;
+    const CONV_TABLE = KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS;
     const CONV_MEMBERS_TABLE = 'conversationMembers';
 
     let memberRows: any = { rows: [] };
@@ -625,8 +625,8 @@ export async function getMessagesAction(payload: {
   // 2. Fallback to Appwrite if available
   try {
     const tables = systemTables();
-    const DB_ID = APPWRITE_CONFIG.DATABASES.CHAT;
-    const MSG_TABLE = APPWRITE_CONFIG.TABLES.CHAT.MESSAGES;
+    const DB_ID = KYLRIX_CONFIG.DATABASES.CHAT;
+    const MSG_TABLE = KYLRIX_CONFIG.TABLES.CHAT.MESSAGES;
     const res = await tables.listRows({
       databaseId: DB_ID,
       tableId: MSG_TABLE,

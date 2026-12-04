@@ -6,12 +6,12 @@ import {
   listNotesPaginated,
   updateNote,
   realtime,
-  APPWRITE_DATABASE_ID,
+  KYLRIX_DATABASE_ID,
   getNotePublicState,
   decryptPublicEncryptedNote,
   getCurrentUserSnapshot,
 } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import type { Notes } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
@@ -1001,8 +1001,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const channels = [
       'ideas',
       'notes',
-      `databases.${APPWRITE_DATABASE_ID}.tables.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.rows`,
-      `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.documents`,
+      `databases.${KYLRIX_DATABASE_ID}.tables.${KYLRIX_CONFIG.TABLES.NOTE.NOTES}.rows`,
+      `databases.${KYLRIX_DATABASE_ID}.collections.${KYLRIX_CONFIG.TABLES.NOTE.NOTES}.documents`,
       'databases.turso.tables.ideas.rows',
       'databases.turso.tables.notes.rows'
     ];

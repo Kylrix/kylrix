@@ -14,3 +14,8 @@ description: Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorizati
 - Comprehensive scope catalog supporting the full range of workspace operations (`PAT_SCOPES` from `@/lib/api/scopes`), plus standard OIDC scopes (`openid`, `profile`, `email`, `offline_access`, `phone`).
 - User consent screens at `/oauth/consent` allow approval and granular scope filtering.
 - Issued tokens authenticate against the `/api/v1` API surface and `/api/v1/mcp` endpoints with matching scoped permissions.
+
+## OAuth app registry (no Appwrite)
+- Client apps are registered through Better Auth endpoints: `/api/auth/oauth2/create-client`, `update-client`, `delete-client`, `get-client`, `get-clients`, `client/rotate-secret`, `public-client`. `lib/oauth2/apps.ts` is the only wrapper; it maps snake_case responses (`client_id`, `redirect_uris`, …) to the legacy `OauthApp` shape.
+- The Appwrite-era grant/approve/reject modules (`lib/oauth2/oauth2.ts`, `http.ts`) are deleted. Consent is completed by `POST /api/auth/oauth2/consent` with `{ accept, scope?, oauth_query }`, then redirecting to `redirect_uri`.
+- App logos are compressed client-side and stored as inline data URLs in `logo_uri`; there is no file bucket dependency.

@@ -59,54 +59,12 @@ export type ProjectObjects = any;
 export type Tags = any;
 export type ActivityLog = any;
 
-export const APPWRITE_TABLE_ID_ACTIVITYLOG = 'activity_logs';
-export const APPWRITE_DATABASE_ID = 'passwordManagerDb';
-export const KYLRIX_AUTH_URI = process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space';
-
-export const APPWRITE_CONFIG = {
-  PROJECT_ID: 'kylrix',
-  ENDPOINT: process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space',
-  SYSTEM: { DOMAIN: 'kylrix.space' },
-  DATABASE_ID: 'passwordManagerDb',
-  DATABASES: {
-    NOTE: 'passwordManagerDb',
-    CHAT: 'passwordManagerDb',
-    VAULT: 'passwordManagerDb',
-    FLOW: 'passwordManagerDb',
-    PASSWORD_MANAGER: 'passwordManagerDb',
-    CONNECT: 'passwordManagerDb',
-    KYLRIXFLOW: 'passwordManagerDb',
-  },
-  TABLES: {
-    NOTES: 'notes',
-    TASKS: 'tasks',
-    EVENTS: 'events',
-    TAGS: 'tags',
-    CALENDARS: 'calendars',
-    CONTEXTS: 'contexts',
-    KNOWLEDGE_GRAPH: 'knowledge_graph',
-    PATTERNS: 'patterns',
-    NOTE: { NOTES: 'notes', COMMENTS: 'comments', REACTIONS: 'reactions', COLLABORATORS: 'collaborators', NOTE_TAGS: 'note_tags', TAGS: 'tags', SUBSCRIPTIONS: 'subscriptions', COUPONS: 'coupons', THREADS: 'threads' },
-    CHAT: { CONVERSATIONS: 'conversations', MESSAGES: 'messages', CALL_LINKS: 'call_links', ACCOUNT_EVENTS: 'account_events', PROFILES: 'profiles', EPOCHS: 'epochs', APP_ACTIVITY: 'app_activity_logs', MESSAGE_REACTIONS: 'message_reactions' },
-    VAULT: { CREDENTIALS: 'credentials', USER: 'users', KEYCHAIN: 'keychain', TOTP_SECRETS: 'totp_secrets' },
-    FLOW: { TASKS: 'tasks', FORMS: 'forms', EVENTS: 'events', GUESTS: 'guests', OBJECTS: 'objects', COLLABORATORS: 'collaborators',     AGENTS: 'agents', OAUTH_CONSENT_REQUESTS: 'oauth_consent_requests' },
-    PASSWORD_MANAGER: { WALLETS: 'wallets', IDENTITIES: 'identities', KEY_MAPPING: 'key_mapping' },
-    CONNECT: { TELEGRAM_CONNECTIONS: 'telegram_connections', CONVERSATIONS: 'conversations', MESSAGES: 'messages' },
-  },
-  BUCKETS: {
-    GENERAL_STORAGE: 'chat_uploads',
-    VOICE: 'voice',
-    NOTES_ATTACHMENTS: 'notes_attachments',
-    CHAT_UPLOADS: 'chat_uploads',
-    FORM_ATTACHMENTS: 'form_attachments',
-    EVENT_COVERS: 'event_covers',
-    SEND_EPHEMERAL: 'send_ephemeral',
-    APP_LOGOS: 'app_logos',
-  },
-  FUNCTIONS: {
-    DATA_PORTER: 'data-porter',
-  },
-};
+export {
+  KYLRIX_CONFIG,
+  KYLRIX_DATABASE_ID,
+  KYLRIX_TABLE_ID_ACTIVITY_LOG,
+  KYLRIX_AUTH_URI,
+} from './config';
 
 import { ulid } from '@/lib/utils/ulid';
 
@@ -173,49 +131,6 @@ export const OAuthProvider = {
   Github: 'github',
   Discord: 'discord',
 };
-
-export const ExecutionMethod = {
-  GET: 'GET',
-  POST: 'POST',
-  PUT: 'PUT',
-  DELETE: 'DELETE',
-};
-
-export class Functions {
-  constructor(_client?: any) {}
-  async createExecution(..._args: any[]): Promise<any> {
-    return { status: 'completed', responseBody: JSON.stringify({ success: true }) };
-  }
-}
-
-export class Databases {
-  constructor(_client?: any) {}
-  async listRows(..._args: any[]): Promise<any> { return { rows: [], total: 0 }; }
-  async getRow(..._args: any[]): Promise<any> { return null; }
-  async createRow(..._args: any[]): Promise<any> { return {}; }
-  async updateRow(..._args: any[]): Promise<any> { return {}; }
-  async deleteRow(..._args: any[]): Promise<any> { return {}; }
-}
-
-export class Client {
-  setEndpoint(_endpoint: string): this { return this; }
-  setProject(_project: string): this { return this; }
-}
-
-export class TablesDB extends Databases {}
-
-export class Storage {
-  constructor(_client?: any) {}
-  getFilePreview(..._args: any[]): string { return ''; }
-  getFileView(..._args: any[]): string { return ''; }
-  getFileDownload(..._args: any[]): string { return ''; }
-  async getFile(..._args: any[]): Promise<any> { return {}; }
-  async updateFile(..._args: any[]): Promise<any> { return {}; }
-  async createFile(..._args: any[]): Promise<any> { return {}; }
-  async deleteFile(..._args: any[]): Promise<any> { return {}; }
-}
-
-export const client = {};
 
 type RowOpArgs = {
   databaseId?: string;
@@ -334,12 +249,12 @@ export const account = {
   async getPrefs(): Promise<any> {
     const userId = await resolveCurrentUserId();
     if (!userId) return {};
-    return readUserPreferences(userId);
+    return getUserPreferences(userId);
   },
   async updatePrefs(prefs: any): Promise<any> {
     const userId = await resolveCurrentUserId();
     if (!userId || !prefs) return {};
-    return writeUserPreferences(userId, prefs);
+    return mergeUserPreferences(userId, prefs);
   },
   async updateName(_name: string): Promise<any> { return { success: true }; },
   async hasMasterpass(): Promise<boolean> { return false; },
@@ -371,7 +286,7 @@ export const storage = {
   async deleteFile(..._args: any[]): Promise<any> { return {}; },
 };
 
-async function readUserPreferences(userId: string): Promise<Record<string, any>> {
+export async function getUserPreferences(userId: string): Promise<Record<string, any>> {
   if (!userId) return {};
   try {
     const { getUserSettingsTurso } = await import('@/lib/actions/turso-ops');
@@ -384,11 +299,15 @@ async function readUserPreferences(userId: string): Promise<Record<string, any>>
   return {};
 }
 
-async function writeUserPreferences(userId: string, patch: Record<string, any>): Promise<Record<string, any>> {
+export async function mergeUserPreferences(userId: string, patch: Record<string, any>): Promise<Record<string, any>> {
   if (!userId || !patch) return {};
   const { getUserSettingsTurso, upsertUserSettingsTurso } = await import('@/lib/actions/turso-ops');
   const existing = await getUserSettingsTurso(userId).catch(() => null);
-  const current = await readUserPreferences(userId);
+  let current: Record<string, any> = {};
+  try {
+    const parsed = existing?.settings?.preferences ? JSON.parse(existing.settings.preferences) : null;
+    if (parsed && typeof parsed === 'object') current = parsed;
+  } catch {}
   const merged = { ...current, ...patch };
   await upsertUserSettingsTurso({
     id: existing?.settings?.id || `settings-${userId}`,
@@ -441,7 +360,7 @@ export const users = {
   async getPrefs(id?: string): Promise<any> {
     const userId = id || (await resolveCurrentUserId());
     if (!userId) return {};
-    return readUserPreferences(userId);
+    return getUserPreferences(userId);
   },
   async list(_queries?: any[]): Promise<{ total: number; users: any[] }> {
     return { total: 0, users: [] };
@@ -450,7 +369,7 @@ export const users = {
   async updatePrefs(id: string, prefs: any): Promise<any> {
     const userId = id || (await resolveCurrentUserId());
     if (!userId || !prefs) return {};
-    return writeUserPreferences(userId, prefs);
+    return mergeUserPreferences(userId, prefs);
   },
 };
 
@@ -464,25 +383,11 @@ export const teams = {
   async listMemberships(..._args: any[]): Promise<any> { return { total: 0, memberships: [] }; },
 };
 
-export const functions = {
-  async createExecution(..._args: any[]): Promise<any> {
-    return { status: 'completed', responseBody: JSON.stringify({ success: true }) };
-  },
-};
-
-export const messaging = {
-  async createSms(..._args: any[]): Promise<any> { return {}; },
-  async createEmail(..._args: any[]): Promise<any> { return {}; },
-};
-
 export const AppwriteService = {
   account,
   databases,
-  client,
   storage,
   teams,
-  messaging,
-  functions,
   async searchGlobalProfiles(...args: any[]): Promise<any[]> { return account.searchGlobalProfiles(...args); },
   async getGlobalProfileStatus(...args: any[]): Promise<any> { return account.getGlobalProfileStatus(...args); },
   async getUserDoc(_userId: string): Promise<any> { return null; },
@@ -527,15 +432,15 @@ export const realtime = {
 };
 
 export function createSystemClient() {
-  return { tablesDB, account, storage, client, users, teams, messaging, functions, databases: tablesDB };
+  return { tablesDB, account, storage, users, teams, databases: tablesDB };
 }
 
 export function createServerClient(_jwt?: string) {
-  return { tablesDB, account, storage, client, users, teams, messaging, functions, databases: tablesDB };
+  return createSystemClient();
 }
 
 export function createAdminClient() {
-  return { tablesDB, account, storage, client, users, teams, messaging, functions, databases: tablesDB };
+  return createSystemClient();
 }
 
 export async function tryOwnerDirectUpdateNote(id: string, data: any): Promise<any> {
@@ -545,8 +450,8 @@ export async function tryOwnerDirectUpdateNote(id: string, data: any): Promise<a
 export async function tryOwnerDirectUpdateGoal(id: string, data: any): Promise<any> {
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
     rowId: id,
     data,
   });
@@ -555,8 +460,8 @@ export async function tryOwnerDirectUpdateGoal(id: string, data: any): Promise<a
 export async function tryOwnerDirectUpdateProject(id: string, data: any): Promise<any> {
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.OBJECTS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.OBJECTS,
     rowId: id,
     data,
   });
@@ -565,8 +470,8 @@ export async function tryOwnerDirectUpdateProject(id: string, data: any): Promis
 export async function tryOwnerDirectUpdateForm(id: string, data: any): Promise<any> {
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.FORMS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.FORMS,
     rowId: id,
     data,
   });
@@ -575,8 +480,8 @@ export async function tryOwnerDirectUpdateForm(id: string, data: any): Promise<a
 export async function tryOwnerDirectUpdateEvent(id: string, data: any): Promise<any> {
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.EVENTS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.EVENTS,
     rowId: id,
     data,
   });
@@ -678,13 +583,13 @@ export async function updateTag(tagId: string, data: any): Promise<any> {
 export async function deleteTag(id: string): Promise<any> {
   if (typeof window !== 'undefined') {
     const { deleteRowSecure } = await import('@/lib/actions/secure-ops');
-    return deleteRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.TAGS, id);
+    return deleteRowSecure(KYLRIX_CONFIG.DATABASES.NOTE, KYLRIX_CONFIG.TABLES.NOTE.TAGS, id);
   }
   const { systemTables } = await import('./system-tables');
   const db = systemTables();
   return (db.deleteRow as any)({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.TAGS,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.TAGS,
     rowId: id,
   });
 }
@@ -703,8 +608,8 @@ export async function getAllTags(): Promise<any[]> {
     const { systemTables } = await import('./system-tables');
     const db = systemTables();
     const res = await (db.listRows as any)({
-      databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-      tableId: APPWRITE_CONFIG.TABLES.NOTE.TAGS,
+      databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+      tableId: KYLRIX_CONFIG.TABLES.NOTE.TAGS,
     });
     return res.rows;
   } catch {
@@ -819,8 +724,8 @@ export async function setTotpPinned(id: string, isPinned: boolean): Promise<any>
 export async function validatePublicNoteAccess(noteId: string): Promise<any> {
   const { systemTables } = await import('./system-tables');
   return systemTables().getRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES,
     rowId: noteId,
   }).catch(() => null);
 }
@@ -829,7 +734,7 @@ export async function createComment(noteId: string, content: string): Promise<an
   const id = `comment_${ulid()}`;
   if (typeof window !== 'undefined') {
     const { createRowSecure } = await import('@/lib/actions/secure-ops');
-    return createRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.COMMENTS, {
+    return createRowSecure(KYLRIX_CONFIG.DATABASES.NOTE, KYLRIX_CONFIG.TABLES.NOTE.COMMENTS, {
       id,
       noteId,
       content,
@@ -838,8 +743,8 @@ export async function createComment(noteId: string, content: string): Promise<an
   }
   const { systemTables } = await import('./system-tables');
   return systemTables().createRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.COMMENTS,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.COMMENTS,
     rowId: id,
     data: {
       id,
@@ -853,12 +758,12 @@ export async function createComment(noteId: string, content: string): Promise<an
 export async function getNote(noteId: string): Promise<any> {
   if (typeof window !== 'undefined') {
     const { getRowSecure } = await import('@/lib/actions/secure-ops');
-    return getRowSecure(APPWRITE_CONFIG.DATABASES.NOTE, APPWRITE_CONFIG.TABLES.NOTE.NOTES, noteId);
+    return getRowSecure(KYLRIX_CONFIG.DATABASES.NOTE, KYLRIX_CONFIG.TABLES.NOTE.NOTES, noteId);
   }
   const { systemTables } = await import('./system-tables');
   return systemTables().getRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES,
     rowId: noteId,
   });
 }
@@ -875,8 +780,8 @@ export async function listNotes(): Promise<any[]> {
   }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES,
   });
   return res.rows;
 }
@@ -913,8 +818,8 @@ export async function updateNote(id: string, data: any): Promise<any> {
   }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-    tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES,
+    databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+    tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES,
     rowId: id,
     data,
   });
@@ -993,8 +898,8 @@ export async function listFlowTasks(_queries?: any[]): Promise<{ rows: any[]; to
   }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
   });
   return { rows: res.rows, total: res.total };
 }
@@ -1002,8 +907,8 @@ export async function listFlowTasks(_queries?: any[]): Promise<{ rows: any[]; to
 export async function listFlowEvents(_queries?: any[]): Promise<{ rows: any[]; total: number }> {
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.EVENTS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.EVENTS,
   });
   return { rows: res.rows, total: res.total };
 }
@@ -1018,8 +923,8 @@ export async function listKeepCredentials(_queries?: any[]): Promise<{ rows: any
   }
   const { systemTables } = await import('./system-tables');
   const res = await systemTables().listRows({
-    databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
-    tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS,
+    databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+    tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS,
   });
   return { rows: res.rows, total: res.total };
 }
@@ -1040,8 +945,8 @@ export async function lockGoal(id: string): Promise<any> {
   }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
     rowId: id,
     data: { isLocked: true },
   });
@@ -1054,8 +959,8 @@ export async function unlockGoal(id: string): Promise<any> {
   }
   const { systemTables } = await import('./system-tables');
   return systemTables().updateRow({
-    databaseId: APPWRITE_CONFIG.DATABASES.FLOW,
-    tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
+    tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
     rowId: id,
     data: { isLocked: false },
   });

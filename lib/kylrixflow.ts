@@ -1,12 +1,12 @@
 import { ulid } from '@/lib/utils/ulid';
-import { Models, Permission, Role, Query, tablesDB, realtime, APPWRITE_CONFIG } from '@/lib/data';
+import { Models, Permission, Role, Query, tablesDB, realtime, KYLRIX_CONFIG } from '@/lib/data';
 import { getEcosystemUrl } from './constants';
 import { Calendar, Task, Event, EventGuest } from '../types/kylrixflow';
 import type { CollaboratorPermission, TaskCollaborator } from '../types';
 import { sendKylrixEmailNotification } from './email-notifications';
 
-const FLOW_DATABASE_ID = APPWRITE_CONFIG.DATABASES.FLOW;
-const { TABLES } = APPWRITE_CONFIG;
+const FLOW_DATABASE_ID = KYLRIX_CONFIG.DATABASES.FLOW;
+const { TABLES } = KYLRIX_CONFIG;
 const TASK_COLLABORATOR_RESOURCE_PREFIX = 'task:';
 const TASK_COLLABORATOR_TABLE = TABLES.FLOW.COLLABORATORS;
 const TASK_COLLABORATOR_DATABASE = FLOW_DATABASE_ID;
@@ -471,17 +471,17 @@ export const eventGuests = {
 
 export const notes = {
     list: (queries?: string[]) => tablesDB.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
         tableId: TABLES.NOTE.NOTES,
         queries
     }),
     get: (id: string) => tablesDB.getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
         tableId: TABLES.NOTE.NOTES,
         rowId: id
     }),
     update: (id: string, data: any) => tablesDB.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
         tableId: TABLES.NOTE.NOTES,
         rowId: id,
         data

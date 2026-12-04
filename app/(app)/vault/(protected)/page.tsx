@@ -272,8 +272,8 @@ function DashboardPageContent() {
     (async () => {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const { APPWRITE_CONFIG } = await import('@/lib/data');
-        const credsChannel = `databases.${APPWRITE_CONFIG.DATABASES.VAULT}.tables.${APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS}.rows`;
+        const { KYLRIX_CONFIG } = await import('@/lib/data');
+        const credsChannel = `databases.${KYLRIX_CONFIG.DATABASES.VAULT}.tables.${KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS}.rows`;
 
         const cleanup = await LocalEngine.subscribeRealtime(credsChannel, (payload: any) => {
           if (!payload || !payload.$id || cancelled) return;

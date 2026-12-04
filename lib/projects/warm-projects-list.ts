@@ -65,7 +65,7 @@ export async function warmProjectsList(deps: NexusDeps): Promise<Projects[]> {
       {
         ttl: PROJECTS_LIST_TTL,
         force,
-        realtimeChannel: `databases.${(await import('@/lib/data')).APPWRITE_CONFIG.DATABASES.CHAT}.collections.projects.documents`,
+        realtimeChannel: `databases.${(await import('@/lib/data')).KYLRIX_CONFIG.DATABASES.CHAT}.collections.projects.documents`,
       }
     );
     let rows = filterRootWorkspaceProjects(normalizeProjectsList(raw));
@@ -77,7 +77,7 @@ export async function warmProjectsList(deps: NexusDeps): Promise<Projects[]> {
         {
           ttl: PROJECTS_LIST_TTL,
           force: true,
-          realtimeChannel: `databases.${(await import('@/lib/data')).APPWRITE_CONFIG.DATABASES.CHAT}.collections.projects.documents`,
+          realtimeChannel: `databases.${(await import('@/lib/data')).KYLRIX_CONFIG.DATABASES.CHAT}.collections.projects.documents`,
         }
       );
       rows = filterRootWorkspaceProjects(normalizeProjectsList(healedRaw));

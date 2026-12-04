@@ -1,14 +1,9 @@
 'use server';
 
-import { Permission, Query, Role } from '@/lib/data';
 import { ulid } from '@/lib/utils/ulid';
 import { getActor } from '@/lib/actions/secure-ops';
-import { createAdminClient, createSystemClient } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { createSystemClient } from '@/lib/data';
 import { requireAdmin } from '@/lib/services/internal/admin';
-
-const NOTE_DB_ID = APPWRITE_CONFIG.DATABASES.NOTE;
-const COUPONS_TABLE_ID = APPWRITE_CONFIG.TABLES.NOTE.COUPONS;
 
 export async function listCouponsAction(jwt?: string) {
   const user = await getActor(jwt);
@@ -62,17 +57,6 @@ export async function invalidateCouponAction(couponId: string, jwt?: string) {
   requireAdmin(user);
   
   try {
-    if (process.env.APPWRITE_API) {
-      const { databases } = createAdminClient();
-      await databases.updateRow(NOTE_DB_ID, COUPONS_TABLE_ID, couponId, {
-        status: 'revoked'
-      });
-    }
-  } catch (e: any) {
-    console.warn('[invalidateCouponAction] Appwrite warning:', e.message);
-  }
-
-  try {
     const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
     await upsertCouponTurso({
       id: couponId,
@@ -89,15 +73,6 @@ export async function deleteCouponByIdAction(couponId: string, jwt?: string) {
   const user = await getActor(jwt);
   if (!user) throw new Error('Unauthorized');
   requireAdmin(user);
-
-  try {
-    if (process.env.APPWRITE_API) {
-      const { databases } = createAdminClient();
-      await databases.deleteRow(NOTE_DB_ID, COUPONS_TABLE_ID, couponId);
-    }
-  } catch (err: any) {
-    console.warn('[deleteCouponByIdAction] Appwrite deleteRow warning:', err.message);
-  }
 
   try {
     const { deleteCouponTurso } = await import('@/lib/actions/turso-ops');
@@ -120,62 +95,7 @@ export async function deleteCouponsBulkAction(
 
   let deletedCount = 0;
 
-  // 1. Appwrite deletion if configured
-  try {
-    if (process.env.APPWRITE_API) {
-      const { databases } = createAdminClient();
-      let pageOffset = 0;
-      const batchSize = 100;
-      let allRows: any[] = [];
-
-      while (true) {
-        const res = await databases.listRows(NOTE_DB_ID, COUPONS_TABLE_ID, [
-          Query.limit(batchSize),
-          Query.offset(pageOffset),
-        ]);
-        allRows = allRows.concat(res.rows);
-        if (res.rows.length < batchSize) break;
-        pageOffset += batchSize;
-      }
-
-      let toDelete: any[] = [];
-      if (filter.mode === 'open') {
-        toDelete = allRows.filter((row: any) => {
-          const meta = parseMetadata(row.metadata);
-          const scope = meta?.coupon?.scope || meta?.scope || (row.targetUserId || row.relatedUserId ? 'targeted' : 'open');
-          return scope === 'open' || (!row.targetUserId && !row.relatedUserId);
-        });
-      } else if (filter.mode === 'active') {
-        toDelete = allRows.filter((row: any) => String(row.status || 'active').toLowerCase() === 'active');
-      } else if (filter.mode === 'used') {
-        toDelete = allRows.filter((row: any) => {
-          const status = String(row.status || '').toLowerCase();
-          const count = Number(row.redemptionCount || 0);
-          const limit = Number(row.redemptionLimit || 1);
-          return status === 'used' || (limit > 0 && count >= limit);
-        });
-      } else if (filter.mode === 'user') {
-        if (!filter.targetUserId) {
-          throw new Error('Target user ID is required to delete coupons by user');
-        }
-        const uid = filter.targetUserId;
-        toDelete = allRows.filter((row: any) => row.targetUserId === uid || row.relatedUserId === uid || row.userId === uid);
-      }
-
-      for (const row of toDelete) {
-        try {
-          await databases.deleteRow(NOTE_DB_ID, COUPONS_TABLE_ID, row.$id);
-          deletedCount++;
-        } catch (err) {
-          console.warn(`[Admin] Failed to delete coupon ${row.$id}:`, err);
-        }
-      }
-    }
-  } catch (err: any) {
-    console.warn('[deleteCouponsBulkAction] Appwrite bulk delete warning:', err.message);
-  }
-
-  // 2. Turso deletion
+  // Turso deletion
   try {
     const { listCouponsTurso, deleteCouponTurso } = await import('@/lib/actions/turso-ops');
     const tursoRes = await listCouponsTurso();
@@ -199,9 +119,7 @@ export async function deleteCouponsBulkAction(
 
       for (const row of tursoToDelete) {
         await deleteCouponTurso(row.id);
-        if (!process.env.APPWRITE_API) {
-          deletedCount++;
-        }
+        deletedCount++;
       }
     }
   } catch (err: any) {
@@ -257,29 +175,11 @@ export async function createCouponAction(input: {
       }),
     };
 
-    let row: any = null;
-    try {
-      if (process.env.APPWRITE_API) {
-        const { databases } = createAdminClient();
-        row = await databases.createRow(
-          NOTE_DB_ID,
-          COUPONS_TABLE_ID,
-          couponId,
-          couponData,
-          targetUserId ? [Permission.read(Role.user(targetUserId))] : [Permission.read(Role.user(user.$id))]
-        );
-      }
-    } catch (err: any) {
-      console.warn('[createCouponAction] Appwrite createRow warning:', err.message);
-    }
-
-    if (!row) {
-      row = {
-        $id: couponId,
-        $createdAt: new Date().toISOString(),
-        ...couponData,
-      };
-    }
+    const row: any = {
+      $id: couponId,
+      $createdAt: new Date().toISOString(),
+      ...couponData,
+    };
 
     try {
       const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
@@ -341,12 +241,16 @@ export async function getMyCouponsAction(jwt?: string) {
   if (!user) {
     throw new Error('Unauthorized');
   }
-  const systemClient = createSystemClient();
-  const { databases } = systemClient;
-  const result = await databases.listRows(NOTE_DB_ID, COUPONS_TABLE_ID, [
-    Query.equal('targetUserId', user.$id),
-    Query.orderDesc('$createdAt'),
-    Query.limit(50)
-  ]);
-  return result.rows;
+  const { listCouponsTurso } = await import('@/lib/actions/turso-ops');
+  const res = await listCouponsTurso();
+  if (!res.success || !res.rows) return [];
+  return res.rows
+    .filter((row: any) => row.targetUserId === user.$id)
+    .slice(0, 50)
+    .map((row: any) => ({
+      ...row,
+      $id: row.id,
+      $createdAt: row.createdAt || new Date().toISOString(),
+      $updatedAt: row.updatedAt || row.createdAt || new Date().toISOString(),
+    }));
 }

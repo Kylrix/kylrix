@@ -1,6 +1,6 @@
 import { Query } from '@/lib/data';
 import { createSystemClient } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { executeCascadeDeleteSecure } from '@/lib/actions/cascade-delete';
 
 export type SystemRuntimeJobId = 
@@ -26,8 +26,8 @@ export function isSystemRuntimeJobId(job: string): job is SystemRuntimeJobId {
 
 async function cleanupExpiredPublicthreadNotes(payload?: { batchSize?: number }) {
   const { databases } = createSystemClient();
-  const NOTE_DB = APPWRITE_CONFIG.DATABASES.NOTE;
-  const NOTES_TABLE = APPWRITE_CONFIG.TABLES.NOTE.NOTES;
+  const NOTE_DB = KYLRIX_CONFIG.DATABASES.NOTE;
+  const NOTES_TABLE = KYLRIX_CONFIG.TABLES.NOTE.NOTES;
   const cap = Math.min(Math.max(Number(payload?.batchSize) || 120, 1), 500);
 
   const res = await databases.listRows(NOTE_DB, NOTES_TABLE, [

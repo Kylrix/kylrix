@@ -22,9 +22,9 @@ import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
 import type { Notes } from '@/lib/data';
 import {
   realtime,
-  APPWRITE_DATABASE_ID,
+  KYLRIX_DATABASE_ID,
   isNoteEditableByAnyone} from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { resolveResourceOwnerId } from '@/lib/utils/resource-ids';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { decryptThreadData } from '@/lib/encryption/thread-crypto';
@@ -264,8 +264,8 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
       'ideas',
       'notes',
       `databases.turso.collections.ideas.documents.${noteId}`,
-      `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.documents.${noteId}`,
-      `databases.${APPWRITE_DATABASE_ID}.tables.${APPWRITE_CONFIG.TABLES.NOTE.NOTES}.rows.${noteId}`
+      `databases.${KYLRIX_DATABASE_ID}.collections.${KYLRIX_CONFIG.TABLES.NOTE.NOTES}.documents.${noteId}`,
+      `databases.${KYLRIX_DATABASE_ID}.tables.${KYLRIX_CONFIG.TABLES.NOTE.NOTES}.rows.${noteId}`
     ];
     const sub = realtime.subscribe(channels, (response: any) => {
       const payload = response.payload as Notes;

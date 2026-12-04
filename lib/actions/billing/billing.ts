@@ -7,7 +7,7 @@ import { PaymentMethod } from '@/lib/billing/types';
 import { registerPendingCheckoutWithAdapter } from '@/lib/billing/pending-checkout';
 import { isPaymentMethodEnabled } from '@/lib/billing/providers/registry';
 import { createSystemClient } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { calculateSubscriptionPrice } from '@/lib/subscription/ppp';
 import { notifySubscriptionActivated } from '@/lib/billing/subscription-notifications';
 import { resolveBillingSuccessUrl } from '@/lib/billing/callback-urls';
@@ -17,10 +17,10 @@ import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscr
 import { isBillingCommerceEnabled } from '@/lib/entitlements';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
 
-const NOTE_DB_ID = APPWRITE_CONFIG.DATABASES.NOTE;
-const SUBSCRIPTIONS_TABLE_ID = APPWRITE_CONFIG.TABLES.NOTE.SUBSCRIPTIONS;
-const COUPONS_TABLE_ID = APPWRITE_CONFIG.TABLES.NOTE.COUPONS;
-const CHAT_DB_ID = APPWRITE_CONFIG.DATABASES.CHAT;
+const NOTE_DB_ID = KYLRIX_CONFIG.DATABASES.NOTE;
+const SUBSCRIPTIONS_TABLE_ID = KYLRIX_CONFIG.TABLES.NOTE.SUBSCRIPTIONS;
+const COUPONS_TABLE_ID = KYLRIX_CONFIG.TABLES.NOTE.COUPONS;
+const CHAT_DB_ID = KYLRIX_CONFIG.DATABASES.CHAT;
 
 
 function parseMetadata(raw: unknown): Record<string, any> {
@@ -208,13 +208,6 @@ export async function createBillingCheckoutSessionAction(input: {
         updatedAt: new Date().toISOString(),
       }).catch(() => {});
 
-      if (process.env.APPWRITE_API) {
-        await databases.updateRow(NOTE_DB_ID, COUPONS_TABLE_ID, couponRow.$id, {
-          status: nextStatus,
-          redemptionCount: newRedemptionCount,
-          metadata: nextMetadata,
-        }).catch(() => {});
-      }
       try {
         const prefs = (await users.getPrefs(user.$id)) as Record<string, unknown>;
         await users.updatePrefs(
@@ -359,8 +352,8 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
       coupon = await databases.getRow(NOTE_DB_ID, COUPONS_TABLE_ID, couponId).catch(() => null);
       if (!coupon) {
         const eventCoupon = await databases.getRow(
-          APPWRITE_CONFIG.DATABASES.CHAT,
-          APPWRITE_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS,
+          KYLRIX_CONFIG.DATABASES.CHAT,
+          KYLRIX_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS,
           couponId
         ).catch(() => null);
         if (eventCoupon && eventCoupon.type === 'coupon') {
@@ -410,8 +403,8 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
 
     if (!coupon) {
       const eventCouponResult = await databases.listRows(
-        APPWRITE_CONFIG.DATABASES.CHAT,
-        APPWRITE_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS,
+        KYLRIX_CONFIG.DATABASES.CHAT,
+        KYLRIX_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS,
         [
           Query.equal('relatedUserId', user.$id),
           Query.equal('type', 'coupon'),
@@ -581,31 +574,6 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
     updatedAt: new Date().toISOString(),
   }).catch(() => {});
 
-  if (coupon.isEventCoupon) {
-    if (process.env.APPWRITE_API) {
-      await databases.updateRow(
-        APPWRITE_CONFIG.DATABASES.CHAT,
-        APPWRITE_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS,
-        coupon.$id,
-        {
-          status: 'applied',
-          metadata: JSON.stringify({
-            ...metadata,
-            claimedBy: user.$id,
-            appliedAt: new Date().toISOString(),
-            subscriptionId: subscription.$id,
-            claimState: 'applied'
-          })}
-      ).catch(() => {});
-    }
-  } else if (process.env.APPWRITE_API) {
-    await databases.updateRow(NOTE_DB_ID, COUPONS_TABLE_ID, coupon.$id, {
-      status: nextClaimStatus,
-      redemptionCount: newRedemptionCount,
-      metadata: appliedMeta,
-    }).catch(() => {});
-  }
-
   try {
     const prefs = (await users.getPrefs(user.$id)) as Record<string, unknown>;
     await users.updatePrefs(user.$id, applyProSubscriptionWindowToPrefs(prefs, effectivePeriodEnd.toISOString(), planTier, user.$id));
@@ -635,12 +603,12 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
   });
 
   try {
-    const profileResult = await databases.listRows(APPWRITE_CONFIG.DATABASES.CHAT, APPWRITE_CONFIG.TABLES.CHAT.PROFILES, [
+    const profileResult = await databases.listRows(KYLRIX_CONFIG.DATABASES.CHAT, KYLRIX_CONFIG.TABLES.CHAT.PROFILES, [
       Query.equal('userId', user.$id),
       Query.limit(1),
       Query.select(['$id', 'userId', 'tier'])]);
     if (profileResult.total > 0) {
-      await databases.updateRow(APPWRITE_CONFIG.DATABASES.CHAT, APPWRITE_CONFIG.TABLES.CHAT.PROFILES, profileResult.rows[0].$id, {
+      await databases.updateRow(KYLRIX_CONFIG.DATABASES.CHAT, KYLRIX_CONFIG.TABLES.CHAT.PROFILES, profileResult.rows[0].$id, {
         tier: 'PRO'});
     }
   } catch {}
@@ -701,7 +669,7 @@ export async function hydrateSessionAction(jwt?: string | null) {
 
   try {
     const [profileRes, entitlement, tokenBal, walletsRes, activityRes] = await Promise.all([
-      databases.listRows(CHAT_DB_ID, APPWRITE_CONFIG.TABLES.CHAT.PROFILES, [
+      databases.listRows(CHAT_DB_ID, KYLRIX_CONFIG.TABLES.CHAT.PROFILES, [
         Query.equal('userId', userId),
         Query.limit(1)]),
       getVerifiedProEntitlementForUser(userId),
@@ -709,11 +677,11 @@ export async function hydrateSessionAction(jwt?: string | null) {
           const { InternalKylrixTokenService } = await import('@/lib/services/internal/kylrix-token');
           return InternalKylrixTokenService.getUserBalance(userId);
       })(),
-      databases.listRows(APPWRITE_CONFIG.DATABASES.PASSWORD_MANAGER, APPWRITE_CONFIG.TABLES.PASSWORD_MANAGER.WALLETS, [
+      databases.listRows(KYLRIX_CONFIG.DATABASES.PASSWORD_MANAGER, KYLRIX_CONFIG.TABLES.PASSWORD_MANAGER.WALLETS, [
         Query.equal('ownerId', `user:${userId}`),
         Query.equal('type', 'main'),
         Query.limit(10)]),
-      databases.listRows(CHAT_DB_ID, APPWRITE_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS, [
+      databases.listRows(CHAT_DB_ID, KYLRIX_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS, [
         Query.equal('userId', userId),
         Query.orderDesc('$updatedAt'),
         Query.limit(1)])

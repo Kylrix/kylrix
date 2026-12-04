@@ -43,7 +43,7 @@ import { exportToMarkdown, exportToPDF } from '@/lib/utils/export';
 import { KylrixWYSIWYGEditor } from '@/components/editor/KylrixWYSIWYGEditor';
 import { useTask } from '@/context/TaskContext';
 import { useAI } from '@/hooks/useAI';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { Query } from '@/lib/data';
 import { usePresence } from '@/components/providers/PresenceProvider';
 import { useToast } from '@/components/ui/Toast';
@@ -111,8 +111,8 @@ export default function TaskDetails({ taskId, onBack }: TaskDetailsProps) {
   useEffect(() => {
     if (taskId) {
       const unsub = joinResource(
-        APPWRITE_CONFIG.DATABASES.FLOW,
-        APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+        KYLRIX_CONFIG.DATABASES.FLOW,
+        KYLRIX_CONFIG.TABLES.FLOW.TASKS,
         taskId
       );
       return () => {

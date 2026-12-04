@@ -45,6 +45,10 @@ import { UsersService } from '@/lib/services/users';
 import { toast } from 'react-hot-toast';
 import { TelegramDrawer } from '@/components/overlays/TelegramDrawer';
 import { checkTelegramConnection } from '@/lib/actions/telegram';
+import { readSnapshot, writeSnapshot } from '@/lib/local-first/snapshot';
+
+const TELEGRAM_STATUS_SNAPSHOT = 'telegram:connected';
+const TELEGRAM_STATUS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 import { MultiSectionContainer } from '@/context/SectionContext';
 import { useAppwriteVault } from '@/context/appwrite-context';
 import { getUserProfilePicId, getEffectiveUsername } from '@/lib/utils';
@@ -298,9 +302,23 @@ function SettingsPageInner() {
     useEffect(() => {
         let active = true;
         async function checkTg() {
+            // Hydrate instantly from the last known snapshot, then revalidate.
+            const cached = readSnapshot<{ isVerified?: boolean }>(
+                TELEGRAM_STATUS_SNAPSHOT,
+                TELEGRAM_STATUS_TTL_MS
+            );
+            if (active && cached && typeof cached.isVerified === 'boolean') {
+                setTelegramConnected(cached.isVerified);
+            }
+            // Offline: keep the cached snapshot, never block on the network.
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
             try {
                 const res = await checkTelegramConnection();
-                if (active) setTelegramConnected(Boolean(res.success && res.isVerified));
+                if (active && res.success) {
+                    const verified = Boolean(res.isVerified);
+                    setTelegramConnected(verified);
+                    writeSnapshot(TELEGRAM_STATUS_SNAPSHOT, { isVerified: verified });
+                }
             } catch (err) {
                 console.warn('Failed to check Telegram connection:', err);
             }
@@ -1282,6 +1300,8 @@ function SettingsPageInner() {
                 onClose={() => setTgDrawerOpen(false)}
                 onSuccess={() => {
                     setTgDrawerOpen(false);
+                    setTelegramConnected(true);
+                    writeSnapshot(TELEGRAM_STATUS_SNAPSHOT, { isVerified: true });
                 }}
             />
         )}

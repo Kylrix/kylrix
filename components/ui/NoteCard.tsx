@@ -44,7 +44,7 @@ import { ObjectCard } from '@/components/objects/ObjectCard';
 import { ObjectCardMeta } from '@/components/objects/ObjectCardMeta';
 import { noteToCard } from '@/lib/objects/adapters';
 import { sidebarIgnoreProps } from '@/constants/sidebar';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 
 interface NoteCardProps {
   note: Notes;
@@ -99,14 +99,14 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
         // Add to local trash cache immediately so /trash reflects it with 0ms delay
         const trashCacheKey = `trash_all_${uid}`;
         const existingTrash = (await LocalEngine.cacheGet<any[]>(trashCacheKey)) || [];
-        const { APPWRITE_CONFIG } = await import('@/lib/data');
+        const { KYLRIX_CONFIG } = await import('@/lib/data');
         const newTrashItem = {
           id: note.$id,
           title: note.title || 'Untitled Note',
           type: 'Note',
           deletedAt: new Date().toISOString(),
-          databaseId: APPWRITE_CONFIG.DATABASES.NOTE,
-          tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES,
+          databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
+          tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES,
           projectId: (note as any).projectId || undefined,
           isWorkspace: Boolean((note as any).isWorkspace || (note as any).projectId),
         };
@@ -188,7 +188,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
           const url = payload.metadata?.fileUrl || payload.src || payload.url;
           if (url) return url;
           if (payload.childId && payload.bucketId) {
-            return `${APPWRITE_CONFIG.ENDPOINT}/storage/buckets/${payload.bucketId}/files/${payload.childId}/view?project=${APPWRITE_CONFIG.PROJECT_ID}`;
+            return `${KYLRIX_CONFIG.ENDPOINT}/storage/buckets/${payload.bucketId}/files/${payload.childId}/view?project=${KYLRIX_CONFIG.PROJECT_ID}`;
           }
         }
       } catch {}
@@ -202,7 +202,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
           if (parsed?.mimeType?.startsWith('image/') || parsed?.name?.match(/\.(jpeg|jpg|gif|png|webp|svg)$/i)) {
             if (parsed.fileUrl) return parsed.fileUrl;
             if (parsed.$id && parsed.bucketId) {
-              return `${APPWRITE_CONFIG.ENDPOINT}/storage/buckets/${parsed.bucketId}/files/${parsed.$id}/view?project=${APPWRITE_CONFIG.PROJECT_ID}`;
+              return `${KYLRIX_CONFIG.ENDPOINT}/storage/buckets/${parsed.bucketId}/files/${parsed.$id}/view?project=${KYLRIX_CONFIG.PROJECT_ID}`;
             }
           }
         } catch {}

@@ -1,127 +1,82 @@
+'use client';
+
 /**
- * Data Porter Client
- * ------------------
- * Client-side SDK for the data-porter Appwrite Function.
- * Handles import/export operations with progress tracking and fallback.
+ * Compatibility adapter for the Porter UI.
+ * Canonical export lives in the `exportUserDataAction` server action; import lives in
+ * `lib/data-transfer/import.ts`. No server-side porter function exists anymore.
  */
-
-import { Functions, ExecutionMethod, client, APPWRITE_CONFIG } from '@/lib/data';
-
-const functions = new Functions(client);
-
-// Function ID — must be set after deploying the function
-const DATA_PORTER_FUNCTION_ID = APPWRITE_CONFIG.FUNCTIONS.DATA_PORTER || 'data-porter';
+import { exportUserDataAction } from '@/lib/actions/data-transfer';
+import { DEFAULT_EXPORT_CATEGORIES } from '@/lib/data-transfer/format';
 
 export interface PorterImportResult {
-    success: boolean;
-    summary: {
-        foldersCreated?: number;
-        credentialsCreated?: number;
-        totpSecretsCreated?: number;
-        errors?: number;
-        skipped?: number;
-        skippedExisting?: number;
-        // Version 2 structure
-        vaultFolders?: { created: number; reused: number; errors: number };
-        vaultCredentials?: { created: number; reused: number; errors: number };
-        vaultTotpSecrets?: { created: number; reused: number; errors: number };
-        tags?: { created: number; reused: number; errors: number };
-        notes?: { created: number; reused: number; errors: number };
-        forms?: { created: number; reused: number; errors: number };
-        tasks?: { created: number; reused: number; errors: number };
-        events?: { created: number; reused: number; errors: number };
-    };
-    errors: string[];
+  success: boolean;
+  summary: {
+    foldersCreated?: number;
+    credentialsCreated?: number;
+    totpSecretsCreated?: number;
+    errors?: number;
+    skipped?: number;
+    skippedExisting?: number;
+    vaultFolders?: { created: number; reused: number; errors: number };
+    vaultCredentials?: { created: number; reused: number; errors: number };
+    vaultTotpSecrets?: { created: number; reused: number; errors: number };
+    tags?: { created: number; reused: number; errors: number };
+    notes?: { created: number; reused: number; errors: number };
+    forms?: { created: number; reused: number; errors: number };
+    tasks?: { created: number; reused: number; errors: number };
+    events?: { created: number; reused: number; errors: number };
+  };
+  errors: string[];
 }
 
 export interface PorterExportResult {
-    success: boolean;
-    data: {
-        version: number;
-        format: string;
-        exportedAt: string;
-        userId: string;
-        // Version 1 structures
-        folders?: any[];
-        credentials?: any[];
-        totpSecrets?: any[];
-        // Version 2 structures
-        data?: {
-            vault: {
-                folders: any[];
-                credentials: any[];
-                totpSecrets: any[];
-            };
-            notes: {
-                rows: any[];
-                tags: any[];
-            };
-            flow: {
-                forms: any[];
-                tasks: any[];
-                events: any[];
-            };
-        };
+  success: boolean;
+  data: {
+    version: number;
+    format: string;
+    exportedAt: string;
+    userId: string;
+    folders?: any[];
+    credentials?: any[];
+    totpSecrets?: any[];
+    data?: {
+      vault: { folders: any[]; credentials: any[]; totpSecrets: any[] };
+      notes: { rows: any[]; tags: any[] };
+      flow: { forms: any[]; tasks: any[]; events: any[] };
     };
+  };
 }
 
-/**
- * Import data via the server-side function (bypasses rate limits).
- */
 export async function porterImport(
-    userId: string,
-    format: 'bitwarden' | 'kylrixvault' | 'kylrixworkspace',
-    data: any
+  _userId: string,
+  _format: 'bitwarden' | 'kylrixvault' | 'kylrixworkspace',
+  _data: any,
 ): Promise<PorterImportResult> {
-    try {
-        const execution = await functions.createExecution(
-            DATA_PORTER_FUNCTION_ID,
-            JSON.stringify({
-                action: 'import',
-                userId,
-                format,
-                data}),
-            false, // async = false (synchronous execution, we wait for result)
-            '/', // path
-            ExecutionMethod.POST // method
-        );
-
-        if (execution.status === 'failed') {
-            throw new Error(execution.responseBody || 'Function execution failed');
-        }
-
-        const result = JSON.parse(execution.responseBody);
-        return result;
-    } catch (error: unknown) {
-        console.error('[DataPorter] Import via function failed:', error);
-        throw error;
-    }
+  throw new Error('Server-side import is unavailable; use the local importer.');
 }
 
-/**
- * Export entire workspace via the server-side function.
- * Returns a JSON object that can be downloaded as a file.
- */
-export async function porterExport(userId: string): Promise<PorterExportResult> {
-    try {
-        const execution = await functions.createExecution(
-            DATA_PORTER_FUNCTION_ID,
-            JSON.stringify({
-                action: 'export',
-                userId}),
-            false,
-            '/',
-            ExecutionMethod.POST
-        );
-
-        if (execution.status === 'failed') {
-            throw new Error(execution.responseBody || 'Function execution failed');
-        }
-
-        const result = JSON.parse(execution.responseBody);
-        return result;
-    } catch (error: unknown) {
-        console.error('[DataPorter] Export via function failed:', error);
-        throw error;
-    }
+export async function porterExport(_userId: string): Promise<PorterExportResult> {
+  const { bundle } = await exportUserDataAction({ categories: [...DEFAULT_EXPORT_CATEGORIES] });
+  const vault = bundle.data.vault;
+  return {
+    success: true,
+    data: {
+      version: bundle.version,
+      format: bundle.format,
+      exportedAt: bundle.exportedAt,
+      userId: bundle.userId,
+      folders: vault.workspaces,
+      credentials: vault.credentials,
+      totpSecrets: vault.totpSecrets,
+      data: {
+        vault: {
+          folders: vault.workspaces,
+          credentials: vault.credentials,
+          totpSecrets: vault.totpSecrets,
+        },
+        notes: { rows: bundle.data.notes, tags: [] },
+        flow: { forms: bundle.data.forms, tasks: bundle.data.goals, events: bundle.data.events },
+      },
+    },
+  };
 }

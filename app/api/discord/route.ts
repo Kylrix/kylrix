@@ -6,7 +6,7 @@ import type { ApiActor } from '@/lib/api/guard';
 import { PairingService } from '@/lib/services/pairing';
 import { PatService } from '@/lib/services/pats';
 import { systemTables } from '@/lib/data/system-tables';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
@@ -504,8 +504,8 @@ export async function resolveActorForDiscordUser(
   try {
     const tables = systemTables();
     const fetchAppwrite = tables.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+      databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
       queries: [
         `equal("clientId", "discord_account")`,
         `equal("nonce", ${JSON.stringify(callerId)})`,
@@ -572,8 +572,8 @@ export async function linkDiscordUserAccount(
   try {
     const tables = systemTables();
     const existing = await tables.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+      databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
       queries: [
         `equal("clientId", "discord_account")`,
         `equal("nonce", ${JSON.stringify(callerId)})`,
@@ -586,8 +586,8 @@ export async function linkDiscordUserAccount(
 
     if (existing.rows.length > 0) {
       await tables.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-        tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+        tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
         rowId: existing.rows[0].$id,
         data: {
           userId,
@@ -599,8 +599,8 @@ export async function linkDiscordUserAccount(
       });
     } else {
       await tables.createRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-        tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+        tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
         rowId: ulid(),
         data: {
           clientId: 'discord_account',
@@ -633,8 +633,8 @@ export async function unlinkDiscordUserAccount(callerId: string): Promise<void> 
   try {
     const tables = systemTables();
     const existing = await tables.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+      databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
       queries: [
         `equal("clientId", "discord_account")`,
         `equal("nonce", ${JSON.stringify(callerId)})`,
@@ -668,8 +668,8 @@ export async function unlinkDiscordUserAccount(callerId: string): Promise<void> 
   try {
     const tables = systemTables();
     const existing = await tables.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-      tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+      databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+      tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
       queries: [
         `equal("clientId", "discord_account")`,
         `equal("nonce", ${JSON.stringify(callerId)})`,
@@ -678,8 +678,8 @@ export async function unlinkDiscordUserAccount(callerId: string): Promise<void> 
 
     for (const row of existing.rows) {
       await tables.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
-        tableId: APPWRITE_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
+        databaseId: KYLRIX_CONFIG.DATABASES.NOTE || 'passwordManagerDb',
+        tableId: KYLRIX_CONFIG.TABLES.FLOW.OAUTH_CONSENT_REQUESTS || 'oauth_consent_requests',
         rowId: row.$id,
         data: { status: 'denied', decidedAt: new Date().toISOString() },
       }).catch(() => null);

@@ -472,8 +472,8 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
     (async () => {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const { APPWRITE_CONFIG } = await import('@/lib/data');
-        const totpChannel = `databases.${APPWRITE_CONFIG.DATABASES.VAULT}.tables.${APPWRITE_CONFIG.TABLES.VAULT.TOTP_SECRETS}.rows`;
+        const { KYLRIX_CONFIG } = await import('@/lib/data');
+        const totpChannel = `databases.${KYLRIX_CONFIG.DATABASES.VAULT}.tables.${KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS}.rows`;
 
         const cleanup = await LocalEngine.subscribeRealtime(totpChannel, (payload: any) => {
           if (!payload || !payload.$id || cancelled) return;

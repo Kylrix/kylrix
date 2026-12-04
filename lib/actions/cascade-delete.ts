@@ -3,7 +3,7 @@
 import { systemTables } from '@/lib/data/system-tables';
 
 import { Query, createSystemClient } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 
 import { withSystemTransaction } from '@/lib/services/internal/transaction';
 
@@ -25,9 +25,9 @@ async function wipeCollaboratorsAndKeys(
   resourceId: string,
   resourceType: string
 ) {
-  const VAULT_DB = APPWRITE_CONFIG.DATABASES.VAULT;
-  const FLOW_DB = APPWRITE_CONFIG.DATABASES.FLOW;
-  const POLYMORPHIC_COLLABORATORS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
+  const VAULT_DB = KYLRIX_CONFIG.DATABASES.VAULT;
+  const FLOW_DB = KYLRIX_CONFIG.DATABASES.FLOW;
+  const POLYMORPHIC_COLLABORATORS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
 
   // 1. Wipe key mappings — transactional (VAULT DB)
   try {
@@ -84,22 +84,22 @@ async function wipeCollaboratorsAndKeys(
 function getResourceDbAndTable(entityKind: string) {
   const lower = entityKind.toLowerCase();
   if (lower === 'note') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.NOTE, tableId: APPWRITE_CONFIG.TABLES.NOTE.NOTES };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.NOTE, tableId: KYLRIX_CONFIG.TABLES.NOTE.NOTES };
   }
   if (lower === 'goal' || lower === 'task') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.FLOW, tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.FLOW, tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS };
   }
   if (lower === 'password' || lower === 'credential' || lower === 'secret') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.VAULT, tableId: APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.VAULT, tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS };
   }
   if (lower === 'totp') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.PASSWORD_MANAGER, tableId: 'totpSecrets' };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.PASSWORD_MANAGER, tableId: 'totpSecrets' };
   }
   if (lower === 'event') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.KYLRIXFLOW, tableId: 'events' };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.KYLRIXFLOW, tableId: 'events' };
   }
   if (lower === 'form') {
-    return { databaseId: APPWRITE_CONFIG.DATABASES.FLOW, tableId: APPWRITE_CONFIG.TABLES.FLOW.FORMS };
+    return { databaseId: KYLRIX_CONFIG.DATABASES.FLOW, tableId: KYLRIX_CONFIG.TABLES.FLOW.FORMS };
   }
   return null;
 }
@@ -145,27 +145,27 @@ export async function executeCascadeDeleteSecure(
 
   const { storage } = createSystemClient();
 
-  const NOTE_DB = APPWRITE_CONFIG.DATABASES.NOTE;
-  const NOTE_TABLE = APPWRITE_CONFIG.TABLES.NOTE.NOTES;
-  const COMMENTS_TABLE = APPWRITE_CONFIG.TABLES.NOTE.COMMENTS;
-  const REACTIONS_TABLE = APPWRITE_CONFIG.TABLES.NOTE.REACTIONS;
-  const COLLABORATORS_TABLE = APPWRITE_CONFIG.TABLES.NOTE.COLLABORATORS || 'Collaborators';
-  const NOTE_TAGS_TABLE = APPWRITE_CONFIG.TABLES.NOTE.NOTE_TAGS || 'note_tags';
-  const TAGS_TABLE = APPWRITE_CONFIG.TABLES.NOTE.TAGS;
+  const NOTE_DB = KYLRIX_CONFIG.DATABASES.NOTE;
+  const NOTE_TABLE = KYLRIX_CONFIG.TABLES.NOTE.NOTES;
+  const COMMENTS_TABLE = KYLRIX_CONFIG.TABLES.NOTE.COMMENTS;
+  const REACTIONS_TABLE = KYLRIX_CONFIG.TABLES.NOTE.REACTIONS;
+  const COLLABORATORS_TABLE = KYLRIX_CONFIG.TABLES.NOTE.COLLABORATORS || 'Collaborators';
+  const NOTE_TAGS_TABLE = KYLRIX_CONFIG.TABLES.NOTE.NOTE_TAGS || 'note_tags';
+  const TAGS_TABLE = KYLRIX_CONFIG.TABLES.NOTE.TAGS;
 
-  const CHAT_DB = APPWRITE_CONFIG.DATABASES.CHAT;
-  const CALL_LINKS_TABLE = APPWRITE_CONFIG.TABLES.CHAT.CALL_LINKS;
+  const CHAT_DB = KYLRIX_CONFIG.DATABASES.CHAT;
+  const CALL_LINKS_TABLE = KYLRIX_CONFIG.TABLES.CHAT.CALL_LINKS;
 
-  const FLOW_DB = APPWRITE_CONFIG.DATABASES.FLOW;
-  const FORMS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.FORMS;
-  const EVENTS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.EVENTS;
-  const GUESTS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.GUESTS;
+  const FLOW_DB = KYLRIX_CONFIG.DATABASES.FLOW;
+  const FORMS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.FORMS;
+  const EVENTS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.EVENTS;
+  const GUESTS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.GUESTS;
 
-  const VOICE_BUCKET = APPWRITE_CONFIG.BUCKETS.VOICE || 'voice';
+  const VOICE_BUCKET = KYLRIX_CONFIG.BUCKETS.VOICE || 'voice';
 
   // --- 0. AUTHORITATIVE OBJECTS CLEANUP (Unified Attachments) ---
   try {
-    const objectsTable = APPWRITE_CONFIG.TABLES.FLOW.OBJECTS || 'objects';
+    const objectsTable = KYLRIX_CONFIG.TABLES.FLOW.OBJECTS || 'objects';
     const objectsRes = await tables.listRows({
       databaseId: FLOW_DB,
       tableId: objectsTable,
@@ -179,7 +179,7 @@ export async function executeCascadeDeleteSecure(
         if (obj.childKind === 'voice') {
           await storage.deleteFile(VOICE_BUCKET, obj.childId).catch(() => null);
         } else if (obj.childKind === 'file') {
-          const buckets = [APPWRITE_CONFIG.BUCKETS.NOTES_ATTACHMENTS, APPWRITE_CONFIG.BUCKETS.CHAT_UPLOADS, APPWRITE_CONFIG.BUCKETS.FORM_ATTACHMENTS];
+          const buckets = [KYLRIX_CONFIG.BUCKETS.NOTES_ATTACHMENTS, KYLRIX_CONFIG.BUCKETS.CHAT_UPLOADS, KYLRIX_CONFIG.BUCKETS.FORM_ATTACHMENTS];
           for (const b of buckets) {
             try { await storage.deleteFile(b, obj.childId); break; } catch {}
           }
@@ -332,8 +332,8 @@ export async function executeCascadeDeleteSecure(
     }
 
     try {
-      const FLOW_DATABASE_ID = APPWRITE_CONFIG.DATABASES.FLOW;
-      const POLYMORPHIC_COLLABORATORS_TABLE = APPWRITE_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
+      const FLOW_DATABASE_ID = KYLRIX_CONFIG.DATABASES.FLOW;
+      const POLYMORPHIC_COLLABORATORS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
       const polyCollabsRes = await tables.listRows({
         databaseId: FLOW_DATABASE_ID,
         tableId: POLYMORPHIC_COLLABORATORS_TABLE,
@@ -394,7 +394,7 @@ export async function executeCascadeDeleteSecure(
     // E. Delete Vault Key Mappings
     try {
       const mappingsRes = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
         tableId: 'key_mapping',
         queries: [
           Query.equal('resourceType', 'note'),
@@ -405,7 +405,7 @@ export async function executeCascadeDeleteSecure(
       await Promise.all(
         mappingsRes.rows.map((m: any) =>
           tables.deleteRow({
-            databaseId: APPWRITE_CONFIG.DATABASES.VAULT,
+            databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
             tableId: 'key_mapping',
             rowId: m.$id})
         )
@@ -421,7 +421,7 @@ export async function executeCascadeDeleteSecure(
         const meta = (() => {
             try { return typeof note.metadata === 'string' ? JSON.parse(note.metadata) : note.metadata; } catch { return {}; }
         })();
-        const bucketId = meta?.send_object?.bucketId || APPWRITE_CONFIG.BUCKETS.SEND_EPHEMERAL;
+        const bucketId = meta?.send_object?.bucketId || KYLRIX_CONFIG.BUCKETS.SEND_EPHEMERAL;
         const fileId = meta?.send_object?.fileId;
         if (bucketId && fileId) {
             console.log(`[Cascade Delete] Purging ephemeral file: ${fileId} from bucket: ${bucketId}`);
@@ -571,7 +571,7 @@ export async function executeCascadeDeleteSecure(
         }).catch(() => ({ rows: [] })),
         tables.listRows({
           databaseId: FLOW_DB,
-          tableId: APPWRITE_CONFIG.TABLES.FLOW.OBJECTS || 'objects',
+          tableId: KYLRIX_CONFIG.TABLES.FLOW.OBJECTS || 'objects',
           queries: [
             Query.equal('parentId', rowId),
             Query.equal('childKind', 'form'),
@@ -643,7 +643,7 @@ export async function executeCascadeDeleteSecure(
     // A. Clean up cover image from storage
     if (coverImageId) {
       console.log(`[Cascade Delete] Purging event cover: ${coverImageId}`);
-      await storage.deleteFile(APPWRITE_CONFIG.BUCKETS.EVENT_COVERS, coverImageId).catch(err => {
+      await storage.deleteFile(KYLRIX_CONFIG.BUCKETS.EVENT_COVERS, coverImageId).catch(err => {
         console.warn(`[Cascade Delete] Failed to delete event cover file ${coverImageId}:`, err?.message);
       });
     }
@@ -735,13 +735,13 @@ export async function executeCascadeDeleteSecure(
   }
 
   // --- 6. CASCADE FOR TASKS ---
-  else if (databaseId === FLOW_DB && tableId === APPWRITE_CONFIG.TABLES.FLOW.TASKS) {
+  else if (databaseId === FLOW_DB && tableId === KYLRIX_CONFIG.TABLES.FLOW.TASKS) {
     console.log(`[Cascade Delete] Triggered task cascade cleanup for: ${rowId}`);
 
     // A. Fetch task to get attachments and discussion links
     let attachmentIds: string[] = [];
     try {
-      const taskDoc = await tables.getRow<any>({ databaseId: FLOW_DB, tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS, rowId });
+      const taskDoc = await tables.getRow<any>({ databaseId: FLOW_DB, tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS, rowId });
       if (taskDoc && Array.isArray(taskDoc.attachmentIds)) {
         attachmentIds = taskDoc.attachmentIds;
       }
@@ -754,7 +754,7 @@ export async function executeCascadeDeleteSecure(
       console.log(`[Cascade Delete] Purging ${attachmentIds.length} task attachments`);
       await Promise.all(
         attachmentIds.map((fileId: any) =>
-          storage.deleteFile(APPWRITE_CONFIG.BUCKETS.NOTES_ATTACHMENTS, fileId).catch((err: any) => {
+          storage.deleteFile(KYLRIX_CONFIG.BUCKETS.NOTES_ATTACHMENTS, fileId).catch((err: any) => {
             console.warn(`[Cascade Delete] Failed to delete task attachment ${fileId}:`, err?.message);
           })
         )
@@ -765,12 +765,12 @@ export async function executeCascadeDeleteSecure(
     try {
       const subtasksRes = await tables.listRows({
         databaseId: FLOW_DB,
-        tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+        tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
         queries: [Query.equal('parentId', rowId), Query.limit(1000)] as any});
 
       await Promise.all(
         subtasksRes.rows.map((subtask: any) =>
-          executeCascadeDeleteSecure(FLOW_DB, APPWRITE_CONFIG.TABLES.FLOW.TASKS, subtask.$id, projectDeleteMode, jwt)
+          executeCascadeDeleteSecure(FLOW_DB, KYLRIX_CONFIG.TABLES.FLOW.TASKS, subtask.$id, projectDeleteMode, jwt)
         )
       );
       
@@ -779,7 +779,7 @@ export async function executeCascadeDeleteSecure(
         subtasksRes.rows.map((subtask: any) =>
           tables.deleteRow({
             databaseId: FLOW_DB,
-            tableId: APPWRITE_CONFIG.TABLES.FLOW.TASKS,
+            tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
             rowId: subtask.$id})
         )
       );
@@ -826,7 +826,7 @@ export async function executeCascadeDeleteSecure(
   }
 
   // --- 7. CASCADE FOR CREDENTIALS/SECRETS ---
-  else if (databaseId === APPWRITE_CONFIG.DATABASES.VAULT && tableId === APPWRITE_CONFIG.TABLES.VAULT.CREDENTIALS) {
+  else if (databaseId === KYLRIX_CONFIG.DATABASES.VAULT && tableId === KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS) {
     console.log(`[Cascade Delete] Triggered credential cascade cleanup for: ${rowId}`);
 
     try {

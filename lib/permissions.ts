@@ -1,6 +1,6 @@
-import { Permission, Role, APPWRITE_CONFIG } from '@/lib/data';
+import { Permission, Role, KYLRIX_CONFIG } from '@/lib/data';
 
-const {} = APPWRITE_CONFIG;
+const {} = KYLRIX_CONFIG;
 
 /**
  * Permission levels for events

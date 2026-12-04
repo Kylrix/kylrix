@@ -5,17 +5,10 @@ import { useSearchParams } from 'next/navigation';
 import { ShieldCheck, ShieldX, Loader2, UserCheck, Users } from 'lucide-react';
 import { account } from '@/lib/data';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { getApp } from '@/lib/oauth2/apps';
-import {
-  approveGrant,
-  authorize,
-  getGrant,
-  rejectGrant,
-  type Oauth2Grant,
-} from '@/lib/oauth2/oauth2';
 import { isLockedOidcScope, scopeLabel } from '@/lib/oauth2/config';
-import { OAuth2HttpError } from '@/lib/oauth2/http';
 import { useAuth } from '@/context/auth/AuthContext';
+
+type ConsentRequest = { clientId: string; scopes: string[] };
 
 export function ConsentScreen() {
   const searchParams = useSearchParams();
@@ -26,10 +19,13 @@ export function ConsentScreen() {
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [grant, setGrant] = useState<Oauth2Grant | null>(null);
+  const [request, setRequest] = useState<ConsentRequest | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [app, setApp] = useState<any>(null);
-  const grantIdParam = searchParams.get('grant_id') || searchParams.get('grantId');
+  const [accountLabel, setAccountLabel] = useState('');
+  const [app, setApp] = useState<{ name: string; tagline: string; logoUri: string } | null>(null);
+
+  const clientIdParam = searchParams.get('client_id') || searchParams.get('clientId');
+  const scopeParam = searchParams.get('scope') || 'openid profile email';
   const prompts = useMemo(() => {
     const raw = searchParams.get('prompt') || '';
     return raw.split(/\s+/).filter(Boolean);
@@ -38,142 +34,57 @@ export function ConsentScreen() {
   const forceAccountSelect = prompts.includes('select_account');
 
   useEffect(() => {
-    if (forceAccountSelect && isAuthenticated && !grantIdParam) {
+    if (forceAccountSelect && isAuthenticated && !request) {
       setNeedsSignIn(true);
     }
-  }, [forceAccountSelect, isAuthenticated, grantIdParam]);
-
-  const authorizeParams = useMemo(
-    () => ({
-      clientId: searchParams.get('client_id') || undefined,
-      redirectUri: searchParams.get('redirect_uri') || undefined,
-      responseType: searchParams.get('response_type') || undefined,
-      scope: searchParams.get('scope') || undefined,
-      state: searchParams.get('state') || undefined,
-      nonce: searchParams.get('nonce') || undefined,
-      codeChallenge: searchParams.get('code_challenge') || undefined,
-      codeChallengeMethod: searchParams.get('code_challenge_method') || undefined,
-      prompt: searchParams.get('prompt') || undefined,
-      maxAge: searchParams.get('max_age') || undefined,
-      authorizationDetails: searchParams.get('authorization_details') || undefined,
-      resource: searchParams.get('resource') || undefined,
-      audience: searchParams.get('audience') || undefined,
-      requestUri: searchParams.get('request_uri') || undefined,
-    }),
-    [searchParams]
-  );
-
-  const hydrateGrant = useCallback(async (grantId: string) => {
-    const g = await getGrant(grantId);
-    setGrant(g);
-    setSelected([...g.scopes]);
-    try {
-      setApp(await getApp(g.appId));
-    } catch {
-      setApp(null);
-    }
-  }, []);
+  }, [forceAccountSelect, isAuthenticated, request]);
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
     setError(null);
     setNeedsSignIn(false);
     try {
-      if (searchParams.has('sig') || (searchParams.has('client_id') && !grantIdParam && !searchParams.has('response_type'))) {
-        // Better Auth OAuth2 consent request
-        const clientId = searchParams.get('client_id') || 'OAuth Client';
-        const rawScopes = searchParams.get('scope') || 'openid profile email';
-        const parsedScopes = rawScopes.split(/\s+/).filter(Boolean);
-
-        let clientMeta = { name: clientId, tagline: 'OAuth 2.1 Application', logoUri: '' };
-        try {
-          const clientRes = await fetch(`/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`);
-          if (clientRes.ok) {
-            const data = await clientRes.json();
-            if (data?.name) clientMeta.name = data.name;
-            if (data?.icon) clientMeta.logoUri = data.icon;
-            if (data?.uri) clientMeta.tagline = data.uri;
-          }
-        } catch {}
-
-        setApp(clientMeta);
-        setGrant({
-          $id: 'better_auth',
-          userId: '',
-          appId: clientId,
-          scopes: parsedScopes,
-          resources: [],
-          authorizationDetails: '',
-          prompt: 'consent',
-          redirectUri: searchParams.get('redirect_uri') || '',
-          authTime: Date.now(),
-          expire: '',
-          $createdAt: new Date().toISOString(),
-          $updatedAt: new Date().toISOString(),
-        });
-        setSelected(parsedScopes);
-        return;
-      }
-
-      if (grantIdParam) {
-        await account.get();
-        await hydrateGrant(grantIdParam);
-        return;
-      }
-
-      // No grant_id: signed-out users keep authorize params; signed-in create the grant.
-      try {
-        await account.get();
-      } catch {
-        setNeedsSignIn(true);
-        return;
-      }
-
-      const hasAuthorizeHints =
-        !!authorizeParams.clientId ||
-        !!authorizeParams.requestUri ||
-        !!authorizeParams.redirectUri;
-
-      if (!hasAuthorizeHints) {
+      if (!clientIdParam) {
         setError('This permission request is incomplete. Open it again from the app.');
         return;
       }
 
-      const result = await authorize(authorizeParams);
-      if (result.redirectUrl) {
-        window.location.assign(result.redirectUrl);
-        return;
-      }
-      if (!result.grantId) {
-        setError('Could not start the permission request.');
-        return;
-      }
-      // Keep grant_id in the URL for refresh / share
-      const url = new URL(window.location.href);
-      url.searchParams.set('grant_id', result.grantId);
-      window.history.replaceState({}, '', url.toString());
-      await hydrateGrant(result.grantId);
-    } catch (err: any) {
-      if (err instanceof OAuth2HttpError && err.status === 401) {
+      const sessionUser = await account.get();
+      if (!sessionUser?.$id) {
         setNeedsSignIn(true);
         return;
       }
-      const msg = String(err?.message || '');
-      if (/guest|unauthorized|401|missing scopes|not authorized/i.test(msg)) {
-        setNeedsSignIn(true);
-        return;
-      }
-      setError(msg || 'Could not load this request');
+      setAccountLabel(sessionUser.name || sessionUser.email || sessionUser.$id);
+
+      const scopes = scopeParam.split(/\s+/).filter(Boolean);
+      setRequest({ clientId: clientIdParam, scopes });
+      setSelected(scopes);
+
+      let meta = { name: clientIdParam, tagline: 'OAuth 2.1 Application', logoUri: '' };
+      try {
+        const clientRes = await fetch(
+          `/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientIdParam)}`
+        );
+        if (clientRes.ok) {
+          const data = await clientRes.json();
+          if (data?.name) meta.name = data.name;
+          if (data?.icon) meta.logoUri = data.icon;
+          if (data?.uri) meta.tagline = data.uri;
+        }
+      } catch {}
+      setApp(meta);
+    } catch {
+      setError('Could not load this request');
     } finally {
       setLoading(false);
     }
-  }, [authorizeParams, grantIdParam, hydrateGrant]);
+  }, [clientIdParam, scopeParam]);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
-  // After login drawer succeeds, continue the grant flow automatically.
+  // After login drawer succeeds, continue the consent flow automatically.
   useEffect(() => {
     if (!authLoading && isAuthenticated && needsSignIn) {
       void bootstrap();
@@ -187,74 +98,46 @@ export function ConsentScreen() {
     );
   };
 
-  const onApprove = async () => {
-    if (!grant) return;
+  const submitConsent = async (accept: boolean, scope?: string) => {
     setActing(true);
     setError(null);
     try {
-      const locked = grant.scopes.filter(isLockedOidcScope);
-      const optional = selected.filter((s) => !isLockedOidcScope(s));
-      const finalScopes = Array.from(new Set([...locked, ...optional]));
-
-      if (grant.$id === 'better_auth' || searchParams.has('sig')) {
-        const res = await fetch('/api/auth/oauth2/consent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            accept: true,
-            scope: finalScopes.join(' '),
-            oauth_query: window.location.search,
-          }),
-        });
-        const data = await res.json();
-        const redirect = data?.redirect_uri || data?.redirectUrl;
-        if (redirect) {
-          window.location.assign(redirect);
-          return;
-        }
+      const res = await fetch('/api/auth/oauth2/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accept,
+          ...(scope ? { scope } : {}),
+          oauth_query: window.location.search,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
         throw new Error(data?.message || data?.error_description || 'Consent processing failed');
       }
-
-      const res = await approveGrant({
-        grantId: grant.$id,
-        scope: finalScopes.join(' '),
-      });
-      window.location.assign(res.redirectUrl);
+      const redirect = data?.redirect_uri || data?.redirectUrl || data?.url;
+      if (redirect) {
+        window.location.assign(redirect);
+        return;
+      }
+      throw new Error(data?.message || data?.error_description || 'Consent processing failed');
     } catch (err: any) {
-      setError(err?.message || 'Could not allow access');
+      setError(err?.message || 'Could not process this request');
       setActing(false);
     }
   };
 
-  const onReject = async () => {
-    if (!grant) return;
-    setActing(true);
-    setError(null);
-    try {
-      if (grant.$id === 'better_auth' || searchParams.has('sig')) {
-        const res = await fetch('/api/auth/oauth2/consent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            accept: false,
-            oauth_query: window.location.search,
-          }),
-        });
-        const data = await res.json();
-        const redirect = data?.redirect_uri || data?.redirectUrl;
-        if (redirect) {
-          window.location.assign(redirect);
-          return;
-        }
-        throw new Error(data?.message || data?.error_description || 'Denial processing failed');
-      }
+  const onApprove = async () => {
+    if (!request) return;
+    const locked = request.scopes.filter(isLockedOidcScope);
+    const optional = selected.filter((s) => !isLockedOidcScope(s));
+    const finalScopes = Array.from(new Set([...locked, ...optional]));
+    await submitConsent(true, finalScopes.join(' '));
+  };
 
-      const res = await rejectGrant(grant.$id);
-      window.location.assign(res.redirectUrl);
-    } catch (err: any) {
-      setError(err?.message || 'Could not deny access');
-      setActing(false);
-    }
+  const onReject = async () => {
+    if (!request) return;
+    await submitConsent(false);
   };
 
   const appName = app?.name || 'An app';
@@ -316,9 +199,8 @@ export function ConsentScreen() {
           <div className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
             {error}
           </div>
-        ) : grant ? (
+        ) : request ? (
           <>
-            {/* OIDC Account Selector Bar */}
             <div className="rounded-2xl bg-[#0A0908] border border-white/[0.06] p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="h-8 w-8 rounded-xl bg-[#6366F1]/10 border border-[#6366F1]/20 grid place-items-center shrink-0">
@@ -326,7 +208,7 @@ export function ConsentScreen() {
                 </span>
                 <div className="min-w-0">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/40 block">Signed in as</span>
-                  <span className="text-xs font-extrabold text-white truncate block">{grant.userId}</span>
+                  <span className="text-xs font-extrabold text-white truncate block">{accountLabel}</span>
                 </div>
               </div>
               <button
@@ -341,12 +223,13 @@ export function ConsentScreen() {
                 Switch account
               </button>
             </div>
+
             <div className="space-y-2">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/40">
                 Permissions
               </p>
               <ul className="space-y-2">
-                {grant.scopes.map((scope) => {
+                {request.scopes.map((scope) => {
                   const locked = isLockedOidcScope(scope);
                   const on = selected.includes(scope);
                   return (
@@ -378,12 +261,6 @@ export function ConsentScreen() {
               </ul>
             </div>
 
-            {error ? (
-              <div className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-                {error}
-              </div>
-            ) : null}
-
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
@@ -407,7 +284,7 @@ export function ConsentScreen() {
           </>
         ) : null}
 
-        {!loading && !needsSignIn && !grant && !error ? (
+        {!loading && !needsSignIn && !request && !error ? (
           <p className="text-sm text-white/45 text-center py-6">Nothing to review.</p>
         ) : null}
       </div>

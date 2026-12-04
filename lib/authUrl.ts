@@ -1,4 +1,4 @@
-import { APPWRITE_CONFIG } from './appwrite/config';
+import { KYLRIX_CONFIG } from './data';
 import { getEcosystemUrl } from './constants';
 
 /**
@@ -29,7 +29,7 @@ function getSourceURL(): string {
   }
 
   // Server-side fallback
-  const appSubdomain = APPWRITE_CONFIG.SYSTEM.DOMAIN || "kylrix.space";
+  const appSubdomain = KYLRIX_CONFIG.SYSTEM.DOMAIN || "kylrix.space";
   const protocol = process.env.NODE_ENV === "development" ? "http:" : "https:";
   return `${protocol}//${appSubdomain}/dashboard`;
 }

@@ -1,11 +1,11 @@
 import { Permission, Query, Role } from '@/lib/data';
 import { systemTables } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { ledgerMeetsFeature } from '@/lib/config/pricing-plans';
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
 import { BillingUiTier } from '@/lib/subscription/tier-resolution';
 
-const DB = APPWRITE_CONFIG.DATABASES.FLOW;
+const DB = KYLRIX_CONFIG.DATABASES.FLOW;
 const PAT_RATE = 'pat_rate_state';
 const USER_RATE = 'api_user_rate_state';
 

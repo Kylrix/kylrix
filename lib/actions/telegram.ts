@@ -3,14 +3,15 @@
 import { systemTables } from '@/lib/data/system-tables';
 
 
-import { APPWRITE_CONFIG } from '@/lib/data';
-import { Permission, Role, Query, createSystemClient } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
+import { Permission, Role, Query, getUserPreferences, mergeUserPreferences } from '@/lib/data';
 import { z } from 'zod';
 import { JWTSchema } from '@/lib/validations/schemas';
 import {
   TELEGRAM_PREFS_KEY,
   parseTelegramNotificationPreferences,
   type TelegramNotificationPreferences} from '@/lib/telegram/notification-preferences';
+
 
 /**
  * Stage 1: Initial Connect
@@ -45,8 +46,8 @@ export async function initializeTelegramConnection(
     let existingDoc: any = null;
     try {
       existingDoc = await databases.getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-        tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+        databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+        tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
         rowId: userId
       });
     } catch (_e) {
@@ -93,8 +94,8 @@ export async function initializeTelegramConnection(
     if (existingDoc) {
       // Overwrite/update if it exists, resetting pairing state
       updatedDoc = await databases.updateRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-        tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+        databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+        tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
         rowId: userId,
         data: {
           pair_code: pairCode,
@@ -106,8 +107,8 @@ export async function initializeTelegramConnection(
       // Create a new document with the document ID explicitly set to the user ID.
       // Set access control permissions: only read and delete for the resource owner.
       updatedDoc = await databases.createRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-        tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+        databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+        tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
         rowId: userId,
         data: {
           pair_code: pairCode,
@@ -156,66 +157,26 @@ export async function checkTelegramConnection(jwt?: string) {
     if (!actor?.$id) {
       return { success: false, error: 'Unauthorized' };
     }
-    const userId = actor.$id;
 
-    // 1. Primary Check in Turso
-    try {
-      const { db } = await import('@/lib/db');
-      const schema = await import('@/lib/db/schema');
-      const { eq } = await import('drizzle-orm');
-      const tursoRows = await db
-        .select()
-        .from(schema.telegramConnections)
-        .where(eq(schema.telegramConnections.id, userId))
-        .limit(1);
+    // Single authoritative read. Turso is the source of truth; no fallback
+    // reads and no listener kick (polling status must stay read-only).
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const rows = await db
+      .select({
+        isVerified: schema.telegramConnections.isVerified,
+        tgUsername: schema.telegramConnections.tgUsername,
+      })
+      .from(schema.telegramConnections)
+      .where(eq(schema.telegramConnections.id, actor.$id))
+      .limit(1);
 
-      if (tursoRows.length > 0 && tursoRows[0].isVerified) {
-        return {
-          success: true,
-          isVerified: true,
-          tgUsername: tursoRows[0].tgUsername || 'User',
-        };
-      }
-    } catch {}
-
-    const databases = systemTables();
-
-    const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_API;
-    if (botToken) {
-      syncServerTelegramListener().catch(err =>
-        console.error('[telegram-bot] Failed to sync listener:', err)
-      );
-    }
-
-    try {
-      const doc: any = await databases.getRow({
-        databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-        tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
-        rowId: userId
-      });
-      if (doc?.is_verified) {
-        // Sync to Turso opportunistically
-        const { upsertTelegramConnectionTurso } = await import('@/lib/actions/turso-ops');
-        await upsertTelegramConnectionTurso({
-          id: userId,
-          pairCode: doc.pair_code || null,
-          tgChatId: doc.tg_chat_id || null,
-          tgUsername: doc.tg_username || null,
-          isVerified: true,
-          createdAt: doc.$createdAt || new Date().toISOString(),
-        }).catch(() => {});
-      }
-      return {
-        success: true,
-        isVerified: !!doc?.is_verified,
-        tgUsername: doc?.tg_username || null};
-    } catch (_e: any) {
-      // Record not found is not an error, it just means not linked
-      return {
-        success: true,
-        isVerified: false,
-        tgUsername: null};
-    }
+    return {
+      success: true,
+      isVerified: Boolean(rows[0]?.isVerified),
+      tgUsername: rows[0]?.tgUsername || null,
+    };
   } catch (error: any) {
     console.error('[telegram] Failed to check connection:', error);
     return { success: false, error: error?.message || 'Failed to check connection' };
@@ -232,10 +193,8 @@ export async function getTelegramNotificationPreferences(jwt?: string) {
       return { success: false, error: 'Unauthorized' };
     }
 
-    const { users } = createSystemClient();
-    const userDoc = await users.get(actor.$id);
     const preferences = parseTelegramNotificationPreferences(
-      (userDoc.prefs as Record<string, unknown> | undefined)?.[TELEGRAM_PREFS_KEY]
+      (await getUserPreferences(actor.$id))[TELEGRAM_PREFS_KEY]
     );
 
     return { success: true, preferences };
@@ -258,14 +217,8 @@ export async function updateTelegramNotificationPreferences(
       return { success: false, error: 'Unauthorized' };
     }
 
-    const { users } = createSystemClient();
-    const userDoc = await users.get(actor.$id);
-    const currentPrefs = (userDoc.prefs || {}) as Record<string, unknown>;
     const normalized = parseTelegramNotificationPreferences(preferences);
-
-    await users.updatePrefs(actor.$id, {
-      ...currentPrefs,
-      [TELEGRAM_PREFS_KEY]: normalized});
+    await mergeUserPreferences(actor.$id, { [TELEGRAM_PREFS_KEY]: normalized });
 
     return { success: true, preferences: normalized };
   } catch (error: any) {
@@ -318,8 +271,8 @@ async function syncServerTelegramListener(jwt?: string) {
   // Check if there are any active pending (unverified) connections
   try {
     const listRes = await databases.listRows({
-      databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-      tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+      databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+      tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
       queries: [Query.equal('is_verified', false)]
     });
 
@@ -404,8 +357,8 @@ function runPollerLoop(botToken: string) {
 
       const databasesInstance = systemTables();
       const listRes = await databasesInstance.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.CONNECT,
-        tableId: APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
+        databaseId: KYLRIX_CONFIG.DATABASES.CONNECT,
+        tableId: KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS,
         queries: [Query.equal('is_verified', false)]
       });
 

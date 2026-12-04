@@ -5,14 +5,14 @@ import { systemTables } from '@/lib/data/system-tables';
 
 import { Query, Permission, Role } from '@/lib/data';
 
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { getActor } from '@/lib/actions/secure-ops/shared';
 import { ContextObject, KnowledgeGraphEdge, PatternMatch } from './types';
 
-const DB_ID = APPWRITE_CONFIG.DATABASES.PASSWORD_MANAGER || 'passwordManagerDb';
-const TBL_CONTEXTS = APPWRITE_CONFIG.TABLES.CONTEXTS || 'contexts';
-const TBL_GRAPH = APPWRITE_CONFIG.TABLES.KNOWLEDGE_GRAPH || 'knowledge_graph';
-const TBL_PATTERNS = APPWRITE_CONFIG.TABLES.PATTERNS || 'patterns';
+const DB_ID = KYLRIX_CONFIG.DATABASES.PASSWORD_MANAGER || 'passwordManagerDb';
+const TBL_CONTEXTS = KYLRIX_CONFIG.TABLES.CONTEXTS || 'contexts';
+const TBL_GRAPH = KYLRIX_CONFIG.TABLES.KNOWLEDGE_GRAPH || 'knowledge_graph';
+const TBL_PATTERNS = KYLRIX_CONFIG.TABLES.PATTERNS || 'patterns';
 
 export async function saveContextSecure(data: Partial<ContextObject>, jwt?: string): Promise<any> {
   const actor = await getActor(jwt);

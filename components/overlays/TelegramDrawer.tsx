@@ -198,11 +198,11 @@ export function TelegramDrawer({ open, onClose, onSuccess }: TelegramDrawerProps
     const setupRealtime = async () => {
       try {
         const { realtime } = await import('@/lib/data');
-        const { APPWRITE_CONFIG } = await import('@/lib/data');
+        const { KYLRIX_CONFIG } = await import('@/lib/data');
         
         if (!isSubscribed) return;
 
-        const channel = `databases.${APPWRITE_CONFIG.DATABASES.CONNECT}.collections.${APPWRITE_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS}.documents.${userId}`;
+        const channel = `databases.${KYLRIX_CONFIG.DATABASES.CONNECT}.collections.${KYLRIX_CONFIG.TABLES.CONNECT.TELEGRAM_CONNECTIONS}.documents.${userId}`;
         
         const sub = await realtime.subscribe(channel, (response: any) => {
           const payload = response.payload;

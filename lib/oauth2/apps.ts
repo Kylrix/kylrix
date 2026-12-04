@@ -1,7 +1,7 @@
-import { ulid } from '@/lib/utils/ulid';
-import { Query } from '@/lib/data';
-import { appwriteSessionFetch } from './http';
-
+/**
+ * OAuth app registry backed by the Better Auth OAuth provider (Turso).
+ * All reads/writes go through `/api/auth/oauth2/*`; there is no second store.
+ */
 export type OauthApp = {
   $id: string;
   $createdAt: string;
@@ -37,156 +37,84 @@ export type OauthAppSecretPlaintext = {
   createdByName: string;
 };
 
-type AppsList = {
-  total: number;
-  apps: OauthApp[];
+type OauthClientResponse = {
+  client_id: string;
+  client_id_issued_at?: number;
+  client_secret?: string;
+  client_name?: string;
+  client_uri?: string;
+  logo_uri?: string;
+  policy_uri?: string;
+  tos_uri?: string;
+  contacts?: string[];
+  redirect_uris?: string[];
+  post_logout_redirect_uris?: string[];
+  token_endpoint_auth_method?: string;
+  disabled?: boolean;
+  user_id?: string;
 };
 
-export async function listMyApps(userId: string): Promise<OauthApp[]> {
-  try {
-    const { db } = await import('@/lib/db');
-    const schema = await import('@/lib/db/schema');
-    const { eq, or, isNull } = await import('drizzle-orm');
-    const rows = await db
-      .select()
-      .from(schema.oauthClient)
-      .where(or(eq(schema.oauthClient.userId, userId), isNull(schema.oauthClient.userId)));
-    return rows.map((r: any) => ({
-      $id: r.clientId,
-      $createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
-      $updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : new Date().toISOString(),
-      name: r.name || r.clientId,
-      description: r.policy || '',
-      clientUri: r.uri || '',
-      logoUri: r.icon || '',
-      privacyPolicyUrl: '',
-      termsUrl: '',
-      contacts: [],
-      tagline: '',
-      tags: [],
-      labels: [],
-      images: [],
-      supportUrl: '',
-      dataDeletionUrl: '',
-      redirectUris: Array.isArray(r.redirectUris)
-        ? r.redirectUris.map(String)
-        : typeof r.redirectUris === 'string'
-        ? JSON.parse(r.redirectUris)
-        : [],
-      postLogoutRedirectUris: [],
-      enabled: !r.disabled,
-      type: r.clientSecret ? 'confidential' : 'public',
-      userId: r.userId || undefined,
-    }));
-  } catch {
-    return [];
-  }
+function apiBase(): string {
+  if (typeof window !== 'undefined') return '';
+  return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 }
 
-export async function listApps(): Promise<OauthApp[]> {
-  try {
-    const { db } = await import('@/lib/db');
-    const schema = await import('@/lib/db/schema');
-    const rows = await db.select().from(schema.oauthClient);
-    return rows.map((r: any) => ({
-      $id: r.clientId,
-      $createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
-      $updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : new Date().toISOString(),
-      name: r.name || r.clientId,
-      description: r.policy || '',
-      clientUri: r.uri || '',
-      logoUri: r.icon || '',
-      privacyPolicyUrl: '',
-      termsUrl: '',
-      contacts: [],
-      tagline: '',
-      tags: [],
-      labels: [],
-      images: [],
-      supportUrl: '',
-      dataDeletionUrl: '',
-      redirectUris: Array.isArray(r.redirectUris)
-        ? r.redirectUris.map(String)
-        : typeof r.redirectUris === 'string'
-        ? JSON.parse(r.redirectUris)
-        : [],
-      postLogoutRedirectUris: [],
-      enabled: !r.disabled,
-      type: r.clientSecret ? 'confidential' : 'public',
-      userId: r.userId || undefined,
-    }));
-  } catch {
-    const data = await appwriteSessionFetch<AppsList>('GET', '/apps', {
-      query: {
-        queries: [Query.limit(100)],
-      },
-    }).catch(() => null);
-    return data?.apps || [];
+async function oauthFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${apiBase()}/api/auth/oauth2${path}`, {
+    credentials: 'include',
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.message || data?.error_description || data?.error || `Request failed (${res.status})`
+    );
   }
+  return data as T;
 }
 
-export async function getApp(appId: string): Promise<OauthApp> {
-  try {
-    const { db } = await import('@/lib/db');
-    const schema = await import('@/lib/db/schema');
-    const { eq } = await import('drizzle-orm');
-    const rows = await db.select().from(schema.oauthClient).where(eq(schema.oauthClient.clientId, appId)).limit(1);
-    if (rows.length > 0) {
-      const r = rows[0];
-      return {
-        $id: r.clientId,
-        $createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
-        $updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : new Date().toISOString(),
-        name: r.name || r.clientId,
-        description: r.policy || '',
-        clientUri: r.uri || '',
-        logoUri: r.icon || '',
-        privacyPolicyUrl: '',
-        termsUrl: '',
-        contacts: [],
-        tagline: '',
-        tags: [],
-        labels: [],
-        images: [],
-        supportUrl: '',
-        dataDeletionUrl: '',
-        redirectUris: Array.isArray(r.redirectUris)
-          ? r.redirectUris.map(String)
-          : typeof r.redirectUris === 'string'
-          ? JSON.parse(r.redirectUris)
-          : [],
-        postLogoutRedirectUris: [],
-        enabled: !r.disabled,
-        type: r.clientSecret ? 'confidential' : 'public',
-        userId: r.userId || undefined,
-      };
-    }
-  } catch {}
-
-  const appwritePromise = appwriteSessionFetch<OauthApp>('GET', `/apps/${encodeURIComponent(appId)}`);
-  const timeoutPromise = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Appwrite timeout')), 1000));
-  return Promise.race([appwritePromise, timeoutPromise]).catch(() => ({
-    $id: appId,
-    $createdAt: new Date().toISOString(),
-    $updatedAt: new Date().toISOString(),
-    name: appId,
+function toOauthApp(r: OauthClientResponse): OauthApp {
+  const created = r.client_id_issued_at ? new Date(r.client_id_issued_at * 1000) : new Date();
+  return {
+    $id: r.client_id,
+    $createdAt: created.toISOString(),
+    $updatedAt: created.toISOString(),
+    name: r.client_name || r.client_id,
     description: '',
-    clientUri: '',
-    logoUri: '',
-    privacyPolicyUrl: '',
-    termsUrl: '',
-    contacts: [],
+    clientUri: r.client_uri || '',
+    logoUri: r.logo_uri || '',
+    privacyPolicyUrl: r.policy_uri || '',
+    termsUrl: r.tos_uri || '',
+    contacts: r.contacts || [],
     tagline: '',
     tags: [],
     labels: [],
     images: [],
     supportUrl: '',
     dataDeletionUrl: '',
-    redirectUris: [],
-    postLogoutRedirectUris: [],
-    enabled: true,
-    type: 'confidential',
-  }));
+    redirectUris: r.redirect_uris || [],
+    postLogoutRedirectUris: r.post_logout_redirect_uris || [],
+    enabled: !r.disabled,
+    type: r.token_endpoint_auth_method === 'none' ? 'public' : 'confidential',
+    userId: r.user_id,
+  };
+}
+
+export async function listMyApps(_userId: string): Promise<OauthApp[]> {
+  try {
+    const rows = await oauthFetch<OauthClientResponse[]>('/get-clients');
+    return (rows || []).map(toOauthApp);
+  } catch {
+    return [];
+  }
+}
+
+export async function getApp(appId: string): Promise<OauthApp> {
+  const row = await oauthFetch<OauthClientResponse>(
+    `/get-client?client_id=${encodeURIComponent(appId)}`
+  );
+  return toOauthApp(row);
 }
 
 export async function createApp(params: {
@@ -201,53 +129,25 @@ export async function createApp(params: {
   postLogoutRedirectUris?: string[];
   deviceFlow?: boolean;
 }): Promise<OauthApp> {
-  const created = await appwriteSessionFetch<OauthApp>('POST', '/apps', {
-    encode: 'multipart',
-    body: {
-      appId: ulid(),
-      name: params.name,
-      redirectUris: params.redirectUris,
-      type: params.type || 'confidential',
-      ...(params.description ? { description: params.description } : {}),
-      ...(params.logoUri ? { logoUri: params.logoUri } : {}),
-      ...(params.tagline ? { tagline: params.tagline } : {}),
-      ...(params.privacyPolicyUrl ? { privacyPolicyUrl: params.privacyPolicyUrl } : {}),
-      ...(params.termsUrl ? { termsUrl: params.termsUrl } : {}),
+  const created = await oauthFetch<OauthClientResponse>('/create-client', {
+    method: 'POST',
+    body: JSON.stringify({
+      client_name: params.name,
+      redirect_uris: params.redirectUris,
+      token_endpoint_auth_method:
+        params.type === 'public' ? 'none' : 'client_secret_basic',
+      application_type: 'web',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      ...(params.logoUri ? { logo_uri: params.logoUri } : {}),
+      ...(params.privacyPolicyUrl ? { policy_uri: params.privacyPolicyUrl } : {}),
+      ...(params.termsUrl ? { tos_uri: params.termsUrl } : {}),
       ...(params.postLogoutRedirectUris
-        ? { postLogoutRedirectUris: params.postLogoutRedirectUris }
+        ? { post_logout_redirect_uris: params.postLogoutRedirectUris }
         : {}),
-      deviceFlow: params.deviceFlow ?? false,
-      enabled: true,
-    },
+    }),
   });
-
-  const saved = created.redirectUris || [];
-  const missing = params.redirectUris.filter((u) => !saved.includes(u));
-  if (missing.length === 0) return created;
-
-  const updated = await updateApp(created.$id, {
-    name: params.name,
-    redirectUris: params.redirectUris,
-    type: params.type || 'confidential',
-    description: params.description,
-    logoUri: params.logoUri,
-    tagline: params.tagline,
-    privacyPolicyUrl: params.privacyPolicyUrl,
-    termsUrl: params.termsUrl,
-    postLogoutRedirectUris: params.postLogoutRedirectUris,
-    deviceFlow: params.deviceFlow ?? false,
-    enabled: true,
-  });
-
-  const saved2 = updated.redirectUris || [];
-  const missing2 = params.redirectUris.filter((u) => !saved2.includes(u));
-  if (missing2.length > 0) {
-    throw new Error(
-      `App created, but redirect URL(s) did not save: ${missing2.join(', ')}. Open Manage and add them.`
-    );
-  }
-
-  return updated;
+  return toOauthApp(created);
 }
 
 export async function updateApp(
@@ -266,36 +166,49 @@ export async function updateApp(
     enabled?: boolean;
   }
 ): Promise<OauthApp> {
-  return appwriteSessionFetch<OauthApp>('PUT', `/apps/${encodeURIComponent(appId)}`, {
-    encode: 'multipart',
-    body: {
-      name: params.name,
-      redirectUris: params.redirectUris,
-      type: params.type,
-      description: params.description,
-      logoUri: params.logoUri,
-      tagline: params.tagline,
-      privacyPolicyUrl: params.privacyPolicyUrl,
-      termsUrl: params.termsUrl,
-      postLogoutRedirectUris: params.postLogoutRedirectUris,
-      deviceFlow: params.deviceFlow,
-      enabled: params.enabled,
-    },
+  const updated = await oauthFetch<OauthClientResponse>('/update-client', {
+    method: 'POST',
+    body: JSON.stringify({
+      client_id: appId,
+      update: {
+        client_name: params.name,
+        ...(params.redirectUris ? { redirect_uris: params.redirectUris } : {}),
+        ...(params.logoUri ? { logo_uri: params.logoUri } : {}),
+        ...(params.privacyPolicyUrl ? { policy_uri: params.privacyPolicyUrl } : {}),
+        ...(params.termsUrl ? { tos_uri: params.termsUrl } : {}),
+        ...(params.postLogoutRedirectUris
+          ? { post_logout_redirect_uris: params.postLogoutRedirectUris }
+          : {}),
+      },
+    }),
   });
+  return toOauthApp(updated);
 }
 
 export async function deleteApp(appId: string): Promise<void> {
-  await appwriteSessionFetch('DELETE', `/apps/${encodeURIComponent(appId)}`);
+  await oauthFetch('/delete-client', {
+    method: 'POST',
+    body: JSON.stringify({ client_id: appId }),
+  });
 }
 
 export async function createAppSecret(appId: string): Promise<OauthAppSecretPlaintext> {
-  return appwriteSessionFetch<OauthAppSecretPlaintext>(
-    'POST',
-    `/apps/${encodeURIComponent(appId)}/secrets`,
-    { body: {} }
-  );
+  const row = await oauthFetch<OauthClientResponse>('/client/rotate-secret', {
+    method: 'POST',
+    body: JSON.stringify({ client_id: appId }),
+  });
+  const secret = row.client_secret || '';
+  return {
+    $id: appId,
+    appId,
+    secret,
+    hint: secret ? `${secret.slice(0, 4)}…${secret.slice(-4)}` : '',
+    createdById: '',
+    createdByName: '',
+  };
 }
 
 export async function deleteAppTokens(appId: string): Promise<void> {
-  await appwriteSessionFetch('DELETE', `/apps/${encodeURIComponent(appId)}/tokens`);
+  const { revokeOAuthAppTokensAction } = await import('@/lib/actions/oauth-apps');
+  await revokeOAuthAppTokensAction(appId);
 }

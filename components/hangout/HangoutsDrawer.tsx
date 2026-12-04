@@ -31,7 +31,7 @@ import { hasPaidKylrixPlan } from '@/lib/utils';
 import { ChatService } from '@/lib/services/chat';
 import { UsersService } from '@/lib/services/users';
 import { realtime } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import {
   peekChatsListMemory,
@@ -491,10 +491,10 @@ export function HangoutsDrawer({
   // Realtime subscription
   useEffect(() => {
     if (!user?.$id) return;
-    const dbId = APPWRITE_CONFIG.DATABASES.CHAT;
-    const convsTable = APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS;
-    const msgsTable = APPWRITE_CONFIG.TABLES.CHAT.MESSAGES;
-    const threadsTable = APPWRITE_CONFIG.TABLES.NOTE.THREADS;
+    const dbId = KYLRIX_CONFIG.DATABASES.CHAT;
+    const convsTable = KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS;
+    const msgsTable = KYLRIX_CONFIG.TABLES.CHAT.MESSAGES;
+    const threadsTable = KYLRIX_CONFIG.TABLES.NOTE.THREADS;
 
     const channels = [
       `databases.${dbId}.tables.${convsTable}.rows`,

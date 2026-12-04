@@ -4,7 +4,7 @@ import React, { createContext, useContext, useMemo, useState, useEffect, useCall
 import type { ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { realtime } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { useAuth } from '@/lib/auth';
 import { ChatService } from '@/lib/services/chat';
 import { UsersService } from '@/lib/services/users';
@@ -213,9 +213,9 @@ export function ChatNotificationProvider({ children }: { children: ReactNode }) 
     useEffect(() => {
         if (!user?.$id) return;
 
-        const dbId = APPWRITE_CONFIG.DATABASES.CHAT;
-        const msgsTable = APPWRITE_CONFIG.TABLES.CHAT.MESSAGES;
-        const activityTable = APPWRITE_CONFIG.TABLES.CHAT.APP_ACTIVITY;
+        const dbId = KYLRIX_CONFIG.DATABASES.CHAT;
+        const msgsTable = KYLRIX_CONFIG.TABLES.CHAT.MESSAGES;
+        const activityTable = KYLRIX_CONFIG.TABLES.CHAT.APP_ACTIVITY;
 
         const chatChannels = [
             `databases.${dbId}.tables.${msgsTable}.rows`,

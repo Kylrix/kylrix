@@ -160,8 +160,8 @@ export function useProjectObjects(
     (async () => {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const { APPWRITE_CONFIG } = await import('@/lib/appwrite/config');
-        const channel = `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.tables.project_objects.rows`;
+        const { KYLRIX_CONFIG } = await import('@/lib/data');
+        const channel = `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.project_objects.rows`;
 
         const cleanup = await LocalEngine.subscribeRealtime(channel, (payload: any) => {
           if (!payload || !payload.$id || cancelled) return;

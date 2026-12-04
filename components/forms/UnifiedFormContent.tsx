@@ -20,7 +20,7 @@ import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fie
 import { GhostFieldsNotice } from './GhostFieldsNotice';
 import { useDataNexus } from '@/context/DataNexusContext';
 import { secureUploadFile } from '@/lib/actions/client-ops';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { exportToMarkdown, exportToPDF } from '@/lib/utils/export';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 
@@ -401,11 +401,11 @@ export function UnifiedFormContent({ formId, onClose }: UnifiedFormContentProps)
                                             try {
                                                 const fData = new FormData();
                                                 fData.append('file', file);
-                                                fData.append('bucketId', APPWRITE_CONFIG.BUCKETS.FORM_ATTACHMENTS);
+                                                fData.append('bucketId', KYLRIX_CONFIG.BUCKETS.FORM_ATTACHMENTS);
                                                 const uploaded = await secureUploadFile(fData);
                                                 handleFieldChange(field.id, {
                                                     fileId: uploaded.$id,
-                                                    bucketId: APPWRITE_CONFIG.BUCKETS.FORM_ATTACHMENTS,
+                                                    bucketId: KYLRIX_CONFIG.BUCKETS.FORM_ATTACHMENTS,
                                                     originalName: file.name
                                                 });
                                             } catch (err: any) {

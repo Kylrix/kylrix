@@ -5,7 +5,7 @@ import {
   realtime, 
   listActivityLogs,
 } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
 import type { ActivityLog } from '@/lib/data';
 
@@ -109,7 +109,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !user?.$id) return;
 
-    const channel = `databases.${APPWRITE_CONFIG.DATABASES.CHAT}.collections.app_activity.documents`;
+    const channel = `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.collections.app_activity.documents`;
     
     const unsub = realtime.subscribe(channel, (response: any) => {
       const payload = response.payload as ActivityLog;

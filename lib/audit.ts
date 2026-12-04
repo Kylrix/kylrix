@@ -3,7 +3,7 @@
  * Logs all security-critical events for forensics and monitoring
  */
 
-import { AppwriteService } from './appwrite';
+import { AppwriteService } from './data';
 import { getDeviceFingerprint } from './security';
 import { logError } from './logger';
 

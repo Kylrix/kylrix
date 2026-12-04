@@ -41,14 +41,6 @@ export function DeleteAccountFlow({ onClose }: { onClose?: () => void }) {
     try {
       toast.loading('Purging — this is instant and cannot be undone…', { id: 'purge' });
       const { executeMasterPurgeSecure } = await import('@/lib/actions/secure-ops');
-      // Fire Appwrite function async for deep storage sweep (fire-and-forget, server purges first)
-      try {
-        const { functions } = await import('@/lib/data');
-        // @ts-ignore - dynamic function id from env or fallback to account-cleanup
-        const fid = (process.env.NEXT_PUBLIC_APPWRITE_FUNC_PURGE || 'account-cleanup');
-        // functions.createExecution is fire-and-forget; no await needed for UX
-        (functions as any).createExecution?.(fid, JSON.stringify({}), false).catch(() => null);
-      } catch {}
       await executeMasterPurgeSecure();
       await account.deleteSession('current').catch(() => {});
       toast.success('Account and all data purged — no retention.', { id: 'purge' });

@@ -1,7 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { Query } from '@/lib/data';
 import { tablesDB } from '@/lib/data';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { peekChatsListMemory, writeChatsListLocal } from '@/lib/chat/local-chat-cache';
 import { parseObjectBlocks, serializeObjectBlock } from '@/lib/note-object-secondary';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
@@ -9,9 +9,9 @@ import type { PublicResourceType } from '@/lib/share/resource-types';
 import { ChatService, rememberConversationRoster } from '@/lib/services/chat';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 
-const DB_ID = APPWRITE_CONFIG.DATABASES.CHAT;
-const CONV_TABLE = APPWRITE_CONFIG.TABLES.CHAT.CONVERSATIONS;
-const MSG_TABLE = APPWRITE_CONFIG.TABLES.CHAT.MESSAGES;
+const DB_ID = KYLRIX_CONFIG.DATABASES.CHAT;
+const CONV_TABLE = KYLRIX_CONFIG.TABLES.CHAT.CONVERSATIONS;
+const MSG_TABLE = KYLRIX_CONFIG.TABLES.CHAT.MESSAGES;
 export const BOOKMARKS_INDEX_CACHE = 'f_connect_bookmarks_index';
 
 export type BookmarkObjectKind = PublicResourceType | 'moment' | 'other';

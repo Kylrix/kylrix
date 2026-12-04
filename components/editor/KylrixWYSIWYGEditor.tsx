@@ -20,7 +20,7 @@ import { parseObjectBlocks, serializeObjectBlock, type SecondaryObjectPayload } 
 import { Paperclip, Loader2 } from 'lucide-react';
 import { StorageService } from '@/lib/services/storage';
 import { attachObject, detachObjectByRelation } from '@/lib/actions/client-ops';
-import { APPWRITE_CONFIG } from '@/lib/data';
+import { KYLRIX_CONFIG } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
@@ -195,7 +195,7 @@ class ObjectBlockWidget extends WidgetType {
     const body = document.createElement('div');
     body.className = 'pt-0.5';
 
-    const bucket = this.payload.bucketId || (kind === 'voice' ? APPWRITE_CONFIG.BUCKETS.VOICE : APPWRITE_CONFIG.BUCKETS.GENERAL_STORAGE);
+    const bucket = this.payload.bucketId || (kind === 'voice' ? KYLRIX_CONFIG.BUCKETS.VOICE : KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE);
 
     if (kind === 'voice' || (kind === 'file' && this.payload.metadata?.mimeType?.toString().startsWith('audio/'))) {
       const audioWrapper = document.createElement('div');
@@ -507,7 +507,7 @@ export function KylrixWYSIWYGEditor({
 
     try {
       setIsUploading(true);
-      const bucketId = APPWRITE_CONFIG.BUCKETS.GENERAL_STORAGE;
+      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
       const uploaded = await StorageService.uploadFile(file, bucketId);
       const childKind = file.type.startsWith('image/') ? 'image' : 'file';
 
