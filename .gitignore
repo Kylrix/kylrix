@@ -79,3 +79,6 @@ test-results/
 
 # local patch inputs
 /kylrixpatch/
+
+# local agent session state
+.qoder/
