@@ -30,9 +30,11 @@ User subscription tiers are evaluated globally across the application (`getUserS
 | `LIFETIME` | Lifetime | Lifetime access tier. | **Yes** | Active Pro Avatar Ring |
 
 ### Contributor Tier Auto-Grant (`isContributor`)
-In `lib/actions/contributor-ops.ts`, user GitHub accounts linked in the `account` table are queried. If the user has merged pull requests or commits in the repository:
+In `lib/actions/contributor-ops.ts`, user GitHub accounts linked in the `account` table are queried. If the user has merged pull requests in the repository:
 - `isContributor` is set to `true` in `schema.user`.
-- `getUserSubscriptionTier` resolves `CONTRIBUTOR` tier, granting full Pro feature access globally across topbar, sidebar, and drawers.
+- A subscription row is written as `tier: 'pro'` with `metadata.contributorGrant: true`. Tier resolution (`resolveBillingTierFromSubscriptionRow`) maps that metadata back to `CONTRIBUTOR`.
+- `getVerifiedProEntitlementForUser` is the single server-side source of truth: it checks `isContributor` first, then subscription rows (including contributor grants), self-heals from a linked GitHub account at most once per day, then falls back to signed prefs.
+- UI surfaces must use `billingTierLabel` / `billingTierHasPaidAccess` from `lib/subscription/tier-resolution.ts` instead of hardcoding tier lists.
 
 ---
 

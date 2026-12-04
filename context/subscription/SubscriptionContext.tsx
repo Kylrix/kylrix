@@ -224,7 +224,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
       // Try server hydration first for initial load or forced refresh
       if (force) {
-        const serverData = await BillingCacheService.hydrateFromServer();
+        const serverData = await BillingCacheService.hydrateFromServer(user.$id);
         if (serverData?.billing) {
             setTokenBalance({ amount: serverData.billing.balance.amount, symbol: serverData.billing.balance.symbol });
             setWallets(serverData.billing.wallets);

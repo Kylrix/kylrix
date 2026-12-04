@@ -24,9 +24,9 @@ interface EntitlementData {
   expiresAt: string | null;
 }
 
-let entitlementCache: { data: EntitlementData; expiresAt: number } | null = null;
-let entitlementInFlight: Promise<EntitlementData> | null = null;
-let hydrationInFlight: Promise<any> | null = null;
+let entitlementCache: { userId: string; data: EntitlementData; expiresAt: number } | null = null;
+let entitlementInFlight: { userId: string; promise: Promise<EntitlementData> } | null = null;
+let hydrationInFlight: { userId: string; promise: Promise<any> } | null = null;
 
 const TTL = 30000;
 const DEBOUNCE_MS = 2000;
@@ -50,7 +50,7 @@ export const BillingCacheService = {
         active: open.active,
         expiresAt: open.expiresAt,
       };
-      entitlementCache = { data, expiresAt: Date.now() + TTL };
+      entitlementCache = { userId, data, expiresAt: Date.now() + TTL };
       if (typeof window !== 'undefined') {
         localStorage.setItem(`kylrix_entitlement_${userId}`, JSON.stringify(data));
       }
@@ -58,17 +58,17 @@ export const BillingCacheService = {
     }
 
     const now = Date.now();
-    if (!force && entitlementCache && entitlementCache.expiresAt > now) {
+    if (!force && entitlementCache?.userId === userId && entitlementCache.expiresAt > now) {
       return entitlementCache.data;
     }
 
-    if (force && now - lastEntitlementFetch < DEBOUNCE_MS && entitlementCache) {
+    if (force && now - lastEntitlementFetch < DEBOUNCE_MS && entitlementCache?.userId === userId) {
       return entitlementCache.data;
     }
 
-    if (entitlementInFlight) return entitlementInFlight;
+    if (entitlementInFlight?.userId === userId) return entitlementInFlight.promise;
 
-    entitlementInFlight = (async () => {
+    const promise = (async () => {
       try {
         const result = await verifyProEntitlementAction();
         if (result.authenticated) {
@@ -77,7 +77,7 @@ export const BillingCacheService = {
             active: result.active,
             expiresAt: result.expiresAt,
           };
-          entitlementCache = { data, expiresAt: Date.now() + TTL };
+          entitlementCache = { userId, data, expiresAt: Date.now() + TTL };
           lastEntitlementFetch = Date.now();
           if (typeof window !== 'undefined') {
             localStorage.setItem(`kylrix_entitlement_${userId}`, JSON.stringify(data));
@@ -87,20 +87,23 @@ export const BillingCacheService = {
       } catch {}
 
       const data = { uiTier: 'FREE' as BillingUiTier, active: false, expiresAt: null };
-      entitlementCache = { data, expiresAt: Date.now() + TTL };
+      entitlementCache = { userId, data, expiresAt: Date.now() + TTL };
       lastEntitlementFetch = Date.now();
       return data;
-    })().finally(() => {
-      entitlementInFlight = null;
+    })();
+
+    entitlementInFlight = { userId, promise };
+    void promise.finally(() => {
+      if (entitlementInFlight?.promise === promise) entitlementInFlight = null;
     });
 
-    return entitlementInFlight;
+    return promise;
   },
 
   /** Synchronous read of cached entitlement (memory → localStorage). */
   peekEntitlement(userId: string): EntitlementData | null {
     const now = Date.now();
-    if (entitlementCache && entitlementCache.expiresAt > now) {
+    if (entitlementCache?.userId === userId && entitlementCache.expiresAt > now) {
       return entitlementCache.data;
     }
     if (typeof window === 'undefined') return null;
@@ -114,24 +117,30 @@ export const BillingCacheService = {
   },
 
   async hydrate(userId: string, force = false) {
-    if (hydrationInFlight) return hydrationInFlight;
+    if (hydrationInFlight?.userId === userId) return hydrationInFlight.promise;
 
-    hydrationInFlight = Promise.all([
+    const promise = Promise.all([
+      this.getBalance(userId, force),
+      this.getWallets(userId, force),
       this.getEntitlement(userId, force),
-    ]).finally(() => {
-      hydrationInFlight = null;
+    ]);
+
+    hydrationInFlight = { userId, promise };
+    void promise.finally(() => {
+      if (hydrationInFlight?.promise === promise) hydrationInFlight = null;
     });
 
-    return hydrationInFlight;
+    return promise;
   },
 
-  async hydrateFromServer() {
+  async hydrateFromServer(userId?: string) {
     try {
       const data = await hydrateSessionAction();
 
-      if (data.billing) {
+      if (data.billing && userId) {
         const b = data.billing;
         entitlementCache = {
+          userId,
           data: { uiTier: b.tier, active: b.active, expiresAt: b.expiresAt },
           expiresAt: Date.now() + TTL,
         };

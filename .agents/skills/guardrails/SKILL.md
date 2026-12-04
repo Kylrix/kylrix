@@ -22,6 +22,7 @@ description: Core architectural guardrails, routing policies, shipping velocity,
 
 ## 3. Shipping & Development Discipline
 - **Surgical Execution**: Prioritize direct, high-precision code modifications. Skip build/lint/test cycles unless explicitly instructed.
+- **Run Nothing Means Nothing**: Build, lint, type-check, test, and dev-server commands are strictly opt-in. When the user says to run nothing, make the requested edits and stop — do not invoke any verification commands for that request.
 - **Zero Speculation**: When fixing a specific error, fix only that error and stop. Do not refactor adjacent files without prompt request.
 - **Strict Scope Enforcement**: Do not edit files outside the user request.
 - **Dead Code Cleanup**: Use Knip for locating unused exports/files. Do not leave stray files or commented blocks.

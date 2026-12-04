@@ -15,6 +15,7 @@ import {
 import { useAuth } from '@/context/auth/AuthContext';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
+import { billingTierHasPaidAccess, billingTierLabel } from '@/lib/subscription/tier-resolution';
 import { AppwriteService } from '@/lib/data';
 import { account } from '@/lib/data';
 import { getMyCouponsAction } from '@/lib/actions/billing/coupons';
@@ -112,9 +113,11 @@ export function BillingContent() {
     }
   }, [giftUsername, openUnified]);
 
-  const isContributor = currentTier === 'CONTRIBUTOR' || Boolean((user as any)?.isContributor);
-  const isPro = currentTier === 'PRO' || currentTier === 'LIFETIME' || currentTier === 'ORG' || isContributor;
+  const isContributor = currentTier === 'CONTRIBUTOR';
   const isTeams = currentTier === 'TEAMS';
+  const isPaid = billingTierHasPaidAccess(currentTier);
+  const isPro = isPaid && !isTeams;
+  const tierLabel = billingTierLabel(currentTier);
 
   const tierBadgeColor =
     isContributor ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' :
@@ -139,7 +142,7 @@ export function BillingContent() {
               </div>
               <span className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10 ${tierBadgeColor}`}>
                 <Sparkles size={9} />
-                {planLoading ? '…' : isContributor ? 'CONTRIBUTOR' : currentTier}
+                {planLoading ? '…' : tierLabel.toUpperCase()}
               </span>
             </div>
 
@@ -147,25 +150,25 @@ export function BillingContent() {
               <div>
                 <span className="text-[9px] text-white/40 font-black tracking-widest uppercase block">Active Plan</span>
                 <span className="text-2xl font-black text-white">
-                  {planLoading ? 'Resolving…' : isContributor ? 'CONTRIBUTOR PLAN' : `${currentTier} PLAN`}
+                  {planLoading ? 'Resolving…' : `${tierLabel.toUpperCase()} PLAN`}
                 </span>
                 {!planLoading && isContributor && (
                   <span className="text-[11px] text-emerald-400 font-mono block mt-0.5 font-bold">
                     100% Free Forever · Merged PR in past 30 days
                   </span>
                 )}
-                {!planLoading && !isContributor && (isPro || isTeams) && (
+                {!planLoading && !isContributor && isPaid && (
                   <span className="text-[10px] text-white/40 font-mono block mt-0.5">
-                    {isTeams ? '$50/mo' : '$10/mo'}
+                    {isTeams ? '$50/mo' : currentTier === 'LIFETIME' ? 'One-time' : currentTier === 'ORG' ? 'Custom' : '$10/mo'}
                   </span>
                 )}
-                {expiresAt && (isPro || isTeams) && (
+                {expiresAt && isPaid && (
                   <span className="text-[10px] text-white/40 font-mono block mt-0.5">
                     {isContributor ? 'Active via rolling contributions · Re-evaluates every 30 days' : `Active until ${new Date(expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
                   </span>
                 )}
               </div>
-              {!isPro && !isTeams && !planLoading && (
+              {!isPaid && !planLoading && (
                 <button
                   type="button"
                   onClick={() => { openUnified('pricing'); }}
@@ -178,7 +181,7 @@ export function BillingContent() {
             </div>
 
             {/* Tier Summary Reference */}
-            {!isPro && !isTeams && !planLoading && (
+            {!isPaid && !planLoading && (
               <div className="space-y-2 pt-2 border-t-2 border-white/10">
                 <div className="p-3 rounded-xl bg-[#161412] border border-white/10">
                   <div className="flex justify-between items-center mb-1">

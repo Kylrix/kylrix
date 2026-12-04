@@ -16,3 +16,10 @@ description: BlockBee Pro/Teams crypto checkout, subscription ledgers, discount 
 - `subscriptions.current_period_end` is stored as an ISO-8601 **TEXT** value (Appwrite-style datetime), not epoch seconds. The Drizzle column must stay `text('current_period_end')` (see `lib/db/schema.ts` and `turso-schema.sql`).
 - Do not declare it `integer(..., { mode: 'timestamp' })`: the Appwrite-compat adapter (`TursoDatabaseAdapter.createRow`) passes ISO strings straight from billing/coupon code, and Drizzle's timestamp mapper calls `value.getTime()` → `TypeError: a.getTime is not a function`, which surfaces to users as "Pass unavailable" on `/billing/coupon/[id]`.
 - Legacy subscription rows already contain ISO text; timestamp-mode mapping also turns them into `Invalid Date`, silently breaking Pro entitlement checks. Keep reads/writes as strings and parse with `new Date(...)` at the edges.
+
+## 4. Plan Resolution Single Source of Truth
+- **Canonical tier module** is `lib/subscription/tier-resolution.ts`. Use `billingTierLabel()`, `billingTierHasPaidAccess()`, and `resolveBillingTierFromSubscriptionRow()`. Never re-derive tier lists or labels in UI/actions.
+- **Canonical server resolver** is `getVerifiedProEntitlementForUser()` in `lib/services/internal/subscription-entitlement.ts`. Order: `user.is_contributor` → subscription rows → GitHub contributor self-heal (max once per day) → signed prefs. `verifyProEntitlementAction` must trust it and not add ad-hoc tier overrides.
+- **Contributor grants** are written as `tier: 'pro'` with `metadata.contributorGrant: true`, so subscription-row resolution must map that metadata back to `CONTRIBUTOR`. Do not surface it as PRO or FREE.
+- **Hydrate contract**: `BillingCacheService.hydrate()` must return `[balance, wallets, entitlement]` in that order. `SubscriptionContext` destructures all three; a 1-element array throws and leaves the billing drawer stuck on FREE (a real regression that shipped once).
+- **Per-user caches**: entitlement memory cache and in-flight request must be keyed by `userId`, otherwise switching accounts briefly reuses the previous account's tier.

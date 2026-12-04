@@ -3,7 +3,11 @@ import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { inArray } from 'drizzle-orm';
 import { getOpenSuiteEntitlement, isSelfHostedDeployment } from '@/lib/entitlements';
-import { type BillingUiTier } from '@/lib/subscription/tier-resolution';
+import {
+  maxBillingUiTier,
+  resolveBillingTierFromSubscriptionRow,
+  type BillingUiTier,
+} from '@/lib/subscription/tier-resolution';
 import { verifySubscriptionSig } from './subscription-prefs-merge';
 
 export type SubscriptionEntitlementSource =
@@ -22,6 +26,8 @@ type EntitlementResult = {
 
 const entitlementCache = new Map<string, { data: EntitlementResult; expiresAt: number }>();
 const ENTITLEMENT_TTL_MS = 60000; // 60 seconds
+const CONTRIBUTOR_RECHECK_MS = 24 * 60 * 60 * 1000;
+const contributorVerificationAttempts = new Map<string, number>();
 
 export function invalidateEntitlementCache(userId?: string) {
   if (userId) {
@@ -73,6 +79,7 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
         id: schema.user.id,
         email: schema.user.email,
         isContributor: schema.user.isContributor,
+        contributorLastCheckedAt: schema.user.contributorLastCheckedAt,
         appwriteAccountId: schema.user.appwriteAccountId,
       })
       .from(schema.user)
@@ -102,27 +109,52 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
       .where(inArray(schema.subscriptions.userId, targetUserIds))
       .limit(10);
 
+    let bestTier: BillingUiTier = 'FREE';
+    let bestExpiresAt: string | null = null;
     for (const sub of tursoSub) {
-      if (sub.status === 'active') {
-        const tierUpper = String(sub.tier || 'free').toUpperCase();
-        const periodEnd = sub.currentPeriodEnd
-          ? new Date(sub.currentPeriodEnd).getTime()
-          : null;
-        const active = periodEnd === null || periodEnd > Date.now();
-        if (tierUpper !== 'FREE' && active) {
-          const resTier = (tierUpper === 'PRO' || tierUpper === 'TEAMS' || tierUpper === 'LIFETIME' || tierUpper === 'CONTRIBUTOR')
-            ? (tierUpper as BillingUiTier)
-            : 'PRO';
+      const tier = resolveBillingTierFromSubscriptionRow(sub);
+      if (tier === 'FREE' || tier === bestTier) continue;
+      if (maxBillingUiTier(bestTier, tier) !== bestTier) {
+        bestTier = tier;
+        bestExpiresAt = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toISOString() : null;
+      }
+    }
+
+    if (bestTier !== 'FREE') {
+      const res: EntitlementResult = {
+        active: true,
+        expiresAt: bestExpiresAt,
+        source: 'subscription_row',
+        uiTier: bestTier,
+      };
+      entitlementCache.set(cleanUserId, { data: res, expiresAt: Date.now() + ENTITLEMENT_TTL_MS });
+      return res;
+    }
+
+    // Self-heal contributor status from a linked GitHub account (at most once per day).
+    const nowMs = Date.now();
+    const lastCheckedMs = matchingUsers.reduce((latest, u) => {
+      const checked = u.contributorLastCheckedAt ? new Date(u.contributorLastCheckedAt).getTime() : 0;
+      return Number.isFinite(checked) && checked > latest ? checked : latest;
+    }, 0);
+    const lastAttemptMs = contributorVerificationAttempts.get(cleanUserId) ?? 0;
+    if (lastCheckedMs < nowMs - CONTRIBUTOR_RECHECK_MS && lastAttemptMs < nowMs - CONTRIBUTOR_RECHECK_MS) {
+      if (contributorVerificationAttempts.size > 5000) contributorVerificationAttempts.clear();
+      contributorVerificationAttempts.set(cleanUserId, nowMs);
+      try {
+        const { verifyAndApplyContributorStatus } = await import('@/lib/actions/contributor-ops');
+        const verified = await verifyAndApplyContributorStatus(cleanUserId).catch(() => null);
+        if (verified?.isContributor) {
           const res: EntitlementResult = {
             active: true,
-            expiresAt: periodEnd ? new Date(periodEnd).toISOString() : null,
+            expiresAt: null,
             source: 'subscription_row',
-            uiTier: resTier,
+            uiTier: 'CONTRIBUTOR',
           };
           entitlementCache.set(cleanUserId, { data: res, expiresAt: Date.now() + ENTITLEMENT_TTL_MS });
           return res;
         }
-      }
+      } catch {}
     }
   } catch (_e) {
     // Turso DB lookup optional fallback

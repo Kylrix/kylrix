@@ -53,6 +53,7 @@ import ProjectLinker from '@/components/projects/ProjectLinker';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
+import { billingTierHasPaidAccess } from '@/lib/subscription/tier-resolution';
 import { MILESTONES_UPGRADE_LABEL } from '@/lib/agentic/access';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
 import {
@@ -153,7 +154,7 @@ export default function TaskDetails({ taskId, onBack }: TaskDetailsProps) {
 
   const { openProUpgrade } = useProUpgrade();
   const { currentTier } = useSubscription();
-  const isPaid = hasPaidKylrixPlan(user) || currentTier === 'PRO' || currentTier === 'TEAMS' || currentTier === 'ORG' || currentTier === 'LIFETIME';
+  const isPaid = hasPaidKylrixPlan(user) || billingTierHasPaidAccess(currentTier);
 
   const requirePaidMilestones = useCallback(() => {
     if (isPaid) return true;

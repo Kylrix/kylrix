@@ -186,12 +186,13 @@ export function ledgerMeetsFeature(
   const key = String(ledgerKey || 'FREE').trim().toUpperCase();
   if (key === 'LIFETIME' || key === 'ORG') return true;
 
-  const plan = getPricingPlanByLedger(key);
-  if (plan) {
-    return plan.exclusiveFeatures.includes(featureId);
+  // Contributor is a Pro-equivalent grant, never a separate priced ledger.
+  const ledgers = key === 'CONTRIBUTOR' ? ['PRO', 'CONTRIBUTOR'] : [key];
+  for (const ledger of ledgers) {
+    const plan = getPricingPlanByLedger(ledger);
+    if (plan) return plan.exclusiveFeatures.includes(featureId);
   }
 
-  if (!hasFreeTier()) return false;
   return false;
 }
 

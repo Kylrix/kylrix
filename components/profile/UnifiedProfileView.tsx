@@ -27,7 +27,8 @@ import {
   Send,
   Linkedin
 } from 'lucide-react';
-import { getUserSubscriptionTier } from '@/lib/utils';
+import { billingTierLabel } from '@/lib/subscription/tier-resolution';
+import { useSubscription } from '@/context/subscription/SubscriptionContext';
 import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/auth/AuthContext';
@@ -367,7 +368,8 @@ export function UnifiedProfileView({
   }
 
   const isOwnProfile = isOwnCheck();
-  const currentUserTier = isOwnProfile ? getUserSubscriptionTier(user) : null;
+  const { currentTier: subscriptionTier } = useSubscription();
+  const currentUserTier = isOwnProfile ? subscriptionTier : null;
 
   const initialCleanUsername = typeof username === 'string' && isCleanUsername(username)
     ? username.trim().replace(/^@/, '')
@@ -819,7 +821,7 @@ export function UnifiedProfileView({
                           : 'bg-white/10 text-white/60 border-white/20'
                       }`}>
                         <Crown size={11} className={currentUserTier === 'FREE' ? 'text-white/40' : 'text-amber-400'} />
-                        <span>{currentUserTier} PLAN</span>
+                        <span>{billingTierLabel(currentUserTier).toUpperCase()} PLAN</span>
                       </span>
                     )
                   )}
