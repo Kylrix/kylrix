@@ -36,5 +36,6 @@ The single source of truth for all Kylrix UI design, styling, and interactivity 
 
 ## 5. Layout & Glitch Prevention
 - **Fluid layouts**: Use flexible grid/flex containers that adapt seamlessly without rigid fixed-width columns.
+- **Container queries for rail-hosted content (STRICT)**: The right rail is 420–720px even on a 1440px desktop. Viewport breakpoints (`md:grid-cols-2`, `xl:grid-cols-3`) fire on screen width and crush rail content into unreadable columns — this hid every flow card inside the 560px Flows rail. Any component that can mount both in the rail and fullscreen must use `@container` on its scroll host plus `@*` grid variants (e.g. `grid-cols-1 @4xl:grid-cols-2 @6xl:grid-cols-3`).
 - **Skeleton loading**: Minimal, non-jarring skeletons to prevent layout shift.
 - **Glitch prevention**: Avoid infinite subscription re-trigger loops or GPU composite thrashing.

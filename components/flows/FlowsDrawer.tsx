@@ -323,7 +323,7 @@ export function FlowsDrawer({ onClose, initialTab = 'discover' }: FlowsDrawerPro
       if (isDesktop && native) {
         native.open(node, {
           key: 'flow-detail',
-          width: NATIVE_SIDEBAR_WIDTHS.default,
+          width: NATIVE_SIDEBAR_WIDTHS.detail,
           title: flow.name,
         });
       } else {
@@ -401,7 +401,7 @@ export function FlowsDrawer({ onClose, initialTab = 'discover' }: FlowsDrawerPro
       </header>
 
       {/* Main Flows Content Stream */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 min-h-0 select-text w-full mx-auto space-y-6">
+      <main className="@container flex-1 overflow-y-auto px-4 sm:px-6 py-6 min-h-0 select-text w-full mx-auto space-y-6">
         {/* Navigation Tab Bar */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#000000] border-2 border-white/20 w-fit">
@@ -440,7 +440,7 @@ export function FlowsDrawer({ onClose, initialTab = 'discover' }: FlowsDrawerPro
               <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white">Drafts</h3>
               <span className="text-[10px] font-bold text-white/50">{drafts.length}</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 @4xl:grid-cols-2 @6xl:grid-cols-3 gap-3">
               {drafts.map((d) => (
                 <div key={d.id} className="rounded-2xl bg-[#000000] border-2 border-white/20 p-3.5 flex items-center gap-3">
                   <div className="p-2 rounded-xl bg-[#161412] border border-white/20 text-white/70 shrink-0">
@@ -485,7 +485,7 @@ export function FlowsDrawer({ onClose, initialTab = 'discover' }: FlowsDrawerPro
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch">
+            <div className="grid grid-cols-1 @4xl:grid-cols-2 @6xl:grid-cols-3 gap-3 items-stretch">
               {list.map((flow) => {
                 const isOwner = flow.source === 'yours';
                 const installed = installedIds.includes(flow.id) || isOwner || !!(flow as any).preInstalled;

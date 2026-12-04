@@ -38,7 +38,7 @@ export function FlowTabTrigger({
     if (isDesktop && native) {
       native.open(panel, {
         key: 'flows-drawer',
-        width: NATIVE_SIDEBAR_WIDTHS.default,
+        width: NATIVE_SIDEBAR_WIDTHS.detail,
         title: 'Flows Hub',
       });
     } else {
