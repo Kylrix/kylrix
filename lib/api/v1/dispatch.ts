@@ -358,10 +358,26 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
     return jsonOk(await ApiResources.getChat(actor, b));
   }
   if (a === S.chats && b && c === SUB.messages && !d) {
-    if (method === 'GET') return jsonOk(await ApiResources.listChatMessages(actor, b, limit()));
+    if (method === 'GET') {
+      const channelId =
+        params.get('channelId') || params.get('channel') || params.get('channel_id') || undefined;
+      return jsonOk(await ApiResources.listChatMessages(actor, b, limit(), channelId));
+    }
     if (method === 'POST') {
       return jsonOk(await ApiResources.sendChatMessage(actor, b, await readBody()));
     }
+  }
+  if (a === S.chats && b && c === SUB.channels && !d) {
+    if (method === 'GET') return jsonOk(await ApiResources.listChatChannels(actor, b));
+    if (method === 'POST') {
+      return jsonOk(await ApiResources.createChatChannel(actor, b, await readBody()));
+    }
+  }
+  if (a === S.chats && b && c === SUB.channels && d) {
+    if (method === 'PATCH' || method === 'PUT') {
+      return jsonOk(await ApiResources.renameChatChannel(actor, b, d, await readBody()));
+    }
+    if (method === 'DELETE') return jsonOk(await ApiResources.deleteChatChannel(actor, b, d));
   }
 
   // Threads — canonical discussion substrate (workspace, note, goal, …)

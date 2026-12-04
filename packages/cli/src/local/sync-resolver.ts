@@ -420,6 +420,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
           const created = await client.ideas.create({
             title: item.title,
             content: item.content,
+            category: item.category || undefined,
             tags: tags.length > 0 ? tags : undefined,
             workspaceId: opts.workspace,
           });

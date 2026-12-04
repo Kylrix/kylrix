@@ -32,6 +32,7 @@ export const API_V1_SUBSEGMENTS = {
   scopes: 'scopes',
   grant: 'grant',
   messages: 'messages',
+  channels: 'channels',
   comments: 'comments',
   collaborators: 'collaborators',
   members: 'members',

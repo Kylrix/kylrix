@@ -135,6 +135,10 @@ function initSqliteSchema(db: any) {
       current_value REAL DEFAULT 0,
       unit TEXT DEFAULT '%',
       status TEXT DEFAULT 'not_started',
+      priority TEXT DEFAULT 'medium',
+      due_date TEXT,
+      tags TEXT,
+      completed_at TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -258,6 +262,10 @@ function initSqliteSchema(db: any) {
   try { db.exec("ALTER TABLE ideas ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN cloud_id TEXT"); } catch {}
+  try { db.exec("ALTER TABLE goals ADD COLUMN priority TEXT DEFAULT 'medium'"); } catch {}
+  try { db.exec("ALTER TABLE goals ADD COLUMN due_date TEXT"); } catch {}
+  try { db.exec("ALTER TABLE goals ADD COLUMN tags TEXT"); } catch {}
+  try { db.exec("ALTER TABLE goals ADD COLUMN completed_at TEXT"); } catch {}
   try { db.exec("ALTER TABLE vault ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE vault ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE totp ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}

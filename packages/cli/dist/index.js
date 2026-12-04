@@ -311,6 +311,10 @@ var init_pairing_client = __esm({
 });
 
 // ../../sdk/api/client.ts
+function normalizeWorkspacePermission(value) {
+  const key = String(value || "write").trim().toLowerCase();
+  return WORKSPACE_PERMISSION_ALIASES[key] || key;
+}
 function toListResult(raw) {
   const items = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : Array.isArray(raw?.data) ? raw.data : [];
   const result = [...items];
@@ -318,7 +322,7 @@ function toListResult(raw) {
   result.count = items.length;
   return result;
 }
-var KylrixApiError, KylrixClient;
+var KylrixApiError, WORKSPACE_PERMISSION_ALIASES, KylrixClient;
 var init_client = __esm({
   "../../sdk/api/client.ts"() {
     "use strict";
@@ -335,6 +339,16 @@ var init_client = __esm({
       status;
       code;
       data;
+    };
+    WORKSPACE_PERMISSION_ALIASES = {
+      editor: "write",
+      writer: "write",
+      write: "write",
+      viewer: "read",
+      reader: "read",
+      read: "read",
+      admin: "admin",
+      owner: "admin"
     };
     KylrixClient = class {
       baseUrl;
@@ -443,7 +457,13 @@ var init_client = __esm({
           const raw = await this.request("GET", `/workspaces/${workspaceId}/collaborators`);
           return toListResult(raw);
         },
-        addCollaborator: (workspaceId, data) => this.request("POST", `/workspaces/${workspaceId}/collaborators`, { body: data })
+        addCollaborator: (workspaceId, data) => this.request("POST", `/workspaces/${workspaceId}/collaborators`, {
+          body: {
+            userId: data.userId || data.email,
+            agentId: data.agentId,
+            permission: normalizeWorkspacePermission(data.permission || data.role)
+          }
+        })
       };
       // ── 3. Ideas (aliased to notes) ──
       ideas = {
@@ -552,11 +572,20 @@ var init_client = __esm({
           return toListResult(raw);
         },
         get: (id) => this.request("GET", `/chats/${id}`),
-        messages: async (conversationId, limit = 50) => {
-          const raw = await this.request("GET", `/chats/${conversationId}/messages`, { query: { limit } });
+        messages: async (conversationId, limit = 50, channelId) => {
+          const raw = await this.request("GET", `/chats/${conversationId}/messages`, {
+            query: { limit, channelId: channelId || void 0 }
+          });
           return toListResult(raw);
         },
-        sendMessage: (data) => this.request("POST", "/chats", { body: data })
+        sendMessage: (data) => this.request("POST", "/chats", { body: data }),
+        channels: async (conversationId) => {
+          const raw = await this.request("GET", `/chats/${conversationId}/channels`);
+          return toListResult(raw);
+        },
+        createChannel: (conversationId, name) => this.request("POST", `/chats/${conversationId}/channels`, { body: { name } }),
+        renameChannel: (conversationId, channelId, name) => this.request("PATCH", `/chats/${conversationId}/channels/${channelId}`, { body: { name } }),
+        deleteChannel: (conversationId, channelId) => this.request("DELETE", `/chats/${conversationId}/channels/${channelId}`)
       };
       hangouts = this.chats;
       // ── 9. Threads ──
@@ -703,6 +732,43 @@ var init_client = __esm({
         checkout: (data) => this.request("POST", "/billing/checkout", { body: data }),
         coins: () => this.request("GET", "/billing/coins"),
         claimCoupon: (couponId) => this.request("POST", "/billing/coupon", { body: { couponId } })
+      };
+      // ── 15b. Universal Collaboration ──
+      collaborators = {
+        sharedWithMe: async () => {
+          const raw = await this.request("GET", "/collaborators");
+          return toListResult(raw?.shared ?? raw);
+        },
+        list: async (resourceType, resourceId) => {
+          const raw = await this.request("GET", "/collaborators", {
+            query: { resourceType, resourceId }
+          });
+          return toListResult(raw);
+        },
+        invite: (data) => this.request("POST", "/collaborators", {
+          body: { ...data, permission: (data.permission || "write").toLowerCase() }
+        }),
+        respond: (data) => this.request("PATCH", "/collaborators", {
+          body: { ...data, accept: data.accept !== false }
+        }),
+        remove: (data) => this.request("DELETE", "/collaborators", { body: data })
+      };
+      // ── 15c. Graph objects, identities, and node sync ──
+      objects = {
+        list: async (limit = 50) => {
+          const raw = await this.request("GET", "/objects", { query: { limit } });
+          return toListResult(raw);
+        }
+      };
+      identities = {
+        list: async () => {
+          const raw = await this.request("GET", "/identities");
+          return toListResult(raw);
+        }
+      };
+      sync = {
+        handshake: () => this.request("GET", "/sync/handshake"),
+        account: (data) => this.request("POST", "/sync/account", { body: data })
       };
       // ── 16. Global Search ──
       search = {
@@ -1459,6 +1525,10 @@ function initSqliteSchema(db) {
       current_value REAL DEFAULT 0,
       unit TEXT DEFAULT '%',
       status TEXT DEFAULT 'not_started',
+      priority TEXT DEFAULT 'medium',
+      due_date TEXT,
+      tags TEXT,
+      completed_at TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -1593,6 +1663,22 @@ function initSqliteSchema(db) {
   } catch {
   }
   try {
+    db.exec("ALTER TABLE goals ADD COLUMN priority TEXT DEFAULT 'medium'");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN due_date TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN tags TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN completed_at TEXT");
+  } catch {
+  }
+  try {
     db.exec("ALTER TABLE vault ADD COLUMN sync_status TEXT DEFAULT 'unsynced'");
   } catch {
   }
@@ -1665,6 +1751,36 @@ function loadFallback() {
   } catch {
     return { ideas: [], goals: [], events: [], forms: [], flows: [], vault: [], totp: [], tags: [], trash: [] };
   }
+}
+function parseJsonTags(raw) {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return raw.split(",").map((t) => t.trim()).filter(Boolean);
+  }
+}
+function goalFromRow(r2) {
+  return {
+    id: r2.id,
+    title: r2.title,
+    description: r2.description,
+    targetValue: r2.target_value,
+    currentValue: r2.current_value,
+    unit: r2.unit,
+    status: r2.status,
+    priority: r2.priority || "medium",
+    dueDate: r2.due_date || null,
+    tags: parseJsonTags(r2.tags),
+    completedAt: r2.completed_at || null,
+    isLocal: Boolean(r2.is_local),
+    syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
+    cloudId: r2.cloud_id || null,
+    createdAt: r2.created_at,
+    updatedAt: r2.updated_at
+  };
 }
 function saveFallback(data) {
   try {
@@ -1767,27 +1883,47 @@ var init_store = __esm({
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const createdAt = item.createdAt || now;
         const updatedAt = item.updatedAt || now;
-        const tagsJson = JSON.stringify(item.tags || []);
+        const parseTags = (raw) => {
+          if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+          if (typeof raw !== "string" || !raw.trim()) return [];
+          try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+          } catch {
+            return raw.split(",").map((t) => t.trim()).filter(Boolean);
+          }
+        };
+        const categoryFromTags = (tags3) => {
+          const tagged = tags3.find((t) => t.toLowerCase().startsWith("category:"));
+          return tagged ? tagged.slice("category:".length).trim() : "";
+        };
         if (db) {
-          const existing = db.prepare("SELECT id FROM ideas WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
-          if (existing) {
+          const existing2 = db.prepare("SELECT * FROM ideas WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
+          const existingTags = existing2 ? parseTags(existing2.tags) : [];
+          const tags3 = item.tags !== void 0 ? parseTags(item.tags) : existingTags;
+          const category2 = item.category && String(item.category).trim() || categoryFromTags(tags3) || existing2?.category || "general";
+          const tagsJson = JSON.stringify(tags3);
+          if (existing2) {
             db.prepare(`
           UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
-        `).run(item.title, item.content || "", item.category || "general", tagsJson, item.id, updatedAt, existing.id);
+        `).run(item.title, item.content || "", category2, tagsJson, item.id, updatedAt, existing2.id);
             const { id: _unusedId, ...itemRest } = item;
-            return { ...itemRest, id: existing.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { ...itemRest, id: existing2.id, category: category2, tags: tags3, syncStatus: "synced", cloudId: item.id, isLocal: true };
           } else {
             db.prepare(`
           INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
-        `).run(item.id, item.title, item.content || "", item.category || "general", tagsJson, item.id, createdAt, updatedAt);
-            return { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        `).run(item.id, item.title, item.content || "", category2, tagsJson, item.id, createdAt, updatedAt);
+            return { ...item, category: category2, tags: tags3, syncStatus: "synced", cloudId: item.id, isLocal: true };
           }
         }
         const store = loadFallback();
         const idx = store.ideas.findIndex((i) => i.id === item.id || i.cloudId === item.id);
-        const enriched = { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const existing = idx !== -1 ? store.ideas[idx] : null;
+        const tags2 = item.tags !== void 0 ? parseTags(item.tags) : parseTags(existing?.tags);
+        const category = item.category && String(item.category).trim() || categoryFromTags(tags2) || existing?.category || "general";
+        const enriched = { ...item, category, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.ideas[idx] = { ...store.ideas[idx], ...enriched };
         } else {
@@ -1812,7 +1948,8 @@ var init_store = __esm({
       updateIdea(id, updates) {
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const existing = this.getIdea(id);
-        const updated = { ...existing, ...updates, updatedAt: now };
+        const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v3]) => v3 !== void 0));
+        const updated = { ...existing, ...defined, updatedAt: now };
         const db = getDatabase();
         if (db) {
           const stmt = db.prepare(`
@@ -1858,20 +1995,7 @@ var init_store = __esm({
         const db = getDatabase(void 0, cliOptions);
         if (db) {
           const stmt = db.prepare("SELECT * FROM goals ORDER BY updated_at DESC");
-          const rows = stmt.all().map((r2) => ({
-            id: r2.id,
-            title: r2.title,
-            description: r2.description,
-            targetValue: r2.target_value,
-            currentValue: r2.current_value,
-            unit: r2.unit,
-            status: r2.status,
-            isLocal: Boolean(r2.is_local),
-            syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
-            cloudId: r2.cloud_id || null,
-            createdAt: r2.created_at,
-            updatedAt: r2.updated_at
-          }));
+          const rows = stmt.all().map(goalFromRow);
           return { items: rows, count: rows.length };
         }
         const store = loadFallback();
@@ -1882,20 +2006,7 @@ var init_store = __esm({
         if (db) {
           const r2 = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(id, id);
           if (!r2) throw new Error(`Goal not found: ${id}`);
-          return {
-            id: r2.id,
-            title: r2.title,
-            description: r2.description,
-            targetValue: r2.target_value,
-            currentValue: r2.current_value,
-            unit: r2.unit,
-            status: r2.status,
-            isLocal: Boolean(r2.is_local),
-            syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
-            cloudId: r2.cloud_id || null,
-            createdAt: r2.created_at,
-            updatedAt: r2.updated_at
-          };
+          return goalFromRow(r2);
         }
         const store = loadFallback();
         const item = store.goals.find((g2) => g2.id === id || g2.cloudId === id);
@@ -1908,10 +2019,11 @@ var init_store = __esm({
         const syncStatus = data.syncStatus || "unsynced";
         const cloudId = data.cloudId || null;
         const db = getDatabase(void 0, cliOptions);
+        const tags2 = parseJsonTags(data.tags);
         if (db) {
           const stmt = db.prepare(`
-        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
           stmt.run(
             id,
@@ -1920,7 +2032,11 @@ var init_store = __esm({
             data.targetValue ?? 100,
             data.currentValue ?? 0,
             data.unit || "%",
-            data.status || "not_started",
+            data.status || "todo",
+            data.priority || "medium",
+            data.dueDate || null,
+            JSON.stringify(tags2),
+            data.completedAt || null,
             syncStatus,
             cloudId,
             now,
@@ -1933,7 +2049,11 @@ var init_store = __esm({
             targetValue: data.targetValue ?? 100,
             currentValue: data.currentValue ?? 0,
             unit: data.unit || "%",
-            status: data.status || "not_started",
+            status: data.status || "todo",
+            priority: data.priority || "medium",
+            dueDate: data.dueDate || null,
+            tags: tags2,
+            completedAt: data.completedAt || null,
             isLocal: true,
             syncStatus,
             cloudId,
@@ -1942,7 +2062,24 @@ var init_store = __esm({
           };
         }
         const store = loadFallback();
-        const item = { id, title: data.title, description: data.description || "", targetValue: data.targetValue ?? 100, currentValue: data.currentValue ?? 0, unit: data.unit || "%", status: data.status || "not_started", isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
+        const item = {
+          id,
+          title: data.title,
+          description: data.description || "",
+          targetValue: data.targetValue ?? 100,
+          currentValue: data.currentValue ?? 0,
+          unit: data.unit || "%",
+          status: data.status || "todo",
+          priority: data.priority || "medium",
+          dueDate: data.dueDate || null,
+          tags: tags2,
+          completedAt: data.completedAt || null,
+          isLocal: true,
+          syncStatus,
+          cloudId,
+          createdAt: now,
+          updatedAt: now
+        };
         store.goals.unshift(item);
         saveFallback(store);
         return item;
@@ -1952,28 +2089,36 @@ var init_store = __esm({
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const createdAt = item.createdAt || now;
         const updatedAt = item.updatedAt || now;
+        const tags2 = parseJsonTags(item.tags);
+        const priority = item.priority || "medium";
+        const dueDate = item.dueDate ?? null;
+        const completedAt = item.completedAt ?? null;
         if (db) {
-          const existing = db.prepare("SELECT id FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
+          const existing = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
           if (existing) {
             db.prepare(`
-          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
               item.title,
               item.description || "",
-              item.targetValue ?? 100,
-              item.currentValue ?? 0,
-              item.unit || "%",
-              item.status || "not_started",
+              item.targetValue ?? existing.target_value ?? 100,
+              item.currentValue ?? existing.current_value ?? 0,
+              item.unit || existing.unit || "%",
+              item.status || "todo",
+              priority,
+              dueDate,
+              JSON.stringify(tags2),
+              completedAt,
               item.id,
               updatedAt,
               existing.id
             );
-            return { id: existing.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags2), completed_at: completedAt, status: item.status || "todo" }), id: existing.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
           } else {
             db.prepare(`
-          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
         `).run(
               item.id,
               item.title,
@@ -1981,17 +2126,21 @@ var init_store = __esm({
               item.targetValue ?? 100,
               item.currentValue ?? 0,
               item.unit || "%",
-              item.status || "not_started",
+              item.status || "todo",
+              priority,
+              dueDate,
+              JSON.stringify(tags2),
+              completedAt,
               item.id,
               createdAt,
               updatedAt
             );
-            return { id: item.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { id: item.id, ...item, priority, dueDate, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
           }
         }
         const store = loadFallback();
         const idx = store.goals.findIndex((g2) => g2.id === item.id || g2.cloudId === item.id);
-        const enriched = { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const enriched = { ...item, priority, dueDate, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.goals[idx] = { ...store.goals[idx], ...enriched };
         } else {
@@ -2016,11 +2165,15 @@ var init_store = __esm({
       updateGoal(id, updates) {
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const existing = this.getGoal(id);
-        const updated = { ...existing, ...updates, updatedAt: now };
+        const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v3]) => v3 !== void 0));
+        const updated = { ...existing, ...defined, updatedAt: now };
+        if (updated.status === "done" && !updated.completedAt) updated.completedAt = now;
+        if (updated.status && updated.status !== "done") updated.completedAt = null;
         const db = getDatabase();
         if (db) {
+          const tags2 = parseJsonTags(updated.tags);
           db.prepare(`
-        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, updated_at = ?
+        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, updated_at = ?
         WHERE id = ?
       `).run(
             updated.title,
@@ -2028,11 +2181,15 @@ var init_store = __esm({
             updated.targetValue ?? 100,
             updated.currentValue ?? 0,
             updated.unit || "%",
-            updated.status || "not_started",
+            updated.status || "todo",
+            updated.priority || "medium",
+            updated.dueDate || null,
+            JSON.stringify(tags2),
+            updated.completedAt || null,
             now,
             id
           );
-          return updated;
+          return { ...updated, tags: tags2 };
         }
         const store = loadFallback();
         const idx = store.goals.findIndex((g2) => g2.id === id);
@@ -3262,6 +3419,7 @@ async function pushLocalItemsToCloud(opts = {}) {
           const created = await client.ideas.create({
             title: item.title,
             content: item.content,
+            category: item.category || void 0,
             tags: tags2.length > 0 ? tags2 : void 0,
             workspaceId: opts.workspace
           });
@@ -4295,6 +4453,62 @@ async function createWorkspaceCommand(name, opts) {
     process.exit(1);
   }
 }
+async function updateWorkspaceCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const item = await client.workspaces.update(id, {
+      title: opts.title || opts.name,
+      summary: opts.summary ?? opts.description,
+      visibility: opts.visibility
+    });
+    if (opts.json) {
+      printJson(item);
+      return;
+    }
+    printSuccess(`Updated workspace "${pc6.bold(item.title || item.name || id)}"`);
+  } catch (err) {
+    printError(`Failed to update workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+async function listWorkspaceCollaboratorsCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.listCollaborators(id);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const rows = (res.items || []).map((c2) => ({
+      id: c2.id,
+      userId: c2.userId,
+      role: c2.role || c2.permission || "",
+      status: c2.status || "",
+      invitedAt: (c2.invitedAt || "").substring(0, 10)
+    }));
+    printTable(rows, ["id", "userId", "role", "status", "invitedAt"]);
+  } catch (err) {
+    printError(`Failed to list collaborators for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+async function addWorkspaceCollaboratorCommand(id, userId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.addCollaborator(id, {
+      userId,
+      permission: opts.permission || opts.role
+    });
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`Added ${pc6.bold(userId)} to workspace "${id}" as ${opts.permission || opts.role || "write"}`);
+  } catch (err) {
+    printError(`Failed to add collaborator to workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
 async function deleteWorkspaceCommand(id, opts) {
   try {
     const client = requireAuthClient(opts);
@@ -4778,14 +4992,15 @@ async function createIdeaCommand(title, opts) {
   try {
     const isAuthed = hasAuth(opts);
     const tags2 = opts.tags ? opts.tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
-    if (opts.category) {
-      tags2.push(`category:${opts.category}`);
+    const category = opts.category?.trim() || "general";
+    if (category !== "general" && !tags2.includes(`category:${category}`)) {
+      tags2.push(`category:${category}`);
     }
     let syncStatus = isAuthed ? "unsynced" : "local";
     const item = LocalStore.createIdea({
       title,
       content: opts.content,
-      category: opts.category,
+      category,
       tags: tags2.length > 0 ? tags2 : void 0,
       syncStatus
     });
@@ -4796,11 +5011,14 @@ async function createIdeaCommand(title, opts) {
           title,
           content: opts.content || "",
           workspaceId: opts.workspace,
+          category,
           tags: tags2.length > 0 ? tags2 : void 0
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
         item.syncStatus = "synced";
         item.cloudId = cloudItem.id;
+        item.category = cloudItem.category || category;
+        item.tags = cloudItem.tags || tags2;
         syncStatus = "synced";
       } catch {
       }
@@ -4819,19 +5037,31 @@ async function createIdeaCommand(title, opts) {
 async function updateIdeaCommand(id, opts) {
   try {
     const isAuthed = hasAuth(opts);
+    let tags2;
+    if (opts.tags !== void 0) {
+      tags2 = opts.tags.split(",").map((t) => t.trim()).filter(Boolean);
+      if (opts.category && opts.category !== "general" && !tags2.includes(`category:${opts.category}`)) {
+        tags2.push(`category:${opts.category}`);
+      }
+    }
     const item = LocalStore.updateIdea(id, {
       title: opts.title,
       content: opts.content,
-      category: opts.category
+      category: opts.category,
+      ...tags2 !== void 0 ? { tags: tags2 } : {}
     });
     if (isAuthed) {
       try {
         const targetId = item.cloudId || id;
-        await getClient(opts).ideas.update(targetId, {
+        const cloudItem = await getClient(opts).ideas.update(targetId, {
           title: opts.title,
-          content: opts.content
+          content: opts.content,
+          category: opts.category,
+          tags: tags2
         });
         LocalStore.markIdeaSynced(id, targetId);
+        item.category = cloudItem.category || item.category;
+        item.tags = cloudItem.tags || item.tags;
       } catch {
       }
     }
@@ -4916,6 +5146,28 @@ init_formatter();
 init_store();
 init_sync_resolver();
 import pc9 from "picocolors";
+var GOAL_STATUS_ALIASES = {
+  not_started: "todo",
+  todo: "todo",
+  pending: "todo",
+  in_progress: "in_progress",
+  active: "in_progress",
+  completed: "done",
+  complete: "done",
+  done: "done",
+  paused: "blocked",
+  blocked: "blocked",
+  cancelled: "blocked"
+};
+function normalizeGoalStatus(status) {
+  if (!status) return void 0;
+  const key = status.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return GOAL_STATUS_ALIASES[key] || status.trim();
+}
+function splitTags(tags2) {
+  if (tags2 === void 0) return void 0;
+  return tags2.split(",").map((t) => t.trim()).filter(Boolean);
+}
 async function listGoalsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -4960,12 +5212,14 @@ async function listGoalsCommand(opts) {
       return {
         id: g2.id,
         title: g2.title || "(Untitled Goal)",
-        status: g2.status || "not_started",
+        status: g2.status || "todo",
+        priority: g2.priority || "medium",
+        due: g2.dueDate ? String(g2.dueDate).substring(0, 10) : "",
         progress: `${g2.currentValue ?? 0}/${g2.targetValue ?? 100} ${g2.unit || ""}`.trim(),
         sync: syncBadge
       };
     });
-    printTable(rows, ["id", "title", "status", "progress", "sync"]);
+    printTable(rows, ["id", "title", "status", "priority", "due", "progress", "sync"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
@@ -5015,7 +5269,10 @@ async function getGoalCommand(id, opts) {
     console.log(pc9.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
-    console.log(`Status:    ${item.status || "not_started"}`);
+    console.log(`Status:    ${item.status || "todo"}`);
+    console.log(`Priority:  ${item.priority || "medium"}`);
+    console.log(`Due:       ${item.dueDate || "N/A"}`);
+    console.log(`Tags:      ${(item.tags || []).join(", ") || "N/A"}`);
     console.log(`Progress:  ${item.currentValue ?? 0}/${item.targetValue ?? 100} ${item.unit || ""}`);
     if (item.description) {
       console.log(pc9.dim("\u2500".repeat(40)));
@@ -5031,13 +5288,19 @@ async function createGoalCommand(title, opts) {
   try {
     const isAuthed = hasAuth(opts);
     const targetValue = opts.targetValue ? parseFloat(opts.targetValue) : 100;
+    const status = normalizeGoalStatus(opts.status) || "todo";
+    const tags2 = splitTags(opts.tags);
+    const description = opts.description || opts.summary;
     let syncStatus = isAuthed ? "unsynced" : "local";
     const item = LocalStore.createGoal({
       title,
-      description: opts.description,
+      description,
       targetValue,
       unit: opts.unit,
-      status: opts.status,
+      status,
+      priority: opts.priority?.trim().toLowerCase(),
+      dueDate: opts.dueDate,
+      tags: tags2,
       syncStatus
     });
     if (isAuthed) {
@@ -5045,13 +5308,20 @@ async function createGoalCommand(title, opts) {
         const client = getClient(opts);
         const cloudItem = await client.goals.create({
           title,
-          description: opts.description,
-          status: opts.status || "todo",
+          description,
+          summary: opts.summary,
+          status,
+          priority: opts.priority?.trim().toLowerCase(),
+          dueDate: opts.dueDate ?? null,
+          tags: tags2,
           workspaceId: opts.workspace
         });
         LocalStore.markGoalSynced(item.id, cloudItem.id);
         item.syncStatus = "synced";
         item.cloudId = cloudItem.id;
+        item.priority = cloudItem.priority || item.priority;
+        item.dueDate = cloudItem.dueDate ?? item.dueDate;
+        item.tags = cloudItem.tags || item.tags;
         syncStatus = "synced";
       } catch {
       }
@@ -5071,19 +5341,32 @@ async function updateGoalCommand(id, opts) {
   try {
     const isAuthed = hasAuth(opts);
     const currentValue = opts.currentValue !== void 0 ? parseFloat(opts.currentValue) : void 0;
+    const status = normalizeGoalStatus(opts.status);
+    const tags2 = splitTags(opts.tags);
     const item = LocalStore.updateGoal(id, {
       title: opts.title,
-      status: opts.status,
-      currentValue
+      description: opts.description,
+      status,
+      currentValue,
+      priority: opts.priority?.trim().toLowerCase(),
+      dueDate: opts.dueDate,
+      tags: tags2
     });
     if (isAuthed) {
       try {
         const targetId = item.cloudId || id;
-        await getClient(opts).goals.update(targetId, {
+        const cloudItem = await getClient(opts).goals.update(targetId, {
           title: opts.title,
-          status: opts.status
+          description: opts.description,
+          status,
+          priority: opts.priority?.trim().toLowerCase(),
+          dueDate: opts.dueDate ?? void 0,
+          tags: tags2
         });
         LocalStore.markGoalSynced(id, targetId);
+        item.priority = cloudItem.priority || item.priority;
+        item.dueDate = cloudItem.dueDate ?? item.dueDate;
+        item.tags = cloudItem.tags || item.tags;
       } catch {
       }
     }
@@ -5432,6 +5715,22 @@ async function deleteFlowCommand(id, opts) {
 init_client2();
 init_formatter();
 import pc13 from "picocolors";
+async function resolveChannelId(client, conversationId, nameOrId) {
+  if (nameOrId === void 0) return void 0;
+  const value = nameOrId.trim();
+  if (!value) return void 0;
+  if (value === "general" || value === "all") return value;
+  try {
+    const res = await client.chats.channels(conversationId);
+    const items = res.items || [];
+    const match = items.find(
+      (c2) => c2.id === value || c2.slug && String(c2.slug).toLowerCase() === value.toLowerCase() || c2.name && String(c2.name).toLowerCase() === value.toLowerCase()
+    );
+    if (match) return match.id;
+  } catch {
+  }
+  return value;
+}
 async function listChatsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -5453,11 +5752,33 @@ async function listChatsCommand(opts) {
     process.exit(1);
   }
 }
+async function getChatCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const chat = await client.chats.get(id);
+    if (opts.json) {
+      printJson(chat);
+      return;
+    }
+    console.log("\n" + pc13.bold(chat.name || "(Direct Chat)"));
+    console.log(pc13.dim("\u2500".repeat(40)));
+    console.log(`ID:        ${chat.id}`);
+    console.log(`Type:      ${chat.type || "direct"}`);
+    console.log(`Encrypted: ${chat.isEncrypted ? "yes" : "no"}`);
+    console.log(`Members:   ${(chat.participants || []).length || "N/A"}`);
+    console.log(`Updated:   ${chat.updatedAt || "N/A"}
+`);
+  } catch (err) {
+    printError(`Failed to get chat "${id}"`, err);
+    process.exit(1);
+  }
+}
 async function listChatMessagesCommand(conversationId, opts) {
   try {
     const client = requireAuthClient(opts);
     const limit = opts.limit ? parseInt(opts.limit, 10) : 50;
-    const res = await client.chats.messages(conversationId, limit);
+    const channelId = await resolveChannelId(client, conversationId, opts.channel);
+    const res = await client.chats.messages(conversationId, limit, channelId);
     if (opts.json) {
       printJson(res);
       return;
@@ -5465,7 +5786,8 @@ async function listChatMessagesCommand(conversationId, opts) {
     for (const msg of res.items || []) {
       const sender = pc13.bold(msg.senderId || "user");
       const time3 = pc13.dim(msg.createdAt?.substring(11, 16) || "");
-      console.log(`[${time3}] ${sender}: ${msg.content}`);
+      const channel = msg.channelId ? pc13.cyan(`#${msg.channelId} `) : "";
+      console.log(`[${time3}] ${channel}${sender}: ${msg.content}`);
     }
   } catch (err) {
     printError(`Failed to fetch chat messages for "${conversationId}"`, err);
@@ -5475,10 +5797,12 @@ async function listChatMessagesCommand(conversationId, opts) {
 async function sendChatMessageCommand(content, opts) {
   try {
     const client = requireAuthClient(opts);
+    const channelId = opts.conversationId ? await resolveChannelId(client, opts.conversationId, opts.channel) : opts.channel;
     const res = await client.chats.sendMessage({
       content,
       conversationId: opts.conversationId,
-      participantId: opts.participantId
+      participantId: opts.participantId,
+      channelId: channelId && channelId !== "all" ? channelId : void 0
     });
     if (opts.json) {
       printJson(res);
@@ -5490,11 +5814,215 @@ async function sendChatMessageCommand(content, opts) {
     process.exit(1);
   }
 }
+async function listChatChannelsCommand(conversationId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.chats.channels(conversationId);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const rows = [
+      { id: "(general)", name: "general", slug: "general", position: "0" },
+      ...(res.items || []).map((c2) => ({
+        id: c2.id,
+        name: c2.name,
+        slug: c2.slug || "",
+        position: String(c2.position ?? "")
+      }))
+    ];
+    printTable(rows, ["id", "name", "slug", "position"]);
+  } catch (err) {
+    printError(`Failed to list channels for "${conversationId}"`, err);
+    process.exit(1);
+  }
+}
+async function createChatChannelCommand(conversationId, name, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const channel = await client.chats.createChannel(conversationId, name);
+    if (opts.json) {
+      printJson(channel);
+      return;
+    }
+    printSuccess(`Created channel "${pc13.bold(channel.name || name)}" (${pc13.cyan(channel.id)})`);
+  } catch (err) {
+    printError(`Failed to create channel in "${conversationId}"`, err);
+    process.exit(1);
+  }
+}
+async function renameChatChannelCommand(conversationId, channelId, name, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const resolved = await resolveChannelId(client, conversationId, channelId);
+    const channel = await client.chats.renameChannel(conversationId, resolved || channelId, name);
+    if (opts.json) {
+      printJson(channel);
+      return;
+    }
+    printSuccess(`Renamed channel to "${pc13.bold(channel.name || name)}"`);
+  } catch (err) {
+    printError(`Failed to rename channel "${channelId}"`, err);
+    process.exit(1);
+  }
+}
+async function deleteChatChannelCommand(conversationId, channelId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const resolved = await resolveChannelId(client, conversationId, channelId);
+    const res = await client.chats.deleteChannel(conversationId, resolved || channelId);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`Deleted channel "${channelId}" (messages preserved in general)`);
+  } catch (err) {
+    printError(`Failed to delete channel "${channelId}"`, err);
+    process.exit(1);
+  }
+}
+
+// src/commands/collaborators.ts
+init_client2();
+init_formatter();
+import pc14 from "picocolors";
+async function listCollaboratorsCommand(opts) {
+  try {
+    const client = requireAuthClient(opts);
+    if (!opts.resourceType || !opts.resourceId) {
+      const res2 = await client.collaborators.sharedWithMe();
+      if (opts.json) {
+        printJson(res2);
+        return;
+      }
+      const rows2 = (res2.items || []).map((c2) => ({
+        id: c2.id || c2.resourceId || "",
+        resourceType: c2.resourceType || c2.type || "",
+        resourceId: c2.resourceId || "",
+        ownerId: c2.ownerId || c2.inviterId || "",
+        permission: c2.permission || c2.role || "",
+        status: c2.status || ""
+      }));
+      printTable(rows2, ["id", "resourceType", "resourceId", "ownerId", "permission", "status"]);
+      return;
+    }
+    const res = await client.collaborators.list(opts.resourceType, opts.resourceId);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const rows = (res.items || []).map((c2) => ({
+      id: c2.id || "",
+      userId: c2.userId || c2.targetUserId || "",
+      permission: c2.permission || c2.role || "",
+      status: c2.status || "",
+      invitedAt: (c2.invitedAt || c2.createdAt || "").substring(0, 10)
+    }));
+    printTable(rows, ["id", "userId", "permission", "status", "invitedAt"]);
+  } catch (err) {
+    printError("Failed to list collaborators", err);
+    process.exit(1);
+  }
+}
+async function inviteCollaboratorCommand(resourceType, resourceId, targetUserId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.collaborators.invite({
+      resourceType,
+      resourceId,
+      targetUserId,
+      permission: opts.permission
+    });
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`Invited ${pc14.bold(targetUserId)} to ${resourceType} ${resourceId} as ${opts.permission || "write"}`);
+  } catch (err) {
+    printError("Failed to invite collaborator", err);
+    process.exit(1);
+  }
+}
+async function respondCollaboratorCommand(resourceType, resourceId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const accept = opts.decline ? false : opts.accept !== false;
+    const res = await client.collaborators.respond({ resourceType, resourceId, accept });
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`${accept ? "Accepted" : "Declined"} invitation for ${resourceType} ${resourceId}`);
+  } catch (err) {
+    printError("Failed to respond to invitation", err);
+    process.exit(1);
+  }
+}
+async function removeCollaboratorCommand(resourceType, resourceId, targetUserId, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.collaborators.remove({ resourceType, resourceId, targetUserId });
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`Removed ${pc14.bold(targetUserId)} from ${resourceType} ${resourceId}`);
+  } catch (err) {
+    printError("Failed to remove collaborator", err);
+    process.exit(1);
+  }
+}
+
+// src/commands/graph.ts
+init_client2();
+init_formatter();
+async function listObjectsCommand(opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const limit = opts.limit ? parseInt(opts.limit, 10) : 50;
+    const res = await client.objects.list(limit);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const rows = (res.items || []).map((o) => ({
+      id: o.id,
+      parent: `${o.parentKind || "?"}:${o.parentId || ""}`,
+      child: `${o.childKind || "?"}:${o.childId || ""}`,
+      createdAt: (o.createdAt || "").substring(0, 10)
+    }));
+    printTable(rows, ["id", "parent", "child", "createdAt"]);
+  } catch (err) {
+    printError("Failed to list objects", err);
+    process.exit(1);
+  }
+}
+async function listIdentitiesCommand(opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.identities.list();
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const rows = (res.items || []).map((i) => ({
+      id: i.id,
+      provider: i.provider || i.type || "",
+      accountId: i.accountId || i.handle || "",
+      connected: i.connected === false ? "no" : "yes",
+      createdAt: (i.createdAt || "").substring(0, 10)
+    }));
+    printTable(rows, ["id", "provider", "accountId", "connected", "createdAt"]);
+  } catch (err) {
+    printError("Failed to list identities", err);
+    process.exit(1);
+  }
+}
 
 // src/commands/threads.ts
 init_client2();
 init_formatter();
-import pc14 from "picocolors";
+import pc15 from "picocolors";
 async function listThreadsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -5531,8 +6059,8 @@ async function listThreadMessagesCommand(threadId, opts) {
       return;
     }
     for (const msg of res.items || []) {
-      const sender = pc14.bold(msg.userId || "user");
-      const time3 = pc14.dim(msg.createdAt?.substring(11, 16) || "");
+      const sender = pc15.bold(msg.userId || "user");
+      const time3 = pc15.dim(msg.createdAt?.substring(11, 16) || "");
       console.log(`[${time3}] ${sender}: ${msg.content}`);
     }
   } catch (err) {
@@ -6055,7 +6583,7 @@ var L2 = () => {
 init_client2();
 init_formatter();
 import * as fs7 from "fs";
-import pc15 from "picocolors";
+import pc16 from "picocolors";
 
 // src/crypto/session.ts
 import * as fs6 from "fs";
@@ -6139,20 +6667,20 @@ async function unlockVaultCommand(opts) {
     if (isAuthed) {
       const res = await getClient(opts).vault.unlockUserMek(masterPassword);
       if (!res.mek) {
-        spinner.stop(pc15.red("Unlock failed."));
+        spinner.stop(pc16.red("Unlock failed."));
         throw new Error("Could not unwrap Master Encryption Key. Verify your Master Password.");
       }
       mek = res.mek;
     }
     const expiry = opts.expiryMinutes ? parseInt(opts.expiryMinutes, 10) : 60;
     const session = setVaultSession(mek, expiry);
-    spinner.stop(pc15.green("Vault unlocked successfully!"));
+    spinner.stop(pc16.green("Vault unlocked successfully!"));
     if (opts.json) {
       printJson(session);
       return;
     }
     printSuccess(`Vault unlocked for the next ${expiry} minutes.`);
-    console.log(pc15.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
+    console.log(pc16.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
   } catch (err) {
     printError("Failed to unlock vault", err);
     process.exit(1);
@@ -6177,14 +6705,14 @@ function statusVaultCommand(opts = {}) {
     });
     return;
   }
-  console.log("\n" + pc15.bold("Vault Security Status:"));
+  console.log("\n" + pc16.bold("Vault Security Status:"));
   if (unlocked && session) {
     const remaining = Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4));
-    console.log(`  Status:    ${pc15.green(pc15.bold("UNLOCKED"))}`);
+    console.log(`  Status:    ${pc16.green(pc16.bold("UNLOCKED"))}`);
     console.log(`  Expires:   In ${remaining} minute(s)`);
   } else {
-    console.log(`  Status:    ${pc15.yellow(pc15.bold("LOCKED"))}`);
-    console.log(pc15.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
+    console.log(`  Status:    ${pc16.yellow(pc16.bold("LOCKED"))}`);
+    console.log(pc16.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
   }
   console.log();
 }
@@ -6219,18 +6747,18 @@ async function listVaultCommand(opts) {
       name: v3.name,
       type: v3.itemType || (v3.isEnv ? "env" : "login"),
       username: v3.username || v3.identity || (v3.isEnv ? "(env-vars)" : ""),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc15.dim("local"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc16.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "type", "username", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc15.dim(`
+      console.log(pc16.dim(`
 Showing ${start}\u2013${end} of ${total} vault items. Use --page <N> or --all to view more.`));
     }
     if (!isAuthed) {
-      console.log(pc15.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
+      console.log(pc16.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
     }
   } catch (err) {
     printError("Failed to list vault items", err);
@@ -6254,8 +6782,8 @@ async function getVaultCommand(id, opts) {
       console.log(item.envText);
       return;
     }
-    console.log("\n" + pc15.bold(item.name || "(Untitled Secret)"));
-    console.log(pc15.dim("\u2500".repeat(40)));
+    console.log("\n" + pc16.bold(item.name || "(Untitled Secret)"));
+    console.log(pc16.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Type:      ${item.itemType || (item.isEnv ? "env" : "login")}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -6263,12 +6791,12 @@ async function getVaultCommand(id, opts) {
     if (item.password) console.log(`Password:  ${item.password}`);
     if (item.url) console.log(`URL:       ${item.url}`);
     if (item.notes) {
-      console.log(pc15.dim("\u2500".repeat(40)));
+      console.log(pc16.dim("\u2500".repeat(40)));
       console.log(item.notes);
     }
     if (item.customFields) {
-      console.log(pc15.dim("\u2500".repeat(40)));
-      console.log(pc15.bold("Custom Fields / Environment Variables:"));
+      console.log(pc16.dim("\u2500".repeat(40)));
+      console.log(pc16.bold("Custom Fields / Environment Variables:"));
       console.log(typeof item.customFields === "string" ? item.customFields : JSON.stringify(item.customFields, null, 2));
     }
     console.log();
@@ -6306,7 +6834,7 @@ async function createVaultCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created secret "${pc15.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created secret "${pc16.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create vault secret", err);
     process.exit(1);
@@ -6338,7 +6866,7 @@ init_formatter();
 import * as fs8 from "fs";
 import * as path7 from "path";
 import { spawn } from "child_process";
-import pc16 from "picocolors";
+import pc17 from "picocolors";
 init_store();
 function parseEnvContent(raw) {
   const result = {};
@@ -6474,12 +7002,12 @@ async function getEnvCommand(idOrUrl, opts) {
       console.log(formatEnvLines(resolved.variables, true));
       return;
     }
-    console.log("\n" + pc16.bold(resolved.name || "Environment Variables"));
-    console.log(pc16.dim("\u2500".repeat(45)));
-    console.log(`Secret ID: ${pc16.cyan(resolved.id || idOrUrl)}`);
-    console.log(`Access:    ${resolved.isPublic ? pc16.green("Public / Shared") : pc16.yellow("Vault Protected")}`);
+    console.log("\n" + pc17.bold(resolved.name || "Environment Variables"));
+    console.log(pc17.dim("\u2500".repeat(45)));
+    console.log(`Secret ID: ${pc17.cyan(resolved.id || idOrUrl)}`);
+    console.log(`Access:    ${resolved.isPublic ? pc17.green("Public / Shared") : pc17.yellow("Vault Protected")}`);
     console.log(`Variables: ${Object.keys(resolved.variables).length} found`);
-    console.log(pc16.dim("\u2500".repeat(45)));
+    console.log(pc17.dim("\u2500".repeat(45)));
     console.log(formatEnvLines(resolved.variables, false));
     console.log();
   } catch (err) {
@@ -6532,8 +7060,8 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       });
       return;
     }
-    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc16.bold(secretName)}" into ${pc16.cyan(path7.relative(process.cwd(), targetFile) || targetFile)}`);
-    console.log(pc16.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
+    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc17.bold(secretName)}" into ${pc17.cyan(path7.relative(process.cwd(), targetFile) || targetFile)}`);
+    console.log(pc17.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
   } catch (err) {
     printError("Failed to pull environment variables", err);
     process.exit(1);
@@ -6547,7 +7075,7 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc16.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
+    console.log(pc17.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn(bin, args, {
@@ -6596,7 +7124,7 @@ async function pushEnvCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc16.dim(opts.file || ".env")} to secret "${pc16.bold(item.name || item.id)}" (ID: ${pc16.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc17.dim(opts.file || ".env")} to secret "${pc17.bold(item.name || item.id)}" (ID: ${pc17.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to push environment variables to vault", err);
     process.exit(1);
@@ -6623,15 +7151,15 @@ async function listEnvsCommand(opts) {
       id: v3.id,
       name: v3.name,
       variables: v3.customFields ? Object.keys(parseEnvContent(typeof v3.customFields === "string" ? v3.customFields : JSON.stringify(v3.customFields))).length : "-",
-      access: v3.isPublic ? pc16.green("public") : pc16.dim("private"),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc16.dim("local"),
+      access: v3.isPublic ? pc17.green("public") : pc17.dim("private"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc17.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "variables", "access", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc16.dim(`
+      console.log(pc17.dim(`
 Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N> or --all to view more.`));
     }
   } catch (err) {
@@ -6643,7 +7171,7 @@ Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N>
 // src/commands/exec.ts
 init_zero_knowledge();
 import { spawn as spawn2 } from "child_process";
-import pc17 from "picocolors";
+import pc18 from "picocolors";
 
 // src/enclave.ts
 init_zero_knowledge();
@@ -6782,7 +7310,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc17.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc18.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   if (!commandArgs || commandArgs.length === 0) {
     printError("Missing command to execute. Usage: `kylrix exec [<id>] -- <command...>`");
@@ -6813,7 +7341,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     if (opts.json) {
       printJson({ loaded: names.length, items: names });
     } else {
-      console.log(pc17.dim(`Loaded ${names.length} secret(s) from your agent key`));
+      console.log(pc18.dim(`Loaded ${names.length} secret(s) from your agent key`));
     }
     const childEnv = { ...process.env, ...vars };
     delete childEnv.KYLRIX_AGENT_KEY;
@@ -6855,7 +7383,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc17.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
+    console.log(pc18.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn2(bin, args, {
@@ -6883,7 +7411,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
 // src/commands/totp.ts
 init_client2();
 init_formatter();
-import pc18 from "picocolors";
+import pc19 from "picocolors";
 
 // src/crypto/totp.ts
 import * as crypto2 from "crypto";
@@ -6937,13 +7465,13 @@ async function listTotpCommand(opts) {
       return;
     }
     const rows = (items || []).map((t) => {
-      let codeDisplay = pc18.dim("locked");
+      let codeDisplay = pc19.dim("locked");
       if (t.secret) {
         try {
           const { code, remainingSeconds } = generateTotp(t.secret);
-          codeDisplay = `${pc18.bold(pc18.green(code))} (${remainingSeconds}s)`;
+          codeDisplay = `${pc19.bold(pc19.green(code))} (${remainingSeconds}s)`;
         } catch {
-          codeDisplay = pc18.red("invalid secret");
+          codeDisplay = pc19.red("invalid secret");
         }
       }
       return {
@@ -6952,12 +7480,12 @@ async function listTotpCommand(opts) {
         issuer: t.issuer || "",
         account: t.account || "",
         code: codeDisplay,
-        mode: isAuthed ? t.workspaceId || "cloud" : pc18.dim("local")
+        mode: isAuthed ? t.workspaceId || "cloud" : pc19.dim("local")
       };
     });
     printTable(rows, ["id", "name", "issuer", "account", "code", "mode"]);
     if (isAuthed && !session) {
-      console.log(pc18.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
+      console.log(pc19.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
     }
   } catch (err) {
     printError("Failed to list TOTP entries", err);
@@ -6978,7 +7506,7 @@ async function getTotpCodeCommand(id, opts) {
       return;
     }
     console.log(`
-  ${pc18.bold(item.name || item.issuer || "2FA Code")}: ${pc18.bold(pc18.green(code))} (${remainingSeconds}s remaining)
+  ${pc19.bold(item.name || item.issuer || "2FA Code")}: ${pc19.bold(pc19.green(code))} (${remainingSeconds}s remaining)
 `);
   } catch (err) {
     printError(`Failed to generate TOTP code for "${id}"`, err);
@@ -7003,7 +7531,7 @@ async function createTotpCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created TOTP seed "${pc18.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created TOTP seed "${pc19.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create TOTP entry", err);
     process.exit(1);
@@ -7031,7 +7559,7 @@ async function deleteTotpCommand(id, opts) {
 // src/commands/agents.ts
 init_zero_knowledge();
 import { spawn as spawn3 } from "child_process";
-import pc19 from "picocolors";
+import pc20 from "picocolors";
 init_client2();
 init_formatter();
 async function listAgentSessionsCommand(opts) {
@@ -7092,7 +7620,7 @@ async function connectAgentCommand(command, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc19.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc20.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   let enclave = null;
   try {
@@ -7130,21 +7658,21 @@ async function getAgentSessionCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc19.bold(item.title || "(Untitled Agent Session)"));
-    console.log(pc19.dim("\u2500".repeat(40)));
+    console.log("\n" + pc20.bold(item.title || "(Untitled Agent Session)"));
+    console.log(pc20.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Harness:   ${item.harness || "gemini"}`);
     console.log(`Status:    ${item.status || "idle"}`);
     console.log(`Workspace: ${item.workspaceId || "personal"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
     if (item.prompt) {
-      console.log(pc19.dim("\u2500".repeat(40)));
-      console.log(pc19.bold("Prompt:"));
+      console.log(pc20.dim("\u2500".repeat(40)));
+      console.log(pc20.bold("Prompt:"));
       console.log(item.prompt);
     }
     if (item.transcript) {
-      console.log(pc19.dim("\u2500".repeat(40)));
-      console.log(pc19.bold("Transcript:"));
+      console.log(pc20.dim("\u2500".repeat(40)));
+      console.log(pc20.bold("Transcript:"));
       console.log(typeof item.transcript === "string" ? item.transcript : JSON.stringify(item.transcript, null, 2));
     }
     console.log();
@@ -7166,7 +7694,7 @@ async function startAgentSessionCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Started agent session "${pc19.bold(item.title || item.id)}" (ID: ${item.id})`);
+    printSuccess(`Started agent session "${pc20.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err) {
     printError("Failed to start agent session", err);
     process.exit(1);
@@ -7191,7 +7719,7 @@ async function deleteAgentSessionCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc20 from "picocolors";
+import pc21 from "picocolors";
 async function searchCommand(query, opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -7229,18 +7757,18 @@ async function searchCommand(query, opts) {
     }
     if (!allResults || allResults.length === 0) {
       console.log(`
-No items matching "${pc20.bold(query)}" found.`);
+No items matching "${pc21.bold(query)}" found.`);
       return;
     }
     console.log(`
-Search results for "${pc20.bold(query)}":
+Search results for "${pc21.bold(query)}":
 `);
     const rows = sliced.map((r2) => {
-      let syncBadge = pc20.yellow("\u25CB unsynced");
+      let syncBadge = pc21.yellow("\u25CB unsynced");
       if (r2.syncStatus === "synced" || !r2.isLocal && isAuthed) {
-        syncBadge = pc20.green("\u25CF synced");
+        syncBadge = pc21.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc20.dim("\u{1F4BB} local");
+        syncBadge = pc21.dim("\u{1F4BB} local");
       }
       return {
         kind: r2.kind.toUpperCase(),
@@ -7252,7 +7780,7 @@ Search results for "${pc20.bold(query)}":
     });
     printTable(rows, ["kind", "id", "title", "snippet", "sync"]);
     if (allResults.length > rows.length) {
-      console.log(pc20.dim(`
+      console.log(pc21.dim(`
 Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -7265,7 +7793,7 @@ Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or 
 init_client2();
 init_config();
 init_formatter();
-import pc21 from "picocolors";
+import pc22 from "picocolors";
 async function shareCommand(kind, id, opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7286,10 +7814,10 @@ async function shareCommand(kind, id, opts) {
       });
       return;
     }
-    console.log("\n" + pc21.bold("Resource Share Link:"));
+    console.log("\n" + pc22.bold("Resource Share Link:"));
     console.log(`  Kind: ${kind}`);
     console.log(`  ID:   ${id}`);
-    console.log(`  URL:  ${pc21.underline(pc21.cyan(shareUrl))}`);
+    console.log(`  URL:  ${pc22.underline(pc22.cyan(shareUrl))}`);
     console.log(`  Collaborator Cap: ${profile.quotas?.maxCollaboratorsPerResource || 8} users`);
     console.log();
   } catch (err) {
@@ -7301,7 +7829,7 @@ async function shareCommand(kind, id, opts) {
 // src/commands/billing.ts
 init_client2();
 init_formatter();
-import pc22 from "picocolors";
+import pc23 from "picocolors";
 async function billingStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7310,9 +7838,9 @@ async function billingStatusCommand(opts) {
       printJson(status);
       return;
     }
-    console.log("\n" + pc22.bold("Subscription & Billing:"));
-    console.log(`  Tier:             ${pc22.bold(pc22.cyan(status.tier || "FREE"))}`);
-    console.log(`  Pro Active:       ${status.isPro ? pc22.green("Yes") : "No"}`);
+    console.log("\n" + pc23.bold("Subscription & Billing:"));
+    console.log(`  Tier:             ${pc23.bold(pc23.cyan(status.tier || "FREE"))}`);
+    console.log(`  Pro Active:       ${status.isPro ? pc23.green("Yes") : "No"}`);
     if (status.expiresAt) {
       console.log(`  Expires At:       ${status.expiresAt}`);
     }
@@ -7357,13 +7885,13 @@ async function checkoutBillingCommand(planId, opts) {
       return;
     }
     if (res.depositAddress) {
-      console.log("\n" + pc22.bold(pc22.green("Direct On-Chain Crypto Deposit Address Generated:")));
-      console.log(`  Address: ${pc22.bold(res.depositAddress)}`);
+      console.log("\n" + pc23.bold(pc23.green("Direct On-Chain Crypto Deposit Address Generated:")));
+      console.log(`  Address: ${pc23.bold(res.depositAddress)}`);
       console.log(`  Amount:  ${res.cryptoAmount || ""} ${res.ticker || ""}`);
       console.log(`  QR Code: ${res.qrCodeUrl || "N/A"}`);
     } else if (res.checkoutUrl) {
-      console.log("\n" + pc22.bold("Hosted Checkout Session:"));
-      console.log(`  Open: ${pc22.underline(pc22.cyan(res.checkoutUrl))}`);
+      console.log("\n" + pc23.bold("Hosted Checkout Session:"));
+      console.log(`  Open: ${pc23.underline(pc23.cyan(res.checkoutUrl))}`);
     }
     console.log();
   } catch (err) {
@@ -7379,7 +7907,7 @@ async function claimCouponCommand(couponId, opts) {
       printJson(res);
       return;
     }
-    printSuccess(`Redeemed coupon "${pc22.bold(couponId)}" successfully!`);
+    printSuccess(`Redeemed coupon "${pc23.bold(couponId)}" successfully!`);
   } catch (err) {
     printError(`Failed to redeem coupon "${couponId}"`, err);
     process.exit(1);
@@ -7389,7 +7917,7 @@ async function claimCouponCommand(couponId, opts) {
 // src/commands/admin.ts
 init_client2();
 init_formatter();
-import pc23 from "picocolors";
+import pc24 from "picocolors";
 async function adminStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7407,13 +7935,13 @@ async function adminStatusCommand(opts) {
       });
       return;
     }
-    console.log("\n" + pc23.bold("Kylrix Instance & Admin Verification:"));
-    console.log(`  Admin Status:     ${isAdmin ? pc23.green(pc23.bold("AUTHORIZED ADMIN")) : pc23.yellow("Standard User")}`);
+    console.log("\n" + pc24.bold("Kylrix Instance & Admin Verification:"));
+    console.log(`  Admin Status:     ${isAdmin ? pc24.green(pc24.bold("AUTHORIZED ADMIN")) : pc24.yellow("Standard User")}`);
     console.log(`  Actor User ID:    ${profile.id}`);
     console.log(`  Identity Email:   ${profile.email || "N/A"}`);
     console.log(`  Account Tier:     ${profile.tier}`);
     console.log(`  Token Scopes:     ${profile.scopes?.join(", ") || "*"}`);
-    console.log(`  Edge Shield:      ${pc23.green("Active (Bot & Burst Protected)")}`);
+    console.log(`  Edge Shield:      ${pc24.green("Active (Bot & Burst Protected)")}`);
     console.log();
   } catch (err) {
     printError("Failed to verify admin status", err);
@@ -7425,7 +7953,7 @@ async function adminStatusCommand(opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc24 from "picocolors";
+import pc25 from "picocolors";
 async function listTagsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -7438,7 +7966,7 @@ async function listTagsCommand(opts) {
       id: t.id,
       name: t.name,
       color: t.color || "",
-      mode: isAuthed ? "cloud" : pc24.dim("local")
+      mode: isAuthed ? "cloud" : pc25.dim("local")
     }));
     printTable(rows, ["id", "name", "color", "mode"]);
   } catch (err) {
@@ -7458,7 +7986,7 @@ async function createTagCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created tag "${pc24.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created tag "${pc25.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create tag", err);
     process.exit(1);
@@ -7542,7 +8070,7 @@ init_client2();
 init_formatter();
 import { writeFileSync as writeFileSync6 } from "fs";
 import { resolve as resolve3 } from "path";
-import pc25 from "picocolors";
+import pc26 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
   "goals",
@@ -7580,7 +8108,7 @@ async function exportDataCommand(opts) {
     const filePath = resolve3(process.cwd(), fileName);
     writeFileSync6(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
-    printSuccess(`Exported ${categories.length} categories to ${pc25.bold(filePath)}`);
+    printSuccess(`Exported ${categories.length} categories to ${pc26.bold(filePath)}`);
     printInfo(
       `Vault secrets stay in raw encrypted form. Decrypt on import in the app with your MasterPass.`
     );
@@ -7591,16 +8119,16 @@ async function exportDataCommand(opts) {
 }
 
 // src/commands/update.ts
-import pc27 from "picocolors";
+import pc28 from "picocolors";
 
 // src/updater/index.ts
 import * as fs9 from "fs";
 import * as path8 from "path";
 import * as os4 from "os";
 import { spawn as spawn4 } from "child_process";
-import pc26 from "picocolors";
+import pc27 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.24";
+var CURRENT_VERSION = "1.0.25";
 var CACHE_DIR = path8.join(os4.homedir(), ".kylrix");
 var CACHE_FILE = path8.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -7702,10 +8230,10 @@ async function checkAndAutoUpdateOnRun() {
     if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
       return false;
     }
-    console.error(pc26.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc26.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc26.green(pc26.bold(`v${latest}`))})...`));
+    console.error(pc27.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc27.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc27.green(pc27.bold(`v${latest}`))})...`));
     await executeUpgrade(latest, { silent: true });
     writeCachedUpdate(latest);
-    console.error(pc26.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
+    console.error(pc27.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
     const { spawnSync } = await import("child_process");
     const child = spawnSync(process.argv[0], process.argv.slice(1), {
       stdio: "inherit",
@@ -7722,14 +8250,14 @@ async function checkAndAutoUpdateOnRun() {
 }
 function printUpdateBanner(latest) {
   const boxWidth = 58;
-  const title = `Update available! ${pc26.dim(CURRENT_VERSION)} \u2192 ${pc26.green(pc26.bold(latest))}`;
+  const title = `Update available! ${pc27.dim(CURRENT_VERSION)} \u2192 ${pc27.green(pc27.bold(latest))}`;
   const pm = detectPackageManager();
   const cmd = pm === "pnpm" ? `pnpm add -g ${PACKAGE_NAME}` : `npm i -g ${PACKAGE_NAME}`;
-  const hint = `Run ${pc26.cyan("kylrix update")} or ${pc26.cyan(cmd)}`;
-  console.error("\n" + pc26.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
-  console.error(pc26.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc26.yellow("\u2502"));
-  console.error(pc26.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc26.yellow("\u2502"));
-  console.error(pc26.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
+  const hint = `Run ${pc27.cyan("kylrix update")} or ${pc27.cyan(cmd)}`;
+  console.error("\n" + pc27.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
+  console.error(pc27.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc27.yellow("\u2502"));
+  console.error(pc27.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc27.yellow("\u2502"));
+  console.error(pc27.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
 }
 function scheduleBackgroundUpdateCheck() {
   const argv = process.argv;
@@ -7773,28 +8301,28 @@ async function updateCommand(opts) {
     });
     return;
   }
-  we(pc27.bgCyan(pc27.black(" Kylrix CLI Updater ")));
+  we(pc28.bgCyan(pc28.black(" Kylrix CLI Updater ")));
   v2.step("Checking for updates on npm registry...");
   const latest = await fetchLatestVersion(5e3);
   if (!latest) {
     v2.warn("Could not reach npm registry or version not published yet.");
-    fe(pc27.dim("Please check your network connection and try again."));
+    fe(pc28.dim("Please check your network connection and try again."));
     return;
   }
   const hasUpdate = compareSemver(latest, CURRENT_VERSION) > 0;
   if (!hasUpdate && !opts.force) {
-    v2.success(pc27.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
+    v2.success(pc28.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
     writeCachedUpdate(CURRENT_VERSION);
-    fe(pc27.dim("No update required."));
+    fe(pc28.dim("No update required."));
     return;
   }
   v2.info(
-    hasUpdate ? `New version available: ${pc27.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc27.green(pc27.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
+    hasUpdate ? `New version available: ${pc28.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc28.green(pc28.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
   );
   try {
     await executeUpgrade(latest);
     writeCachedUpdate(latest);
-    fe(pc27.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
+    fe(pc28.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
   } catch (err) {
     printError("Update failed", err);
     process.exit(1);
@@ -7802,17 +8330,41 @@ async function updateCommand(opts) {
 }
 
 // src/commands/sync.ts
-import pc28 from "picocolors";
+import pc29 from "picocolors";
 init_client2();
 init_formatter();
 init_config();
 init_sync_resolver();
+async function verifySyncCommand(opts) {
+  if (!hasAuth(opts)) {
+    if (opts.json) printJson({ verified: false, error: "Authentication required" });
+    else console.log(pc29.yellow("\u26A0 Not logged in. Run `kylrix login` first."));
+    return;
+  }
+  try {
+    const client = getClient(opts);
+    const handshake = await client.sync.handshake();
+    if (opts.json) {
+      printJson(handshake);
+      return;
+    }
+    const rows = Object.entries(handshake || {}).map(([key, value]) => ({
+      key,
+      value: typeof value === "object" ? JSON.stringify(value) : String(value ?? "")
+    }));
+    printTable(rows, ["key", "value"]);
+    printSuccess("Sync handshake verified with Kylrix Cloud.");
+  } catch (err) {
+    printError("Sync verification failed", err);
+    process.exit(1);
+  }
+}
 async function syncCommand(opts) {
   if (!hasAuth(opts)) {
     if (opts.json) {
       printJson({ synced: false, error: "Authentication required to sync local items to cloud" });
     } else {
-      console.log(pc28.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
+      console.log(pc29.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
     }
     return;
   }
@@ -7825,19 +8377,19 @@ async function syncCommand(opts) {
         error: "Free accounts operate 100% offline and do not sync to cloud. Cloud sync requires Kylrix Pro."
       });
     } else {
-      console.log(pc28.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
-      console.log(pc28.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
+      console.log(pc29.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
+      console.log(pc29.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
     }
     return;
   }
   const verdict = evaluateOfflineAutoSync(env.apiUrl, env.userId);
   if (verdict.canAutoSync && verdict.sourceContainer && verdict.itemCount > 0) {
     if (!opts.json) {
-      console.log(pc28.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
+      console.log(pc29.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
     }
     migrateOfflineData(verdict.sourceContainer, env.userId, "default");
   } else if (!verdict.canAutoSync && verdict.reason && !opts.json) {
-    console.log(pc28.yellow(`\u26A0 Warning: ${verdict.reason}`));
+    console.log(pc29.yellow(`\u26A0 Warning: ${verdict.reason}`));
   }
   const spinner = L2();
   if (!opts.json) {
@@ -7846,7 +8398,7 @@ async function syncCommand(opts) {
   try {
     const syncRes = await bidirectionalSync(opts);
     if (!opts.json) {
-      spinner.stop(pc28.green("Sync complete!"));
+      spinner.stop(pc29.green("Sync complete!"));
     }
     const config2 = loadConfig();
     if (config2.pendingWarning) {
@@ -7866,15 +8418,15 @@ async function syncCommand(opts) {
     console.log();
     printSuccess("Synchronized with Kylrix Cloud:");
     console.log(
-      pc28.cyan(
+      pc29.cyan(
         `  \u2191 Pushed to cloud: ${pushedTotal} items (${pushed.pushedIdeas} ideas, ${pushed.pushedGoals} goals, ${pushed.pushedEvents || 0} events, ${pushed.pushedForms || 0} forms, ${pushed.pushedFlows || 0} flows)`
       )
     );
-    console.log(pc28.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
-    console.log(pc28.dim("  \u26A1 Local SQLite database is up to date.\n"));
+    console.log(pc29.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
+    console.log(pc29.dim("  \u26A1 Local SQLite database is up to date.\n"));
   } catch (err) {
     if (!opts.json) {
-      spinner.stop(pc28.red("Sync interrupted"));
+      spinner.stop(pc29.red("Sync interrupted"));
     }
     printError("Sync failed", err);
     process.exit(1);
@@ -23773,7 +24325,7 @@ function undeclaredConstraint(member) {
   return Object.keys(extra).length ? extra : null;
 }
 function foldObjects(members2) {
-  const objects = [];
+  const objects2 = [];
   for (const member of members2) {
     if (typeof member !== "object" || member.type !== "object")
       return null;
@@ -23781,16 +24333,16 @@ function foldObjects(members2) {
       if (!FOLDABLE_KEYS.has(key))
         return null;
     }
-    objects.push(member);
+    objects2.push(member);
   }
   const properties = {};
   const required2 = /* @__PURE__ */ new Set();
-  for (const object2 of objects) {
+  for (const object2 of objects2) {
     for (const key in object2.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
       const parts = [];
-      for (const other of objects) {
+      for (const other of objects2) {
         const part = other.properties?.[key] ?? undeclaredConstraint(other);
         if (part === null || part === void 0)
           continue;
@@ -23806,11 +24358,11 @@ function foldObjects(members2) {
   const folded = { type: "object", properties };
   if (required2.size)
     folded.required = [...required2];
-  if (objects.every((object2) => object2.additionalProperties === false)) {
+  if (objects2.every((object2) => object2.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
     const constraints = [];
-    for (const object2 of objects) {
+    for (const object2 of objects2) {
       const constraint = undeclaredConstraint(object2);
       if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
         constraints.push(constraint);
@@ -27756,6 +28308,7 @@ var noteCreateInputZod = external_exports.object({
   projectId: external_exports.string().optional(),
   isPublic: external_exports.boolean().optional(),
   isGuest: external_exports.boolean().optional(),
+  category: external_exports.string().optional(),
   tags: external_exports.array(external_exports.string()).optional()
 });
 var noteUpdateInputZod = external_exports.object({
@@ -27764,6 +28317,7 @@ var noteUpdateInputZod = external_exports.object({
   content: external_exports.string().optional(),
   isPublic: external_exports.boolean().optional(),
   isGuest: external_exports.boolean().optional(),
+  category: external_exports.string().optional(),
   tags: external_exports.array(external_exports.string()).optional()
 });
 var noteListQueryZod = external_exports.object({
@@ -27845,7 +28399,7 @@ var workspaceCreateInputZod = external_exports.object({
   isAgentic: external_exports.boolean().optional()
 });
 var workspaceUpdateInputZod = external_exports.object({
-  id: external_exports.string().min(1),
+  id: external_exports.string().min(1).optional(),
   title: external_exports.string().min(1).optional(),
   summary: external_exports.string().optional(),
   visibility: external_exports.enum(WORKSPACE_VISIBILITIES).optional()
@@ -28170,6 +28724,7 @@ var CHAT_MESSAGE_SCHEMA = {
   properties: {
     id: { type: "string" },
     senderId: { type: "string" },
+    channelId: { type: "string", nullable: true },
     content: { type: "string" },
     createdAt: { type: "string" }
   }
@@ -28282,6 +28837,128 @@ var MCP_FLOW_CREATE_INPUT = {
   }
 };
 var MCP_FLOW_DELETE_INPUT = MCP_ID_INPUT("ID of the flow to delete");
+var MCP_FLOW_INSTALL_INPUT = MCP_ID_INPUT("ID of the flow to install");
+var MCP_FLOW_UNINSTALL_INPUT = MCP_ID_INPUT("ID of the flow to uninstall");
+var MCP_FLOW_BINDING_INPUT = {
+  type: "object",
+  properties: {
+    flowId: { type: "string", description: "Flow ID to configure" },
+    enabled: { type: "boolean", description: "Enable or disable the flow for this scope" },
+    surfaces: {
+      type: "array",
+      items: { type: "string", enum: ["web", "mcp", "api"] },
+      description: "Allowed surfaces for this scope"
+    },
+    workspaceId: { type: "string", description: "Workspace ID to scope the binding" },
+    entityKind: { type: "string", description: "Object kind (note, goal, event, form, vault...)" },
+    entityId: { type: "string", description: "Object ID to scope the binding" },
+    config: { type: "object", description: "Flow config values for this scope" }
+  },
+  required: ["flowId"]
+};
+var MCP_FLOW_RUN_INPUT = {
+  type: "object",
+  properties: {
+    flowId: { type: "string", description: "Installed flow ID to run" },
+    kind: { type: "string", description: "Entity kind for context" },
+    id: { type: "string", description: "Entity ID for context" },
+    workspaceId: { type: "string", description: "Workspace context" }
+  },
+  required: ["flowId"]
+};
+var MCP_FLOW_RUNS_INPUT = {
+  type: "object",
+  properties: {
+    flowId: { type: "string", description: "Optional flow ID filter" },
+    limit: { type: "number", description: "Maximum runs to return" }
+  }
+};
+var FLOW_PLUGIN_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    flowId: { type: "string" },
+    name: { type: "string" },
+    enabled: { type: "boolean" },
+    surfaces: { type: "array", items: { type: "string" }, nullable: true }
+  }
+};
+var FLOW_RUN_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    flowId: { type: "string" },
+    trigger: { type: "string" },
+    surface: { type: "string" },
+    status: { type: "string" },
+    createdAt: { type: "string" }
+  }
+};
+var MCP_FLOW_PLUGINS_OUTPUT = mcpItemsOutput(FLOW_PLUGIN_ITEM_SCHEMA);
+var MCP_FLOW_RUNS_OUTPUT = mcpItemsOutput(FLOW_RUN_ITEM_SCHEMA);
+
+// ../../sdk/contracts/collaboration.ts
+var MCP_COLLAB_RESOURCE_INPUT = {
+  type: "object",
+  properties: {
+    resourceType: {
+      type: "string",
+      description: "Resource kind: note, goal, event, form, vault, flow, workspace"
+    },
+    resourceId: { type: "string", description: "Resource row ID" }
+  },
+  required: ["resourceType", "resourceId"]
+};
+var MCP_COLLAB_LIST_INPUT = MCP_COLLAB_RESOURCE_INPUT;
+var MCP_COLLAB_INVITE_INPUT = {
+  type: "object",
+  properties: {
+    resourceType: { type: "string", description: "Resource kind" },
+    resourceId: { type: "string", description: "Resource row ID" },
+    targetUserId: { type: "string", description: "User ID to invite" },
+    permission: { type: "string", enum: ["viewer", "editor", "admin"], description: "Access level" }
+  },
+  required: ["resourceType", "resourceId", "targetUserId"]
+};
+var MCP_COLLAB_REMOVE_INPUT = {
+  type: "object",
+  properties: {
+    resourceType: { type: "string" },
+    resourceId: { type: "string" },
+    targetUserId: { type: "string", description: "Collaborator user ID to remove" }
+  },
+  required: ["resourceType", "resourceId", "targetUserId"]
+};
+var MCP_COLLAB_RESPOND_INPUT = {
+  type: "object",
+  properties: {
+    resourceType: { type: "string" },
+    resourceId: { type: "string" },
+    accept: { type: "boolean", description: "Accept or decline the invite" }
+  },
+  required: ["resourceType", "resourceId", "accept"]
+};
+var MCP_COLLAB_SHARED_INPUT = MCP_EMPTY_INPUT;
+var COLLABORATOR_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    userId: { type: "string" },
+    displayName: { type: "string" },
+    permission: { type: "string" },
+    status: { type: "string" }
+  }
+};
+var SHARED_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    resourceId: { type: "string" },
+    resourceType: { type: "string" },
+    title: { type: "string" },
+    permission: { type: "string" },
+    status: { type: "string" }
+  }
+};
+var MCP_COLLAB_LIST_OUTPUT = mcpItemsOutput(COLLABORATOR_ITEM_SCHEMA);
+var MCP_COLLAB_SHARED_OUTPUT = mcpItemsOutput(SHARED_ITEM_SCHEMA);
 
 // ../../sdk/contracts/threads.ts
 var THREAD_MESSAGE_SCHEMA = {
@@ -28939,6 +29616,83 @@ var MCP_TOOL_ENTRIES = [
     outputSchema: MCP_SUCCESS_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: true, priority: 0.5 }
   },
+  {
+    name: "list_flow_plugins",
+    description: "List installed live flow plugins with their enabled state and allowed surfaces.",
+    inputSchema: MCP_LIMIT_INPUT,
+    outputSchema: MCP_FLOW_PLUGINS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.85 }
+  },
+  {
+    name: "install_flow",
+    description: "Install a flow plugin so it becomes active immediately across web, MCP and API.",
+    inputSchema: MCP_FLOW_INSTALL_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.8 }
+  },
+  {
+    name: "uninstall_flow",
+    description: "Uninstall a flow plugin, revoking all installs for the caller.",
+    inputSchema: MCP_FLOW_UNINSTALL_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: true, priority: 0.5 }
+  },
+  {
+    name: "set_flow_binding",
+    description: "Enable, disable, restrict surfaces, or set config for a flow at user, workspace, or object scope.",
+    inputSchema: MCP_FLOW_BINDING_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.85 }
+  },
+  {
+    name: "run_flow",
+    description: "Run an installed flow immediately on the MCP surface with optional object context.",
+    inputSchema: MCP_FLOW_RUN_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.8 }
+  },
+  {
+    name: "list_flow_runs",
+    description: "List recent flow execution runs with status, trigger, surface and timing.",
+    inputSchema: MCP_FLOW_RUNS_INPUT,
+    outputSchema: MCP_FLOW_RUNS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.6 }
+  },
+  {
+    name: "list_collaborators",
+    description: "List collaborators on any resource (note, goal, event, form, vault, flow, workspace).",
+    inputSchema: MCP_COLLAB_LIST_INPUT,
+    outputSchema: MCP_COLLAB_LIST_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.75 }
+  },
+  {
+    name: "invite_collaborator",
+    description: "Invite a user to a resource as viewer, editor, or admin. Sends an inbox notification.",
+    inputSchema: MCP_COLLAB_INVITE_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.8 }
+  },
+  {
+    name: "remove_collaborator",
+    description: "Remove a collaborator from a resource (or leave it yourself).",
+    inputSchema: MCP_COLLAB_REMOVE_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: true, priority: 0.5 }
+  },
+  {
+    name: "respond_to_collaboration_invite",
+    description: "Accept or decline a pending collaboration invite.",
+    inputSchema: MCP_COLLAB_RESPOND_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.7 }
+  },
+  {
+    name: "list_shared_with_me",
+    description: "List resources other people have shared with you, including pending invites.",
+    inputSchema: MCP_COLLAB_SHARED_INPUT,
+    outputSchema: MCP_COLLAB_SHARED_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.75 }
+  },
   // ── 9. Tags & Classification ──
   {
     name: "list_tags",
@@ -29326,8 +30080,8 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
     const { loadConfig: loadConfig2 } = (init_config(), __toCommonJS(config_exports));
     const config2 = loadConfig2();
     if (config2.pendingWarning) {
-      const pc29 = __require("picocolors");
-      console.warn(pc29.yellow(`
+      const pc30 = __require("picocolors");
+      console.warn(pc30.yellow(`
 \u26A0 Warning: ${config2.pendingWarning}
 `));
     }
@@ -29355,24 +30109,31 @@ var workspaces = program.command("workspaces").alias("ws").description("Manage K
 workspaces.command("list").description("List all accessible workspaces").option("-l, --limit <number>", "Number of records to return", "25").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listWorkspacesCommand({ ...program.opts(), ...cmdOpts }));
 workspaces.command("get <id>").description("Get workspace details by ID").action((id, cmdOpts) => getWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
 workspaces.command("create <name>").description("Create a new workspace").option("-d, --description <text>", "Workspace description").option("--agentic", "Flag workspace as agentic environment").action((name, cmdOpts) => createWorkspaceCommand(name, { ...program.opts(), ...cmdOpts }));
+workspaces.command("update <id>").description("Update workspace title, description, or visibility").option("--title <title>", "New workspace title").option("--name <name>", "Alias for --title").option("-d, --description <text>", "New workspace description").option("--summary <text>", "Alias for --description").option("--visibility <level>", "Visibility (private, public, team)").action((id, cmdOpts) => updateWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
+workspaces.command("collaborators <id>").alias("members").description("List workspace collaborators").action((id, cmdOpts) => listWorkspaceCollaboratorsCommand(id, { ...program.opts(), ...cmdOpts }));
+workspaces.command("invite <id> <userId>").description("Add a collaborator to a workspace").option("-p, --permission <level>", "Permission (read, write, admin)", "write").option("-r, --role <role>", "Alias for --permission (editor, viewer, admin)").action(
+  (id, userId, cmdOpts) => addWorkspaceCollaboratorCommand(id, userId, { ...program.opts(), ...cmdOpts })
+);
 workspaces.command("delete <id>").description("Delete a workspace by ID").action((id, cmdOpts) => deleteWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
 workspaces.command("switch <id>").alias("use").description("Set the default active workspace for all subsequent CLI commands").action((id, cmdOpts) => switchWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
 workspaces.command("current").alias("context").description("Show the currently active workspace and session context").action((cmdOpts) => currentWorkspaceCommand(cmdOpts));
 workspaces.command("clear").alias("unuse").description("Reset active workspace back to Personal Virtual Workspace").action((cmdOpts) => clearWorkspaceCommand(cmdOpts));
 program.command("connect").description("Autonomously detect or connect external coding tools (Claude, Cursor, Antigravity, Windsurf, Codex, Kiro)").option("-c, --client <name>", "Tool client name (claude, cursor, antigravity, windsurf, codex, kiro, vscode)").option("-d, --directory <dir>", "Target project directory (defaults to current working directory)").option("-w, --workspace <id>", "Optionally link connected tool to a specific workspace ID").option("-p, --project <id>", "Alias for --workspace").option("--context <text>", "Initial contextual memory or notes to seed for this directory").option("--detect", "Force scan and display installed coding tools").action((cmdOpts) => connectCommand({ ...program.opts(), ...cmdOpts }));
 program.command("connect-status").alias("tools").description("Inspect connected coding tools, directory contexts, and cross-tool synthesized knowledge").option("-d, --directory <dir>", "Target directory filter").action((cmdOpts) => connectStatusCommand({ ...program.opts(), ...cmdOpts }));
-var ideas = program.command("ideas").alias("idea").description("Manage sovereign ideas");
+var ideas = program.command("ideas").aliases(["idea", "notes"]).description("Manage sovereign ideas and notes");
 ideas.command("list").description("List ideas in active workspace or personal store").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
 ideas.command("get <id>").description("Get full idea content and metadata").action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("create <title>").description("Create a new idea").option("-c, --content <text>", "Idea body content").option("--category <category>", "Idea category", "general").option("--tags <tags>", "Comma-separated tag list").action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
-ideas.command("update <id>").description("Update an existing idea").option("--title <title>", "New idea title").option("-c, --content <text>", "New content").option("--category <category>", "New category").action((id, cmdOpts) => updateIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
+ideas.command("update <id>").description("Update an existing idea").option("--title <title>", "New idea title").option("-c, --content <text>", "New content").option("--category <category>", "New category").option("--tags <tags>", "Comma-separated tag list").action((id, cmdOpts) => updateIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("delete <id>").description("Delete an idea by ID").action((id, cmdOpts) => deleteIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("articles").description("List long-form articles").action((cmdOpts) => listArticlesCommand({ ...program.opts(), ...cmdOpts }));
-var goals = program.command("goals").alias("g").description("Track goals, objectives, and habits");
+var goals = program.command("goals").aliases(["g", "goal"]).description("Track goals, objectives, and habits");
 goals.command("list").description("List goals").option("-s, --status <status>", "Filter by status (not_started, in_progress, completed, paused)").option("-l, --limit <number>", "Limit count (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listGoalsCommand({ ...program.opts(), ...cmdOpts }));
 goals.command("get <id>").description("Get goal details").action((id, cmdOpts) => getGoalCommand(id, { ...program.opts(), ...cmdOpts }));
-goals.command("create <title>").description("Create a new goal").option("-d, --description <text>", "Description").option("--target <value>", "Target numeric value", "100").option("--unit <unit>", "Unit (%, days, hours, etc.)", "%").option("--status <status>", "Status", "not_started").action((title, cmdOpts) => createGoalCommand(title, { ...program.opts(), ...cmdOpts }));
-goals.command("update <id>").description("Update goal status or numeric progress").option("--title <title>", "New goal title").option("--status <status>", "New status").option("--progress <currentValue>", "Current numeric progress").action(
+goals.command("create <title>").description("Create a new goal").option("-d, --description <text>", "Description").option("--summary <text>", "Alias for --description").option("--target <value>", "Target numeric value", "100").option("--unit <unit>", "Unit (%, days, hours, etc.)", "%").option("--status <status>", "Status (todo, in_progress, done, blocked)", "todo").option("-p, --priority <level>", "Priority (low, medium, high, urgent)", "medium").option("--due-date <date>", "Due date (ISO 8601)").option("--tags <tags>", "Comma-separated tag list").action(
+  (title, cmdOpts) => createGoalCommand(title, { ...program.opts(), ...cmdOpts, targetValue: cmdOpts.target })
+);
+goals.command("update <id>").description("Update goal status, metadata, or numeric progress").option("--title <title>", "New goal title").option("-d, --description <text>", "New description").option("--status <status>", "New status (todo, in_progress, done, blocked)").option("-p, --priority <level>", "New priority (low, medium, high, urgent)").option("--due-date <date>", "New due date (ISO 8601)").option("--tags <tags>", "Comma-separated tag list").option("--progress <currentValue>", "Current numeric progress").action(
   (id, cmdOpts) => updateGoalCommand(id, { ...program.opts(), ...cmdOpts, currentValue: cmdOpts.progress })
 );
 goals.command("delete <id>").description("Delete a goal").action((id, cmdOpts) => deleteGoalCommand(id, { ...program.opts(), ...cmdOpts }));
@@ -29438,11 +30199,12 @@ flows.command("get <id>").description("Get flow specification").action((id, cmdO
 flows.command("create <title>").description("Create a workflow automation").option("-d, --description <text>", "Workflow description").action((title, cmdOpts) => createFlowCommand(title, { ...program.opts(), ...cmdOpts }));
 flows.command("delete <id>").description("Delete a workflow").action((id, cmdOpts) => deleteFlowCommand(id, { ...program.opts(), ...cmdOpts }));
 var chats = program.command("hangouts").alias("chats").description("Discussions and real-time hangouts");
-chats.command("list").description("List chat conversations").action((cmdOpts) => listChatsCommand({ ...program.opts(), ...cmdOpts }));
-chats.command("messages <conversationId>").description("Read recent messages from a conversation").action(
+chats.command("list").description("List chat conversations").option("-l, --limit <number>", "Number of conversations", "25").action((cmdOpts) => listChatsCommand({ ...program.opts(), ...cmdOpts }));
+chats.command("get <conversationId>").description("Get chat conversation details").action((conversationId, cmdOpts) => getChatCommand(conversationId, { ...program.opts(), ...cmdOpts }));
+chats.command("messages <conversationId>").description("Read recent messages from a conversation").option("-l, --limit <number>", "Number of messages", "50").option("--channel <nameOrId>", 'Filter by channel (name, slug, id, or "general")').action(
   (conversationId, cmdOpts) => listChatMessagesCommand(conversationId, { ...program.opts(), ...cmdOpts })
 );
-chats.command("send <message>").description("Send a message").option("-c, --conversation <id>", "Target conversation ID").option("-p, --participant <userId>", "Target participant user ID (for direct chat)").action(
+chats.command("send <message>").description("Send a message").option("-c, --conversation <id>", "Target conversation ID").option("-p, --participant <userId>", "Target participant user ID (for direct chat)").option("--channel <nameOrId>", 'Target channel (name, slug, id, or "general")').action(
   (message, cmdOpts) => sendChatMessageCommand(message, {
     ...program.opts(),
     ...cmdOpts,
@@ -29450,12 +30212,46 @@ chats.command("send <message>").description("Send a message").option("-c, --conv
     participantId: cmdOpts.participant
   })
 );
+chats.command("channels <conversationId>").description("List channels in a conversation").action(
+  (conversationId, cmdOpts) => listChatChannelsCommand(conversationId, { ...program.opts(), ...cmdOpts })
+);
+chats.command("channel-create <conversationId> <name>").description("Create a channel in a conversation").action(
+  (conversationId, name, cmdOpts) => createChatChannelCommand(conversationId, name, { ...program.opts(), ...cmdOpts })
+);
+chats.command("channel-rename <conversationId> <channelId> <name>").description("Rename a channel").action(
+  (conversationId, channelId, name, cmdOpts) => renameChatChannelCommand(conversationId, channelId, name, { ...program.opts(), ...cmdOpts })
+);
+chats.command("channel-delete <conversationId> <channelId>").description("Delete a channel (messages move to general)").action(
+  (conversationId, channelId, cmdOpts) => deleteChatChannelCommand(conversationId, channelId, { ...program.opts(), ...cmdOpts })
+);
 var threads = program.command("threads").description("Unified comment and discussion threads");
 threads.command("list").description("List threads").option("--parent-kind <kind>", "Filter by parent resource kind (idea, goal, workspace, etc.)").option("--parent-id <id>", "Filter by parent resource ID").action((cmdOpts) => listThreadsCommand({ ...program.opts(), ...cmdOpts }));
 threads.command("messages <threadId>").description("Read messages in a thread").action((threadId, cmdOpts) => listThreadMessagesCommand(threadId, { ...program.opts(), ...cmdOpts }));
 threads.command("send <threadId> <message>").description("Post a message into a thread").action(
   (threadId, message, cmdOpts) => sendThreadMessageCommand(threadId, message, { ...program.opts(), ...cmdOpts })
 );
+var collaborators = program.command("collaborators").alias("collab").description("Share and manage access across any resource (notes, goals, workspaces)");
+collaborators.command("list [resourceType] [resourceId]").alias("ls").description("List shared-with-me resources, or collaborators of a specific resource").action(
+  (resourceType, resourceId, cmdOpts) => listCollaboratorsCommand({
+    ...program.opts(),
+    ...cmdOpts,
+    resourceType,
+    resourceId
+  })
+);
+collaborators.command("invite <resourceType> <resourceId> <targetUserId>").description("Invite a user to a resource").option("-p, --permission <level>", "Permission (read, write, admin)", "write").action(
+  (resourceType, resourceId, targetUserId, cmdOpts) => inviteCollaboratorCommand(resourceType, resourceId, targetUserId, { ...program.opts(), ...cmdOpts })
+);
+collaborators.command("respond <resourceType> <resourceId>").description("Accept or decline a collaboration invitation").option("--accept", "Accept the invitation (default)").option("--decline", "Decline the invitation").action(
+  (resourceType, resourceId, cmdOpts) => respondCollaboratorCommand(resourceType, resourceId, { ...program.opts(), ...cmdOpts })
+);
+collaborators.command("remove <resourceType> <resourceId> <targetUserId>").alias("rm").description("Remove a collaborator from a resource").action(
+  (resourceType, resourceId, targetUserId, cmdOpts) => removeCollaboratorCommand(resourceType, resourceId, targetUserId, { ...program.opts(), ...cmdOpts })
+);
+var objects = program.command("objects").description("Inspect unified graph objects across workspaces");
+objects.command("list").alias("ls").description("List unified graph objects").option("-l, --limit <number>", "Number of records", "50").action((cmdOpts) => listObjectsCommand({ ...program.opts(), ...cmdOpts }));
+var identities = program.command("identities").alias("identity").description("Inspect sovereign identities");
+identities.command("list").alias("ls").description("List identities for the current account").action((cmdOpts) => listIdentitiesCommand({ ...program.opts(), ...cmdOpts }));
 var billing = program.command("billing").description("Manage subscription, Pro upgrades, and crypto checkout");
 billing.command("status").description("View account subscription status, tier, and token balance").action((cmdOpts) => billingStatusCommand({ ...program.opts(), ...cmdOpts }));
 billing.command("coins").description("List supported cryptocurrency payment tickers").action((cmdOpts) => listBillingCoinsCommand({ ...program.opts(), ...cmdOpts }));
@@ -29472,7 +30268,9 @@ trash.command("list").description("List deleted items in trash").action((cmdOpts
 trash.command("restore <kind> <id>").description("Restore a soft-deleted item").action((kind, id, cmdOpts) => restoreTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 trash.command("purge <kind> <id>").description("Permanently purge a deleted item").action((kind, id, cmdOpts) => purgeTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 program.command("export").description("Export your Kylrix data as a portable kylrix-export JSON bundle").option("-c, --categories <list>", "Comma-separated categories (notes,goals,forms,events,secrets,codes,workspaces,profile)").option("-o, --out <file>", 'Write to this file, or "-" for stdout').action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
-program.command("sync").description("Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace").action((cmdOpts) => syncCommand({ ...program.opts(), ...cmdOpts }));
+program.command("sync").description("Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace").option("--verify", "Verify the sync handshake with the cloud without pushing or pulling").action(
+  (cmdOpts) => cmdOpts.verify ? verifySyncCommand({ ...program.opts(), ...cmdOpts }) : syncCommand({ ...program.opts(), ...cmdOpts })
+);
 program.command("update").alias("upgrade").description("Check for updates and automatically upgrade the CLI to the latest version").option("--force", "Force re-installation even if already on latest version").action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
 program.command("mcp").description("Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)").action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
 async function main() {

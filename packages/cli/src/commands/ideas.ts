@@ -146,8 +146,9 @@ export async function createIdeaCommand(
   try {
     const isAuthed = hasAuth(opts);
     const tags = opts.tags ? opts.tags.split(',').map((t) => t.trim()).filter(Boolean) : [];
-    if (opts.category) {
-      tags.push(`category:${opts.category}`);
+    const category = opts.category?.trim() || 'general';
+    if (category !== 'general' && !tags.includes(`category:${category}`)) {
+      tags.push(`category:${category}`);
     }
 
     let syncStatus = isAuthed ? 'unsynced' : 'local';
@@ -156,7 +157,7 @@ export async function createIdeaCommand(
     const item = LocalStore.createIdea({
       title,
       content: opts.content,
-      category: opts.category,
+      category,
       tags: tags.length > 0 ? tags : undefined,
       syncStatus,
     });
@@ -169,11 +170,14 @@ export async function createIdeaCommand(
           title,
           content: opts.content || '',
           workspaceId: opts.workspace,
+          category,
           tags: tags.length > 0 ? tags : undefined,
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
         item.syncStatus = 'synced';
         item.cloudId = cloudItem.id;
+        item.category = cloudItem.category || category;
+        item.tags = cloudItem.tags || tags;
         syncStatus = 'synced';
       } catch {
         // Keeps local item with syncStatus = 'unsynced' for next sync pass
@@ -208,24 +212,37 @@ export async function updateIdeaCommand(
     title?: string;
     content?: string;
     category?: string;
+    tags?: string;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
+    let tags: string[] | undefined;
+    if (opts.tags !== undefined) {
+      tags = opts.tags.split(',').map((t) => t.trim()).filter(Boolean);
+      if (opts.category && opts.category !== 'general' && !tags.includes(`category:${opts.category}`)) {
+        tags.push(`category:${opts.category}`);
+      }
+    }
     const item = LocalStore.updateIdea(id, {
       title: opts.title,
       content: opts.content,
       category: opts.category,
+      ...(tags !== undefined ? { tags } : {}),
     });
 
     if (isAuthed) {
       try {
         const targetId = item.cloudId || id;
-        await getClient(opts).ideas.update(targetId, {
+        const cloudItem = await getClient(opts).ideas.update(targetId, {
           title: opts.title,
           content: opts.content,
+          category: opts.category,
+          tags,
         });
         LocalStore.markIdeaSynced(id, targetId);
+        item.category = cloudItem.category || item.category;
+        item.tags = cloudItem.tags || item.tags;
       } catch {}
     }
 

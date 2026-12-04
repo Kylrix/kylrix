@@ -16,6 +16,38 @@ function loadFallback(): any {
   }
 }
 
+function parseJsonTags(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return raw.split(',').map((t) => t.trim()).filter(Boolean);
+  }
+}
+
+function goalFromRow(r: any): any {
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    targetValue: r.target_value,
+    currentValue: r.current_value,
+    unit: r.unit,
+    status: r.status,
+    priority: r.priority || 'medium',
+    dueDate: r.due_date || null,
+    tags: parseJsonTags(r.tags),
+    completedAt: r.completed_at || null,
+    isLocal: Boolean(r.is_local),
+    syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
+    cloudId: r.cloud_id || null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
 function saveFallback(data: any): void {
   try {
     const env = resolveEnvironment();
@@ -114,27 +146,57 @@ export const LocalStore = {
     const now = new Date().toISOString();
     const createdAt = item.createdAt || now;
     const updatedAt = item.updatedAt || now;
-    const tagsJson = JSON.stringify(item.tags || []);
+
+    const parseTags = (raw: any): string[] => {
+      if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+      if (typeof raw !== 'string' || !raw.trim()) return [];
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+      } catch {
+        return raw.split(',').map((t) => t.trim()).filter(Boolean);
+      }
+    };
+    const categoryFromTags = (tags: string[]) => {
+      const tagged = tags.find((t) => t.toLowerCase().startsWith('category:'));
+      return tagged ? tagged.slice('category:'.length).trim() : '';
+    };
+
     if (db) {
-      const existing = db.prepare('SELECT id FROM ideas WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
+      const existing = db.prepare('SELECT * FROM ideas WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
+      const existingTags = existing ? parseTags(existing.tags) : [];
+      const tags = item.tags !== undefined ? parseTags(item.tags) : existingTags;
+      const category =
+        (item.category && String(item.category).trim()) ||
+        categoryFromTags(tags) ||
+        (existing?.category as string) ||
+        'general';
+      const tagsJson = JSON.stringify(tags);
       if (existing) {
         db.prepare(`
           UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
-        `).run(item.title, item.content || '', item.category || 'general', tagsJson, item.id, updatedAt, existing.id);
+        `).run(item.title, item.content || '', category, tagsJson, item.id, updatedAt, existing.id);
         const { id: _unusedId, ...itemRest } = item;
-        return { ...itemRest, id: existing.id, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { ...itemRest, id: existing.id, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
           INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
-        `).run(item.id, item.title, item.content || '', item.category || 'general', tagsJson, item.id, createdAt, updatedAt);
-        return { ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        `).run(item.id, item.title, item.content || '', category, tagsJson, item.id, createdAt, updatedAt);
+        return { ...item, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
     const idx = store.ideas.findIndex((i: any) => i.id === item.id || i.cloudId === item.id);
-    const enriched = { ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const existing = idx !== -1 ? store.ideas[idx] : null;
+    const tags = item.tags !== undefined ? parseTags(item.tags) : parseTags(existing?.tags);
+    const category =
+      (item.category && String(item.category).trim()) ||
+      categoryFromTags(tags) ||
+      existing?.category ||
+      'general';
+    const enriched = { ...item, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.ideas[idx] = { ...store.ideas[idx], ...enriched };
     } else {
@@ -161,7 +223,8 @@ export const LocalStore = {
   updateIdea(id: string, updates: any): any {
     const now = new Date().toISOString();
     const existing = this.getIdea(id);
-    const updated = { ...existing, ...updates, updatedAt: now };
+    const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v]) => v !== undefined));
+    const updated = { ...existing, ...defined, updatedAt: now };
     const db = getDatabase();
     if (db) {
       const stmt = db.prepare(`
@@ -209,20 +272,7 @@ export const LocalStore = {
     const db = getDatabase(undefined, cliOptions);
     if (db) {
       const stmt = db.prepare('SELECT * FROM goals ORDER BY updated_at DESC');
-      const rows = stmt.all().map((r: any) => ({
-        id: r.id,
-        title: r.title,
-        description: r.description,
-        targetValue: r.target_value,
-        currentValue: r.current_value,
-        unit: r.unit,
-        status: r.status,
-        isLocal: Boolean(r.is_local),
-        syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
-        cloudId: r.cloud_id || null,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-      }));
+      const rows = stmt.all().map(goalFromRow);
       return { items: rows, count: rows.length };
     }
     const store = loadFallback();
@@ -234,20 +284,7 @@ export const LocalStore = {
     if (db) {
       const r = db.prepare('SELECT * FROM goals WHERE id = ? OR cloud_id = ?').get(id, id) as any;
       if (!r) throw new Error(`Goal not found: ${id}`);
-      return {
-        id: r.id,
-        title: r.title,
-        description: r.description,
-        targetValue: r.target_value,
-        currentValue: r.current_value,
-        unit: r.unit,
-        status: r.status,
-        isLocal: Boolean(r.is_local),
-        syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
-        cloudId: r.cloud_id || null,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-      };
+      return goalFromRow(r);
     }
     const store = loadFallback();
     const item = store.goals.find((g: any) => g.id === id || g.cloudId === id);
@@ -261,10 +298,11 @@ export const LocalStore = {
     const syncStatus = data.syncStatus || 'unsynced';
     const cloudId = data.cloudId || null;
     const db = getDatabase(undefined, cliOptions);
+    const tags = parseJsonTags(data.tags);
     if (db) {
       const stmt = db.prepare(`
-        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
       stmt.run(
         id,
@@ -273,7 +311,11 @@ export const LocalStore = {
         data.targetValue ?? 100,
         data.currentValue ?? 0,
         data.unit || '%',
-        data.status || 'not_started',
+        data.status || 'todo',
+        data.priority || 'medium',
+        data.dueDate || null,
+        JSON.stringify(tags),
+        data.completedAt || null,
         syncStatus,
         cloudId,
         now,
@@ -286,7 +328,11 @@ export const LocalStore = {
         targetValue: data.targetValue ?? 100,
         currentValue: data.currentValue ?? 0,
         unit: data.unit || '%',
-        status: data.status || 'not_started',
+        status: data.status || 'todo',
+        priority: data.priority || 'medium',
+        dueDate: data.dueDate || null,
+        tags,
+        completedAt: data.completedAt || null,
         isLocal: true,
         syncStatus,
         cloudId,
@@ -295,7 +341,24 @@ export const LocalStore = {
       };
     }
     const store = loadFallback();
-    const item = { id, title: data.title, description: data.description || '', targetValue: data.targetValue ?? 100, currentValue: data.currentValue ?? 0, unit: data.unit || '%', status: data.status || 'not_started', isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
+    const item = {
+      id,
+      title: data.title,
+      description: data.description || '',
+      targetValue: data.targetValue ?? 100,
+      currentValue: data.currentValue ?? 0,
+      unit: data.unit || '%',
+      status: data.status || 'todo',
+      priority: data.priority || 'medium',
+      dueDate: data.dueDate || null,
+      tags,
+      completedAt: data.completedAt || null,
+      isLocal: true,
+      syncStatus,
+      cloudId,
+      createdAt: now,
+      updatedAt: now,
+    };
     store.goals.unshift(item);
     saveFallback(store);
     return item;
@@ -306,28 +369,36 @@ export const LocalStore = {
     const now = new Date().toISOString();
     const createdAt = item.createdAt || now;
     const updatedAt = item.updatedAt || now;
+    const tags = parseJsonTags(item.tags);
+    const priority = item.priority || 'medium';
+    const dueDate = item.dueDate ?? null;
+    const completedAt = item.completedAt ?? null;
     if (db) {
-      const existing = db.prepare('SELECT id FROM goals WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
+      const existing = db.prepare('SELECT * FROM goals WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
       if (existing) {
         db.prepare(`
-          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
           item.title,
           item.description || '',
-          item.targetValue ?? 100,
-          item.currentValue ?? 0,
-          item.unit || '%',
-          item.status || 'not_started',
+          item.targetValue ?? existing.target_value ?? 100,
+          item.currentValue ?? existing.current_value ?? 0,
+          item.unit || existing.unit || '%',
+          item.status || 'todo',
+          priority,
+          dueDate,
+          JSON.stringify(tags),
+          completedAt,
           item.id,
           updatedAt,
           existing.id
         );
-        return { id: existing.id, ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags), completed_at: completedAt, status: item.status || 'todo' }), id: existing.id, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
-          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
         `).run(
           item.id,
           item.title,
@@ -335,17 +406,21 @@ export const LocalStore = {
           item.targetValue ?? 100,
           item.currentValue ?? 0,
           item.unit || '%',
-          item.status || 'not_started',
+          item.status || 'todo',
+          priority,
+          dueDate,
+          JSON.stringify(tags),
+          completedAt,
           item.id,
           createdAt,
           updatedAt
         );
-        return { id: item.id, ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { id: item.id, ...item, priority, dueDate, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
     const idx = store.goals.findIndex((g: any) => g.id === item.id || g.cloudId === item.id);
-    const enriched = { ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const enriched = { ...item, priority, dueDate, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.goals[idx] = { ...store.goals[idx], ...enriched };
     } else {
@@ -372,11 +447,15 @@ export const LocalStore = {
   updateGoal(id: string, updates: any): any {
     const now = new Date().toISOString();
     const existing = this.getGoal(id);
-    const updated = { ...existing, ...updates, updatedAt: now };
+    const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v]) => v !== undefined));
+    const updated = { ...existing, ...defined, updatedAt: now };
+    if (updated.status === 'done' && !updated.completedAt) updated.completedAt = now;
+    if (updated.status && updated.status !== 'done') updated.completedAt = null;
     const db = getDatabase();
     if (db) {
+      const tags = parseJsonTags(updated.tags);
       db.prepare(`
-        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, updated_at = ?
+        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, updated_at = ?
         WHERE id = ?
       `).run(
         updated.title,
@@ -384,11 +463,15 @@ export const LocalStore = {
         updated.targetValue ?? 100,
         updated.currentValue ?? 0,
         updated.unit || '%',
-        updated.status || 'not_started',
+        updated.status || 'todo',
+        updated.priority || 'medium',
+        updated.dueDate || null,
+        JSON.stringify(tags),
+        updated.completedAt || null,
         now,
         id
       );
-      return updated;
+      return { ...updated, tags };
     }
     const store = loadFallback();
     const idx = store.goals.findIndex((g: any) => g.id === id);

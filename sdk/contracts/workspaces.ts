@@ -16,7 +16,7 @@ export const workspaceCreateInputZod = z.object({
 });
 
 export const workspaceUpdateInputZod = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).optional(),
   title: z.string().min(1).optional(),
   summary: z.string().optional(),
   visibility: z.enum(WORKSPACE_VISIBILITIES).optional(),

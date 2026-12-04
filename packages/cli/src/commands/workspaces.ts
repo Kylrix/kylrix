@@ -101,6 +101,90 @@ export async function createWorkspaceCommand(
   }
 }
 
+export async function updateWorkspaceCommand(
+  id: string,
+  opts: {
+    url?: string;
+    token?: string;
+    json?: boolean;
+    title?: string;
+    name?: string;
+    description?: string;
+    summary?: string;
+    visibility?: string;
+  }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const item = await client.workspaces.update(id, {
+      title: opts.title || opts.name,
+      summary: opts.summary ?? opts.description,
+      visibility: opts.visibility as any,
+    });
+
+    if (opts.json) {
+      printJson(item);
+      return;
+    }
+
+    printSuccess(`Updated workspace "${pc.bold(item.title || item.name || id)}"`);
+  } catch (err: any) {
+    printError(`Failed to update workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function listWorkspaceCollaboratorsCommand(
+  id: string,
+  opts: { url?: string; token?: string; json?: boolean }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.listCollaborators(id);
+
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+
+    const rows = (res.items || []).map((c: any) => ({
+      id: c.id,
+      userId: c.userId,
+      role: c.role || c.permission || '',
+      status: c.status || '',
+      invitedAt: (c.invitedAt || '').substring(0, 10),
+    }));
+    printTable(rows, ['id', 'userId', 'role', 'status', 'invitedAt']);
+  } catch (err: any) {
+    printError(`Failed to list collaborators for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function addWorkspaceCollaboratorCommand(
+  id: string,
+  userId: string,
+  opts: { url?: string; token?: string; json?: boolean; permission?: string; role?: string }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.addCollaborator(id, {
+      userId,
+      permission: opts.permission || opts.role,
+    });
+
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+
+    printSuccess(`Added ${pc.bold(userId)} to workspace "${id}" as ${opts.permission || opts.role || 'write'}`);
+  } catch (err: any) {
+    printError(`Failed to add collaborator to workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
 export async function deleteWorkspaceCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
   try {
     const client = requireAuthClient(opts);

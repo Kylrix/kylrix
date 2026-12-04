@@ -41,6 +41,7 @@ import {
   resolveWorkspaceId,
   shapeAgentSessionDetail,
   shapeAgentSessionListItem,
+  shapeChatChannel,
   shapeChatDetail,
   shapeChatListItem,
   shapeChatMessage,
@@ -52,6 +53,7 @@ import {
   shapeFormDetail,
   shapeFormListItem,
   shapeNote,
+  deriveNoteCategory,
   shapeProfile,
   shapeTag,
   shapeTokenMe,
@@ -77,12 +79,69 @@ import {
 import { ownedWorkspaceListQueries } from '@/lib/projects/workspace-queries';
 import { assertActorFeatureAccess } from '@/lib/tools/gate';
 import { broadcastRealtimeEvent } from '@/lib/realtime/partykit';
+import { db } from '@/lib/db';
+import * as schema from '@/lib/db/schema';
+import { and, asc, eq } from 'drizzle-orm';
+import { ensureInboxSchema } from '@/lib/services/internal/inbox-schema';
+import { createMessageInternal } from '@/lib/services/internal/chat';
 
 const DB = APPWRITE_CONFIG.DATABASES.NOTE;
 const NOTES = APPWRITE_CONFIG.TABLES.NOTE?.NOTES || APPWRITE_CONFIG.TABLES.NOTES;
 const FLOW_DB = APPWRITE_CONFIG.DATABASES.FLOW;
 const TASKS = APPWRITE_CONFIG.TABLES.FLOW.TASKS;
 const WORKFLOWS = 'workflows';
+
+const RESERVED_INBOX_CHANNEL_SLUGS = new Set(['general', 'new', 'all']);
+
+function slugifyInboxChannelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
+function parseParticipantIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((id): id is string => typeof id === 'string' && !!id);
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && !!id) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function assertConversationMember(conversationId: string, userId: string) {
+  const rows = await db
+    .select({
+      id: schema.conversations.id,
+      type: schema.conversations.type,
+      creatorId: schema.conversations.creatorId,
+      participants: schema.conversations.participants,
+    })
+    .from(schema.conversations)
+    .where(eq(schema.conversations.id, conversationId))
+    .limit(1);
+  const conv = rows[0];
+  if (!conv) notFound('Chat not found');
+  if (conv.creatorId === userId || parseParticipantIds(conv.participants).includes(userId)) {
+    return conv;
+  }
+  const memberRows = await db
+    .select({ id: schema.conversationMembers.id })
+    .from(schema.conversationMembers)
+    .where(
+      and(
+        eq(schema.conversationMembers.conversationId, conversationId),
+        eq(schema.conversationMembers.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (!memberRows[0]) notFound('Chat not found');
+  return conv;
+}
 
 function badRequest(message: string): never {
   const err = new Error(message);
@@ -629,6 +688,10 @@ export const ApiResources = {
     const isGuest = body?.isGuest !== undefined ? Boolean(body.isGuest) : (body?.isPublic !== undefined ? Boolean(body.isPublic) : true);
 
     const cleanTags = await ensureTagsExist(tables, actor.userId, body?.tags as any[]);
+    const category =
+      deriveNoteCategory(body?.category, cleanTags) ||
+      (body?.category != null ? String(body.category).trim() : '') ||
+      null;
 
     const permissions = wsId || isPublic || isGuest
       ? [
@@ -663,6 +726,7 @@ export const ApiResources = {
         isWorkspace: Boolean(wsId),
         projectId: wsId || null,
         workspaceId: wsId || null,
+        category,
         metadata: JSON.stringify(metadataObj),
         tags: cleanTags,
         createdAt: now,
@@ -687,6 +751,7 @@ export const ApiResources = {
         isTrashed: false,
         isWorkspace: Boolean(wsId),
         projectId: wsId || null,
+        category,
         tags: Array.isArray(cleanTags) ? JSON.stringify(cleanTags) : null,
         createdAt: now,
         updatedAt: now,
@@ -729,6 +794,11 @@ export const ApiResources = {
     if (body.tags !== undefined) {
       patch.tags = await ensureTagsExist(tables, actor.userId, body.tags as any[]);
     }
+    if (body.category !== undefined) {
+      patch.category = String(body.category ?? '').trim() || null;
+    } else if (body.tags !== undefined) {
+      patch.category = deriveNoteCategory(undefined, patch.tags as string[]) || null;
+    }
 
     const filtered = filterNoteData(cleanRowData(patch));
     const row = await tables.updateRow({
@@ -761,6 +831,7 @@ export const ApiResources = {
         isWorkspace: keepWorkspace,
         projectId: keepWorkspace ? nextWorkspaceId : null,
         workspaceId: keepWorkspace ? nextWorkspaceId : null,
+        category: (row as any).category ?? null,
         tags: Array.isArray((row as any).tags) ? JSON.stringify((row as any).tags) : null,
         createdAt: (row as any).createdAt || (row as any).$createdAt || new Date().toISOString(),
         updatedAt: (patch.updatedAt as string) || new Date().toISOString(),
@@ -2123,43 +2194,145 @@ export const ApiResources = {
     return shapeChatDetail(row);
   },
 
-  async listChatMessages(actor: ApiActor, conversationId: string, limit = 50) {
+  async listChatChannels(actor: ApiActor, conversationId: string) {
+    requireScope(actor, 'chats:read');
+    await assertConversationMember(conversationId, actor.userId);
+    await ensureInboxSchema();
+    const rows = await db
+      .select()
+      .from(schema.inboxChannels)
+      .where(eq(schema.inboxChannels.conversationId, conversationId))
+      .orderBy(asc(schema.inboxChannels.position), asc(schema.inboxChannels.createdAt));
+    return rows.map(shapeChatChannel);
+  },
+
+  async createChatChannel(actor: ApiActor, conversationId: string, body: Record<string, unknown>) {
+    requireScope(actor, 'chats:write');
+    const conv = await assertConversationMember(conversationId, actor.userId);
+    if (conv.type === 'direct') badRequest('Direct chats do not support channels');
+
+    const name = String(body.name || '').trim();
+    if (!name) badRequest('Channel name is required');
+    if (name.length > 40) badRequest('Channel name must be 40 characters or fewer');
+    const slug = slugifyInboxChannelName(name);
+    if (!slug) badRequest('Use letters or numbers for the channel name');
+    if (RESERVED_INBOX_CHANNEL_SLUGS.has(slug)) badRequest('That channel name is reserved');
+
+    await ensureInboxSchema();
+    const siblings = await db
+      .select({ id: schema.inboxChannels.id, slug: schema.inboxChannels.slug })
+      .from(schema.inboxChannels)
+      .where(eq(schema.inboxChannels.conversationId, conversationId));
+    if (siblings.some((row) => row.slug === slug)) badRequest('Channel already exists');
+
+    const now = new Date().toISOString();
+    const row: typeof schema.inboxChannels.$inferInsert = {
+      id: ulid(),
+      conversationId,
+      name,
+      slug,
+      kind: 'custom',
+      createdBy: actor.userId,
+      position: siblings.length + 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.insert(schema.inboxChannels).values(row);
+    const shaped = shapeChatChannel(row as typeof schema.inboxChannels.$inferSelect);
+    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: shaped.id, action: 'create', payload: shaped });
+    return shaped;
+  },
+
+  async renameChatChannel(
+    actor: ApiActor,
+    conversationId: string,
+    channelId: string,
+    body: Record<string, unknown>,
+  ) {
+    requireScope(actor, 'chats:write');
+    await assertConversationMember(conversationId, actor.userId);
+
+    const name = String(body.name || '').trim();
+    if (!name) badRequest('Channel name is required');
+    const slug = slugifyInboxChannelName(name);
+    if (!slug) badRequest('Use letters or numbers for the channel name');
+    if (RESERVED_INBOX_CHANNEL_SLUGS.has(slug)) badRequest('That channel name is not available');
+
+    await ensureInboxSchema();
+    const siblings = await db
+      .select({ id: schema.inboxChannels.id, slug: schema.inboxChannels.slug })
+      .from(schema.inboxChannels)
+      .where(eq(schema.inboxChannels.conversationId, conversationId));
+    const target = siblings.find((row) => row.id === channelId);
+    if (!target) notFound('Channel not found');
+    if (siblings.some((row) => row.slug === slug && row.id !== channelId)) {
+      badRequest('Channel already exists');
+    }
+
+    const now = new Date().toISOString();
+    await db
+      .update(schema.inboxChannels)
+      .set({ name, slug, updatedAt: now })
+      .where(and(eq(schema.inboxChannels.id, channelId), eq(schema.inboxChannels.conversationId, conversationId)));
+
+    const shaped = shapeChatChannel({ id: channelId, conversationId, name, slug, kind: 'custom', updatedAt: now });
+    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'update', payload: shaped });
+    return shaped;
+  },
+
+  async deleteChatChannel(actor: ApiActor, conversationId: string, channelId: string) {
+    requireScope(actor, 'chats:write');
+    await assertConversationMember(conversationId, actor.userId);
+    await ensureInboxSchema();
+
+    // History is never dropped: messages return to the implicit general channel.
+    await db
+      .update(schema.messages)
+      .set({ channelId: null })
+      .where(
+        and(eq(schema.messages.conversationId, conversationId), eq(schema.messages.channelId, channelId)),
+      );
+    await db
+      .delete(schema.inboxChannels)
+      .where(and(eq(schema.inboxChannels.id, channelId), eq(schema.inboxChannels.conversationId, conversationId)));
+
+    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'delete', payload: { id: channelId } });
+    return { success: true, channelId };
+  },
+
+  async listChatMessages(
+    actor: ApiActor,
+    conversationId: string,
+    limit = 50,
+    channelId?: string | null,
+  ) {
     requireScope(actor, 'chats:read');
     const chat = await this.getChat(actor, conversationId);
-    const tables = systemTables();
-    const msgTable = APPWRITE_CONFIG.TABLES.CONNECT?.MESSAGES || 'messages';
+    await ensureInboxSchema();
+
+    const normalizedChannelId = channelId ?? undefined;
+
     let rows: any[] = [];
     try {
-      const res = await tables.listRows({
-        databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
-        tableId: msgTable,
-        queries: [
-          Query.equal('conversationId', conversationId),
-          Query.orderDesc('$createdAt'),
-          Query.limit(Math.min(200, Math.max(1, limit))),
-        ],
-      });
-      rows = res.rows || [];
+      const { listMessagesTurso } = await import('@/lib/actions/turso-ops');
+      const tursoRes = await listMessagesTurso(
+        conversationId,
+        Math.min(200, Math.max(1, limit)),
+        normalizedChannelId,
+      );
+      if (tursoRes.success && tursoRes.rows) {
+        rows = tursoRes.rows.map((m: any) => ({
+          $id: m.id,
+          id: m.id,
+          conversationId: m.conversationId,
+          senderId: m.senderId,
+          channelId: m.channelId ?? null,
+          content: m.content,
+          type: m.type,
+          createdAt: m.createdAt,
+        }));
+      }
     } catch {}
-
-    if (rows.length === 0) {
-      // Fallback to Turso SQLite
-      try {
-        const { listMessagesTurso } = await import('@/lib/actions/turso-ops');
-        const tursoRes = await listMessagesTurso(conversationId, limit);
-        if (tursoRes.success && tursoRes.rows?.length) {
-          rows = tursoRes.rows.map((m: any) => ({
-            $id: m.id,
-            id: m.id,
-            conversationId: m.conversationId,
-            senderId: m.senderId,
-            content: m.content,
-            type: m.type,
-            createdAt: m.createdAt,
-          }));
-        }
-      } catch {}
-    }
 
     // E2EE: metadata only. Unencrypted / thread-style: full plaintext.
     return rows.map((r: any) => shapeChatMessage(r, chat.isEncrypted));
@@ -2178,69 +2351,52 @@ export const ApiResources = {
     }
     const content = String(body.content ?? body.text ?? '').trim();
     if (!content) badRequest('content required');
-    const tables = systemTables();
-    const msgTable = APPWRITE_CONFIG.TABLES.CONNECT?.MESSAGES || 'messages';
-    const now = new Date().toISOString();
-    const row = await tables.createRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
-      tableId: msgTable,
-      rowId: ulid(),
-      data: {
-        conversationId,
-        senderId: actor.userId,
-        content,
-        isEncrypted: false,
-        createdAt: now,
-      },
-      permissions: [
-        Permission.read(Role.any()),
-        Permission.update(Role.user(actor.userId)),
-      ],
-    });
 
-    // Update conversation lastMessageAt in Appwrite
-    await tables.updateRow({
-      databaseId: APPWRITE_CONFIG.DATABASES.CHAT,
-      tableId: APPWRITE_CONFIG.TABLES.CONNECT?.CONVERSATIONS || 'conversations',
-      rowId: conversationId,
-      data: {
-        lastMessageAt: now,
-        updatedAt: now,
-      },
-    }).catch(() => null);
+    await ensureInboxSchema();
+    const rawChannel = body.channelId ?? body.channel;
+    let channelId: string | null = null;
+    if (rawChannel != null && String(rawChannel).trim() && String(rawChannel) !== 'general') {
+      channelId = String(rawChannel).trim();
+      const channelRows = await db
+        .select({ id: schema.inboxChannels.id })
+        .from(schema.inboxChannels)
+        .where(
+          and(
+            eq(schema.inboxChannels.id, channelId),
+            eq(schema.inboxChannels.conversationId, conversationId),
+          ),
+        )
+        .limit(1);
+      if (!channelRows[0]) badRequest('Channel not found');
+    }
 
-    // Mirror to Turso SQLite
-    void import('@/lib/actions/turso-ops').then(({ upsertMessageTurso, upsertConversationTurso }) => {
-      upsertMessageTurso({
-        id: (row as any).$id,
-        conversationId,
-        senderId: actor.userId,
-        content,
-        type: 'text',
-        createdAt: now,
-        updatedAt: now,
-      });
-      upsertConversationTurso({
-        id: conversationId,
-        creatorId: actor.userId,
-        lastMessageId: (row as any).$id,
-        lastMessageAt: now,
-        lastMessageText: content.slice(0, 200),
-        lastMessageSenderId: actor.userId,
-        updatedAt: now,
-      });
-    }).catch((e) => console.warn('[turso] ApiResources sendChatMessage mirror warning:', e));
-
-    const chatMsgObj = {
-      id: (row as any).$id,
+    const row = await createMessageInternal({
       conversationId,
       senderId: actor.userId,
       content,
+      type: 'text',
+      channelId,
+      attachments: Array.isArray(body.attachments) ? body.attachments.map(String) : undefined,
+      replyTo: body.replyTo != null ? String(body.replyTo) : undefined,
+      isBookmark: Boolean(body.isBookmark),
+    });
+
+    const chatMsgObj = {
+      id: row.id,
+      conversationId,
+      senderId: actor.userId,
+      channelId: row.channelId ?? null,
+      content,
       isEncrypted: false,
-      createdAt: now,
+      createdAt: row.createdAt,
     };
-    void broadcastRealtimeEvent({ tableId: 'messages', rowId: (row as any).$id, action: 'create', payload: chatMsgObj });
-    void broadcastRealtimeEvent({ tableId: 'conversations', rowId: conversationId, action: 'update', payload: { id: conversationId, lastMessageAt: now } });
+    void broadcastRealtimeEvent({ tableId: 'messages', rowId: row.id, action: 'create', payload: chatMsgObj });
+    void broadcastRealtimeEvent({
+      tableId: 'conversations',
+      rowId: conversationId,
+      action: 'update',
+      payload: { id: conversationId, lastMessageAt: row.createdAt },
+    });
     return chatMsgObj;
   },
 

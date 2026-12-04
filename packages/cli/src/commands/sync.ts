@@ -1,9 +1,36 @@
 import pc from 'picocolors';
 import * as clack from '@clack/prompts';
-import { hasAuth } from '../client';
-import { printError, printJson, printSuccess } from '../formatter';
+import { getClient, hasAuth } from '../client';
+import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { resolveEnvironment, loadConfig, saveMasterConfig } from '../config';
 import { evaluateOfflineAutoSync, migrateOfflineData, bidirectionalSync } from '../local/sync-resolver';
+
+export async function verifySyncCommand(opts: { url?: string; token?: string; workspace?: string; json?: boolean }) {
+  if (!hasAuth(opts)) {
+    if (opts.json) printJson({ verified: false, error: 'Authentication required' });
+    else console.log(pc.yellow('⚠ Not logged in. Run `kylrix login` first.'));
+    return;
+  }
+
+  try {
+    const client = getClient(opts);
+    const handshake = await client.sync.handshake();
+    if (opts.json) {
+      printJson(handshake);
+      return;
+    }
+
+    const rows = Object.entries(handshake || {}).map(([key, value]) => ({
+      key,
+      value: typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''),
+    }));
+    printTable(rows, ['key', 'value']);
+    printSuccess('Sync handshake verified with Kylrix Cloud.');
+  } catch (err: any) {
+    printError('Sync verification failed', err);
+    process.exit(1);
+  }
+}
 
 export async function syncCommand(opts: { url?: string; token?: string; workspace?: string; json?: boolean }) {
   if (!hasAuth(opts)) {

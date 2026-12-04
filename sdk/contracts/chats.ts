@@ -16,11 +16,24 @@ export interface ChatMessageRecord {
   id: string;
   conversationId: string | null;
   senderId: string | null;
+  channelId: string | null;
   createdAt: string | null;
   isEncrypted: boolean;
   hasCiphertext: boolean;
   content: string | null;
   contentPreview: string | null;
+}
+
+export interface ChatChannelRecord {
+  id: string;
+  conversationId: string;
+  name: string;
+  slug: string;
+  kind: string;
+  position: number;
+  createdBy: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export function shapeChatListItem(row: Record<string, unknown>) {
@@ -58,11 +71,27 @@ export function shapeChatMessage(row: Record<string, unknown>, chatIsEncrypted =
     id: String(r.$id || r.id),
     conversationId: r.conversationId || null,
     senderId: r.senderId || null,
+    channelId: r.channelId || r.channel_id || null,
     createdAt: r.$createdAt || r.createdAt || null,
     isEncrypted: encrypted,
     hasCiphertext: !!(r.content || r.ciphertext || r.body),
     content: encrypted ? null : plaintext,
     contentPreview: encrypted ? null : plaintext,
+  };
+}
+
+export function shapeChatChannel(row: Record<string, unknown>): ChatChannelRecord {
+  const r = row as any;
+  return {
+    id: String(r.$id || r.id),
+    conversationId: String(r.conversationId || r.conversation_id || ''),
+    name: String(r.name || ''),
+    slug: String(r.slug || ''),
+    kind: String(r.kind || 'custom'),
+    position: Number(r.position ?? 0),
+    createdBy: r.createdBy || r.created_by || null,
+    createdAt: r.$createdAt || r.createdAt || r.created_at || null,
+    updatedAt: r.$updatedAt || r.updatedAt || r.updated_at || null,
   };
 }
 
@@ -81,6 +110,7 @@ const CHAT_MESSAGE_SCHEMA = {
   properties: {
     id: { type: 'string' },
     senderId: { type: 'string' },
+    channelId: { type: 'string', nullable: true },
     content: { type: 'string' },
     createdAt: { type: 'string' },
   },

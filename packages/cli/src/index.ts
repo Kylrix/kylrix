@@ -32,10 +32,13 @@ import {
   listWorkspacesCommand,
   getWorkspaceCommand,
   createWorkspaceCommand,
+  updateWorkspaceCommand,
   deleteWorkspaceCommand,
   switchWorkspaceCommand,
   currentWorkspaceCommand,
   clearWorkspaceCommand,
+  listWorkspaceCollaboratorsCommand,
+  addWorkspaceCollaboratorCommand,
 } from './commands/workspaces';
 import { connectCommand, connectStatusCommand } from './commands/connect';
 import {
@@ -56,7 +59,23 @@ import {
 import { listEventsCommand, createEventCommand, deleteEventCommand } from './commands/events';
 import { listFormsCommand, getFormCommand, createFormCommand, deleteFormCommand } from './commands/forms';
 import { listFlowsCommand, getFlowCommand, createFlowCommand, deleteFlowCommand } from './commands/flows';
-import { listChatsCommand, listChatMessagesCommand, sendChatMessageCommand } from './commands/chats';
+import {
+  listChatsCommand,
+  getChatCommand,
+  listChatMessagesCommand,
+  sendChatMessageCommand,
+  listChatChannelsCommand,
+  createChatChannelCommand,
+  renameChatChannelCommand,
+  deleteChatChannelCommand,
+} from './commands/chats';
+import {
+  listCollaboratorsCommand,
+  inviteCollaboratorCommand,
+  respondCollaboratorCommand,
+  removeCollaboratorCommand,
+} from './commands/collaborators';
+import { listObjectsCommand, listIdentitiesCommand } from './commands/graph';
 import { listThreadsCommand, listThreadMessagesCommand, sendThreadMessageCommand } from './commands/threads';
 import {
   unlockVaultCommand,
@@ -101,7 +120,7 @@ import { listTagsCommand, createTagCommand, deleteTagCommand } from './commands/
 import { listTrashCommand, restoreTrashCommand, purgeTrashCommand } from './commands/trash';
 import { exportDataCommand } from './commands/export';
 import { updateCommand } from './commands/update';
-import { syncCommand } from './commands/sync';
+import { syncCommand, verifySyncCommand } from './commands/sync';
 import { runStdioMcpServer } from './mcp/stdio';
 import { CURRENT_VERSION, scheduleBackgroundUpdateCheck, checkAndAutoUpdateOnRun } from './updater';
 
@@ -264,6 +283,31 @@ workspaces
   .action((name, cmdOpts) => createWorkspaceCommand(name, { ...program.opts(), ...cmdOpts }));
 
 workspaces
+  .command('update <id>')
+  .description('Update workspace title, description, or visibility')
+  .option('--title <title>', 'New workspace title')
+  .option('--name <name>', 'Alias for --title')
+  .option('-d, --description <text>', 'New workspace description')
+  .option('--summary <text>', 'Alias for --description')
+  .option('--visibility <level>', 'Visibility (private, public, team)')
+  .action((id, cmdOpts) => updateWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
+
+workspaces
+  .command('collaborators <id>')
+  .alias('members')
+  .description('List workspace collaborators')
+  .action((id, cmdOpts) => listWorkspaceCollaboratorsCommand(id, { ...program.opts(), ...cmdOpts }));
+
+workspaces
+  .command('invite <id> <userId>')
+  .description('Add a collaborator to a workspace')
+  .option('-p, --permission <level>', 'Permission (read, write, admin)', 'write')
+  .option('-r, --role <role>', 'Alias for --permission (editor, viewer, admin)')
+  .action((id, userId, cmdOpts) =>
+    addWorkspaceCollaboratorCommand(id, userId, { ...program.opts(), ...cmdOpts })
+  );
+
+workspaces
   .command('delete <id>')
   .description('Delete a workspace by ID')
   .action((id, cmdOpts) => deleteWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
@@ -306,7 +350,7 @@ program
   .action((cmdOpts) => connectStatusCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 3. Ideas ──
-const ideas = program.command('ideas').alias('idea').description('Manage sovereign ideas');
+const ideas = program.command('ideas').aliases(['idea', 'notes']).description('Manage sovereign ideas and notes');
 
 ideas
   .command('list')
@@ -335,6 +379,7 @@ ideas
   .option('--title <title>', 'New idea title')
   .option('-c, --content <text>', 'New content')
   .option('--category <category>', 'New category')
+  .option('--tags <tags>', 'Comma-separated tag list')
   .action((id, cmdOpts) => updateIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 
 ideas
@@ -348,7 +393,7 @@ ideas
   .action((cmdOpts) => listArticlesCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 4. Goals ──
-const goals = program.command('goals').alias('g').description('Track goals, objectives, and habits');
+const goals = program.command('goals').aliases(['g', 'goal']).description('Track goals, objectives, and habits');
 
 goals
   .command('list')
@@ -368,16 +413,26 @@ goals
   .command('create <title>')
   .description('Create a new goal')
   .option('-d, --description <text>', 'Description')
+  .option('--summary <text>', 'Alias for --description')
   .option('--target <value>', 'Target numeric value', '100')
   .option('--unit <unit>', 'Unit (%, days, hours, etc.)', '%')
-  .option('--status <status>', 'Status', 'not_started')
-  .action((title, cmdOpts) => createGoalCommand(title, { ...program.opts(), ...cmdOpts }));
+  .option('--status <status>', 'Status (todo, in_progress, done, blocked)', 'todo')
+  .option('-p, --priority <level>', 'Priority (low, medium, high, urgent)', 'medium')
+  .option('--due-date <date>', 'Due date (ISO 8601)')
+  .option('--tags <tags>', 'Comma-separated tag list')
+  .action((title, cmdOpts) =>
+    createGoalCommand(title, { ...program.opts(), ...cmdOpts, targetValue: cmdOpts.target })
+  );
 
 goals
   .command('update <id>')
-  .description('Update goal status or numeric progress')
+  .description('Update goal status, metadata, or numeric progress')
   .option('--title <title>', 'New goal title')
-  .option('--status <status>', 'New status')
+  .option('-d, --description <text>', 'New description')
+  .option('--status <status>', 'New status (todo, in_progress, done, blocked)')
+  .option('-p, --priority <level>', 'New priority (low, medium, high, urgent)')
+  .option('--due-date <date>', 'New due date (ISO 8601)')
+  .option('--tags <tags>', 'Comma-separated tag list')
   .option('--progress <currentValue>', 'Current numeric progress')
   .action((id, cmdOpts) =>
     updateGoalCommand(id, { ...program.opts(), ...cmdOpts, currentValue: cmdOpts.progress })
@@ -675,11 +730,19 @@ const chats = program.command('hangouts').alias('chats').description('Discussion
 chats
   .command('list')
   .description('List chat conversations')
+  .option('-l, --limit <number>', 'Number of conversations', '25')
   .action((cmdOpts) => listChatsCommand({ ...program.opts(), ...cmdOpts }));
+
+chats
+  .command('get <conversationId>')
+  .description('Get chat conversation details')
+  .action((conversationId, cmdOpts) => getChatCommand(conversationId, { ...program.opts(), ...cmdOpts }));
 
 chats
   .command('messages <conversationId>')
   .description('Read recent messages from a conversation')
+  .option('-l, --limit <number>', 'Number of messages', '50')
+  .option('--channel <nameOrId>', 'Filter by channel (name, slug, id, or "general")')
   .action((conversationId, cmdOpts) =>
     listChatMessagesCommand(conversationId, { ...program.opts(), ...cmdOpts })
   );
@@ -689,6 +752,7 @@ chats
   .description('Send a message')
   .option('-c, --conversation <id>', 'Target conversation ID')
   .option('-p, --participant <userId>', 'Target participant user ID (for direct chat)')
+  .option('--channel <nameOrId>', 'Target channel (name, slug, id, or "general")')
   .action((message, cmdOpts) =>
     sendChatMessageCommand(message, {
       ...program.opts(),
@@ -696,6 +760,34 @@ chats
       conversationId: cmdOpts.conversation,
       participantId: cmdOpts.participant,
     })
+  );
+
+chats
+  .command('channels <conversationId>')
+  .description('List channels in a conversation')
+  .action((conversationId, cmdOpts) =>
+    listChatChannelsCommand(conversationId, { ...program.opts(), ...cmdOpts })
+  );
+
+chats
+  .command('channel-create <conversationId> <name>')
+  .description('Create a channel in a conversation')
+  .action((conversationId, name, cmdOpts) =>
+    createChatChannelCommand(conversationId, name, { ...program.opts(), ...cmdOpts })
+  );
+
+chats
+  .command('channel-rename <conversationId> <channelId> <name>')
+  .description('Rename a channel')
+  .action((conversationId, channelId, name, cmdOpts) =>
+    renameChatChannelCommand(conversationId, channelId, name, { ...program.opts(), ...cmdOpts })
+  );
+
+chats
+  .command('channel-delete <conversationId> <channelId>')
+  .description('Delete a channel (messages move to general)')
+  .action((conversationId, channelId, cmdOpts) =>
+    deleteChatChannelCommand(conversationId, channelId, { ...program.opts(), ...cmdOpts })
   );
 
 // ── 14. Threads ──
@@ -719,6 +811,68 @@ threads
   .action((threadId, message, cmdOpts) =>
     sendThreadMessageCommand(threadId, message, { ...program.opts(), ...cmdOpts })
   );
+
+// ── 14b. Universal Collaboration ──
+const collaborators = program
+  .command('collaborators')
+  .alias('collab')
+  .description('Share and manage access across any resource (notes, goals, workspaces)');
+
+collaborators
+  .command('list [resourceType] [resourceId]')
+  .alias('ls')
+  .description('List shared-with-me resources, or collaborators of a specific resource')
+  .action((resourceType, resourceId, cmdOpts) =>
+    listCollaboratorsCommand({
+      ...program.opts(),
+      ...cmdOpts,
+      resourceType,
+      resourceId,
+    })
+  );
+
+collaborators
+  .command('invite <resourceType> <resourceId> <targetUserId>')
+  .description('Invite a user to a resource')
+  .option('-p, --permission <level>', 'Permission (read, write, admin)', 'write')
+  .action((resourceType, resourceId, targetUserId, cmdOpts) =>
+    inviteCollaboratorCommand(resourceType, resourceId, targetUserId, { ...program.opts(), ...cmdOpts })
+  );
+
+collaborators
+  .command('respond <resourceType> <resourceId>')
+  .description('Accept or decline a collaboration invitation')
+  .option('--accept', 'Accept the invitation (default)')
+  .option('--decline', 'Decline the invitation')
+  .action((resourceType, resourceId, cmdOpts) =>
+    respondCollaboratorCommand(resourceType, resourceId, { ...program.opts(), ...cmdOpts })
+  );
+
+collaborators
+  .command('remove <resourceType> <resourceId> <targetUserId>')
+  .alias('rm')
+  .description('Remove a collaborator from a resource')
+  .action((resourceType, resourceId, targetUserId, cmdOpts) =>
+    removeCollaboratorCommand(resourceType, resourceId, targetUserId, { ...program.opts(), ...cmdOpts })
+  );
+
+// ── 14c. Graph Objects & Identities ──
+const objects = program.command('objects').description('Inspect unified graph objects across workspaces');
+
+objects
+  .command('list')
+  .alias('ls')
+  .description('List unified graph objects')
+  .option('-l, --limit <number>', 'Number of records', '50')
+  .action((cmdOpts) => listObjectsCommand({ ...program.opts(), ...cmdOpts }));
+
+const identities = program.command('identities').alias('identity').description('Inspect sovereign identities');
+
+identities
+  .command('list')
+  .alias('ls')
+  .description('List identities for the current account')
+  .action((cmdOpts) => listIdentitiesCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 15. Billing & Settings ──
 const billing = program.command('billing').description('Manage subscription, Pro upgrades, and crypto checkout');
@@ -805,7 +959,12 @@ program
 program
   .command('sync')
   .description('Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace')
-  .action((cmdOpts) => syncCommand({ ...program.opts(), ...cmdOpts }));
+  .option('--verify', 'Verify the sync handshake with the cloud without pushing or pulling')
+  .action((cmdOpts) =>
+    cmdOpts.verify
+      ? verifySyncCommand({ ...program.opts(), ...cmdOpts })
+      : syncCommand({ ...program.opts(), ...cmdOpts })
+  );
 
 // ── 19. Self-Update / Upgrade ──
 program

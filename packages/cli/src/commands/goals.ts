@@ -4,6 +4,31 @@ import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { LocalStore } from '../local/store';
 import { extractItems } from '../local/sync-resolver';
 
+const GOAL_STATUS_ALIASES: Record<string, string> = {
+  not_started: 'todo',
+  todo: 'todo',
+  pending: 'todo',
+  in_progress: 'in_progress',
+  active: 'in_progress',
+  completed: 'done',
+  complete: 'done',
+  done: 'done',
+  paused: 'blocked',
+  blocked: 'blocked',
+  cancelled: 'blocked',
+};
+
+export function normalizeGoalStatus(status?: string): string | undefined {
+  if (!status) return undefined;
+  const key = status.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return GOAL_STATUS_ALIASES[key] || status.trim();
+}
+
+function splitTags(tags?: string): string[] | undefined {
+  if (tags === undefined) return undefined;
+  return tags.split(',').map((t) => t.trim()).filter(Boolean);
+}
+
 export async function listGoalsCommand(opts: {
   url?: string;
   token?: string;
@@ -65,13 +90,15 @@ export async function listGoalsCommand(opts: {
       return {
         id: g.id,
         title: g.title || '(Untitled Goal)',
-        status: g.status || 'not_started',
+        status: g.status || 'todo',
+        priority: g.priority || 'medium',
+        due: g.dueDate ? String(g.dueDate).substring(0, 10) : '',
         progress: `${g.currentValue ?? 0}/${g.targetValue ?? 100} ${g.unit || ''}`.trim(),
         sync: syncBadge,
       };
     });
 
-    printTable(rows, ['id', 'title', 'status', 'progress', 'sync']);
+    printTable(rows, ['id', 'title', 'status', 'priority', 'due', 'progress', 'sync']);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
@@ -125,7 +152,10 @@ export async function getGoalCommand(id: string, opts: { url?: string; token?: s
     console.log(pc.dim('─'.repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
-    console.log(`Status:    ${item.status || 'not_started'}`);
+    console.log(`Status:    ${item.status || 'todo'}`);
+    console.log(`Priority:  ${item.priority || 'medium'}`);
+    console.log(`Due:       ${item.dueDate || 'N/A'}`);
+    console.log(`Tags:      ${(item.tags || []).join(', ') || 'N/A'}`);
     console.log(`Progress:  ${item.currentValue ?? 0}/${item.targetValue ?? 100} ${item.unit || ''}`);
     if (item.description) {
       console.log(pc.dim('─'.repeat(40)));
@@ -146,24 +176,34 @@ export async function createGoalCommand(
     workspace?: string;
     json?: boolean;
     description?: string;
+    summary?: string;
     targetValue?: string;
     unit?: string;
     status?: string;
+    priority?: string;
+    dueDate?: string;
+    tags?: string;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
     const targetValue = opts.targetValue ? parseFloat(opts.targetValue) : 100;
+    const status = normalizeGoalStatus(opts.status) || 'todo';
+    const tags = splitTags(opts.tags);
+    const description = opts.description || opts.summary;
 
     let syncStatus = isAuthed ? 'unsynced' : 'local';
 
     // 1. Create locally first
     const item = LocalStore.createGoal({
       title,
-      description: opts.description,
+      description,
       targetValue,
       unit: opts.unit,
-      status: opts.status,
+      status,
+      priority: opts.priority?.trim().toLowerCase(),
+      dueDate: opts.dueDate,
+      tags,
       syncStatus,
     });
 
@@ -173,13 +213,20 @@ export async function createGoalCommand(
         const client = getClient(opts);
         const cloudItem = await client.goals.create({
           title,
-          description: opts.description,
-          status: (opts.status as any) || 'todo',
+          description,
+          summary: opts.summary,
+          status: status as any,
+          priority: opts.priority?.trim().toLowerCase() as any,
+          dueDate: opts.dueDate ?? null,
+          tags,
           workspaceId: opts.workspace,
         });
         LocalStore.markGoalSynced(item.id, cloudItem.id);
         item.syncStatus = 'synced';
         item.cloudId = cloudItem.id;
+        item.priority = cloudItem.priority || item.priority;
+        item.dueDate = cloudItem.dueDate ?? item.dueDate;
+        item.tags = cloudItem.tags || item.tags;
         syncStatus = 'synced';
       } catch {}
     }
@@ -210,27 +257,44 @@ export async function updateGoalCommand(
     token?: string;
     json?: boolean;
     title?: string;
+    description?: string;
     status?: string;
     currentValue?: string;
+    priority?: string;
+    dueDate?: string;
+    tags?: string;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
     const currentValue = opts.currentValue !== undefined ? parseFloat(opts.currentValue) : undefined;
+    const status = normalizeGoalStatus(opts.status);
+    const tags = splitTags(opts.tags);
     const item = LocalStore.updateGoal(id, {
       title: opts.title,
-      status: opts.status,
+      description: opts.description,
+      status,
       currentValue,
+      priority: opts.priority?.trim().toLowerCase(),
+      dueDate: opts.dueDate,
+      tags,
     });
 
     if (isAuthed) {
       try {
         const targetId = item.cloudId || id;
-        await getClient(opts).goals.update(targetId, {
+        const cloudItem = await getClient(opts).goals.update(targetId, {
           title: opts.title,
-          status: opts.status as any,
+          description: opts.description,
+          status: status as any,
+          priority: opts.priority?.trim().toLowerCase() as any,
+          dueDate: opts.dueDate ?? undefined,
+          tags,
         });
         LocalStore.markGoalSynced(id, targetId);
+        item.priority = cloudItem.priority || item.priority;
+        item.dueDate = cloudItem.dueDate ?? item.dueDate;
+        item.tags = cloudItem.tags || item.tags;
       } catch {}
     }
 

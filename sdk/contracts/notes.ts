@@ -10,6 +10,7 @@ export const noteCreateInputZod = z.object({
   projectId: z.string().optional(),
   isPublic: z.boolean().optional(),
   isGuest: z.boolean().optional(),
+  category: z.string().optional(),
   tags: z.array(z.string()).optional(),
 });
 
@@ -19,6 +20,7 @@ export const noteUpdateInputZod = z.object({
   content: z.string().optional(),
   isPublic: z.boolean().optional(),
   isGuest: z.boolean().optional(),
+  category: z.string().optional(),
   tags: z.array(z.string()).optional(),
 });
 
@@ -46,8 +48,33 @@ export interface NoteRecord {
   category?: string;
 }
 
+export function normalizeNoteTags(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+  } catch {
+    // Legacy rows occasionally stored comma-separated tags.
+  }
+  return trimmed.split(',').map((t) => t.trim()).filter(Boolean);
+}
+
+export function deriveNoteCategory(category: unknown, tags: string[] | undefined): string | undefined {
+  const explicit = category != null ? String(category).trim() : '';
+  if (explicit) return explicit;
+  const tagged = tags?.find((t) => t.toLowerCase().startsWith('category:'));
+  const derived = tagged ? tagged.slice('category:'.length).trim() : '';
+  return derived || undefined;
+}
+
 export function shapeNote(row: Record<string, unknown>): NoteRecord {
   const r = row as any;
+  const tags = normalizeNoteTags(r.tags);
+  const category = deriveNoteCategory(r.category, tags);
   return {
     id: String(r.$id || r.id),
     title: r.title || r.name || 'Untitled',
@@ -57,8 +84,8 @@ export function shapeNote(row: Record<string, unknown>): NoteRecord {
     isPublic: r.isPublic !== undefined ? Boolean(r.isPublic) : true,
     isGuest: r.isGuest !== undefined ? Boolean(r.isGuest) : true,
     ...(r.workspaceId || r.projectId ? { workspaceId: r.workspaceId || r.projectId, projectId: r.projectId || r.workspaceId } : {}),
-    ...(r.tags ? { tags: Array.isArray(r.tags) ? r.tags : [] } : {}),
-    ...(r.category ? { category: r.category } : {}),
+    ...(tags ? { tags } : {}),
+    ...(category ? { category } : {}),
   };
 }
 

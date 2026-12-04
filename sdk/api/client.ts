@@ -22,6 +22,7 @@ import type {
   FlowCreateInput,
   ChatRecord,
   ChatMessageRecord,
+  ChatChannelRecord,
   ThreadRecord,
   ThreadMessageRecord,
   TagRecord,
@@ -61,6 +62,22 @@ export class KylrixApiError extends Error {
 }
 
 export type ListResult<T> = { items: T[]; count: number } & T[];
+
+const WORKSPACE_PERMISSION_ALIASES: Record<string, string> = {
+  editor: 'write',
+  writer: 'write',
+  write: 'write',
+  viewer: 'read',
+  reader: 'read',
+  read: 'read',
+  admin: 'admin',
+  owner: 'admin',
+};
+
+function normalizeWorkspacePermission(value?: string): string {
+  const key = String(value || 'write').trim().toLowerCase();
+  return WORKSPACE_PERMISSION_ALIASES[key] || key;
+}
 
 export function toListResult<T>(raw: any): ListResult<T> {
   const items: T[] = Array.isArray(raw)
@@ -217,8 +234,14 @@ export class KylrixClient {
       const raw = await this.request('GET', `/workspaces/${workspaceId}/collaborators`);
       return toListResult<any>(raw);
     },
-    addCollaborator: (workspaceId: string, data: { email: string; role?: string }) =>
-      this.request('POST', `/workspaces/${workspaceId}/collaborators`, { body: data }),
+    addCollaborator: (workspaceId: string, data: { userId?: string; agentId?: string; email?: string; permission?: string; role?: string }) =>
+      this.request('POST', `/workspaces/${workspaceId}/collaborators`, {
+        body: {
+          userId: data.userId || data.email,
+          agentId: data.agentId,
+          permission: normalizeWorkspacePermission(data.permission || data.role),
+        },
+      }),
   };
 
   // ── 3. Ideas (aliased to notes) ──
@@ -346,12 +369,32 @@ export class KylrixClient {
       return toListResult<ChatRecord>(raw);
     },
     get: (id: string): Promise<ChatRecord> => this.request('GET', `/chats/${id}`),
-    messages: async (conversationId: string, limit = 50): Promise<ListResult<ChatMessageRecord>> => {
-      const raw = await this.request('GET', `/chats/${conversationId}/messages`, { query: { limit } });
+    messages: async (
+      conversationId: string,
+      limit = 50,
+      channelId?: string | null,
+    ): Promise<ListResult<ChatMessageRecord>> => {
+      const raw = await this.request('GET', `/chats/${conversationId}/messages`, {
+        query: { limit, channelId: channelId || undefined },
+      });
       return toListResult<ChatMessageRecord>(raw);
     },
-    sendMessage: (data: { conversationId?: string; participantId?: string; content: string }) =>
-      this.request('POST', '/chats', { body: data }),
+    sendMessage: (data: {
+      conversationId?: string;
+      participantId?: string;
+      content: string;
+      channelId?: string | null;
+    }) => this.request('POST', '/chats', { body: data }),
+    channels: async (conversationId: string): Promise<ListResult<ChatChannelRecord>> => {
+      const raw = await this.request('GET', `/chats/${conversationId}/channels`);
+      return toListResult<ChatChannelRecord>(raw);
+    },
+    createChannel: (conversationId: string, name: string): Promise<ChatChannelRecord> =>
+      this.request('POST', `/chats/${conversationId}/channels`, { body: { name } }),
+    renameChannel: (conversationId: string, channelId: string, name: string): Promise<ChatChannelRecord> =>
+      this.request('PATCH', `/chats/${conversationId}/channels/${channelId}`, { body: { name } }),
+    deleteChannel: (conversationId: string, channelId: string): Promise<{ success: boolean }> =>
+      this.request('DELETE', `/chats/${conversationId}/channels/${channelId}`),
   };
   public hangouts = this.chats;
 
@@ -523,6 +566,48 @@ export class KylrixClient {
     coins: () => this.request<any[]>('GET', '/billing/coins'),
     claimCoupon: (couponId: string) =>
       this.request<any>('POST', '/billing/coupon', { body: { couponId } }),
+  };
+
+  // ── 15b. Universal Collaboration ──
+  public collaborators = {
+    sharedWithMe: async (): Promise<ListResult<any>> => {
+      const raw = await this.request('GET', '/collaborators');
+      return toListResult<any>(raw?.shared ?? raw);
+    },
+    list: async (resourceType: string, resourceId: string): Promise<ListResult<any>> => {
+      const raw = await this.request('GET', '/collaborators', {
+        query: { resourceType, resourceId },
+      });
+      return toListResult<any>(raw);
+    },
+    invite: (data: { resourceType: string; resourceId: string; targetUserId: string; permission?: string }) =>
+      this.request('POST', '/collaborators', {
+        body: { ...data, permission: (data.permission || 'write').toLowerCase() },
+      }),
+    respond: (data: { resourceType: string; resourceId: string; accept?: boolean }) =>
+      this.request('PATCH', '/collaborators', {
+        body: { ...data, accept: data.accept !== false },
+      }),
+    remove: (data: { resourceType: string; resourceId: string; targetUserId: string }) =>
+      this.request('DELETE', '/collaborators', { body: data }),
+  };
+
+  // ── 15c. Graph objects, identities, and node sync ──
+  public objects = {
+    list: async (limit = 50): Promise<ListResult<any>> => {
+      const raw = await this.request('GET', '/objects', { query: { limit } });
+      return toListResult<any>(raw);
+    },
+  };
+  public identities = {
+    list: async (): Promise<ListResult<any>> => {
+      const raw = await this.request('GET', '/identities');
+      return toListResult<any>(raw);
+    },
+  };
+  public sync = {
+    handshake: () => this.request<any>('GET', '/sync/handshake'),
+    account: (data: Record<string, any>) => this.request<any>('POST', '/sync/account', { body: data }),
   };
 
   // ── 16. Global Search ──
