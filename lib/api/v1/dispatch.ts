@@ -236,6 +236,66 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
     }
   }
 
+  // Universal collaboration across all resources
+  if (a === S.collaborators && !b) {
+    if (method === 'GET') {
+      requireScope(actor, 'collaborators:read');
+      const resourceType = params.get('resourceType') || params.get('resource_type');
+      const resourceId = params.get('resourceId') || params.get('resource_id');
+      if (resourceType && resourceId) {
+        const { listResourceCollaborators } = await import('@/lib/services/resource-collaboration');
+        return jsonOk(
+          await listResourceCollaborators({
+            actorId: actor.userId,
+            resourceType,
+            resourceId,
+          }),
+        );
+      }
+      const { listSharedWithMe } = await import('@/lib/services/resource-collaboration');
+      return jsonOk({ shared: await listSharedWithMe(actor.userId) });
+    }
+    if (method === 'POST') {
+      requireScope(actor, 'collaborators:write');
+      const body = await readBody();
+      const { inviteCollaborator } = await import('@/lib/services/resource-collaboration');
+      const result = await inviteCollaborator({
+        actorId: actor.userId,
+        resourceType: String(body.resourceType || ''),
+        resourceId: String(body.resourceId || ''),
+        targetUserId: String(body.targetUserId || ''),
+        permission: body.permission as any,
+      });
+      return jsonOk(result);
+    }
+    if (method === 'PATCH' || method === 'PUT') {
+      requireScope(actor, 'collaborators:write');
+      const body = await readBody();
+      const { respondToInvite } = await import('@/lib/services/resource-collaboration');
+      return jsonOk(
+        await respondToInvite({
+          actorId: actor.userId,
+          resourceType: String(body.resourceType || ''),
+          resourceId: String(body.resourceId || ''),
+          accept: body.accept !== false,
+        }),
+      );
+    }
+    if (method === 'DELETE') {
+      requireScope(actor, 'collaborators:write');
+      const body = await readBody();
+      const { removeCollaborator } = await import('@/lib/services/resource-collaboration');
+      return jsonOk(
+        await removeCollaborator({
+          actorId: actor.userId,
+          resourceType: String(body.resourceType || ''),
+          resourceId: String(body.resourceId || ''),
+          targetUserId: String(body.targetUserId || ''),
+        }),
+      );
+    }
+  }
+
 
   // Workspaces
   if (isWorkspaceSegment(a) && !b) {

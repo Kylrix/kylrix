@@ -2,7 +2,17 @@
 
 import React from 'react';
 import { X } from 'lucide-react';
-import { objectKindLabel, type UnifiedObjectDetailModel } from '@/lib/objects/types';
+import { objectKindLabel, type UnifiedObjectDetailModel, type ObjectKind } from '@/lib/objects/types';
+import { CollaboratorsButton } from '@/components/collaboration/CollaboratorsButton';
+
+const COLLABORATOR_TYPE: Partial<Record<ObjectKind, string>> = {
+  note: 'note',
+  goal: 'goal',
+  form: 'form',
+  event: 'event',
+  credential: 'vault',
+  project: 'workspace',
+};
 
 type Props = {
   item: UnifiedObjectDetailModel | null;
@@ -44,13 +54,22 @@ export function ObjectDetailShell({
               </p>
               <h2 className="text-lg font-bold text-white font-clash truncate">{item.title || 'Untitled'}</h2>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 w-9 rounded-xl border border-[#2C2A28] bg-[#141210] flex items-center justify-center text-[#9B9691] hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {COLLABORATOR_TYPE[item.kind] ? (
+                <CollaboratorsButton
+                  resourceType={COLLABORATOR_TYPE[item.kind]!}
+                  resourceId={item.id}
+                  title={item.title}
+                />
+              ) : null}
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-9 w-9 rounded-xl border border-[#2C2A28] bg-[#141210] flex items-center justify-center text-[#9B9691] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </header>
         ) : null}
         <div className="flex-1 overflow-y-auto min-h-0">{children}</div>

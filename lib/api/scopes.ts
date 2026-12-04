@@ -27,6 +27,9 @@ export const PAT_SCOPES = [
   // Workspaces (projects)
   'workspaces:read',
   'workspaces:write',
+  // Universal resource collaboration (notes, goals, events, forms, vault, flows, workspaces)
+  'collaborators:read',
+  'collaborators:write',
   // Connect / chat
   'chats:read',
   'chats:write',
@@ -72,6 +75,8 @@ export const PAT_SCOPE_META: Record<
   'pats:write': { label: 'Create or revoke access tokens', danger: true },
   'workspaces:read': { label: 'Read workspaces' },
   'workspaces:write': { label: 'Write workspaces' },
+  'collaborators:read': { label: 'Read collaborators and invites' },
+  'collaborators:write': { label: 'Invite and remove collaborators', danger: true },
   'chats:read': { label: 'Read chats' },
   'chats:write': { label: 'Write chats', danger: true },
   'agents:read': { label: 'Read agent sessions' },

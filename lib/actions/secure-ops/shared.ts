@@ -311,7 +311,16 @@ export async function verifyResourcePermissionSecure(params: {
       });
       
       if (collabsRes.rows.length > 0) {
-        const p = (collabsRes.rows[0] as any).permission;
+        // Pending/declined invites must not grant access until accepted.
+        const collabRow = collabsRes.rows.find((candidate: any) => {
+          const status = String(candidate.status || '').toLowerCase();
+          if (status === 'pending' || status === 'declined' || status === 'revoked') return false;
+          if (candidate.accepted === false || Number(candidate.accepted) === 0) {
+            return status === 'accepted';
+          }
+          return true;
+        }) as any;
+        const p = collabRow?.permission;
         if (p === 'admin') matchedCollabRole = 'admin';
         else if (['write', 'editor'].includes(p)) matchedCollabRole = 'editor';
         else if (['read', 'viewer'].includes(p)) matchedCollabRole = 'viewer';

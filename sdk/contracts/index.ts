@@ -10,6 +10,7 @@ export * from './forms';
 export * from './chats';
 export * from './tags';
 export * from './flows';
+export * from './collaboration';
 export * from './threads';
 export * from './agents';
 export * from './trash';

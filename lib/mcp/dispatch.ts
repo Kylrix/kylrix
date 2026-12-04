@@ -285,6 +285,60 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
     );
   },
 
+  // Universal collaboration across all resources
+  list_collaborators: async (actor, args) => {
+    requireScope(actor, 'collaborators:read');
+    const { listResourceCollaborators } = await import('@/lib/services/resource-collaboration');
+    const { collaborators } = await listResourceCollaborators({
+      actorId: actor.userId,
+      resourceType: String(args.resourceType || ''),
+      resourceId: String(args.resourceId || ''),
+    });
+    return mcpListResult(collaborators);
+  },
+  invite_collaborator: async (actor, args) => {
+    requireScope(actor, 'collaborators:write');
+    const { inviteCollaborator } = await import('@/lib/services/resource-collaboration');
+    const result = await inviteCollaborator({
+      actorId: actor.userId,
+      resourceType: String(args.resourceType || ''),
+      resourceId: String(args.resourceId || ''),
+      targetUserId: String(args.targetUserId || ''),
+      permission: args.permission,
+    });
+    if (!result.success) throw new Error(result.error || 'Failed to invite collaborator');
+    return { success: true, alreadyCollaborator: Boolean(result.alreadyCollaborator) };
+  },
+  remove_collaborator: async (actor, args) => {
+    requireScope(actor, 'collaborators:write');
+    const { removeCollaborator } = await import('@/lib/services/resource-collaboration');
+    const result = await removeCollaborator({
+      actorId: actor.userId,
+      resourceType: String(args.resourceType || ''),
+      resourceId: String(args.resourceId || ''),
+      targetUserId: String(args.targetUserId || ''),
+    });
+    if (!result.success) throw new Error(result.error || 'Failed to remove collaborator');
+    return { success: true };
+  },
+  respond_to_collaboration_invite: async (actor, args) => {
+    requireScope(actor, 'collaborators:write');
+    const { respondToInvite } = await import('@/lib/services/resource-collaboration');
+    const result = await respondToInvite({
+      actorId: actor.userId,
+      resourceType: String(args.resourceType || ''),
+      resourceId: String(args.resourceId || ''),
+      accept: args.accept !== false,
+    });
+    if (!result.success) throw new Error(result.error || 'Failed to respond to invite');
+    return { success: true };
+  },
+  list_shared_with_me: async (actor) => {
+    requireScope(actor, 'collaborators:read');
+    const { listSharedWithMe } = await import('@/lib/services/resource-collaboration');
+    return mcpListResult(await listSharedWithMe(actor.userId));
+  },
+
   list_tags: async (actor, args) => mcpListResult(await ApiResources.listTags(actor, getLimit(args, 50))),
   create_tag: (actor, args) => ApiResources.createTag(actor, args),
   delete_tag: (actor, args) => ApiResources.deleteTag(actor, String(args.id)),
