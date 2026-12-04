@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronUp, Copy, Crown, MessageSquare, X, ExternalLink, MapPin, Wallet, Check } from 'lucide-react';
-import { getUserSubscriptionTier } from '@/lib/utils';
+import { useSubscription } from '@/context/subscription/SubscriptionContext';
+import { billingTierLabel } from '@/lib/subscription/tier-resolution';
 import { IdentityAvatar } from '@/components/IdentityBadge';
 import { UsersService } from '@/lib/services/users';
 import { fetchProfilePreview } from '@/lib/profile-preview';
@@ -43,6 +44,7 @@ export function ProfileSidebar({
 }) {
   const router = useRouter();
   const { user } = useAuth();
+  const { currentTier, isLoading: subscriptionLoading } = useSubscription();
   const { open: openUnified } = useUnifiedDrawer();
   const [profile, setProfile] = useState<any>(seed || null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
@@ -120,7 +122,7 @@ export function ProfileSidebar({
   const bio = isGroup ? (conversation?.description || 'Group hangout channel').trim() : (normalized?.bio || '').trim();
   const shortBio = bio.length > 140 ? `${bio.slice(0, 139).trim()}…` : bio;
   const isOwn = Boolean(!isGroup && user?.$id && uid && user.$id === uid);
-  const currentUserTier = isOwn ? getUserSubscriptionTier(user) : null;
+  const currentUserTier = isOwn ? currentTier : null;
   const displayName = name.replace(/\s*\(You\)\s*/gi, '').trim() || name;
 
   const handleExpandToggle = useCallback(() => {
@@ -188,16 +190,18 @@ export function ProfileSidebar({
                   {displayName}
                   {isOwn ? <span className="text-[#6366F1] font-bold text-xs ml-1.5">(You)</span> : null}
                 </h2>
-                {isOwn && currentUserTier && (
+                {isOwn && (subscriptionLoading || currentUserTier) && (
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase font-mono border ${
-                    currentUserTier === 'TEAMS' || currentUserTier === 'ORG'
+                    subscriptionLoading
+                      ? 'bg-white/10 text-white/60 border-white/20'
+                      : currentUserTier === 'TEAMS' || currentUserTier === 'ORG'
                       ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                       : currentUserTier === 'PRO' || currentUserTier === 'LIFETIME'
                       ? 'bg-[#6366F1]/15 text-[#818CF8] border-[#6366F1]/30'
                       : 'bg-white/10 text-white/60 border-white/20'
                   }`}>
-                    <Crown size={10} className={currentUserTier === 'FREE' ? 'text-white/40' : 'text-amber-400'} />
-                    <span>{currentUserTier}</span>
+                    <Crown size={10} className={subscriptionLoading || currentUserTier === 'FREE' ? 'text-white/40' : 'text-amber-400'} />
+                    <span>{subscriptionLoading ? 'RESOLVING…' : billingTierLabel(currentUserTier)}</span>
                   </span>
                 )}
               </div>

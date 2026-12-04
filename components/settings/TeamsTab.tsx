@@ -14,6 +14,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
+import { billingTierLabel } from '@/lib/subscription/tier-resolution';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 import {
   listMyTeamsSecure,
@@ -44,7 +45,7 @@ interface TeamMember {
 }
 
 export function TeamsTab() {
-  const { currentTier } = useSubscription();
+  const { currentTier, isLoading: subscriptionLoading } = useSubscription();
   const isTeamsTier = currentTier === 'TEAMS' || currentTier === 'ORG' || currentTier === 'LIFETIME' || isSelfHostedDeployment();
 
   const [billingDrawerOpen, setBillingDrawerOpen] = useState(false);
@@ -249,7 +250,7 @@ export function TeamsTab() {
                 <Sparkles size={16} />
                 <span>Upgrade to Teams Plan</span>
               </button>
-              <span className="text-[10px] text-white/40 font-mono">Current Plan: {currentTier}</span>
+              <span className="text-[10px] text-white/40 font-mono">Current Plan: {subscriptionLoading ? 'Resolving…' : billingTierLabel(currentTier)}</span>
             </div>
           </div>
         </div>

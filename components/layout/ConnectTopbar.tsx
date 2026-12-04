@@ -105,7 +105,7 @@ export default function ConnectTopbar({
   const { open: openUnified } = useUnifiedDrawer();
   const nativeSidebar = useNativeSidebarApiOptional();
   const { openProUpgrade } = useProUpgrade();
-  const { currentTier } = useSubscription();
+  const { currentTier, isLoading: subscriptionLoading } = useSubscription();
   const isPro = hasEffectivePaidAccess(user, currentTier);
   const router = useRouter();
   const navPush = useCallback((href: string) => router.push(href), [router]);
@@ -1706,7 +1706,7 @@ export default function ConnectTopbar({
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>
               <Box component="span" sx={{ fontSize: '9px', fontFamily: 'monospace', px: 1.25, py: 0.3, borderRadius: '999px', bgcolor: 'rgba(99,102,241,0.15)', color: '#6366F1', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em', flexShrink: 0, lineHeight: 1.2 }}>
-                {billingTierLabel(currentTier).toUpperCase()} PLAN
+                {subscriptionLoading ? 'RESOLVING…' : `${billingTierLabel(currentTier).toUpperCase()} PLAN`}
               </Box>
               {profileUsername && profileDisplayName && profileDisplayName !== profileUsername && (
                 <Typography component="span" sx={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.5)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>

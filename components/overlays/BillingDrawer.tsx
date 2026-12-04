@@ -11,6 +11,8 @@ import {
   Sparkles,
   ChevronUp,
   ChevronDown,
+  GitCommit,
+  GitPullRequest,
   X} from 'lucide-react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
@@ -19,6 +21,7 @@ import { billingTierHasPaidAccess, billingTierLabel } from '@/lib/subscription/t
 import { AppwriteService } from '@/lib/data';
 import { account } from '@/lib/data';
 import { getMyCouponsAction } from '@/lib/actions/billing/coupons';
+import type { ContributorOverview } from '@/lib/actions/contributor-overview';
 
 interface BillingDrawerProps {
   isOpen: boolean;
@@ -39,6 +42,10 @@ export function BillingContent() {
   const [giftUsername, setGiftUsername] = useState('');
   const [giftLoading, setGiftLoading] = useState(false);
   const [giftError, setGiftError] = useState<string | null>(null);
+
+  // Contributor activity
+  const [contributorOverview, setContributorOverview] = useState<ContributorOverview | null>(null);
+  const [contributorLoading, setContributorLoading] = useState(false);
 
   const loadCoupons = useCallback(async () => {
     if (!user?.$id) return;
@@ -119,6 +126,41 @@ export function BillingContent() {
   const isPro = isPaid && !isTeams;
   const tierLabel = billingTierLabel(currentTier);
 
+  useEffect(() => {
+    if (!isContributor) {
+      setContributorOverview(null);
+      return;
+    }
+    let cancelled = false;
+    setContributorLoading(true);
+    import('@/lib/actions/contributor-overview')
+      .then(({ getContributorOverviewAction }) => getContributorOverviewAction())
+      .then((data) => {
+        if (!cancelled) setContributorOverview(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setContributorLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isContributor]);
+
+  const graceEndMs = contributorOverview?.graceEndsAt
+    ? new Date(contributorOverview.graceEndsAt).getTime()
+    : Number.NaN;
+  const contributorGraceDays = Number.isFinite(graceEndMs)
+    ? Math.max(0, Math.ceil((graceEndMs - Date.now()) / 86400000))
+    : null;
+
+  const formatContributionDate = (value: string) => {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+      ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+      : '';
+  };
+
   const tierBadgeColor =
     isContributor ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' :
     isTeams ? 'text-amber-400 bg-amber-500/10' :
@@ -162,9 +204,9 @@ export function BillingContent() {
                     {isTeams ? '$50/mo' : currentTier === 'LIFETIME' ? 'One-time' : currentTier === 'ORG' ? 'Custom' : '$10/mo'}
                   </span>
                 )}
-                {expiresAt && isPaid && (
+                {expiresAt && isPaid && !isContributor && (
                   <span className="text-[10px] text-white/40 font-mono block mt-0.5">
-                    {isContributor ? 'Active via rolling contributions · Re-evaluates every 30 days' : `Active until ${new Date(expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                    {`Active until ${new Date(expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
                   </span>
                 )}
               </div>
@@ -213,6 +255,61 @@ export function BillingContent() {
               </div>
             )}
           </div>
+
+          {/* Contributor activity */}
+          {!planLoading && isContributor && (
+            <div className="bg-[#000000] border-2 border-emerald-500/20 rounded-2xl p-5 space-y-3 shadow-xl">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <GitPullRequest size={15} className="text-emerald-400" />
+                  <h4 className="font-extrabold text-sm text-white">Recent contribution</h4>
+                </div>
+                {contributorOverview?.githubUsername && (
+                  <span className="text-[10px] font-mono text-white/40">@{contributorOverview.githubUsername}</span>
+                )}
+              </div>
+
+              {contributorLoading ? (
+                <p className="text-[11px] text-white/40 m-0">Loading your latest contribution…</p>
+              ) : contributorOverview?.lastContribution ? (
+                <a
+                  href={contributorOverview.lastContribution.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="block p-3 rounded-xl bg-[#0B0B0B] border border-white/10 hover:border-emerald-500/40 transition-colors"
+                >
+                  <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-emerald-400 mb-1">
+                    {contributorOverview.lastContribution.kind === 'pull_request' ? (
+                      <GitPullRequest size={10} />
+                    ) : (
+                      <GitCommit size={10} />
+                    )}
+                    {contributorOverview.lastContribution.kind === 'pull_request' ? 'Merged pull request' : 'Commit'}
+                  </span>
+                  <span className="block text-[12px] font-bold text-white leading-snug">
+                    {contributorOverview.lastContribution.title}
+                  </span>
+                  <span className="block text-[10px] text-white/40 font-mono mt-1">
+                    {formatContributionDate(contributorOverview.lastContribution.date)}
+                    {contributorOverview.lastContribution.url ? ' · View on GitHub' : ''}
+                  </span>
+                </a>
+              ) : (
+                <p className="text-[11px] text-white/40 m-0">
+                  Your next merged contribution will appear here.
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-2.5">
+                <span className="text-[10px] text-white/40">Contributor perks are re-checked every 30 days.</span>
+                {contributorGraceDays !== null && (
+                  <span className="text-[10px] font-mono font-bold text-emerald-400/80 whitespace-nowrap">
+                    {contributorGraceDays > 0 ? `Refreshes in ${contributorGraceDays}d` : 'Refresh due soon'}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Coupons — active only, clickable */}
           <div className="bg-[#000000] border-2 border-white/20 rounded-2xl p-5 space-y-4 shadow-xl">

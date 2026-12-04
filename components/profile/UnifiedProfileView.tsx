@@ -368,7 +368,7 @@ export function UnifiedProfileView({
   }
 
   const isOwnProfile = isOwnCheck();
-  const { currentTier: subscriptionTier } = useSubscription();
+  const { currentTier: subscriptionTier, isLoading: subscriptionLoading } = useSubscription();
   const currentUserTier = isOwnProfile ? subscriptionTier : null;
 
   const initialCleanUsername = typeof username === 'string' && isCleanUsername(username)
@@ -803,7 +803,7 @@ export function UnifiedProfileView({
                   <h1 className="text-lg sm:text-xl font-black font-clash text-white tracking-tight truncate m-0">
                     {activeDisplayName}
                   </h1>
-                  {contributorData?.isContributor || (isOwnProfile && currentUserTier === 'CONTRIBUTOR') ? (
+                  {contributorData?.isContributor || (isOwnProfile && !subscriptionLoading && currentUserTier === 'CONTRIBUTOR') ? (
                     <span
                       title="Kylrix Contributor · Active merged contribution or recent commits"
                       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase font-mono border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 shadow-sm"
@@ -812,7 +812,7 @@ export function UnifiedProfileView({
                       <span>CONTRIBUTOR</span>
                     </span>
                   ) : (
-                    isOwnProfile && currentUserTier && (
+                    isOwnProfile && (subscriptionLoading || currentUserTier) && (
                       <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase font-mono border ${
                         currentUserTier === 'TEAMS' || currentUserTier === 'ORG'
                           ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
@@ -821,7 +821,7 @@ export function UnifiedProfileView({
                           : 'bg-white/10 text-white/60 border-white/20'
                       }`}>
                         <Crown size={11} className={currentUserTier === 'FREE' ? 'text-white/40' : 'text-amber-400'} />
-                        <span>{billingTierLabel(currentUserTier).toUpperCase()} PLAN</span>
+                        <span>{subscriptionLoading ? 'RESOLVING…' : `${billingTierLabel(currentUserTier).toUpperCase()} PLAN`}</span>
                       </span>
                     )
                   )}
