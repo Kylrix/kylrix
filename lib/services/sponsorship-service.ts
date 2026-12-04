@@ -116,7 +116,7 @@ export class SponsorshipService {
     sponsorMessage?: string | null;
     amount: number;
     currency?: string;
-    provider?: 'blockbee' | 'lightning' | 'crypto' | 'stripe' | 'manual';
+    provider?: 'blockbee' | 'bachs' | 'lightning' | 'crypto' | 'stripe' | 'manual';
     tier?: BadgeTier | string;
     txHash?: string | null;
     isPublic?: boolean;

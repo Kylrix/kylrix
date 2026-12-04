@@ -344,9 +344,20 @@ export function PricingDrawer({
                 </div>
                 {paymentMethod === 'CARD' && <span className="w-1.5 h-1.5 rounded-full bg-[#6366F1]" />}
               </div>
-              <span className="text-[10px] text-white/40 font-mono">Bachs</span>
+              <span className="text-[10px] text-white/40 font-mono">Kelviq</span>
             </button>
           </div>
+          {paymentMethod === 'CARD' ? (
+            <p className="text-[10px] text-white/40 leading-relaxed px-1">
+              Kelviq is the merchant of record for card payments. See{' '}
+              <a href="/terms-of-service" className="text-[#818CF8] hover:underline">Terms</a> and{' '}
+              <a href="/refund-policy" className="text-[#818CF8] hover:underline">Refund Policy</a>.
+            </p>
+          ) : (
+            <p className="text-[10px] text-white/40 leading-relaxed px-1">
+              Crypto checkout is handled by BlockBee. Blockchain payments are final.
+            </p>
+          )}
         </div>
 
         {/* Duration Slider & Custom Number Stepper Well */}

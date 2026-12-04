@@ -9,6 +9,8 @@ import {
   Globe,
   MessageSquare,
   User,
+  CreditCard,
+  Coins,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { account } from '@/lib/data';
@@ -65,6 +67,7 @@ export default function SponsorPage() {
   const [sponsorName, setSponsorName] = useState<string>('');
   const [sponsorUrl, setSponsorUrl] = useState<string>('');
   const [sponsorMessage, setSponsorMessage] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<'CARD' | 'CRYPTO'>('CARD');
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
 
@@ -140,11 +143,12 @@ export default function SponsorPage() {
         sponsorMessage: sponsorMessage.trim() || undefined,
         isPublic: !isAnonymous && isPublic,
         isAnonymous,
+        method: paymentMethod,
         jwt: jwt || undefined,
       });
 
       if (res?.url) {
-        toast.success('Redirecting to secure crypto checkout...');
+        toast.success('Redirecting to secure checkout...');
         window.location.href = res.url;
       } else {
         toast.error('Failed to initiate checkout session');
@@ -259,6 +263,57 @@ export default function SponsorPage() {
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Payment Method */}
+              <div>
+                <label className="text-[10px] font-bold tracking-wider uppercase text-white/50 block mb-3">
+                  Payment Method
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('CARD')}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      paymentMethod === 'CARD'
+                        ? 'bg-[#0A0908] border-[#6366F1] ring-1 ring-[#6366F1]'
+                        : 'bg-[#0A0908] border-white/[0.06] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <CreditCard className={`w-4 h-4 ${paymentMethod === 'CARD' ? 'text-[#818CF8]' : 'text-white/50'}`} />
+                        <span className="text-xs font-semibold text-white">Card</span>
+                      </div>
+                      {paymentMethod === 'CARD' && <span className="w-2 h-2 rounded-full bg-[#6366F1]" />}
+                    </div>
+                    <div className="text-[11px] text-white/50 leading-snug">Visa, Mastercard</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('CRYPTO')}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      paymentMethod === 'CRYPTO'
+                        ? 'bg-[#0A0908] border-[#6366F1] ring-1 ring-[#6366F1]'
+                        : 'bg-[#0A0908] border-white/[0.06] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <Coins className={`w-4 h-4 ${paymentMethod === 'CRYPTO' ? 'text-[#818CF8]' : 'text-white/50'}`} />
+                        <span className="text-xs font-semibold text-white">Crypto</span>
+                      </div>
+                      {paymentMethod === 'CRYPTO' && <span className="w-2 h-2 rounded-full bg-[#6366F1]" />}
+                    </div>
+                    <div className="text-[11px] text-white/50 leading-snug">BTC, ETH, USDT via BlockBee</div>
+                  </button>
+                </div>
+                <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
+                  Card payments are processed by <span className="text-white/60">Kelviq</span> as merchant of record.
+                  See <a href="/terms-of-service" className="text-[#818CF8] hover:underline">Terms</a> and{' '}
+                  <a href="/refund-policy" className="text-[#818CF8] hover:underline">Refund Policy</a>.
+                </p>
               </div>
 
               {/* Custom Amount */}
@@ -382,7 +437,9 @@ export default function SponsorPage() {
               {/* Submit Button */}
               <div className="pt-4 border-t border-white/[0.04] flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="text-[11px] text-white/50">
-                  Processed via multi-chain BlockBee checkout (BTC, ETH, SOL, LTC, USDT, USDC).
+                  {paymentMethod === 'CARD'
+                    ? 'Secure card checkout. Kelviq is the merchant of record.'
+                    : 'Processed via multi-chain BlockBee checkout (BTC, ETH, SOL, LTC, USDT, USDC).'}
                 </div>
                 <button
                   type="submit"
@@ -396,7 +453,7 @@ export default function SponsorPage() {
                     </>
                   ) : (
                     <>
-                      <span>Proceed to Crypto Checkout (${currentAmount})</span>
+                      <span>Proceed to {paymentMethod === 'CARD' ? 'Card' : 'Crypto'} Checkout (${currentAmount})</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </>
                   )}

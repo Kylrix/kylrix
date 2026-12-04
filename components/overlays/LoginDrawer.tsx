@@ -883,6 +883,15 @@ export function LoginDrawer() {
 
           {/* Footer policy links */}
           <p className="text-center text-[10px] text-[#9B9691] mt-8 font-medium font-satoshi leading-normal">
+            <span className="block mb-1">
+              <Link
+                href="/pricing"
+                onClick={handleClose}
+                className="text-white/80 underline hover:text-white transition-colors"
+              >
+                Plans &amp; Pricing
+              </Link>
+            </span>
             By continuing, you agree to our{' '}
             <Link
               href="/terms-of-service"

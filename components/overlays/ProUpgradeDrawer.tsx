@@ -339,7 +339,7 @@ export function ProUpgradeDrawer() {
                   )}
                 </div>
                 <p className="text-[10px] text-white/50 m-0 leading-tight font-sans">
-                  Debit / Credit via Bachs
+                  Debit / credit card
                 </p>
               </button>
             </div>

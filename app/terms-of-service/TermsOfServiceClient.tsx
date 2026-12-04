@@ -356,7 +356,12 @@ export default function TermsOfServiceClient() {
             <Typography component="div">
               <strong>Subscriptions & Fees:</strong> We may offer optional paid subscriptions or features (such as Kylrix Pro). By subscribing, you agree to pay the specified fees.
               <br /><br />
-              <strong>No Refunds & Irreversible Transactions:</strong> All payments made to Kylrix are processed via irreversible cryptocurrency transactions. Consequently, all payments and subscription fees are strictly <strong>non-refundable</strong>. We cannot reverse, refund, or charge back any blockchain transactions.
+              <strong>Card Payments:</strong> Card payments are processed by Kelviq, which acts as the merchant of record for those transactions. Approved refunds are returned to the original payment method.
+              <br /><br />
+              <strong>Crypto Payments:</strong> Cryptocurrency payments are processed by BlockBee. Blockchain transactions are irreversible and cannot be reversed, refunded or charged back.
+              <br /><br />
+              <strong>Refunds & Cancellations:</strong> Refund eligibility is described in our{' '}
+              <a href="/refund-policy" style={{ color: '#818CF8' }}>Refund Policy</a>. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.
             </Typography>
           </LegalCard>
 

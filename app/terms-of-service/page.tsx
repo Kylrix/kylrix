@@ -26,20 +26,24 @@ const sectionMetadata: Record<string, { title: string; description: string }> = 
     title: "5. Cloud Service & Self-Hosting",
     description: "Differentiation between hosted cloud operations and isolated self-hosted deployments."
   },
+  billing: {
+    title: "6. Billing, Payments & Refunds",
+    description: "Subscriptions, card payments via Kelviq, crypto payments via BlockBee, and refund eligibility."
+  },
   responsibilities: {
-    title: "6. User Responsibilities",
+    title: "7. User Responsibilities",
     description: "Requirements for credential security, backup management, and lawful usage of the software."
   },
   suspension: {
-    title: "7. Account Suspension Policy",
+    title: "8. Account Suspension Policy",
     description: "Conditions for hosted service termination, resource limits, and service modifications."
   },
   disputes: {
-    title: "8. Governing Law & Dispute Resolution",
+    title: "9. Governing Law & Dispute Resolution",
     description: "Legal jurisdiction, venue guidelines, and courts governing terms interpretation."
   },
   changes: {
-    title: "9. Changes to Terms",
+    title: "10. Changes to Terms",
     description: "Procedure for terms modification updates and continued usage consent."
   }
 };

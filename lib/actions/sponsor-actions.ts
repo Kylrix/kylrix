@@ -3,7 +3,8 @@
 import { getAuthenticatedUserForBillingAction } from '@/lib/services/internal/billing';
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from '@/lib/billing/callback-urls';
 import { registerPendingCheckoutWithAdapter } from '@/lib/billing/pending-checkout';
-import { resolveCryptoBillingAdapter } from '@/lib/billing/providers/registry';
+import { resolveBillingAdapterForMethod } from '@/lib/billing/providers/registry';
+import { PaymentMethod } from '@/lib/billing/types';
 import { SponsorshipService } from '@/lib/services/sponsorship-service';
 import { BadgeTier, resolveBadgeForAmount } from '@/lib/types/badges';
 
@@ -16,6 +17,7 @@ export async function createSponsorshipCheckoutAction(input: {
   sponsorMessage?: string;
   isPublic?: boolean;
   isAnonymous?: boolean;
+  method?: 'CRYPTO' | 'CARD';
   jwt?: string;
 }) {
   const {
@@ -27,6 +29,7 @@ export async function createSponsorshipCheckoutAction(input: {
     sponsorMessage,
     isPublic = true,
     isAnonymous = false,
+    method,
     jwt,
   } = input;
 
@@ -37,12 +40,19 @@ export async function createSponsorshipCheckoutAction(input: {
   const user = await getAuthenticatedUserForBillingAction({ jwt }).catch(() => null);
   const userId = user?.$id || 'guest_sponsor';
 
-  const adapter = resolveCryptoBillingAdapter();
-  if (adapter.id === 'stub') {
-    throw new Error('Sponsorship checkout requires a configured crypto billing provider (e.g. blockbee).');
+  const paymentMethod = String(method).toUpperCase() === PaymentMethod.CRYPTO
+    ? PaymentMethod.CRYPTO
+    : PaymentMethod.CARD;
+  const adapter = resolveBillingAdapterForMethod(paymentMethod);
+  if (adapter.id === 'stub' || !adapter.isConfigured()) {
+    throw new Error(
+      paymentMethod === PaymentMethod.CARD
+        ? 'Card sponsorship checkout is not configured for this deployment. Choose crypto instead.'
+        : 'Crypto sponsorship checkout requires a configured crypto billing provider (e.g. blockbee).',
+    );
   }
 
-  const resolvedTier = tier || resolveBadgeForAmount(amountUsd)?.tier || 'custom';
+  const resolvedTier = resolveBadgeForAmount(amountUsd)?.tier || tier || 'supporter';
   const planId = `SPONSOR_${resolvedTier.toUpperCase()}`;
 
   const notifyUrl = new URL(resolveBillingNotifyUrl());
@@ -57,6 +67,15 @@ export async function createSponsorshipCheckoutAction(input: {
 
   const emailToUse = sponsorEmail || user?.email;
 
+  const couponMeta = JSON.stringify({
+    isSponsorship: true,
+    tier: resolvedTier,
+    isPublic,
+    isAnonymous,
+    sponsorUrl: sponsorUrl || null,
+    sponsorEmail: emailToUse || null,
+  });
+
   const session = await adapter.createCheckoutSession({
     planId,
     userId,
@@ -66,6 +85,7 @@ export async function createSponsorshipCheckoutAction(input: {
     amountUsd,
     notifyUrl: notifyUrl.toString(),
     redirectUrl: redirectUrl.toString(),
+    options: { couponId: couponMeta },
   });
 
   const paymentId = session.id;
@@ -81,14 +101,7 @@ export async function createSponsorshipCheckoutAction(input: {
     giftRecipientId: null,
     giftRecipientName: sponsorName || (isAnonymous ? 'Anonymous' : user?.name || null),
     giftMessage: sponsorMessage || null,
-    couponId: JSON.stringify({
-      isSponsorship: true,
-      tier: resolvedTier,
-      isPublic,
-      isAnonymous,
-      sponsorUrl: sponsorUrl || null,
-      sponsorEmail: emailToUse || null,
-    }),
+    couponId: couponMeta,
   });
 
   return {

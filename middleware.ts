@@ -132,6 +132,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/docs') ||
     pathname.startsWith('/terms-of-service') ||
     pathname.startsWith('/privacy-policy') ||
+    pathname.startsWith('/refund-policy') ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml';
 

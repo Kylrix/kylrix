@@ -7,6 +7,8 @@ import { notifySubscriptionActivated, notifyGiftSubscriptionActivated } from '@/
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
 import { verifyBachsWebhookSignature } from '@/lib/billing/bachs-webhook-verify';
 import { getBlockBeePendingCheckout, markBlockBeePendingCheckoutConsumed } from '@/lib/services/internal/blockbee-pending-checkout';
+import { SponsorshipService } from '@/lib/services/sponsorship-service';
+import type { BadgeTier } from '@/lib/types/badges';
 
 export async function POST(req: Request) {
   let rawBody = '';
@@ -74,6 +76,58 @@ export async function POST(req: Request) {
     });
   }
 
+  const amountUsd =
+    parseFloat(String(eventData.amount || eventData?.pricing?.amount || pending?.meta?.expectedAmountUsd || '0')) || 0;
+
+  let couponMeta: Record<string, any> = {};
+  try {
+    couponMeta = JSON.parse(String(pending?.meta?.couponId || metadata.couponId || '{}'));
+  } catch {}
+
+  if (String(planId).toUpperCase().startsWith('SPONSOR_') || couponMeta.isSponsorship) {
+    if (pending?.doc?.status === 'completed') {
+      return new Response(JSON.stringify({ received: true, fulfilled: true, alreadyProcessed: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    try {
+      const resolvedTier = (couponMeta.tier || String(planId).replace('SPONSOR_', '').toLowerCase() || 'supporter') as BadgeTier;
+      const sponsorUserId = payerUserId && payerUserId !== 'guest_sponsor' ? payerUserId : null;
+
+      await SponsorshipService.recordCompletedSponsorship({
+        userId: sponsorUserId,
+        sponsorName: giftRecipientName,
+        sponsorMessage: pending?.meta?.giftMessage || null,
+        sponsorUrl: couponMeta.sponsorUrl || null,
+        sponsorEmail: couponMeta.sponsorEmail || null,
+        amount: amountUsd,
+        currency: 'USD',
+        provider: 'bachs',
+        tier: resolvedTier,
+        txHash: checkoutId,
+        isPublic: couponMeta.isPublic ?? true,
+        isAnonymous: couponMeta.isAnonymous ?? false,
+        metadata: {
+          bachsCheckoutId: checkoutId,
+          bachsEventId: event.id,
+          paidUsd: amountUsd,
+        },
+      });
+
+      await markBlockBeePendingCheckoutConsumed(checkoutId).catch(() => {});
+
+      return new Response(JSON.stringify({ received: true, fulfilled: true, sponsorship: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } catch (error: any) {
+      console.error('[Bachs Webhook] Failed to fulfill sponsorship:', error);
+      return new Response('Internal error', { status: 500 });
+    }
+  }
+
   try {
     const { currentPeriodEnd } = await calculateStackedSubscriptionCredit(
       null,
@@ -125,8 +179,6 @@ export async function POST(req: Request) {
     } catch (err) {
       console.error('[Bachs Webhook] Failed to sync to profiles:', err);
     }
-
-    const amountUsd = parseFloat(String(eventData.amount || '0')) || 0;
 
     await db.insert(schema.billingTransactions).values({
       id: ulid(),

@@ -20,6 +20,8 @@ Every agent is derived with sovereign multi-chain cryptographic identities (EVM,
 Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${siteUrl}/mcp or the REST HTTP API at ${siteUrl}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,
     legal_info_url: `${siteUrl}/terms-of-service`,
     privacy_policy_url: `${siteUrl}/privacy-policy`,
+    pricing_url: `${siteUrl}/pricing`,
+    refund_policy_url: `${siteUrl}/refund-policy`,
     logo_url: `${siteUrl}/favicon.ico`,
     contact_email: 'support@kylrix.space',
     b2a_manifest: {
