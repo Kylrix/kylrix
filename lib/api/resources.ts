@@ -10,6 +10,7 @@ import { PatService } from '@/lib/services/pats';
 import { getEnclave, unsealRowWithEnclave } from '@/lib/security/aet-server';
 import type { AetResourceKey } from '@/lib/security/zero-knowledge';
 import { clampNoteTitle } from '@/constants/noteTitle';
+import { assertContentLimit, CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
 import {
   cleanRowData,
   filterNoteData,
@@ -614,6 +615,7 @@ export const ApiResources = {
     requireScope(actor, 'notes:write');
     const title = clampNoteTitle(String(body?.title || '').trim() || 'Untitled', 'Untitled');
     const content = body?.content != null ? String(body.content) : '';
+    assertContentLimit(content, CONTENT_LIMITS.noteFree, 'Note content');
     const requestedWs = body?.workspaceId || body?.projectId ? String(body.workspaceId || body.projectId) : null;
     const wsId = enforceWorkspaceJailing(actor, requestedWs);
     if (!wsId && isWorkspaceJailed(actor)) {
@@ -709,7 +711,19 @@ export const ApiResources = {
     if (body.title !== undefined) {
       patch.title = clampNoteTitle(String(body.title || '').trim() || 'Untitled', 'Untitled');
     }
-    if (body.content !== undefined) patch.content = String(body.content);
+    if (body.content !== undefined) {
+      const nextContent = String(body.content);
+      if (textLength(nextContent) > CONTENT_LIMITS.noteFree) {
+        const current = await tables
+          .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
+          .catch(() => null);
+        // Grandfather oversized legacy notes: only enforce growth past the free cap.
+        if (textLength((current as any)?.content) <= CONTENT_LIMITS.noteFree) {
+          assertContentLimit(nextContent, CONTENT_LIMITS.noteFree, 'Note content');
+        }
+      }
+      patch.content = nextContent;
+    }
     if (body.isPublic !== undefined) patch.isPublic = Boolean(body.isPublic);
     if (body.isGuest !== undefined) patch.isGuest = Boolean(body.isGuest);
     if (body.tags !== undefined) {
@@ -884,6 +898,7 @@ export const ApiResources = {
     requireScope(actor, 'goals:write');
     const title = String(body?.title || '').trim();
     if (!title) badRequest('title required');
+    assertContentLimit(body?.description, CONTENT_LIMITS.goalDescription, 'Goal description');
     const requestedWs = resolveWorkspaceId(body);
     const wsId = enforceWorkspaceJailing(actor, requestedWs);
     if (!wsId && isWorkspaceJailed(actor)) {
@@ -943,6 +958,9 @@ export const ApiResources = {
   async updateGoal(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'goals:write');
     const requestedWs = resolveWorkspaceId(body);
+    if (body.description !== undefined) {
+      assertContentLimit(body.description, CONTENT_LIMITS.goalDescription, 'Goal description');
+    }
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
     await assertOwnedGoal(tables, actor, id);
@@ -2389,6 +2407,7 @@ export const ApiResources = {
       body.startTime != null
         ? String(body.startTime)
         : new Date().toISOString();
+    assertContentLimit(body.description, CONTENT_LIMITS.eventDescription, 'Event description');
     const endTime =
       body.endTime != null
         ? String(body.endTime)
@@ -2468,6 +2487,9 @@ export const ApiResources = {
     await this.getEvent(actor, id);
     const tables = systemTables();
     const patch: Record<string, unknown> = {};
+    if (body.description !== undefined) {
+      assertContentLimit(body.description, CONTENT_LIMITS.eventDescription, 'Event description');
+    }
     for (const k of ['title', 'description', 'startTime', 'endTime', 'location', 'status', 'visibility'] as const) {
       if (body[k] !== undefined) patch[k] = body[k] == null ? null : String(body[k]);
     }
@@ -2530,12 +2552,15 @@ export const ApiResources = {
     }
     const tables = systemTables();
 
+    assertContentLimit(body.description, CONTENT_LIMITS.formDescription, 'Form description');
+
     let schemaStr = '[]';
     if (body.schema != null) {
       schemaStr = typeof body.schema === 'string' ? body.schema : JSON.stringify(body.schema);
     } else if (body.fields != null) {
       schemaStr = typeof body.fields === 'string' ? body.fields : JSON.stringify(body.fields);
     }
+    assertContentLimit(schemaStr, CONTENT_LIMITS.formSchema, 'Form fields');
 
     let settingsStr: string | null = null;
     if (body.settings != null) {
@@ -2588,12 +2613,16 @@ export const ApiResources = {
     const tables = systemTables();
     const patch: Record<string, unknown> = {};
     if (body.title !== undefined) patch.title = String(body.title).trim().slice(0, 255);
-    if (body.description !== undefined) patch.description = String(body.description);
+    if (body.description !== undefined) {
+      assertContentLimit(body.description, CONTENT_LIMITS.formDescription, 'Form description');
+      patch.description = String(body.description);
+    }
     if (body.schema !== undefined) {
       patch.schema = typeof body.schema === 'string' ? body.schema : JSON.stringify(body.schema);
     } else if (body.fields !== undefined) {
       patch.schema = typeof body.fields === 'string' ? body.fields : JSON.stringify(body.fields);
     }
+    assertContentLimit(patch.schema, CONTENT_LIMITS.formSchema, 'Form fields');
     if (body.settings !== undefined) {
       patch.settings = typeof body.settings === 'string' ? body.settings : JSON.stringify(body.settings);
     } else if (body.ghostFields !== undefined) {
@@ -3027,6 +3056,7 @@ export const ApiResources = {
       wasGenerated = true;
     }
 
+    assertContentLimit(body.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
     const payloadToSeal: Record<string, any> = {
       name,
       username: body.username != null ? String(body.username) : null,
@@ -3144,6 +3174,10 @@ export const ApiResources = {
       .catch(() => null)) as any;
 
     if (!existing || existing.userId !== actor.userId) notFound('Vault item not found');
+
+    if (body.notes !== undefined) {
+      assertContentLimit(body.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
+    }
 
     const patch: Record<string, unknown> = {
       updatedAt: new Date().toISOString(),

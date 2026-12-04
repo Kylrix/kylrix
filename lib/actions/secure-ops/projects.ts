@@ -513,6 +513,8 @@ export async function createFormSecure(data: any, jwt?: string) {
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
+  const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+  assertContentLimit(data?.description, CONTENT_LIMITS.formDescription, 'Form description');
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
 
@@ -538,6 +540,10 @@ export async function createFormSecure(data: any, jwt?: string) {
   }
   if (payload.metadata !== undefined && typeof payload.metadata !== 'string') {
     payload.metadata = JSON.stringify(payload.metadata || {});
+  }
+  {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(payload.schema, CONTENT_LIMITS.formSchema, 'Form fields');
   }
   const createWorkspaceId = payload.workspaceId ?? payload.projectId ?? null;
   if (createWorkspaceId) {
@@ -567,6 +573,10 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
+  if (data?.description !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(data.description, CONTENT_LIMITS.formDescription, 'Form description');
+  }
   const now = new Date().toISOString();
 
   // Partial patches (close form, toggle visibility...) must not reset title or schema.
@@ -584,6 +594,10 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   }
   if (patch.settings !== undefined && typeof patch.settings !== 'string') {
     patch.settings = JSON.stringify(patch.settings || {});
+  }
+  if (patch.schema !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(patch.schema, CONTENT_LIMITS.formSchema, 'Form fields');
   }
   const personalIntent = patch.isWorkspace === false || patch.workspaceId === null;
   if (personalIntent) {
@@ -628,6 +642,8 @@ export async function createEventSecure(data: any, jwt?: string) {
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
+  const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+  assertContentLimit(data?.description, CONTENT_LIMITS.eventDescription, 'Event description');
   // Honor the client/draft id so the UI never keeps an id that was not persisted.
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
@@ -670,6 +686,10 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
+  if (data?.description !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(data.description, CONTENT_LIMITS.eventDescription, 'Event description');
+  }
   const now = new Date().toISOString();
 
   // Partial patches (RSVP, description, color...) must not reset title or times to defaults.
@@ -764,6 +784,8 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
+  const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+  assertContentLimit(data?.description, CONTENT_LIMITS.goalDescription, 'Goal description');
   const id = data?.$id || data?.id || ulid();
   const workspaceId = data?.projectId || data?.workspaceId || null;
 
@@ -794,6 +816,10 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
+  if (data?.description !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(data.description, CONTENT_LIMITS.goalDescription, 'Goal description');
+  }
   // Partial patches (status toggle, priority change...) must not reset title/description.
   const patch: Record<string, any> = { id: goalId, userId: actor.$id };
   for (const key of [

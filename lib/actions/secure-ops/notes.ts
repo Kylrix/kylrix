@@ -338,6 +338,18 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
   }
   const validated = NoteSchema.parse(data);
 
+  const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+  const { canUseArticleMode } = await import('@/lib/limits/article-access');
+  const wantsArticle = Boolean(data?.article);
+  if (wantsArticle && !(await canUseArticleMode(actor.$id))) {
+    throw new Error('Article mode is a paid feature. Upgrade to publish long-form articles.');
+  }
+  assertContentLimit(
+    validated.content || '',
+    wantsArticle ? CONTENT_LIMITS.noteArticle : CONTENT_LIMITS.noteFree,
+    wantsArticle ? 'Article content' : 'Note content',
+  );
+
   const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
   const createWorkspaceId = data?.workspaceId ?? data?.projectId ?? null;
   await upsertNoteTurso({
@@ -403,6 +415,29 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
   if (data.title !== undefined) {
     const { clampNoteTitle } = await import('@/constants/noteTitle');
     data.title = clampNoteTitle(data.title, 'Untitled Thought');
+  }
+
+  if (data.article === true || data.content !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS, textLength } = await import(
+      '@/lib/limits/content-limits'
+    );
+    const { canUseArticleMode } = await import('@/lib/limits/article-access');
+    let existingRow: any = null;
+    if (data.article !== undefined || textLength(data.content) > CONTENT_LIMITS.noteFree) {
+      const { getNoteTurso } = await import('@/lib/actions/turso-ops');
+      existingRow = (await getNoteTurso(noteId).catch(() => null))?.row || null;
+    }
+    if (data.article === true && !existingRow?.article && !(await canUseArticleMode(actor.$id))) {
+      throw new Error('Article mode is a paid feature. Upgrade to publish long-form articles.');
+    }
+    if (data.content !== undefined) {
+      const isArticle = data.article !== undefined ? Boolean(data.article) : Boolean(existingRow?.article);
+      const limit = isArticle ? CONTENT_LIMITS.noteArticle : CONTENT_LIMITS.noteFree;
+      // Grandfather rows saved before limits existed: never block edits to oversized legacy notes.
+      if (textLength(existingRow?.content) <= limit) {
+        assertContentLimit(data.content, limit, isArticle ? 'Article content' : 'Note content');
+      }
+    }
   }
 
   // Partial patch: omit undefined fields so an edit never blanks title/content or resets createdAt.

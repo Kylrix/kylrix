@@ -438,6 +438,8 @@ export async function createVaultCredentialSecure(data: any, jwt?: string) {
   if (!actor?.$id) throw new Error('Unauthorized');
 
   const id = data?.$id || data?.id || `cred_${ulid()}`;
+  const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+  assertContentLimit(data?.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
   const { upsertVaultItemTurso } = await import('@/lib/actions/turso-ops');
   const result = await upsertVaultItemTurso({
     ...data,
@@ -463,6 +465,10 @@ export async function updateVaultCredentialSecure(id: string, data: any, jwt?: s
   }
 
   const { upsertVaultItemTurso } = await import('@/lib/actions/turso-ops');
+  if (data?.notes !== undefined) {
+    const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
+    assertContentLimit(data.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
+  }
   const result = await upsertVaultItemTurso({
     ...data,
     id,

@@ -5,6 +5,11 @@ import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
 import { invalidateRowCache } from '@/lib/actions/secure-ops/shared';
+import { CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
+
+function tooLong(length: number, limit: number, label: string) {
+  return `${label} is too long (${length.toLocaleString('en-US')} characters). The limit is ${limit.toLocaleString('en-US')} characters.`;
+}
 
 type CacheEntry<T> = {
   data: T;
@@ -676,6 +681,24 @@ export async function upsertVaultItemTurso(data: any) {
     const userId = rawData.userId || rawData.user_id;
     if (!vaultItemId || !userId) {
       return { success: false, error: 'Missing vault item id or userId' };
+    }
+    if (rawData.notes !== undefined) {
+      const incomingLength = textLength(rawData.notes);
+      if (incomingLength > CONTENT_LIMITS.vaultNotes) {
+        let existingLength = 0;
+        try {
+          const rows = await db
+            .select({ metadata: schema.vaultItems.metadata })
+            .from(schema.vaultItems)
+            .where(eq(schema.vaultItems.id, vaultItemId))
+            .limit(1);
+          const meta = rows[0]?.metadata ? JSON.parse(rows[0].metadata) : {};
+          existingLength = textLength(meta?.notes);
+        } catch {}
+        if (existingLength <= CONTENT_LIMITS.vaultNotes) {
+          throw new Error(tooLong(incomingLength, CONTENT_LIMITS.vaultNotes, 'Secret notes'));
+        }
+      }
     }
     invalidateResourceCache('vault', userId, vaultItemId);
 
@@ -1491,6 +1514,32 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
       return { success: false, error: 'Missing note id or userId' };
     }
 
+    if ((data as any).content !== undefined) {
+      const incomingLength = textLength((data as any).content);
+      const wantsArticle = Boolean((data as any).article);
+      if (incomingLength > CONTENT_LIMITS.noteFree || wantsArticle) {
+        let existing: any = null;
+        try {
+          const rows = await db
+            .select({ content: schema.notes.content, article: schema.notes.article })
+            .from(schema.notes)
+            .where(eq(schema.notes.id, insertPayload.id))
+            .limit(1);
+          existing = rows[0] || null;
+        } catch {}
+        const isArticle =
+          (data as any).article !== undefined ? wantsArticle : Boolean(existing?.article);
+        const limit = isArticle ? CONTENT_LIMITS.noteArticle : CONTENT_LIMITS.noteFree;
+        // Grandfather oversized legacy notes; only block growth past the limit.
+        if (textLength(existing?.content) <= limit && incomingLength > limit) {
+          return {
+            success: false,
+            error: tooLong(incomingLength, limit, isArticle ? 'Article content' : 'Note content'),
+          };
+        }
+      }
+    }
+
     await db.insert(schema.notes).values(insertPayload as any).onConflictDoUpdate({
       target: schema.notes.id,
       set: updatePayload as any,
@@ -1670,6 +1719,23 @@ export async function upsertGoalTurso(
   data: Partial<typeof schema.goals.$inferInsert> & { id: string; userId: string; title: string }
 ) {
   try {
+    if (data.description !== undefined) {
+      const incomingLength = textLength(data.description);
+      if (incomingLength > CONTENT_LIMITS.goalDescription) {
+        let existingLength = 0;
+        try {
+          const rows = await db
+            .select({ description: schema.goals.description })
+            .from(schema.goals)
+            .where(eq(schema.goals.id, data.id))
+            .limit(1);
+          existingLength = textLength(rows[0]?.description);
+        } catch {}
+        if (existingLength <= CONTENT_LIMITS.goalDescription) {
+          return { success: false, error: tooLong(incomingLength, CONTENT_LIMITS.goalDescription, 'Goal description') };
+        }
+      }
+    }
     const incomingMeta = (data as any).metadata;
     if (incomingMeta !== undefined) {
       let incoming: any = incomingMeta;
@@ -1811,6 +1877,26 @@ export async function upsertFormTurso(data: typeof schema.forms.$inferInsert) {
     if (!raw.id || !raw.userId) {
       return { success: false, error: 'Missing form id or userId' };
     }
+    if (raw.description !== undefined) {
+      const incomingLength = textLength(raw.description);
+      if (incomingLength > CONTENT_LIMITS.formDescription) {
+        let existingLength = 0;
+        try {
+          const rows = await db
+            .select({ description: schema.forms.description })
+            .from(schema.forms)
+            .where(eq(schema.forms.id, raw.id))
+            .limit(1);
+          existingLength = textLength(rows[0]?.description);
+        } catch {}
+        if (existingLength <= CONTENT_LIMITS.formDescription) {
+          return { success: false, error: tooLong(incomingLength, CONTENT_LIMITS.formDescription, 'Form description') };
+        }
+      }
+    }
+    if (raw.schema !== undefined && textLength(raw.schema) > CONTENT_LIMITS.formSchema) {
+      return { success: false, error: tooLong(textLength(raw.schema), CONTENT_LIMITS.formSchema, 'Form fields') };
+    }
     invalidateResourceCache('forms', raw.userId, raw.id);
     const nowIso = new Date().toISOString();
 
@@ -1932,6 +2018,24 @@ export async function upsertEventTurso(data: typeof schema.events.$inferInsert) 
     const { insertPayload, updatePayload } = eventUpsertParts(data as any, nowIso);
     if (!insertPayload.id || !insertPayload.userId) {
       return { success: false, error: 'Missing event id or userId' };
+    }
+
+    if (data.description !== undefined) {
+      const incomingLength = textLength(data.description);
+      if (incomingLength > CONTENT_LIMITS.eventDescription) {
+        let existingLength = 0;
+        try {
+          const rows = await db
+            .select({ description: schema.events.description })
+            .from(schema.events)
+            .where(eq(schema.events.id, insertPayload.id))
+            .limit(1);
+          existingLength = textLength(rows[0]?.description);
+        } catch {}
+        if (existingLength <= CONTENT_LIMITS.eventDescription) {
+          return { success: false, error: tooLong(incomingLength, CONTENT_LIMITS.eventDescription, 'Event description') };
+        }
+      }
     }
 
     await db.insert(schema.events).values(insertPayload as any).onConflictDoUpdate({

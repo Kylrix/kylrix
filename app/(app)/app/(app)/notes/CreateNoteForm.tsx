@@ -22,6 +22,7 @@ import {
 import { Drawer, Box, Typography } from '@/lib/openbricks/primitives';
 import { StorageService } from '@/lib/services/storage';
 import { buildAutoTitleFromContent, resolveNoteCardTitle } from '@/constants/noteTitle';
+import { CONTENT_LIMITS } from '@/lib/limits/content-limits';
 import { pickNoteAutosavePayload } from '@/lib/data';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { useToast } from '@/components/ui/Toast';
@@ -1202,7 +1203,7 @@ export default function CreateNoteForm({
                 <SyncStatusDot noteId={resolvedNoteId} kind="note" />
                 <SyncStatusLabel noteId={resolvedNoteId} kind="note" />
                 <span className="text-[10px] font-mono text-white/40 border-l border-white/10 pl-2">
-                   {content.length}/{isArticle ? '655,300,000' : '65,535'}
+                   {content.length}/{isArticle ? CONTENT_LIMITS.noteArticle.toLocaleString('en-US') : CONTENT_LIMITS.noteFree.toLocaleString('en-US')}
                 </span>
               </div>
             </div>
