@@ -4,7 +4,7 @@
 
 Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `passwordManagerDb`, no new in-app `app/api` routes, pnpm only, `/flows` + `/workspace/[id]` share routing — never `/workspaces`).
 
-*Consolidated catalog covers 23 core skills (streamlined from 100+ to prevent model hallucination).*
+*Consolidated catalog covers 24 core skills (streamlined from 100+ to prevent model hallucination).*
 
 ---
 
@@ -64,6 +64,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `api` | Kylrix HTTP API (`/api/v1`), Personal Access Tokens (PATs), rate limiting, developer scopes, and programmatic resource CRUD. |
 | `mcp` | Model Context Protocol (MCP) server: Stateless JSON-RPC over Streamable HTTP for AI tools, Claude Code, Cursor, and autonomous agents. |
 | `oauth2` | Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorization code flow with PKCE, and consent token exchange. |
+| `cli` | `@kylrix/cli` command surface, local-first merge rules, goal status/workspace permission mappings, dogfooding workflow, and version-bump shipping rules. |
 
 ---
 
