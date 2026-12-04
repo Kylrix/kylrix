@@ -73,12 +73,14 @@ if (typeof window !== 'undefined') {
 }
 
 // Coalesce keystrokes into a single server write. Per-keystroke flushes were
-// the primary source of Vercel/Turso amplification on the web client.
-const FLUSH_TYPING_DEBOUNCE_MS = 1_200;
-const FLUSH_DISCRETE_MS = 700;
-const HARD_CEILING_MS = 15_000;
-const RETRY_BASE_MS = 2_000;
-const RETRY_MAX_MS = 30_000;
+// the primary source of Vercel/Turso amplification on the web client — but the
+// debounce itself must stay short enough that a save feels instant. A burst of
+// typing still collapses into one write; a single edit lands in ~250ms.
+const FLUSH_TYPING_DEBOUNCE_MS = 600;
+const FLUSH_DISCRETE_MS = 250;
+const HARD_CEILING_MS = 4_000;
+const RETRY_BASE_MS = 500;
+const RETRY_MAX_MS = 10_000;
 // After this many failed flushes an item is dropped from the queue instead of
 // retrying forever; the local draft is preserved and the next edit re-queues it.
 const MAX_SYNC_ATTEMPTS = 12;

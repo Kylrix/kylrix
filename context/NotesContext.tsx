@@ -23,7 +23,6 @@ import {
   markComposeDraft,
   markComposePersisted,
   isUnpersistedComposeDraft,
-  isEphemeralComposeNoteId,
   markNotePersistedRemote} from '@/lib/notes/compose-draft-registry';
 import {
   mergeServerPageWithLocalCopy,
@@ -51,23 +50,13 @@ function mergeFetchedNotesWithLocalDrafts(
   localNotes: Notes[],
   guards: Map<string, LiveEditGuard>,
   deletedIds?: Set<string>,
-  opts?: { completeServerPage?: boolean },
 ): Notes[] {
-  const localOnlyIsLive = (row: Notes) => {
-    if (!row?.$id) return false;
-    if (isEphemeralComposeNoteId(row.$id)) return true;
-    if (guards.has(row.$id)) return true;
-    if (autonomicSyncEngine.isPending(row.$id)) return true;
-    if (LocalEngine.hasObjectDiff(row.$id, row)) return true;
-    // Unclaimed guest drafts can still be claimed by the signed-in user.
-    return !row.userId || row.userId === 'guest';
-  };
-
+  // Never prune clean local rows just because a server page was short. A partial or
+  // failed page used to collapse the whole list to one row; tombstones (deletedIds /
+  // LocalEngine.isDeleted) are the only valid reason a row may disappear.
   return mergeServerPageWithLocalCopy<Notes>({
     serverBatch,
-    // When the server page is complete, clean local-only rows are phantoms (hard-deleted
-    // remotely, or legacy unscoped cache from another account) and must not linger.
-    localNotes: opts?.completeServerPage ? localNotes.filter(localOnlyIsLive) : localNotes,
+    localNotes,
     guards,
     deletedIds,
     normalize: normalizeVisibility,
@@ -553,7 +542,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             Array.isArray(prev) ? prev : [],
             liveEditGuardsRef.current,
             deletedIds,
-            { completeServerPage: !res?.hasMore },
           ),
         );
         setTotalNotes(res?.total || 0);

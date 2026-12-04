@@ -1563,7 +1563,13 @@ export const listNotesTurso = cache(async function listNotesTurso(userId: string
     const rows = await db
       .select()
       .from(schema.notes)
-      .where(and(inArray(schema.notes.userId, allUserIds), eq(schema.notes.isTrashed, false)))
+      .where(
+        and(
+          inArray(schema.notes.userId, allUserIds),
+          // Legacy rows can have a NULL is_trashed; `= 0` would hide them forever.
+          or(eq(schema.notes.isTrashed, false), isNull(schema.notes.isTrashed)),
+        ),
+      )
       .orderBy(desc(schema.notes.updatedAt))
       .limit(LIST_SAFETY_LIMIT);
     // Live copy + merge layer key rows by `$id`; Drizzle returns the physical `id`.
