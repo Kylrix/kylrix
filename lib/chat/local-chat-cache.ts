@@ -32,40 +32,123 @@ export function chatMessagesCacheKey(conversationId: string) {
   return `f_chat_messages_${conversationId}`;
 }
 
-/** In-memory message mirrors — open chat paints at 0ms before RxDB/network. */
-const memoryMessagesByConv = new Map<string, any[]>();
-
-export function peekMessagesMemory(conversationId: string): any[] {
-  if (!conversationId) return [];
-  const rows = memoryMessagesByConv.get(conversationId);
-  return rows?.length ? [...rows] : [];
+export function chatChannelsCacheKey(conversationId: string) {
+  return `f_chat_channels_${conversationId}`;
 }
 
-export async function readMessagesLocal(conversationId: string): Promise<any[]> {
+function normalizeChannelKey(channelId?: string | null): string | null {
+  if (!channelId || channelId === 'general') return null;
+  return channelId;
+}
+
+/** Messages in the implicit general channel have no channel id (legacy-compatible). */
+export function messageBelongsToChannel(message: any, channelId?: string | null): boolean {
+  const target = normalizeChannelKey(channelId);
+  const rowChannel = normalizeChannelKey(message?.channelId);
+  if (!target) return !rowChannel;
+  return rowChannel === target;
+}
+
+export function filterMessagesByChannel<T>(
+  messages: T[],
+  channelId?: string | null,
+): T[] {
+  if (channelId === undefined) return messages;
+  return messages.filter((message) => messageBelongsToChannel(message as any, channelId));
+}
+
+/** In-memory message mirrors — open chat paints at 0ms before RxDB/network. */
+const memoryMessagesByConv = new Map<string, any[]>();
+const memoryChannelsByConv = new Map<string, any[]>();
+
+export function peekMessagesMemory(conversationId: string, channelId?: string | null): any[] {
+  if (!conversationId) return [];
+  const rows = memoryMessagesByConv.get(conversationId);
+  if (!rows?.length) return [];
+  const filtered = filterMessagesByChannel(rows, channelId);
+  return filtered.length ? [...filtered] : [];
+}
+
+export async function readMessagesLocal(conversationId: string, channelId?: string | null): Promise<any[]> {
   if (!conversationId) return [];
   const mem = memoryMessagesByConv.get(conversationId);
-  if (mem?.length) return [...mem];
+  if (mem?.length) return filterMessagesByChannel(mem, channelId);
   const cached = await LocalEngine.cacheGet<any[]>(chatMessagesCacheKey(conversationId));
   if (cached?.length) {
     memoryMessagesByConv.set(conversationId, cached);
-    return [...cached];
+    return filterMessagesByChannel(cached, channelId);
   }
   return [];
 }
 
 /**
  * Persist messages for a conversation.
+ * Channel loads merge into the conversation mirror so switching channels stays instant.
  * Encrypted chats: never write decrypted plaintext — sanitizeMessagesForRest strips it.
  */
 export function writeMessagesLocal(
   conversationId: string,
   messages: any[],
   isEncrypted: boolean,
+  channelId?: string | null,
 ): void {
   if (!conversationId) return;
-  const safe = sanitizeMessagesForRest(messages || [], isEncrypted);
-  memoryMessagesByConv.set(conversationId, safe);
-  void LocalEngine.cacheSet(chatMessagesCacheKey(conversationId), safe);
+  const safeIncoming = sanitizeMessagesForRest(messages || [], isEncrypted);
+  let next = safeIncoming;
+  if (channelId !== undefined) {
+    const byId = new Map<string, any>();
+    for (const row of memoryMessagesByConv.get(conversationId) || []) {
+      const id = String(row?.$id || row?.id || '');
+      if (id) byId.set(id, row);
+    }
+    for (const row of safeIncoming) {
+      const id = String(row?.$id || row?.id || '');
+      if (id) byId.set(id, row);
+    }
+    next = Array.from(byId.values()).sort(
+      (a, b) =>
+        new Date(a?.createdAt || a?.$createdAt || 0).getTime() -
+        new Date(b?.createdAt || b?.$createdAt || 0).getTime(),
+    );
+  }
+  memoryMessagesByConv.set(conversationId, next);
+  void LocalEngine.cacheSet(chatMessagesCacheKey(conversationId), next);
+}
+
+export function peekChannelsMemory(conversationId: string): any[] {
+  if (!conversationId) return [];
+  const rows = memoryChannelsByConv.get(conversationId);
+  return rows?.length ? [...rows] : [];
+}
+
+export async function readChannelsLocal(conversationId: string): Promise<any[]> {
+  if (!conversationId) return [];
+  const mem = memoryChannelsByConv.get(conversationId);
+  if (mem?.length) return [...mem];
+  const cached = await LocalEngine.cacheGet<any[]>(chatChannelsCacheKey(conversationId));
+  if (cached?.length) {
+    memoryChannelsByConv.set(conversationId, cached);
+    return [...cached];
+  }
+  return [];
+}
+
+export function writeChannelsLocal(conversationId: string, channels: any[]): void {
+  if (!conversationId) return;
+  const safe = (channels || [])
+    .map((channel) => ({ ...channel }))
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  memoryChannelsByConv.set(conversationId, safe);
+  void LocalEngine.cacheSet(chatChannelsCacheKey(conversationId), safe);
+}
+
+export function removeChannelLocal(conversationId: string, channelId: string): void {
+  if (!conversationId || !channelId) return;
+  const next = (memoryChannelsByConv.get(conversationId) || []).filter(
+    (channel) => (channel.$id || channel.id) !== channelId,
+  );
+  memoryChannelsByConv.set(conversationId, next);
+  void LocalEngine.cacheSet(chatChannelsCacheKey(conversationId), next);
 }
 
 /** Patch hangout list preview from latest local message (ciphertext-safe). */
@@ -250,6 +333,7 @@ export function clearAllChatMemory(): void {
   memoryChatsUserId = null;
   memoryThreadsUserId = null;
   memoryMessagesByConv.clear();
+  memoryChannelsByConv.clear();
 }
 
 if (typeof window !== 'undefined') {

@@ -802,7 +802,7 @@ export function HangoutsDrawer({
       {/* Slim top controls */}
       <div className="flex shrink-0 items-center justify-between border-b-2 border-white/20 bg-[#161412] px-4 sm:px-6 py-3">
         <span className="truncate text-xs font-mono font-bold uppercase tracking-wider text-[#A855F7]">
-          {mode === 'share' ? 'Share to Agent Inbox' : 'Agent Inbox'}
+          {mode === 'share' ? 'Share to Inbox' : 'Inbox'}
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
           {mode === 'browse' && (
@@ -840,11 +840,11 @@ export function HangoutsDrawer({
         {/* Title */}
         <div className="shrink-0 px-5 pt-4 pb-1">
           <h2 className="m-0 truncate font-clash text-lg font-black text-white">
-            {mode === 'share' && object ? `Share "${object.title || 'Item'}"` : 'Hangouts & Chats'}
+            {mode === 'share' && object ? `Share "${object.title || 'Item'}"` : 'Inboxes'}
           </h2>
           <p className="m-0 mt-1 truncate font-satoshi text-xs font-bold text-white/60">
             {mode === 'share'
-              ? 'Pick hangouts to send this to'
+              ? 'Pick inboxes to send this to'
               : currentWorkspaceTitle
                 ? `${currentWorkspaceTitle} · Connect`
                 : 'Discussions, channels, and private chats'}
@@ -860,7 +860,7 @@ export function HangoutsDrawer({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search hangouts..."
+              placeholder="Search inboxes..."
               className="h-10 w-full rounded-2xl border-2 border-white/20 bg-[#000000] pl-9 pr-3 text-xs text-white placeholder:text-white/40 focus:border-[#A855F7] focus:outline-none"
             />
           </div>
@@ -911,7 +911,7 @@ export function HangoutsDrawer({
               <MessageCircleMore size={20} />
             </div>
             <p className="m-0 font-satoshi text-xs font-bold text-white/40">
-              {searchQuery ? 'No matching hangouts' : 'No hangouts yet'}
+              {searchQuery ? 'No matching inboxes' : 'No inboxes yet'}
             </p>
             {mode === 'browse' && (
               <button

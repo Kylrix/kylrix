@@ -484,8 +484,21 @@ CREATE TABLE messages (
   is_voice INTEGER DEFAULT 0,
   metadata TEXT,
   is_bookmark INTEGER DEFAULT 0,
+  channel_id TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+CREATE TABLE inbox_channels (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  kind TEXT DEFAULT 'custom',
+  created_by TEXT,
+  position INTEGER DEFAULT 0,
+  created_at TEXT,
+  updated_at TEXT
 );
 
 CREATE TABLE notifications (
@@ -1105,9 +1118,15 @@ CREATE INDEX idx_keychain_user_id ON keychain(user_id);
 
 CREATE INDEX idx_messages_conv ON messages(conversation_id);
 
+CREATE INDEX idx_messages_conv_channel ON messages(conversation_id, channel_id, created_at);
+
 CREATE INDEX idx_messages_created ON messages(created_at);
 
 CREATE INDEX idx_messages_sender ON messages(sender_id);
+
+CREATE INDEX idx_inbox_channels_conv ON inbox_channels(conversation_id, position);
+
+CREATE UNIQUE INDEX idx_inbox_channels_conv_slug ON inbox_channels(conversation_id, slug);
 
 CREATE INDEX idx_notifications_originator ON notifications(originator_id);
 

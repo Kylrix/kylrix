@@ -2426,13 +2426,23 @@ export async function upsertMessageTurso(
   }
 }
 
-export async function listMessagesTurso(conversationId: string, limit = 50) {
+export async function listMessagesTurso(conversationId: string, limit = 50, channelId?: string | null) {
   try {
-    const { desc } = await import('drizzle-orm');
+    const { and, desc, eq: eqOp, isNull, or } = await import('drizzle-orm');
+    const channelCondition =
+      channelId === undefined
+        ? undefined
+        : channelId === null || channelId === '' || channelId === 'general'
+          ? or(isNull(schema.messages.channelId), eqOp(schema.messages.channelId, ''))
+          : eqOp(schema.messages.channelId, channelId);
     const rows = await db
       .select()
       .from(schema.messages)
-      .where(eq(schema.messages.conversationId, conversationId))
+      .where(
+        channelCondition
+          ? and(eqOp(schema.messages.conversationId, conversationId), channelCondition)
+          : eqOp(schema.messages.conversationId, conversationId),
+      )
       .orderBy(desc(schema.messages.createdAt))
       .limit(limit);
     return { success: true, rows };

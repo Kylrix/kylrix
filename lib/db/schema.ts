@@ -712,8 +712,21 @@ export const messages = sqliteTable('messages', {
   isVoice: integer('is_voice', { mode: 'boolean' }).default(false),
   metadata: text('metadata'),
   isBookmark: integer('is_bookmark', { mode: 'boolean' }).default(false),
+  channelId: text('channel_id'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+});
+
+export const inboxChannels = sqliteTable('inbox_channels', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').notNull(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull(),
+  kind: text('kind').default('custom'),
+  createdBy: text('created_by'),
+  position: integer('position').default(0),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
 });
 
 export const callSignals = sqliteTable('call_signals', {

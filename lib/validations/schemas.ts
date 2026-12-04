@@ -88,7 +88,8 @@ export const ChatMessageSchema = z.object({
   type: z.string().default('text'),
   attachments: z.array(z.string()).optional(),
   replyTo: z.string().optional(),
-  isBookmark: z.boolean().optional()});
+  isBookmark: z.boolean().optional(),
+  channelId: z.string().nullish()});
 
 export const ReactionSchema = z.object({
   conversationId: IDSchema,

@@ -38,6 +38,8 @@ import {
     Copy,
     Pin,
     Lock,
+    Hash,
+    Plus,
     Zap,
     EyeOff,
     Eye,
@@ -87,6 +89,10 @@ import {
     readThreadsListLocal,
     readMessagesLocal,
     writeMessagesLocal,
+    peekChannelsMemory,
+    readChannelsLocal,
+    writeChannelsLocal,
+    filterMessagesByChannel,
 } from '@/lib/chat/local-chat-cache';
 import type { ChatMessage, ChatReaction, SenderProfile } from './chat-types';
 import { MessagesType } from './chat-types';
@@ -174,7 +180,40 @@ export const ChatWindow = ({
     );
     const [_loading, setLoading] = useState(false);
     const [messagesLoading, setMessagesLoading] = useState(() => peekMessagesMemory(conversationId).length === 0);
+    const [channels, setChannels] = useState<any[]>(() => peekChannelsMemory(conversationId));
+    const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
+    const [creatingChannel, setCreatingChannel] = useState(false);
+    const [newChannelName, setNewChannelName] = useState('');
+    const [channelBusy, setChannelBusy] = useState(false);
     const [sending, setSending] = useState(false);
+
+    const isChannelInbox = Boolean(
+        conversation && (
+            conversation.type === 'group' ||
+            conversation.type === 'channel' ||
+            conversation.isWorkspace
+        ),
+    );
+    const visibleMessages = useMemo(
+        () => (isChannelInbox ? filterMessagesByChannel(messages, activeChannelId) : messages),
+        [messages, isChannelInbox, activeChannelId],
+    );
+    const activeChannelName = useMemo(() => {
+        if (!activeChannelId) return 'general';
+        return channels.find((channel) => (channel.$id || channel.id) === activeChannelId)?.name || 'general';
+    }, [activeChannelId, channels]);
+    const channelNameById = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const channel of channels) {
+            const id = channel.$id || channel.id;
+            if (id) map.set(id, channel.name || 'channel');
+        }
+        return map;
+    }, [channels]);
+    const channelScopeRef = useRef<string | null>(null);
+    channelScopeRef.current = isChannelInbox ? (activeChannelId ?? 'general') : null;
+    const isChannelInboxRef = useRef(false);
+    isChannelInboxRef.current = isChannelInbox;
     const [attachment, setAttachment] = useState<File | null>(null);
     const [pendingObject, setPendingObject] = useState<ChatPendingObject | null>(null);
     const [isRecording, setIsRecording] = useState(false);
@@ -205,6 +244,7 @@ export const ChatWindow = ({
     const [reactionPopoverAnchorEl, setReactionPopoverAnchorEl] = useState<HTMLElement | null>(null);
     const [reactionPopoverMessageId, setReactionPopoverMessageId] = useState<string | null>(null);
     const initialLoadRef = useRef<string | null>(null);
+    const channelLoadRef = useRef<string | null>(null);
     const messageLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { openFileDrawer } = useUnifiedFileDrawer();
     const { open: openUnifiedDrawer } = useUnifiedDrawer();
@@ -242,8 +282,8 @@ export const ChatWindow = ({
     const audioChunksRef = useRef<Blob[]>([]);
     const router = useRouter();
     const clientReadSegments = React.useMemo(
-        () => getClientReadSegments(messages, user?.$id, conversation?.type === 'direct', conversationReadAt),
-        [messages, user?.$id, conversation?.type, conversationReadAt]
+        () => getClientReadSegments(visibleMessages, user?.$id, conversation?.type === 'direct', conversationReadAt),
+        [visibleMessages, user?.$id, conversation?.type, conversationReadAt]
     );
     const messageSenderIds = React.useMemo(
         () => Array.from(new Set(messages.map((msg) => msg.senderId).filter(Boolean))) as string[],
@@ -387,6 +427,32 @@ export const ChatWindow = ({
             return { ...base, name, title: name };
         });
     }, [conversationId, user?.$id, seedTitle, partnerProfile?.displayName, partnerProfile?.username]);
+
+    useEffect(() => {
+        if (!isChannelInbox) return undefined;
+        let cancelled = false;
+        setChannels(peekChannelsMemory(conversationId));
+        setActiveChannelId(null);
+        void (async () => {
+            const local = await readChannelsLocal(conversationId);
+            if (!cancelled && local.length) setChannels(local);
+            try {
+                const res = await ChatService.getInboxChannels(conversationId);
+                const rows = res?.rows || [];
+                if (cancelled) return;
+                setChannels(rows);
+                writeChannelsLocal(conversationId, rows);
+                setActiveChannelId((prev) =>
+                    prev && !rows.some((channel: any) => (channel.$id || channel.id) === prev) ? null : prev,
+                );
+            } catch (err) {
+                console.warn('[ChatWindow] Failed to load inbox channels:', err);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [conversationId, isChannelInbox]);
 
     const loadConversation = React.useCallback(async () => {
         if (!user?.$id) return;
@@ -576,18 +642,24 @@ export const ChatWindow = ({
         }
     }, [conversationId, startTransition]);
 
-    const loadMessages = React.useCallback(async () => {
+    const loadMessages = React.useCallback(async (scopeOverride?: string | null) => {
         if (!conversationId) return;
         try {
             // 0ms memory → LocalEngine paint, then network refresh
-            const mem = peekMessagesMemory(conversationId) as ChatMessage[];
+            const channelScope =
+                scopeOverride !== undefined
+                    ? (scopeOverride ?? 'general')
+                    : isChannelInbox
+                        ? (activeChannelId ?? 'general')
+                        : undefined;
+            const mem = peekMessagesMemory(conversationId, channelScope) as ChatMessage[];
             if (mem.length) {
                 startTransition(() => setMessages(mem));
                 setMessagesLoading(false);
             }
             const cachedMessages = mem.length
                 ? mem
-                : ((await readMessagesLocal(conversationId)) as ChatMessage[]);
+                : ((await readMessagesLocal(conversationId, channelScope)) as ChatMessage[]);
 
             if (cachedMessages?.length) {
                 let localConv = conversation;
@@ -629,7 +701,7 @@ export const ChatWindow = ({
             } catch {}
             let response: any = null;
             try {
-              response = await ChatService.getMessages(conversationId, 50);
+              response = await ChatService.getMessages(conversationId, 50, channelScope);
             } catch (e) {
               console.warn('[ChatWindow] getMessages failed, will try thread fallback', e);
             }
@@ -706,9 +778,9 @@ export const ChatWindow = ({
                 setMessages(ordered);
             });
             const encrypted = Boolean(conv?.isEncrypted || conversation?.isEncrypted);
-            writeMessagesLocal(conversationId, atRestOrdered, encrypted);
+            writeMessagesLocal(conversationId, atRestOrdered, encrypted, channelScope);
             const latest = atRestOrdered[atRestOrdered.length - 1] || ordered[ordered.length - 1];
-            if (latest) {
+            if (latest && !isChannelInbox) {
               patchConversationListPreview(conversationId, {
                 lastMessageText: String((latest as any).content || ''),
                 lastMessageAt: String((latest as any).$createdAt || (latest as any).createdAt || new Date().toISOString()),
@@ -723,7 +795,50 @@ export const ChatWindow = ({
             setMessagesLoading(false);
             setLoading(false);
         }
-    }, [conversationId, loadReactions, user, startTransition, conversation]);
+    }, [conversationId, loadReactions, user, startTransition, conversation, isChannelInbox, activeChannelId]);
+
+    const selectChannel = React.useCallback((channelId: string | null) => {
+        setActiveChannelId(channelId);
+        if (!isChannelInbox) return;
+        const scope = channelId ?? 'general';
+        const cached = peekMessagesMemory(conversationId, scope) as ChatMessage[];
+        startTransition(() => {
+            setMessages(cached);
+            setMessagesLoading(cached.length === 0);
+        });
+        void loadMessages(scope);
+    }, [conversationId, isChannelInbox, loadMessages, startTransition]);
+
+    // Deep-linked group/workspace inboxes resolve after mount: reload in general scope once known.
+    useEffect(() => {
+        if (!isChannelInbox) return;
+        if (initialLoadRef.current !== conversationId) return;
+        if (channelLoadRef.current === conversationId) return;
+        channelLoadRef.current = conversationId;
+        void loadMessages(null);
+    }, [conversationId, isChannelInbox, loadMessages]);
+
+    const handleCreateChannel = React.useCallback(async () => {
+        const name = newChannelName.trim();
+        if (!name || channelBusy) return;
+        setChannelBusy(true);
+        try {
+            const res = await ChatService.createInboxChannel(conversationId, name);
+            const channel = (res as any)?.channel || res;
+            if (!channel?.id && !channel?.$id) return;
+            const next = [...channels.filter((c) => (c.$id || c.id) !== (channel.$id || channel.id)), channel]
+                .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+            setChannels(next);
+            writeChannelsLocal(conversationId, next);
+            setNewChannelName('');
+            setCreatingChannel(false);
+            selectChannel(channel.$id || channel.id);
+        } catch (err: any) {
+            toast.error(err?.message || 'Could not create channel');
+        } finally {
+            setChannelBusy(false);
+        }
+    }, [channelBusy, channels, conversationId, newChannelName, selectChannel]);
 
     const openReactionPopover = React.useCallback((event: React.MouseEvent<HTMLElement>, messageId: string) => {
         setReactionPopoverAnchorEl(event.currentTarget);
@@ -995,6 +1110,11 @@ export const ChatWindow = ({
             const fromList = peekChatsListMemory().find(
                 (c: any) => c.$id === conversationId || c.id === conversationId,
             );
+            const seedIsChannelInbox = Boolean(
+                (conversation && (conversation.type === 'group' || conversation.type === 'channel' || conversation.isWorkspace)) ||
+                (fromList && (fromList.type === 'group' || fromList.type === 'channel' || fromList.isWorkspace)),
+            );
+            if (seedIsChannelInbox) channelLoadRef.current = conversationId;
             if (fromList) {
                 setConversation(applyDisplayName(fromList));
             } else if (seedTitle) {
@@ -1009,7 +1129,7 @@ export const ChatWindow = ({
                     },
                 );
             }
-            void loadMessages();
+            void loadMessages(seedIsChannelInbox ? null : undefined);
             void loadConversation();
         }
         let unsub: any = null;
@@ -1084,6 +1204,23 @@ export const ChatWindow = ({
                             }
 
                             if (events.some((e) => e.includes('.create'))) {
+                                const payloadChannelId = payload.channelId || null;
+                                const activeScope = channelScopeRef.current;
+                                const belongsToActiveChannel = !isChannelInboxRef.current ||
+                                    (payloadChannelId || null) === (activeScope === 'general' ? null : activeScope);
+                                if (!belongsToActiveChannel) {
+                                    const encrypted = Boolean(conversation?.isEncrypted);
+                                    writeMessagesLocal(conversationId, [payload], encrypted, payloadChannelId || 'general');
+                                    patchConversationListPreview(conversationId, {
+                                        lastMessageText: String(payload.content || ''),
+                                        lastMessageAt: String(
+                                            payload.$createdAt || payload.createdAt || new Date().toISOString(),
+                                        ),
+                                        lastMessageId: String(payload.$id || ''),
+                                        isEncrypted: encrypted,
+                                    });
+                                    return;
+                                }
                                 startTransition(() => {
                                     setMessages((prev) => {
                                         const withoutOptimistic = prev.filter((m) => {
@@ -1094,7 +1231,12 @@ export const ChatWindow = ({
                                         if (withoutOptimistic.some((m) => m.$id === payload.$id)) return withoutOptimistic;
                                         const next = [...withoutOptimistic, payload];
                                         const encrypted = Boolean(conversation?.isEncrypted);
-                                        writeMessagesLocal(conversationId, next, encrypted);
+                                        writeMessagesLocal(
+                                            conversationId,
+                                            next,
+                                            encrypted,
+                                            isChannelInboxRef.current ? (channelScopeRef.current || 'general') : undefined,
+                                        );
                                         patchConversationListPreview(conversationId, {
                                             lastMessageText: String(payload.content || ''),
                                             lastMessageAt: String(
@@ -1454,6 +1596,7 @@ export const ChatWindow = ({
             content: finalText,
             type,
             attachments: initialAttachments,
+            channelId: isChannelInbox ? activeChannelId : null,
             $createdAt: new Date().toISOString(),
             status: 'sending'
         };
@@ -1523,7 +1666,15 @@ export const ChatWindow = ({
             let actualAttachments = initialAttachments;
             // File attachments are not supported
 
-            const sentMessage = await ChatService.sendMessage(conversationId, user.$id, finalText, type, actualAttachments, replyToId);
+            const sentMessage = await ChatService.sendMessage(
+                conversationId,
+                user.$id,
+                finalText,
+                type,
+                actualAttachments,
+                replyToId,
+                { channelId: isChannelInbox ? activeChannelId : null },
+            );
 
             // Replace optimistic message with the real one (green SyncStatusDot)
             const messageForState = {
@@ -1547,6 +1698,7 @@ export const ChatWindow = ({
                                 : m,
                         ),
                         encrypted,
+                        isChannelInbox ? (activeChannelId ?? 'general') : undefined,
                     );
                     patchConversationListPreview(conversationId, {
                         lastMessageText: encrypted
@@ -1688,7 +1840,7 @@ export const ChatWindow = ({
                 'attachment',
                 [note.$id],
                 undefined,
-                metadata
+                { ...(metadata as any), channelId: isChannelInbox ? activeChannelId : null }
             );
         } catch (error: unknown) {
             console.error('Failed to send note:', error);
@@ -1722,7 +1874,7 @@ export const ChatWindow = ({
                     'attachment',
                     [item.$id],
                     undefined,
-                    metadata
+                    { ...(metadata as any), channelId: isChannelInbox ? activeChannelId : null }
                 );
             } else {
                 const metadata: AttachmentMetadata = {
@@ -1742,7 +1894,7 @@ export const ChatWindow = ({
                     'attachment',
                     [item.$id],
                     undefined,
-                    metadata
+                    { ...(metadata as any), channelId: isChannelInbox ? activeChannelId : null }
                 );
             }
         } catch (error: unknown) {
@@ -1857,7 +2009,7 @@ export const ChatWindow = ({
                             )}
                             {conversation?.type === 'group' && (
                                 <Typography variant="caption" sx={{ color: '#9B9691', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
-                                    {(conversation?.participantCount || conversation?.participants?.length || 0)} members
+                                    #{activeChannelName} · {(conversation?.participantCount || conversation?.participants?.length || 0)} members
                                 </Typography>
                             )}
                             {!isSelf && conversation?.type === 'direct' && (
@@ -1921,6 +2073,91 @@ export const ChatWindow = ({
                     </Stack>
                 </Toolbar>
             </AppBar>
+
+            {isChannelInbox && (
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        top: 'calc(72px + env(safe-area-inset-top))',
+                        left: 0,
+                        right: 0,
+                        zIndex: 9,
+                        bgcolor: '#0A0908',
+                        borderBottom: '1px solid #1C1A18',
+                        px: 1.5,
+                        py: 0.75,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.75,
+                        overflowX: 'auto',
+                        '&::-webkit-scrollbar': { display: 'none' },
+                    }}
+                >
+                    {[{ $id: null, id: null, name: 'general' }, ...channels].map((channel: any) => {
+                        const id = channel.$id || channel.id || null;
+                        const isActive = (id || null) === (activeChannelId || null);
+                        return (
+                            <button
+                                key={id || 'general'}
+                                type="button"
+                                onClick={() => selectChannel(id || null)}
+                                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                                    isActive
+                                        ? 'bg-[#6366F1] text-white'
+                                        : 'bg-[#161412] text-white/55 border border-white/[0.06] hover:text-white'
+                                }`}
+                            >
+                                #{channel.name}
+                            </button>
+                        );
+                    })}
+                    {creatingChannel ? (
+                        <form
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void handleCreateChannel();
+                            }}
+                            className="shrink-0 flex items-center gap-1"
+                        >
+                            <span className="text-white/35 text-xs font-mono">#</span>
+                            <input
+                                autoFocus
+                                value={newChannelName}
+                                onChange={(event) => setNewChannelName(event.target.value)}
+                                maxLength={40}
+                                placeholder="channel-name"
+                                className="w-32 rounded-full bg-[#161412] border border-white/[0.08] px-3 py-1 text-xs text-white outline-none focus:border-[#6366F1]"
+                            />
+                            <button
+                                type="submit"
+                                disabled={channelBusy || !newChannelName.trim()}
+                                className="rounded-full bg-[#6366F1] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40"
+                            >
+                                Create
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCreatingChannel(false);
+                                    setNewChannelName('');
+                                }}
+                                className="p-1 text-white/40 hover:text-white"
+                                aria-label="Cancel channel"
+                            >
+                                <X size={14} />
+                            </button>
+                        </form>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setCreatingChannel(true)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full border border-dashed border-white/15 px-3 py-1 text-xs font-bold text-white/40 hover:text-white hover:border-white/30"
+                        >
+                            <Plus size={12} /> New
+                        </button>
+                    )}
+                </Box>
+            )}
 
             {/* Clear Options Drawer */}
             <Drawer
@@ -2033,7 +2270,7 @@ export const ChatWindow = ({
             )}
 
             {/* Messages Area */}
-            <Box data-scroll-remember={`chat-window-${conversationId}`} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: { xs: 2.5, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2, pb: 'calc(128px + env(safe-area-inset-bottom))', pt: 'calc(84px + env(safe-area-inset-top))', position: 'relative', zIndex: 2 }}>
+            <Box data-scroll-remember={`chat-window-${conversationId}${isChannelInbox ? `-${activeChannelId || 'general'}` : ''}`} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: { xs: 2.5, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2, pb: 'calc(128px + env(safe-area-inset-bottom))', pt: isChannelInbox ? 'calc(132px + env(safe-area-inset-top))' : 'calc(84px + env(safe-area-inset-top))', position: 'relative', zIndex: 2 }}>
                 {!isUnlocked && conversation?.isEncrypted && (
                     <Box sx={{ p: 2.5, mb: 2, bgcolor: '#161412', borderRadius: '24px', border: '1px solid #1C1A18', boxShadow: '0 8px 32px rgba(0,0,0,0.4)', textAlign: 'center' }}>
                         <Typography variant="body2" sx={{ mb: 2, fontWeight: 800, color: '#6366F1', fontFamily: 'var(--font-clash)', fontSize: '1rem' }}>
@@ -2059,7 +2296,7 @@ export const ChatWindow = ({
                         </Button>
                     </Box>
                 )}
-                {messagesLoading && messages.length === 0 ? (
+                {messagesLoading && visibleMessages.length === 0 ? (
                     <div className="flex flex-col gap-3 py-2 animate-pulse">
                         {[1, 2, 3, 4].map((i) => (
                             <div
@@ -2072,7 +2309,15 @@ export const ChatWindow = ({
                     </div>
                 ) : (
                     <>
-                        {messages.map((msg, index) => (
+                        {!messagesLoading && visibleMessages.length === 0 && (
+                            <Box sx={{ textAlign: 'center', py: 8, color: '#9B9691' }}>
+                                {isChannelInbox && <Hash size={22} strokeWidth={2} style={{ margin: '0 auto 10px' }} />}
+                                <Typography sx={{ fontSize: '0.85rem', fontWeight: 700 }}>
+                                    {isChannelInbox ? `No messages in #${activeChannelName} yet` : 'No messages yet'}
+                                </Typography>
+                            </Box>
+                        )}
+                        {visibleMessages.map((msg, index) => (
                         <React.Fragment key={msg.$id}>
                             {index === clientReadSegments.firstUnreadIncomingIndex && (
                                 <Box sx={{ display: 'flex', justifyContent: 'center', my: 2 }}>
@@ -2138,6 +2383,12 @@ export const ChatWindow = ({
                                                         : 'bg-[#161412] border border-white/[0.06] rounded-bl-md'
                                                 }`}
                                             >
+                                                {isChannelInbox && (
+                                                    <span className="inline-flex items-center gap-1 mb-1 mr-2 text-[10px] font-bold text-white/35 font-mono">
+                                                        <Hash size={10} />
+                                                        {channelNameById.get(String((msg as any).channelId || '')) || 'general'}
+                                                    </span>
+                                                )}
                                                 {msg.isPinned ? (
                                                     <span className="inline-flex items-center gap-1 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">
                                                         <Pin size={10} fill="#F59E0B" color="#F59E0B" />

@@ -109,7 +109,7 @@ export const ChatService = {
     type: 'text' | 'image' | 'video' | 'audio' | 'file' | 'call_signal' | 'system' | 'attachment' = 'text',
     attachments: string[] = [],
     replyTo?: string,
-    _arg7?: any,
+    options?: { channelId?: string | null; [key: string]: any },
     _arg8?: any,
     _metadata?: any
   ) {
@@ -120,18 +120,32 @@ export const ChatService = {
       type,
       attachments,
       replyTo,
+      channelId: options?.channelId ?? null,
     });
   },
 
-  async getMessages(conversationId: string, limit = 50) {
+  async getMessages(conversationId: string, limit = 50, channelId?: string | null) {
     if (typeof window !== 'undefined') {
-      return await getMessagesAction({ conversationId, limit });
+      return await getMessagesAction({ conversationId, limit, channelId });
     }
     try {
+      const { ensureInboxSchema } = await import('@/lib/services/internal/inbox-schema');
+      await ensureInboxSchema();
+      const { and, isNull, or } = await import('drizzle-orm');
+      const channelCondition =
+        channelId === undefined
+          ? undefined
+          : channelId === null || channelId === 'general'
+            ? or(isNull(schema.messages.channelId), eq(schema.messages.channelId, ''))
+            : eq(schema.messages.channelId, channelId);
       const rows = await db
         .select()
         .from(schema.messages)
-        .where(eq(schema.messages.conversationId, conversationId))
+        .where(
+          channelCondition
+            ? and(eq(schema.messages.conversationId, conversationId), channelCondition)
+            : eq(schema.messages.conversationId, conversationId),
+        )
         .orderBy(desc(schema.messages.createdAt))
         .limit(limit);
 
@@ -186,7 +200,8 @@ export const ChatService = {
       return await deleteConversationFullyAction({ conversationId });
     }
     await db.delete(schema.conversations).where(eq(schema.conversations.id, conversationId));
-    await db.delete(schema.messages).where(eq(schema.messages.id, conversationId));
+    await db.delete(schema.messages).where(eq(schema.messages.conversationId, conversationId));
+    await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.conversationId, conversationId));
     return { success: true, conversationId };
   },
 
@@ -194,11 +209,36 @@ export const ChatService = {
     return conv;
   },
 
+  async getInboxChannels(conversationId: string) {
+    const { listInboxChannelsAction } = await import('@/lib/actions/inbox-channels');
+    return await listInboxChannelsAction({ conversationId });
+  },
+
+  async createInboxChannel(conversationId: string, name: string) {
+    const { createInboxChannelAction } = await import('@/lib/actions/inbox-channels');
+    return await createInboxChannelAction({ conversationId, name });
+  },
+
+  async renameInboxChannel(conversationId: string, channelId: string, name: string) {
+    const { renameInboxChannelAction } = await import('@/lib/actions/inbox-channels');
+    return await renameInboxChannelAction({ conversationId, channelId, name });
+  },
+
+  async deleteInboxChannel(conversationId: string, channelId: string) {
+    const { deleteInboxChannelAction } = await import('@/lib/actions/inbox-channels');
+    return await deleteInboxChannelAction({ conversationId, channelId });
+  },
+
   async getOrCreateWorkspaceConversation(workspaceId: string, workspaceTitle?: string, userId?: string) {
-    const name = workspaceTitle ? `Workspace: ${workspaceTitle}` : `Workspace Chat`;
-    const existing = await this.getConversationById(workspaceId);
+    const name = workspaceTitle ? `Workspace: ${workspaceTitle}` : 'Workspace Inbox';
+    const inboxId = `ws-${workspaceId}`;
+    const existing = await this.getConversationById(inboxId).catch(() => null);
     if (existing) return existing;
-    return await this.createConversation([userId || 'user'], 'group', name);
+    return await this.createConversation([userId || 'user'], 'group', name, {
+      isWorkspace: true,
+      contextType: 'workspace',
+      contextId: workspaceId,
+    });
   },
 
   async decryptMessageRows(rows: any[], _conversationOrUserId: any, _userId?: string, _options?: any) {

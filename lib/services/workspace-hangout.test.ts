@@ -61,7 +61,8 @@ describe('Workspace Hangouts Unique Row ID Fix', () => {
     });
 
     expect(conversation.$id).toBe(`ws-${workspaceId}`);
-    expect(mockRows.length).toBe(1);
-    expect(mockRows[0].id).toBe(`ws-${workspaceId}`);
+    const conversationRows = mockRows.filter((row) => !Array.isArray(row));
+    expect(conversationRows.length).toBe(1);
+    expect(conversationRows[0].id).toBe(`ws-${workspaceId}`);
   });
 });

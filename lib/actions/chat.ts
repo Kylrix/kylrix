@@ -2,6 +2,7 @@
 
 import { systemTables } from '@/lib/data/system-tables';
 
+import { ensureInboxSchema } from '@/lib/services/internal/inbox-schema';
 import {
   createMessageInternal,
   clearConversationFootprintInternal,
@@ -29,6 +30,7 @@ import {
 export async function createMessageAction(payload: any) {
   // Rigorous runtime validation
   const validated = ChatMessageSchema.parse(payload);
+  await ensureInboxSchema();
   const validatedJwt = JWTSchema.parse(payload.jwt ?? undefined);
 
   // Retrieve the authenticated actor securely on the server
@@ -45,7 +47,50 @@ export async function createMessageAction(payload: any) {
     senderId: actor.$id,
     actorId: actor.$id};
 
-  return await createMessageInternal(securedPayload);
+  const created = await createMessageInternal(securedPayload);
+  void broadcastChatMessage(validated.conversationId, created);
+  return created;
+}
+
+async function broadcastChatMessage(conversationId: string, message: any) {
+  try {
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+
+    const rows = await db
+      .select({ creatorId: schema.conversations.creatorId, participants: schema.conversations.participants })
+      .from(schema.conversations)
+      .where(eq(schema.conversations.id, conversationId))
+      .limit(1);
+    const conv = rows[0];
+    let participants: string[] = [];
+    try {
+      participants = conv?.participants ? JSON.parse(conv.participants) : [];
+    } catch {}
+
+    const targets = Array.from(new Set([
+      message?.senderId,
+      conv?.creatorId,
+      ...participants,
+    ].filter(Boolean))).slice(0, 50);
+
+    const payload = {
+      ...message,
+      conversationId,
+      channelId: message?.channelId || null,
+      $createdAt: message?.createdAt,
+    };
+
+    await Promise.all(targets.map((userId) => broadcastRealtimeEvent({
+      tableId: 'messages',
+      rowId: String(message?.id || message?.$id || ''),
+      action: 'create',
+      payload,
+      userId,
+    })));
+  } catch {}
 }
 
 export async function toggleReactionAction(payload: any) {
@@ -411,10 +456,26 @@ export async function getConversationByIdAction(payload: {
     participants = [];
   }
   if (row.creatorId !== actor.$id && !participants.includes(actor.$id)) {
-    throw new Error('Forbidden');
+    const isMember = await hasConversationMembership(validatedConversationId, actor.$id);
+    if (!isMember) throw new Error('Forbidden');
   }
 
   return { ...row, $id: row.id, participants };
+}
+
+async function hasConversationMembership(conversationId: string, userId: string): Promise<boolean> {
+  const { db } = await import('@/lib/db');
+  const schema = await import('@/lib/db/schema');
+  const { and, eq } = await import('drizzle-orm');
+  const rows = await db
+    .select({ id: schema.conversationMembers.id })
+    .from(schema.conversationMembers)
+    .where(and(
+      eq(schema.conversationMembers.conversationId, conversationId),
+      eq(schema.conversationMembers.userId, userId),
+    ))
+    .limit(1);
+  return Boolean(rows[0]);
 }
 
 async function assertMessageAccess(messageId: string, actorId: string) {
@@ -499,6 +560,7 @@ export async function updateMessageAction(payload: {
 export async function getMessagesAction(payload: {
   conversationId: string;
   limit?: number;
+  channelId?: string | null;
   jwt?: string;
 }) {
   const validatedConversationId = IDSchema.parse(payload.conversationId);
@@ -506,10 +568,16 @@ export async function getMessagesAction(payload: {
   const { getActor } = await import('./secure-ops');
   const actor = await getActor(validatedJwt);
   if (!actor?.$id) throw new Error('Unauthorized');
+  await ensureInboxSchema();
+  await assertConversationMember(validatedConversationId, actor.$id);
 
   // 1. Fetch from Turso SQLite
   const { listMessagesTurso, upsertMessageTurso } = await import('./turso-ops');
-  const tursoRes = await listMessagesTurso(validatedConversationId, payload.limit || 50);
+  const tursoRes = await listMessagesTurso(
+    validatedConversationId,
+    payload.limit || 50,
+    payload.channelId,
+  );
   const rows = (tursoRes.rows || []).map((m: any) => {
     let attachments = [];
     try {
@@ -537,12 +605,20 @@ export async function getMessagesAction(payload: {
       isVoice: Boolean(m.isVoice),
       metadata: m.metadata,
       isBookmark: Boolean(m.isBookmark),
+      channelId: m.channelId || null,
       createdAt: m.createdAt,
       updatedAt: m.updatedAt,
     };
   });
 
-  if (rows.length > 0) {
+  const channelFallbackFilter = (row: any) => {
+    if (payload.channelId === undefined) return true;
+    const rowChannel = row.channelId || null;
+    if (payload.channelId === null || payload.channelId === 'general') return !rowChannel;
+    return rowChannel === payload.channelId;
+  };
+
+  if (tursoRes.success) {
     return { total: rows.length, rows };
   }
 
@@ -576,12 +652,14 @@ export async function getMessagesAction(payload: {
           isVoice: Boolean(msg.isVoice),
           metadata: msg.metadata,
           isBookmark: Boolean(msg.isBookmark),
+          channelId: msg.channelId || null,
           createdAt: msg.createdAt || msg.$createdAt,
           updatedAt: msg.updatedAt || msg.$updatedAt,
         });
       }
     }
-    return { total: res.rows?.length || 0, rows: res.rows || [] };
+    const filteredRows = (res.rows || []).filter(channelFallbackFilter);
+    return { total: filteredRows.length, rows: filteredRows };
   } catch {
     return { total: 0, rows: [] };
   }
@@ -634,7 +712,9 @@ async function assertConversationMember(conversationId: string, actorId: string)
   try {
     participants = conv.participants ? JSON.parse(conv.participants) : [];
   } catch {}
-  if (conv.creatorId !== actorId && !participants.includes(actorId)) throw new Error('Forbidden');
+  if (conv.creatorId === actorId || participants.includes(actorId)) return;
+  const isMember = await hasConversationMembership(conversationId, actorId);
+  if (!isMember) throw new Error('Forbidden');
 }
 
 export async function listChatReactionsAction(payload: { conversationId: string; jwt?: string }) {
