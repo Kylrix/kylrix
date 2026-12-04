@@ -746,6 +746,9 @@ export const workflows = sqliteTable('workflows', {
   verifiedKind: text('verified_kind'),
   version: integer('version').default(1),
   contentHash: text('content_hash'),
+  manifest: text('manifest'),
+  surfaces: text('surfaces').default('["web","mcp","api"]'),
+  triggers: text('triggers').default('[]'),
   createdAt: text('created_at'),
   updatedAt: text('updated_at'),
 });
@@ -763,6 +766,9 @@ export const flowInstalls = sqliteTable('flow_installs', {
   installedHash: text('installed_hash'),
   createdAt: text('created_at'),
   updatedAt: text('updated_at'),
+  userId: text('user_id'),
+  installedAt: text('installed_at'),
+  config: text('config'),
 });
 
 export const flowReviews = sqliteTable('flow_reviews', {
@@ -776,6 +782,37 @@ export const flowReviews = sqliteTable('flow_reviews', {
   piiSummary: text('pii_summary'),
   createdAt: text('created_at'),
   updatedAt: text('updated_at'),
+});
+
+// Live plugin bindings: per-user / workspace / object enable, surface and config overrides.
+export const flowBindings = sqliteTable('flow_bindings', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  flowId: text('flow_id').notNull(),
+  scopeType: text('scope_type').notNull().default('user'),
+  scopeKey: text('scope_key').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  surfaces: text('surfaces'),
+  config: text('config'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const flowRuns = sqliteTable('flow_runs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  flowId: text('flow_id').notNull(),
+  trigger: text('trigger').notNull(),
+  surface: text('surface').notNull().default('web'),
+  status: text('status').notNull().default('ok'),
+  entityKind: text('entity_kind'),
+  entityId: text('entity_id'),
+  workspaceId: text('workspace_id'),
+  input: text('input'),
+  output: text('output'),
+  error: text('error'),
+  durationMs: integer('duration_ms'),
+  createdAt: text('created_at').notNull(),
 });
 
 // 6. Profiles, User Badges, Referrals & Sponsorships

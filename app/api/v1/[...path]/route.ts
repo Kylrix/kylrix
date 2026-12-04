@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withApiGuard } from '@/lib/api/guard';
 import { dispatchV1 } from '@/lib/api/v1/dispatch';
+import { runWithSurfaceContext } from '@/lib/runtime/surface-context';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -76,7 +77,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[]
     }
   }
 
-  return withApiGuard(req, (actor) => dispatchV1(req, path, actor));
+  return withApiGuard(req, (actor) =>
+    runWithSurfaceContext({ surface: 'api', userId: actor?.userId || null }, () => dispatchV1(req, path, actor))
+  );
 }
 
 export const GET = handle;

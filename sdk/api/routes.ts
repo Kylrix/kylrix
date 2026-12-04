@@ -48,6 +48,8 @@ export const API_V1_SUBSEGMENTS = {
   identity: 'identity',
   mirror: 'mirror',
   installations: 'installations',
+  bindings: 'bindings',
+  run: 'run',
   request: 'request',
   exchange: 'exchange',
   verify: 'verify',

@@ -4,6 +4,45 @@ import { QueryExpression } from './queries';
 import { eq, ne, lt, lte, gt, gte, and, desc, asc, like, isNull, isNotNull, sql } from 'drizzle-orm';
 import { broadcastRealtimeEvent } from '@/lib/realtime/partykit';
 import { ulid } from '@/lib/utils/ulid';
+import { getSurfaceContext } from '@/lib/runtime/surface-context';
+
+const FLOW_KIND_BY_TABLE: Record<string, string> = {
+  notes: 'note',
+  ideas: 'note',
+  tasks: 'goal',
+  goals: 'goal',
+  forms: 'form',
+  events: 'event',
+  vaultItems: 'vault',
+  vault_items: 'vault',
+  credentials: 'vault',
+  totpSecrets: 'totp',
+  totp_secrets: 'totp',
+};
+
+/** API/MCP writes fire live flows server-side; web writes are handled client-side. */
+function emitSurfaceFlowEvent(tableId: string, action: 'created' | 'updated' | 'deleted', row: any): void {
+  const ctx = getSurfaceContext();
+  if (!ctx || ctx.surface === 'web' || !ctx.userId) return;
+  const kind = FLOW_KIND_BY_TABLE[tableId];
+  if (!kind) return;
+  const entityId = row?.id || row?.$id;
+  if (!entityId) return;
+  const workspaceId = row?.projectId || row?.workspaceId || null;
+  void import('@/lib/flows/runtime-server')
+    .then(({ dispatchServerFlowEvent }) =>
+      dispatchServerFlowEvent({
+        userId: ctx.userId as string,
+        surface: ctx.surface as 'api' | 'mcp',
+        type: `${kind}.${action}`,
+        kind,
+        id: String(entityId),
+        row,
+        workspaceId,
+      })
+    )
+    .catch(() => {});
+}
 
 export interface ListRowsResult<T> {
   total: number;
@@ -762,6 +801,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
         action: 'create',
         payload: shaped,
       }).catch(() => {});
+      emitSurfaceFlowEvent(tableId, 'created', shaped);
       return shaped;
     } catch (err: any) {
       if (
@@ -934,6 +974,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
         action: 'update',
         payload: updated,
       }).catch(() => {});
+      emitSurfaceFlowEvent(tableId, 'updated', updated);
       return updated;
     } catch (err: any) {
       console.error(`[TursoDatabaseAdapter] updateRow ${tableId}/${rowId} error:`, err?.message || err);
@@ -962,6 +1003,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
         action: 'delete',
         payload: { $id: rowId, id: rowId, isDeleted: true },
       }).catch(() => {});
+      emitSurfaceFlowEvent(tableId, 'deleted', { id: rowId });
     } catch (err: any) {
       console.error(`[TursoDatabaseAdapter] deleteRow ${tableId}/${rowId} error:`, err?.message || err);
       throw err;

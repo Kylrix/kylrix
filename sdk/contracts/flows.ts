@@ -111,3 +111,70 @@ export const MCP_FLOW_CREATE_INPUT = {
   },
 } as const;
 export const MCP_FLOW_DELETE_INPUT = MCP_ID_INPUT('ID of the flow to delete');
+
+// ── Live flow plugin management ──
+
+export const MCP_FLOW_INSTALL_INPUT = MCP_ID_INPUT('ID of the flow to install');
+export const MCP_FLOW_UNINSTALL_INPUT = MCP_ID_INPUT('ID of the flow to uninstall');
+
+export const MCP_FLOW_BINDING_INPUT = {
+  type: 'object',
+  properties: {
+    flowId: { type: 'string', description: 'Flow ID to configure' },
+    enabled: { type: 'boolean', description: 'Enable or disable the flow for this scope' },
+    surfaces: {
+      type: 'array',
+      items: { type: 'string', enum: ['web', 'mcp', 'api'] },
+      description: 'Allowed surfaces for this scope',
+    },
+    workspaceId: { type: 'string', description: 'Workspace ID to scope the binding' },
+    entityKind: { type: 'string', description: 'Object kind (note, goal, event, form, vault...)' },
+    entityId: { type: 'string', description: 'Object ID to scope the binding' },
+    config: { type: 'object', description: 'Flow config values for this scope' },
+  },
+  required: ['flowId'],
+} as const;
+
+export const MCP_FLOW_RUN_INPUT = {
+  type: 'object',
+  properties: {
+    flowId: { type: 'string', description: 'Installed flow ID to run' },
+    kind: { type: 'string', description: 'Entity kind for context' },
+    id: { type: 'string', description: 'Entity ID for context' },
+    workspaceId: { type: 'string', description: 'Workspace context' },
+  },
+  required: ['flowId'],
+} as const;
+
+export const MCP_FLOW_RUNS_INPUT = {
+  type: 'object',
+  properties: {
+    flowId: { type: 'string', description: 'Optional flow ID filter' },
+    limit: { type: 'number', description: 'Maximum runs to return' },
+  },
+} as const;
+
+const FLOW_PLUGIN_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    flowId: { type: 'string' },
+    name: { type: 'string' },
+    enabled: { type: 'boolean' },
+    surfaces: { type: 'array', items: { type: 'string' }, nullable: true },
+  },
+} as const;
+
+const FLOW_RUN_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    flowId: { type: 'string' },
+    trigger: { type: 'string' },
+    surface: { type: 'string' },
+    status: { type: 'string' },
+    createdAt: { type: 'string' },
+  },
+} as const;
+
+export const MCP_FLOW_PLUGINS_OUTPUT = mcpItemsOutput(FLOW_PLUGIN_ITEM_SCHEMA);
+export const MCP_FLOW_RUNS_OUTPUT = mcpItemsOutput(FLOW_RUN_ITEM_SCHEMA);

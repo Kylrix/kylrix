@@ -14,6 +14,17 @@ import {
   BuiltinObjectWorkflow,
   WorkflowObjectType,
 } from '@/lib/workflows/object-workflows';
+import { flowRuntime } from '@/lib/flows/runtime';
+
+const FLOW_KIND_BY_OBJECT_TYPE: Record<string, string> = {
+  idea: 'note',
+  goal: 'goal',
+  event: 'event',
+  form: 'form',
+  secret: 'vault',
+  totp: 'totp',
+  all: 'note',
+};
 
 export interface WorkflowSubmenuTarget {
   id: string;
@@ -48,6 +59,24 @@ export async function executeBuiltinWorkflow(
     showError = (msg: string) => console.error(msg),
     showInfo = (msg: string) => console.log(msg),
   } = options;
+
+  if (wf.handlerKind === 'action_hook') {
+    const flowId = wf.actionHookId || wf.id;
+    showInfo(`Running ${wf.name}...`);
+    try {
+      await flowRuntime.runFlow(flowId, {
+        type: 'manual',
+        kind: FLOW_KIND_BY_OBJECT_TYPE[objectType] || objectType,
+        id: targetObject.id,
+        row: targetObject.raw,
+        workspaceId: activeWorkspaceId || null,
+      });
+      showSuccess(`Executed ${wf.name}`);
+    } catch (err: any) {
+      showError('Flow failed', err?.message || 'Execution error');
+    }
+    return;
+  }
 
   if (wf.handlerKind === 'form_responses_drawer') {
     onOpenFormResponsesWorkflow?.();
@@ -129,7 +158,8 @@ export async function executeBuiltinWorkflow(
  * Renders inside the same drawer as a sub-state without opening an external component.
  */
 export function getWorkflowSubmenuItems(options: WorkflowSubmenuOptions) {
-  const workflows = getWorkflowsForObject(options.objectType, options.installedFlows);
+  const installedFlows = options.installedFlows ?? flowRuntime.listInstalledFlows();
+  const workflows = getWorkflowsForObject(options.objectType, installedFlows);
 
   if (workflows.length === 0) {
     return [

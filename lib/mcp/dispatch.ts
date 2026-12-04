@@ -3,6 +3,7 @@ import { requireScope, type ApiActor } from '@/lib/api/guard';
 import { mcpListResult } from '@/sdk/contracts';
 import { assertActorFeatureAccess } from '@/lib/tools/gate';
 import { featureIdForMcpTool } from '@/lib/tools/features';
+import { runWithSurfaceContext } from '@/lib/runtime/surface-context';
 
 type McpToolHandler = (actor: ApiActor, args: Record<string, any>) => Promise<any>;
 
@@ -120,6 +121,169 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
   get_flow: (actor, args) => ApiResources.getFlow(actor, String(args.id)),
   create_flow: (actor, args) => ApiResources.createFlow(actor, args),
   delete_flow: (actor, args) => ApiResources.deleteFlow(actor, String(args.id)),
+
+  list_flow_plugins: async (actor, args) => {
+    requireScope(actor, 'flows:read');
+    const [{ FlowInstallService }, { FlowBindingService }, { WorkflowDbService }, { BUILTIN_FLOWS }] =
+      await Promise.all([
+        import('@/lib/services/flow-installs'),
+        import('@/lib/services/flow-bindings'),
+        import('@/lib/services/workflows'),
+        import('@/lib/flows/builtins'),
+      ]);
+    const installs = await FlowInstallService.listForInstaller(actor.userId);
+    const limit = getLimit(args, 50);
+    const limited = installs.slice(0, limit);
+    const customIds = [...new Set(limited.map((row) => String(row.flowId)))].filter(
+      (id) => !id.startsWith('kylrix-'),
+    );
+    const [rows, bindings] = await Promise.all([
+      WorkflowDbService.listByWorkflowIds(customIds),
+      FlowBindingService.listForUser(actor.userId),
+    ]);
+    const nameById = new Map<string, string>();
+    for (const builtin of BUILTIN_FLOWS) nameById.set(builtin.id, builtin.name);
+    for (const row of rows) nameById.set(row.id, row.name);
+    return mcpListResult(
+      limited.map((row) => {
+        const binding = bindings.find(
+          (b) => b.flowId === row.flowId && b.scopeType === 'user',
+        );
+        return {
+          flowId: String(row.flowId),
+          name: nameById.get(String(row.flowId)) || String(row.flowId),
+          enabled: binding ? binding.enabled : true,
+          surfaces: binding?.surfaces ?? null,
+          scopeType: String(row.scopeType),
+          scopeKey: String(row.scopeKey),
+          installedAt: row.createdAt ?? null,
+        };
+      }),
+    );
+  },
+  install_flow: async (actor, args) => {
+    requireScope(actor, 'flows:write');
+    const flowId = String(args.id || args.flowId || '').trim();
+    if (!flowId) throw new Error('id required');
+    const [{ FlowInstallService }, { WorkflowDbService }, { getBuiltinFlow }] = await Promise.all([
+      import('@/lib/services/flow-installs'),
+      import('@/lib/services/workflows'),
+      import('@/lib/flows/builtins'),
+    ]);
+    const isBuiltin = Boolean(getBuiltinFlow(flowId));
+    const row = isBuiltin ? null : await WorkflowDbService.getByWorkflowId(flowId);
+    if (!isBuiltin && !row) throw new Error('Flow not found');
+    if (row && !row.isPublic && row.ownerId !== actor.userId) throw new Error('This flow is private');
+    const result = await FlowInstallService.install({
+      flowId,
+      installerId: actor.userId,
+      scope: { type: 'user' },
+      contentHash: row?.contentHash ?? null,
+    });
+    return { success: true, flowId, created: result.created, installCount: result.installCount };
+  },
+  uninstall_flow: async (actor, args) => {
+    requireScope(actor, 'flows:write');
+    const flowId = String(args.id || args.flowId || '').trim();
+    if (!flowId) throw new Error('id required');
+    const { FlowInstallService } = await import('@/lib/services/flow-installs');
+    const installs = await FlowInstallService.listForInstaller(actor.userId);
+    const matches = installs.filter((row) => String(row.flowId) === flowId);
+    for (const row of matches) {
+      await FlowInstallService.revoke({ installId: row.$id, installerId: actor.userId });
+    }
+    return { success: true, flowId, revoked: matches.length };
+  },
+  set_flow_binding: async (actor, args) => {
+    requireScope(actor, 'flows:write');
+    const flowId = String(args.flowId || '').trim();
+    if (!flowId) throw new Error('flowId required');
+    const { FlowBindingService, objectScopeKey, workspaceScopeKey } = await import(
+      '@/lib/services/flow-bindings'
+    );
+    let scopeType: 'user' | 'workspace' | 'object' = 'user';
+    let scopeKey = 'user';
+    if (args.entityKind && args.entityId) {
+      scopeType = 'object';
+      scopeKey = objectScopeKey(String(args.entityKind), String(args.entityId));
+    } else if (args.workspaceId) {
+      scopeType = 'workspace';
+      scopeKey = workspaceScopeKey(String(args.workspaceId));
+    }
+    let surfaces: Array<'web' | 'mcp' | 'api'> | undefined;
+    if (Array.isArray(args.surfaces)) {
+      surfaces = args.surfaces.filter((s: string) => s === 'web' || s === 'mcp' || s === 'api');
+      if (!surfaces.length) throw new Error('At least one surface (web, mcp, api) required');
+    }
+    const row = await FlowBindingService.upsert({
+      userId: actor.userId,
+      flowId,
+      scopeType,
+      scopeKey,
+      enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
+      surfaces,
+      config: args.config && typeof args.config === 'object' ? (args.config as Record<string, unknown>) : undefined,
+    });
+    return {
+      success: true,
+      data: {
+        flowId: row.flowId,
+        scopeType: row.scopeType,
+        scopeKey: row.scopeKey,
+        enabled: row.enabled,
+        surfaces: row.surfaces,
+      },
+    };
+  },
+  run_flow: async (actor, args) => {
+    requireScope(actor, 'flows:write');
+    const flowId = String(args.flowId || '').trim();
+    if (!flowId) throw new Error('flowId required');
+    const { runServerFlow } = await import('@/lib/flows/runtime-server');
+    const result = await runServerFlow({
+      userId: actor.userId,
+      surface: 'mcp',
+      flowId,
+      kind: args.kind ? String(args.kind) : undefined,
+      id: args.id ? String(args.id) : undefined,
+      workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+    });
+    if (!result.ran) throw new Error(result.reason || 'Flow did not run');
+    return { success: true, flowId };
+  },
+  list_flow_runs: async (actor, args) => {
+    requireScope(actor, 'flows:read');
+    const [{ db }, schema, { and, desc, eq }] = await Promise.all([
+      import('@/lib/db'),
+      import('@/lib/db/schema'),
+      import('drizzle-orm'),
+    ]);
+    const limit = Math.min(Math.max(getLimit(args, 25), 1), 200);
+    const where = args.flowId
+      ? and(eq(schema.flowRuns.userId, actor.userId), eq(schema.flowRuns.flowId, String(args.flowId)))
+      : eq(schema.flowRuns.userId, actor.userId);
+    const rows = await db
+      .select()
+      .from(schema.flowRuns)
+      .where(where)
+      .orderBy(desc(schema.flowRuns.createdAt))
+      .limit(limit);
+    return mcpListResult(
+      rows.map((row) => ({
+        id: row.id,
+        flowId: row.flowId,
+        trigger: row.trigger,
+        surface: row.surface,
+        status: row.status,
+        entityKind: row.entityKind,
+        entityId: row.entityId,
+        workspaceId: row.workspaceId,
+        error: row.error,
+        durationMs: row.durationMs,
+        createdAt: row.createdAt,
+      })),
+    );
+  },
 
   list_tags: async (actor, args) => mcpListResult(await ApiResources.listTags(actor, getLimit(args, 50))),
   create_tag: (actor, args) => ApiResources.createTag(actor, args),
@@ -243,5 +407,5 @@ export async function executeMcpTool(
     await assertActorFeatureAccess(actor.userId, featureId);
   }
 
-  return handler(actor, args);
+  return runWithSurfaceContext({ surface: 'mcp', userId: actor.userId || null }, () => handler(actor, args));
 }

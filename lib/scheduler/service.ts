@@ -33,7 +33,7 @@ export type CreateScheduledJobInput = {
   maxAttempts?: number;
 };
 
-const BUILTIN_TOOLS = new Set(['agent.run', 'notify.email', 'notify.telegram']);
+const BUILTIN_TOOLS = new Set(['agent.run', 'notify.email', 'notify.telegram', 'flow.run']);
 const MAX_PARAMS_BYTES = 16_384;
 const MAX_RESULT_BYTES = 8_192;
 const MAX_ERROR_BYTES = 2_048;
@@ -338,6 +338,21 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     const delivered = await dispatchTelegramNotification(job.userId, text);
     if (!delivered) throw new Error('Telegram is not connected or delivery failed.');
     return { delivered: true };
+  }
+
+  if (job.toolId === 'flow.run') {
+    const flowId = String(params.flowId || '').trim();
+    if (!flowId) throw new Error('flow.run requires a flowId.');
+    const { runServerFlow } = await import('@/lib/flows/runtime-server');
+    const result = await runServerFlow({
+      userId: job.userId,
+      surface: 'api',
+      flowId,
+      trigger: 'schedule',
+      workspaceId: params.workspaceId ? String(params.workspaceId) : null,
+    });
+    if (!result.ran) throw new Error(result.reason || `Flow ${flowId} did not run.`);
+    return { flowId, ran: true };
   }
 
   const { toolRegistry } = await import('@/lib/tools/registry');

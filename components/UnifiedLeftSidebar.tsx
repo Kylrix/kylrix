@@ -23,6 +23,8 @@ import { useOverlay } from '@/components/ui/OverlayContext';
 import { useSidebar } from '@/components/ui/SidebarContext';
 import { useAuth } from '@/context/auth/AuthContext';
 import { executeInstantShare } from '@/lib/share/instant-share';
+import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
+import { useFlowUi } from '@/lib/flows/use-flows';
 
 type NavId = 'note' | 'form' | 'goal' | 'event' | 'vault' | 'totp' | 'settings';
 
@@ -124,6 +126,8 @@ export function UnifiedLeftSidebar() {
     };
     navPush(routes[navId] || '/app');
   };
+
+  const sidebarFlowItems = useFlowUi('sidebar');
 
 
 
@@ -530,6 +534,12 @@ export function UnifiedLeftSidebar() {
 
             return React.cloneElement(itemContent, { key: item.id });
           })}
+
+          {!isCollapsed && sidebarFlowItems.length > 0 && (
+            <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
+              <FlowContributionHost slot="sidebar" variant="sidebar" />
+            </Box>
+          )}
         </Box>
 
         {/* Footer CTAs (Compact, space-efficient) */}

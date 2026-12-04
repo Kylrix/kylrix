@@ -21,6 +21,7 @@ import {
   useMediaQuery,
   useTheme} from '@/lib/openbricks/primitives';
 import { isFlowPath } from '@/lib/routing/app-paths';
+import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { searchLocalEngine, type GlobalResult } from '@/lib/search/globalLocalSearch';
 import {
   Terminal,
@@ -2553,6 +2554,7 @@ export default function ConnectTopbar({
             {/* Right: Smart Systems & Profile */}
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Stack direction="row" alignItems="center" spacing={1.5} sx={{ flexShrink: 0 }}>
+                <FlowContributionHost slot="topbar" variant="topbar" />
                 {user ? (
                   <>
                     {showWebMcpTopbar && isDesktop && (

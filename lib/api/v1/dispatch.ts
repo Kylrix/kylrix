@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { jsonOk, type ApiActor } from '@/lib/api/guard';
+import { jsonOk, requireScope, type ApiActor } from '@/lib/api/guard';
 import { ApiResources } from '@/lib/api/resources';
 import { API_V1_SEGMENTS as S, API_V1_SUBSEGMENTS as SUB, isWorkspaceSegment, workspaceIdParam } from '@/sdk/api/routes';
 import { createV1DispatchContext } from '@/lib/api/v1/context';
@@ -158,6 +158,82 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
   }
   if (a === S.flows && b && c === SUB.installations && method === 'POST') {
     return jsonOk(await ApiResources.installFlow(actor, b, await readBody()));
+  }
+  if (a === S.flows && b && c === SUB.installations && method === 'DELETE') {
+    requireScope(actor, 'flows:write');
+    const { FlowInstallService } = await import('@/lib/services/flow-installs');
+    const installs = await FlowInstallService.listForInstaller(actor.userId);
+    const matches = installs.filter((row) => String(row.flowId) === b);
+    for (const row of matches) {
+      await FlowInstallService.revoke({ installId: row.$id, installerId: actor.userId });
+    }
+    return jsonOk({ success: true, flowId: b, revoked: matches.length });
+  }
+  if (a === S.flows && b && c === SUB.run && method === 'POST') {
+    requireScope(actor, 'flows:write');
+    const body = await readBody();
+    const { runServerFlow } = await import('@/lib/flows/runtime-server');
+    const result = await runServerFlow({
+      userId: actor.userId,
+      surface: 'api',
+      flowId: String(b),
+      trigger: 'manual',
+      kind: body.kind ? String(body.kind) : undefined,
+      id: body.id ? String(body.id) : undefined,
+      workspaceId: body.workspaceId ? String(body.workspaceId) : null,
+    });
+    if (!result.ran) return jsonOk({ success: false, error: result.reason || 'Flow did not run' });
+    return jsonOk({ success: true, flowId: b });
+  }
+  if (a === S.flows && b && c === SUB.bindings && !d) {
+    const { FlowBindingService, objectScopeKey, workspaceScopeKey } = await import(
+      '@/lib/services/flow-bindings'
+    );
+    if (method === 'GET') {
+      requireScope(actor, 'flows:read');
+      const rows = await FlowBindingService.listForUser(actor.userId);
+      return jsonOk(rows.filter((row) => row.flowId === b));
+    }
+    if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+      requireScope(actor, 'flows:write');
+      const body = await readBody();
+      let scopeType: 'user' | 'workspace' | 'object' = 'user';
+      let scopeKey = 'user';
+      if (body.entityKind && body.entityId) {
+        scopeType = 'object';
+        scopeKey = objectScopeKey(String(body.entityKind), String(body.entityId));
+      } else if (body.workspaceId) {
+        scopeType = 'workspace';
+        scopeKey = workspaceScopeKey(String(body.workspaceId));
+      }
+      if (method === 'DELETE') {
+        await FlowBindingService.remove({ userId: actor.userId, flowId: String(b), scopeType, scopeKey });
+        return jsonOk({ success: true, flowId: b, scopeType, scopeKey });
+      }
+      let surfaces: Array<'web' | 'mcp' | 'api'> | undefined;
+      if (Array.isArray(body.surfaces)) {
+        surfaces = body.surfaces.filter(
+          (value): value is 'web' | 'mcp' | 'api' =>
+            value === 'web' || value === 'mcp' || value === 'api',
+        );
+        if (!surfaces.length) {
+          return jsonOk({ success: false, error: 'At least one surface (web, mcp, api) required' });
+        }
+      }
+      const row = await FlowBindingService.upsert({
+        userId: actor.userId,
+        flowId: String(b),
+        scopeType,
+        scopeKey,
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+        surfaces,
+        config:
+          body.config && typeof body.config === 'object'
+            ? (body.config as Record<string, unknown>)
+            : undefined,
+      });
+      return jsonOk({ success: true, data: row });
+    }
   }
 
 

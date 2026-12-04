@@ -966,6 +966,9 @@ CREATE TABLE workflows (
   verified_kind TEXT,
   version INTEGER DEFAULT 1,
   content_hash TEXT,
+  manifest TEXT,
+  surfaces TEXT DEFAULT '["web","mcp","api"]',
+  triggers TEXT DEFAULT '[]',
   created_at TEXT,
   updated_at TEXT
 );
@@ -1371,3 +1374,43 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_due ON scheduled_jobs (status, next_run_at);
 CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_user ON scheduled_jobs (user_id, status, next_run_at);
+
+-- ========================================================
+-- Live flow plugin system (bindings, per-scope toggles, run log)
+-- ========================================================
+
+CREATE TABLE IF NOT EXISTS flow_bindings (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  flow_id TEXT NOT NULL,
+  scope_type TEXT NOT NULL DEFAULT 'user',
+  scope_key TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  surfaces TEXT,
+  config TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_flow_bindings_unique
+  ON flow_bindings (user_id, flow_id, scope_type, scope_key);
+CREATE INDEX IF NOT EXISTS idx_flow_bindings_user ON flow_bindings (user_id, enabled);
+CREATE INDEX IF NOT EXISTS idx_flow_bindings_scope ON flow_bindings (user_id, scope_type, scope_key);
+
+CREATE TABLE IF NOT EXISTS flow_runs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  flow_id TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  surface TEXT NOT NULL DEFAULT 'web',
+  status TEXT NOT NULL DEFAULT 'ok',
+  entity_kind TEXT,
+  entity_id TEXT,
+  workspace_id TEXT,
+  input TEXT,
+  output TEXT,
+  error TEXT,
+  duration_ms INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_flow_runs_user ON flow_runs (user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_flow_runs_flow ON flow_runs (flow_id, created_at);

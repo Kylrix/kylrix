@@ -1,9 +1,66 @@
 import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, inArray, sql } from 'drizzle-orm';
 import { WorkflowChain } from '@/lib/workflow-engine';
 import { TelemetryNiche } from '@/lib/context-engine';
+import {
+  manifestFromRow,
+  parseJsonArray,
+  type FlowManifest,
+  type FlowSurface,
+  type FlowTrigger,
+} from '@/lib/flows/manifest';
+import { KYLRIX_PUBLISHER, type FlowPublisher } from '@/lib/flows/types';
+
+export type StoredWorkflow = WorkflowChain & {
+  manifest: FlowManifest;
+  surfaces: FlowSurface[];
+  triggers: FlowTrigger[];
+  publisher: FlowPublisher;
+  version: number;
+  installCount: number;
+  reviewStatus: string | null;
+  ownerId: string | null;
+  contentHash: string | null;
+  source: 'builtin' | 'community' | 'yours';
+};
+
+function mapRow(row: any): StoredWorkflow {
+  const steps = parseJsonArray(row.steps);
+  const manifest = manifestFromRow(row, steps);
+  const flowId = row.workflowId as string;
+  const handle = row.publisherHandle || (flowId.startsWith('kylrix-') ? KYLRIX_PUBLISHER.handle : '@community');
+  return {
+    id: flowId,
+    name: row.name,
+    description: row.description || '',
+    niche: row.niche as TelemetryNiche,
+    steps: manifest.steps,
+    isPublic: Boolean(row.isPublic),
+    isAnonymized: Boolean(row.isAnonymized),
+    createdAt: row.createdAt || new Date().toISOString(),
+    manifest,
+    surfaces: manifest.surfaces,
+    triggers: manifest.triggers,
+    publisher: {
+      handle,
+      verified: (row.verifiedKind as FlowPublisher['verified']) || (flowId.startsWith('kylrix-') ? 'kylrix' : null),
+    },
+    version: Number(row.version) || 1,
+    installCount: Number(row.installCount) || 0,
+    reviewStatus: row.reviewStatus ?? null,
+    ownerId: row.ownerId ?? null,
+    contentHash: row.contentHash ?? null,
+    source: flowId.startsWith('kylrix-') ? 'builtin' : row.isPublic ? 'community' : 'yours',
+  };
+}
+
+function serializeManifest(wf: WorkflowChain & { manifest?: unknown }): string | null {
+  const raw = (wf as any).manifest;
+  if (!raw) return null;
+  return typeof raw === 'string' ? raw : JSON.stringify(raw);
+}
 
 export const WorkflowDbService = {
   async saveWorkflow(wf: WorkflowChain, userId?: string): Promise<string> {
@@ -24,68 +81,76 @@ export const WorkflowDbService = {
       updatedAt: now,
     };
 
-    try {
-      const existing = await db
-        .select()
-        .from(schema.workflows)
-        .where(eq(schema.workflows.workflowId, wf.id))
-        .limit(1);
+    const extended: Record<string, unknown> = {};
+    const manifestJson = serializeManifest(wf as any);
+    if (manifestJson) {
+      extended.manifest = manifestJson;
+      const manifest = manifestFromRow({ manifest: manifestJson }, stepsArr);
+      extended.surfaces = JSON.stringify(manifest.surfaces);
+      extended.triggers = JSON.stringify(manifest.triggers);
+    } else {
+      const surfaces = (wf as any).surfaces;
+      const triggers = (wf as any).triggers;
+      if (Array.isArray(surfaces)) extended.surfaces = JSON.stringify(surfaces);
+      if (Array.isArray(triggers)) extended.triggers = JSON.stringify(triggers);
+    }
+    if (typeof (wf as any).publisherHandle === 'string') extended.publisherHandle = (wf as any).publisherHandle;
+    if (typeof (wf as any).contentHash === 'string') extended.contentHash = (wf as any).contentHash;
 
-      if (existing.length > 0) {
-        await db
-          .update(schema.workflows)
-          .set({ ...payload, updatedAt: now })
-          .where(eq(schema.workflows.id, existing[0].id));
-      } else {
-        await db.insert(schema.workflows).values(payload);
-      }
-    } catch {}
+    const existing = await db
+      .select()
+      .from(schema.workflows)
+      .where(eq(schema.workflows.workflowId, wf.id))
+      .limit(1);
+
+    if (existing.length > 0) {
+      await db
+        .update(schema.workflows)
+        .set({ ...payload, id: existing[0].id, createdAt: existing[0].createdAt || now, ...extended, updatedAt: now })
+        .where(eq(schema.workflows.id, existing[0].id));
+    } else {
+      await db.insert(schema.workflows).values({ ...payload, ...extended });
+    }
 
     return id;
   },
 
-  async listWorkflows(): Promise<WorkflowChain[]> {
+  async listWorkflows(): Promise<StoredWorkflow[]> {
     try {
       const rows = await db
         .select()
         .from(schema.workflows)
         .orderBy(desc(schema.workflows.createdAt))
-        .limit(100);
-
-      return rows.map((row) => ({
-        id: row.workflowId,
-        name: row.name,
-        description: row.description || '',
-        niche: row.niche as TelemetryNiche,
-        steps: typeof row.steps === 'string' ? JSON.parse(row.steps) : [],
-        isPublic: Boolean(row.isPublic),
-        isAnonymized: false,
-        createdAt: row.createdAt || new Date().toISOString(),
-      }));
+        .limit(200);
+      return rows.map(mapRow);
     } catch {
       return [];
     }
   },
 
-  async listPublicWorkflows(): Promise<WorkflowChain[]> {
+  async listPublicWorkflows(): Promise<StoredWorkflow[]> {
     try {
       const rows = await db
         .select()
         .from(schema.workflows)
         .where(eq(schema.workflows.isPublic, true))
         .orderBy(desc(schema.workflows.createdAt))
-        .limit(100);
+        .limit(200);
+      return rows.map(mapRow);
+    } catch {
+      return [];
+    }
+  },
 
-      return rows.map((row) => ({
-        id: row.workflowId,
-        name: row.name,
-        description: row.description || '',
-        niche: row.niche as TelemetryNiche,
-        steps: typeof row.steps === 'string' ? JSON.parse(row.steps) : [],
-        isPublic: true,
-        isAnonymized: false,
-        createdAt: row.createdAt || new Date().toISOString(),
-      }));
+  async listByWorkflowIds(workflowIds: string[]): Promise<StoredWorkflow[]> {
+    const ids = [...new Set(workflowIds.map((id) => String(id || '').trim()).filter(Boolean))];
+    if (!ids.length) return [];
+    try {
+      const rows = await db
+        .select()
+        .from(schema.workflows)
+        .where(inArray(schema.workflows.workflowId, ids));
+      return rows.map(mapRow);
     } catch {
       return [];
     }
@@ -97,33 +162,38 @@ export const WorkflowDbService = {
     } catch {}
   },
 
-  async getByWorkflowId(workflowId: string) {
+  async getByWorkflowId(workflowId: string): Promise<StoredWorkflow | null> {
     try {
       const rows = await db
         .select()
         .from(schema.workflows)
         .where(eq(schema.workflows.workflowId, workflowId))
         .limit(1);
-
       if (rows.length === 0) return null;
-      const row = rows[0];
-      return {
-        id: row.workflowId,
-        name: row.name,
-        description: row.description || '',
-        niche: row.niche as TelemetryNiche,
-        steps: typeof row.steps === 'string' ? JSON.parse(row.steps) : [],
-        isPublic: Boolean(row.isPublic),
-        isAnonymized: false,
-        createdAt: row.createdAt || new Date().toISOString(),
-      };
+      return mapRow(rows[0]);
     } catch {
       return null;
     }
   },
 
-  async incrementInstallCount(_workflowId: string): Promise<number> {
-    return 1;
+  async incrementInstallCount(workflowId: string): Promise<number> {
+    try {
+      await db
+        .update(schema.workflows)
+        .set({
+          installCount: sql`COALESCE(${schema.workflows.installCount}, 0) + 1`,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.workflows.workflowId, workflowId));
+      const rows = await db
+        .select({ installCount: schema.workflows.installCount })
+        .from(schema.workflows)
+        .where(eq(schema.workflows.workflowId, workflowId))
+        .limit(1);
+      return Number(rows[0]?.installCount) || 0;
+    } catch {
+      return 0;
+    }
   },
 
   async setPublishState(

@@ -11,6 +11,7 @@ import { LoginDrawerProvider } from '@/context/LoginDrawerContext';
 import { ChatNotificationProvider } from '@/components/providers/ChatNotificationProvider';
 import { TokenOpsProvider } from '@/context/TokenOpsContext';
 import { EcosystemStateTracker } from '@/components/providers/EcosystemStateTracker';
+import { FlowRuntimeProvider } from '@/components/flows/FlowRuntimeProvider';
 
 interface ComposeProvidersProps {
   providers: Array<React.ComponentType<{ children: ReactNode }>>;
@@ -43,6 +44,7 @@ const ecosystemProvidersList: Array<React.ComponentType<{ children: ReactNode }>
   TokenOpsProvider,
   ChatNotificationProvider,
   EcosystemStateTracker,
+  FlowRuntimeProvider,
 ];
 export function EcosystemProviders({ children }: { children: ReactNode }) {
   return (

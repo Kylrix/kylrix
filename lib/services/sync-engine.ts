@@ -564,6 +564,60 @@ async function flushNotePending(
   }
 }
 
+/**
+ * Live flow triggers: every client write funnels through markPending, so this
+ * single hook lets installed flows react to note/goal/form/event/vault edits
+ * instantly (no polling, no reload). The first sighting of an id is "created".
+ */
+const seenFlowEntityIds = new Set<string>();
+
+function emitFlowObjectEvent(key: string, payload: any): void {
+  if (typeof window === 'undefined' || !payload) return;
+  let kind = 'note';
+  let entityId = key;
+  if (key.startsWith('cred:')) {
+    kind = 'vault';
+    entityId = key.slice(5);
+  } else if (key.startsWith('totp:')) {
+    kind = 'totp';
+    entityId = key.slice(5);
+  } else if (key.startsWith('form:')) {
+    kind = 'form';
+    entityId = key.slice(5);
+  } else if (key.startsWith('event:')) {
+    kind = 'event';
+    entityId = key.slice(6);
+  } else if (key.startsWith('tag:')) {
+    kind = 'tag';
+    entityId = key.slice(4);
+  } else {
+    const goalKey = parseGoalPendingKey(key);
+    if (goalKey) {
+      kind = 'goal';
+      entityId = String((payload.id || payload.$id || key.split(':').pop()) ?? key);
+    }
+  }
+
+  const entityKey = `${kind}:${entityId}`;
+  const action = seenFlowEntityIds.has(entityKey) ? 'updated' : 'created';
+  if (!seenFlowEntityIds.has(entityKey)) {
+    if (seenFlowEntityIds.size > 4000) seenFlowEntityIds.clear();
+    seenFlowEntityIds.add(entityKey);
+  }
+
+  window.dispatchEvent(
+    new CustomEvent('kylrix:flow-object-event', {
+      detail: {
+        type: `${kind}.${action}`,
+        kind,
+        id: entityId,
+        row: payload,
+        workspaceId: payload.projectId || payload.workspaceId || null,
+      },
+    })
+  );
+}
+
 export const autonomicSyncEngine = {
   subscribeToActivity(callback: (intensity: number) => void) {
     activityListeners.add(callback);
@@ -707,6 +761,12 @@ export const autonomicSyncEngine = {
     }
     writePersistedQueue();
     notifyStatusListeners();
+
+    if (payload) {
+      try {
+        emitFlowObjectEvent(id, payload);
+      } catch {}
+    }
 
     const duration = Date.now() - (firstPendingTimestamp || Date.now());
     if (opts?.force) {

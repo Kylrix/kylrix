@@ -61,6 +61,7 @@ import { useAgenticDrawer } from '@/context/AgenticDrawerContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { type ChatPendingObject } from '@/lib/chat/pending-object';
 import { ChatObjectPreview } from '@/components/chat/ChatObjectPreview';
+import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useSudo } from '@/context/SudoContext';
 import { isHardVerificationEnabled } from '@/components/settings/HardVerificationSettings';
@@ -1628,6 +1629,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
             <X size={16} />
           </button>
         </div>
+        <FlowContributionHost slot="agent-header" variant="panel" className="relative mt-2" />
         <p className="relative mt-2 text-[#9B9691] text-xs font-semibold leading-relaxed line-clamp-2">
           {pageContext.subtitle}
         </p>

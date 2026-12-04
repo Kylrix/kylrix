@@ -72,6 +72,8 @@ import { convertNoteToGoalAgentic } from '@/lib/ai-actions';
 import { APPWRITE_CONFIG } from '@/lib/data';
 import { StorageService } from '@/lib/services/storage';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
+import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
+import { ObjectFlowMenu } from '@/components/flows/ObjectFlowMenu';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { isValidAppwriteRowId } from '@/lib/utils/resource-ids';
 import { attachObject } from '@/lib/actions/client-ops';
@@ -1256,6 +1258,19 @@ export function NoteDetailSidebar({
           >
             <ActionIcon className="w-4 h-4" />
           </button>
+
+          <FlowContributionHost
+            slot="object-toolbar"
+            variant="toolbar"
+            entity={{ kind: 'note', id: liveNote.$id, row: liveNote as any }}
+            workspaceId={activeWorkspace?.id ?? null}
+          />
+          <ObjectFlowMenu
+            entityKind="note"
+            entityId={liveNote.$id}
+            workspaceId={activeWorkspace?.id ?? null}
+            compact
+          />
 
           {/* Agentic Diff Badge indicator when object has agentic edits */}
           {liveNote && (liveNote as any).agenticDiffs && (liveNote as any).agenticDiffs.length > 0 ? (

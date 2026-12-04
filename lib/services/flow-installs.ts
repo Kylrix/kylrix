@@ -5,6 +5,7 @@ import {
   type FlowScopeType,
 } from '@/lib/flows/bindings';
 import { WorkflowDbService } from '@/lib/services/workflows';
+import { ensureFlowSchedules, removeFlowSchedules } from '@/lib/flows/schedule';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
@@ -79,6 +80,7 @@ export const FlowInstallService = {
     const existing = await this.findActive(params.flowId, params.installerId, scopeKey);
     if (existing) {
       const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
+      await ensureFlowSchedules(params.installerId, params.flowId);
       return {
         install: existing,
         created: false,
@@ -126,6 +128,8 @@ export const FlowInstallService = {
       installCount = await WorkflowDbService.incrementInstallCount(params.flowId);
     }
 
+    await ensureFlowSchedules(params.installerId, params.flowId);
+
     return { install: row, created: true, installCount };
   },
 
@@ -154,10 +158,34 @@ export const FlowInstallService = {
   },
 
   async revoke(params: { installId: string; installerId: string }) {
+    const rows = await db
+      .select({ flowId: schema.flowInstalls.flowId })
+      .from(schema.flowInstalls)
+      .where(eq(schema.flowInstalls.id, params.installId))
+      .limit(1);
+    const flowId = rows[0]?.flowId ? String(rows[0].flowId) : null;
+
     await db
       .update(schema.flowInstalls)
       .set({ status: 'revoked', updatedAt: new Date().toISOString() })
       .where(eq(schema.flowInstalls.id, params.installId));
+
+    if (flowId) {
+      const remaining = await db
+        .select({ id: schema.flowInstalls.id })
+        .from(schema.flowInstalls)
+        .where(
+          and(
+            eq(schema.flowInstalls.flowId, flowId),
+            eq(schema.flowInstalls.installerId, params.installerId),
+            eq(schema.flowInstalls.status, 'installed'),
+          ),
+        )
+        .limit(1);
+      if (!remaining.length) {
+        await removeFlowSchedules(params.installerId, flowId);
+      }
+    }
 
     return { success: true };
   },
