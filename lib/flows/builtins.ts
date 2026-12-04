@@ -2,7 +2,7 @@ import type { DiscoverFlow } from '@/lib/flows/types';
 import { KYLRIX_PUBLISHER } from '@/lib/flows/types';
 import type { FlowManifest } from '@/lib/flows/manifest';
 
-function manifest(base: FlowManifest): FlowManifest {
+function manifest(base: Omit<FlowManifest, 'manifestVersion'>): FlowManifest {
   return { manifestVersion: 1, ...base };
 }
 

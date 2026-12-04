@@ -575,8 +575,8 @@ class FlowRuntime {
     flow: DiscoverFlow,
     event: FlowRuntimeEvent,
     config: Record<string, unknown>,
-    depth: number,
-    runId: string
+    _depth: number,
+    _runId: string
   ): Record<string, any> {
     return {
       object: event.row ?? (event.kind && event.id ? { id: event.id, kind: event.kind } : null),

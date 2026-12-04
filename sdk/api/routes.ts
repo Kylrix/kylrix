@@ -24,6 +24,7 @@ export const API_V1_SEGMENTS = {
   auth: 'auth',
   billing: 'billing',
   identities: 'identities',
+  collaborators: 'collaborators',
 } as const;
 
 /** Nested path segments reused across REST handlers. */

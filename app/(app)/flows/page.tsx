@@ -128,7 +128,7 @@ export default function FlowsMarketplacePage() {
           flow.name.toLowerCase().includes(q) ||
           flow.description.toLowerCase().includes(q) ||
           flow.publisher.handle.toLowerCase().includes(q) ||
-          (flow.capabilities || []).some((c) => c.toLowerCase().includes(q))
+          (flow.manifest?.capabilities || []).some((c) => c.toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
