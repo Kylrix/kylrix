@@ -40,6 +40,16 @@ function normalizeNoteRow(row: any, userId?: string): Notes | null {
     $id: id} as Notes;
 }
 
+function rowTimestamp(row: Notes): number {
+  const candidates = [row.updatedAt, row.$updatedAt, row.createdAt, row.$createdAt];
+  for (const value of candidates) {
+    if (!value) continue;
+    const parsed = Date.parse(String(value));
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+}
+
 export async function loadNotesFromLocalCopy(opts: {
   userId: string;
   existingNotes?: Notes[];
@@ -47,37 +57,41 @@ export async function loadNotesFromLocalCopy(opts: {
   getCachedDataAsync?: (key: string) => Promise<unknown>;
 }): Promise<InitialNotesCachePayload | null> {
   const userId = String(opts.userId || '').trim() || 'guest';
+  const nexusKeys = [`initial_notes_${userId}`];
+
+  // Union every local source instead of returning the first non-empty one.
+  // Returning RxDB alone flashed a single delta-synced note before the real list.
+  const byId = new Map<string, Notes>();
+  const liveIds = new Set<string>();
+  const addRows = (rows: unknown[]) => {
+    for (const raw of rows) {
+      const note = normalizeNoteRow(raw, userId);
+      if (!note) continue;
+      // Already-painted live rows win over every cached copy.
+      if (liveIds.has(note.$id)) continue;
+      const existing = byId.get(note.$id);
+      if (!existing || rowTimestamp(note) > rowTimestamp(existing)) {
+        byId.set(note.$id, note);
+      }
+    }
+  };
 
   if (opts.existingNotes?.length) {
-    const activeExisting = opts.existingNotes.filter((n) => !LocalEngine.isDeleted(n.$id, userId));
-    if (activeExisting.length) {
-      return {
-        notes: activeExisting,
-        totalNotes: activeExisting.length,
-        cursor: null,
-        hasMore: true};
+    for (const note of opts.existingNotes) {
+      if (!note?.$id) continue;
+      if (LocalEngine.isDeleted(note.$id, userId)) continue;
+      if (note.isTrash === true || note.isDeleted === true) continue;
+      byId.set(note.$id, note);
+      liveIds.add(note.$id);
     }
   }
-
-  const nexusKeys = [`initial_notes_${userId}`];
 
   // 1) Sync Nexus memory (0ms)
   for (const key of nexusKeys) {
-    const syncHit = opts.getCachedDataSync?.(key);
-    const notes = asNotesArray(syncHit)
-      .map((row) => normalizeNoteRow(row, userId))
-      .filter((n): n is Notes => !!n);
-    if (notes.length) {
-      const payload = syncHit as InitialNotesCachePayload;
-      return {
-        notes,
-        totalNotes: payload?.totalNotes || notes.length,
-        cursor: payload?.cursor ?? null,
-        hasMore: payload?.hasMore ?? true};
-    }
+    addRows(asNotesArray(opts.getCachedDataSync?.(key)));
   }
 
-  // 2) RxDB notes collection — check for active user, guest, and local offline creations
+  // 2) RxDB notes collection — active user, guest, and unclaimed local creations
   try {
     const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
     const db = await getRxDB().catch(() => null);
@@ -90,44 +104,31 @@ export async function loadNotesFromLocalCopy(opts: {
       }
       const rxRows = (await db.notes.find({ selector }).exec().catch(() => []))
         .map((d: any) => (d.toJSON ? d.toJSON() : d));
-      const notes = rxRows.map((row) => normalizeNoteRow(row, userId)).filter((n): n is Notes => !!n);
-      if (notes.length) {
-        return {
-          notes,
-          totalNotes: notes.length,
-          cursor: null,
-          hasMore: true};
-      }
+      addRows(rxRows);
     }
   } catch {
     /* non-fatal */
   }
 
-  // 3) LocalEngine flat list — check f_notes_list_${userId}, f_ideas_${userId}, f_notes_list, f_notes_list_guest, and f_ideas_guest
+  // 3) LocalEngine flat list — user-scoped pockets only for signed-in sessions.
   try {
-    const { LocalEngine } = await import('@/lib/services/LocalEngine');
-    // Unscoped/guest pockets are legacy shared buckets and can contain another account's rows.
-    // Only a guest session may read them.
-    const userList = await LocalEngine.cacheGet<any[]>(`f_notes_list_${userId}`).catch(() => null);
-    const userIdeasObj = await LocalEngine.cacheGet<{ rows?: any[] } | any[]>(`f_ideas_${userId}`).catch(() => null);
+    const [userList, userIdeasObj] = await Promise.all([
+      LocalEngine.cacheGet<any[]>(`f_notes_list_${userId}`).catch(() => null),
+      LocalEngine.cacheGet<{ rows?: any[] } | any[]>(`f_ideas_${userId}`).catch(() => null),
+    ]);
     const userIdeasList = Array.isArray(userIdeasObj) ? userIdeasObj : userIdeasObj?.rows;
-    let candidates: any[] = userList?.length ? userList : (userIdeasList || []);
-    if (!candidates.length && userId === 'guest') {
+    if (userList?.length) addRows(userList);
+    if (userIdeasList?.length) addRows(userIdeasList);
+    if (byId.size === 0 && userId === 'guest') {
       const [unPrefixedList, guestList, guestIdeasObj] = await Promise.all([
         LocalEngine.cacheGet<any[]>('f_notes_list').catch(() => null),
         LocalEngine.cacheGet<any[]>('f_notes_list_guest').catch(() => null),
         LocalEngine.cacheGet<{ rows?: any[] } | any[]>('f_ideas_guest').catch(() => null),
       ]);
       const guestIdeasList = Array.isArray(guestIdeasObj) ? guestIdeasObj : guestIdeasObj?.rows;
-      candidates = unPrefixedList?.length ? unPrefixedList : (guestList?.length ? guestList : (guestIdeasList || []));
-    }
-    const notes = candidates.map((row) => normalizeNoteRow(row, userId)).filter((n): n is Notes => !!n);
-    if (notes.length) {
-      return {
-        notes,
-        totalNotes: notes.length,
-        cursor: null,
-        hasMore: true};
+      addRows(unPrefixedList || []);
+      addRows(guestList || []);
+      addRows(guestIdeasList || []);
     }
   } catch {
     /* non-fatal */
@@ -137,25 +138,20 @@ export async function loadNotesFromLocalCopy(opts: {
   if (opts.getCachedDataAsync) {
     for (const key of nexusKeys) {
       try {
-        const asyncHit = await opts.getCachedDataAsync(key);
-        const notes = asNotesArray(asyncHit)
-          .map((row) => normalizeNoteRow(row, userId))
-          .filter((n): n is Notes => !!n);
-        if (notes.length) {
-          const payload = asyncHit as InitialNotesCachePayload;
-          return {
-            notes,
-            totalNotes: payload?.totalNotes || notes.length,
-            cursor: payload?.cursor ?? null,
-            hasMore: payload?.hasMore ?? true};
-        }
+        addRows(asNotesArray(await opts.getCachedDataAsync(key)));
       } catch {
         /* try next key */
       }
     }
   }
 
-  return null;
+  if (byId.size === 0) return null;
+  const notes = Array.from(byId.values());
+  return {
+    notes,
+    totalNotes: notes.length,
+    cursor: null,
+    hasMore: true};
 }
 
 /** Warm LocalEngine so attach-object drawer / other surfaces hit the same SoT. */

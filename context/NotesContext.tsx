@@ -23,6 +23,7 @@ import {
   markComposeDraft,
   markComposePersisted,
   isUnpersistedComposeDraft,
+  isEphemeralComposeNoteId,
   markNotePersistedRemote} from '@/lib/notes/compose-draft-registry';
 import {
   mergeServerPageWithLocalCopy,
@@ -42,21 +43,29 @@ type LiveEditGuard = {
   at: number;
 };
 
-
-;
-
 function mergeFetchedNotesWithLocalDrafts(
   serverBatch: Notes[],
   localNotes: Notes[],
   guards: Map<string, LiveEditGuard>,
   deletedIds?: Set<string>,
+  opts?: { completeServerPage?: boolean },
 ): Notes[] {
-  // Never prune clean local rows just because a server page was short. A partial or
-  // failed page used to collapse the whole list to one row; tombstones (deletedIds /
-  // LocalEngine.isDeleted) are the only valid reason a row may disappear.
+  // A page may only prune clean local-only rows when it is at least as large as the
+  // live list. A short/partial page (the "only one idea shows" bug) must never wipe
+  // the list; tombstones remain the primary removal path.
+  const localOnlyIsLive = (row: Notes) => {
+    if (!row?.$id) return false;
+    if (isEphemeralComposeNoteId(row.$id)) return true;
+    if (guards.has(row.$id)) return true;
+    if (autonomicSyncEngine.isPending(row.$id)) return true;
+    if (LocalEngine.hasObjectDiff(row.$id, row)) return true;
+    // Unclaimed guest drafts can still be claimed by the signed-in user.
+    return !row.userId || row.userId === 'guest';
+  };
+
   return mergeServerPageWithLocalCopy<Notes>({
     serverBatch,
-    localNotes,
+    localNotes: opts?.completeServerPage ? localNotes.filter(localOnlyIsLive) : localNotes,
     guards,
     deletedIds,
     normalize: normalizeVisibility,
@@ -369,13 +378,22 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
     const hydrateFromCache = async () => {
       const userId = activeUserId;
-      if (hydratedUserIdRef.current !== userId) {
-        setNotes([]);
-        notesRef.current = [];
-        setTotalNotes(0);
-        setCursor(null);
-        setHasMore(true);
-        setIsCacheLoaded(false);
+      const prevHydratedId = hydratedUserIdRef.current;
+      // A guest paint must not hide the signed-in account's local cache — union them.
+      const bridgedFromGuest = prevHydratedId === 'guest' && userId !== 'guest';
+      if (prevHydratedId !== userId) {
+        // Guest → signed-in (and snapshot → session) is the same visit, not an account
+        // switch. Wiping here produced the one-item flash → clear → reload cascade.
+        const genuineAccountSwitch =
+          Boolean(prevHydratedId) && prevHydratedId !== 'guest' && userId !== 'guest';
+        if (genuineAccountSwitch) {
+          setNotes([]);
+          notesRef.current = [];
+          setTotalNotes(0);
+          setCursor(null);
+          setHasMore(true);
+          setIsCacheLoaded(false);
+        }
         hydratedUserIdRef.current = userId;
       } else if (isCacheLoaded) {
         return;
@@ -395,8 +413,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
 
       if (local?.notes?.length) {
-        setNotes((prev) => (prev.length ? prev : local.notes));
-        setTotalNotes(local.totalNotes || local.notes.length);
+        // A fuller server-backed list must never be diluted by cached rows; painting is
+        // only taken from local copy when nothing is on screen yet. The guest→signed-in
+        // bridge adds the account cache on top of guest drafts instead of dropping it.
+        setNotes((prev) => {
+          const prevList = Array.isArray(prev) ? prev : [];
+          if (!bridgedFromGuest || !prevList.length) {
+            return prevList.length ? prevList : local.notes;
+          }
+          const merged = new Map<string, Notes>();
+          local.notes.forEach((n) => n.$id && merged.set(n.$id, n));
+          prevList.forEach((n) => n.$id && merged.set(n.$id, n));
+          return Array.from(merged.values());
+        });
+        setTotalNotes((prev) => Math.max(prev || 0, local.totalNotes || local.notes.length));
         setCursor(local.cursor ?? null);
         setHasMore(local.hasMore ?? true);
         void warmNotesLocalCopy(userId, local.notes);
@@ -536,12 +566,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           deletedIds,
         );
         const withthreads = dedupeNotesById([...threadNotes, ...batch]) as Notes[];
+        const serverRowCount = Array.isArray(res?.rows) ? res.rows.length : 0;
+        const completePage =
+          !res?.hasMore && serverRowCount > 0 && serverRowCount >= (notesRef.current?.length || 0);
         setNotes((prev) =>
           mergeFetchedNotesWithLocalDrafts(
             withthreads,
             Array.isArray(prev) ? prev : [],
             liveEditGuardsRef.current,
             deletedIds,
+            { completeServerPage: completePage },
           ),
         );
         setTotalNotes(res?.total || 0);
