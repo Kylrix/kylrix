@@ -8,7 +8,9 @@ import {
     Button,
     IconButton,
     Drawer,
-    Paper} from '@/lib/openbricks/primitives';
+    Paper,
+    useTheme,
+    useMediaQuery} from '@/lib/openbricks/primitives';
 import { X, Shield, Fingerprint, Bell, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/auth/AuthContext';
@@ -19,9 +21,9 @@ import { PasskeySetup } from '@/components/overlays/PasskeySetup';
 import { useSudo } from '@/context/SudoContext';
 
 const SURFACE = '#161412';
-const SURFACE_HOVER = '#1C1A18';
 const EDGE = '#34322F';
-const AMBER = '#F59E0B';
+const PRIMARY = '#6366F1';
+const PRIMARY_HOVER = '#575CF0';
 
 export function AccountHealthDrawers() {
     const router = useRouter();
@@ -29,6 +31,8 @@ export function AccountHealthDrawers() {
     const { activeContent } = useUnifiedDrawer();
     const { currentStep, dismissStep, triggerCheck } = useSetup();
     const { requestSudo: _requestSudo } = useSudo();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
 
     const [showPasskeySetup, setShowPasskeySetup] = useState(false);
 
@@ -61,61 +65,126 @@ export function AccountHealthDrawers() {
             {/* MasterPass Setup Drawer */}
             {currentStep === 'masterpass' && (
                 <Drawer
-                    anchor="bottom"
+                    anchor={isMobile ? 'bottom' : 'right'}
                     open={true}
                     onClose={() => dismissStep('masterpass', 3)}
                     slotProps={TOPBAR_DRAWER_BACKDROP_SLOT}
                     ModalProps={{ keepMounted: false, disableScrollLock: false }}
-                    PaperProps={{ sx: { ...drawerPaperSx, maxHeight: 'min(380px, 88dvh)' } }}
+                    PaperProps={{
+                        sx: {
+                            width: isMobile ? '100%' : 'min(100vw, 520px)',
+                            maxWidth: '100%',
+                            height: isMobile ? 'auto' : '100%',
+                            maxHeight: isMobile ? '92dvh' : '100dvh',
+                            bgcolor: SURFACE,
+                            backgroundImage: 'none',
+                            color: '#fff',
+                            borderRadius: isMobile ? '26px 26px 0 0' : 0,
+                            borderTop: isMobile ? `1px solid ${EDGE}` : 'none',
+                            borderLeft: isMobile ? 'none' : `1px solid ${EDGE}`,
+                            boxShadow: isMobile ? '0 -12px 42px rgba(0, 0, 0, 0.52)' : '-12px 0 42px rgba(0, 0, 0, 0.52)',
+                            pb: isMobile ? 'calc(1rem + env(safe-area-inset-bottom))' : 0,
+                        },
+                    }}
                 >
-                    <Box sx={{ maxWidth: 720, width: '100%', mx: 'auto', p: { xs: 2, sm: 2.75 }, pt: 2.25 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
-                            <Paper
-                                elevation={0}
-                                sx={{
-                                    px: 1.6,
-                                    py: 1.25,
-                                    borderRadius: '16px',
-                                    bgcolor: SURFACE_HOVER,
-                                    border: `1px solid ${EDGE}`,
-                                    flex: 1}}
-                            >
-                                <Box sx={{ display: 'flex', gap: 1.35, alignItems: 'flex-start' }}>
-                                    <Box sx={{ width: 40, height: 40, borderRadius: '12px', bgcolor: SURFACE, border: `1px solid ${EDGE}`, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                                        <Shield color={AMBER} size={21} strokeWidth={2.4} />
-                                    </Box>
-                                    <Box>
-                                        <Typography sx={{ fontWeight: 900, color: '#fff', fontSize: '1.06rem' }}>
-                                            Initialize MasterPass
-                                        </Typography>
-                                        <Typography sx={{ opacity: 0.66, mt: 0.45, fontSize: '0.88rem', lineHeight: 1.46 }}>
-                                            No Vault master-password marker found. Setup MasterPass to secure your account.
-                                        </Typography>
-                                    </Box>
+                    <Box
+                        sx={{
+                            width: '100%',
+                            maxWidth: 560,
+                            mx: 'auto',
+                            p: { xs: 2.5, sm: 3 },
+                            pt: { xs: 3, sm: 3.5 },
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2.5,
+                            minHeight: isMobile ? 0 : '100%',
+                            fontFamily: 'var(--font-satoshi)',
+                        }}
+                    >
+                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1.5}>
+                            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+                                <Box
+                                    sx={{
+                                        width: 46,
+                                        height: 46,
+                                        borderRadius: '14px',
+                                        bgcolor: '#000000',
+                                        border: `1px solid ${PRIMARY}`,
+                                        display: 'grid',
+                                        placeItems: 'center',
+                                        flexShrink: 0,
+                                    }}
+                                >
+                                    <Shield color={PRIMARY} size={23} strokeWidth={2.4} />
                                 </Box>
-                            </Paper>
-                            <IconButton onClick={() => dismissStep('masterpass', 3)} aria-label="Close" sx={{ color: 'text.secondary' }}>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#fff', fontSize: '1.2rem', letterSpacing: '-0.01em' }}>
+                                        Set up MasterPass
+                                    </Typography>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, mt: 0.25 }}>
+                                        One password for everything private.
+                                    </Typography>
+                                </Box>
+                            </Stack>
+                            <IconButton onClick={() => dismissStep('masterpass', 3)} aria-label="Close" sx={{ color: '#fff', flexShrink: 0 }}>
                                 <X size={20} />
                             </IconButton>
-                        </Box>
+                        </Stack>
 
-                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ mt: 2.5 }} justifyContent="flex-end">
-                            <Button variant="text" sx={{ color: 'text.secondary' }} onClick={() => dismissStep('masterpass', 3)}>
-                                Remind me in 3 days
-                            </Button>
+                        <Paper
+                            elevation={0}
+                            sx={{
+                                p: 2.25,
+                                borderRadius: '18px',
+                                bgcolor: '#000000',
+                                border: '1px solid rgba(255, 255, 255, 0.18)',
+                                backgroundImage: 'none',
+                            }}
+                        >
+                            <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '0.95rem', mb: 0.75 }}>
+                                Locks your private items
+                            </Typography>
+                            <Typography sx={{ color: '#fff', fontSize: '0.9rem', fontWeight: 500, lineHeight: 1.55 }}>
+                                MasterPass protects your saved passwords, secure notes, and private messages.
+                                Set it up in the vault in under a minute.
+                            </Typography>
+                        </Paper>
+
+                        {!isMobile && <Box sx={{ flex: 1 }} />}
+
+                        <Stack spacing={1} sx={{ mt: isMobile ? 0.5 : 0 }}>
                             <Button
+                                fullWidth
                                 variant="contained"
                                 onClick={openVaultSetup}
                                 sx={{
                                     borderRadius: '14px',
-                                    py: 1.15,
+                                    py: 1.4,
                                     fontWeight: 900,
+                                    fontSize: '0.95rem',
                                     textTransform: 'none',
-                                    bgcolor: AMBER,
-                                    color: '#000',
-                                    '&:hover': { bgcolor: '#fbbf24' }}}
+                                    bgcolor: PRIMARY,
+                                    color: '#fff',
+                                    boxShadow: 'none',
+                                    '&:hover': { bgcolor: PRIMARY_HOVER, boxShadow: 'none' },
+                                }}
                             >
-                                Open Vault setup
+                                Open vault setup
+                            </Button>
+                            <Button
+                                fullWidth
+                                variant="text"
+                                onClick={() => dismissStep('masterpass', 3)}
+                                sx={{
+                                    borderRadius: '14px',
+                                    py: 1.2,
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    color: '#fff',
+                                    '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.06)', color: '#fff' },
+                                }}
+                            >
+                                Remind me in 3 days
                             </Button>
                         </Stack>
                     </Box>
