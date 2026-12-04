@@ -9,7 +9,7 @@
  * UI contributions so the shell can grow new widgets/buttons while running.
  */
 
-import { toast } from 'sonner';
+import toast from 'react-hot-toast';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { BUILTIN_FLOWS } from '@/lib/flows/builtins';
 import {
