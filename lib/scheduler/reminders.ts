@@ -104,7 +104,7 @@ function parseMetadata(value: GoalReminderSyncInput['metadata']): Record<string,
 }
 
 function withoutGoalReminderTracking(meta: Record<string, unknown>): Record<string, unknown> {
-  const next = { ...meta, scheduled: false };
+  const next: Record<string, unknown> = { ...meta, scheduled: false };
   delete next.reminderJobId;
   delete next.reminderDueMs;
   delete next.reminderTitle;

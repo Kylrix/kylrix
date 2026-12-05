@@ -1093,11 +1093,11 @@ export const ProjectsService = {
     return deleteProjectSecure(id, deleteMode);
   },
   async removeCollaborator(workspaceId: string, targetUserId: string): Promise<any> {
-    const { removeProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    const { removeProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/permissions');
     return removeProjectCollaboratorSecure(workspaceId, targetUserId);
   },
   async addCollaborator(workspaceId: string, targetUserId: string, role: string = 'editor'): Promise<any> {
-    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/permissions');
     return addProjectCollaboratorSecure(workspaceId, targetUserId, role === 'member' ? 'editor' : role);
   },
   async rotateInviteCode(workspaceId: string, explicitCode?: string): Promise<any> {
@@ -1114,7 +1114,7 @@ export const ProjectsService = {
     return { rows, total: rows.length };
   },
   async approveJoinRequest(workspaceId: string, targetUserId: string, role: string = 'viewer'): Promise<any> {
-    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/permissions');
     return addProjectCollaboratorSecure(workspaceId, targetUserId, role);
   },
   async listProjectObjectsByKind(workspaceId: string, entityKind: string): Promise<any[]> {
