@@ -23,7 +23,7 @@ import {
   Ghost,
 } from 'lucide-react';
 import { GHOST_FIELDS_REGISTRY, getEnabledGhostFields } from '@/lib/forms/ghost-fields';
-import { Drawer } from '@/lib/openbricks/primitives';
+import { Drawer, useTheme, useMediaQuery } from '@/lib/openbricks/primitives';
 import { FormsService } from '@/lib/services/forms';
 import { DraftsService, FormDraft } from '@/lib/services/drafts';
 import { Forms } from '@/lib/data';
@@ -236,6 +236,8 @@ function SortableField({
 }
 
 export default function FormDialog({ open, onClose, form, initialDraft, onSaved }: FormDialogProps) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
   const { openProUpgrade } = useProUpgrade();
@@ -603,14 +605,14 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
   return (
     <>
       <Drawer
-        anchor="bottom"
+        anchor={isMobile ? 'bottom' : 'right'}
         open={open}
         onClose={handleClose}
         ModalProps={{ keepMounted: false, disablePortal: true }}
         PaperProps={{
           sx: {
-            width: '100vw',
-            maxWidth: '100vw',
+            width: isMobile ? '100vw' : 'min(640px, 92vw)',
+            maxWidth: isMobile ? '100vw' : '640px',
             height: '100dvh',
             bgcolor: '#161412',
             border: 'none',
