@@ -37,3 +37,10 @@ description: Inbox/conversation channels model, implicit general channel, local-
 - Do not make `general` a real row or stamp `channel_id='general'`; queries would double-count.
 - Do not replace the aggregate message cache on channel-scoped writes — custom-channel history would vanish from memory.
 - Do not filter realtime events into the active state without checking `channelId`; cross-channel leakage was a real bug risk.
+
+## 6. Participant parsing quirk (learned the hard way)
+- `conversations.participants` is a TEXT column holding a JSON string. Any code path that reads a raw row (adapter `getRow`/`listRows`, Drizzle `select()`) gets a **string**, not an array.
+- `Array.isArray(row.participants)` on a raw row is always false. Doing this in a membership check silently rejects every chat (`Chat not found`) — this was the actual cause of CLI/API chat reads failing for all conversations, including the system inbox.
+- Always normalize first: `typeof p === 'string' ? JSON.parse(p) : (p || [])`, wrapped in try/catch, and re-check `Array.isArray`.
+- Same rule for `admins`, `readBy`, `attachments`, `metadata`: parse before use, never assume shape.
+- Never repaint an empty list over cached rows when a list fetch fails; `ChatService.getConversations` returns `authoritative: false` on error for exactly this reason.
