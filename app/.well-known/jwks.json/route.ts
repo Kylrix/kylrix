@@ -11,7 +11,7 @@ export async function GET(_req: NextRequest) {
           const parsed = JSON.parse(k.publicKey);
           return {
             kid: k.id,
-            alg: k.alg || 'RS256',
+            alg: k.alg || parsed.alg || 'EdDSA',
             use: 'sig',
             ...parsed,
           };

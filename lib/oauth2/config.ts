@@ -1,9 +1,5 @@
 import { PAT_SCOPE_META } from '@/lib/api/scopes';
 
-export const OAUTH2_DISCOVERY_URL =
-  process.env.NEXT_PUBLIC_OAUTH2_DISCOVERY_URL ||
-  `${process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space'}/.well-known/openid-configuration`;
-
 /** Built-in OIDC scopes (always available; cannot be removed in Console). */
 export const OIDC_LOCKED_SCOPES = ['openid', 'profile', 'email', 'phone'] as const;
 
