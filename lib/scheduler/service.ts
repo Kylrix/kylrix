@@ -348,6 +348,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
       body: String(params.body || params.message || '').slice(0, 8000),
       type: String(params.type || 'scheduled').slice(0, 64),
       ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,
+      ctaText: params.ctaText ? String(params.ctaText) : null,
     });
     if (result.delivered === 'none') {
       throw new Error(result.attempts.map((attempt) => `${attempt.channel}: ${attempt.error || 'failed'}`).join('; ') || 'Notification delivery failed.');

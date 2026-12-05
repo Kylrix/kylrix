@@ -1366,19 +1366,20 @@ export async function toggleEventReminderSecure(eventId: string, enabled: boolea
   const reminderKey = `event:${eventId}`;
   let reminderJobId: string | null = null;
   try {
-    const { scheduleReminderJob, cancelReminderJob } = await import('@/lib/scheduler/reminders');
+    const { scheduleReminderJob, cancelReminderJob, formatReminderDeadline } = await import('@/lib/scheduler/reminders');
     if (enabled) {
       const start = new Date(row.startTime).getTime();
       const runAt = Number.isFinite(start) ? start - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
       const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
-      const when = row.startTime ? new Date(row.startTime).toLocaleString('en-US') : 'soon';
+      const when = Number.isFinite(start) ? formatReminderDeadline(start) : 'soon';
       const scheduled = await scheduleReminderJob({
         userId: actor.$id,
         reminderKey,
-        title: 'Event reminder',
+        title: 'Event starting soon',
         body: `${row.title || 'Your event'} starts ${when}.`,
         type: 'event_reminder',
-        ctaUrl: `${base}/events`,
+        ctaUrl: `${base}/events/${eventId}`,
+        ctaText: 'Open event',
         runAt,
       });
       reminderJobId = scheduled.jobId;
@@ -1437,18 +1438,22 @@ export async function toggleTaskReminderSecure(taskId: string, enabled: boolean,
   const reminderKey = `goal:${taskId}`;
   let reminderJobId: string | null = null;
   try {
-    const { scheduleReminderJob, cancelReminderJob } = await import('@/lib/scheduler/reminders');
+    const { scheduleReminderJob, cancelReminderJob, formatReminderDeadline } = await import('@/lib/scheduler/reminders');
     if (enabled) {
       const due = row.dueDate ? new Date(row.dueDate).getTime() : NaN;
       const runAt = Number.isFinite(due) ? due - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
       const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+      const deadline = Number.isFinite(due) ? formatReminderDeadline(due) : '';
       const scheduled = await scheduleReminderJob({
         userId: actor.$id,
         reminderKey,
-        title: 'Goal reminder',
-        body: `${row.title || 'Your goal'} is coming up.`,
+        title: 'Goal due soon',
+        body: deadline
+          ? `${row.title || 'Your goal'} is due ${deadline}.`
+          : `${row.title || 'Your goal'} reminder.`,
         type: 'goal_reminder',
         ctaUrl: `${base}/goal/${taskId}`,
+        ctaText: 'Open goal',
         runAt,
       });
       reminderJobId = scheduled.jobId;

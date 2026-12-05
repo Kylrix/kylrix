@@ -12,7 +12,24 @@ export type ReminderJobInput = {
   type: string;
   runAt: Date | number | string;
   ctaUrl?: string | null;
+  ctaText?: string | null;
 };
+
+/** Human-readable UTC deadline used in reminder copy. */
+export function formatReminderDeadline(value: Date | number | string | null | undefined): string {
+  if (value == null) return '';
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  if (!Number.isFinite(ms)) return '';
+  return `${new Date(ms).toLocaleString('en-GB', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })} UTC`;
+}
 
 function normalizeRunAt(value: ReminderJobInput['runAt']): string {
   const parsed = value instanceof Date ? value.getTime() : new Date(value).getTime();
@@ -47,6 +64,7 @@ export async function scheduleReminderJob(input: ReminderJobInput): Promise<{ jo
       body: input.body,
       type: input.type,
       ctaUrl: input.ctaUrl || null,
+      ctaText: input.ctaText || null,
     },
     runAt,
   });
@@ -146,13 +164,15 @@ export async function syncGoalReminder(input: GoalReminderSyncInput): Promise<Go
   }
 
   const appBase = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+  const deadline = formatReminderDeadline(dueMs);
   const scheduled = await scheduleReminderJob({
     userId,
     reminderKey,
-    title: 'Goal reminder',
-    body: `${title} is coming up.`,
+    title: 'Goal due soon',
+    body: `${title} is due ${deadline}.`,
     type: 'goal_reminder',
     ctaUrl: `${appBase}/goal/${goalId}`,
+    ctaText: 'Open goal',
     runAt: Math.max(dueMs - GOAL_LEAD_MS, Date.now() + MIN_LEAD_MS),
   });
   const next = {

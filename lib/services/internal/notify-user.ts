@@ -14,6 +14,7 @@ export type NotifyUserInput = {
   body: string;
   type?: string;
   ctaUrl?: string | null;
+  ctaText?: string | null;
   metadata?: Record<string, unknown> | null;
   /** Internal callers may constrain the channel order. User-facing flows use the default. */
   channels?: NotifyChannel[];
@@ -94,10 +95,14 @@ async function deliverToInbox(input: {
   body: string;
   type: string;
   ctaUrl?: string | null;
+  ctaText?: string | null;
   metadata?: Record<string, unknown> | null;
 }): Promise<{ conversationId: string; messageId: string }> {
   const conversationId = await ensureSystemInboxConversation(input.userId);
-  const content = `${input.title}\n\n${input.body}${input.ctaUrl ? `\n\n${input.ctaUrl}` : ''}`.trim();
+  const cta = input.ctaUrl
+    ? `\n\n${input.ctaText || 'Open Kylrix'}: ${input.ctaUrl}`
+    : '';
+  const content = `${input.title}\n\n${input.body}${cta}`.trim();
   const message = await createMessageInternal({
     conversationId,
     senderId: KYLRIX_SENDER_ID,
@@ -113,6 +118,7 @@ async function deliverToEmail(input: {
   body: string;
   type: string;
   ctaUrl?: string | null;
+  ctaText?: string | null;
   metadata?: Record<string, unknown> | null;
 }): Promise<{ messageId: string | null }> {
   const { dispatchUnorganicEmails } = await import('@/lib/unorganic-email-api');
@@ -124,7 +130,7 @@ async function deliverToEmail(input: {
     resourceTitle: input.title,
     rightsLabel: input.body,
     ctaUrl,
-    ctaText: 'Open Kylrix',
+    ctaText: input.ctaText || 'Open Kylrix',
     templateKey: `notify.user:${input.type}`,
     metadata: {
       ...(input.metadata || {}),
@@ -185,6 +191,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
   if (!title && !body) throw new Error('notifyUser: title or body required');
 
   const type = String(input.type || 'system').slice(0, 64);
+  const ctaText = String(input.ctaText || '').trim().slice(0, 64) || 'Open Kylrix';
   const channels = sanitizeChannels(input.channels);
   const attempts: NotifyUserResult['attempts'] = [];
   let conversationId: string | undefined;
@@ -192,7 +199,9 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
   for (const channel of channels) {
     try {
       if (channel === 'telegram') {
-        const cta = input.ctaUrl ? `\n\n👉 <a href="${escapeTelegramHtml(input.ctaUrl)}">Open Kylrix</a>` : '';
+        const cta = input.ctaUrl
+          ? `\n\n👉 <a href="${escapeTelegramHtml(input.ctaUrl)}">${escapeTelegramHtml(ctaText)}</a>`
+          : '';
         const text = `🔔 <b>${escapeTelegramHtml(title || 'Kylrix')}</b>\n\n${escapeTelegramHtml(body)}${cta}`;
         const ok = await dispatchTelegramNotification(userId, text, {
           notificationType: 'standard',
@@ -213,6 +222,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
           body,
           type,
           ctaUrl: input.ctaUrl,
+          ctaText,
           metadata: input.metadata,
         });
         conversationId = delivered.conversationId;
@@ -242,6 +252,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
         body,
         type,
         ctaUrl: input.ctaUrl,
+        ctaText,
         metadata: input.metadata,
       });
       attempts.push({ channel, ok: true });

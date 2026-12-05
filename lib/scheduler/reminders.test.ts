@@ -63,7 +63,11 @@ describe('syncGoalReminder', () => {
     const input = createScheduledJob.mock.calls[0][0];
     expect(input.toolId).toBe('notify.user');
     expect(input.params.reminderKey).toBe('goal:goal-1');
+    expect(input.params.title).toBe('Goal due soon');
     expect(input.params.body).toContain('Ship cron');
+    expect(input.params.body).toMatch(/is due .* UTC\./);
+    expect(input.params.ctaText).toBe('Open goal');
+    expect(input.params.ctaUrl).toContain('/goal/goal-1');
     expect(new Date(input.runAt).getTime()).toBe(Date.parse(IN_ONE_HOUR) - 10 * 60 * 1000);
 
     const meta = metaFrom(result);
