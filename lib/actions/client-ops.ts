@@ -1,10 +1,13 @@
 'use client';
 
-import { buildGoalMetadata } from '@/lib/goals/metadata';
-
 import { account } from '@/lib/data';
 import {
+  createNoteSecure,
+  updateNoteSecure,
   deleteNoteSecure,
+  createGoalSecure,
+  updateGoalSecure,
+  deleteGoalSecure,
   listTagsSecure,
   grantPermissionSecure,
   createProjectSecure,
@@ -158,38 +161,16 @@ export async function createNote(data: any) {
   // A row can only belong to a workspace if it has a concrete workspace id.
   const workspaceId = resolveNoteWorkspaceId(data);
 
-  // Primary write to Turso
+  // Authenticated server write through the secure action; never call the raw DB layer here.
   if (userId && userId !== 'guest') {
-    const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
-    await upsertNoteTurso({
-     id: noteId,
-     userId,
-     title: data?.title || '',
-     content: data?.content || '',
-     summary: data?.summary || null,
-     isLocked: Boolean(data?.isLocked),
-     isPublished: Boolean(data?.isPublished),
-     isPinned: Boolean(data?.isPinned),
-     isTrashed: Boolean(data?.isTrash || data?.isTrashed),
-     isPublic: Boolean(data?.isPublic ?? data?.is_public),
-     isEncrypted: Boolean(data?.isEncrypted ?? data?.is_encrypted),
-     isAgentic: Boolean(data?.isAgentic ?? data?.is_agentic),
-     isWorkspace: Boolean(workspaceId),
-     projectId: workspaceId,
-     workspaceId,
-     category: data?.category || null,
-     tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags || null),
-     metadata: data?.metadata ?? null,
-     format: data?.format ?? null,
-     dek: data?.dek ?? null,
-     article: data?.article ?? null,
-     crdt: typeof data?.crdt === 'object' && data?.crdt !== null ? JSON.stringify(data.crdt) : (data?.crdt ?? null),
-     attachments: typeof data?.attachments === 'object' && data?.attachments !== null ? JSON.stringify(data.attachments) : (data?.attachments ?? null),
-     parentNoteId: data?.parentNoteId || data?.parent_note_id || null,
-     status: data?.status ?? null,
-     createdAt: data?.createdAt || new Date().toISOString(),
-     updatedAt: new Date().toISOString(),
-    });
+    const jwt = await getJwt();
+    if (jwt) {
+      try {
+        return await createNoteSecure({ ...data, $id: noteId, id: noteId }, jwt);
+      } catch (err: any) {
+        console.warn('[client-ops] createNoteSecure failed:', err?.message || err);
+      }
+    }
   }
 
   return { $id: noteId, ...data, isWorkspace: Boolean(workspaceId), projectId: workspaceId ?? undefined };
@@ -203,45 +184,16 @@ export async function updateNote(noteId: string, data: any) {
     } catch {}
   }
 
-  // Only touch workspace columns when the caller actually expresses workspace intent.
-  // Otherwise a title-only patch would silently move the note out of its workspace.
-  const hasWorkspaceField =
-    !!data && ('projectId' in data || 'project_id' in data || 'workspaceId' in data || 'workspace_id' in data);
-  const hasWorkspaceIntent = hasWorkspaceField || typeof data?.isWorkspace === 'boolean';
-  const workspaceId = hasWorkspaceField ? resolveNoteWorkspaceId(data) : undefined;
-  const personalIntent = data?.isWorkspace === false || (hasWorkspaceField && workspaceId === null);
-
-  // 1. Primary write to Turso (MUST happen unconditionally so Turso stays in sync)
+  // Authenticated server write through the secure action; never call the raw DB layer here.
   if (userId && userId !== 'guest') {
-    const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
-    await upsertNoteTurso({
-     id: noteId,
-     userId,
-     title: data?.title,
-     content: data?.content,
-     summary: data?.summary,
-     isLocked: typeof data?.isLocked === 'boolean' ? data.isLocked : undefined,
-     isPublished: typeof data?.isPublished === 'boolean' ? data.isPublished : undefined,
-     isPinned: typeof data?.isPinned === 'boolean' ? data.isPinned : undefined,
-     isTrashed: typeof (data?.isTrash ?? data?.isTrashed) === 'boolean' ? Boolean(data?.isTrash ?? data?.isTrashed) : undefined,
-     isPublic: typeof (data?.isPublic ?? data?.is_public) === 'boolean' ? Boolean(data?.isPublic ?? data?.is_public) : undefined,
-     isEncrypted: typeof (data?.isEncrypted ?? data?.is_encrypted) === 'boolean' ? Boolean(data?.isEncrypted ?? data?.is_encrypted) : undefined,
-     isAgentic: typeof (data?.isAgentic ?? data?.is_agentic) === 'boolean' ? Boolean(data?.isAgentic ?? data?.is_agentic) : undefined,
-     isWorkspace: hasWorkspaceIntent ? (personalIntent ? false : Boolean(workspaceId)) : undefined,
-     projectId: hasWorkspaceIntent ? (workspaceId ?? null) : undefined,
-     workspaceId: hasWorkspaceIntent ? (workspaceId ?? null) : undefined,
-     category: data?.category,
-     tags: Array.isArray(data?.tags) ? JSON.stringify(data.tags) : (data?.tags ?? undefined),
-     metadata: data?.metadata,
-     format: data?.format,
-     dek: data?.dek,
-     article: data?.article,
-     crdt: data?.crdt,
-     attachments: data?.attachments,
-     parentNoteId: data?.parentNoteId ?? data?.parent_note_id,
-     status: data?.status,
-     updatedAt: new Date().toISOString(),
-    } as any);
+    const jwt = await getJwt();
+    if (jwt) {
+      try {
+        return await updateNoteSecure(noteId, data, jwt);
+      } catch (err: any) {
+        console.warn('[client-ops] updateNoteSecure failed:', err?.message || err);
+      }
+    }
   }
 
   return { $id: noteId, ...data };
@@ -249,11 +201,6 @@ export async function updateNote(noteId: string, data: any) {
 
 export async function deleteNote(noteId: string) {
   await cancelPendingFlush(noteId);
-  try {
-    const { deleteNoteTurso } = await import('@/lib/actions/turso-ops');
-    void deleteNoteTurso(noteId).catch(() => {});
-  } catch {}
-
   const jwt = await getJwt();
   if (jwt) {
     return deleteNoteSecure(noteId, jwt).catch(() => ({ success: true }));
@@ -264,56 +211,14 @@ export async function deleteNote(noteId: string) {
 // --- Goals CRUD ---
 export async function createGoal(data: any) {
   const goalId = data?.$id || data?.id || `goal_${Date.now()}`;
-  let userId = data?.userId || data?.creatorId;
-  if (!userId && typeof window !== 'undefined') {
-    try {
-      const { getKylrixPulse, getCurrentUser } = await import('@/lib/data');
-      const pulse = getKylrixPulse();
-      if (pulse?.$id) {
-        userId = pulse.$id;
-      } else {
-        const u = await getCurrentUser().catch(() => null);
-        if (u?.$id) userId = u.$id;
-      }
-      if (!userId) userId = await getBetterAuthUserId();
-    } catch {}
-  }
-
-  // Primary write to Turso
-  if (userId && userId !== 'guest') {
-    try {
-      const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
-      // The link alone defines workspace membership; a client that only sends workspaceId
-      // must still get isWorkspace stamped or the row hides from every workspace view.
-      const workspaceId = resolveNoteWorkspaceId(data);
-      void upsertGoalTurso({
-        id: goalId,
-        userId,
-        title: data?.title || 'Untitled Goal',
-        description: data?.description || '',
-        status: data?.status || 'todo',
-        priority: data?.priority || 'medium',
-        dueDate: data?.dueDate || null,
-        completedAt: data?.completedAt || null,
-        isWorkspace: Boolean(workspaceId),
-        projectId: workspaceId,
-        workspaceId,
-        tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags || null),
-        metadata: buildGoalMetadata(data) ? JSON.stringify(buildGoalMetadata(data)) : undefined,
-        createdAt: data?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }).catch((e) => console.warn('[client-ops] Turso createGoal mirror failed:', e));
-    } catch {}
-  }
 
   const jwt = await getJwt();
   if (jwt) {
     try {
-      const { createGoalSecure } = await import('./secure-ops');
-      // Pin the client-mirrored id so the secure write upserts the same row instead of minting a twin.
+      // Pin the client id so the secure write upserts the same row instead of minting a twin.
       return await createGoalSecure({ ...data, $id: goalId, id: goalId }, jwt);
     } catch (err: any) {
-      console.warn('[client-ops] Appwrite createGoalSecure bypassed (saved to Turso):', err?.message);
+      console.warn('[client-ops] createGoalSecure failed:', err?.message);
       return { $id: goalId, ...data };
     }
   }
@@ -321,75 +226,18 @@ export async function createGoal(data: any) {
 }
 
 export async function updateGoal(goalId: string, data: any) {
-  let userId = data?.userId || data?.creatorId;
-  if (!userId && typeof window !== 'undefined') {
-    try {
-      const { getKylrixPulse, getCurrentUser } = await import('@/lib/data');
-      const pulse = getKylrixPulse();
-      if (pulse?.$id) {
-        userId = pulse.$id;
-      } else {
-        const u = await getCurrentUser().catch(() => null);
-        if (u?.$id) userId = u.$id;
-      }
-      if (!userId) userId = await getBetterAuthUserId();
-    } catch {}
-  }
-
-  // 1. Primary write to Turso
-  if (userId && userId !== 'guest') {
-    try {
-      const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
-      const hasProjectField = 'projectId' in data || 'project_id' in data;
-      const hasWorkspaceField = 'workspaceId' in data || 'workspace_id' in data;
-      const projectId = hasProjectField ? (data.projectId ?? data.project_id ?? null) : undefined;
-      const workspaceId = hasWorkspaceField
-        ? (data.workspaceId ?? data.workspace_id ?? null)
-        : projectId;
-      // Explicit personal intent must clear BOTH columns, or the goal stays hidden in personal.
-      const personalIntent = data?.isWorkspace === false || (hasProjectField && projectId === null);
-
-      const result = await upsertGoalTurso({
-        id: goalId,
-        userId,
-        title: data?.title,
-        description: data?.description,
-        status: data?.status,
-        priority: data?.priority,
-        dueDate: data?.dueDate,
-        completedAt: data?.completedAt,
-        isWorkspace: personalIntent
-          ? false
-          : (typeof data?.isWorkspace === 'boolean' ? data.isWorkspace : undefined),
-        projectId: personalIntent ? null : projectId,
-        workspaceId: personalIntent ? null : workspaceId,
-        tags: Array.isArray(data?.tags || data?.labels) ? JSON.stringify(data.tags || data.labels) : (data?.tags ?? undefined),
-        metadata: buildGoalMetadata(data),
-        updatedAt: new Date().toISOString(),
-      } as any);
-      if (!result.success) {
-        throw new Error(result.error || 'Turso goal update failed');
-      }
-      return { $id: goalId, id: goalId, ...data, userId };
-    } catch (err) {
-      console.error('[client-ops] Turso updateGoal failed:', err);
-      throw err;
-    }
+  const jwt = await getJwt();
+  if (jwt) {
+    return await updateGoalSecure(goalId, data, jwt);
   }
   return { $id: goalId, ...data };
 }
 
 export async function deleteGoal(goalId: string) {
   await cancelPendingFlush(goalId);
-  try {
-    const { deleteGoalTurso } = await import('@/lib/actions/turso-ops');
-    void deleteGoalTurso(goalId).catch(() => {});
-  } catch {}
-
   const jwt = await getJwt();
   if (jwt) {
     try {
-      const { deleteGoalSecure } = await import('./secure-ops');
       return await deleteGoalSecure(goalId, jwt);
     } catch {}
   }

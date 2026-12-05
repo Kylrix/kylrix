@@ -15,6 +15,35 @@ const {
   getActor,
 } = shared;
 
+async function assertRowOwner(
+  table: typeof schema.forms | typeof schema.events | typeof schema.goals,
+  id: string,
+  userId: string,
+  label: string,
+) {
+  const rows = await db
+    .select({ userId: (table as any).userId })
+    .from(table as any)
+    .where(eq((table as any).id, id))
+    .limit(1);
+  if (rows.length > 0 && rows[0].userId !== userId) {
+    throw new Error(`${label} not found`);
+  }
+}
+
+async function assertWorkspaceOwner(workspaceId: string, userId: string) {
+  const { getWorkspaceTurso } = await import('@/lib/actions/turso-ops');
+  const res = await getWorkspaceTurso(workspaceId);
+  const workspace = res.workspace as any;
+  if (!res.success || !workspace) {
+    throw new Error('Workspace not found');
+  }
+  const ownerId = workspace.ownerId || workspace.creatorId || '';
+  if (ownerId !== userId) {
+    throw new Error('Forbidden');
+  }
+}
+
 export async function getPublicFormDataSecure(formId: string) {
   let row: any = null;
 
@@ -288,6 +317,16 @@ export async function createProjectSecure(data: any, jwt?: string) {
   const now = new Date().toISOString();
   const projectId = data?.$id || data?.id || ulid();
 
+  const existingRows = await db
+    .select({ creatorId: schema.workspaces.creatorId, ownerId: schema.workspaces.ownerId })
+    .from(schema.workspaces)
+    .where(eq(schema.workspaces.id, projectId))
+    .limit(1);
+  const existingOwner = existingRows[0]?.ownerId || existingRows[0]?.creatorId;
+  if (existingOwner && existingOwner !== actor.$id) {
+    throw new Error('Forbidden');
+  }
+
   const { upsertProjectTurso } = await import('@/lib/actions/turso-ops');
   await upsertProjectTurso({
     id: projectId,
@@ -353,6 +392,7 @@ export async function updateProjectSecure(projectId: string, data: any, _permiss
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized: Session expired or invalid');
   }
+  await assertWorkspaceOwner(projectId, actor.$id);
 
   const { upsertProjectTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
@@ -382,6 +422,7 @@ export async function deleteProjectSecure(
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized: Session expired or invalid');
   }
+  await assertWorkspaceOwner(projectId, actor.$id);
 
   const { deleteWorkspaceTurso } = await import('@/lib/actions/turso-ops');
   await deleteWorkspaceTurso(projectId);
@@ -562,6 +603,7 @@ export async function createFormSecure(data: any, jwt?: string) {
   assertContentLimit(data?.description, CONTENT_LIMITS.formDescription, 'Form description');
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
+  await assertRowOwner(schema.forms, id, actor.$id, 'Form');
 
   const payload: Record<string, any> = {
     id,
@@ -605,8 +647,9 @@ export async function createFormSecure(data: any, jwt?: string) {
 
 export async function listUserFormsSecure(userId?: string, jwt?: string) {
   const actor = await getActor(jwt);
-  const targetId = userId || actor?.$id;
-  if (!targetId) return { rows: [], total: 0 };
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const targetId = userId || actor.$id;
+  if (targetId !== actor.$id) throw new Error('Forbidden');
 
   const { listFormsTurso } = await import('@/lib/actions/turso-ops');
   const res = await listFormsTurso(targetId);
@@ -616,6 +659,7 @@ export async function listUserFormsSecure(userId?: string, jwt?: string) {
 export async function updateFormSecure(formId: string, data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.forms, formId, actor.$id, 'Form');
 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -658,6 +702,7 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
 export async function deleteFormSecure(formId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.forms, formId, actor.$id, 'Form');
 
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('forms', undefined, formId);
@@ -692,6 +737,7 @@ export async function createEventSecure(data: any, jwt?: string) {
   // Honor the client/draft id so the UI never keeps an id that was not persisted.
   const id = data?.$id || data?.id || ulid();
   const now = new Date().toISOString();
+  await assertRowOwner(schema.events, id, actor.$id, 'Event');
 
   // Forward every persisted event field; dropping workspace/calendar/all-day here silently
   // wrote events into the personal workspace with wrong metadata.
@@ -729,6 +775,7 @@ export async function createEventSecure(data: any, jwt?: string) {
 export async function updateEventSecure(eventId: string, data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.events, eventId, actor.$id, 'Event');
 
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -756,6 +803,7 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
 export async function deleteEventSecure(eventId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.events, eventId, actor.$id, 'Event');
 
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('events', undefined, eventId);
@@ -833,6 +881,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
   assertContentLimit(data?.description, CONTENT_LIMITS.goalDescription, 'Goal description');
   const id = data?.$id || data?.id || ulid();
   const workspaceId = data?.projectId || data?.workspaceId || null;
+  await assertRowOwner(schema.goals, id, actor.$id, 'Goal');
 
   const { buildGoalMetadata } = await import('@/lib/goals/metadata');
   await upsertGoalTurso({
@@ -859,6 +908,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
 export async function updateGoalSecure(goalId: string, data: any, jwt?: string): Promise<any> {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.goals, goalId, actor.$id, 'Goal');
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -897,6 +947,7 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
 export async function deleteGoalSecure(goalId: string, jwt?: string): Promise<void> {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+  await assertRowOwner(schema.goals, goalId, actor.$id, 'Goal');
 
   const { deleteGoalTurso } = await import('@/lib/actions/turso-ops');
   await deleteGoalTurso(goalId);
@@ -953,9 +1004,14 @@ export async function joinWorkspaceByInviteCodeSecure(
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
-  const { getWorkspaceTurso, invalidateResourceCache } = await import('@/lib/actions/turso-ops');
-  const res = await getWorkspaceTurso(workspaceId);
-  const workspace = res.workspace;
+  // Read directly: the invite-code lookup intentionally precedes membership.
+  const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+  const rows = await db
+    .select()
+    .from(schema.projects)
+    .where(eq(schema.projects.id, workspaceId))
+    .limit(1);
+  const workspace: any = rows[0] || null;
   if (!workspace) {
     return { success: false, error: 'Workspace not found' };
   }

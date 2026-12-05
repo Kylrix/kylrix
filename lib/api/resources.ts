@@ -265,6 +265,63 @@ async function assertOwnedGoal(tables: SystemTablesPort, actor: ApiActor, id: st
   return row;
 }
 
+/** Strict owner assertion for mutations. Shared/public visibility must never authorize writes. */
+async function assertNoteOwner(tables: SystemTablesPort, actor: ApiActor, id: string) {
+  const row = (await tables
+    .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
+    .catch(() => null)) as any;
+  if (!row || row.userId !== actor.userId) {
+    notFound('Note not found');
+  }
+  await assertObjectInWorkspace(tables, actor, 'note', id, row);
+  return row;
+}
+
+async function assertGoalOwner(tables: SystemTablesPort, actor: ApiActor, id: string) {
+  const row = (await tables
+    .getRow({ databaseId: FLOW_DB, tableId: TASKS, rowId: id })
+    .catch(() => null)) as any;
+  if (!row || row.userId !== actor.userId) {
+    notFound('Goal not found');
+  }
+  await assertObjectInWorkspace(tables, actor, 'goal', id, row);
+  return row;
+}
+
+async function assertTrashItemOwner(
+  tables: SystemTablesPort,
+  actor: ApiActor,
+  kind: string,
+  id: string,
+) {
+  let databaseId: string;
+  let tableId: string;
+  if (kind === 'vault' || kind === 'secret' || kind === 'credential') {
+    databaseId = KYLRIX_CONFIG.DATABASES.VAULT;
+    tableId = KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials';
+  } else if (kind === 'goal' || kind === 'task') {
+    databaseId = FLOW_DB;
+    tableId = TASKS;
+  } else if (kind === 'event' || kind === 'events') {
+    databaseId = FLOW_DB;
+    tableId = 'events';
+  } else if (kind === 'form' || kind === 'forms') {
+    databaseId = FLOW_DB;
+    tableId = 'forms';
+  } else {
+    databaseId = DB;
+    tableId = NOTES;
+  }
+  const row = (await tables
+    .getRow({ databaseId, tableId, rowId: id })
+    .catch(() => null)) as any;
+  if (!row || row.userId !== actor.userId) {
+    notFound('Item not found');
+  }
+  await assertObjectInWorkspace(tables, actor, kind, id, row);
+  return row;
+}
+
 const CHAT_DB = KYLRIX_CONFIG.DATABASES.CHAT;
 const PROJECT_OBJECTS = 'project_objects';
 
@@ -768,7 +825,7 @@ export const ApiResources = {
     const requestedWs = body?.workspaceId || body?.projectId ? String(body.workspaceId || body.projectId) : null;
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
-    await assertOwnedNote(tables, actor, id);
+    await assertNoteOwner(tables, actor, id);
 
     const patch: Record<string, unknown> = {
       updatedAt: new Date().toISOString(),
@@ -846,7 +903,7 @@ export const ApiResources = {
   async deleteNote(actor: ApiActor, id: string) {
     requireScope(actor, 'notes:write');
     const tables = systemTables();
-    await assertOwnedNote(tables, actor, id);
+    await assertNoteOwner(tables, actor, id);
     await tables.updateRow({
       databaseId: DB,
       tableId: NOTES,
@@ -1049,7 +1106,7 @@ export const ApiResources = {
     }
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
-    const before = await assertOwnedGoal(tables, actor, id);
+    const before = await assertGoalOwner(tables, actor, id);
     const patch = buildGoalUpdatePatch(body);
     if (requestedWs) {
       patch.isWorkspace = true;
@@ -1113,7 +1170,7 @@ export const ApiResources = {
   async deleteGoal(actor: ApiActor, id: string) {
     requireScope(actor, 'goals:write');
     const tables = systemTables();
-    await assertOwnedGoal(tables, actor, id);
+    await assertGoalOwner(tables, actor, id);
     await tables.updateRow({
       databaseId: FLOW_DB,
       tableId: TASKS,
@@ -1181,6 +1238,10 @@ export const ApiResources = {
     requireScope(actor, 'flows:read');
     const wf = await WorkflowDbService.getByWorkflowId(id);
     if (!wf) badRequest('Flow not found');
+    const w = wf as any;
+    if (w.ownerId !== actor.userId && !w.isPublic && !w.isGuest) {
+      notFound('Flow not found');
+    }
     return wf;
   },
 
@@ -1207,7 +1268,8 @@ export const ApiResources = {
     requireScope(actor, 'flows:write');
     const wf = await WorkflowDbService.getByWorkflowId(id);
     if (!wf) badRequest('Flow not found');
-    await WorkflowDbService.deleteWorkflow(id);
+    if ((wf as any).ownerId !== actor.userId) badRequest('Flow not found');
+    await WorkflowDbService.deleteWorkflow(id, actor.userId);
     return { id, deleted: true };
   },
 
@@ -3981,7 +4043,7 @@ export const ApiResources = {
     if (!id) badRequest('id required');
     const kind = String(body.kind || body.type || 'note').toLowerCase();
     const tables = systemTables();
-    await assertObjectInWorkspace(tables, actor, kind, id);
+    await assertTrashItemOwner(tables, actor, kind, id);
     const now = new Date().toISOString();
 
     const targetTbl = kind === 'goal' || kind === 'task' ? TASKS : (kind === 'vault' || kind === 'secret' || kind === 'credential' ? 'credentials' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : NOTES);
@@ -4050,7 +4112,7 @@ export const ApiResources = {
     if (!id) badRequest('id required');
     const kind = String(body.kind || body.type || 'note').toLowerCase();
     const tables = systemTables();
-    await assertObjectInWorkspace(tables, actor, kind, id);
+    await assertTrashItemOwner(tables, actor, kind, id);
 
     const targetTbl = kind === 'goal' || kind === 'task' ? TASKS : (kind === 'vault' || kind === 'secret' || kind === 'credential' ? 'credentials' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : NOTES);
 

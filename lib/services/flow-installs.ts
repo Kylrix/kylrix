@@ -77,9 +77,15 @@ export const FlowInstallService = {
     const scopeType = params.scope.type as FlowScopeType;
     const now = new Date().toISOString();
 
+    const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
+    const isBuiltin = params.flowId.startsWith('kylrix-');
+    if (!wf && !isBuiltin) throw new Error('Flow not found');
+    if (wf && !(wf as any).isPublic && !(wf as any).isGuest && (wf as any).ownerId !== params.installerId) {
+      throw new Error('Forbidden');
+    }
+
     const existing = await this.findActive(params.flowId, params.installerId, scopeKey);
     if (existing) {
-      const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
       await ensureFlowSchedules(params.installerId, params.flowId);
       return {
         install: existing,
@@ -87,10 +93,6 @@ export const FlowInstallService = {
         installCount: (wf as any)?.installCount ?? null,
       };
     }
-
-    const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
-    const isBuiltin = params.flowId.startsWith('kylrix-');
-    if (!wf && !isBuiltin) throw new Error('Flow not found');
 
     const id = ulid();
     await db.insert(schema.flowInstalls).values({
@@ -168,7 +170,12 @@ export const FlowInstallService = {
     await db
       .update(schema.flowInstalls)
       .set({ status: 'revoked', updatedAt: new Date().toISOString() })
-      .where(eq(schema.flowInstalls.id, params.installId));
+      .where(
+        and(
+          eq(schema.flowInstalls.id, params.installId),
+          eq(schema.flowInstalls.installerId, params.installerId),
+        ),
+      );
 
     if (flowId) {
       const remaining = await db

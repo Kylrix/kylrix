@@ -88,7 +88,8 @@ export async function upsertVectors(
 export async function queryVectorize(
   vector: number[],
   topK: number = 5,
-  returnValues: boolean = false
+  returnValues: boolean = false,
+  metadataFilter?: Record<string, unknown>
 ): Promise<VectorMatch[]> {
   if (!CLOUDFLARE_API_TOKEN) {
     throw new Error('CLOUDFLARE_API_TOKEN is not configured');
@@ -107,6 +108,7 @@ export async function queryVectorize(
       topK,
       returnValues,
       returnMetadata: 'all',
+      ...(metadataFilter ? { filter: metadataFilter } : {}),
     }),
   });
 
@@ -127,7 +129,11 @@ export async function queryVectorize(
 /**
  * High-level semantic search across indexed items
  */
-export async function searchSemantic(queryText: string, topK: number = 5): Promise<VectorMatch[]> {
+export async function searchSemantic(
+  queryText: string,
+  topK: number = 5,
+  metadataFilter?: Record<string, unknown>
+): Promise<VectorMatch[]> {
   const vector = await generateEmbedding(queryText);
-  return queryVectorize(vector, topK);
+  return queryVectorize(vector, topK, false, metadataFilter);
 }

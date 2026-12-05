@@ -138,6 +138,37 @@ export async function recordLightningZapOrTipAction(input: {
   const { amountUsd, provider, txHash, sponsorName, sponsorMessage, isAnonymous, isPublic, jwt } = input;
   const user = await getAuthenticatedUserForBillingAction({ jwt }).catch(() => null);
 
+  if (!user?.$id) {
+    return { success: false, error: 'Sign in to record a sponsorship.' } as const;
+  }
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 100_000) {
+    return { success: false, error: 'Invalid sponsorship amount.' } as const;
+  }
+  if (provider === 'manual') {
+    const { requireAdmin } = await import('@/lib/services/internal/admin');
+    try {
+      requireAdmin(user);
+    } catch {
+      return { success: false, error: 'Only admins can record manual sponsorships.' } as const;
+    }
+  } else if (!String(txHash || '').trim()) {
+    return { success: false, error: 'Payment reference is required.' } as const;
+  }
+
+  if (txHash) {
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const existing = await db
+      .select({ id: schema.sponsorships.id })
+      .from(schema.sponsorships)
+      .where(eq(schema.sponsorships.txHash, txHash))
+      .limit(1);
+    if (existing.length) {
+      return { success: false, error: 'This payment reference was already recorded.' } as const;
+    }
+  }
+
   const resolvedBadge = resolveBadgeForAmount(amountUsd);
   const tier = resolvedBadge?.tier || 'supporter';
 

@@ -37,7 +37,15 @@ export type TokenAction =
   | 'settle_claim';
 
 export const VIEWER_COOKIE = 'kylrix_viewer_id';
-const viewerSecret = () => String(process.env.VIEWER_TOKEN_SECRET || process.env.BETTER_AUTH_SECRET || 'kylrix-viewer-secret');
+const viewerSecret = () => {
+  const configured = String(process.env.VIEWER_TOKEN_SECRET || process.env.BETTER_AUTH_SECRET || '');
+  if (configured) return configured;
+  // A hardcoded fallback would let anyone forge viewer tokens in production.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('VIEWER_TOKEN_SECRET or BETTER_AUTH_SECRET must be configured');
+  }
+  return 'kylrix-viewer-secret-dev-only';
+};
 const signViewerToken = (payload: string) => createHmac('sha256', viewerSecret()).update(payload).digest('base64url');
 
 export const issueViewerToken = () => {

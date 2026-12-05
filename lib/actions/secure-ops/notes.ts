@@ -332,6 +332,11 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
   }
 
   const reservedRowId = data?.$id || data?.id || (await import('@/lib/utils/ulid')).ulid();
+  const { getNoteTurso, upsertNoteTurso } = await import('@/lib/actions/turso-ops');
+  const existing = (await getNoteTurso(reservedRowId))?.row || null;
+  if (existing && existing.userId !== actor.$id) {
+    throw new Error('Not found or unauthorized');
+  }
   const { clampNoteTitle } = await import('@/constants/noteTitle');
   if (data && typeof data === 'object') {
     data.title = clampNoteTitle((data as any).title, 'Untitled Thought');
@@ -409,8 +414,13 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
     throw new Error('Unauthorized: Session expired or invalid');
   }
 
-  const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
+  const { upsertNoteTurso, getNoteTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
+  const existingRow = (await getNoteTurso(noteId))?.row || null;
+  // Ownership is required for mutations; public/shared visibility must never authorize writes.
+  if (existingRow && existingRow.userId && existingRow.userId !== actor.$id) {
+    throw new Error('Not found or unauthorized');
+  }
 
   if (data.title !== undefined) {
     const { clampNoteTitle } = await import('@/constants/noteTitle');
@@ -422,11 +432,6 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
       '@/lib/limits/content-limits'
     );
     const { canUseArticleMode } = await import('@/lib/limits/article-access');
-    let existingRow: any = null;
-    if (data.article !== undefined || textLength(data.content) > CONTENT_LIMITS.noteFree) {
-      const { getNoteTurso } = await import('@/lib/actions/turso-ops');
-      existingRow = (await getNoteTurso(noteId).catch(() => null))?.row || null;
-    }
     if (data.article === true && !existingRow?.article && !(await canUseArticleMode(actor.$id))) {
       throw new Error('Article mode is a paid feature. Upgrade to publish long-form articles.');
     }
@@ -505,7 +510,11 @@ export async function deleteNoteSecure(noteId: string, jwt?: string) {
     throw new Error('Unauthorized: Session expired or invalid');
   }
 
-  const { deleteNoteTurso } = await import('@/lib/actions/turso-ops');
+  const { deleteNoteTurso, getNoteTurso } = await import('@/lib/actions/turso-ops');
+  const existing = (await getNoteTurso(noteId))?.row || null;
+  if (existing && existing.userId && existing.userId !== actor.$id) {
+    throw new Error('Not found or unauthorized');
+  }
   await deleteNoteTurso(noteId);
 
   return JSON.parse(JSON.stringify({ $id: noteId, success: true }));

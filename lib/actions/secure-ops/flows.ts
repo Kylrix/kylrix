@@ -70,10 +70,17 @@ export async function requestFlowPublishSecure(params: {
   jwt?: string;
   actorId?: string;
 }) {
-  let userId = params.actorId;
-  if (!userId) {
-    const actor = await getActor(params.jwt);
-    userId = actor?.$id;
+  const actor = await getActor(params.jwt);
+  let userId = actor?.$id;
+  if (!userId && params.actorId) {
+    // Only server-internal callers (API routes) may supply an actor id. Direct
+    // browser invocations are bound to the session so actorId cannot be spoofed.
+    let directAction = false;
+    try {
+      const { headers } = await import('next/headers');
+      directAction = Boolean((await headers()).get('next-action'));
+    } catch {}
+    if (!directAction) userId = params.actorId;
   }
   if (!userId) throw new Error('Unauthorized');
 

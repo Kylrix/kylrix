@@ -167,10 +167,8 @@ export async function deleteWorkflowAction(workflowId: string, jwt?: string) {
     const id = String(workflowId || '').trim();
     if (!id) throw new Error('workflowId is required');
 
-    // Note: Appwrite document-level security will automatically reject 
-    // unauthorized delete attempts on the database layer, but we add 
-    // explicit check for consistency.
-    await WorkflowDbService.deleteWorkflow(id);
+    // Ownership is enforced at the query layer: only the owner's row is deleted.
+    await WorkflowDbService.deleteWorkflow(id, actor.$id);
     return { success: true };
   } catch (err: any) {
     console.error('[deleteWorkflowAction] Exception:', err);

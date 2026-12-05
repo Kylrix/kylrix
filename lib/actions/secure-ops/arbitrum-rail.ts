@@ -23,6 +23,12 @@ export async function createPaymentIntentAction(input: PaymentIntentInput) {
     if (!actor) {
         throw new Error('Unauthorized');
     }
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        throw new Error('Invalid payment amount');
+    }
+    if (input.chainId !== 42161 && input.chainId !== 421614) {
+        throw new Error('Unsupported chain');
+    }
 
     const tablesDB = systemTables();
     const intentId = ulid();
@@ -88,6 +94,24 @@ export async function submitGasRelayAction(input: {
         throw new Error('Payment intent already processed');
     }
 
+    if (input.chainId !== 42161 && input.chainId !== 421614) {
+        throw new Error('Unsupported chain');
+    }
+    if (Number(intent.chainId) !== Number(input.chainId)) {
+        throw new Error('Chain does not match payment intent');
+    }
+    let intentAmount: bigint;
+    let requestedAmount: bigint;
+    try {
+        intentAmount = BigInt(intent.amount);
+        requestedAmount = BigInt(input.amount);
+    } catch {
+        throw new Error('Invalid payment amount');
+    }
+    if (requestedAmount !== intentAmount || requestedAmount <= 0n) {
+        throw new Error('Amount does not match payment intent');
+    }
+
     const rpcUrl = input.chainId === 421614
         ? 'https://sepolia-rollup.arbitrum.io/rpc'
         : 'https://arb1.arbitrum.io/rpc';
@@ -127,7 +151,12 @@ export async function submitGasRelayAction(input: {
             throw new Error('EIP-712 signature verification failed');
         }
 
-        const privateKey = process.env.SYSTEM_WALLET_PRIVATE_KEY || '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+        const configuredKey = process.env.SYSTEM_WALLET_PRIVATE_KEY;
+        if (!configuredKey && process.env.NODE_ENV === 'production') {
+          // The dev fallback key is public; using it in production would let anyone sign transfers.
+          throw new Error('SYSTEM_WALLET_PRIVATE_KEY must be configured in production');
+        }
+        const privateKey = configuredKey || '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
         const account = privateKeyToAccount(privateKey as `0x${string}`);
         const chainConfig = input.chainId === 421614 ? arbitrumSepolia : arbitrum;
 

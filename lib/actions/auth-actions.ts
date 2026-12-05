@@ -20,7 +20,13 @@ import { createReadCache } from '@/lib/server/read-cache';
 const logReadCache = createReadCache(60_000);
 
 function getAppwriteSecret(): string {
-  return process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET || 'secret-key-fallback';
+  const configured = process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET;
+  if (configured) return configured;
+  // A public fallback would let anyone forge passkey challenge tokens.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('A challenge signing secret must be configured in production');
+  }
+  return 'secret-key-fallback-dev-only';
 }
 
 async function resolveOrigin(overrideHostname?: string, overrideHostHeader?: string): Promise<{ rpID: string; origin: string }> {

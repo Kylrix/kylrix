@@ -4,8 +4,23 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
  * Computes a cryptographically secure HMAC signature for user billing tier claims in user prefs.
  * Prevents client-side manipulation via account.updatePrefs().
  */
+function subscriptionSigningSecret(): string {
+  const configured = String(
+    process.env.APPWRITE_API_KEY ||
+      process.env.VIEWER_TOKEN_SECRET ||
+      process.env.BETTER_AUTH_SECRET ||
+      ''
+  );
+  if (configured) return configured;
+  // A public fallback would let anyone forge Pro entitlement signatures.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('A subscription signing secret must be configured');
+  }
+  return 'kylrix-subscription-key-dev-only';
+}
+
 export function computeSubscriptionSig(userId: string, tier: string, expiresAtIso: string): string {
-  const secret = process.env.APPWRITE_API_KEY || process.env.VIEWER_TOKEN_SECRET || 'kylrix-subscription-key';
+  const secret = subscriptionSigningSecret();
   return createHmac('sha256', secret).update(`${userId}:${tier}:${expiresAtIso}`).digest('hex');
 }
 

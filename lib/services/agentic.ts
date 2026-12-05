@@ -1,7 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { getNamedListCache } from './list-cache';
 
 export type AgentFramework = 'kylrix' | 'openclaw' | 'hermes';
@@ -117,7 +117,7 @@ export const AgenticService = {
     await db
       .update(schema.agents)
       .set({ status, updatedAt: now })
-      .where(eq(schema.agents.id, agentId));
+      .where(and(eq(schema.agents.id, agentId), eq(schema.agents.ownerId, userId)));
 
     agentsCache.invalidate();
     return { id: agentId, status };

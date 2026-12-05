@@ -168,6 +168,20 @@ export async function hasAgentByokKeyAction(params?: { provider?: string; jwt?: 
 }
 
 export async function getDecryptedAgentByokKey(userId: string, provider: string): Promise<string | null> {
+  // Exported from a 'use server' module: browser invocations must match the
+  // authenticated session. Server-internal callers (no next-action header) may
+  // pass the owner id explicitly.
+  try {
+    const { headers } = await import('next/headers');
+    const hdrs = await headers();
+    if (hdrs.get('next-action')) {
+      const actor = await getActor();
+      if (!actor?.$id || actor.$id !== userId) return null;
+    }
+  } catch {
+    // No request context (background job / cron): server-internal caller.
+  }
+
   const normProvider = provider.trim().toLowerCase();
   const providerAliases = normProvider === 'gemini' || normProvider === 'google' ? ['gemini', 'google'] : [normProvider];
 

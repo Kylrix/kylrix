@@ -9,11 +9,42 @@ import { ulid } from '@/lib/utils/ulid';
 
 const { getActor } = shared;
 
+/** Sharing changes require ownership of the underlying resource. */
+async function assertCanManageResource(userId: string, resourceType: string, resourceId: string) {
+  const kind = String(resourceType || '').toLowerCase();
+  if (kind === 'note' || kind === 'idea') {
+    const rows = await db.select({ userId: schema.notes.userId }).from(schema.notes)
+      .where(eq(schema.notes.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId) return;
+  } else if (kind === 'task' || kind === 'goal') {
+    const rows = await db.select({ userId: schema.goals.userId }).from(schema.goals)
+      .where(eq(schema.goals.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId) return;
+  } else if (kind === 'project' || kind === 'workspace' || kind === 'form') {
+    const projects = await db
+      .select({ creatorId: schema.projects.creatorId, ownerId: schema.projects.ownerId })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, resourceId))
+      .limit(1);
+    const projectOwner = projects[0]?.ownerId || projects[0]?.creatorId;
+    if (projectOwner && projectOwner === userId) return;
+    const forms = await db
+      .select({ userId: schema.forms.userId, creatorId: schema.forms.creatorId })
+      .from(schema.forms)
+      .where(eq(schema.forms.id, resourceId))
+      .limit(1);
+    const formOwner = forms[0]?.userId || forms[0]?.creatorId;
+    if (formOwner && formOwner === userId) return;
+  }
+  throw new Error('Forbidden');
+}
+
 export async function grantPermissionSecure(input: PermissionChangeInput) {
   const requester = await getActor(input.jwt);
   if (!requester) {
     throw new Error('Unauthorized');
   }
+  await assertCanManageResource(requester.$id, input.resourceType, input.resourceId);
 
   const id = ulid();
   const now = new Date().toISOString();
@@ -67,6 +98,7 @@ export async function revokePermissionSecure(input: {
 }) {
   const requester = await getActor(input.jwt);
   if (!requester) throw new Error('Unauthorized');
+  await assertCanManageResource(requester.$id, input.resourceType, input.resourceId);
 
   try {
     await db
@@ -90,6 +122,22 @@ export async function getResourceCollaboratorsSecure(input: {
 }) {
   const requester = await getActor(input.jwt);
   if (!requester) throw new Error('Unauthorized');
+  let canView = false;
+  try {
+    await assertCanManageResource(requester.$id, input.resourceType, input.resourceId);
+    canView = true;
+  } catch {}
+  if (!canView) {
+    const ownRow = await db
+      .select({ id: schema.collaborators.id })
+      .from(schema.collaborators)
+      .where(and(
+        eq(schema.collaborators.resourceId, input.resourceId),
+        eq(schema.collaborators.userId, requester.$id),
+      ))
+      .limit(1);
+    if (ownRow.length === 0) throw new Error('Forbidden');
+  }
 
   try {
     const rows = await db

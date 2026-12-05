@@ -7,6 +7,7 @@ import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
 import { invalidateRowCache } from '@/lib/actions/secure-ops/shared';
 import { CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
 import { createReadCache } from '@/lib/server/read-cache';
+import { verifyInternalWriteCapability } from '@/lib/security/internal-capabilities';
 
 function tooLong(length: number, limit: number, label: string) {
   return `${label} is too long (${length.toLocaleString('en-US')} characters). The limit is ${limit.toLocaleString('en-US')} characters.`;
@@ -105,6 +106,8 @@ function noteUpsertParts(data: Record<string, any>, fallbackNow: string) {
   const insertPayload = stripUndefined({ ...shaped });
   const updatePayload = stripUndefined({ ...shaped });
   if (!hasExplicitCreatedAt) delete (updatePayload as any).createdAt;
+  // Ownership is immutable on conflict: a stale/forged upsert must never re-home a row.
+  delete (updatePayload as any).userId;
   return { insertPayload, updatePayload };
 }
 
@@ -436,12 +439,16 @@ export async function getUserPasswordSyncStatusTurso(_userIdentifier: {
 // ========================================================
 
 export async function upsertKeychainTurso(data: typeof schema.keychain.$inferInsert) {
+  await enforceDirectActionScope(data.userId);
   try {
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
+    const updatePayload: Record<string, any> = { ...payload };
+    delete updatePayload.userId;
+    delete updatePayload.createdAt;
     await db.insert(schema.keychain).values(payload).onConflictDoUpdate({
       target: schema.keychain.id,
-      set: payload,
+      set: updatePayload,
     });
     readCache.invalidate('keychain:');
     return { success: true };
@@ -646,7 +653,56 @@ export const resolveAllUserIds = cache(async function resolveAllUserIds(userId: 
   return resolvedIds;
 });
 
+/**
+ * `'use server'` exports become browser-callable action endpoints. When this module is
+ * invoked as an action (Next-Action header present), return the signed-in user id.
+ * Server-internal callers (webhooks, cron jobs, API routes) carry no action header and
+ * get `undefined`, so they keep working unchanged.
+ */
+async function directActionCallerId(): Promise<string | null | undefined> {
+  try {
+    const { headers } = await import('next/headers');
+    const hdrs = await headers();
+    if (!hdrs.get('next-action')) return undefined;
+    const { auth } = await import('@/lib/auth/better-auth');
+    const session = await auth.api.getSession({ headers: hdrs }).catch(() => null);
+    return session?.user?.id || null;
+  } catch {
+    return undefined;
+  }
+}
+
+async function enforceDirectActionScope(userId?: string | null): Promise<void> {
+  if (!userId || userId === 'guest' || userId === 'thread') return;
+  const callerId = await directActionCallerId();
+  if (callerId === undefined) return;
+  if (!callerId) throw new Error('Unauthorized');
+  if (callerId === userId) return;
+  const aliases = await resolveAllUserIds(callerId).catch(() => [callerId] as string[]);
+  if (!aliases.includes(userId)) throw new Error('Forbidden');
+}
+
+/**
+ * Rejects direct browser invocations of writers that only have trusted
+ * server-internal callers (webhooks, cron, API routes, secure actions).
+ */
+async function rejectDirectActionCall(): Promise<void> {
+  let hdrs: any;
+  try {
+    const { headers } = await import('next/headers');
+    hdrs = await headers();
+  } catch {
+    return;
+  }
+  if (hdrs.get('next-action')) throw new Error('Forbidden');
+}
+
+function requireInternalWriteCapability(cap: unknown, scope: string): void {
+  if (!verifyInternalWriteCapability(cap, scope)) throw new Error('Forbidden');
+}
+
 export const listKeychainTurso = cache(async function listKeychainTurso(userId: string) {
+  await enforceDirectActionScope(userId);
   return readCache.run(`keychain:${userId}`, async () => {
     try {
       const allUserIds = await resolveAllUserIds(userId);
@@ -666,6 +722,12 @@ export const listKeychainTurso = cache(async function listKeychainTurso(userId: 
 
 export async function deleteKeychainTurso(id: string) {
   try {
+    const ownerRows = await db
+      .select({ userId: schema.keychain.userId })
+      .from(schema.keychain)
+      .where(eq(schema.keychain.id, id))
+      .limit(1);
+    await enforceDirectActionScope(ownerRows[0]?.userId);
     await db.delete(schema.keychain).where(eq(schema.keychain.id, id));
     readCache.invalidate('keychain:');
     return { success: true };
@@ -689,6 +751,7 @@ export async function upsertVaultItemTurso(data: any) {
     if (!vaultItemId || !userId) {
       return { success: false, error: 'Missing vault item id or userId' };
     }
+    await enforceDirectActionScope(userId);
     if (rawData.notes !== undefined) {
       const incomingLength = textLength(rawData.notes);
       if (incomingLength > CONTENT_LIMITS.vaultNotes) {
@@ -944,6 +1007,12 @@ export const listVaultItemsTurso = cache(async function listVaultItemsTurso(user
 
 export async function deleteVaultItemTurso(id: string) {
   try {
+    const ownerRows = await db
+      .select({ userId: schema.vaultItems.userId })
+      .from(schema.vaultItems)
+      .where(eq(schema.vaultItems.id, id))
+      .limit(1);
+    if (ownerRows[0]) await enforceDirectActionScope(ownerRows[0].userId);
     invalidateResourceCache('vault', undefined, id);
     await db
       .update(schema.vaultItems)
@@ -981,6 +1050,7 @@ export async function upsertTotpSecretTurso(data: any) {
     if (!totpId || !userId) {
       return { success: false, error: 'Missing TOTP id or userId' };
     }
+    await enforceDirectActionScope(userId);
     invalidateResourceCache('totp', userId, totpId);
 
     const hasAccount = has('account') || has('accountName');
@@ -1136,6 +1206,12 @@ export const listTotpSecretsTurso = cache(async function listTotpSecretsTurso(us
 
 export async function deleteTotpSecretTurso(id: string) {
   try {
+    const ownerRows = await db
+      .select({ userId: schema.totpSecrets.userId })
+      .from(schema.totpSecrets)
+      .where(eq(schema.totpSecrets.id, id))
+      .limit(1);
+    if (ownerRows[0]) await enforceDirectActionScope(ownerRows[0].userId);
     invalidateResourceCache('totp', undefined, id);
     await db.delete(schema.totpSecrets).where(eq(schema.totpSecrets.id, id));
 
@@ -1170,7 +1246,7 @@ export async function upsertProjectTurso(data: Partial<typeof schema.projects.$i
       updatePayload.name = nameVal;
       updatePayload.title = titleVal;
     }
-    if (has('ownerId')) updatePayload.ownerId = data.ownerId || data.creatorId;
+    // Ownership is immutable on conflict; only the insert may seed owner/creator.
     if (has('description') || has('summary')) {
       updatePayload.description = data.description ?? data.summary ?? '';
       updatePayload.summary = data.summary ?? data.description ?? null;
@@ -1265,6 +1341,7 @@ export async function deleteWorkspaceTurso(workspaceId: string) {
 }
 
 export const listWorkspacesTurso = cache(async function listWorkspacesTurso(userId: string) {
+  await enforceDirectActionScope(userId);
   const cacheKey = `workspaces:${userId}`;
   const cached = resourceCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -1368,6 +1445,36 @@ export async function getWorkspaceTurso(id: string) {
       .where(eq(schema.projects.id, id))
       .limit(1);
     if (rows.length === 0) return { success: false, workspace: null };
+
+    // Direct action calls must prove membership; workspace rows carry invite codes.
+    const callerId = await directActionCallerId();
+    if (callerId !== undefined) {
+      if (!callerId) throw new Error('Unauthorized');
+      const ws: any = rows[0];
+      const ownerId = ws.ownerId || ws.creatorId || '';
+      let allowed = ownerId === callerId || Boolean(ws.isPublic) || Boolean(ws.isAgentic);
+      if (!allowed) {
+        const member = await db
+          .select({ id: schema.workspaceMembers.id })
+          .from(schema.workspaceMembers)
+          .where(and(eq(schema.workspaceMembers.workspaceId, id), eq(schema.workspaceMembers.userId, callerId)))
+          .limit(1)
+          .catch(() => []);
+        const collaborator = await db
+          .select({ id: schema.collaborators.id })
+          .from(schema.collaborators)
+          .where(and(
+            eq(schema.collaborators.resourceId, id),
+            eq(schema.collaborators.resourceType, 'project'),
+            eq(schema.collaborators.userId, callerId),
+          ))
+          .limit(1)
+          .catch(() => []);
+        allowed = member.length > 0 || collaborator.length > 0;
+      }
+      if (!allowed) throw new Error('Forbidden');
+    }
+
     return { success: true, workspace: rows[0] };
   } catch (err: any) {
     console.error('[turso-ops] getWorkspaceTurso failed:', err);
@@ -1377,6 +1484,7 @@ export async function getWorkspaceTurso(id: string) {
 
 export async function upsertWorkspaceObjectTurso(data: typeof schema.projectObjects.$inferInsert) {
   try {
+    await enforceDirectActionScope((data as any).userId);
     await db.insert(schema.projectObjects).values(data).onConflictDoUpdate({
       target: schema.projectObjects.id,
       set: data,
@@ -1389,6 +1497,7 @@ export async function upsertWorkspaceObjectTurso(data: typeof schema.projectObje
 }
 
 export async function upsertUserSettingsTurso(data: typeof schema.userSettings.$inferInsert) {
+  await enforceDirectActionScope(data.userId);
   try {
     const updatedAt = new Date().toISOString();
     await db.insert(schema.userSettings).values({ ...data, updatedAt }).onConflictDoUpdate({
@@ -1408,6 +1517,7 @@ export async function upsertUserSettingsTurso(data: typeof schema.userSettings.$
 }
 
 export const getUserSettingsTurso = cache(async function getUserSettingsTurso(userId: string) {
+  await enforceDirectActionScope(userId);
   return readCache.run(`usersettings:${userId}`, async () => {
     try {
       const rows = await db
@@ -1424,6 +1534,7 @@ export const getUserSettingsTurso = cache(async function getUserSettingsTurso(us
 
 export async function listUserSessionsTurso(userId: string) {
   try {
+    await enforceDirectActionScope(userId);
     const rows = await db
       .select()
       .from(schema.session)
@@ -1436,7 +1547,16 @@ export async function listUserSessionsTurso(userId: string) {
 
 export async function deleteUserSessionTurso(sessionId: string) {
   try {
-    await db.delete(schema.session).where(eq(schema.session.id, sessionId));
+    const rows = await db
+      .select({ userId: schema.session.userId })
+      .from(schema.session)
+      .where(eq(schema.session.id, sessionId))
+      .limit(1);
+    if (!rows[0]) return { success: false, error: 'Session not found' };
+    await enforceDirectActionScope(rows[0].userId);
+    await db
+      .delete(schema.session)
+      .where(and(eq(schema.session.id, sessionId), eq(schema.session.userId, rows[0].userId)));
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message };
@@ -1445,11 +1565,17 @@ export async function deleteUserSessionTurso(sessionId: string) {
 
 export async function upsertThreadTurso(data: typeof schema.threads.$inferInsert) {
   try {
+    await enforceDirectActionScope((data as any).creatorId);
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
+    const updatePayload: Record<string, any> = { ...payload };
+    delete updatePayload.creatorId;
+    delete updatePayload.targetKind;
+    delete updatePayload.targetId;
+    delete updatePayload.createdAt;
     await db.insert(schema.threads).values(payload).onConflictDoUpdate({
       target: schema.threads.id,
-      set: payload,
+      set: updatePayload,
     });
     return { success: true };
   } catch (err: any) {
@@ -1460,11 +1586,16 @@ export async function upsertThreadTurso(data: typeof schema.threads.$inferInsert
 
 export async function upsertThreadMessageTurso(data: typeof schema.threadMessages.$inferInsert) {
   try {
+    await enforceDirectActionScope((data as any).senderId);
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
+    const updatePayload: Record<string, any> = { ...payload };
+    delete updatePayload.threadId;
+    delete updatePayload.senderId;
+    delete updatePayload.createdAt;
     await db.insert(schema.threadMessages).values(payload).onConflictDoUpdate({
       target: schema.threadMessages.id,
-      set: payload,
+      set: updatePayload,
     });
     return { success: true };
   } catch (err: any) {
@@ -1479,6 +1610,8 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
   }
 
   try {
+    const ownerIds = Array.from(new Set(items.map((i) => (i as any)?.userId).filter(Boolean))) as string[];
+    for (const uid of ownerIds) await enforceDirectActionScope(uid);
     if (items[0]?.userId) invalidateResourceCache('notes', items[0].userId);
     for (const item of items) {
       if (item?.id) invalidateResourceCache('notes', undefined, item.id);
@@ -1517,6 +1650,7 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
 
 export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
   try {
+    await enforceDirectActionScope(data.userId);
     invalidateResourceCache('notes', data.userId, data.id);
     const nowIso = new Date().toISOString();
     const { insertPayload, updatePayload } = noteUpsertParts(data as any, nowIso);
@@ -1585,6 +1719,7 @@ export async function deleteNoteTurso(noteId: string) {
       .where(eq(schema.notes.id, noteId))
       .limit(1);
     const ownerId = ownerRows[0]?.userId;
+    if (ownerId) await enforceDirectActionScope(ownerId);
     await db
       .update(schema.notes)
       .set({ isTrashed: true, updatedAt })
@@ -1610,6 +1745,7 @@ export async function deleteNoteTurso(noteId: string) {
 }
 
 export const listNotesTurso = cache(async function listNotesTurso(userId: string, opts?: { fresh?: boolean }) {
+  await enforceDirectActionScope(userId);
   const cacheKey = `notes:${userId}`;
   const cached = resourceCache.get(cacheKey);
   if (!opts?.fresh && cached && cached.expiresAt > Date.now()) {
@@ -1655,6 +1791,12 @@ export async function getNoteTurso(noteId: string) {
       .where(eq(schema.notes.id, noteId))
       .limit(1);
     if (rows.length > 0) {
+      const callerId = await directActionCallerId();
+      if (callerId !== undefined) {
+        const row: any = rows[0];
+        const readable = row.userId === callerId || Boolean(row.isPublished) || Boolean(row.isPublic) || Boolean(row.isGuest);
+        if (!readable) throw new Error('Forbidden');
+      }
       const row = { ...rows[0], $id: rows[0].id, $createdAt: rows[0].createdAt, $updatedAt: rows[0].updatedAt };
       return { success: true, row };
     }
@@ -1682,6 +1824,7 @@ function goalUpsertParts(data: Record<string, any>, now: string) {
   const updatePayload: Record<string, any> = stripUndefined({ ...data });
   delete updatePayload.$id;
   delete updatePayload.id;
+  delete updatePayload.userId;
   if (!data.createdAt) delete updatePayload.createdAt;
   updatePayload.updatedAt = data.updatedAt || now;
   return { insertPayload, updatePayload };
@@ -1695,6 +1838,8 @@ export async function upsertGoalsBatchTurso(
   }
 
   try {
+    const ownerIds = Array.from(new Set(items.map((i) => (i as any)?.userId).filter(Boolean))) as string[];
+    for (const uid of ownerIds) await enforceDirectActionScope(uid);
     if (items[0]?.userId) invalidateResourceCache('goals', items[0].userId);
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
 
@@ -1729,6 +1874,7 @@ export async function upsertGoalTurso(
   data: Partial<typeof schema.goals.$inferInsert> & { id: string; userId: string; title: string }
 ) {
   try {
+    await enforceDirectActionScope(data.userId);
     let existingGoal: Record<string, any> | null = null;
     try {
       const rows = await db
@@ -1831,6 +1977,7 @@ export async function upsertGoalTurso(
 }
 
 export const listGoalsTurso = cache(async function listGoalsTurso(userId: string) {
+  await enforceDirectActionScope(userId);
   // ttl 0 = single-flight only; resourceCache below stays the source of truth.
   return readCache.run(`goals:${userId}`, async () => {
     const cacheKey = `goals:${userId}`;
@@ -1873,6 +2020,7 @@ export async function getGoalTurso(goalId: string) {
       .where(eq(schema.goals.id, goalId))
       .limit(1);
     if (rows.length > 0) {
+      await enforceDirectActionScope((rows[0] as any).userId);
       return { success: true, row: rows[0] };
     }
     return { success: false, row: null };
@@ -1893,6 +2041,7 @@ export async function deleteGoalTurso(goalId: string) {
       .limit(1);
     const ownerId = ownerRows[0]?.userId;
     if (ownerId) {
+      await enforceDirectActionScope(ownerId);
       try {
         const { cancelReminderJob } = await import('@/lib/scheduler/reminders');
         await cancelReminderJob(ownerId, `goal:${goalId}`);
@@ -1925,6 +2074,7 @@ export async function upsertFormTurso(data: typeof schema.forms.$inferInsert) {
     if (!raw.id || !raw.userId) {
       return { success: false, error: 'Missing form id or userId' };
     }
+    await enforceDirectActionScope(raw.userId);
     if (raw.description !== undefined) {
       const incomingLength = textLength(raw.description);
       if (incomingLength > CONTENT_LIMITS.formDescription) {
@@ -1965,6 +2115,7 @@ export async function upsertFormTurso(data: typeof schema.forms.$inferInsert) {
     delete updatePayload.$id;
     delete updatePayload.id;
     delete updatePayload.creatorId;
+    delete updatePayload.userId;
     if (!raw.createdAt) delete updatePayload.createdAt;
     updatePayload.updatedAt = raw.updatedAt || nowIso;
 
@@ -2054,6 +2205,7 @@ function eventUpsertParts(data: Record<string, any>, now: string) {
   delete updatePayload.$id;
   delete updatePayload.id;
   delete updatePayload.creatorId;
+  delete updatePayload.userId;
   if (!data.createdAt) delete updatePayload.createdAt;
   updatePayload.updatedAt = data.updatedAt || now;
   return { insertPayload, updatePayload };
@@ -2061,6 +2213,7 @@ function eventUpsertParts(data: Record<string, any>, now: string) {
 
 export async function upsertEventTurso(data: typeof schema.events.$inferInsert) {
   try {
+    await enforceDirectActionScope(data.userId);
     invalidateResourceCache('events', data.userId, data.id);
     const nowIso = new Date().toISOString();
     const { insertPayload, updatePayload } = eventUpsertParts(data as any, nowIso);
@@ -2109,6 +2262,7 @@ export async function upsertEventTurso(data: typeof schema.events.$inferInsert) 
 }
 
 export const listEventsTurso = cache(async function listEventsTurso(userId: string) {
+  await enforceDirectActionScope(userId);
   return readCache.run(`events:${userId}`, async () => {
     const cacheKey = `events:${userId}`;
     const cached = resourceCache.get(cacheKey);
@@ -2155,6 +2309,7 @@ export const listEventsTurso = cache(async function listEventsTurso(userId: stri
 
 export async function upsertAgenticSessionTurso(data: typeof schema.agenticSessions.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.agenticSessions).values(data).onConflictDoUpdate({
       target: schema.agenticSessions.id,
       set: data,
@@ -2176,6 +2331,7 @@ export async function listAgenticSessionsTurso(userId: string) {
 
 export async function upsertWorkflowTurso(data: typeof schema.workflows.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.workflows).values(data).onConflictDoUpdate({
       target: schema.workflows.id,
       set: data,
@@ -2199,9 +2355,12 @@ export async function listWorkflowsTurso(ownerId?: string) {
 
 export async function upsertCouponTurso(data: typeof schema.coupons.$inferInsert) {
   try {
-    await db.insert(schema.coupons).values(data).onConflictDoUpdate({
+    requireInternalWriteCapability((data as any).__cap, `coupon:${data.id}`);
+    const payload = { ...data };
+    delete (payload as any).__cap;
+    await db.insert(schema.coupons).values(payload).onConflictDoUpdate({
       target: schema.coupons.id,
-      set: data,
+      set: payload,
     });
     return { success: true };
   } catch (err: any) {
@@ -2221,8 +2380,9 @@ export async function getCouponTurso(id: string) {
   }
 }
 
-export async function listCouponsTurso() {
+export async function listCouponsTurso(cap?: string) {
   try {
+    requireInternalWriteCapability(cap, 'coupon-list');
     const rows = await db.select().from(schema.coupons);
     return { success: true, rows };
   } catch (err: any) {
@@ -2230,8 +2390,9 @@ export async function listCouponsTurso() {
   }
 }
 
-export async function deleteCouponTurso(id: string) {
+export async function deleteCouponTurso(id: string, cap?: string) {
   try {
+    requireInternalWriteCapability(cap, `coupon:${id}`);
     await db.delete(schema.coupons).where(eq(schema.coupons.id, id));
     return { success: true };
   } catch (err: any) {
@@ -2241,8 +2402,10 @@ export async function deleteCouponTurso(id: string) {
 
 export async function upsertSubscriptionTurso(data: typeof schema.subscriptions.$inferInsert) {
   try {
+    requireInternalWriteCapability((data as any).__cap, `subscription:${data.userId}`);
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
+    delete (payload as any).__cap;
     await db.insert(schema.subscriptions).values(payload).onConflictDoUpdate({
       target: schema.subscriptions.id,
       set: payload,
@@ -2255,6 +2418,7 @@ export async function upsertSubscriptionTurso(data: typeof schema.subscriptions.
 
 export async function upsertWalletTurso(data: typeof schema.wallets.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
     await db.insert(schema.wallets).values(payload).onConflictDoUpdate({
@@ -2269,6 +2433,7 @@ export async function upsertWalletTurso(data: typeof schema.wallets.$inferInsert
 
 export async function upsertKylrixTokenLedgerTurso(data: typeof schema.kylrixTokenLedger.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
     await db.insert(schema.kylrixTokenLedger).values(payload).onConflictDoUpdate({
@@ -2283,6 +2448,7 @@ export async function upsertKylrixTokenLedgerTurso(data: typeof schema.kylrixTok
 
 export async function upsertTelegramConnectionTurso(data: typeof schema.telegramConnections.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     if (!data.id) return { success: false, error: 'Missing telegram connection ID' };
     const payload = {
       id: data.id,
@@ -2346,15 +2512,19 @@ export async function upsertConversationTurso(
   data: Partial<typeof schema.conversations.$inferInsert> & { id: string; creatorId: string }
 ) {
   try {
+    await enforceDirectActionScope(data.creatorId);
     const now = new Date().toISOString();
     const payload: typeof schema.conversations.$inferInsert = {
       ...data,
       createdAt: data.createdAt || now,
       updatedAt: data.updatedAt || now,
     } as any;
+    const updatePayload: Record<string, any> = { ...payload };
+    delete updatePayload.creatorId;
+    delete updatePayload.createdAt;
     await db.insert(schema.conversations).values(payload).onConflictDoUpdate({
       target: schema.conversations.id,
-      set: payload,
+      set: updatePayload,
     });
     return { success: true };
   } catch (err: any) {
@@ -2445,6 +2615,12 @@ export async function listConversationsTurso(userId: string) {
 
 export async function deleteConversationTurso(conversationId: string) {
   try {
+    const ownerRows = await db
+      .select({ creatorId: schema.conversations.creatorId })
+      .from(schema.conversations)
+      .where(eq(schema.conversations.id, conversationId))
+      .limit(1);
+    if (ownerRows[0]) await enforceDirectActionScope(ownerRows[0].creatorId);
     await db.delete(schema.conversations).where(eq(schema.conversations.id, conversationId));
     await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.conversationId, conversationId));
     await db.delete(schema.messages).where(eq(schema.messages.conversationId, conversationId));
@@ -2459,15 +2635,20 @@ export async function upsertMessageTurso(
   data: Partial<typeof schema.messages.$inferInsert> & { id: string; conversationId: string; senderId: string; content?: string }
 ) {
   try {
+    await enforceDirectActionScope(data.senderId);
     const now = new Date().toISOString();
     const payload: typeof schema.messages.$inferInsert = {
       ...data,
       createdAt: data.createdAt || now,
       updatedAt: data.updatedAt || now,
     } as any;
+    const updatePayload: Record<string, any> = { ...payload };
+    delete updatePayload.senderId;
+    delete updatePayload.conversationId;
+    delete updatePayload.createdAt;
     await db.insert(schema.messages).values(payload).onConflictDoUpdate({
       target: schema.messages.id,
-      set: payload,
+      set: updatePayload,
     });
     return { success: true };
   } catch (err: any) {
@@ -2504,6 +2685,12 @@ export async function listMessagesTurso(conversationId: string, limit = 50, chan
 
 export async function deleteMessageTurso(messageId: string) {
   try {
+    const ownerRows = await db
+      .select({ senderId: schema.messages.senderId })
+      .from(schema.messages)
+      .where(eq(schema.messages.id, messageId))
+      .limit(1);
+    if (ownerRows[0]) await enforceDirectActionScope(ownerRows[0].senderId);
     await db.delete(schema.messages).where(eq(schema.messages.id, messageId));
     return { success: true };
   } catch (err: any) {
@@ -2516,6 +2703,7 @@ export async function upsertConversationMemberTurso(
   data: { id: string; conversationId: string; userId: string; role?: string }
 ) {
   try {
+    await rejectDirectActionCall();
     const payload = {
       id: data.id,
       conversationId: data.conversationId,
@@ -2535,6 +2723,7 @@ export async function upsertConversationMemberTurso(
 
 export async function upsertContextTurso(data: typeof schema.contexts.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.contexts).values(data).onConflictDoUpdate({
       target: schema.contexts.id,
       set: data,
@@ -2561,6 +2750,7 @@ export async function listContextsTurso(userId: string, workspaceId?: string) {
 
 export async function upsertKnowledgeGraphTurso(data: typeof schema.knowledgeGraph.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.knowledgeGraph).values(data).onConflictDoUpdate({
       target: schema.knowledgeGraph.id,
       set: data,
@@ -2574,6 +2764,7 @@ export async function upsertKnowledgeGraphTurso(data: typeof schema.knowledgeGra
 
 export async function upsertPatternTurso(data: typeof schema.patterns.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.patterns).values(data).onConflictDoUpdate({
       target: schema.patterns.id,
       set: data,
@@ -2587,6 +2778,7 @@ export async function upsertPatternTurso(data: typeof schema.patterns.$inferInse
 
 export async function insertSecurityLogTurso(data: typeof schema.securityLogs.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.securityLogs).values(data);
     return { success: true };
   } catch (err: any) {
@@ -2597,6 +2789,7 @@ export async function insertSecurityLogTurso(data: typeof schema.securityLogs.$i
 
 export async function upsertResourcePinTurso(data: typeof schema.userResourcePins.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.userResourcePins).values(data).onConflictDoUpdate({
       target: schema.userResourcePins.id,
       set: data,
@@ -2609,6 +2802,7 @@ export async function upsertResourcePinTurso(data: typeof schema.userResourcePin
 
 export async function deleteResourcePinTurso(pinId: string) {
   try {
+    await rejectDirectActionCall();
     await db.delete(schema.userResourcePins).where(eq(schema.userResourcePins.id, pinId));
     return { success: true };
   } catch (err: any) {
@@ -2618,6 +2812,7 @@ export async function deleteResourcePinTurso(pinId: string) {
 
 export async function upsertCommentTurso(data: typeof schema.comments.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     await db.insert(schema.comments).values(data).onConflictDoUpdate({
       target: schema.comments.id,
       set: data,
@@ -2630,6 +2825,7 @@ export async function upsertCommentTurso(data: typeof schema.comments.$inferInse
 
 export async function upsertProfileTurso(data: typeof schema.profiles.$inferInsert) {
   try {
+    await rejectDirectActionCall();
     const updatedAt = data.updatedAt || new Date().toISOString();
     const payload = { ...data, updatedAt };
     await db.insert(schema.profiles).values(payload).onConflictDoUpdate({

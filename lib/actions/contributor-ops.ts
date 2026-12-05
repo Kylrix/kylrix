@@ -39,6 +39,20 @@ export interface ContributorDetailResult {
  * If yes, upgrades/records their Pro contributor entitlement in Turso.
  */
 export async function verifyAndApplyContributorStatus(userId: string): Promise<ContributorVerificationResult> {
+  try {
+    const { headers } = await import('next/headers');
+    if ((await headers()).get('next-action')) {
+      const { getActor } = await import('@/lib/actions/secure-ops/shared');
+      const actor = await getActor();
+      if (!actor?.$id || actor.$id !== userId) {
+        throw new Error('Forbidden');
+      }
+    }
+  } catch (err: any) {
+    if (err?.message === 'Forbidden') throw err;
+    // No request context: server-internal verification run.
+  }
+
   const now = new Date();
   const nowIso = now.toISOString();
 

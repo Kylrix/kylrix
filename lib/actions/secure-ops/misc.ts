@@ -375,6 +375,14 @@ function canAccessRow(row: any, actor: any): boolean {
   return Boolean(row.isPublic || row.is_public || row.isGuest || row.is_guest);
 }
 
+/** Visibility flags permit reads, never writes. Mutations require ownership. */
+function canMutateRow(row: any, actor: any): boolean {
+  if (!row) return false;
+  if (isEnvAdminUser(actor)) return true;
+  const owner = rowOwnerId(row);
+  return Boolean(owner && owner === actor.$id);
+}
+
 export async function updateRowSecure(
   databaseId: string,
   tableId: string,
@@ -388,7 +396,7 @@ export async function updateRowSecure(
 
   const tables = systemTables();
   const existing: any = await tables.getRow({ databaseId, tableId, rowId }).catch(() => null);
-  if (existing && !canAccessRow(existing, actor)) throw new Error('Forbidden');
+  if (existing && !canMutateRow(existing, actor)) throw new Error('Forbidden');
 
   const updated = await tables.updateRow({
     databaseId,
@@ -429,7 +437,7 @@ export async function deleteRowSecure(
 
   const tables = systemTables();
   const existing: any = await tables.getRow({ databaseId, tableId, rowId }).catch(() => null);
-  if (existing && !canAccessRow(existing, actor)) throw new Error('Forbidden');
+  if (existing && !canMutateRow(existing, actor)) throw new Error('Forbidden');
 
   await tables.deleteRow({
     databaseId,
@@ -611,6 +619,7 @@ export async function toggleResourcePublicGuestSecure(params: {
     if (kind === 'note' || kind === 'idea') {
       const rows = await db.select({ userId: schema.notes.userId }).from(schema.notes)
         .where(eq(schema.notes.id, resourceId)).limit(1);
+      if (!rows[0] || rows[0].userId !== actor.$id) throw new Error('Forbidden');
       cacheUserId = rows[0]?.userId;
       await db.update(schema.notes).set({
         isPublic,
@@ -622,6 +631,7 @@ export async function toggleResourcePublicGuestSecure(params: {
     } else if (kind === 'goal' || kind === 'task') {
       const rows = await db.select({ userId: schema.goals.userId, metadata: schema.goals.metadata })
         .from(schema.goals).where(eq(schema.goals.id, resourceId)).limit(1);
+      if (!rows[0] || rows[0].userId !== actor.$id) throw new Error('Forbidden');
       cacheUserId = rows[0]?.userId;
       const metadata = await mergeMetadataFlags(rows[0]?.metadata, { isPublic, isGuest });
       await db.update(schema.goals).set({
@@ -633,6 +643,7 @@ export async function toggleResourcePublicGuestSecure(params: {
     } else if (kind === 'credential' || kind === 'secret') {
       const rows = await db.select({ userId: schema.vaultItems.userId, metadata: schema.vaultItems.metadata })
         .from(schema.vaultItems).where(eq(schema.vaultItems.id, resourceId)).limit(1);
+      if (!rows[0] || rows[0].userId !== actor.$id) throw new Error('Forbidden');
       cacheUserId = rows[0]?.userId;
       const metadata = await mergeMetadataFlags(rows[0]?.metadata, {
         isPublic,
@@ -648,6 +659,7 @@ export async function toggleResourcePublicGuestSecure(params: {
     } else if (kind === 'totp') {
       const rows = await db.select({ userId: schema.totpSecrets.userId, metadata: schema.totpSecrets.metadata })
         .from(schema.totpSecrets).where(eq(schema.totpSecrets.id, resourceId)).limit(1);
+      if (!rows[0] || rows[0].userId !== actor.$id) throw new Error('Forbidden');
       cacheUserId = rows[0]?.userId;
       const metadata = await mergeMetadataFlags(rows[0]?.metadata, {
         isPublic,
@@ -659,6 +671,10 @@ export async function toggleResourcePublicGuestSecure(params: {
       payloadPatch = { isPublic, isGuest, isShared: isPublic, metadata, updatedAt: now };
       cachePrefix = 'totp';
     } else if (kind === 'form') {
+      const rows = await db.select({ userId: schema.forms.userId, creatorId: schema.forms.creatorId })
+        .from(schema.forms).where(eq(schema.forms.id, resourceId)).limit(1);
+      const owner = rows[0]?.userId || rows[0]?.creatorId;
+      if (!rows[0] || owner !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.forms).set({
         isPublic,
         updatedAt: now,
@@ -667,6 +683,10 @@ export async function toggleResourcePublicGuestSecure(params: {
       cachePrefix = 'forms';
       cacheUserId = actor.$id;
     } else if (kind === 'event') {
+      const rows = await db.select({ userId: schema.events.userId, creatorId: schema.events.creatorId })
+        .from(schema.events).where(eq(schema.events.id, resourceId)).limit(1);
+      const owner = rows[0]?.userId || rows[0]?.creatorId;
+      if (!rows[0] || owner !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.events).set({
         isPublic,
         updatedAt: now,
@@ -675,6 +695,10 @@ export async function toggleResourcePublicGuestSecure(params: {
       cachePrefix = 'events';
       cacheUserId = actor.$id;
     } else if (kind === 'project' || kind === 'workspace') {
+      const rows = await db.select({ creatorId: schema.workspaces.creatorId, ownerId: schema.workspaces.ownerId })
+        .from(schema.workspaces).where(eq(schema.workspaces.id, resourceId)).limit(1);
+      const owner = rows[0]?.ownerId || rows[0]?.creatorId;
+      if (!rows[0] || owner !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.workspaces).set({
         isPublic,
         visibility: isPublic ? 'public' : 'private',
@@ -684,6 +708,9 @@ export async function toggleResourcePublicGuestSecure(params: {
       cachePrefix = 'workspaces';
       cacheUserId = actor.$id;
     } else if (kind === 'agentic' || kind === 'agent_session') {
+      const rows = await db.select({ userId: schema.agenticSessions.userId })
+        .from(schema.agenticSessions).where(eq(schema.agenticSessions.id, resourceId)).limit(1);
+      if (!rows[0] || rows[0].userId !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.agenticSessions).set({
         isPublic,
         isGuest,
@@ -697,7 +724,8 @@ export async function toggleResourcePublicGuestSecure(params: {
       }).where(eq(schema.workflows.id, resourceId));
       payloadPatch = { isPublic, isGuest, updatedAt: now };
     }
-  } catch (dbErr) {
+  } catch (dbErr: any) {
+    if (dbErr?.message === 'Forbidden') throw dbErr;
     console.warn('[toggleResourcePublicGuestSecure] DB update warning:', dbErr);
   }
 
@@ -977,6 +1005,21 @@ export async function batchTrashFormSubmissionsSecure(
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
   const { inArray } = await import('drizzle-orm');
+  const rows = await db
+    .select({ formId: schema.formSubmissions.formId })
+    .from(schema.formSubmissions)
+    .where(inArray(schema.formSubmissions.id, submissionIds));
+  const formIds = Array.from(new Set(rows.map((r) => r.formId).filter(Boolean))) as string[];
+  if (formIds.length > 0) {
+    const forms = await db
+      .select({ id: schema.forms.id, userId: schema.forms.userId, creatorId: schema.forms.creatorId })
+      .from(schema.forms)
+      .where(inArray(schema.forms.id, formIds));
+    for (const form of forms) {
+      const owner = form.userId || form.creatorId;
+      if (owner !== actor.$id) throw new Error('Forbidden');
+    }
+  }
   await db
     .update(schema.formSubmissions)
     .set({ isTrash: true })
@@ -1292,7 +1335,11 @@ export async function detachObjectByRelationSecure(params: {
   if (!parentId || !childId) throw new Error('parentId and childId are required');
 
   const { and } = await import('drizzle-orm');
-  const conditions = [eq(schema.objects.parentId, parentId), eq(schema.objects.childId, childId)];
+  const conditions = [
+    eq(schema.objects.parentId, parentId),
+    eq(schema.objects.childId, childId),
+    eq(schema.objects.userId, actor.$id),
+  ];
   if (params?.childKind) conditions.push(eq(schema.objects.childKind, String(params.childKind)));
   await db.delete(schema.objects).where(and(...conditions));
   return { success: true };

@@ -7,9 +7,13 @@ import crypto from 'crypto';
 function getKylrixMekBuffer(): Buffer {
   const raw = process.env.KYLRIX_MEK;
   if (!raw) {
-    // In strict production, this can throw or use a fallback derived from process.env.APPWRITE_API_KEY
     if (process.env.NODE_ENV === 'production') {
-      const fallbackSecret = process.env.APPWRITE_API_KEY || 'kylrix-production-master-encryption-key-fallback';
+      // Never derive the master key from a public literal: that would let
+      // anyone decrypt server-sealed secrets.
+      const fallbackSecret = process.env.APPWRITE_API_KEY;
+      if (!fallbackSecret) {
+        throw new Error('KYLRIX_MEK must be configured in production');
+      }
       return crypto.createHash('sha256').update(fallbackSecret).digest();
     }
     return crypto.createHash('sha256').update('kylrix-dev-master-encryption-key-local-only').digest();

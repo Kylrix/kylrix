@@ -1,7 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, desc, inArray, sql } from 'drizzle-orm';
+import { eq, and, desc, inArray, sql } from 'drizzle-orm';
 import { WorkflowChain } from '@/lib/workflow-engine';
 import { TelemetryNiche } from '@/lib/context-engine';
 import {
@@ -104,9 +104,19 @@ export const WorkflowDbService = {
       .limit(1);
 
     if (existing.length > 0) {
+      if (existing[0].ownerId && existing[0].ownerId !== userId) {
+        throw new Error('Forbidden');
+      }
       await db
         .update(schema.workflows)
-        .set({ ...payload, id: existing[0].id, createdAt: existing[0].createdAt || now, ...extended, updatedAt: now })
+        .set({
+          ...payload,
+          id: existing[0].id,
+          ownerId: existing[0].ownerId ?? userId ?? null,
+          createdAt: existing[0].createdAt || now,
+          ...extended,
+          updatedAt: now,
+        })
         .where(eq(schema.workflows.id, existing[0].id));
     } else {
       await db.insert(schema.workflows).values({ ...payload, ...extended });
@@ -156,8 +166,14 @@ export const WorkflowDbService = {
     }
   },
 
-  async deleteWorkflow(workflowId: string): Promise<void> {
+  async deleteWorkflow(workflowId: string, ownerId?: string): Promise<void> {
     try {
+      if (ownerId) {
+        await db
+          .delete(schema.workflows)
+          .where(and(eq(schema.workflows.workflowId, workflowId), eq(schema.workflows.ownerId, ownerId)));
+        return;
+      }
       await db.delete(schema.workflows).where(eq(schema.workflows.workflowId, workflowId));
     } catch {}
   },
@@ -200,10 +216,17 @@ export const WorkflowDbService = {
     workflowId: string,
     opts: { isPublic: boolean; isGuest?: boolean; actorId: string; reviewStatus?: string }
   ): Promise<any> {
+    const owned = await db
+      .select({ id: schema.workflows.id })
+      .from(schema.workflows)
+      .where(and(eq(schema.workflows.workflowId, workflowId), eq(schema.workflows.ownerId, opts.actorId)))
+      .limit(1);
+    if (!owned.length) throw new Error('Flow not found or unauthorized');
+
     await db
       .update(schema.workflows)
       .set({ isPublic: opts.isPublic, updatedAt: new Date().toISOString() })
-      .where(eq(schema.workflows.workflowId, workflowId));
+      .where(eq(schema.workflows.id, owned[0].id));
 
     return { id: workflowId, isPublic: opts.isPublic };
   },
@@ -219,5 +242,4 @@ export const WorkflowDbService = {
       .where(eq(schema.workflows.workflowId, workflowId));
 
     return { id: workflowId, reviewStatus };
-  },
-};
+  },};

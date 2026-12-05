@@ -1465,6 +1465,21 @@ async function buildPairingEmbed(callerName: string, callerId: string) {
   };
 }
 
+function safeStringEqual(a: string, b: string): boolean {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+/** Bearer auth for server-to-server dispatch (command sync, outbound notifications). */
+function hasValidBotBearer(req: NextRequest): boolean {
+  const expected = process.env.DISCORD_BOT_TOKEN || '';
+  const header = req.headers.get('authorization') || '';
+  const provided = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!expected || !provided) return false;
+  return safeStringEqual(provided, expected);
+}
+
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const signature = req.headers.get('x-signature-ed25519') || '';
@@ -1478,7 +1493,29 @@ export async function POST(req: NextRequest) {
     payload = {};
   }
 
-  // ── 0. SLASH COMMANDS REGISTRATION DISPATCH ──
+  // ── 0. AUTHENTICATE BEFORE ANY DISPATCH ──
+  // Nothing below this block may execute for unauthenticated callers: the
+  // registration/notify actions reach Discord with server credentials, so
+  // signature verification must not be skippable by omitting the headers.
+  const isProduction = process.env.NODE_ENV === 'production';
+  const botAuthorized = hasValidBotBearer(req);
+  if (isProduction && !discordPublicKey && !botAuthorized) {
+    return NextResponse.json(
+      { ok: false, error: 'Discord integration is not configured' },
+      { status: 503 }
+    );
+  }
+  const signedByDiscord =
+    Boolean(discordPublicKey) &&
+    verifyDiscordSignature({ rawBody, signature, timestamp, clientPublicKey: discordPublicKey });
+  if (!signedByDiscord && !botAuthorized) {
+    // Unsigned payloads are tolerated only in local development without a key.
+    if (isProduction || discordPublicKey) {
+      return new NextResponse('Invalid request signature', { status: 401 });
+    }
+  }
+
+  // ── 1. SLASH COMMANDS REGISTRATION DISPATCH ──
   if (payload.action === 'register_commands' || payload.action === 'sync_commands') {
     const regResult = await registerDiscordCommands({
       botToken: payload.botToken,
@@ -1487,7 +1524,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(regResult);
   }
 
-  // ── 1. OUTBOUND NOTIFICATION / AGENT BROADCAST DISPATCH ──
+  // ── 2. OUTBOUND NOTIFICATION / AGENT BROADCAST DISPATCH ──
   if (
     payload.action === 'notify' ||
     payload.action === 'broadcast_agent_update' ||
@@ -1558,19 +1595,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // ── 2. INBOUND DISCORD INTERACTION VERIFICATION ──
-  if (discordPublicKey) {
-    const isValid = verifyDiscordSignature({
-      rawBody,
-      signature,
-      timestamp,
-      clientPublicKey: discordPublicKey,
-    });
-
-    if (!isValid) {
-      return new NextResponse('Invalid request signature', { status: 401 });
-    }
-  }
+  // ── 3. INBOUND DISCORD INTERACTIONS ──
+  // Signature verification already ran above, before any dispatch side effects.
 
   // Type 1: PING (Discord endpoint challenge)
   if (payload.type === 1) {
@@ -3367,6 +3393,9 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const sync = url.searchParams.get('sync');
   if (sync === 'true' || sync === 'commands') {
+    if (process.env.NODE_ENV === 'production' && !hasValidBotBearer(req)) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const regResult = await registerDiscordCommands();
     return NextResponse.json({
       ok: regResult.ok,

@@ -4,6 +4,7 @@ import { ulid } from '@/lib/utils/ulid';
 import { getActor } from '@/lib/actions/secure-ops';
 import { createSystemClient } from '@/lib/data';
 import { requireAdmin } from '@/lib/services/internal/admin';
+import { issueInternalWriteCapability } from '@/lib/security/internal-capabilities';
 
 export async function listCouponsAction(jwt?: string) {
   const user = await getActor(jwt);
@@ -14,7 +15,7 @@ export async function listCouponsAction(jwt?: string) {
 
   try {
     const { listCouponsTurso } = await import('@/lib/actions/turso-ops');
-    const res = await listCouponsTurso();
+    const res = await listCouponsTurso(issueInternalWriteCapability('coupon-list'));
     if (res.success && res.rows) {
       return res.rows.map((r: any) => ({
         $id: r.id,
@@ -48,6 +49,7 @@ export async function invalidateCouponAction(couponId: string, jwt?: string) {
   try {
     const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
     await upsertCouponTurso({
+      __cap: issueInternalWriteCapability(`coupon:${couponId}`),
       id: couponId,
       createdBy: user.$id,
       status: 'revoked',
@@ -65,7 +67,7 @@ export async function deleteCouponByIdAction(couponId: string, jwt?: string) {
 
   try {
     const { deleteCouponTurso } = await import('@/lib/actions/turso-ops');
-    await deleteCouponTurso(couponId);
+    await deleteCouponTurso(couponId, issueInternalWriteCapability(`coupon:${couponId}`));
   } catch {}
 
   return { success: true, deletedId: couponId };
@@ -87,7 +89,7 @@ export async function deleteCouponsBulkAction(
   // Turso deletion
   try {
     const { listCouponsTurso, deleteCouponTurso } = await import('@/lib/actions/turso-ops');
-    const tursoRes = await listCouponsTurso();
+    const tursoRes = await listCouponsTurso(issueInternalWriteCapability('coupon-list'));
     if (tursoRes.success && tursoRes.rows) {
       let tursoToDelete: any[] = [];
       if (filter.mode === 'open') {
@@ -107,7 +109,7 @@ export async function deleteCouponsBulkAction(
       }
 
       for (const row of tursoToDelete) {
-        await deleteCouponTurso(row.id);
+        await deleteCouponTurso(row.id, issueInternalWriteCapability(`coupon:${row.id}`));
         deletedCount++;
       }
     }
@@ -173,6 +175,7 @@ export async function createCouponAction(input: {
     try {
       const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
       await upsertCouponTurso({
+        __cap: issueInternalWriteCapability(`coupon:${couponId}`),
         id: couponId,
         createdBy: user.$id,
         title: couponData.title,
@@ -231,7 +234,7 @@ export async function getMyCouponsAction(jwt?: string) {
     throw new Error('Unauthorized');
   }
   const { listCouponsTurso } = await import('@/lib/actions/turso-ops');
-  const res = await listCouponsTurso();
+  const res = await listCouponsTurso(issueInternalWriteCapability('coupon-list'));
   if (!res.success || !res.rows) return [];
   return res.rows
     .filter((row: any) => row.targetUserId === user.$id)

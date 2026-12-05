@@ -16,6 +16,7 @@ import { getAuthenticatedUserForBillingAction } from '@/lib/services/internal/bi
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
 import { isBillingCommerceEnabled } from '@/lib/entitlements';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
+import { issueInternalWriteCapability } from '@/lib/security/internal-capabilities';
 
 const NOTE_DB_ID = KYLRIX_CONFIG.DATABASES.NOTE;
 const SUBSCRIPTIONS_TABLE_ID = KYLRIX_CONFIG.TABLES.NOTE.SUBSCRIPTIONS;
@@ -193,6 +194,7 @@ export async function createBillingCheckoutSessionAction(input: {
 
       const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
       await upsertCouponTurso({
+        __cap: issueInternalWriteCapability(`coupon:${couponRow.$id}`),
         id: couponRow.$id,
         createdBy: couponRow.createdBy || user.$id,
         title: couponRow.title || null,
@@ -381,7 +383,7 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
     }
     if (!coupon) throw new Error('Coupon not found');
   } else {
-    const tursoList = await listCouponsTurso().catch(() => null);
+    const tursoList = await listCouponsTurso(issueInternalWriteCapability('coupon-list')).catch(() => null);
     if (tursoList?.success && tursoList.rows) {
       const activeUserCoupons = tursoList.rows
         .filter((r: any) => r.targetUserId === user.$id && String(r.status || 'active').toLowerCase() === 'active')
@@ -540,6 +542,7 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
   try {
     const { upsertSubscriptionTurso } = await import('@/lib/actions/turso-ops');
     await upsertSubscriptionTurso({
+      __cap: issueInternalWriteCapability(`subscription:${user.$id}`),
       id: subscription.$id,
       userId: user.$id,
       tier: planTier,
@@ -567,6 +570,7 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
 
   const { upsertCouponTurso } = await import('@/lib/actions/turso-ops');
   await upsertCouponTurso({
+    __cap: issueInternalWriteCapability(`coupon:${coupon.$id}`),
     id: coupon.$id,
     createdBy: coupon.createdBy || user.$id,
     title: coupon.title || null,

@@ -127,6 +127,21 @@ export async function revokeUserSessionAction(sessionId: string, jwt?: string) {
   if (!actor) throw new Error('Unauthorized');
 
   try {
+    const { db } = await import('@/lib/db');
+    const { session: sessionTable } = await import('@/lib/db/schema');
+    const { eq, and } = await import('drizzle-orm');
+    const owned = await db
+      .select({ id: sessionTable.id })
+      .from(sessionTable)
+      .where(and(eq(sessionTable.id, sessionId), eq(sessionTable.userId, actor.$id)))
+      .limit(1);
+    if (!owned.length) throw new Error('Session not found');
+  } catch (err: any) {
+    if (err?.message === 'Session not found') throw err;
+    throw new Error('Failed to verify session ownership');
+  }
+
+  try {
     await deleteUserSessionTurso(sessionId);
   } catch (err: any) {
     console.warn('[revokeUserSessionAction] Turso delete warning:', err.message);

@@ -276,13 +276,45 @@ export async function sendFlowInboxSecure(params: {
       }
     }
 
+    if (!conversationId) {
+      return { success: false as const, error: 'Conversation not found' };
+    }
+
+    const member = await db
+      .select({ id: schema.conversationMembers.id })
+      .from(schema.conversationMembers)
+      .where(and(
+        eq(schema.conversationMembers.conversationId, conversationId),
+        eq(schema.conversationMembers.userId, actor.$id),
+      ))
+      .limit(1);
+    if (!member.length) {
+      const convRows = await db
+        .select({
+          creatorId: schema.conversations.creatorId,
+          participants: schema.conversations.participants,
+          isPublic: schema.conversations.isPublic,
+        })
+        .from(schema.conversations)
+        .where(eq(schema.conversations.id, conversationId))
+        .limit(1);
+      const conv = convRows[0];
+      if (!conv) return { success: false as const, error: 'Conversation not found' };
+      let participants: string[] = [];
+      try {
+        const parsed = conv.participants ? JSON.parse(conv.participants) : [];
+        participants = Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {}
+      const joined = conv.creatorId === actor.$id || participants.includes(actor.$id) || Boolean(conv.isPublic);
+      if (!joined) return { success: false as const, error: 'Forbidden' };
+    }
+
     const message = await createMessageInternal({
       conversationId,
       senderId: actor.$id,
       content,
       type: params.type || 'flow',
     });
-
     const now = new Date().toISOString();
     await db
       .update(schema.conversations)

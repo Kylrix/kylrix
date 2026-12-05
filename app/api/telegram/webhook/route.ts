@@ -25,6 +25,41 @@ export function verifyTelegramSecretToken(headerToken: string | null | undefined
   }
 }
 
+/** Constant-time comparison for user-supplied pairing codes. */
+function timingSafeCodeEqual(supplied: unknown, expected: unknown): boolean {
+  const left = String(supplied ?? '');
+  const right = String(expected ?? '');
+  if (!left || !right) return false;
+  const leftHash = crypto.createHash('sha256').update(left).digest();
+  const rightHash = crypto.createHash('sha256').update(right).digest();
+  return crypto.timingSafeEqual(leftHash, rightHash);
+}
+
+const PAIR_CODE_TTL_MS = 3 * 60 * 1000;
+const PAIR_ATTEMPT_LIMIT = 8;
+const PAIR_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+const pairAttempts = new Map<string, { count: number; windowStart: number }>();
+
+function isPairAttemptBlocked(key: string): boolean {
+  const entry = pairAttempts.get(key);
+  if (!entry) return false;
+  if (Date.now() - entry.windowStart > PAIR_ATTEMPT_WINDOW_MS) {
+    pairAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= PAIR_ATTEMPT_LIMIT;
+}
+
+function recordPairAttempt(key: string): void {
+  const now = Date.now();
+  const entry = pairAttempts.get(key);
+  if (!entry || now - entry.windowStart > PAIR_ATTEMPT_WINDOW_MS) {
+    pairAttempts.set(key, { count: 1, windowStart: now });
+    return;
+  }
+  entry.count += 1;
+}
+
 function escapeHtml(str: string | null | undefined): string {
   if (!str) return '';
   return String(str)
@@ -468,9 +503,12 @@ export async function syncTelegramBot(appUrl?: string) {
     console.error('[telegram-webhook] Failed to setMyCommands:', err);
   }
 
-  // 2. Set webhook if a valid HTTPS URL is configured (prefer authoritative server env over untrusted caller param)
+  // 2. Set webhook if a valid HTTPS URL is configured.
+  // The target must come from server env in production; a caller-supplied origin
+  // would let an attacker redirect Telegram traffic to their own host.
   let webhookResult: { configured: boolean; url?: string; error?: string } = { configured: false };
-  const targetUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || appUrl || '').trim();
+  const envAppUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').trim();
+  const targetUrl = (envAppUrl || (process.env.NODE_ENV === 'production' ? '' : appUrl) || '').trim();
 
   if (targetUrl) {
     const cleanUrl = targetUrl.replace(/\/+$/, '');
@@ -582,9 +620,10 @@ export async function handleTelegramUpdate(body: any): Promise<{
           await answerCallbackQuery(callbackId, 'Switched to Personal Workspace');
         } else {
           try {
-            const { getWorkspaceTurso } = await import('@/lib/actions/turso-ops');
-            const wsRes = await getWorkspaceTurso(target);
-            const ws = wsRes.success && wsRes.workspace ? wsRes.workspace : await ApiResources.getWorkspace(actor, target);
+            // Only allow switching to a workspace present in the caller's own list.
+            const wsRes = await ApiResources.listWorkspaces(actor, 100).catch(() => []);
+            const ws = extractItems(wsRes).find((w: any) => w.id === target);
+            if (!ws) throw new Error('Workspace not found');
             setTelegramActiveWorkspace(chatId, { id: ws.id, name: ws.name || 'Workspace' });
             await answerCallbackQuery(callbackId, `Switched to ${ws.name || 'Workspace'}`);
           } catch (err: any) {
@@ -632,9 +671,8 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (callbackData.startsWith('read_note:')) {
         const noteId = callbackData.replace('read_note:', '');
         try {
-          const { getNoteTurso } = await import('@/lib/actions/turso-ops');
-          const tursoRes = await getNoteTurso(noteId);
-          const note = tursoRes.success && tursoRes.row ? tursoRes.row : await ApiResources.getNote(actor, noteId);
+          // ApiResources enforces ownership; direct Turso reads bypass it.
+          const note = await ApiResources.getNote(actor, noteId);
           const text =
             `💡 <b>${escapeHtml(note.title)}</b>\n\n` +
             `${escapeHtml(note.content || '(Empty content)')}\n\n` +
@@ -658,9 +696,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (callbackData.startsWith('del_note:')) {
         const noteId = callbackData.replace('del_note:', '');
         try {
-          const { deleteNoteTurso } = await import('@/lib/actions/turso-ops');
-          await deleteNoteTurso(noteId).catch(() => {});
-          await ApiResources.deleteNote(actor, noteId).catch(() => {});
+          await ApiResources.deleteNote(actor, noteId);
           await editTelegramMessage(
             chatId,
             messageId,
@@ -679,16 +715,8 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (callbackData.startsWith('done_goal:')) {
         const goalId = callbackData.replace('done_goal:', '');
         try {
-          const { getGoalTurso, upsertGoalTurso } = await import('@/lib/actions/turso-ops');
-          const goalRes = await getGoalTurso(goalId);
-          if (goalRes.success && goalRes.row) {
-            await upsertGoalTurso({
-              ...goalRes.row,
-              status: 'completed',
-              completedAt: new Date().toISOString(),
-            });
-          }
-          const updated = await ApiResources.updateGoal(actor, goalId, { status: 'completed' }).catch(() => goalRes.row);
+          // ApiResources enforces ownership; direct Turso writes bypass it.
+          const updated = await ApiResources.updateGoal(actor, goalId, { status: 'completed' });
           await editTelegramMessage(
             chatId,
             messageId,
@@ -707,9 +735,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (callbackData.startsWith('del_goal:')) {
         const goalId = callbackData.replace('del_goal:', '');
         try {
-          const { deleteGoalTurso } = await import('@/lib/actions/turso-ops');
-          await deleteGoalTurso(goalId).catch(() => {});
-          await ApiResources.deleteGoal(actor, goalId).catch(() => {});
+          await ApiResources.deleteGoal(actor, goalId);
           await editTelegramMessage(
             chatId,
             messageId,
@@ -792,14 +818,27 @@ export async function handleTelegramUpdate(body: any): Promise<{
         return { success: true, message: 'Already verified' };
       }
 
+      const pairAttemptKey = `pair:${chatId}:${userId}`;
+      if (isPairAttemptBlocked(pairAttemptKey)) {
+        return { success: true, message: 'Pairing attempts throttled' };
+      }
+
+      const issuedAtRaw = doc?.$updatedAt || tursoConn?.createdAt;
+      const issuedAt = issuedAtRaw ? new Date(issuedAtRaw).getTime() : NaN;
+      const expired = Number.isFinite(issuedAt) && Date.now() - issuedAt > PAIR_CODE_TTL_MS;
+
       const activePairCode = tursoConn?.pairCode || doc?.pair_code;
-      if (activePairCode !== pairCode) {
+      if (expired || !timingSafeCodeEqual(activePairCode, pairCode)) {
+        recordPairAttempt(pairAttemptKey);
         await sendTelegramMessage(
           chatId,
-          '❌ <b>Pairing Failed</b>\n\nInvalid pairing code. Please double-check your link.'
+          expired
+            ? '❌ <b>Pairing Expired</b>\n\nThat pairing code has expired. Generate a fresh link in Kylrix Settings and try again.'
+            : '❌ <b>Pairing Failed</b>\n\nInvalid pairing code. Please double-check your link.'
         );
         return { success: false, status: 400, error: 'Invalid pairing code' };
       }
+      pairAttempts.delete(pairAttemptKey);
 
       // Verify in Turso
       const { upsertTelegramConnectionTurso } = await import('@/lib/actions/turso-ops');
@@ -1273,7 +1312,16 @@ export async function handleTelegramUpdate(body: any): Promise<{
 export async function POST(req: NextRequest) {
   try {
     const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-    if (webhookSecret) {
+    if (!webhookSecret) {
+      // Fail closed: without a secret anyone could forge Telegram updates and
+      // act as any linked account. Only tolerated in local development.
+      if (process.env.NODE_ENV === 'production') {
+        return NextResponse.json(
+          { error: 'Telegram webhook is not configured' },
+          { status: 503 }
+        );
+      }
+    } else {
       const secretHeader = req.headers.get('x-telegram-bot-api-secret-token');
       if (!secretHeader || !verifyTelegramSecretToken(secretHeader, webhookSecret)) {
         return NextResponse.json({ error: 'Unauthorized webhook request' }, { status: 401 });
@@ -1308,6 +1356,14 @@ export async function GET(req: NextRequest) {
 
   let syncResult = null;
   if (shouldSync) {
+    if (process.env.NODE_ENV === 'production') {
+      const expected = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+      const header = req.headers.get('authorization') || '';
+      const provided = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+      if (!expected || !provided || !verifyTelegramSecretToken(provided, expected)) {
+        return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+      }
+    }
     syncResult = await syncTelegramBot(req.nextUrl.origin);
   }
 

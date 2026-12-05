@@ -116,7 +116,15 @@ export const auth = betterAuth({
       oauthClientAssertion: schema.oauthClientAssertion,
     },
   }),
-  secret: process.env.BETTER_AUTH_SECRET || 'kylrix_default_dev_secret_must_be_32_chars_long_min',
+  secret: (() => {
+    const configured = process.env.BETTER_AUTH_SECRET;
+    if (configured) return configured;
+    // A known default secret in production would allow session/cookie forgery.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('BETTER_AUTH_SECRET must be configured in production');
+    }
+    return 'kylrix_default_dev_secret_must_be_32_chars_long_min';
+  })(),
   baseURL: BETTER_AUTH_BASE_URL,
   trustedOrigins: [
     BETTER_AUTH_BASE_URL,

@@ -66,6 +66,7 @@ export const FlowReviewService = {
 
     const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
     if (!wf) throw new Error('Flow not found');
+    if ((wf as any).ownerId !== params.actorId) throw new Error('Forbidden');
 
     const tier = (wf as any).toolTierMax || 'general';
     if (tier === 'system') {
