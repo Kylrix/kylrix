@@ -82,9 +82,13 @@ export function SudoProvider({ children }: { children: ReactNode }) {
         if (!isUnlocked) {
             const recoverMEK = async () => {
                 const { masterPassCrypto } = await import('@/lib/masterpass-crypto');
-                const recovered = await masterPassCrypto.recoverFromServiceWorker();
+                let recovered = await masterPassCrypto.recoverFromServiceWorker();
+                if (!recovered) {
+                    // Managed accounts (including brand-new ones) hydrate with no prompt.
+                    recovered = await masterPassCrypto.ensureVaultReadyForUse();
+                }
                 if (recovered) {
-                    console.log('[SudoContext] Session re-hydrated from Service Worker.');
+                    console.log('[SudoContext] Session re-hydrated.');
                     ecosystemSecurity.fetchSecuritySnapshot(actorId, true);
                 }
             };
@@ -104,6 +108,30 @@ export function SudoProvider({ children }: { children: ReactNode }) {
     const [pendingAction, setPendingAction] = useState<SudoOptions | null>(null);
     const [sudoPromise, setSudoPromise] = useState<{ resolve: (v: boolean) => void } | null>(null);
 
+    // Managed accounts (including brand-new ones with no keychain) open silently.
+    // Only plain unlock intents are eligible; masterpass changes, resets and
+    // explicit forcePrompt flows still require the real prompt.
+    const trySilentUnlock = useCallback(async (): Promise<boolean> => {
+        try {
+            const { masterPassCrypto } = await import('@/lib/masterpass-crypto');
+            const ok = await masterPassCrypto.ensureVaultReadyForUse();
+            if (ok && user?.$id) {
+                ecosystemSecurity.fetchSecuritySnapshot(user.$id, true);
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('kylrix:vault-unlocked'));
+                }
+            }
+            return ok;
+        } catch {
+            return false;
+        }
+    }, [user?.$id]);
+
+    const canSilentUnlock = useCallback((forcePrompt?: boolean, intent?: string) => {
+        if (forcePrompt) return false;
+        return !intent || intent === 'unlock';
+    }, []);
+
     const requestSudo = useCallback((options: SudoOptions) => {
         if (options.auto && unlockOnDemandRef.current) {
             options.onCancel?.();
@@ -122,9 +150,24 @@ export function SudoProvider({ children }: { children: ReactNode }) {
             return;
         }
 
-        setPendingAction(options);
-        setIsSudoOpen(true);
-    }, [isUnlocked]);
+        const openPrompt = () => {
+            setPendingAction(options);
+            setIsSudoOpen(true);
+        };
+
+        if (!canSilentUnlock(options.forcePrompt, options.intent)) {
+            openPrompt();
+            return;
+        }
+
+        void trySilentUnlock().then((ok) => {
+            if (ok) {
+                options.onSuccess();
+                return;
+            }
+            openPrompt();
+        });
+    }, [isUnlocked, canSilentUnlock, trySilentUnlock]);
 
     const promptSudo = useCallback((
         intent: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" = "unlock",
@@ -135,7 +178,7 @@ export function SudoProvider({ children }: { children: ReactNode }) {
 
         if (isUnlocked && !forcePrompt && intent !== "upgrade" && intent !== "change-masterpass" && intent !== "reset") return Promise.resolve(true);
 
-        return new Promise<boolean>((resolve) => {
+        const openPrompt = () => new Promise<boolean>((resolve) => {
             setSudoPromise({ resolve });
             setPendingAction({
                 intent,
@@ -146,7 +189,11 @@ export function SudoProvider({ children }: { children: ReactNode }) {
             });
             setIsSudoOpen(true);
         });
-    }, [isUnlocked]);
+
+        if (!canSilentUnlock(forcePrompt, intent)) return openPrompt();
+
+        return trySilentUnlock().then((ok) => (ok ? true : openPrompt()));
+    }, [isUnlocked, canSilentUnlock, trySilentUnlock]);
 
     const handleSuccess = useCallback(() => {
         setIsSudoOpen(false);

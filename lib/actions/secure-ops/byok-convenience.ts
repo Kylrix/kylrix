@@ -226,9 +226,11 @@ export async function getDecryptedAgentByokKey(userId: string, provider: string)
 import {
   disableManagedKeys,
   ensureSealTables,
+  hasPersonalKeychain,
   isConvenienceEnabled,
   mintManagedKey,
   openForUser,
+  provisionManagedVaultForUser,
   resolveManagedMek,
   sealForUser,
   setConvenienceEnabled,
@@ -256,11 +258,12 @@ export async function getManagedConvenienceStatusAction(params?: { jwt?: string 
   try {
     const actor = await getActor(params?.jwt);
     if (!actor?.$id) {
-      return { enabled: false, managed: false, legacy: false, needsMint: false };
+      return { enabled: false, managed: false, legacy: false, needsMint: false, personalKeychain: false };
     }
     await ensureSealTables();
     const enabled = await isConvenienceEnabled(actor.$id);
     const managed = await hasManagedWrapper(actor.$id);
+    const personalKeychain = await hasPersonalKeychain(actor.$id);
     const legacyRows = await db
       .select({ id: schema.userConvenienceSessions.id })
       .from(schema.userConvenienceSessions)
@@ -270,10 +273,11 @@ export async function getManagedConvenienceStatusAction(params?: { jwt?: string 
       enabled,
       managed,
       legacy: legacyRows.length > 0,
-      needsMint: enabled && !managed,
+      needsMint: enabled && !managed && personalKeychain,
+      personalKeychain,
     };
   } catch {
-    return { enabled: false, managed: false, legacy: false, needsMint: false };
+    return { enabled: false, managed: false, legacy: false, needsMint: false, personalKeychain: false };
   }
 }
 
@@ -331,6 +335,47 @@ export async function disableConvenienceModeAction(params?: { jwt?: string }) {
   } catch (err: any) {
     console.error('Failed to disable convenience mode:', err);
     throw new Error(err.message || 'Failed to disable convenience mode');
+  }
+}
+
+/**
+ * Zero-prompt vault readiness for the browser and first-party clients.
+ *
+ * Lazily mints a managed wrapper (random 16-char master password) for accounts
+ * with no keychain at all, and otherwise unwraps the existing managed/legacy
+ * wrapper. It never mints a fresh MEK for accounts that already have a personal
+ * keychain — those must unlock once with their own password or passkey.
+ */
+export async function ensureVaultProvisionedAction(params?: {
+  jwt?: string;
+  replaceBroken?: boolean;
+}): Promise<{
+  active: boolean;
+  rawUserMekBase64?: string;
+  source?: 'managed' | 'legacy' | 'created';
+  provisioned?: boolean;
+  reason?: 'masterpass_required';
+}> {
+  try {
+    const actor = await getActor(params?.jwt);
+    if (!actor?.$id) return { active: false };
+
+    const resolved = await provisionManagedVaultForUser(actor.$id, {
+      replaceBroken: params?.replaceBroken === true,
+    });
+    if (!resolved) return { active: false, reason: 'masterpass_required' };
+
+    const rawUserMekBase64 = resolved.mek.toString('base64');
+    resolved.mek.fill(0);
+    return {
+      active: true,
+      rawUserMekBase64,
+      source: resolved.source,
+      provisioned: resolved.created,
+    };
+  } catch (err: any) {
+    console.error('Failed to provision managed vault:', err);
+    return { active: false };
   }
 }
 

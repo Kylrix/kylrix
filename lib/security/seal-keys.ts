@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import {
@@ -138,13 +138,21 @@ function sealRootRow(root: Buffer, envKey: Buffer, version: number, origin: stri
   };
 }
 
-const MANAGED_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+// Mirrors the strong secret generator in lib/api/vault-crypto so managed master
+// passwords have the same shape as user-generated 16-char vault passwords.
+const MANAGED_CHARSET =
+  'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{};:,.<>?';
 const ARGON_PARAMS = JSON.stringify({ algo: 'Argon2id', memory: 65536, iterations: 3, parallelism: 4 });
 
 export function generateManagedPassword(length = 16): string {
+  const chars = MANAGED_CHARSET;
+  const maxValidByte = 256 - (256 % chars.length);
   let out = '';
-  for (let i = 0; i < length; i += 1) {
-    out += MANAGED_ALPHABET[crypto.randomInt(0, MANAGED_ALPHABET.length)];
+  while (out.length < length) {
+    const bytes = crypto.randomBytes(Math.max(16, length * 2));
+    for (let i = 0; i < bytes.length && out.length < length; i += 1) {
+      if (bytes[i] < maxValidByte) out += chars[bytes[i] % chars.length];
+    }
   }
   return out;
 }
@@ -191,8 +199,28 @@ function unwrapMekForServer(wrappedKeyB64: string, kek: Buffer): Buffer {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
+/** A user-owned unlock path (master password or passkey), not the managed wrapper. */
+export async function hasPersonalKeychain(userId: string): Promise<boolean> {
+  await ensureSealTables();
+  const rows = await db
+    .select({ id: schema.keychain.id })
+    .from(schema.keychain)
+    .where(
+      and(
+        eq(schema.keychain.userId, userId),
+        inArray(schema.keychain.type, ['password', 'passkey']),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function isConvenienceEnabled(userId: string): Promise<boolean> {
   await ensureSealTables();
+  // Managed unlock is mandatory until the user configures their own keychain.
+  // This is what keeps managed-only accounts from ever having nothing to open.
+  if (!(await hasPersonalKeychain(userId))) return true;
+
   const rows = await db
     .select({ enabled: schema.convenienceSettings.enabled })
     .from(schema.convenienceSettings)
@@ -421,20 +449,15 @@ export async function resolveManagedMek(userId: string): Promise<{ mek: Buffer; 
       .limit(1);
     const row = keychainRows[0];
     if (!row || !row.encryptedPayload || !row.nonce) {
-      await db.delete(schema.managedKeySeals).where(eq(schema.managedKeySeals.userId, userId));
+      // Keep the seal row: it marks that a wrapper exists, so auto-provision
+      // will not silently mint a fresh MEK over unreadable vault rows.
       return null;
     }
     try {
       const password = await openForUser(userId, seal.encryptedPassword);
       const kek = await deriveArgonKey(password, Buffer.from(row.nonce, 'base64'));
       const mek = unwrapMekForServer(row.encryptedPayload, kek);
-      if (mek.length !== 32) {
-        await db
-          .delete(schema.managedKeySeals)
-          .where(eq(schema.managedKeySeals.userId, userId))
-          .catch(() => {});
-        return null;
-      }
+      if (mek.length !== 32) return null;
       await db
         .update(schema.managedKeySeals)
         .set({ lastUsedAt: new Date().toISOString() })
@@ -442,13 +465,11 @@ export async function resolveManagedMek(userId: string): Promise<{ mek: Buffer; 
         .catch(() => {});
       return { mek, source: 'managed' };
     } catch {
-      // A rotated/removed seal key or an interrupted mint leaves the wrapper
-      // inconsistent. Drop the seal so status.needsMint flips true and the next
-      // unlock mints a fresh managed wrapper.
-      await db
-        .delete(schema.managedKeySeals)
-        .where(eq(schema.managedKeySeals.userId, userId))
-        .catch(() => {});
+      // A rotated/removed root or an interrupted mint leaves the wrapper
+      // unreadable. Never delete it here: auto-provision would then replace the
+      // MEK and orphan every row sealed with the original one. Surface failure
+      // instead so an operator can repair the root or the user can set up their
+      // own keychain.
       return null;
     }
   }
@@ -480,9 +501,93 @@ export async function resolveManagedMek(userId: string): Promise<{ mek: Buffer; 
   }
 }
 
+export interface ProvisionedVaultMek {
+  mek: Buffer;
+  source: 'managed' | 'legacy' | 'created';
+  created: boolean;
+}
+
+// Coalesce concurrent provisioning for the same account so two requests can
+// never mint competing MEKs and strand rows sealed under the losing key.
+const provisioningInflight = new Map<string, Promise<ProvisionedVaultMek | null>>();
+
+/**
+ * Auto-provisions the lazy managed keychain.
+ *
+ * - If a managed/legacy wrapper exists and convenience mode is on, unwrap it.
+ * - If the user has a personal keychain, never mint: their MEK needs their
+ *   master password and a fresh MEK would orphan every existing row.
+ * - Otherwise generate a 256-bit MEK and mint a managed wrapper with a random
+ *   16-char master password, so the account is usable with zero prompts.
+ */
+export async function provisionManagedVaultForUser(
+  userId: string,
+  opts?: { replaceBroken?: boolean },
+): Promise<ProvisionedVaultMek | null> {
+  const pending = provisioningInflight.get(userId);
+  if (pending) return pending;
+
+  const task = (async (): Promise<ProvisionedVaultMek | null> => {
+    await ensureSealTables();
+    if (!(await isConvenienceEnabled(userId))) return null;
+
+    const resolved = await resolveManagedMek(userId);
+    if (resolved) {
+      return { mek: resolved.mek, source: resolved.source, created: false };
+    }
+
+    if (await hasPersonalKeychain(userId)) {
+      // A user MEK exists but is locked; they must unlock once with their own
+      // password/passkey before managed escrow can be minted.
+      return null;
+    }
+
+    // A wrapper row that failed to open must never be overwritten silently:
+    // minting a new MEK here would orphan rows sealed with the original key.
+    const existingSeal = await db
+      .select({ userId: schema.managedKeySeals.userId })
+      .from(schema.managedKeySeals)
+      .where(eq(schema.managedKeySeals.userId, userId))
+      .limit(1);
+    const existingLegacy = await db
+      .select({ id: schema.userConvenienceSessions.id })
+      .from(schema.userConvenienceSessions)
+      .where(eq(schema.userConvenienceSessions.userId, userId))
+      .limit(1);
+    if (existingSeal.length > 0 || existingLegacy.length > 0) {
+      if (!opts?.replaceBroken) return null;
+      // Explicit recovery path (personal setup after an unreadable wrapper).
+      await db.delete(schema.managedKeySeals).where(eq(schema.managedKeySeals.userId, userId));
+      await db.delete(schema.userConvenienceSessions).where(eq(schema.userConvenienceSessions.userId, userId));
+    }
+
+    const mek = crypto.randomBytes(32);
+    await mintManagedKey(userId, mek);
+
+    // Re-read the wrapper so concurrent writers converge on the canonical MEK.
+    const canonical = await resolveManagedMek(userId);
+    if (canonical) {
+      if (canonical.mek !== mek) mek.fill(0);
+      return { mek: canonical.mek, source: canonical.source, created: true };
+    }
+    return { mek, source: 'created', created: true };
+  })().finally(() => {
+    provisioningInflight.delete(userId);
+  });
+
+  provisioningInflight.set(userId, task);
+  return task;
+}
+
 /** Deletes every managed/escrow artifact for a user. */
 export async function disableManagedKeys(userId: string): Promise<void> {
   await ensureSealTables();
+  if (!(await hasPersonalKeychain(userId))) {
+    throw new Error(
+      'Set up your own master password or passkey before turning off managed unlock. ' +
+        'Managed is the only way into this vault right now.',
+    );
+  }
   const seals = await db
     .select({ keychainId: schema.managedKeySeals.keychainId })
     .from(schema.managedKeySeals)

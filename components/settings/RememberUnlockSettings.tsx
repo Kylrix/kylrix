@@ -15,6 +15,7 @@ type ConvenienceStatus = {
   managed: boolean;
   legacy: boolean;
   needsMint: boolean;
+  personalKeychain: boolean;
 };
 
 const DEFAULT_STATUS: ConvenienceStatus = {
@@ -22,6 +23,7 @@ const DEFAULT_STATUS: ConvenienceStatus = {
   managed: false,
   legacy: false,
   needsMint: true,
+  personalKeychain: false,
 };
 
 export function RememberUnlockSettings() {
@@ -37,6 +39,7 @@ export function RememberUnlockSettings() {
         managed: Boolean(res?.managed),
         legacy: Boolean(res?.legacy),
         needsMint: Boolean(res?.needsMint),
+        personalKeychain: Boolean((res as any)?.personalKeychain),
       });
     } catch {}
   }, []);
@@ -52,8 +55,14 @@ export function RememberUnlockSettings() {
     return btoa(String.fromCharCode(...new Uint8Array(rawMek)));
   };
 
+  const managedOnly = status.enabled && !status.personalKeychain;
+
   const handleToggle = async () => {
     if (status.enabled) {
+      if (managedOnly) {
+        toast.error('Set up your own master password or passkey before turning off managed unlock.');
+        return;
+      }
       const confirmed = window.confirm(
         'Turn off managed unlock?\n\nThis deletes the managed copy of your vault key. ' +
           'You will need to enter your master password for every vault operation — ' +
@@ -114,13 +123,16 @@ export function RememberUnlockSettings() {
           <p className="text-[10px] text-white/35 font-bold mt-1">
             On by default. Kylrix stores a sealed copy of your vault key so CLI, background agents,
             and recovery work without password prompts.
+            {managedOnly
+              ? ' This is your vault’s only unlock path until you set your own master password or passkey.'
+              : ''}
           </p>
         </div>
         <button
           type="button"
-          disabled={loading}
+          disabled={loading || managedOnly}
           onClick={handleToggle}
-          className={`py-1.5 px-3 rounded-lg text-[11px] font-extrabold border-none transition-colors ${
+          className={`py-1.5 px-3 rounded-lg text-[11px] font-extrabold border-none transition-colors disabled:opacity-50 ${
             isEnabled
               ? 'bg-amber-500 text-black cursor-pointer'
               : 'bg-[#0A0908] text-white/70 hover:text-white cursor-pointer'
@@ -132,9 +144,9 @@ export function RememberUnlockSettings() {
 
       {isEnabled ? (
         <p className="text-[10px] text-white/35 px-0.5 leading-relaxed">
-          Stored encrypted under your account seal. Your vault data stays end-to-end encrypted;
-          only key recovery is delegated. Turn this off for strict zero-knowledge — you will need
-          your master password for every operation.
+          {managedOnly
+            ? 'This vault runs on managed unlock until you set your own master password or passkey in the Vault section above. You cannot turn it off before then, because there would be no other way to open your data.'
+            : 'Stored encrypted under your account seal. Your vault data stays end-to-end encrypted; only key recovery is delegated. Turn this off for strict zero-knowledge — you will need your master password for every operation.'}
         </p>
       ) : (
         <p className="text-[10px] text-amber-400/80 px-0.5 leading-relaxed">

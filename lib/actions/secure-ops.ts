@@ -158,6 +158,7 @@ import {
   getDecryptedAgentByokKey,
   getManagedConvenienceStatusAction,
   ensureManagedConvenienceAction,
+  ensureVaultProvisionedAction,
   enableConvenienceModeAction,
   disableConvenienceModeAction,
   resolveConvenienceMekAction} from './secure-ops/byok-convenience';
@@ -320,6 +321,7 @@ export {
   getDecryptedAgentByokKey,
   getManagedConvenienceStatusAction,
   ensureManagedConvenienceAction,
+  ensureVaultProvisionedAction,
   enableConvenienceModeAction,
   disableConvenienceModeAction,
   resolveConvenienceMekAction};

@@ -29,6 +29,7 @@ class MasterPassCrypto {
   
   private onMigrationStart?: () => void;
   private onMigrationEnd?: (success: boolean) => void;
+  private ensureReadyInflight: Promise<boolean> | null = null;
 
   setMigrationCallbacks(start: () => void, end: (success: boolean) => void) {
       this.onMigrationStart = start;
@@ -219,6 +220,57 @@ class MasterPassCrypto {
     }
   }
 
+  /**
+   * Zero-prompt vault readiness for lazy managed accounts.
+   *
+   * When the vault is locked, ask the server for the managed/legacy MEK. That
+   * call also mints a managed wrapper (random 16-char master password) for
+   * accounts with no keychain at all, so creating a secret never dead-ends in a
+   * setup prompt. Users with a personal keychain but no managed wrapper, or with
+   * convenience mode disabled, still fall back to the normal unlock prompt.
+   */
+  async ensureVaultReadyForUse(): Promise<boolean> {
+    if (this.isVaultUnlocked()) return true;
+    if (typeof window === 'undefined') return false;
+    if (this.ensureReadyInflight) return this.ensureReadyInflight;
+
+    this.ensureReadyInflight = (async () => {
+      try {
+        const { ensureVaultProvisionedAction } = await import(
+          '@/lib/actions/secure-ops/byok-convenience'
+        );
+        const resolved = await ensureVaultProvisionedAction();
+        if (!resolved?.active || !resolved.rawUserMekBase64) return false;
+
+        const bytes = this.decodeBase64(resolved.rawUserMekBase64);
+        if (bytes.length !== 32) return false;
+        const raw = bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ) as ArrayBuffer;
+        bytes.fill(0);
+
+        this.masterKey = await crypto.subtle.importKey(
+          'raw',
+          raw,
+          { name: 'AES-GCM', length: 256 },
+          true,
+          ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey'],
+        );
+        await ecosystemSecurity.importMasterKey(raw);
+        this.markAsUnlocked();
+        await this.syncToServiceWorker();
+        return this.isVaultUnlocked();
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      this.ensureReadyInflight = null;
+    });
+
+    return this.ensureReadyInflight;
+  }
+
   // Unlock a key has been imported (e.g., from passkey)
   async unlockWithImportedKey(): Promise<boolean> {
     if (!this.masterKey) {
@@ -307,7 +359,43 @@ class MasterPassCrypto {
       if (e.message === 'VAULT_ALREADY_EXISTS') throw e;
     }
 
-    this.masterKey = await this.generateRandomMEK();
+    // Never mint a second MEK when the server already has this account on a
+    // managed keychain: adopt it so existing rows stay readable. Also refuse to
+    // overwrite a personal keychain that simply isn't cached on this device.
+    let adoptedMek: ArrayBuffer | null = null;
+    try {
+      const { getManagedConvenienceStatusAction, ensureVaultProvisionedAction } =
+        await import('@/lib/actions/secure-ops/byok-convenience');
+      const serverStatus = await getManagedConvenienceStatusAction();
+      if (serverStatus?.personalKeychain === true) {
+        throw new Error('VAULT_ALREADY_EXISTS');
+      }
+      if (serverStatus?.personalKeychain === false) {
+        const provisioned = await ensureVaultProvisionedAction({ replaceBroken: true });
+        if (provisioned?.active && provisioned.rawUserMekBase64) {
+          const bytes = this.decodeBase64(provisioned.rawUserMekBase64);
+          if (bytes.length === 32) {
+            adoptedMek = bytes.buffer.slice(
+              bytes.byteOffset,
+              bytes.byteOffset + bytes.byteLength,
+            ) as ArrayBuffer;
+          }
+        }
+      }
+    } catch (e: any) {
+      if (e?.message === 'VAULT_ALREADY_EXISTS') throw e;
+      // Offline or unauthenticated: proceed with a local random MEK.
+    }
+
+    this.masterKey = adoptedMek
+      ? await crypto.subtle.importKey(
+          'raw',
+          adoptedMek,
+          { name: 'AES-GCM', length: 256 },
+          true,
+          ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey'],
+        )
+      : await this.generateRandomMEK();
     await this.createKeychainEntry(this.masterKey, masterPassword, userId, true, false, true);
 
     const rawMek = await crypto.subtle.exportKey("raw", this.masterKey!);

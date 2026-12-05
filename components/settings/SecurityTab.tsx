@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Fingerprint,
   Lock,
@@ -509,16 +509,47 @@ export function SecurityTab({
 
   // Account has configured vault if masterpass exists or passkey entries exist
   const hasPasskey = Array.isArray(passkeyEntries) && passkeyEntries.length > 0;
-  const vaultSetup = hasMasterpass === true || hasPasskey;
   const vaultLoading = hasMasterpass === null && loadingPasskeys;
-  const needsSetup = hasMasterpass === false && !hasPasskey && !loadingPasskeys;
+
+  // Managed-only accounts are fully usable; offer to take ownership instead of
+  // asking for a current master password they never chose.
+  const [managedOnly, setManagedOnly] = useState(false);
+  const [managedStatusLoaded, setManagedStatusLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void import('@/lib/actions/secure-ops/byok-convenience')
+      .then(({ getManagedConvenienceStatusAction }) => getManagedConvenienceStatusAction())
+      .then((status) => {
+        if (!active) return;
+        setManagedOnly(Boolean(status?.enabled && !status?.personalKeychain));
+        setManagedStatusLoaded(true);
+      })
+      .catch(() => {
+        if (active) setManagedStatusLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const vaultSetup = hasMasterpass === true || hasPasskey || managedOnly;
+  const needsSetup =
+    managedStatusLoaded && !managedOnly && hasMasterpass === false && !hasPasskey && !loadingPasskeys;
 
   return (
     <div className="flex flex-col gap-4 pb-24 max-w-3xl text-white">
       <Section
         title="Vault"
         action={
-          vaultSetup ? (
+          managedOnly ? (
+            <button
+              type="button"
+              onClick={onSetupVault}
+              className="py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border-none bg-[#6366F1] text-white hover:bg-[#5254E8]"
+            >
+              Set up password
+            </button>
+          ) : vaultSetup ? (
             <button
               type="button"
               onClick={isUnlocked ? onLockVault : onUnlockVault}
@@ -545,6 +576,8 @@ export function SecurityTab({
           title={
             vaultLoading
               ? 'Checking vault…'
+              : managedOnly
+              ? 'Managed unlock active'
               : needsSetup
               ? 'Master password not configured'
               : isUnlocked
@@ -554,6 +587,8 @@ export function SecurityTab({
           meta={
             vaultLoading
               ? 'Verifying status…'
+              : managedOnly
+              ? 'Kylrix holds a sealed copy of your vault key. Set your own master password to take full control.'
               : needsSetup
               ? 'Set up a master password to encrypt your credentials, keychains, and private notes'
               : isUnlocked
@@ -561,7 +596,15 @@ export function SecurityTab({
               : 'Locked with your master password or passkey'
           }
           trailing={
-            needsSetup && !vaultLoading ? (
+            managedOnly ? (
+              <button
+                type="button"
+                onClick={onSetupVault}
+                className="shrink-0 py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1] hover:bg-[#6366F1]/20 transition-all"
+              >
+                Set up password
+              </button>
+            ) : needsSetup && !vaultLoading ? (
               <button
                 type="button"
                 onClick={onSetupVault}

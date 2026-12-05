@@ -513,7 +513,8 @@ async function getAllLinkedWorkspaceObjectIds(
  * workspace actors and third-party OAuth clients never receive personal escrow.
  */
 async function resolveManagedConvenienceMekForActor(
-  actor: Partial<ApiActor>
+  actor: Partial<ApiActor>,
+  opts?: { allowProvision?: boolean }
 ): Promise<Uint8Array | null> {
   const a = actor as ApiActor;
   if (!a?.userId) return null;
@@ -521,9 +522,14 @@ async function resolveManagedConvenienceMekForActor(
   if (a.kind === 'oauth') return null;
   if (isWorkspaceJailed(a)) return null;
   try {
-    const { resolveManagedMek } = await import('@/lib/security/seal-keys');
-    const resolved = await resolveManagedMek(String(a.userId));
-    return resolved ? new Uint8Array(resolved.mek) : null;
+    const { provisionManagedVaultForUser, resolveManagedMek } = await import('@/lib/security/seal-keys');
+    const resolved = opts?.allowProvision
+      ? await provisionManagedVaultForUser(String(a.userId))
+      : await resolveManagedMek(String(a.userId));
+    if (!resolved) return null;
+    const bytes = new Uint8Array(resolved.mek);
+    resolved.mek.fill(0);
+    return bytes;
   } catch {
     return null;
   }
@@ -532,7 +538,13 @@ async function resolveManagedConvenienceMekForActor(
 export async function resolveWorkspaceMekBytes(
   tables: any,
   actor: Partial<ApiActor>,
-  opts?: { workspaceId?: string | null; agentId?: string | null; mek?: string | null }
+  opts?: {
+    workspaceId?: string | null;
+    agentId?: string | null;
+    mek?: string | null;
+    /** Allow lazy managed minting for first-party personal-vault writes. */
+    allowProvision?: boolean;
+  }
 ): Promise<Uint8Array | null> {
   if (opts?.mek) {
     try {
@@ -606,7 +618,9 @@ export async function resolveWorkspaceMekBytes(
   // C. Personal vault with convenience mode enabled: server-side managed unwrap.
   // Workspace-targeted calls must resolve the workspace/agent key instead.
   if (!opts?.workspaceId) {
-    const managed = await resolveManagedConvenienceMekForActor(actor);
+    const managed = await resolveManagedConvenienceMekForActor(actor, {
+      allowProvision: opts?.allowProvision === true,
+    });
     if (managed) return managed;
   }
 
@@ -3263,14 +3277,10 @@ export const ApiResources = {
     const kc =
       normalized.find((row: any) => row.type === 'password') ||
       normalized[0];
-    if (!kc) {
-      notFound('Keychain entry not found for user');
-    }
-
     if (!opts?.masterPassword) {
-      // Convenience mode enabled: unwrap the managed MEK server-side so CLI and
-      // first-party callers unlock without a password prompt.
-      const managed = await resolveManagedConvenienceMekForActor(actor);
+      // Managed unlock (lazy auto-provision included): unwrap the managed MEK
+      // server-side so CLI and first-party callers unlock without a prompt.
+      const managed = await resolveManagedConvenienceMekForActor(actor, { allowProvision: true });
       if (managed) {
         return {
           success: true,
@@ -3280,6 +3290,13 @@ export const ApiResources = {
           mekBase64: Buffer.from(managed).toString('base64'),
         };
       }
+    }
+
+    if (!kc) {
+      notFound('Keychain entry not found for user');
+    }
+
+    if (!opts?.masterPassword) {
       // Light lifting default: return raw encrypted keychain blob
       return {
         success: true,
@@ -3338,6 +3355,7 @@ export const ApiResources = {
       workspaceId: wsId,
       agentId: agId,
       mek: opts?.mek || (body.mek as string),
+      allowProvision: true,
     });
 
     if (!mekBytes) {
@@ -3509,6 +3527,7 @@ export const ApiResources = {
         workspaceId: (body.workspaceId || body.projectId || opts?.workspaceId) as string,
         agentId: (body.agentId || opts?.agentId) as string,
         mek: opts?.mek || (body.mek as string),
+        allowProvision: true,
       });
 
       if (!mekBytes) {
@@ -3753,6 +3772,7 @@ export const ApiResources = {
       workspaceId: wsId,
       agentId: agId,
       mek: opts?.mek || (body.mek as string),
+      allowProvision: true,
     });
 
     if (!mekBytes) {
@@ -3883,6 +3903,7 @@ export const ApiResources = {
         workspaceId: (body.workspaceId || body.projectId || opts?.workspaceId) as string,
         agentId: (body.agentId || opts?.agentId) as string,
         mek: opts?.mek || (body.mek as string),
+        allowProvision: true,
       });
 
       if (!mekBytes) {

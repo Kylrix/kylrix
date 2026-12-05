@@ -338,6 +338,20 @@ export default function SudoModal({
                 // Fail-safe: NEVER default to initialize mode unless explicitly requested by caller (intent === 'initialize')
                 // Default to 'password' mode if capability probe is empty due to transient network lag
                 if (hasPass === false && intent !== 'initialize') {
+                    // Managed-only accounts have no password to type yet. Unlock
+                    // through the platform-managed wrapper instead of dead-ending
+                    // on a prompt they cannot satisfy.
+                    if (intent === 'unlock' || !intent) {
+                        try {
+                            const { masterPassCrypto } = await import('@/lib/masterpass-crypto');
+                            const ready = await masterPassCrypto.ensureVaultReadyForUse();
+                            if (ready && active) {
+                                toast.success('Vault unlocked');
+                                handleSuccessWithSync();
+                                return;
+                            }
+                        } catch {}
+                    }
                     setMode("password");
                     setIsDetecting(false);
                     return;

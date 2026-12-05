@@ -9,7 +9,7 @@ This document details the security architecture, zero-knowledge encryption proto
 Kylrix implements a client-side zero-knowledge encryption architecture for all sensitive vault items (`credentials` and `totpSecrets`).
 
 - **Unreadable on Server:** Plaintext passwords, TOTP secret seeds, and custom fields are encrypted in the client's browser or terminal before transmission. Server databases store only Web Crypto AES-256-GCM ciphertexts and salt parameters.
-- **Key Derivation (MasterPass):** The user's Master Password (`MasterPass`) never leaves the user's local memory.
+- **Key Derivation (MasterPass):** A user-chosen Master Password (`MasterPass`) never leaves the user's local memory. Accounts that have not configured a keychain instead run on **lazy managed unlock** (see §4), where the platform holds a sealed copy of the vault key so the account is usable without a setup prompt. Managed unlock is opt-out only after the user configures their own master password or passkey.
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -59,6 +59,37 @@ When decrypting credentials (`CredentialItem.tsx`, `CredentialDetail.tsx`), the 
 3. **Tier 3 (Field-Level Iteration):** Safely attempt unwrap across all candidate fields (`name`, `username`, `password`, `url`, `notes`, `customFields`).
 
 Reactive events (`vault-unlocked`, `kylrix:vault-unlocked`, `vault-locked`) automatically trigger UI credential decryption or state clearing.
+
+### 4. Lazy Managed Provisioning (Zero-Prompt Accounts)
+Accounts with no `password`/`passkey` keychain row are auto-provisioned on first use. Provisioning mirrors a normal first-time setup — generate a random 256-bit MEK, wrap it under an Argon2id KEK — except the master password is a platform-generated **16-character strong password** (same charset and rejection-sampling logic as `generateRandomVaultSecret` in `lib/api/vault-crypto.ts`) and the wrapper is stored as a managed keychain row (`type='managed'`).
+
+`provisionManagedVaultForUser()` in `lib/security/seal-keys.ts` is the single entry point:
+
+1. If a managed/legacy wrapper already opens, return its MEK.
+2. If the account has a personal `password`/`passkey` keychain, never mint a second MEK — the user must unlock once with their own factor.
+3. If an unreadable managed/legacy wrapper exists, return null (no silent re-mint over rows encrypted with the original key). Personal setup may pass `replaceBroken: true` to recover explicitly.
+4. Otherwise generate the MEK, mint the managed wrapper, and re-read the canonical wrapper so concurrent requests cannot strand rows under a losing MEK.
+
+**Mandatory until personal setup.** `isConvenienceEnabled()` treats any account without a `password`/`passkey` row as enabled regardless of `convenience_settings`, and `disableManagedKeys()` refuses to delete the managed wrapper in that state. There is therefore always at least one way to open a vault.
+
+**Zero-prompt surfaces.** `SudoContext.requestSudo`/`promptSudo` attempt `masterPassCrypto.ensureVaultReadyForUse()` before opening the Sudo modal for plain unlock intents. API/CLI/MCP calls with no MEK and no workspace context resolve through `resolveManagedConvenienceMekForActor(..., { allowProvision: true })` on writes and explicit unlock. Agent keys, OAuth clients, and workspace-jailed actors are always excluded from managed fallback so agents never gain personal vault access.
+
+**Personal setup adopts the managed MEK.** `MasterPassCrypto.setupVault()` checks the server first: it refuses to overwrite an existing personal keychain and, when the account is managed-only, adopts the provisioned MEK and wraps it under the user's chosen master password instead of generating a different key.
+
+**Nested unlock chain (managed):**
+
+```
+KYLRIX_MEK (env)
+  -> seal_roots (sealed root, AAD kylrix:seal_root:v<version>)
+    -> user_seal_keys (SEK, AAD kylrix:sek:<userId>)
+      -> managed_key_seals (16-char managed master password, sek1: envelope)
+        -> Argon2id KEK
+          -> keychain (type='managed', wrapped MEK)
+            -> item DEK (metadata.dek)
+              -> item ciphertext
+```
+
+Agentic workspaces add one step before the item DEK: the workspace/agent MEK is resolved from the agent record (`agents.config.mekHex` or profile preferences) instead of the user's managed wrapper. Workspace-targeted API calls never fall back to the personal managed MEK.
 
 ---
 
