@@ -66,6 +66,7 @@ export {
   KYLRIX_AUTH_URI,
 } from './config';
 
+import { KYLRIX_CONFIG } from './config';
 import { ulid } from '@/lib/utils/ulid';
 
 export const ID = {

@@ -47,6 +47,9 @@
     "packages/**",
     "workers",
     "workers/**",
-    ".next/types/validator.ts"
+    "kylrixpatch",
+    "kylrixpatch/**",
+    ".next/types/validator.ts",
+    ".next/dev/types/validator.ts"
   ]
 }

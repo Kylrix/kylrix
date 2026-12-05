@@ -40,17 +40,6 @@ export async function listCouponsAction(jwt?: string) {
   return [];
 }
 
-function parseMetadata(value: unknown): Record<string, any> {
-  if (!value) return {};
-  if (typeof value === 'object') return value as Record<string, any>;
-  if (typeof value !== 'string') return {};
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-}
-
 export async function invalidateCouponAction(couponId: string, jwt?: string) {
   const user = await getActor(jwt);
   if (!user) throw new Error('Unauthorized');
