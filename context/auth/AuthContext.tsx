@@ -28,7 +28,7 @@ interface AuthContextType {
   refreshUser: (forceRefresh?: boolean) => Promise<User | null>;
   openIDMWindow: (target?: string) => void;
   idmWindowOpen: boolean;
-  loginWithEmailOTP: (email: string) => Promise<string>;
+  loginWithEmailOTP: (email: string, channel?: 'telegram' | 'email') => Promise<string>;
   verifyEmailOTP: (email: string, userId: string, secret: string) => Promise<void>;
   verifyMFA: (challengeId: string, otp: string) => Promise<void>;
   getJWT: () => Promise<string | null>;
@@ -211,8 +211,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIDMWindowOpen(false);
   }, []);
 
-  const loginWithEmailOTP = useCallback(async (email: string) => {
-    const res = await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+  const loginWithEmailOTP = useCallback(async (email: string, channel?: 'telegram' | 'email') => {
+    const res = await authClient.emailOtp.sendVerificationOtp(
+      { email, type: 'sign-in' },
+      channel ? { headers: { 'x-kylrix-otp-channel': channel } } : undefined,
+    );
     if (res?.error) {
       throw new Error(res.error.message || 'Failed to send verification code');
     }

@@ -236,6 +236,10 @@ function buildQueueMetadata(params: {
   blockedReason?: string | null;
   messageId?: string | null;
 }) {
+  const customMetadata = params.input.metadata ? { ...params.input.metadata } : null;
+  if (customMetadata && 'otp' in customMetadata) {
+    delete customMetadata.otp;
+  }
   return JSON.stringify({
     sourceApp: normalizeSourceApp(params.input.sourceApp),
     eventType: normalizeEventType(params.input.eventType),
@@ -257,7 +261,7 @@ function buildQueueMetadata(params: {
     title: params.copy.title,
     ctaUrl: params.copy.ctaUrl,
     ctaText: params.copy.ctaText,
-    customMetadata: params.input.metadata || null,
+    customMetadata: customMetadata || null,
     blockedReason: params.blockedReason || null,
     status: params.status,
   });
@@ -293,6 +297,8 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
   const resolvedRecipients = new Set<string>();
   const verifiedRecipients: ResolvedRecipient[] = [];
   let skippedUnverified = 0;
+  const isEphemeralOtp = eventType === 'auth_verification' || eventType === 'mfa_challenge';
+  const forceEmailChannel = input.metadata?.deliveryChannel === 'email';
 
   if (input.dryRun) {
     for (const target of recipientTargets) {
@@ -351,7 +357,7 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
       const dedupeKey = hashQueueKey(queueSeed);
       queueRowId = hashQueueKey(`row:${queueSeed}`);
 
-      const cachedStatus = emailQueueCache.get(queueRowId) as QueueStatus | null;
+      const cachedStatus = isEphemeralOtp ? null : (emailQueueCache.get(queueRowId) as QueueStatus | null);
       if (cachedStatus && ['sent', 'queued', 'sending', 'suppressed'].includes(cachedStatus)) {
         queueResults.push({
           recipientId: recipient.userId,
@@ -368,20 +374,22 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
 
       // Check Telegram dispatch
       let tgDelivered = false;
-      try {
-        const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
-        let tgText = `🔔 <b>${escapeTelegramHtml(displayCopy.title || displayCopy.subject)}</b>\n\n${escapeTelegramHtml(displayCopy.body)}`;
-        if (displayCopy.ctaUrl) {
-          tgText += `\n\n👉 <a href="${escapeTelegramHtml(displayCopy.ctaUrl)}">${escapeTelegramHtml(displayCopy.ctaText || 'Open in Kylrix')}</a>`;
+      if (!forceEmailChannel) {
+        try {
+          const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
+          let tgText = `🔔 <b>${escapeTelegramHtml(displayCopy.title || displayCopy.subject)}</b>\n\n${escapeTelegramHtml(displayCopy.body)}`;
+          if (displayCopy.ctaUrl) {
+            tgText += `\n\n👉 <a href="${escapeTelegramHtml(displayCopy.ctaUrl)}">${escapeTelegramHtml(displayCopy.ctaText || 'Open in Kylrix')}</a>`;
+          }
+          tgDelivered = await dispatchTelegramNotification(recipient.userId, tgText, {
+            notificationType: eventType.includes('invite') ? 'invite' : 'standard',
+            title: displayCopy.title,
+            resourceType: input.resourceType || undefined,
+            resourceId: input.resourceId || undefined,
+          });
+        } catch (tgErr) {
+          console.warn('[dispatchUnorganicEmails] Telegram dispatch error:', tgErr);
         }
-        tgDelivered = await dispatchTelegramNotification(recipient.userId, tgText, {
-          notificationType: eventType.includes('invite') ? 'invite' : 'standard',
-          title: displayCopy.title,
-          resourceType: input.resourceType || undefined,
-          resourceId: input.resourceId || undefined,
-        });
-      } catch (tgErr) {
-        console.warn('[dispatchUnorganicEmails] Telegram dispatch error:', tgErr);
       }
 
       if (tgDelivered) {

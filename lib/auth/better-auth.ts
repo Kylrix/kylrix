@@ -3,6 +3,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { emailOTP, bearer, jwt, multiSession, lastLoginMethod, twoFactor, username } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
+import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { PAT_SCOPES } from '@/lib/api/scopes';
@@ -21,6 +22,38 @@ export const KYLRIX_OAUTH_SCOPES = [
   'phone',
   ...PAT_SCOPES,
 ] as const;
+
+type OtpDeliveryChannel = 'telegram' | 'email' | 'auto';
+
+function readHeader(headers: unknown, name: string): string {
+  if (!headers) return '';
+  const headerBag = headers as { get?: (key: string) => string | null };
+  if (typeof headerBag.get === 'function') {
+    return headerBag.get(name) || '';
+  }
+  const value = (headers as Record<string, unknown>)[name];
+  return typeof value === 'string' ? value : '';
+}
+
+function readOtpChannel(ctx?: { headers?: unknown; request?: { headers?: Headers } }): OtpDeliveryChannel {
+  try {
+    let raw = readHeader(ctx?.headers, 'x-kylrix-otp-channel');
+    if (!raw) {
+      raw = readHeader(ctx?.request?.headers, 'x-kylrix-otp-channel');
+    }
+    const value = raw.trim().toLowerCase();
+    if (value === 'email' || value === 'telegram') return value;
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+async function sendOtpToTelegram(userId: string, otp: string, label: string): Promise<boolean> {
+  const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
+  const text = `🔐 <b>${label}</b>\n\nYour one-time code is <code>${otp}</code>\n\nIt expires in 5 minutes. Never share it with anyone.`;
+  return dispatchTelegramNotification(userId, text, { notificationType: 'standard', title: label });
+}
 
 export const auth = betterAuth({
   appName: 'Kylrix',
@@ -87,10 +120,16 @@ export const auth = betterAuth({
       issuer: 'Kylrix',
       allowPasswordless: true,
       otpOptions: {
-        async sendOTP({ user, otp }, _ctx) {
-          console.log(`[BetterAuth 2FA OTP] for ${user.email} (${user.id}): ${otp}`);
+        async sendOTP({ user, otp }, ctx) {
+          const channel = readOtpChannel(ctx);
 
-          // 1. Dispatch Email with 2FA code
+          const telegramDelivered =
+            channel !== 'email'
+              ? await sendOtpToTelegram(user.id, otp, 'Kylrix two-factor code').catch(() => false)
+              : false;
+
+          if (telegramDelivered) return;
+
           try {
             const { dispatchEmail } = await import('@/lib/services/internal/emailDispatch');
             await dispatchEmail({
@@ -107,62 +146,57 @@ export const auth = betterAuth({
               templateKey: 'kylrix:mfa-challenge',
               ctaUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space',
               ctaText: 'Open Kylrix',
-              metadata: { otp, email: user.email },
+              metadata: { otp, email: user.email, deliveryChannel: 'email' },
             }).catch(() => {});
-          } catch {}
-
-          // 2. Dispatch Telegram notification if linked
-          try {
-            const { db } = await import('@/lib/db');
-            const { telegramConnections } = await import('@/lib/db/schema');
-            const { eq } = await import('drizzle-orm');
-            const tgConn = await db
-              .select()
-              .from(telegramConnections)
-              .where(eq(telegramConnections.isVerified, true))
-              .limit(10);
-
-            const botToken = process.env.TELEGRAM_BOT_TOKEN;
-            if (botToken && tgConn && tgConn.length > 0) {
-              const tgText = `🔐 *Kylrix 2FA Security Code*\n\nYour one-time verification code is: \`${otp}\`\n\n_This code will expire shortly. Do not share it with anyone._`;
-              for (const conn of tgConn) {
-                if (conn.tgChatId) {
-                  fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      chat_id: conn.tgChatId,
-                      text: tgText,
-                      parse_mode: 'Markdown',
-                    }),
-                  }).catch(() => {});
-                }
-              }
-            }
           } catch {}
         },
       },
     }),
     emailOTP({
-      async sendVerificationOTP({ email, otp, type }) {
-        console.log(`[BetterAuth OTP] ${type.toUpperCase()} for ${email}: ${otp}`);
-        const { dispatchEmail } = await import('@/lib/services/internal/emailDispatch');
-        await dispatchEmail({
-          eventType: 'auth_verification',
-          sourceApp: 'auth',
-          verificationMode: 'error',
-          actorName: email.split('@')[0],
-          actorId: email,
-          recipientIds: [email],
-          recipientEmails: [email],
-          resourceId: `otp:${Date.now()}`,
-          resourceTitle: 'Login Verification Code',
-          resourceType: 'auth.otp',
-          templateKey: 'kylrix:mfa-challenge',
-          ctaUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space',
-          ctaText: 'Sign In',
-          metadata: { otp, email },
-        }).catch((err) => console.error('[BetterAuth OTP] Dispatch error:', err));
+      async sendVerificationOTP({ email, otp, type }, ctx) {
+        const channel = readOtpChannel(ctx);
+        const cleanEmail = email.trim().toLowerCase();
+
+        let userId: string | undefined;
+        try {
+          const rows = await db
+            .select({ id: schema.user.id })
+            .from(schema.user)
+            .where(eq(schema.user.email, cleanEmail))
+            .limit(1);
+          userId = rows[0]?.id;
+        } catch {}
+
+        if (channel !== 'email' && userId) {
+          const telegramDelivered = await sendOtpToTelegram(
+            userId,
+            otp,
+            type === 'forget-password' ? 'Kylrix password reset code' : 'Kylrix login code',
+          ).catch(() => false);
+          if (telegramDelivered) return;
+        }
+
+        if (!userId) return;
+
+        try {
+          const { dispatchEmail } = await import('@/lib/services/internal/emailDispatch');
+          await dispatchEmail({
+            eventType: 'auth_verification',
+            sourceApp: 'auth',
+            verificationMode: 'error',
+            actorName: cleanEmail.split('@')[0],
+            actorId: userId,
+            recipientIds: [userId],
+            recipientEmails: [cleanEmail],
+            resourceId: `otp:${Date.now()}`,
+            resourceTitle: 'Login Verification Code',
+            resourceType: 'auth.otp',
+            templateKey: 'kylrix:mfa-challenge',
+            ctaUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space',
+            ctaText: 'Sign In',
+            metadata: { otp, email: cleanEmail, deliveryChannel: 'email' },
+          }).catch(() => {});
+        } catch {}
       },
     }),
     bearer(),

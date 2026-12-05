@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { X, Mail, ArrowLeft, Fingerprint, Bot, ExternalLink, Terminal, Key, Copy, Check } from 'lucide-react';
+import { X, Mail, ArrowLeft, Fingerprint, Bot, ExternalLink, Terminal, Key, Copy, Check, Send } from 'lucide-react';
 import { useAuth } from '@/context/auth/AuthContext';
 import OAuthButtons from '@/components/OAuthButtons';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -100,6 +100,8 @@ export function LoginDrawer() {
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [hasMasterpass, setHasMasterpass] = useState(false);
   const [userExists, setUserExists] = useState<boolean | null>(null);
+  const [telegramAvailable, setTelegramAvailable] = useState(false);
+  const [otpChannel, setOtpChannel] = useState<'telegram' | 'email'>('email');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [useOTPAlternative, setUseOTPAlternative] = useState(false);
@@ -130,6 +132,8 @@ export function LoginDrawer() {
       setUserExists(null);
       setPassword('');
       setUseOTPAlternative(false);
+      setTelegramAvailable(false);
+      setOtpChannel('email');
       return;
     }
 
@@ -139,6 +143,9 @@ export function LoginDrawer() {
         const res = await checkEmailAuthStatusAction(emailTrimmed);
         if (res.success && 'exists' in res) {
           setUserExists(Boolean(res.exists));
+          const hasTelegram = Boolean(res.telegramAvailable);
+          setTelegramAvailable(hasTelegram);
+          setOtpChannel(hasTelegram ? 'telegram' : 'email');
           setAuthPolicy({
             isSelfHosted: Boolean(res.isSelfHosted),
             emailPasswordSignup: Boolean(res.emailPasswordSignup),
@@ -158,6 +165,8 @@ export function LoginDrawer() {
           setUserExists(null);
           setHasMasterpass(false);
           setUseOTPAlternative(false);
+          setTelegramAvailable(false);
+          setOtpChannel('email');
         }
       } catch (err) {
         console.error('Error checking email auth status:', err);
@@ -443,16 +452,33 @@ export function LoginDrawer() {
 
     try {
       const cleanEmail = email.trim();
-      const id = await loginWithEmailOTP(cleanEmail);
+      const channel = telegramAvailable ? otpChannel : 'email';
+      const id = await loginWithEmailOTP(cleanEmail, channel);
       setUserId(id as any);
       setStep('otp');
-      toast.success('Code sent to your email');
+      toast.success(channel === 'telegram' ? 'Code sent to your Telegram' : 'Code sent to your email');
     } catch (err: any) {
       if (isAccountSuspendedError(err)) {
         setAccountSuspended(true);
         return;
       }
       toast.error(err.message || 'Failed to send login email');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendCodeToEmail = async () => {
+    if (!email || loading) return;
+    setLoading(true);
+    try {
+      const id = await loginWithEmailOTP(email.trim(), 'email');
+      setUserId(id as any);
+      setOtpChannel('email');
+      setOtp('');
+      toast.success('Code sent to your email');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to send code to email');
     } finally {
       setLoading(false);
     }
@@ -706,6 +732,37 @@ export function LoginDrawer() {
               </div>
             )}
 
+            {!showPasswordField && telegramAvailable && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOtpChannel('telegram')}
+                  disabled={loading}
+                  className={`h-[42px] rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                    otpChannel === 'telegram'
+                      ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
+                      : 'border-[#34322F] bg-[#0A0908] text-[#9B9691] hover:text-white hover:border-white/20'
+                  }`}
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Telegram</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOtpChannel('email')}
+                  disabled={loading}
+                  className={`h-[42px] rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                    otpChannel === 'email'
+                      ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
+                      : 'border-[#34322F] bg-[#0A0908] text-[#9B9691] hover:text-white hover:border-white/20'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email</span>
+                </button>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={loading || !email || (showPasswordField && !password)}
@@ -737,7 +794,11 @@ export function LoginDrawer() {
         return (
           <div className="space-y-4 animate-fadeIn">
             <p className="text-xs text-[#9B9691] text-center leading-relaxed">
-              We sent a 6-digit code to <strong>{email}</strong>
+              {otpChannel === 'telegram' ? (
+                <>We sent a 6-digit code to your Telegram.</>
+              ) : (
+                <>We sent a 6-digit code to <strong>{email}</strong></>
+              )}
             </p>
             <input
               type="text"
@@ -752,6 +813,17 @@ export function LoginDrawer() {
               <div className="flex justify-center items-center py-2">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#6366F1]" />
               </div>
+            )}
+            {telegramAvailable && otpChannel === 'telegram' && (
+              <button
+                type="button"
+                onClick={handleSendCodeToEmail}
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 text-xs text-[#6366F1] hover:underline font-bold transition-all disabled:opacity-50"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send code to email instead</span>
+              </button>
             )}
           </div>
         );

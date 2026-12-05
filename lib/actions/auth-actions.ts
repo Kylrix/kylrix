@@ -395,6 +395,7 @@ export type EmailAuthStatusResult =
       success: true;
       exists: boolean;
       hasMasterpass: boolean;
+      telegramAvailable: boolean;
       userId?: string;
     } & ReturnType<typeof getAuthMethodPolicy>)
   | { success: false; error: string };
@@ -411,11 +412,26 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
       .limit(1);
 
     if (usersList.length === 0) {
-      return { success: true, exists: false, hasMasterpass: false, ...authPolicy };
+      return { success: true, exists: false, hasMasterpass: false, telegramAvailable: false, ...authPolicy };
     }
 
     const userId = usersList[0].id;
     let hasMasterpass = false;
+    let telegramAvailable = false;
+
+    try {
+      const telegramRows = await db
+        .select({ id: schema.telegramConnections.id })
+        .from(schema.telegramConnections)
+        .where(and(
+          eq(schema.telegramConnections.id, userId),
+          eq(schema.telegramConnections.isVerified, true),
+        ))
+        .limit(1);
+      telegramAvailable = telegramRows.length > 0;
+    } catch (e) {
+      console.warn('Error checking telegram connection:', e);
+    }
 
     try {
       const keychainRows = await db
@@ -430,7 +446,7 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
       console.warn('Error checking keychain table for masterpass:', e);
     }
 
-    return { success: true, exists: true, hasMasterpass, userId, ...authPolicy };
+    return { success: true, exists: true, hasMasterpass, telegramAvailable, userId, ...authPolicy };
   } catch (error: any) {
     console.error('Error checking email auth status action:', error);
     return { success: false, error: error.message };

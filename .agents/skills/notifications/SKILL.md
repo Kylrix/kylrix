@@ -50,3 +50,11 @@ Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_in
 - `checkTelegramConnection` is polled from settings and the pairing drawer. It must be **one Turso read** on `telegram_connections` (single source of truth). Never re-add the Appwrite/systemTables fallback and never kick `syncServerTelegramListener()` from a status check — doing so fired a `getUpdates` Telegram API call on every poll and caused minute-long loads. The listener starts only from `initializeTelegramConnection`.
 - Telegram notification prefs live in `user_settings.preferences[telegram_notification_prefs]` via `getUserPreferences`/`mergeUserPreferences` (`lib/data`). `users.get().prefs` is always `{}` — never read prefs from it.
 - Client screens hydrate the last known `{ isVerified }` from `lib/local-first/snapshot.ts` (localStorage snapshot with TTL) and revalidate in the background; offline keeps the snapshot.
+
+## Login / 2FA OTP delivery
+- OTP delivery channel is chosen by the caller with the request header `x-kylrix-otp-channel: telegram|email` (`lib/auth/better-auth.ts` reads it from the Better Auth endpoint context). Missing header means `auto`: Telegram when the account has a verified `telegram_connections` row, email otherwise.
+- Telegram OTPs go through `dispatchTelegramNotification(userId, ...)`, which is already account-scoped. Never query all verified Telegram rows — that bug broadcast every 2FA code to every connected account.
+- Email OTPs dispatch `auth_verification` / `mfa_challenge`, and their metadata carries `deliveryChannel: 'email'` so `dispatchUnorganicEmails` skips the Telegram branch. Both event types are first-class in `EVENT_PRIORITY`; without them `normalizeEventType` falls back to `group_member_added` ("Group access") copy.
+- OTP event types bypass the in-memory email dedupe cache and `buildQueueMetadata` strips `otp` from stored custom metadata. Never log OTPs.
+- `checkEmailAuthStatusAction` also returns `telegramAvailable` so the login drawer can preselect Telegram; it stays a boolean only (no chat id or username).
+

@@ -17,7 +17,9 @@ export type UnorganicEmailEventType =
   | 'coupon_issued'
   | 'passkey_added'
   | 'masterpass_login_enabled'
-  | 'masterpass_login_disabled';
+  | 'masterpass_login_disabled'
+  | 'auth_verification'
+  | 'mfa_challenge';
 
 export type EventCopy = {
   subject: string;
@@ -65,6 +67,8 @@ export const EVENT_PRIORITY: Record<UnorganicEmailEventType, number> = {
   passkey_added: 36,
   masterpass_login_enabled: 34,
   masterpass_login_disabled: 34,
+  auth_verification: 92,
+  mfa_challenge: 92,
 };
 
 export function escapeHtml(value: string): string {
@@ -208,6 +212,30 @@ export function resolveEventCopy(input: {
         ctaText: 'Renew Subscription',
         ctaUrl: `${KYLRIX_AUTH_URI}/accounts/settings/profile`,
       };
+    case 'auth_verification': {
+      const otp = pickText(input.metadata?.otp as string);
+      return {
+        subject: 'Your Kylrix login code',
+        title: 'Login verification code',
+        body: otp
+          ? `Your Kylrix login code is ${otp}. It expires in 5 minutes. If you did not request it, ignore this message and consider changing your password.`
+          : 'A login code was requested for your Kylrix account. Open Kylrix to continue.',
+        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+        ctaUrl,
+      };
+    }
+    case 'mfa_challenge': {
+      const otp = pickText(input.metadata?.otp as string);
+      return {
+        subject: 'Your Kylrix two-factor code',
+        title: 'Two-factor authentication code',
+        body: otp
+          ? `Your Kylrix two-factor code is ${otp}. It expires in 5 minutes. Never share this code with anyone.`
+          : 'A two-factor code was requested for your Kylrix account. Open Kylrix to continue.',
+        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+        ctaUrl,
+      };
+    }
     case 'passkey_added':
       return {
         subject: `Passkey added: ${resourceTitle}`,
