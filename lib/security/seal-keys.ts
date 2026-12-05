@@ -69,7 +69,11 @@ async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
   try {
     await db.run(sql.raw(ddl));
   } catch (err: any) {
-    const message = String(err?.message || err);
+    // Drizzle rewrites the message to "Failed query: ..."; the real SQLite
+    // reason (e.g. "duplicate column name: origin") sits on err.cause.
+    const message = [err?.message, err?.cause?.message, err?.code, err?.cause?.code]
+      .filter(Boolean)
+      .join(' | ');
     if (tolerate && tolerate.test(message)) return;
     throw err;
   }
