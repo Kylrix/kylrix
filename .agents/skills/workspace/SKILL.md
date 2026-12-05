@@ -28,7 +28,16 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - Kind aliases (`note`↔`idea`, `task`↔`goal`, `credential`↔`vault_item`, etc.) are centralized in `getWorkspaceKindAliases`; reuse it instead of ad-hoc arrays.
 - `fetchRemoteProjects` is already safe: it calls the `listWorkspacesTurso` server action rather than `db`.
 
-## 5. Attachment Cost Guards (Do Not Regress)
+## 5. Personal Workspace Materialization (Do Not Regress)
+- The personal workspace is synthesized client-side with `id === userId` and `isPersonal: true`; no physical row is assumed to exist.
+- `ensurePersonalWorkspaceSecure` (wrapped by `ProjectsService.ensurePersonalWorkspace`) materializes a real `workspaces` row keyed by the user ID on demand. `id === actor.$id` is the only personal marker; no `isPersonal` column exists.
+- Treat a materialized personal row as authoritative for `title`, `inviteCode`, `privacyMode`, and `metadata`. `WorkspaceContext.mapWorkspaceProjectRows` marks `id === personalWorkspaceId` as personal and `refreshWorkspaces`/cache hydration must keep the mapped row instead of prepending the raw synthesized object, or edits appear to be lost.
+- `WorkspaceTab` calls `ensurePersonalWorkspace` before loading details and before privacy updates; `rotateWorkspaceInviteCodeSecure` ensures the row when `workspaceId === actor.$id`.
+- Personal workspaces are editable and collaborative, but destructive Archive/Purge actions are hidden for them (the row doubles as the account's default scope).
+- Joining by invite code validates the stored code exactly, short-circuits owners, and writes a `collaborators` row (`resourceType: 'project'`, `status: 'accepted'`, `accepted: true`) for everyone else.
+- Personal items remain `isWorkspace !== true` unless explicitly attached, so sharing a personal workspace exposes the workspace shell, settings, and collaborators but does not retroactively share every personal item.
+
+## 6. Attachment Cost Guards (Do Not Regress)
 - `addObjectToProjectSecure` is idempotent: it SELECTs `(workspace_id, entity_kind, entity_id)` and returns the existing join row before inserting. It must never mint a fresh `ulid()` per call — autosave invokes it repeatedly and that duplicated `workspace_objects` rows.
 - `attachEntityToActiveWorkspace` dedupes per session (`attachedEntityKeysRef`) and only retries on failure.
 - Read paths (`listWorkspaceObjectsByKind`, `listSharedWorkspaceEntities`, `listWorkspaceTaggedResources`) dedupe join rows by `entityKind:entityId` and carry `LIMIT`s (1–2k) so legacy duplicates or runaway rows cannot amplify payloads.

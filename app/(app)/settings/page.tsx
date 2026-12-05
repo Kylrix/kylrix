@@ -679,7 +679,7 @@ function SettingsPageInner() {
                 )}
 
                 {activeTab === 'workspace' && (
-                    <WorkspaceTab onGoToDevelopers={() => setActiveTab('developers')} />
+                    <WorkspaceTab />
                 )}
 
                 {activeTab === 'general' && (

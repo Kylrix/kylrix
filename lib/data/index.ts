@@ -1072,6 +1072,10 @@ export const ProjectsService = {
     const res = await getWorkspaceTurso(id);
     return res.workspace ? { ...res.workspace, $id: res.workspace.id } : null;
   },
+  async ensurePersonalWorkspace(): Promise<any> {
+    const { ensurePersonalWorkspaceSecure } = await import('@/lib/actions/secure-ops/projects');
+    return ensurePersonalWorkspaceSecure();
+  },
   async listProjects(..._args: any[]): Promise<any> {
     const rows = await this.fetchRemoteProjects();
     return { rows, total: rows.length };
@@ -1088,21 +1092,30 @@ export const ProjectsService = {
     const { deleteProjectSecure } = await import('@/lib/actions/secure-ops/projects');
     return deleteProjectSecure(id, deleteMode);
   },
-  async removeCollaborator(..._args: any[]): Promise<any> {
-    return { success: true };
+  async removeCollaborator(workspaceId: string, targetUserId: string): Promise<any> {
+    const { removeProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    return removeProjectCollaboratorSecure(workspaceId, targetUserId);
   },
-  async addCollaborator(..._args: any[]): Promise<any> {
-    return { success: true };
+  async addCollaborator(workspaceId: string, targetUserId: string, role: string = 'editor'): Promise<any> {
+    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    return addProjectCollaboratorSecure(workspaceId, targetUserId, role === 'member' ? 'editor' : role);
   },
   async rotateInviteCode(workspaceId: string, explicitCode?: string): Promise<any> {
     const { rotateWorkspaceInviteCodeSecure } = await import('@/lib/actions/secure-ops/projects');
     return rotateWorkspaceInviteCodeSecure(workspaceId, undefined, explicitCode);
   },
-  async listProjectCollaborators(..._args: any[]): Promise<any> {
-    return { rows: [], total: 0 };
+  async listProjectCollaborators(workspaceId: string): Promise<any> {
+    const { getResourceCollaboratorsSecure } = await import('@/lib/actions/secure-ops');
+    const res = await getResourceCollaboratorsSecure({
+      resourceId: workspaceId,
+      resourceType: 'project',
+    });
+    const rows = res?.collaborators || [];
+    return { rows, total: rows.length };
   },
-  async approveJoinRequest(..._args: any[]): Promise<any> {
-    return { success: true };
+  async approveJoinRequest(workspaceId: string, targetUserId: string, role: string = 'viewer'): Promise<any> {
+    const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/projects');
+    return addProjectCollaboratorSecure(workspaceId, targetUserId, role);
   },
   async listProjectObjectsByKind(workspaceId: string, entityKind: string): Promise<any[]> {
     try {

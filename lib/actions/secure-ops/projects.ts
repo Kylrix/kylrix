@@ -303,6 +303,51 @@ export async function createProjectSecure(data: any, jwt?: string) {
   return JSON.parse(JSON.stringify({ $id: projectId, id: projectId, creatorId: actor.$id, name: validated.title, title: validated.title, createdAt: now, updatedAt: now }));
 }
 
+export async function ensurePersonalWorkspaceSecure(jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) {
+    throw new Error('Unauthorized: Session expired or invalid');
+  }
+
+  const { getWorkspaceTurso, upsertProjectTurso } = await import('@/lib/actions/turso-ops');
+  const existing = await getWorkspaceTurso(actor.$id);
+  if (existing.success && existing.workspace) {
+    return JSON.parse(JSON.stringify({ ...existing.workspace, $id: existing.workspace.id }));
+  }
+
+  const rawName = String(actor.name || actor.email?.split('@')[0] || '').trim();
+  const title = rawName ? `${rawName}'s Workspace` : 'My Workspace';
+  const now = new Date().toISOString();
+  const result = await upsertProjectTurso({
+    id: actor.$id,
+    creatorId: actor.$id,
+    ownerId: actor.$id,
+    name: title,
+    title,
+    description: '',
+    status: 'active',
+    visibility: 'private',
+    inviteCode: ulid(),
+    kind: 'workspace',
+    isPublic: false,
+    isAgentic: false,
+    isLocked: false,
+    privacyMode: false,
+    createdAt: now,
+    updatedAt: now,
+  } as any);
+
+  if (!result.success) {
+    throw new Error(result.error || 'Failed to prepare personal workspace');
+  }
+
+  const created = await getWorkspaceTurso(actor.$id);
+  if (!created.success || !created.workspace) {
+    throw new Error('Failed to prepare personal workspace');
+  }
+  return JSON.parse(JSON.stringify({ ...created.workspace, $id: created.workspace.id }));
+}
+
 export async function updateProjectSecure(projectId: string, data: any, _permissions?: string[], jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) {
@@ -884,6 +929,10 @@ export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?:
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
+  if (workspaceId === actor.$id) {
+    await ensurePersonalWorkspaceSecure(jwt);
+  }
+
   const newCode = explicitCode || ulid();
   await db
     .update(schema.projects)
@@ -893,22 +942,78 @@ export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?:
   return { success: true, inviteCode: newCode, projectId: workspaceId };
 }
 
-export async function joinWorkspaceByInviteCodeSecure(workspaceId: string, _inviteCode: string, jwt?: string) {
+export async function joinWorkspaceByInviteCodeSecure(
+  workspaceId: string,
+  inviteCode: string,
+  jwt?: string,
+): Promise<
+  | { success: true; workspace: { id: string; title: string; ownerId: string; isPublic: boolean; isAgentic: boolean; role: string } }
+  | { success: false; error: string }
+> {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
-  const { getWorkspaceTurso } = await import('@/lib/actions/turso-ops');
+  const { getWorkspaceTurso, invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   const res = await getWorkspaceTurso(workspaceId);
+  const workspace = res.workspace;
+  if (!workspace) {
+    return { success: false, error: 'Workspace not found' };
+  }
+
+  const expectedCode = String(workspace.inviteCode || '').trim();
+  const providedCode = String(inviteCode || '').trim();
+  if (!expectedCode || expectedCode !== providedCode) {
+    return { success: false, error: 'Invalid or expired invite link' };
+  }
+
+  const ownerId = workspace.ownerId || workspace.creatorId || '';
+  if (ownerId !== actor.$id) {
+    const existing = await db
+      .select()
+      .from(schema.collaborators)
+      .where(
+        and(
+          eq(schema.collaborators.resourceId, workspaceId),
+          eq(schema.collaborators.userId, actor.$id),
+        ),
+      )
+      .limit(1);
+
+    const now = new Date().toISOString();
+    if (existing.length > 0) {
+      await db
+        .update(schema.collaborators)
+        .set({
+          resourceType: 'project',
+          status: 'accepted',
+          accepted: true,
+        })
+        .where(eq(schema.collaborators.id, existing[0].id));
+    } else {
+      await db.insert(schema.collaborators).values({
+        id: ulid(),
+        resourceId: workspaceId,
+        resourceType: 'project',
+        userId: actor.$id,
+        permission: 'editor',
+        inviterId: ownerId || null,
+        status: 'accepted',
+        accepted: true,
+        invitedAt: now,
+      });
+    }
+    await invalidateResourceCache('workspaces');
+  }
 
   return {
     success: true,
     workspace: {
       id: workspaceId,
-      title: res.workspace?.name || 'Workspace',
-      ownerId: res.workspace?.creatorId || actor.$id,
-      isPublic: true,
-      isAgentic: false,
-      role: 'editor',
+      title: workspace.name || workspace.title || 'Workspace',
+      ownerId,
+      isPublic: Boolean(workspace.isPublic),
+      isAgentic: Boolean(workspace.isAgentic),
+      role: ownerId === actor.$id ? 'owner' : 'editor',
     },
   };
 }

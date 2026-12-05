@@ -28,6 +28,8 @@ export interface WorkspaceItem {
   inviteCode?: string | null;
   privacyMode?: boolean;
   metadata?: string | null;
+  summary?: string | null;
+  status?: string | null;
 }
 
 interface WorkspaceContextType {
@@ -208,6 +210,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
 
       setWorkspaces((prev) => {
+        const personalItem = byId.get(personalWorkspace.id) || personalWorkspace;
         // If current refresh produced no non-personal workspaces, but previously existing non-personal workspaces were cached in state,
         // preserve the existing ones to avoid cache poisoning/loss during transient network failures.
         const prevNonPersonal = prev.filter((w) => !w.isPersonal && w.id !== personalWorkspace.id);
@@ -225,7 +228,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        const finalWorkspaces = [personalWorkspace, ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id)];
+        const finalWorkspaces = [personalItem, ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id)];
         persistWorkspacesOffline(finalWorkspaces, userId);
         return finalWorkspaces;
       });
@@ -327,7 +330,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const updateWorkspacePrivacyMode = useCallback(
     async (workspaceId: string, enabled: boolean) => {
-      if (!workspaceId || workspaceId === personalWorkspace.id) return;
+      if (!workspaceId) return;
       // 1. Optimistically update local React state
       setWorkspaces((prev) => {
         const next = prev.map((w) => {
@@ -375,8 +378,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         await LocalEngine.cacheSet(`f_projects_list_${userId}`, updated);
       } catch {}
 
-      // 3. Persist to Appwrite backend
+      // 3. Persist to the workspace row
       try {
+        if (workspaceId === personalWorkspace.id) {
+          await ProjectsService.ensurePersonalWorkspace();
+        }
         let metaObj: any = {};
         const currentItem = workspaces.find((w) => w.id === workspaceId);
         if (currentItem?.metadata) {
@@ -473,7 +479,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             byId.set(w.id, w);
           }
         }
-        return [pw, ...Array.from(byId.values()).filter((w) => w.id !== pw.id)];
+        return [byId.get(pw.id) || pw, ...Array.from(byId.values()).filter((w) => w.id !== pw.id)];
       });
       try {
         const { clearSessionProjectsList } = require('@/lib/projects/projects-cache');
@@ -501,12 +507,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (!mapped.length && !mappedLocal.length) return;
         setWorkspaces((prev) => {
           const byId = new Map(prev.map((w) => [w.id, w]));
-          byId.set(personalWorkspace.id, personalWorkspace);
+          const personalItem = byId.get(personalWorkspace.id) || personalWorkspace;
+          byId.set(personalWorkspace.id, personalItem);
           for (const w of mapped) byId.set(w.id, w);
           for (const w of mappedLocal) {
             if (!byId.has(w.id)) byId.set(w.id, { ...w, isShared: true, isPersonal: false });
           }
-          const next = [personalWorkspace, ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id)];
+          const next = [byId.get(personalWorkspace.id) || personalWorkspace, ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id)];
           persistWorkspacesOffline(next, userId);
           return next;
         });
@@ -1077,15 +1084,17 @@ export function mapWorkspaceProjectRows(
     .filter((p: any) => isWorkspaceRecord(p))
     .map((p: any) => {
       const id = String(p.$id || p.id || '').trim();
+      const isPersonal = Boolean(personalWorkspaceId && id === personalWorkspaceId);
       const ownerId = p.ownerId || p.owner_id || p.creatorId || p.creator_id || p.userId || userId;
       const isAgentic = p.isAgentic === true || String(p.isAgentic) === 'true';
       const isExternal = p.isExternal === true || String(p.isExternal) === 'true';
       const externalClient = p.externalClient || null;
       const isOwned = !ownerId || ownerId === userId || userId === 'guest';
-      const isShared =
-        Boolean(p.isShared === true && !isOwned) ||
-        Boolean(!isOwned && !isAgentic && !isExternal) ||
-        Boolean(p.collabStatus && p.collabStatus !== 'owner' && !isOwned);
+      const isShared = isPersonal
+        ? false
+        : Boolean(p.isShared === true && !isOwned) ||
+          Boolean(!isOwned && !isAgentic && !isExternal) ||
+          Boolean(p.collabStatus && p.collabStatus !== 'owner' && !isOwned);
       let privacyMode = false;
       try {
         if (p.metadata) {
@@ -1101,20 +1110,22 @@ export function mapWorkspaceProjectRows(
         id,
         title,
         ownerId: ownerId || userId,
-        isPersonal: false as const,
+        isPersonal,
         isShared: Boolean(isShared && !isAgentic && !isExternal),
-        isAgentic,
-        isExternal,
+        isAgentic: isPersonal ? false : isAgentic,
+        isExternal: isPersonal ? false : isExternal,
         externalClient,
         agentId: p.agentId || null,
         isPublic: !!p.isPublic,
-        role: p.role || (isOwned ? 'owner' : 'viewer'),
+        role: isPersonal ? 'owner' : (p.role || (isOwned ? 'owner' : 'viewer')),
         inviteCode: p.inviteCode || null,
         privacyMode,
         metadata: p.metadata || null,
+        summary: p.summary ?? null,
+        status: p.status ?? null,
       };
     })
-    .filter((w) => w.id && w.id !== personalWorkspaceId);
+    .filter((w) => w.id);
 }
 
 export function persistWorkspacesOfflineStore(

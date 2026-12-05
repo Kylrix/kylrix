@@ -3,7 +3,6 @@ import { ulid } from '@/lib/utils/ulid';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  FolderKanban, 
   UserPlus, 
   UserMinus, 
   Globe, 
@@ -15,7 +14,6 @@ import {
   AlertTriangle,
   KeyRound,
   Plus,
-  Code2,
   Clock,
   UserCheck,
   Copy,
@@ -38,12 +36,12 @@ import { IdentityAvatar } from '@/components/common/IdentityBadge';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { acceptProjectInviteSecure } from '@/lib/actions/secure-ops';
 
-export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => void } = {}) {
+export function WorkspaceTab() {
   const { activeWorkspace, refreshWorkspaces, updateWorkspacePrivacyMode } = useWorkspace();
   const { user } = useAuth();
   const { open: openDrawer } = useUnifiedDrawer();
 
-  const isCustomWorkspace = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
+  const isPersonalWorkspace = Boolean(activeWorkspace?.isPersonal);
   const [_project, setProject] = useState<Projects | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -185,7 +183,12 @@ export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => vo
   };
 
   const loadWorkspaceDetails = useCallback(async () => {
-    if (!isCustomWorkspace || !activeWorkspace?.id) return;
+    if (!activeWorkspace?.id) return;
+    if (activeWorkspace.isPersonal) {
+      await ProjectsService.ensurePersonalWorkspace().catch((err) => {
+        console.warn('[WorkspaceTab] Failed to prepare personal workspace:', err);
+      });
+    }
     setLoading(true);
     const cacheKey = `ws_details_${activeWorkspace.id}`;
 
@@ -269,7 +272,7 @@ export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => vo
     } finally {
       setLoading(false);
     }
-  }, [activeWorkspace, isCustomWorkspace]);
+  }, [activeWorkspace]);
 
   const isOwnerOrAdmin = Boolean(
     activeWorkspace?.role === 'owner' ||
@@ -354,12 +357,12 @@ export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => vo
   }, [loadWorkspaceDetails]);
 
   useEffect(() => {
-    if (isCustomWorkspace && activeWorkspace?.id) {
+    if (activeWorkspace?.id) {
       void loadWorkspacePats(activeWorkspace.id);
     } else {
       setPats([]);
     }
-  }, [isCustomWorkspace, activeWorkspace?.id, loadWorkspacePats]);
+  }, [activeWorkspace?.id, loadWorkspacePats]);
 
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -582,55 +585,6 @@ export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => vo
       </div>
     );
   };
-
-  if (!isCustomWorkspace) {
-    return (
-      <div className="space-y-6 max-w-4xl mx-auto font-satoshi">
-        {renderGlobalInvitesSection()}
-
-        <div className="p-8 md:p-10 text-center rounded-[24px] bg-[#161412] border-2 border-white/20 shadow-xl">
-          <div className="w-14 h-14 rounded-2xl bg-[#0A0908] border-2 border-white/20 text-white/40 grid place-items-center mx-auto mb-4">
-            <FolderKanban className="h-7 w-7" />
-          </div>
-          <h3 className="text-base md:text-lg font-black text-white mb-1.5 font-clash">Personal Workspace Active</h3>
-          <p className="text-xs md:text-sm text-white/50 max-w-md mx-auto mb-6 leading-relaxed">
-            You are currently in your default personal workspace. Switch to or create a custom workspace using the top navigation to configure workspace-level settings, members, and access control.
-          </p>
-        </div>
-
-        {/* Workspace Keys — disabled for personal workspace */}
-        <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-white/20 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-black text-white font-clash m-0">Workspace Keys</h2>
-              <p className="text-xs text-white/40 mt-0.5 m-0">Tokens scoped exclusively to a specific workspace</p>
-            </div>
-            <div className="w-8 h-8 rounded-xl bg-[#0A0908] border-2 border-white/20 grid place-items-center text-[#818CF8]">
-              <KeyRound size={15} />
-            </div>
-          </div>
-
-          <div className="p-6 rounded-[20px] bg-[#0A0908] border-2 border-dashed border-white/20 flex flex-col items-center gap-2.5 text-center">
-            <div className="w-10 h-10 rounded-2xl bg-[#6366F1]/10 border-2 border-[#6366F1]/30 flex items-center justify-center text-[#818CF8]">
-              <KeyRound size={18} />
-            </div>
-            <p className="text-xs font-bold text-white/80 m-0">Not available in Personal Workspace</p>
-            <p className="text-xs text-white/40 max-w-xs leading-relaxed m-0">
-              Workspace Keys are created for custom collaborative workspaces. For personal data access, use a Personal Access Token.
-            </p>
-            <button
-              type="button"
-              onClick={() => onGoToDevelopers?.()}
-              className="mt-2 inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold transition-all cursor-pointer border-2 border-[#6366F1] shadow-md"
-            >
-              <Code2 size={13} />
-              <span>Go to Settings &rsaquo; Developers</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto font-satoshi">
@@ -1181,34 +1135,35 @@ export function WorkspaceTab({ onGoToDevelopers }: { onGoToDevelopers?: () => vo
         workspaceId={activeWorkspace?.id}
       />
 
-      {/* Danger Zone */}
-      <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-red-500/40 space-y-4 shadow-xl">
-        <div className="flex items-center gap-2 text-red-400">
-          <AlertTriangle size={16} />
-          <h2 className="text-base font-bold font-clash m-0">Danger Zone</h2>
-        </div>
-        <p className="text-xs text-white/60 m-0">Archive or permanently purge this workspace and detach objects.</p>
+      {!isPersonalWorkspace && (
+        <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-red-500/40 space-y-4 shadow-xl">
+          <div className="flex items-center gap-2 text-red-400">
+            <AlertTriangle size={16} />
+            <h2 className="text-base font-bold font-clash m-0">Danger Zone</h2>
+          </div>
+          <p className="text-xs text-white/60 m-0">Archive or permanently purge this workspace and detach objects.</p>
 
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <button
-            type="button"
-            onClick={handleArchiveWorkspace}
-            className="flex-1 h-10 border-2 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Archive size={14} />
-            <span>{status === 'active' ? 'Archive Workspace' : 'Restore Workspace'}</span>
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleArchiveWorkspace}
+              className="flex-1 h-10 border-2 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-bold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Archive size={14} />
+              <span>{status === 'active' ? 'Archive Workspace' : 'Restore Workspace'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleDeleteWorkspace}
-            className="flex-1 h-10 border-2 border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Trash2 size={14} />
-            <span>Purge Workspace</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleDeleteWorkspace}
+              className="flex-1 h-10 border-2 border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs rounded-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Trash2 size={14} />
+              <span>Purge Workspace</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
