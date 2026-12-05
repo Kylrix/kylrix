@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { ulid } from '@/lib/utils/ulid';
 import { Permission, Query, Role } from '@/lib/data';
-import { systemTables, type SystemTablesPort } from '@/lib/data';
+import { systemTables } from '@/lib/data/system-tables';
+import type { SystemTablesPort } from '@/lib/data/system-tables.port';
 import { KYLRIX_CONFIG } from '@/lib/data';
 import type { ApiActor } from '@/lib/api/guard';
 import { requireScope } from '@/lib/api/guard';

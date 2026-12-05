@@ -1,7 +1,3 @@
-import { UsersService } from '@/lib/services/users';
-import { seedIdentityCache } from '@/lib/identity-cache';
-import { systemTables } from '@/lib/data/system-tables';
-
 export type VerificationState = {
   verified: boolean;
   verifiedOn: string | null;
@@ -77,6 +73,11 @@ export async function syncCurrentUserVerification(userId: string) {
   if (!userId) return null;
 
   try {
+    const [{ systemTables }, { UsersService }, { seedIdentityCache }] = await Promise.all([
+      import('@/lib/data/system-tables'),
+      import('@/lib/services/users'),
+      import('@/lib/identity-cache'),
+    ]);
     const tables = systemTables();
     const kcRes = await tables
       .listRows({

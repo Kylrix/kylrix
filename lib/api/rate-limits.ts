@@ -1,5 +1,5 @@
 import { Permission, Query, Role } from '@/lib/data';
-import { systemTables } from '@/lib/data';
+import { systemTables } from '@/lib/data/system-tables';
 import { KYLRIX_CONFIG } from '@/lib/data';
 import { ledgerMeetsFeature } from '@/lib/config/pricing-plans';
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
