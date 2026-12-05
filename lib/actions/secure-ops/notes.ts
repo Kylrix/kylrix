@@ -392,7 +392,7 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
     updatedAt: new Date().toISOString(),
   };
 
-  void broadcastRealtimeEvent({
+  await broadcastRealtimeEvent({
     tableId: 'notes',
     rowId: reservedRowId,
     action: 'create',
@@ -488,7 +488,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
     updatedAt: now,
   };
 
-  void broadcastRealtimeEvent({
+  await broadcastRealtimeEvent({
     tableId: 'notes',
     rowId: noteId,
     action: 'update',

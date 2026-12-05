@@ -81,15 +81,26 @@ function buildEventLists(databaseId: string, tableId: string, rowId: string, act
 
 class PartyKitRealtimeClient {
   private subscriptions: Set<ChannelSubscription> = new Set();
-  private relayRooms = new Map<string, { unsub: () => void; handlers: Set<(msg: any) => void> }>();
+  private relayRooms = new Map<string, { unsub: () => void; refs: number }>();
   private resolvedUserId: string | null = null;
   private resolvePromise: Promise<string | null> | null = null;
+  private userRoomId: string | null = null;
+  private userRoomCleanup: (() => void) | null = null;
 
   /** Auth context already knows the id; avoid depending on a client session round-trip. */
   setUserId(userId?: string | null) {
-    if (typeof userId === 'string' && userId.trim() && userId !== 'guest') {
-      this.resolvedUserId = userId.trim();
-    }
+    const next = typeof userId === 'string' ? userId.trim() : '';
+    if (!next || next === 'guest' || next === this.resolvedUserId) return;
+    this.resolvedUserId = next;
+    this.joinUserRoom(next);
+  }
+
+  private joinUserRoom(userId: string) {
+    const roomId = `user-${userId}`;
+    if (this.userRoomId === roomId && this.userRoomCleanup) return;
+    try { this.userRoomCleanup?.(); } catch {}
+    this.userRoomId = roomId;
+    this.userRoomCleanup = this.ensureRoom(roomId);
   }
 
   private async resolveUserId(): Promise<string | null> {
@@ -106,31 +117,48 @@ class PartyKitRealtimeClient {
       } finally {
         this.resolvePromise = null;
       }
+      if (this.resolvedUserId) this.joinUserRoom(this.resolvedUserId);
       return this.resolvedUserId;
     })();
     return this.resolvePromise;
   }
 
-  private ensureRoom(roomId: string, handler: (msg: any) => void) {
+  private ensureRoom(roomId: string) {
     let entry = this.relayRooms.get(roomId);
     if (!entry) {
-      const handlers = new Set<(msg: any) => void>();
-      const unsub = realtimeRelay.subscribe(roomId, (msg: any) => {
-        for (const h of handlers) {
-          try { h(msg); } catch {}
-        }
-      });
-      entry = { unsub, handlers };
+      const unsub = realtimeRelay.subscribe(roomId, (msg: any) => this.handleRelayMessage(msg));
+      entry = { unsub, refs: 0 };
       this.relayRooms.set(roomId, entry);
     }
-    entry.handlers.add(handler);
+    entry.refs += 1;
+    let released = false;
     return () => {
-      entry!.handlers.delete(handler);
-      if (entry!.handlers.size === 0) {
-        try { entry!.unsub?.(); } catch {}
+      if (released) return;
+      released = true;
+      const current = this.relayRooms.get(roomId);
+      if (!current) return;
+      current.refs -= 1;
+      if (current.refs <= 0) {
+        try { current.unsub?.(); } catch {}
         this.relayRooms.delete(roomId);
       }
     };
+  }
+
+  private handleRelayMessage(msg: any) {
+    if (!msg || !msg.data) return;
+    const events: string[] = Array.isArray(msg.events)
+      ? msg.events
+      : [msg.action ? `${msg.channel || msg.kind || 'object'}.${msg.action}` : 'mutation'];
+    const chans: string[] = Array.isArray(msg.channels)
+      ? msg.channels
+      : [msg.channel, msg.kind].filter(Boolean);
+    this.dispatchToSubscribers({
+      events,
+      channels: chans,
+      timestamp: msg.timestamp ? new Date(msg.timestamp).toISOString() : new Date().toISOString(),
+      payload: msg.data,
+    });
   }
 
   private dispatchToSubscribers(data: {
@@ -173,27 +201,10 @@ class PartyKitRealtimeClient {
     const sub: ChannelSubscription = { channels: list, callback };
     this.subscriptions.add(sub);
 
-    const cleanups: Array<() => void> = [];
-    const handler = (msg: any) => {
-      if (!msg || !msg.data) return;
-      const events: string[] = Array.isArray(msg.events)
-        ? msg.events
-        : [msg.action ? `${msg.channel || msg.kind || 'object'}.${msg.action}` : 'mutation'];
-      const chans: string[] = Array.isArray(msg.channels)
-        ? msg.channels
-        : [msg.channel, msg.kind].filter(Boolean);
-      this.dispatchToSubscribers({
-        events,
-        channels: chans,
-        timestamp: msg.timestamp ? new Date(msg.timestamp).toISOString() : new Date().toISOString(),
-        payload: msg.data,
-      });
-    };
-
-    cleanups.push(this.ensureRoom('global', handler));
+    const cleanups: Array<() => void> = [this.ensureRoom('global')];
     void this.resolveUserId().then((uid) => {
       if (!uid || uid === 'guest' || !this.subscriptions.has(sub)) return;
-      cleanups.push(this.ensureRoom(`user-${uid}`, handler));
+      this.joinUserRoom(uid);
     });
 
     return () => {
@@ -279,10 +290,11 @@ export async function broadcastRealtimeEvent(params: {
   const room = userId && userId !== 'guest' ? `user-${userId}` : 'global';
 
   try {
-    void fetch(`${protocol}//${host}/room/${encodeURIComponent(room)}`, {
+    await fetch(`${protocol}//${host}/room/${encodeURIComponent(room)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-    }).catch(() => {});
+      signal: AbortSignal.timeout(1500),
+    });
   } catch {}
 }

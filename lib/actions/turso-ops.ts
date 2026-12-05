@@ -817,7 +817,7 @@ export async function upsertVaultItemTurso(data: any) {
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'credentials',
         rowId: String(vaultItemId),
         action: 'update',
@@ -945,7 +945,7 @@ export async function deleteVaultItemTurso(id: string) {
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'credentials',
         rowId: id,
         action: 'delete',
@@ -1039,7 +1039,7 @@ export async function upsertTotpSecretTurso(data: any) {
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'totpSecrets',
         rowId: String(totpId),
         action: 'update',
@@ -1134,7 +1134,7 @@ export async function deleteTotpSecretTurso(id: string) {
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'totpSecrets',
         rowId: id,
         action: 'delete',
@@ -1487,7 +1487,7 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
           set: updatePayload as any,
         });
 
-        void broadcastRealtimeEvent({
+        await broadcastRealtimeEvent({
           databaseId: 'turso',
           tableId: 'ideas',
           rowId: String(insertPayload.id),
@@ -1548,7 +1548,7 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
       const payload = { $id: insertPayload.id, ...insertPayload, ...updatePayload };
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         databaseId: 'turso',
         tableId: 'ideas',
         rowId: String(insertPayload.id),
@@ -1698,7 +1698,7 @@ export async function upsertGoalsBatchTurso(
           set: updatePayload as any,
         });
 
-        void broadcastRealtimeEvent({
+        await broadcastRealtimeEvent({
           tableId: 'tasks',
           rowId: data.id,
           action: 'update',
@@ -1768,14 +1768,14 @@ export async function upsertGoalTurso(
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'tasks',
         rowId: data.id,
         action: 'update',
         payload: eventPayload,
         userId: data.userId,
       }).catch(() => {});
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'goals',
         rowId: data.id,
         action: 'update',
@@ -1927,7 +1927,7 @@ export async function upsertFormTurso(data: typeof schema.forms.$inferInsert) {
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'forms',
         rowId: String(raw.id),
         action: 'update',
@@ -2045,7 +2045,7 @@ export async function upsertEventTurso(data: typeof schema.events.$inferInsert) 
 
     try {
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         tableId: 'events',
         rowId: String(insertPayload.id),
         action: 'update',

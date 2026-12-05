@@ -125,6 +125,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (user?.$id) {
       const initServices = async () => {
         await Promise.allSettled([
+          import('@/lib/realtime/partykit').then(({ partyRealtime }) =>
+            partyRealtime.setUserId(user.$id)
+          ),
           import('@/lib/services/collaboration').then(({ CollaborationService }) =>
             CollaborationService.setupReplication(user.$id)
           ),

@@ -48,7 +48,7 @@ export const TelemetryService = {
       });
       try {
         const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-        void broadcastRealtimeEvent({
+        await broadcastRealtimeEvent({
           tableId: 'app_activity',
           rowId: id,
           action: 'create',

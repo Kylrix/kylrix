@@ -397,7 +397,7 @@ export async function updateRowSecure(
       const restoring =
         data.isTrash === false || data.isDeleted === false || data.isTrashed === false;
       const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-      void broadcastRealtimeEvent({
+      await broadcastRealtimeEvent({
         databaseId,
         tableId,
         rowId,
@@ -722,7 +722,7 @@ export async function toggleResourcePublicGuestSecure(params: {
       flow: 'workflows',
     };
     const tableId = tableMap[resourceType] || 'ideas';
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId,
       rowId: resourceId,
       action: 'update',
@@ -1407,7 +1407,7 @@ export async function toggleEventReminderSecure(eventId: string, enabled: boolea
   };
   try {
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId: 'events',
       rowId: eventId,
       action: 'update',
@@ -1469,14 +1469,14 @@ export async function toggleTaskReminderSecure(taskId: string, enabled: boolean,
   const payload = { ...row, scheduled: Boolean(enabled), metadata: JSON.stringify(nextMeta), updatedAt, $id: taskId, id: taskId };
   try {
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId: 'tasks',
       rowId: taskId,
       action: 'update',
       payload,
       userId: row.userId,
     }).catch(() => {});
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId: 'goals',
       rowId: taskId,
       action: 'update',

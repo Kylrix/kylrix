@@ -453,7 +453,7 @@ export async function addObjectToProjectSecure(
 
   try {
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId: 'project_objects',
       rowId: id,
       action: 'create',
@@ -542,7 +542,7 @@ export async function removeObjectFromProjectSecure(objectId: string, jwt?: stri
   await db.delete(schema.projectObjects).where(eq(schema.projectObjects.id, objectId));
   try {
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({
       tableId: 'project_objects',
       rowId: objectId,
       action: 'delete',

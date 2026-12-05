@@ -759,7 +759,7 @@ export const ApiResources = {
     }).catch(() => {});
 
     const shapedNote = shapeNote(note);
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: noteId, action: 'create', payload: shapedNote, userId: actor.userId });
+    await broadcastRealtimeEvent({ tableId: NOTES, rowId: noteId, action: 'create', payload: shapedNote, userId: actor.userId });
     return shapedNote;
   },
 
@@ -839,7 +839,7 @@ export const ApiResources = {
     }).catch(() => {});
 
     const shapedNote = shapeNote(row);
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote, userId: actor.userId });
+    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote, userId: actor.userId });
     return shapedNote;
   },
 
@@ -863,7 +863,7 @@ export const ApiResources = {
       deleteNoteTurso(id).catch((e) => console.warn('[turso] ApiResources deleteNote mirror warning:', e));
     }).catch(() => {});
 
-    void broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true }, userId: actor.userId });
+    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true }, userId: actor.userId });
     return { id, deleted: true, trashed: true };
   },
 
@@ -1022,7 +1022,7 @@ export const ApiResources = {
     }).catch((e) => console.warn('[turso] ApiResources goal mirror warning:', e));
 
     const shapedGoal = shapeGoal(row);
-    void broadcastRealtimeEvent({ tableId: TASKS, rowId: goalId, action: 'create', payload: shapedGoal });
+    await broadcastRealtimeEvent({ tableId: TASKS, rowId: goalId, action: 'create', payload: shapedGoal });
     return shapedGoal;
   },
 
@@ -1071,7 +1071,7 @@ export const ApiResources = {
     }).catch((e) => console.warn('[turso] ApiResources updateGoal mirror warning:', e));
 
     const shapedGoal = shapeGoal(row);
-    void broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'update', payload: shapedGoal });
+    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'update', payload: shapedGoal });
     return shapedGoal;
   },
 
@@ -1096,7 +1096,7 @@ export const ApiResources = {
       deleteGoalTurso(id).catch((e) => console.warn('[turso] ApiResources deleteGoal mirror warning:', e));
     });
 
-    void broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true, status: 'trash' } });
+    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true, status: 'trash' } });
     return { id, deleted: true, trashed: true };
   },
 
@@ -2092,7 +2092,7 @@ export const ApiResources = {
       isEncrypted: !!(conv as any).isEncrypted,
       createdAt: (conv as any).createdAt || now,
     };
-    void broadcastRealtimeEvent({ tableId: 'conversations', rowId: (conv as any).$id, action: 'create', payload: createdChat });
+    await broadcastRealtimeEvent({ tableId: 'conversations', rowId: (conv as any).$id, action: 'create', payload: createdChat });
     return createdChat;
   },
 
@@ -2239,7 +2239,7 @@ export const ApiResources = {
     };
     await db.insert(schema.inboxChannels).values(row);
     const shaped = shapeChatChannel(row as typeof schema.inboxChannels.$inferSelect);
-    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: shaped.id, action: 'create', payload: shaped });
+    await broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: shaped.id, action: 'create', payload: shaped });
     return shaped;
   },
 
@@ -2276,7 +2276,7 @@ export const ApiResources = {
       .where(and(eq(schema.inboxChannels.id, channelId), eq(schema.inboxChannels.conversationId, conversationId)));
 
     const shaped = shapeChatChannel({ id: channelId, conversationId, name, slug, kind: 'custom', updatedAt: now });
-    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'update', payload: shaped });
+    await broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'update', payload: shaped });
     return shaped;
   },
 
@@ -2296,7 +2296,7 @@ export const ApiResources = {
       .delete(schema.inboxChannels)
       .where(and(eq(schema.inboxChannels.id, channelId), eq(schema.inboxChannels.conversationId, conversationId)));
 
-    void broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'delete', payload: { id: channelId } });
+    await broadcastRealtimeEvent({ tableId: 'inbox_channels', rowId: channelId, action: 'delete', payload: { id: channelId } });
     return { success: true, channelId };
   },
 
@@ -2390,8 +2390,8 @@ export const ApiResources = {
       isEncrypted: false,
       createdAt: row.createdAt,
     };
-    void broadcastRealtimeEvent({ tableId: 'messages', rowId: row.id, action: 'create', payload: chatMsgObj });
-    void broadcastRealtimeEvent({
+    await broadcastRealtimeEvent({ tableId: 'messages', rowId: row.id, action: 'create', payload: chatMsgObj });
+    await broadcastRealtimeEvent({
       tableId: 'conversations',
       rowId: conversationId,
       action: 'update',
@@ -2451,7 +2451,7 @@ export const ApiResources = {
       ],
     });
     const shaped = shapeWorkspace(row as Record<string, unknown>);
-    void broadcastRealtimeEvent({ tableId: 'projects', rowId: (row as any).$id, action: 'create', payload: shaped });
+    await broadcastRealtimeEvent({ tableId: 'projects', rowId: (row as any).$id, action: 'create', payload: shaped });
     return shaped;
   },
 
@@ -2473,7 +2473,7 @@ export const ApiResources = {
       data: patch as any,
     });
     const shaped = shapeWorkspace(row as Record<string, unknown>);
-    void broadcastRealtimeEvent({ tableId: 'projects', rowId: id, action: 'update', payload: shaped });
+    await broadcastRealtimeEvent({ tableId: 'projects', rowId: id, action: 'update', payload: shaped });
     return shaped;
   },
 
@@ -2485,7 +2485,7 @@ export const ApiResources = {
     await this.getWorkspace(actor, id);
     const tables = systemTables();
     await tables.deleteRow({ databaseId: FLOW_DB, tableId: 'projects', rowId: id });
-    void broadcastRealtimeEvent({ tableId: 'projects', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
+    await broadcastRealtimeEvent({ tableId: 'projects', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
     return { id, deleted: true };
   },
 
@@ -2634,7 +2634,7 @@ export const ApiResources = {
     }
 
     const evt = await this.getEvent(actor, (row as any).$id);
-    void broadcastRealtimeEvent({ tableId: 'events', rowId: (row as any).$id, action: 'create', payload: evt });
+    await broadcastRealtimeEvent({ tableId: 'events', rowId: (row as any).$id, action: 'create', payload: evt });
     return evt;
   },
 
@@ -2662,7 +2662,7 @@ export const ApiResources = {
       });
     }
     const evt = await this.getEvent(actor, id);
-    void broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'update', payload: evt });
+    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'update', payload: evt });
     return evt;
   },
 
@@ -2680,7 +2680,7 @@ export const ApiResources = {
         updatedAt: new Date().toISOString(),
       },
     });
-    void broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
+    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
     return { id, deleted: true, trashed: true };
   },
 
@@ -2759,7 +2759,7 @@ export const ApiResources = {
     }
 
     const frm = await this.getForm(actor, (row as any).$id);
-    void broadcastRealtimeEvent({ tableId: 'forms', rowId: (row as any).$id, action: 'create', payload: frm });
+    await broadcastRealtimeEvent({ tableId: 'forms', rowId: (row as any).$id, action: 'create', payload: frm });
     return frm;
   },
 
@@ -2801,7 +2801,7 @@ export const ApiResources = {
       });
     }
     const frm = await this.getForm(actor, id);
-    void broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'update', payload: frm });
+    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'update', payload: frm });
     return frm;
   },
 
@@ -2819,7 +2819,7 @@ export const ApiResources = {
         updatedAt: new Date().toISOString(),
       },
     });
-    void broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
+    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
     return { id, deleted: true, trashed: true };
   },
 
@@ -3309,7 +3309,7 @@ export const ApiResources = {
       createdAt: now,
       updatedAt: now,
     };
-    void broadcastRealtimeEvent({ tableId: 'credentials', rowId: (row as any).$id, action: 'create', payload: createdVaultItem });
+    await broadcastRealtimeEvent({ tableId: 'credentials', rowId: (row as any).$id, action: 'create', payload: createdVaultItem });
     return createdVaultItem;
   },
 
@@ -3421,7 +3421,7 @@ export const ApiResources = {
     }
 
     const updatedItem = await this.getVaultItem(actor, id, opts);
-    void broadcastRealtimeEvent({ tableId: 'credentials', rowId: id, action: 'update', payload: updatedItem });
+    await broadcastRealtimeEvent({ tableId: 'credentials', rowId: id, action: 'update', payload: updatedItem });
     return updatedItem;
   },
 
@@ -3449,7 +3449,7 @@ export const ApiResources = {
     });
     await unlinkObjectFromWorkspace(tables, 'credential', id);
 
-    void broadcastRealtimeEvent({ tableId: 'credentials', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
+    await broadcastRealtimeEvent({ tableId: 'credentials', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
     return { id, deleted: true, trashed: true };
   },
 
@@ -3693,7 +3693,7 @@ export const ApiResources = {
       createdAt: now,
       updatedAt: now,
     };
-    void broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: (row as any).$id, action: 'create', payload: createdTotp });
+    await broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: (row as any).$id, action: 'create', payload: createdTotp });
     return createdTotp;
   },
 
@@ -3786,7 +3786,7 @@ export const ApiResources = {
     }
 
     const updatedTotp = await this.getTotpSecret(actor, id, opts);
-    void broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: id, action: 'update', payload: updatedTotp });
+    await broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: id, action: 'update', payload: updatedTotp });
     return updatedTotp;
   },
 
@@ -3814,7 +3814,7 @@ export const ApiResources = {
     });
     await unlinkObjectFromWorkspace(tables, 'totp', id);
 
-    void broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
+    await broadcastRealtimeEvent({ tableId: 'totpSecrets', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
     return { id, deleted: true, trashed: true };
   },
 
@@ -3947,7 +3947,7 @@ export const ApiResources = {
         rowId: id,
         data: { isDeleted: false, updatedAt: now },
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
       return { id, kind: 'vault', restored: true };
     }
 
@@ -3958,7 +3958,7 @@ export const ApiResources = {
         rowId: id,
         data: { isDeleted: false, isTrash: false, updatedAt: now },
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
       return { id, kind: 'note', restored: true };
     }
 
@@ -3969,7 +3969,7 @@ export const ApiResources = {
         rowId: id,
         data: { isDeleted: false, isTrash: false, status: 'todo', updatedAt: now },
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
       return { id, kind: 'goal', restored: true };
     }
 
@@ -3980,7 +3980,7 @@ export const ApiResources = {
         rowId: id,
         data: { isDeleted: false, isTrash: false, updatedAt: now },
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
       return { id, kind: 'event', restored: true };
     }
 
@@ -3991,7 +3991,7 @@ export const ApiResources = {
         rowId: id,
         data: { isDeleted: false, isTrash: false, updatedAt: now },
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'update', payload: { id, $id: id, isDeleted: false, isTrash: false } });
       return { id, kind: 'form', restored: true };
     }
 
@@ -4014,31 +4014,31 @@ export const ApiResources = {
         tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
         rowId: id,
       });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
       return { id, kind: 'vault', purged: true };
     }
 
     if (kind === 'note') {
       await tables.deleteRow({ databaseId: DB, tableId: NOTES, rowId: id });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
       return { id, kind: 'note', purged: true };
     }
 
     if (kind === 'goal' || kind === 'task') {
       await tables.deleteRow({ databaseId: FLOW_DB, tableId: TASKS, rowId: id });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
       return { id, kind: 'goal', purged: true };
     }
 
     if (kind === 'event') {
       await tables.deleteRow({ databaseId: FLOW_DB, tableId: 'events', rowId: id });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
       return { id, kind: 'event', purged: true };
     }
 
     if (kind === 'form') {
       await tables.deleteRow({ databaseId: FLOW_DB, tableId: 'forms', rowId: id });
-      void broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
+      await broadcastRealtimeEvent({ tableId: targetTbl, rowId: id, action: 'delete', payload: { id, $id: id, purged: true } });
       return { id, kind: 'form', purged: true };
     }
 
@@ -4205,8 +4205,8 @@ export const ApiResources = {
       isVoice: body.isVoice === true,
       isEncrypted: body.isEncrypted === true,
     });
-    void broadcastRealtimeEvent({ tableId: 'thread_messages', rowId: threadMsg.id, action: 'create', payload: threadMsg });
-    void broadcastRealtimeEvent({ tableId: 'threads', rowId: threadId, action: 'update', payload: { id: threadId, updatedAt: new Date().toISOString() } });
+    await broadcastRealtimeEvent({ tableId: 'thread_messages', rowId: threadMsg.id, action: 'create', payload: threadMsg });
+    await broadcastRealtimeEvent({ tableId: 'threads', rowId: threadId, action: 'update', payload: { id: threadId, updatedAt: new Date().toISOString() } });
     return threadMsg;
   },
 
@@ -4360,7 +4360,7 @@ export const ApiResources = {
     });
 
     const shapedTag = shapeTag(created);
-    void broadcastRealtimeEvent({ tableId: TAGS_TABLE, rowId: (created as any).$id || shapedTag.id, action: 'create', payload: shapedTag });
+    await broadcastRealtimeEvent({ tableId: TAGS_TABLE, rowId: (created as any).$id || shapedTag.id, action: 'create', payload: shapedTag });
     return shapedTag;
   },
 
@@ -4375,7 +4375,7 @@ export const ApiResources = {
       tableId: TAGS_TABLE,
       rowId: id,
     });
-    void broadcastRealtimeEvent({ tableId: TAGS_TABLE, rowId: id, action: 'delete', payload: { id, $id: id } });
+    await broadcastRealtimeEvent({ tableId: TAGS_TABLE, rowId: id, action: 'delete', payload: { id, $id: id } });
     return { id, deleted: true };
   },
 
