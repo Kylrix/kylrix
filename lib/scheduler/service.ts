@@ -33,7 +33,7 @@ export type CreateScheduledJobInput = {
   maxAttempts?: number;
 };
 
-const BUILTIN_TOOLS = new Set(['agent.run', 'notify.email', 'notify.telegram', 'flow.run']);
+const BUILTIN_TOOLS = new Set(['agent.run', 'notify.email', 'notify.telegram', 'notify.user', 'flow.run']);
 const MAX_PARAMS_BYTES = 16_384;
 const MAX_RESULT_BYTES = 8_192;
 const MAX_ERROR_BYTES = 2_048;
@@ -338,6 +338,21 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     const delivered = await dispatchTelegramNotification(job.userId, text);
     if (!delivered) throw new Error('Telegram is not connected or delivery failed.');
     return { delivered: true };
+  }
+
+  if (job.toolId === 'notify.user') {
+    const { notifyUser } = await import('@/lib/services/internal/notify-user');
+    const result = await notifyUser({
+      userId: job.userId,
+      title: String(params.title || 'Kylrix update').slice(0, 180),
+      body: String(params.body || params.message || '').slice(0, 8000),
+      type: String(params.type || 'scheduled').slice(0, 64),
+      ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,
+    });
+    if (result.delivered === 'none') {
+      throw new Error(result.attempts.map((attempt) => `${attempt.channel}: ${attempt.error || 'failed'}`).join('; ') || 'Notification delivery failed.');
+    }
+    return result;
   }
 
   if (job.toolId === 'flow.run') {

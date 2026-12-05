@@ -1,5 +1,12 @@
 # Notifications (Email + Telegram)
 
+## Unified Product Router (`notify.user`)
+- Product features and user-creatable flows never choose an email channel directly. They call the `notify.user` flow action / scheduler tool, which delegates to `notifyUser` in `lib/services/internal/notify-user.ts`.
+- Channel order is **Telegram → official Kylrix inbox → email last resort**. Only system-critical mail (OTP/MFA) bypasses the router and sends transactionally.
+- Official inbox is the deterministic conversation `sys-<userId>` (`type: 'system'`, `name: 'Kylrix'`), with messages sent as `senderId: 'kylrix'`. No schema additions are needed; it uses `conversations`, `conversation_members`, and `messages`.
+- Every successful channel also writes a `notifications` row with `originatorId: 'kylrix'`, `targets: [userId]`, and `metadata.deliveryChannel`. Channel order can be constrained internally with `channels: ['email']` for diagnostics, but user flows must not expose that.
+- `notifyUser` email uses the unorganic pipeline with event type `system_notification` (priority 110 / critical) and `metadata.deliveryChannel: 'email'` to suppress the dispatcher's Telegram-first shortcut.
+
 ## Delivery Pipeline
 1. `sendKylrixEmailNotification` → `dispatchEmailSecure` → `dispatchEmail`.
 2. `dispatchEmail` calls `Registry.getMessaging().dispatchUnorganicEmail(...)`.
@@ -28,7 +35,9 @@
 ## Debugging
 - Test without a dev server: `pnpm dlx tsx --env-file=.env --env-file=.env.local <script>.mts <userId>`.
 - Direct probe: call `sendMailerooEmail` and `dispatchUnorganicEmails` separately to isolate credential vs. pipeline bugs.
-- Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. Both senders retry a network failure once (15s timeout each).
+- `dispatchUnorganicEmails` returns `{ sent, failed, results: [...] }`. Never read `result.recipients`; that key does not exist and made `notifyUser` throw "Email dispatch failed" *after* Maileroo had already sent the email.
+- Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. Both senders retry a network failure once (15s timeout each). If `notifyUser` reports `fetch failed`, retry before assuming credentials are wrong.
+- Turso schema drift: production `messages` was missing `channel_id` even though `turso-schema.sql` defines it, so every message insert (including the system inbox) failed with `no such column: "channel_id"`. Fixed 2026-12-05 with `ALTER TABLE messages ADD COLUMN channel_id TEXT` + `idx_messages_conv_channel`. If message inserts regress, compare `PRAGMA table_info(messages)` against `turso-schema.sql` first.
 - Never print secret values from `.env*`; report keys as present/absent and lengths only.
 
 ## Product Terminology in Notifications (frontend rebrand)

@@ -843,6 +843,12 @@ export async function toggleTaskReminder(taskId: string, enabled: boolean) {
   return toggleTaskReminderSecure(taskId, enabled, jwt);
 }
 
+export async function toggleEventReminder(eventId: string, enabled: boolean) {
+  const jwt = await getJwt();
+  const { toggleEventReminderSecure } = await import('./secure-ops');
+  return toggleEventReminderSecure(eventId, enabled, jwt);
+}
+
 export async function installFlow(params: {
   flowId: string;
   scope?: import('@/lib/flows/bindings').FlowScopeInput;

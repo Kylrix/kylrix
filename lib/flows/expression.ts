@@ -4,7 +4,7 @@
  * `config`, `event`, `inbox` paths and compare them. No calls, assignments, or statements.
  */
 
-const ALLOWED_ROOTS = new Set(['object', 'actor', 'workspace', 'config', 'event', 'inbox', 'flow']);
+const ALLOWED_ROOTS = new Set(['object', 'actor', 'workspace', 'config', 'event', 'inbox', 'flow', 'steps']);
 const FORBIDDEN = /[;{}]|=>|\b(function|class|new|import|require|eval|globalThis|window|document|process|fetch|XMLHttpRequest)\b/;
 
 function getPath(scope: Record<string, any>, path: string): unknown {

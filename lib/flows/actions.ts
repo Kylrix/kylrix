@@ -83,8 +83,8 @@ export const FLOW_ACTION_GROUPS: Record<string, string[]> = {
     'objects.event.create',
     'objects.vault.secret.create',
   ],
-  collaboration: ['inbox.send', 'inbox.notify', 'threads.comment', 'workspace.notify'],
-  intelligence: ['ai.summarize', 'ai.classify', 'ai.extract_tasks', 'search.ecosystem'],
+  collaboration: ['inbox.send', 'inbox.notify', 'notify.user', 'threads.comment', 'workspace.notify'],
+  intelligence: ['ai.summarize', 'ai.classify', 'ai.extract_tasks', 'search.ecosystem', 'data.latest_digest'],
   ui: ['ui.notify', 'ui.toast', 'ui.widget', 'ui.mode', 'ui.navigate', 'ui.open_sidekick'],
   composition: ['flow.run', 'flow.emit'],
 };

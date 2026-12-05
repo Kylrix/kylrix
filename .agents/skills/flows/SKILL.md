@@ -33,11 +33,12 @@ Presets: `nav.link`, `capture.quick`, `flow.run`, `sidekick.open`, `markdown.mat
 ## Rules
 
 1. **DB is source of truth:** additive DDL lives in `turso-schema.sql` (`workflows.manifest/surfaces/triggers`, `flow_bindings`, `flow_runs`). Apply live changes with `node scripts/migrate-live-flows.mjs` (idempotent, never prints credentials).
-2. **Inbox is the messaging primitive.** Flows call `inbox.send` → conversations/messages. Email/Telegram fan-out stays downstream and opt-in; never trigger email from a flow directly.
-3. **Composition:** a step with `flowId`, or action `flow.run` with `params.flowId`, invokes another flow. Depth guard = 3.
-4. **Surface safety:** actions not implemented on the current surface are skipped and recorded (`flow_runs.status = skipped`).
-5. **Unknown actions never crash a run** — they are recorded and the flow continues unless `continueOnError` is false.
-6. **Per-object disabling:** use `ObjectFlowMenu` or `flowRuntime.setEnabled(flowId, enabled, { entityKind, entityId, workspaceId })`; persisted through `set_flow_binding`.
+2. **Inbox is the messaging primitive.** Flows call `inbox.send` → conversations/messages. For user-facing alerts use `notify.user` (Telegram → official Kylrix inbox → email) and never choose an email channel directly in a user-creatable flow.
+3. **Step outputs are interpolatable.** Server and client runtimes append each action result to `steps`, exposed as `{{steps.0.title}}`, `{{steps.0.body}}`, etc. Use this to build multi-step flows (e.g. `data.latest_digest` → `notify.user`).
+4. **Composition:** a step with `flowId`, or action `flow.run` with `params.flowId`, invokes another flow. Depth guard = 3.
+5. **Surface safety:** actions not implemented on the current surface are skipped and recorded (`flow_runs.status = skipped`).
+6. **Unknown actions never crash a run** — they are recorded and the flow continues unless `continueOnError` is false.
+7. **Per-object disabling:** use `ObjectFlowMenu` or `flowRuntime.setEnabled(flowId, enabled, { entityKind, entityId, workspaceId })`; persisted through `set_flow_binding`.
 
 ## Core files
 

@@ -1345,6 +1345,79 @@ export async function getObjectsByParentSecure(parentId: string, parentKind: str
   }
 }
 
+export async function toggleEventReminderSecure(eventId: string, enabled: boolean, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const rows = await db
+    .select()
+    .from(schema.events)
+    .where(eq(schema.events.id, eventId))
+    .limit(1);
+  const row = rows[0];
+  if (!row) throw new Error('Event not found');
+  const ownerId = String(row.userId || row.creatorId || '');
+  if (ownerId && ownerId !== actor.$id) throw new Error('Unauthorized');
+
+  let meta: Record<string, any> = {};
+  try {
+    meta = row.metadata ? JSON.parse(row.metadata) : {};
+  } catch {}
+
+  const reminderKey = `event:${eventId}`;
+  let reminderJobId: string | null = null;
+  try {
+    const { scheduleReminderJob, cancelReminderJob } = await import('@/lib/scheduler/reminders');
+    if (enabled) {
+      const start = new Date(row.startTime).getTime();
+      const runAt = Number.isFinite(start) ? start - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
+      const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+      const when = row.startTime ? new Date(row.startTime).toLocaleString('en-US') : 'soon';
+      const scheduled = await scheduleReminderJob({
+        userId: actor.$id,
+        reminderKey,
+        title: 'Event reminder',
+        body: `${row.title || 'Your event'} starts ${when}.`,
+        type: 'event_reminder',
+        ctaUrl: `${base}/events`,
+        runAt,
+      });
+      reminderJobId = scheduled.jobId;
+    } else {
+      await cancelReminderJob(actor.$id, reminderKey);
+    }
+  } catch (err: any) {
+    console.warn('[toggleEventReminderSecure] reminder scheduling failed:', err?.message || err);
+    throw new Error(err?.message || 'Could not update reminder');
+  }
+
+  const nextMeta = { ...meta, scheduled: Boolean(enabled), reminderJobId };
+  const updatedAt = new Date().toISOString();
+  await db
+    .update(schema.events)
+    .set({ metadata: JSON.stringify(nextMeta), updatedAt })
+    .where(eq(schema.events.id, eventId));
+
+  const payload = {
+    ...row,
+    scheduled: Boolean(enabled),
+    metadata: JSON.stringify(nextMeta),
+    updatedAt,
+    $id: eventId,
+    id: eventId,
+  };
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    void broadcastRealtimeEvent({
+      tableId: 'events',
+      rowId: eventId,
+      action: 'update',
+      payload,
+      userId: ownerId || actor.$id,
+    }).catch(() => {});
+  } catch {}
+  return payload;
+}
+
 export async function toggleTaskReminderSecure(taskId: string, enabled: boolean, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
@@ -1355,11 +1428,39 @@ export async function toggleTaskReminderSecure(taskId: string, enabled: boolean,
     .limit(1);
   const row = rows[0];
   if (!row) throw new Error('Task not found');
+  if (String(row.userId) !== actor.$id) throw new Error('Unauthorized');
   let meta: Record<string, any> = {};
   try {
     meta = row.metadata ? JSON.parse(row.metadata) : {};
   } catch {}
-  const nextMeta = { ...meta, scheduled: Boolean(enabled) };
+
+  const reminderKey = `goal:${taskId}`;
+  let reminderJobId: string | null = null;
+  try {
+    const { scheduleReminderJob, cancelReminderJob } = await import('@/lib/scheduler/reminders');
+    if (enabled) {
+      const due = row.dueDate ? new Date(row.dueDate).getTime() : NaN;
+      const runAt = Number.isFinite(due) ? due - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
+      const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+      const scheduled = await scheduleReminderJob({
+        userId: actor.$id,
+        reminderKey,
+        title: 'Goal reminder',
+        body: `${row.title || 'Your goal'} is coming up.`,
+        type: 'goal_reminder',
+        ctaUrl: `${base}/goal/${taskId}`,
+        runAt,
+      });
+      reminderJobId = scheduled.jobId;
+    } else {
+      await cancelReminderJob(actor.$id, reminderKey);
+    }
+  } catch (err: any) {
+    console.warn('[toggleTaskReminderSecure] reminder scheduling failed:', err?.message || err);
+    throw new Error(err?.message || 'Could not update reminder');
+  }
+
+  const nextMeta = { ...meta, scheduled: Boolean(enabled), reminderJobId };
   const updatedAt = new Date().toISOString();
   await db
     .update(schema.goals)

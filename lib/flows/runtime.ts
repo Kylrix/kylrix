@@ -276,6 +276,52 @@ class FlowRuntime {
         },
       },
       {
+        id: 'notify.user',
+        label: 'Notify me',
+        surfaces: ['web', 'mcp', 'api'],
+        handler: async (params) => {
+          const jwt = await currentJwt();
+          const { notifyUserSecure } = await import('@/lib/actions/flow-plugins');
+          return notifyUserSecure(
+            {
+              title: String(params.title || 'Kylrix update'),
+              body: String(params.body || params.message || ''),
+              type: params.type ? String(params.type) : 'flow',
+              ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,
+            },
+            jwt
+          );
+        },
+      },
+      {
+        id: 'data.latest_digest',
+        label: 'Latest idea and goal',
+        surfaces: ['web', 'mcp', 'api'],
+        handler: async () => {
+          const { unifiedRead } = await import('@/lib/services/unified-object-service');
+          const [ideas, goals] = await Promise.all([
+            unifiedRead<any>('idea', ['limit(5)', 'orderDesc("createdAt")']),
+            unifiedRead<any>('goal', ['limit(5)', 'orderDesc("createdAt")']),
+          ]);
+          const idea = ideas.rows.find((row) => !row.isTrashed && !row.is_trashed) || null;
+          const goal = goals.rows.find((row) => !row.isTrashed && !row.is_trashed) || null;
+          const base = typeof window !== 'undefined' ? window.location.origin : '';
+          const lines = [
+            idea?.title ? `Latest idea: ${idea.title}` : 'No ideas saved yet.',
+            goal?.title
+              ? `Latest goal: ${goal.title}${goal.status ? ` (${goal.status})` : ''}`
+              : 'No goals saved yet.',
+          ];
+          return {
+            title: 'Your latest idea and goal',
+            body: lines.join('\n'),
+            ctaUrl: idea?.id ? `${base}/idea/${idea.id}` : goal?.id ? `${base}/goal/${goal.id}` : `${base}/app`,
+            idea,
+            goal,
+          };
+        },
+      },
+      {
         id: 'search.ecosystem',
         label: 'Search',
         surfaces: ['web'],
@@ -586,6 +632,7 @@ class FlowRuntime {
       event: event.event ?? null,
       flow: { id: flow.id, name: flow.name },
       inbox: null,
+      steps: [] as unknown[],
     };
   }
 
@@ -644,7 +691,8 @@ class FlowRuntime {
           continue;
         }
         const params = interpolateParams((step.params || {}) as Record<string, any>, scopeData);
-        await flowActions.run(actionId, params, scope);
+        const result = await flowActions.run(actionId, params, scope);
+        (scopeData.steps as unknown[]).push(result);
         if (status === 'skipped') status = 'ok';
       } catch (err: any) {
         status = 'error';

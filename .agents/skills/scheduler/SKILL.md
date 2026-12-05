@@ -16,8 +16,15 @@
 
 ## Built-in tools
 - `agent.run` — `runAgentTask` (Workers AI → Google → OpenAI/OpenRouter → synthetic fallback). Params: `prompt` (required), `workspaceId`, `context`, `model`, `createIdeaOnComplete`, `createGoalOnComplete`.
+- `notify.user` — unified product notification router: Telegram → official Kylrix inbox (`sys-<userId>`) → email. User-creatable flows use this instead of choosing a channel directly.
 - `notify.email` — branded `buildEmailHtml` + `sendMailerooEmail` to the account's own address only.
 - `notify.telegram` — HTML-escaped message to the user's own verified Telegram connection.
+
+## Reminders
+- Goal/event toggles schedule one `notify.user` job per logical item via `lib/scheduler/reminders.ts`; re-enabling replaces the previous pending job (`reminderKey` = `goal:<id>` / `event:<id>`).
+- Event reminders run 10 minutes before `startTime`; goal reminders use the due date. The job id is stored in the row's `metadata.reminderJobId`.
+- Reminder times are clamped to at least 60 seconds in the future so a past due date does not hot-loop.
+- Flow scheduling: `flow.run` jobs use the same scheduler; flows can also contain the `notify.user` action, so the scheduler and flow engine share one notification policy.
 - Any other registered `lib/tools/registry.ts` tool id is executed with `{ userId, actorUserId }` (best effort: session-only server actions will fail in cron context; prefer tool ids backed by `ApiResources`).
 
 ## Surfaces

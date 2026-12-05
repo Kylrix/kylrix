@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, desc } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { ulid } from '@/lib/utils/ulid';
@@ -90,6 +90,56 @@ function ensureServerActions(): void {
   serverActions.registerMany([
     { id: 'inbox.send', label: 'Inbox message', surfaces: ['web', 'mcp', 'api'], handler: sendInbox },
     { id: 'inbox.notify', label: 'Inbox notification', surfaces: ['web', 'mcp', 'api'], handler: sendInbox },
+    {
+      id: 'notify.user',
+      label: 'Notify me',
+      surfaces: ['web', 'mcp', 'api'],
+      handler: async (params, scope) => {
+        const { notifyUser } = await import('@/lib/services/internal/notify-user');
+        return notifyUser({
+          userId: scope.userId,
+          title: String(params.title || 'Kylrix update'),
+          body: String(params.body || params.message || ''),
+          type: params.type ? String(params.type) : 'flow',
+          ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,
+        });
+      },
+    },
+    {
+      id: 'data.latest_digest',
+      label: 'Latest idea and goal',
+      surfaces: ['web', 'mcp', 'api'],
+      handler: async (_params, scope) => {
+        const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+        const [ideas, goals] = await Promise.all([
+          db
+            .select({ id: schema.ideas.id, title: schema.ideas.title, isTrashed: schema.ideas.isTrashed })
+            .from(schema.ideas)
+            .where(eq(schema.ideas.userId, scope.userId))
+            .orderBy(desc(schema.ideas.createdAt))
+            .limit(5),
+          db
+            .select({ id: schema.goals.id, title: schema.goals.title, status: schema.goals.status, isTrashed: schema.goals.isTrashed })
+            .from(schema.goals)
+            .where(eq(schema.goals.userId, scope.userId))
+            .orderBy(desc(schema.goals.createdAt))
+            .limit(5),
+        ]);
+        const idea = ideas.find((row) => !row.isTrashed) || null;
+        const goal = goals.find((row) => !row.isTrashed) || null;
+        const lines = [
+          idea?.title ? `Latest idea: ${idea.title}` : 'No ideas saved yet.',
+          goal?.title ? `Latest goal: ${goal.title}${goal.status ? ` (${goal.status})` : ''}` : 'No goals saved yet.',
+        ];
+        return {
+          title: 'Your latest idea and goal',
+          body: lines.join('\n'),
+          ctaUrl: idea?.id ? `${base}/idea/${idea.id}` : goal?.id ? `${base}/goal/${goal.id}` : `${base}/app`,
+          idea,
+          goal,
+        };
+      },
+    },
     { id: 'workspace.notify', label: 'Workspace notification', surfaces: ['mcp', 'api'], handler: () => ({ ok: true }) },
     { id: 'ui.toast', label: 'Toast (noop server)', surfaces: ['mcp', 'api'], handler: () => ({ ok: true }) },
     { id: 'ui.notify', label: 'Notify (noop server)', surfaces: ['mcp', 'api'], handler: () => ({ ok: true }) },
@@ -185,6 +235,7 @@ async function executeFlow(
     event: null,
     flow: { id: flow.id, name: flow.name },
     inbox: null,
+    steps: [] as unknown[],
   };
   const scope: FlowRunScope = {
     userId,
@@ -222,7 +273,8 @@ async function executeFlow(
         continue;
       }
       const params = interpolateParams((step.params || {}) as Record<string, any>, scopeData);
-      await serverActions.run(actionId, params, scope);
+      const result = await serverActions.run(actionId, params, scope);
+      (scopeData.steps as unknown[]).push(result);
       if (status === 'skipped') status = 'ok';
     } catch (err: any) {
       status = 'error';

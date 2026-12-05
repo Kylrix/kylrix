@@ -19,7 +19,8 @@ export type UnorganicEmailEventType =
   | 'masterpass_login_enabled'
   | 'masterpass_login_disabled'
   | 'auth_verification'
-  | 'mfa_challenge';
+  | 'mfa_challenge'
+  | 'system_notification';
 
 export type EventCopy = {
   subject: string;
@@ -69,6 +70,7 @@ export const EVENT_PRIORITY: Record<UnorganicEmailEventType, number> = {
   masterpass_login_disabled: 34,
   auth_verification: 92,
   mfa_challenge: 92,
+  system_notification: 60,
 };
 
 export function escapeHtml(value: string): string {
@@ -259,6 +261,14 @@ export function resolveEventCopy(input: {
         body: 'MasterPass for account login has been disabled on your account.',
         ctaText: pickText(input.ctaText, 'Review security settings'),
         ctaUrl: pickText(input.ctaUrl, `${KYLRIX_AUTH_URI}/settings`),
+      };
+    case 'system_notification':
+      return {
+        subject: pickText(input.metadata?.subject as string, input.resourceTitle, 'Update from Kylrix'),
+        title: pickText(input.metadata?.title as string, input.resourceTitle, 'Kylrix'),
+        body: pickText(input.metadata?.body as string, input.rightsLabel, 'You have a new notification from Kylrix.'),
+        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+        ctaUrl: pickText(input.metadata?.ctaUrl as string, ctaUrl),
       };
     case 'feature_announcement':
     case 'coupon_issued': {

@@ -82,8 +82,15 @@ export function EventObjectRow({ event, onClick, onDelete }: Props) {
   const handleRemindToggle = useCallback(async () => {
     const next = !reminded;
     setReminded(next);
-    toast.success(next ? 'Reminder set for event' : 'Reminder turned off');
-  }, [reminded]);
+    try {
+      const { toggleEventReminder } = await import('@/lib/actions/client-ops');
+      await toggleEventReminder(event.id, next);
+      toast.success(next ? 'Reminder set for event' : 'Reminder turned off');
+    } catch (err: any) {
+      setReminded(!next);
+      toast.error(err?.message || 'Could not update reminder');
+    }
+  }, [event.id, reminded]);
 
   const { isSelectMode, isSelected: checkIsSelected, toggleSelect, enterSelectMode } = useSelection();
   const isSelected = checkIsSelected(event.id, 'event');

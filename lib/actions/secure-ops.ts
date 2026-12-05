@@ -131,6 +131,7 @@ import {
   upgradeKeychainToArgonAction,
   createStandaloneTagSecure,
   toggleTaskReminderSecure,
+  toggleEventReminderSecure,
   listResourcePinsSecure,
   pinResourceSecure,
   unpinResourceSecure,
@@ -303,6 +304,7 @@ export {
   
   createStandaloneTagSecure,
   toggleTaskReminderSecure,
+  toggleEventReminderSecure,
   listResourcePinsSecure,
   pinResourceSecure,
   unpinResourceSecure,

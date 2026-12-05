@@ -308,6 +308,47 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     }),
   },
   {
+    id: 'kylrix-latest-digest',
+    name: 'Latest idea + goal check-in',
+    description:
+      'Gathers your newest idea and newest goal, then asks Kylrix to notify you. Delivery is chosen for you: Telegram first, then your Kylrix inbox, then email as a last resort.',
+    niche: 'workspace',
+    steps: [
+      step('data.latest_digest'),
+      step('notify.user', {
+        params: {
+          title: '{{steps.0.title}}',
+          body: '{{steps.0.body}}',
+          ctaUrl: '{{steps.0.ctaUrl}}',
+          type: 'digest',
+        },
+      }),
+    ],
+    isPublic: true,
+    isAnonymized: true,
+    createdAt: '2026-12-05T00:00:00.000Z',
+    publisher: KYLRIX_PUBLISHER,
+    source: 'builtin',
+    preInstalled: true,
+    manifest: manifest({
+      kind: 'automation',
+      surfaces: ['web', 'mcp', 'api'],
+      triggers: [{ type: 'manual' }],
+      steps: [
+        step('data.latest_digest'),
+        step('notify.user', {
+          params: {
+            title: '{{steps.0.title}}',
+            body: '{{steps.0.body}}',
+            ctaUrl: '{{steps.0.ctaUrl}}',
+            type: 'digest',
+          },
+        }),
+      ],
+      capabilities: ['data.latest_digest', 'notify.user'],
+    }),
+  },
+  {
     id: 'kylrix-idea-to-goal',
     name: 'Idea → Goal composer',
     description:

@@ -306,6 +306,27 @@ export async function sendFlowInboxSecure(params: {
   }
 }
 
+export async function notifyUserSecure(
+  params: { title: string; body: string; type?: string; ctaUrl?: string | null },
+  jwt?: string
+) {
+  try {
+    const actor = await getActor(jwt);
+    if (!actor?.$id) return { success: false as const, error: 'Unauthorized' };
+    const { notifyUser } = await import('@/lib/services/internal/notify-user');
+    const result = await notifyUser({
+      userId: actor.$id,
+      title: String(params.title || 'Kylrix update'),
+      body: String(params.body || ''),
+      type: params.type ? String(params.type) : 'flow',
+      ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,
+    });
+    return { success: result.delivered !== 'none', data: result };
+  } catch (err: any) {
+    return { success: false as const, error: err?.message || 'Failed to notify user' };
+  }
+}
+
 export type FlowRunRecord = {
   flowId: string;
   trigger: string;
