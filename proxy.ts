@@ -21,7 +21,7 @@ import { KYLRIX_API_V1_BASE } from '@/sdk/api';
  * 1. Rapid reload storms (accidental double-clicks, broken code causing infinite reloads)
  * 2. Redirect loops (poorly-written auth guards bouncing between pages endlessly)
  * 3. API burst floods (client bugs firing the same request in a tight loop)
- * 4. Scanner/bot probe resource drainage on Edge / Serverless
+ * 4. Scanner/bot probe resource drainage on the server
  * 
  * Uses a lightweight cookie-based counter that requires zero database reads.
  */
@@ -50,7 +50,7 @@ function readResumePathFromCookie(request: NextRequest): string | null {
   }
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // ── 0. Static Assets & File Extensions Instant Fast-Path (Zero compute overhead) ──

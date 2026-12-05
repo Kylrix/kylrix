@@ -3,7 +3,7 @@
   "entry": [
     "app/**/{page,layout,loading,error,global-error,not-found,route,default,template,opengraph-image,twitter-image}.{ts,tsx,js,jsx}",
     "app/{manifest,robots,sitemap}.{ts,tsx,js,jsx}",
-    "middleware.ts",
+    "proxy.ts",
     "next.config.js",
     "instrumentation.ts"
   ],
@@ -43,7 +43,7 @@
   "next": {
     "entry": [
       "next.config.js",
-      "middleware.ts"
+      "proxy.ts"
     ]
   }
 }
