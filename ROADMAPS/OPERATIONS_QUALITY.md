@@ -12,7 +12,7 @@
 - [ ] **P0 — Make the Docker build actually build.** `Dockerfile:55-82` `sed`-patches `lib/appwrite/config.ts` and `lib/appwrite/client.ts`, but `lib/appwrite/` no longer exists. Under `set -eux` this aborts any image build. Delete the Appwrite patch block and replace it with runtime env injection for the Turso/Better Auth stack. Verify `docker build` locally before the next release.
 - [ ] **P0 — PR-gating CI.** Tests/lint/build currently run only on `[ci-build]`/`[enable-ci]` markers or manual dispatch. Add a normal pull-request workflow: install (pnpm cache), `pnpm lint`, `pnpm test --run`, `pnpm build`. Keep fork-sync rules intact.
 - [ ] **P1 — Split the web app and package jobs.** Root lint/build must stay siloed from `packages/cli` and `packages/vscode`; add separate jobs so package drift cannot block web releases.
-- [ ] **P2 — Dependency review.** Enable Dependabot (npm + GitHub Actions) and a scheduled `pnpm audit --prod` report. No automated advisory currently runs.
+- [ ] **P2 — Dependency review.** Enable Dependabot (npm + GitHub Actions) and a scheduled `pnpm audit --prod` report. GitHub flagged 121 open advisories on `master` on 2026-12-05 (5 critical, 54 high, 48 moderate, 14 low); triage which are runtime vs tooling before the next release.
 
 ## 2. Self-Hosting & Backend Modularity
 
