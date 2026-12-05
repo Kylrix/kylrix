@@ -1,11 +1,12 @@
 import crypto from 'crypto';
-import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import {
   decryptWithKey,
+  decryptWithKeyAad,
   decryptWithKylrixMek,
-  encryptWithKey,
+  encryptWithKeyAad,
   fingerprintKey,
   getEnvRootKeyBuffer,
   parseKeyMaterial,
@@ -37,6 +38,7 @@ const DDL = [
     sealed_root TEXT NOT NULL,
     env_fingerprint TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active',
+    origin TEXT NOT NULL DEFAULT 'generated',
     created_at TEXT NOT NULL,
     rotated_at TEXT
   )`,
@@ -62,18 +64,78 @@ const DDL = [
 
 let tablesReady: Promise<void> | null = null;
 
+async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
+  try {
+    await db.run(sql.raw(ddl));
+  } catch (err: any) {
+    const message = String(err?.message || err);
+    if (tolerate && tolerate.test(message)) return;
+    throw err;
+  }
+}
+
 export async function ensureSealTables(): Promise<void> {
   if (!tablesReady) {
     tablesReady = (async () => {
       for (const ddl of DDL) {
-        await db.run(sql.raw(ddl));
+        await runDdl(ddl);
       }
+      // Tables that predate the `origin` column need a one-time ALTER; SQLite
+      // has no ADD COLUMN IF NOT EXISTS, so a duplicate-column error is benign.
+      await runDdl(
+        `ALTER TABLE seal_roots ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'`,
+        /duplicate column|already exists/i,
+      );
+      // Normalize any historical double-active rows before enforcing the
+      // partial unique index (keep the highest version active).
+      await runDdl(
+        `UPDATE seal_roots SET status = 'superseded'
+         WHERE status = 'active'
+           AND version <> (SELECT MAX(version) FROM seal_roots WHERE status = 'active')`,
+        /no such table/i,
+      );
+      await runDdl(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_active ON seal_roots(status) WHERE status = 'active'`,
+        /unique constraint|UNIQUE constraint/i,
+      );
     })().catch((err) => {
       tablesReady = null;
       throw err;
     });
   }
   return tablesReady;
+}
+
+const sealRootAad = (version: number) => `kylrix:seal_root:v${version}`;
+const sekAad = (userId: string) => `kylrix:sek:${userId}`;
+
+function unsealRoot(envelope: string, envKey: Buffer, version: number): string {
+  try {
+    return decryptWithKeyAad(envelope, envKey, sealRootAad(version));
+  } catch {
+    // Rows written before AAD binding remain readable under the original key.
+    return decryptWithKey(envelope, envKey);
+  }
+}
+
+function unsealSek(envelope: string, rootKey: Buffer, userId: string): string {
+  try {
+    return decryptWithKeyAad(envelope, rootKey, sekAad(userId));
+  } catch {
+    return decryptWithKey(envelope, rootKey);
+  }
+}
+
+function sealRootRow(root: Buffer, envKey: Buffer, version: number, origin: string, now: string) {
+  return {
+    id: `seal_root_v${version}`,
+    version,
+    sealedRoot: encryptWithKeyAad(root.toString('base64'), envKey, sealRootAad(version)),
+    envFingerprint: fingerprintKey(envKey),
+    status: 'active',
+    origin,
+    createdAt: now,
+  };
 }
 
 const MANAGED_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -154,6 +216,7 @@ export async function setConvenienceEnabled(userId: string, enabled: boolean): P
 interface RootRecord {
   key: Buffer;
   version: number;
+  origin: string;
 }
 
 async function findRootForEnvKey(): Promise<RootRecord | null> {
@@ -166,8 +229,8 @@ async function findRootForEnvKey(): Promise<RootRecord | null> {
 
   const matching = rows.find((row) => row.envFingerprint === envFingerprint && row.status !== 'retired');
   if (matching) {
-    const rootB64 = decryptWithKey(matching.sealedRoot, envKey);
-    return { key: parseKeyMaterial(rootB64), version: matching.version };
+    const rootB64 = unsealRoot(matching.sealedRoot, envKey, matching.version);
+    return { key: parseKeyMaterial(rootB64), version: matching.version, origin: matching.origin || 'generated' };
   }
 
   // Operator may have swapped KYLRIX_MEK before the rotation metadata was
@@ -175,8 +238,8 @@ async function findRootForEnvKey(): Promise<RootRecord | null> {
   for (const row of rows) {
     if (row.status === 'retired') continue;
     try {
-      const rootB64 = decryptWithKey(row.sealedRoot, envKey);
-      return { key: parseKeyMaterial(rootB64), version: row.version };
+      const rootB64 = unsealRoot(row.sealedRoot, envKey, row.version);
+      return { key: parseKeyMaterial(rootB64), version: row.version, origin: row.origin || 'generated' };
     } catch {}
   }
   return null;
@@ -187,19 +250,21 @@ export async function getActiveRoot(): Promise<RootRecord> {
   const found = await findRootForEnvKey();
   if (found) return found;
 
+  const existing = await db.select({ id: schema.sealRoots.id }).from(schema.sealRoots).limit(1);
+  if (existing.length > 0) {
+    // Never mint a second root here: it would orphan every existing SEK.
+    throw new Error(
+      'Seal root exists but cannot be opened with the current KYLRIX_MEK. ' +
+        'Restore the original env key or complete a managed rotation before redeploying.',
+    );
+  }
+
   const envKey = getEnvRootKeyBuffer();
   const root = crypto.randomBytes(32);
   const now = new Date().toISOString();
   await db
     .insert(schema.sealRoots)
-    .values({
-      id: 'seal_root_v1',
-      version: 1,
-      sealedRoot: encryptWithKey(root.toString('base64'), envKey),
-      envFingerprint: fingerprintKey(envKey),
-      status: 'active',
-      createdAt: now,
-    })
+    .values(sealRootRow(root, envKey, 1, 'generated', now))
     .onConflictDoNothing();
 
   const after = await findRootForEnvKey();
@@ -223,7 +288,7 @@ export async function getOrCreateUserSealKey(userId: string): Promise<{ key: Buf
     .limit(1);
 
   if (existing.length > 0) {
-    const sekB64 = decryptWithKey(existing[0].encryptedSealKey, root.key);
+    const sekB64 = unsealSek(existing[0].encryptedSealKey, root.key, userId);
     return { key: parseKeyMaterial(sekB64), rootVersion: existing[0].rootVersion };
   }
 
@@ -233,7 +298,7 @@ export async function getOrCreateUserSealKey(userId: string): Promise<{ key: Buf
     .insert(schema.userSealKeys)
     .values({
       userId,
-      encryptedSealKey: encryptWithKey(sek.toString('base64'), root.key),
+      encryptedSealKey: encryptWithKeyAad(sek.toString('base64'), root.key, sekAad(userId)),
       rootVersion: root.version,
       createdAt: now,
       updatedAt: now,
@@ -246,19 +311,24 @@ export async function getOrCreateUserSealKey(userId: string): Promise<{ key: Buf
     .where(eq(schema.userSealKeys.userId, userId))
     .limit(1);
   if (!after[0]) throw new Error('Failed to create user seal key');
-  const sekB64 = decryptWithKey(after[0].encryptedSealKey, root.key);
+  const sekB64 = unsealSek(after[0].encryptedSealKey, root.key, userId);
   return { key: parseKeyMaterial(sekB64), rootVersion: after[0].rootVersion };
 }
 
 export async function sealForUser(userId: string, plaintext: string): Promise<{ envelope: string; rootVersion: number }> {
   const { key, rootVersion } = await getOrCreateUserSealKey(userId);
-  return { envelope: `sek1:${encryptWithKey(plaintext, key)}`, rootVersion };
+  return { envelope: `sek1:${encryptWithKeyAad(plaintext, key, sekAad(userId))}`, rootVersion };
 }
 
 export async function openForUser(userId: string, envelope: string): Promise<string> {
   const { key } = await getOrCreateUserSealKey(userId);
   const raw = envelope.startsWith('sek1:') ? envelope.slice(5) : envelope;
-  return decryptWithKey(raw, key);
+  // Rows written before AAD binding still open without additional data.
+  try {
+    return decryptWithKeyAad(raw, key, sekAad(userId));
+  } catch {
+    return decryptWithKey(raw, key);
+  }
 }
 
 export async function mintManagedKey(userId: string, mek: Buffer): Promise<{ keychainId: string }> {
@@ -438,10 +508,14 @@ export async function disableManagedKeys(userId: string): Promise<void> {
 export interface SealRootStatus {
   version: number | null;
   status: string | null;
+  /** Fingerprint of the running KYLRIX_MEK env value. */
   envFingerprint: string | null;
+  /** Fingerprint recorded on the active seal_roots row. */
   activeFingerprint: string | null;
   envMatchesActive: boolean;
+  origin: string | null;
   rotatedAt: string | null;
+  supersededRoots: number;
   managedUsers: number;
   sealKeyUsers: number;
 }
@@ -468,14 +542,21 @@ export async function getSealRootStatus(): Promise<SealRootStatus> {
   const [sealKeyCount] = await db
     .select({ value: count() })
     .from(schema.userSealKeys);
+  const [supersededCount] = await db
+    .select({ value: count() })
+    .from(schema.sealRoots)
+    .where(eq(schema.sealRoots.status, 'superseded'));
+  const superseded = Number(supersededCount?.value || 0);
 
   return {
     version: active?.version ?? null,
     status: active?.status ?? null,
-    envFingerprint: active?.envFingerprint ?? null,
-    activeFingerprint: envFingerprint,
+    envFingerprint,
+    activeFingerprint: active?.envFingerprint ?? null,
     envMatchesActive: Boolean(active && envFingerprint && active.envFingerprint === envFingerprint),
+    origin: active?.origin ?? null,
     rotatedAt: active?.rotatedAt ?? null,
+    supersededRoots: superseded,
     managedUsers: Number(managedCount?.value || 0),
     sealKeyUsers: Number(sealKeyCount?.value || 0),
   };
@@ -499,6 +580,88 @@ export async function listManagedSealUsers(limit = 25): Promise<Array<{
     .orderBy(desc(schema.managedKeySeals.createdAt))
     .limit(Math.max(1, Math.min(100, limit)));
   return rows;
+}
+
+export interface ImportOperatorRootResult {
+  version: number;
+  fingerprint: string;
+  origin: 'operator';
+  resealedUsers: number;
+}
+
+/**
+ * Replaces the active seal root with operator-supplied key material.
+ *
+ * The new root is sealed under the running KYLRIX_MEK with per-version AAD,
+ * every existing user SEK is re-sealed under it (so managed wrappers keep
+ * opening), and the previous root is kept as superseded for rollback reads
+ * until finalizeSealRotation() removes it. Vault ciphertext is never touched.
+ */
+export async function importOperatorRoot(rootKey: Buffer): Promise<ImportOperatorRootResult> {
+  await ensureSealTables();
+  if (!rootKey || rootKey.length !== 32) {
+    throw new Error('Root key must be exactly 32 bytes');
+  }
+
+  const envKey = getEnvRootKeyBuffer();
+  const latest = await db
+    .select({ version: schema.sealRoots.version })
+    .from(schema.sealRoots)
+    .orderBy(desc(schema.sealRoots.version))
+    .limit(1);
+  const current = latest.length > 0 ? await getActiveRoot() : null;
+  // Always use MAX(version)+1: with a pending rotation the readable row can be
+  // older than the highest version, and reusing that number would collide.
+  const nextVersion = Number(latest[0]?.version || 0) + 1;
+  const fingerprint = fingerprintKey(rootKey);
+
+  if (current && fingerprint === fingerprintKey(current.key)) {
+    return { version: current.version, fingerprint, origin: 'operator', resealedUsers: 0 };
+  }
+
+  const now = new Date().toISOString();
+  const sekRows = await db.select().from(schema.userSealKeys);
+  if (!current && sekRows.length > 0) {
+    throw new Error('Found user seal keys but no readable root. Restore the original KYLRIX_MEK first.');
+  }
+  // Decrypt everything before mutating anything; inconsistent legacy data
+  // aborts the import instead of orphaning half the SEKs.
+  const resealed = sekRows.map((row) => {
+    let sekB64: string;
+    try {
+      sekB64 = current ? unsealSek(row.encryptedSealKey, current.key, row.userId) : '';
+    } catch {
+      throw new Error(
+        `Existing seal key for ${row.userId} cannot be opened with the current root. Aborting without changes.`,
+      );
+    }
+    return {
+      userId: row.userId,
+      encryptedSealKey: encryptWithKeyAad(sekB64, rootKey, sekAad(row.userId)),
+    };
+  });
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.sealRoots)
+      .set({ status: 'superseded', rotatedAt: now })
+      .where(eq(schema.sealRoots.status, 'active'));
+    await tx
+      .insert(schema.sealRoots)
+      .values(sealRootRow(rootKey, envKey, nextVersion, 'operator', now));
+    for (const row of resealed) {
+      await tx
+        .update(schema.userSealKeys)
+        .set({ encryptedSealKey: row.encryptedSealKey, rootVersion: nextVersion, updatedAt: now })
+        .where(eq(schema.userSealKeys.userId, row.userId));
+    }
+    if (resealed.length > 0) {
+      // Informational: the managed password envelope opens through the SEK.
+      await tx.update(schema.managedKeySeals).set({ rootVersion: nextVersion });
+    }
+  });
+
+  return { version: nextVersion, fingerprint, origin: 'operator', resealedUsers: resealed.length };
 }
 
 /**
@@ -536,19 +699,17 @@ export async function rotateEnvRoot(): Promise<{
   const newEnvKey = crypto.randomBytes(32);
   const newEnvKeyB64 = newEnvKey.toString('base64');
 
-  await db.insert(schema.sealRoots).values({
-    id: `seal_root_v${version}`,
-    version,
-    sealedRoot: encryptWithKey(current.key.toString('base64'), newEnvKey),
-    envFingerprint: fingerprintKey(newEnvKey),
-    status: 'active',
-    createdAt: now,
+  // Supersede first, then insert, so the partial unique index on `active`
+  // never sees two active rows even if the process dies mid-rotation.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.sealRoots)
+      .set({ status: 'superseded', rotatedAt: now })
+      .where(eq(schema.sealRoots.status, 'active'));
+    await tx
+      .insert(schema.sealRoots)
+      .values(sealRootRow(current.key, newEnvKey, version, current.origin || 'generated', now));
   });
-
-  await db
-    .update(schema.sealRoots)
-    .set({ status: 'superseded', rotatedAt: now })
-    .where(and(eq(schema.sealRoots.status, 'active'), ne(schema.sealRoots.version, version)));
 
   return { version, newEnvKey: newEnvKeyB64, fingerprint: fingerprintKey(newEnvKey) };
 }

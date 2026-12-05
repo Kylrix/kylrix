@@ -1346,6 +1346,7 @@ export const sealRoots = sqliteTable('seal_roots', {
   sealedRoot: text('sealed_root').notNull(),
   envFingerprint: text('env_fingerprint').notNull(),
   status: text('status').notNull().default('active'),
+  origin: text('origin').notNull().default('generated'),
   createdAt: text('created_at').notNull(),
   rotatedAt: text('rotated_at'),
 }, (table) => [

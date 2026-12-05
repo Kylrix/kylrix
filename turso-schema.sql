@@ -1388,17 +1388,22 @@ CREATE TABLE IF NOT EXISTS convenience_settings (
 -- Server seal root key ring. Roots are random 256-bit keys sealed under the
 -- env-provided KYLRIX_MEK. Each row is sealed under the env key whose fingerprint
 -- it records, so env rotation keeps old and new servers working until finalize.
+-- Seal roots are sealed under the KYLRIX_MEK env root (AAD-bound per version).
+-- `origin` records whether the root was generated server-side or supplied by
+-- the operator through Settings -> Admin -> Seal Keys.
 CREATE TABLE IF NOT EXISTS seal_roots (
   id TEXT PRIMARY KEY,
   version INTEGER NOT NULL,
   sealed_root TEXT NOT NULL,
   env_fingerprint TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active',
+  origin TEXT NOT NULL DEFAULT 'generated',
   created_at TEXT NOT NULL,
   rotated_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_version ON seal_roots(version);
 CREATE INDEX IF NOT EXISTS idx_seal_roots_status ON seal_roots(status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_active ON seal_roots(status) WHERE status = 'active';
 
 -- Per-user seal key (SEK), sealed under a seal root. Managed wrappers are
 -- sealed with the user's SEK so rotating KYLRIX_MEK never touches vault data.

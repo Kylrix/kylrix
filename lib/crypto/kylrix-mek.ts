@@ -28,6 +28,30 @@ export function parseKeyMaterial(raw: string): Buffer {
   return crypto.createHash('sha256').update(clean).digest();
 }
 
+/**
+ * Strict operator-input parser: only accepts real 32-byte key material.
+ * Never hash arbitrary strings here — a password would silently become a
+ * valid-looking key and make the escrow unrecoverable to the operator.
+ */
+export function parseStrictKeyMaterial(raw: string, label = 'Root key'): Buffer {
+  const clean = String(raw || '').trim();
+  if (clean.length === 0) {
+    throw new Error(`${label} is required`);
+  }
+  if (/^[0-9a-fA-F]{64}$/.test(clean)) {
+    return Buffer.from(clean, 'hex');
+  }
+  if (/^[A-Za-z0-9+/]{43}=?$/.test(clean)) {
+    const decoded = Buffer.from(clean, 'base64');
+    if (decoded.length === 32) return decoded;
+  }
+  throw new Error(`${label} must be 64 hex characters or a 32-byte base64 value`);
+}
+
+export function formatKeyMaterial(key: Buffer): string {
+  return key.toString('hex');
+}
+
 export function fingerprintKey(key: Buffer): string {
   return crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
 }
@@ -47,6 +71,34 @@ export function encryptWithKey(plaintext: string, key: Buffer): string {
 }
 
 export function decryptWithKey(envelope: string, key: Buffer): string {
+  return decryptEnvelope(envelope, key, null);
+}
+
+/**
+ * AAD-bound envelope. The additional data binds the ciphertext to its row
+ * (e.g. `kylrix:seal_root:v3` or `kylrix:sek:<userId>`), so swapping rows
+ * between versions or users fails authentication instead of decrypting.
+ */
+export function encryptWithKeyAad(plaintext: string, key: Buffer, aad: string): string {
+  return encryptEnvelope(plaintext, key, Buffer.from(aad, 'utf8'));
+}
+
+export function decryptWithKeyAad(envelope: string, key: Buffer, aad: string): string {
+  return decryptEnvelope(envelope, key, Buffer.from(aad, 'utf8'));
+}
+
+function encryptEnvelope(plaintext: string, key: Buffer, aad: Buffer | null): string {
+  if (!plaintext) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  if (aad) cipher.setAAD(aad);
+  let encrypted = cipher.update(plaintext, 'utf8', 'base64');
+  encrypted += cipher.final('base64');
+  const tag = cipher.getAuthTag();
+  return `aes-gcm:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted}`;
+}
+
+function decryptEnvelope(envelope: string, key: Buffer, aad: Buffer | null): string {
   if (!envelope) return '';
   if (!envelope.startsWith('aes-gcm:')) {
     throw new Error('Invalid KYLRIX_MEK envelope format');
@@ -57,6 +109,7 @@ export function decryptWithKey(envelope: string, key: Buffer): string {
   }
   const [, ivB64, tagB64, ciphertextB64] = parts;
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
+  if (aad) decipher.setAAD(aad);
   decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
   let decrypted = decipher.update(ciphertextB64, 'base64', 'utf8');
   decrypted += decipher.final('utf8');

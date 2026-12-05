@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import {
   finalizeSealRotationAction,
   getSealKeyStatusAction,
+  importSealRootKeyAction,
   revokeManagedKeyForUserAction,
   rotateSealKeyAction,
 } from '@/lib/actions/admin/seal-keys';
@@ -23,7 +24,9 @@ type SealStatus = {
   envFingerprint: string | null;
   activeFingerprint: string | null;
   envMatchesActive: boolean;
+  origin: string | null;
   rotatedAt: string | null;
+  supersededRoots: number;
   managedUsers: number;
   sealKeyUsers: number;
   recentManagedUsers: ManagedUser[];
@@ -35,7 +38,9 @@ const EMPTY_STATUS: SealStatus = {
   envFingerprint: null,
   activeFingerprint: null,
   envMatchesActive: false,
+  origin: null,
   rotatedAt: null,
+  supersededRoots: 0,
   managedUsers: 0,
   sealKeyUsers: 0,
   recentManagedUsers: [],
@@ -46,6 +51,8 @@ export default function SealKeyManager() {
   const [loading, setLoading] = useState(true);
   const [rotating, setRotating] = useState(false);
   const [newEnvKey, setNewEnvKey] = useState<string | null>(null);
+  const [rootKeyInput, setRootKeyInput] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,7 +77,7 @@ export default function SealKeyManager() {
     if (!confirmed) return;
     setRotating(true);
     try {
-      const res = await rotateSealKeyAction();
+      const res = await rotateSealKeyAction('ROTATE');
       setNewEnvKey(res.newEnvKey);
       toast.success(`Root version ${res.version} prepared. Update KYLRIX_MEK, then finalize.`);
       await load();
@@ -81,9 +88,40 @@ export default function SealKeyManager() {
     }
   };
 
-  const handleFinalize = async () => {
+  const handleImportRoot = async () => {
+    const trimmed = rootKeyInput.trim();
+    if (!trimmed) {
+      toast.error('Paste a root key first');
+      return;
+    }
+    const confirmed = window.confirm(
+      'Store this as the active root key?\n\nEvery existing user seal key is re-sealed under it, managed vault wrappers keep working, and vault data is never re-encrypted. The key is sealed under KYLRIX_MEK and never displayed again.',
+    );
+    if (!confirmed) return;
+    setImporting(true);
     try {
-      const res = await finalizeSealRotationAction();
+      const res = await importSealRootKeyAction(trimmed, 'STORE ROOT KEY');
+      setRootKeyInput('');
+      toast.success(
+        `Root v${res.version} stored (${res.fingerprint})${
+          res.resealedUsers ? ` · re-sealed ${res.resealedUsers} user key(s)` : ''
+        }`,
+      );
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to store root key');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleFinalize = async () => {
+    const confirmed = window.confirm(
+      'Finalize rotation?\n\nOnly do this after KYLRIX_MEK has been updated and the app redeployed. Superseded roots will be deleted permanently.',
+    );
+    if (!confirmed) return;
+    try {
+      const res = await finalizeSealRotationAction('FINALIZE');
       setNewEnvKey(null);
       toast.success(`Finalized. Removed ${res.removed} superseded root(s).`);
       await load();
@@ -123,8 +161,8 @@ export default function SealKeyManager() {
           <KeyRound size={18} /> Seal Keys
         </h2>
         <p className="text-[11px] text-white/40 font-bold mt-1">
-          Root keys that protect managed (convenience) vault wrappers. Rotating the root never
-          re-encrypts vault data or user seal keys.
+          Root keys that protect managed (convenience) vault wrappers. Env rotation never
+          re-encrypts vault data or user seal keys; importing a new root re-seals seal keys only.
         </p>
       </div>
 
@@ -137,18 +175,61 @@ export default function SealKeyManager() {
           value={status.envMatchesActive ? 'Matched' : 'Pending'}
           tone={status.envMatchesActive ? 'ok' : 'warn'}
         />
+        <Stat label="Root origin" value={status.origin === 'operator' ? 'Operator' : status.origin ? 'Generated' : '—'} />
+        <Stat label="Superseded roots" value={String(status.supersededRoots)} />
+      </div>
+
+      <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-3">
+        <div>
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55">
+            Root key escrow
+          </h3>
+          <p className="text-[10px] text-white/35 font-bold mt-1">
+            Paste the 32-byte root key (64 hex chars or base64). It is sealed under the running
+            KYLRIX_MEK with per-version AAD, stored in <span className="font-mono">seal_roots</span>,
+            and never displayed again. Storing a new root re-seals every user seal key so managed
+            wrappers keep opening; vault data is never re-encrypted.
+          </p>
+          {status.sealKeyUsers > 0 && (
+            <p className="text-[10px] font-bold text-amber-300/80 mt-1.5">
+              This will re-seal {status.sealKeyUsers} existing user seal key(s). The previous root
+              stays readable until finalized.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={rootKeyInput}
+            onChange={(event) => setRootKeyInput(event.target.value)}
+            placeholder="64 hex characters or 32-byte base64"
+            className="flex-1 min-w-0 rounded-lg bg-[#0A0908] border border-white/10 px-2.5 py-2 text-[11px] font-mono text-white/80"
+          />
+          <button
+            type="button"
+            onClick={handleImportRoot}
+            disabled={importing || !rootKeyInput.trim()}
+            className="py-2 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+          >
+            <ShieldCheck size={12} />
+            {importing ? 'Storing…' : 'Store root key'}
+          </button>
+        </div>
       </div>
 
       <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55">
-              Root rotation
+              Env root rotation
             </h3>
             <p className="text-[10px] text-white/35 font-bold mt-1">
-              Current env fingerprint: <span className="font-mono">{status.activeFingerprint || '—'}</span>
-              {status.envFingerprint && status.envFingerprint !== status.activeFingerprint && (
-                <> · active seal fingerprint: <span className="font-mono">{status.envFingerprint}</span></>
+              Running env fingerprint: <span className="font-mono">{status.envFingerprint || '—'}</span>
+              {' · '}active root fingerprint: <span className="font-mono">{status.activeFingerprint || '—'}</span>
+              {!status.envMatchesActive && (
+                <> · <span className="text-amber-300/80">pending redeploy</span></>
               )}
             </p>
           </div>
