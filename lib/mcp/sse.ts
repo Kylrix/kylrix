@@ -8,6 +8,7 @@ import {
   EdgeShieldError,
 } from '@/lib/api/edge-shield';
 import { MAX_API_BODY_BYTES } from '@/lib/api/guard';
+import { withMcpAuthChallenge } from '@/lib/mcp/auth-challenge';
 import { apiV1Path } from '@/sdk/api';
 
 export const MCP_SSE_ENDPOINT = apiV1Path('mcp');
@@ -152,6 +153,7 @@ export async function handleSseMessagePost(req: NextRequest): Promise<Response> 
     if (httpStatus === 429) {
       headers['Retry-After'] = String(rpcResult.body?.error?.data?.retry_after || 60);
     }
+    Object.assign(headers, withMcpAuthChallenge(req, httpStatus));
     return NextResponse.json(rpcResult.body, { status: httpStatus, headers });
   } catch (err) {
     if (err instanceof EdgeShieldError) {

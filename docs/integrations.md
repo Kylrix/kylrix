@@ -4,13 +4,25 @@ For **integrators** — mobile apps, scripts, IDE agents, and autonomous agents 
 
 ---
 
-## Install skills (one command)
+## One command
 
 ```bash
-npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
+kylrix login
+kylrix setup agent            # auto-detect Claude/Cursor/Gemini/VS Code and configure everything
+kylrix setup agent claude     # or target a vendor explicitly (CLAUDE.md + .mcp.json)
 ```
 
-Optional — all skills including OAuth:
+`setup agent` writes the MCP client config, installs the `kylrix-mcp` skill, and adds a managed block to
+`AGENTS.md` (or the vendor's `CLAUDE.md`/`GEMINI.md`). It contains no secrets in shared files; the token
+lives only in the MCP config it creates. Add those files to `.gitignore`.
+
+Prefer the upstream skill instead:
+
+```bash
+npx skills add kylrix/kylrix --skill mcp
+```
+
+Optional — all skills including REST, agents, OAuth, and self-hosting:
 
 ```bash
 npx skills add kylrix/kylrix --skill '*' -y

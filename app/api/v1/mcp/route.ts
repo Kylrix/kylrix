@@ -5,6 +5,7 @@ import { EdgeShieldError } from '@/lib/api/edge-shield';
 import { MAX_API_BODY_BYTES } from '@/lib/api/guard';
 import { MCP_SSE_ENDPOINT } from '@/lib/mcp/sse';
 import { KYLRIX_MCP_VERSION } from '@/lib/mcp/types';
+import { withMcpAuthChallenge } from '@/lib/mcp/auth-challenge';
 import { getProductName, getProductSiteUrl } from '@/lib/config/product';
 
 export const dynamic = 'force-dynamic';
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
       const retry = (result.body?.error?.data?.retry_after as number) || 60;
       headers['Retry-After'] = String(retry);
     }
+    Object.assign(headers, withMcpAuthChallenge(req, httpStatus));
     return NextResponse.json(result.body, { status: httpStatus, headers });
   } catch (err: any) {
     if (err instanceof EdgeShieldError) return mcpShieldResponse(err);

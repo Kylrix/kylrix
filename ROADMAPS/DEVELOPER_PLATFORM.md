@@ -23,6 +23,7 @@
 - [x] **Streamable HTTP + JSON-RPC** — `app/api/v1/mcp/route.ts` POST, GET discovery, legacy SSE (`lib/mcp/sse.ts`, `/api/v1/mcp/messages`), stdio bridge in the CLI.
 - [x] **Tool catalog** — 76 tools in `lib/mcp/tool-catalog.ts`, handlers mapped 1:1 onto `ApiResources` (`lib/mcp/dispatch.ts`); same bearer/PAT/OAuth actor; per-tool scope + feature gating (`lib/tools/gate.ts`); rate-limited.
 - [x] **Distribution metadata** — `smithery.yaml`, `glama.json`, `mcp/SKILL.md`, `.cursor/mcp.json.example`.
+- [x] **OAuth discovery for MCP** — RFC 9728 resource metadata at `/.well-known/oauth-protected-resource[/<path>]`, `401` + `WWW-Authenticate` challenge on MCP requests, dynamic client registration (PKCE required), and a pinned JWT issuer (`lib/auth/base-url.ts`, `lib/mcp/auth-challenge.ts`, `lib/auth/better-auth.ts`). The handshake and list methods now require auth so OAuth clients trigger discovery.
 - [ ] **P0/P1 — Close REST↔MCP parity gaps.** Missing tools: TOTP, vault update/delete (create/read exist), `update_form`, PAT create/revoke, semantic search, pairing/identity management. Drive this from the shared spec rather than hand-adding tools.
 - [ ] **P1 — Implement `resources/list` and `prompts/list`.** Both are hardcoded `[]` in `lib/mcp/handler.ts`. Expose workspaces/notes as MCP resources and a small prompt library, or remove the capabilities from discovery.
 - [ ] **P1 — Consolidate entrypoints.** Three aliases exist (`app/api/v1/mcp`, `app/api/mcp`, `app/mcp`). Keep the canonical v1 path and make the others rewrites, not duplicate handlers.
@@ -33,12 +34,13 @@
 - [x] **Authorization server** — Better Auth OAuth provider with JWKS, `/api/v1/oauth/token`, `/api/v1/oauth/userinfo`, consent screen at `/oauth/consent`; scope enforcement at the resource server.
 - [x] **Client registration/consent storage** — `oauth_apps`, `oauth_app_installs`, `oauth_consent_requests`.
 - [ ] **P1 — Document the supported flows precisely.** PKCE requirement, refresh-token rotation, token lifetimes, and which scopes map to which REST endpoints. Put it next to the OpenAPI spec.
-- [ ] **P2 — Dynamic client registration** if third-party apps are a goal; until then keep manual/admin registration and say so.
+- [x] **Dynamic client registration** — enabled at `POST /oauth2/register` (unauthenticated, PKCE required, `application_type` inferred) so MCP clients can self-register.
 - [ ] **P2 — OIDC conformance smoke tests** (id_token claims, nonce, `aud`, key rotation).
 
 ## 4. CLI (`@kylrix/cli`)
 
-- [x] **Command surface** — 126 registered commands (`packages/cli/src/index.ts`): ideas, goals, vault, env, TOTP, agents, flows, forms, events, chats, threads, collaborators, workspaces, billing, trash, tags, admin, accounts, servers, `mcp`, `exec`, `search`, `share`.
+- [x] **Command surface** — 127 registered commands (`packages/cli/src/index.ts`): ideas, goals, vault, env, TOTP, agents, flows, forms, events, chats, threads, collaborators, workspaces, billing, trash, tags, admin, accounts, servers, `setup agent`, `mcp`, `exec`, `search`, `share`.
+- [x] **One-command agent setup** — `kylrix setup agent [tool]` signs in, auto-detects (or targets) Claude/Cursor/Gemini/Antigravity/VS Code/Windsurf, merges the MCP config, installs the `kylrix-mcp` skill, and upserts a managed block in `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` (`packages/cli/src/commands/setup.ts`).
 - [x] **Local-first cache/sync** — `src/local/sqlite.ts` (node:sqlite, `~/.kylrix`), `sync-resolver.ts`, `sync-source`/`sync-offline`.
 - [x] **Zero-leak env injection** — `kylrix exec` implemented (`commands/envs.ts`, `commands/exec.ts`): unlocked secrets go to a child process env and are not written to disk.
 - [x] **Auth & pairing** — `login/pair/whoami/logout` via `src/client.ts`, RFC 8628 device pairing, multi-account/multi-server.

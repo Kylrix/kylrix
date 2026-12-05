@@ -33,6 +33,20 @@ function mcpJsonRpcError(id: unknown, code: number, message: string, data?: Reco
   };
 }
 
+async function requireAuthenticatedActor(req: NextRequest, id: unknown): Promise<McpRpcResult | null> {
+  try {
+    await resolveApiActor(req);
+    return null;
+  } catch (err) {
+    const mapped = mapGuardErrorToMcp(err, id);
+    if (mapped) return mapped;
+    return {
+      httpStatus: (err as any)?.status || 401,
+      body: mcpJsonRpcError(id, -32001, (err as Error)?.message || 'Unauthorized'),
+    };
+  }
+}
+
 function mapGuardErrorToMcp(err: unknown, id: unknown) {
   if (err instanceof RateLimitError || (err as any)?.code === 'rate_limit_exceeded') {
     return {
@@ -76,8 +90,11 @@ export async function handleMcpRpc(req: NextRequest, rpcPayload: any): Promise<M
     assertShieldAllowed(enforceMcpPublicShield(req));
   }
 
-  // Handshake methods that can execute without strict authentication
+  // Authentication is required for the handshake so OAuth-capable clients
+  // receive a 401 challenge and can start the authorization-code flow.
   if (method === 'initialize') {
+    const authError = await requireAuthenticatedActor(req, id);
+    if (authError) return authError;
     return {
       body: {
         jsonrpc: '2.0',
@@ -117,6 +134,8 @@ export async function handleMcpRpc(req: NextRequest, rpcPayload: any): Promise<M
   }
 
   if (method === 'tools/list') {
+    const authError = await requireAuthenticatedActor(req, id);
+    if (authError) return authError;
     return {
       body: {
         jsonrpc: '2.0',
@@ -129,6 +148,8 @@ export async function handleMcpRpc(req: NextRequest, rpcPayload: any): Promise<M
   }
 
   if (method === 'resources/list') {
+    const authError = await requireAuthenticatedActor(req, id);
+    if (authError) return authError;
     return {
       body: {
         jsonrpc: '2.0',
@@ -141,6 +162,8 @@ export async function handleMcpRpc(req: NextRequest, rpcPayload: any): Promise<M
   }
 
   if (method === 'prompts/list') {
+    const authError = await requireAuthenticatedActor(req, id);
+    if (authError) return authError;
     return {
       body: {
         jsonrpc: '2.0',

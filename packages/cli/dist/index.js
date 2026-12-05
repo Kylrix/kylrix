@@ -288,18 +288,18 @@ var init_pairing_client = __esm({
             };
           }
           if (res.status === 428 || json2?.error?.code === "authorization_pending") {
-            await new Promise((resolve4) => setTimeout(resolve4, interval));
+            await new Promise((resolve5) => setTimeout(resolve5, interval));
             continue;
           }
           if (res.status === 429 || json2?.error?.code === "slow_down" || json2?.error === "edge_rate_limited" || json2?.error === "rate_limit_exceeded") {
             const retryHeader = res.headers?.get?.("retry-after");
             const retrySec = Number(retryHeader || json2?.retry_after || 5);
             const delay = Math.max(retrySec * 1e3, interval + 2e3);
-            await new Promise((resolve4) => setTimeout(resolve4, delay));
+            await new Promise((resolve5) => setTimeout(resolve5, delay));
             continue;
           }
           if (res.status >= 500 && res.status < 600) {
-            await new Promise((resolve4) => setTimeout(resolve4, interval));
+            await new Promise((resolve5) => setTimeout(resolve5, interval));
             continue;
           }
           throw new Error(json2?.error?.message || `Pairing rejected or failed: HTTP ${res.status}`);
@@ -387,8 +387,8 @@ var init_client = __esm({
       getBaseUrl() {
         return this.baseUrl;
       }
-      async request(method, path9, options = {}) {
-        const cleanPath = path9.startsWith("/") ? path9 : `/${path9}`;
+      async request(method, path10, options = {}) {
+        const cleanPath = path10.startsWith("/") ? path10 : `/${path10}`;
         const url2 = new URL(`${this.baseUrl}${cleanPath}`);
         if (options.query) {
           for (const [key, val] of Object.entries(options.query)) {
@@ -4877,12 +4877,285 @@ function connectStatusCommand(opts = {}) {
   }
 }
 
+// src/commands/setup.ts
+init_zero_knowledge();
+init_config();
+import * as fs6 from "fs";
+import * as path6 from "path";
+import * as os3 from "os";
+import pc8 from "picocolors";
+init_formatter();
+var SETUP_VENDORS = ["claude", "cursor", "gemini", "antigravity", "vscode", "windsurf"];
+var VENDOR_ALIASES = {
+  claude: "claude",
+  "claude-code": "claude",
+  "claude-desktop": "claude",
+  cursor: "cursor",
+  gemini: "gemini",
+  "gemini-cli": "gemini",
+  antigravity: "antigravity",
+  agy: "antigravity",
+  vscode: "vscode",
+  code: "vscode",
+  windsurf: "windsurf",
+  codeium: "windsurf"
+};
+var BLOCK_BEGIN = "<!-- kylrix:begin -->";
+var BLOCK_END = "<!-- kylrix:end -->";
+function readJson(filePath) {
+  if (!fs6.existsSync(filePath)) return {};
+  const raw = fs6.readFileSync(filePath, "utf-8").trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    throw new Error(`${filePath} contains comments or invalid JSON; refusing to overwrite it.`);
+  }
+}
+function writeJson(filePath, data) {
+  const existed = fs6.existsSync(filePath);
+  const next = JSON.stringify(data, null, 2) + "\n";
+  if (existed && fs6.readFileSync(filePath, "utf-8") === next) return "unchanged";
+  fs6.mkdirSync(path6.dirname(filePath), { recursive: true });
+  fs6.writeFileSync(filePath, next, "utf-8");
+  return existed ? "updated" : "created";
+}
+function upsertServer(filePath, rootKey, server2) {
+  const data = readJson(filePath);
+  const bucket = data[rootKey] && typeof data[rootKey] === "object" ? data[rootKey] : {};
+  bucket.kylrix = server2;
+  data[rootKey] = bucket;
+  return writeJson(filePath, data);
+}
+function bearer(token) {
+  return `Bearer ${toBearerCredential(token)}`;
+}
+function writeVendorConfig(vendor, targetDir, mcpUrl, token, global) {
+  const auth = { Authorization: bearer(token) };
+  if (vendor === "claude") {
+    const file3 = path6.join(targetDir, ".mcp.json");
+    const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
+    return { vendor, file: file3, status: status2 };
+  }
+  if (vendor === "cursor") {
+    const file3 = global ? path6.join(os3.homedir(), ".cursor", "mcp.json") : path6.join(targetDir, ".cursor", "mcp.json");
+    const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
+    return { vendor, file: file3, status: status2 };
+  }
+  if (vendor === "gemini" || vendor === "antigravity") {
+    const file3 = global ? path6.join(os3.homedir(), ".gemini", "settings.json") : path6.join(targetDir, ".gemini", "settings.json");
+    const status2 = upsertServer(file3, "mcpServers", { httpUrl: mcpUrl, headers: auth });
+    return { vendor, file: file3, status: status2 };
+  }
+  if (vendor === "vscode") {
+    const file3 = path6.join(targetDir, ".vscode", "mcp.json");
+    const status2 = upsertServer(file3, "servers", { type: "http", url: mcpUrl, headers: auth });
+    return { vendor, file: file3, status: status2 };
+  }
+  const file2 = path6.join(os3.homedir(), ".codeium", "windsurf", "mcp_config.json");
+  const status = upsertServer(file2, "mcpServers", { serverUrl: mcpUrl, headers: auth });
+  return { vendor, file: file2, status };
+}
+function detectVendors(targetDir) {
+  const detected = /* @__PURE__ */ new Set();
+  for (const tool of detectCodingTools(targetDir)) {
+    if (!tool.installed) continue;
+    if (tool.client === "claude") detected.add("claude");
+    if (tool.client === "cursor") detected.add("cursor");
+    if (tool.client === "antigravity") detected.add("antigravity");
+    if (tool.client === "vscode") detected.add("vscode");
+    if (tool.client === "windsurf") detected.add("windsurf");
+  }
+  const geminiPaths = [path6.join(os3.homedir(), ".gemini"), path6.join(targetDir, ".gemini")];
+  if (geminiPaths.some((p2) => fs6.existsSync(p2))) detected.add("gemini");
+  return [...detected];
+}
+function resolveInstructionFile(targetDir, vendor) {
+  if (vendor === "claude") return path6.join(targetDir, "CLAUDE.md");
+  if (vendor === "gemini" || vendor === "antigravity") return path6.join(targetDir, "GEMINI.md");
+  const agents2 = path6.join(targetDir, "AGENTS.md");
+  if (fs6.existsSync(agents2)) return agents2;
+  for (const candidate of ["CLAUDE.md", "GEMINI.md", "QWEN.md"]) {
+    const file2 = path6.join(targetDir, candidate);
+    if (fs6.existsSync(file2)) return file2;
+  }
+  return agents2;
+}
+function buildInstructionBlock(apiBase, mcpUrl) {
+  return [
+    BLOCK_BEGIN,
+    "## Kylrix MCP",
+    "",
+    `Use the \`kylrix\` MCP server at ${mcpUrl} for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
+    `Authenticate with \`Authorization: Bearer kyl_pat_\u2026\` \u2014 mint a token at ${apiBase}/settings?tab=developers.`,
+    "",
+    `Prefer MCP tools. If a capability is not exposed as an MCP tool, run \`kylrix <domain> \u2026\` or call the REST API at ${apiBase}/api/v1.`,
+    "More: docs/integrations.md \xB7 docs/api.md \xB7 docs/agents.md \xB7 docs/oauth2.md \xB7 SELFHOST.md",
+    BLOCK_END
+  ].join("\n");
+}
+function upsertKylrixBlock(filePath, block) {
+  const existed = fs6.existsSync(filePath);
+  const current = existed ? fs6.readFileSync(filePath, "utf-8") : "";
+  const pattern = new RegExp(`${BLOCK_BEGIN}[\\s\\S]*?${BLOCK_END}`);
+  let next;
+  if (pattern.test(current)) {
+    next = current.replace(pattern, block);
+  } else {
+    next = current.trim().length ? `${current.replace(/\s*$/, "")}
+
+${block}
+` : `${block}
+`;
+  }
+  if (next === current) return "unchanged";
+  fs6.mkdirSync(path6.dirname(filePath), { recursive: true });
+  fs6.writeFileSync(filePath, next, "utf-8");
+  return existed ? "updated" : "created";
+}
+function skillMarkdown(mcpUrl) {
+  return `---
+name: kylrix-mcp
+description: Use Kylrix MCP tools for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.
+---
+
+# Kylrix MCP
+
+Endpoint: ${mcpUrl}
+Auth: \`Authorization: Bearer kyl_pat_\u2026\` \u2014 never commit the token.
+
+Tools include \`list_notes\`, \`get_note\`, \`create_note\`, \`update_note\`, \`delete_note\`,
+\`list_goals\`, \`create_goal\`, \`list_events\`, \`create_event\`, \`list_forms\`, \`list_flows\`,
+\`list_chats\`, \`send_chat_message\`, \`list_workspaces\`, \`list_tags\`, \`list_trash\`, and vault metadata tools.
+
+Rules:
+- Prefer MCP tools over guessing REST endpoints.
+- If a capability is not exposed as an MCP tool, run \`kylrix <domain> \u2026\` or read the REST docs.
+- Ask before destructive deletes.
+`;
+}
+function writeSkill(targetDir, vendor, mcpUrl) {
+  const content = skillMarkdown(mcpUrl);
+  const dirs = [path6.join(targetDir, ".agents", "skills", "kylrix-mcp")];
+  if (vendor === "claude") dirs.push(path6.join(targetDir, ".claude", "skills", "kylrix-mcp"));
+  const written = [];
+  for (const dir of dirs) {
+    const file2 = path6.join(dir, "SKILL.md");
+    fs6.mkdirSync(dir, { recursive: true });
+    fs6.writeFileSync(file2, content, "utf-8");
+    written.push(file2);
+  }
+  return written;
+}
+function normalizeVendor(raw) {
+  if (!raw) return void 0;
+  const value = raw.toLowerCase().trim();
+  if (value === "auto" || value === "all") return value;
+  return VENDOR_ALIASES[value];
+}
+async function setupAgentCommand(tool, opts) {
+  const targetDir = opts.directory ? path6.resolve(opts.directory) : process.cwd();
+  const requested = normalizeVendor(tool);
+  if (tool && !requested) {
+    printError(`Unknown agent target "${tool}".`, void 0);
+    printInfo(`Supported: ${SETUP_VENDORS.join(", ")}, all, auto`);
+    process.exitCode = 1;
+    return;
+  }
+  let env = resolveEnvironment(opts);
+  if (!env.token) {
+    if (opts.json) {
+      printJson({ error: "not_authenticated", message: "Run `kylrix login` first." });
+      process.exitCode = 1;
+      return;
+    }
+    printInfo("No Kylrix sign-in found. Starting browser login\u2026");
+    await loginCommand({ ...opts, url: opts.url });
+    env = resolveEnvironment(opts);
+    if (!env.token) {
+      printError("Login did not produce a token; aborting setup.");
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const apiBase = normalizeBaseUrl(env.apiUrl);
+  const mcpUrl = `${apiBase}/api/v1/mcp`;
+  const token = env.token;
+  const vendors = requested === "all" ? [...SETUP_VENDORS] : requested && requested !== "auto" ? [requested] : detectVendors(targetDir);
+  const instructionFile = resolveInstructionFile(
+    targetDir,
+    vendors.length === 1 ? vendors[0] : void 0
+  );
+  const results = [];
+  const failures = [];
+  for (const vendor of vendors) {
+    try {
+      results.push(writeVendorConfig(vendor, targetDir, mcpUrl, token, Boolean(opts.global)));
+    } catch (err) {
+      failures.push({ vendor, error: err?.message || String(err) });
+    }
+  }
+  let blockStatus = null;
+  if (opts.block !== false) {
+    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl));
+  }
+  const skillFiles = opts.skill === false ? [] : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : void 0, mcpUrl);
+  if (opts.json) {
+    printJson({
+      status: failures.length ? "partial" : "ok",
+      endpoint: mcpUrl,
+      vendors,
+      configs: results,
+      failures,
+      instructionFile,
+      blockStatus,
+      skillFiles
+    });
+    if (failures.length) process.exitCode = 1;
+    return;
+  }
+  console.log();
+  printSuccess("Kylrix agent setup complete");
+  console.log(`  ${pc8.dim("Endpoint:")}     ${pc8.cyan(mcpUrl)}`);
+  console.log(`  ${pc8.dim("Credentials:")}  ${pc8.green("Bearer token hidden")}`);
+  if (results.length) {
+    console.log(`  ${pc8.dim("MCP configs:")}`);
+    for (const result of results) {
+      console.log(`    \u2022 ${pc8.bold(result.vendor.padEnd(11))} ${result.status.padEnd(9)} ${pc8.dim(result.file)}`);
+    }
+  } else {
+    printWarning("No supported coding tool detected. The instruction block and skill were still installed.");
+    console.log(`  ${pc8.dim("Manual MCP config:")}`);
+    console.log(
+      pc8.dim(
+        `    {"mcpServers":{"kylrix":{"type":"http","url":"${mcpUrl}","headers":{"Authorization":"Bearer <kyl_pat_\u2026>"}}}}`
+      )
+    );
+  }
+  if (blockStatus) {
+    console.log(`  ${pc8.dim("Instructions:")} ${blockStatus.padEnd(9)} ${pc8.dim(instructionFile)}`);
+  }
+  if (skillFiles.length) {
+    for (const file2 of skillFiles) {
+      console.log(`  ${pc8.dim("Skill:")}        installed ${pc8.dim(file2)}`);
+    }
+  }
+  for (const failure2 of failures) {
+    printWarning(`${failure2.vendor}: ${failure2.error}`);
+  }
+  console.log();
+  printInfo("Restart the agent/IDE so it reloads the MCP configuration.");
+  printWarning("The config files contain your token. Add them to .gitignore and never commit them.");
+  console.log();
+}
+
 // src/commands/ideas.ts
 init_client2();
 init_formatter();
 init_store();
 init_sync_resolver();
-import pc8 from "picocolors";
+import pc9 from "picocolors";
 async function listIdeasCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -4915,11 +5188,11 @@ async function listIdeasCommand(opts) {
       return;
     }
     const rows = sliced.map((n) => {
-      let syncBadge = pc8.yellow("\u25CB unsynced");
+      let syncBadge = pc9.yellow("\u25CB unsynced");
       if (n.syncStatus === "synced") {
-        syncBadge = pc8.green("\u25CF synced");
+        syncBadge = pc9.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc8.dim("\u{1F4BB} local");
+        syncBadge = pc9.dim("\u{1F4BB} local");
       }
       return {
         id: n.id,
@@ -4933,15 +5206,15 @@ async function listIdeasCommand(opts) {
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc8.dim(`
+      console.log(pc9.dim(`
 Showing ${start}\u2013${end} of ${total} ideas. Use --page <N> or --all to view more.`));
     }
     if (cloudWarning && allItems.length === 0) {
-      console.log(pc8.yellow(`
+      console.log(pc9.yellow(`
 \u26A0 Cloud note: ${cloudWarning}`));
     }
     if (!isAuthed) {
-      console.log(pc8.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync ideas with cloud."));
+      console.log(pc9.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync ideas with cloud."));
     }
   } catch (err) {
     printError("Failed to list ideas", err);
@@ -4969,20 +5242,20 @@ async function getIdeaCommand(id, opts) {
       printJson(item);
       return;
     }
-    let syncBadge = pc8.yellow("\u25CB unsynced");
+    let syncBadge = pc9.yellow("\u25CB unsynced");
     if (item.syncStatus === "synced") {
-      syncBadge = pc8.green("\u25CF synced");
+      syncBadge = pc9.green("\u25CF synced");
     } else if (!isAuthed) {
-      syncBadge = pc8.dim("\u{1F4BB} local");
+      syncBadge = pc9.dim("\u{1F4BB} local");
     }
-    console.log("\n" + pc8.bold(item.title || "(Untitled Idea)"));
-    console.log(pc8.dim("\u2500".repeat(40)));
+    console.log("\n" + pc9.bold(item.title || "(Untitled Idea)"));
+    console.log(pc9.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
     console.log(`Category:  ${item.category || "general"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
-    console.log(pc8.dim("\u2500".repeat(40)));
-    console.log(item.content || pc8.dim("(Empty idea content)"));
+    console.log(pc9.dim("\u2500".repeat(40)));
+    console.log(item.content || pc9.dim("(Empty idea content)"));
     console.log();
   } catch (err) {
     printError(`Failed to get idea "${id}"`, err);
@@ -5028,8 +5301,8 @@ async function createIdeaCommand(title, opts) {
       printJson(item);
       return;
     }
-    const badge = syncStatus === "synced" ? pc8.green("\u25CF synced") : syncStatus === "unsynced" ? pc8.yellow("\u25CB unsynced") : pc8.dim("\u{1F4BB} local");
-    printSuccess(`Created idea "${pc8.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    const badge = syncStatus === "synced" ? pc9.green("\u25CF synced") : syncStatus === "unsynced" ? pc9.yellow("\u25CB unsynced") : pc9.dim("\u{1F4BB} local");
+    printSuccess(`Created idea "${pc9.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
   } catch (err) {
     printError("Failed to create idea", err);
     process.exit(1);
@@ -5070,7 +5343,7 @@ async function updateIdeaCommand(id, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Updated idea "${pc8.bold(item.title || item.id)}"`);
+    printSuccess(`Updated idea "${pc9.bold(item.title || item.id)}"`);
   } catch (err) {
     printError(`Failed to update idea "${id}"`, err);
     process.exit(1);
@@ -5121,11 +5394,11 @@ async function listArticlesCommand(opts) {
       return;
     }
     const rows = all.slice(0, limit).map((n) => {
-      let syncBadge = pc8.yellow("\u25CB unsynced");
+      let syncBadge = pc9.yellow("\u25CB unsynced");
       if (n.syncStatus === "synced") {
-        syncBadge = pc8.green("\u25CF synced");
+        syncBadge = pc9.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc8.dim("\u{1F4BB} local");
+        syncBadge = pc9.dim("\u{1F4BB} local");
       }
       return {
         id: n.id,
@@ -5146,7 +5419,7 @@ init_client2();
 init_formatter();
 init_store();
 init_sync_resolver();
-import pc9 from "picocolors";
+import pc10 from "picocolors";
 var GOAL_STATUS_ALIASES = {
   not_started: "todo",
   todo: "todo",
@@ -5204,11 +5477,11 @@ async function listGoalsCommand(opts) {
       return;
     }
     const rows = sliced.map((g2) => {
-      let syncBadge = pc9.yellow("\u25CB unsynced");
+      let syncBadge = pc10.yellow("\u25CB unsynced");
       if (g2.syncStatus === "synced") {
-        syncBadge = pc9.green("\u25CF synced");
+        syncBadge = pc10.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc9.dim("\u{1F4BB} local");
+        syncBadge = pc10.dim("\u{1F4BB} local");
       }
       return {
         id: g2.id,
@@ -5224,15 +5497,15 @@ async function listGoalsCommand(opts) {
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc9.dim(`
+      console.log(pc10.dim(`
 Showing ${start}\u2013${end} of ${total} goals. Use --page <N> or --all to view more.`));
     }
     if (cloudWarning && allItems.length === 0) {
-      console.log(pc9.yellow(`
+      console.log(pc10.yellow(`
 \u26A0 Cloud note: ${cloudWarning}`));
     }
     if (!isAuthed) {
-      console.log(pc9.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync goals with cloud."));
+      console.log(pc10.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync goals with cloud."));
     }
   } catch (err) {
     printError("Failed to list goals", err);
@@ -5260,14 +5533,14 @@ async function getGoalCommand(id, opts) {
       printJson(item);
       return;
     }
-    let syncBadge = pc9.yellow("\u25CB unsynced");
+    let syncBadge = pc10.yellow("\u25CB unsynced");
     if (item.syncStatus === "synced") {
-      syncBadge = pc9.green("\u25CF synced");
+      syncBadge = pc10.green("\u25CF synced");
     } else if (!isAuthed) {
-      syncBadge = pc9.dim("\u{1F4BB} local");
+      syncBadge = pc10.dim("\u{1F4BB} local");
     }
-    console.log("\n" + pc9.bold(item.title || "(Untitled Goal)"));
-    console.log(pc9.dim("\u2500".repeat(40)));
+    console.log("\n" + pc10.bold(item.title || "(Untitled Goal)"));
+    console.log(pc10.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
     console.log(`Status:    ${item.status || "todo"}`);
@@ -5276,7 +5549,7 @@ async function getGoalCommand(id, opts) {
     console.log(`Tags:      ${(item.tags || []).join(", ") || "N/A"}`);
     console.log(`Progress:  ${item.currentValue ?? 0}/${item.targetValue ?? 100} ${item.unit || ""}`);
     if (item.description) {
-      console.log(pc9.dim("\u2500".repeat(40)));
+      console.log(pc10.dim("\u2500".repeat(40)));
       console.log(item.description);
     }
     console.log();
@@ -5331,8 +5604,8 @@ async function createGoalCommand(title, opts) {
       printJson(item);
       return;
     }
-    const badge = syncStatus === "synced" ? pc9.green("\u25CF synced") : syncStatus === "unsynced" ? pc9.yellow("\u25CB unsynced") : pc9.dim("\u{1F4BB} local");
-    printSuccess(`Created goal "${pc9.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    const badge = syncStatus === "synced" ? pc10.green("\u25CF synced") : syncStatus === "unsynced" ? pc10.yellow("\u25CB unsynced") : pc10.dim("\u{1F4BB} local");
+    printSuccess(`Created goal "${pc10.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
   } catch (err) {
     printError("Failed to create goal", err);
     process.exit(1);
@@ -5375,7 +5648,7 @@ async function updateGoalCommand(id, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Updated goal "${pc9.bold(item.title || item.id)}"`);
+    printSuccess(`Updated goal "${pc10.bold(item.title || item.id)}"`);
   } catch (err) {
     printError(`Failed to update goal "${id}"`, err);
     process.exit(1);
@@ -5412,7 +5685,7 @@ async function deleteGoalCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc10 from "picocolors";
+import pc11 from "picocolors";
 async function listEventsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5429,15 +5702,15 @@ async function listEventsCommand(opts) {
       title: e2.title,
       startTime: e2.startTime || "",
       endTime: e2.endTime || "",
-      mode: isAuthed ? e2.workspaceId || "cloud" : pc10.dim("local")
+      mode: isAuthed ? e2.workspaceId || "cloud" : pc11.dim("local")
     }));
     printTable(rows, ["id", "title", "startTime", "endTime", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc10.dim(`
+      console.log(pc11.dim(`
 Showing ${rows.length} of ${allItems.length} events. Use --limit <number> or --all to view more.`));
     }
     if (!isAuthed) {
-      console.log(pc10.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync calendar events with cloud."));
+      console.log(pc11.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync calendar events with cloud."));
     }
   } catch (err) {
     printError("Failed to list events", err);
@@ -5474,7 +5747,7 @@ async function createEventCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created event "${pc10.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created event "${pc11.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create event", err);
     process.exit(1);
@@ -5503,7 +5776,7 @@ async function deleteEventCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc11 from "picocolors";
+import pc12 from "picocolors";
 async function listFormsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5520,11 +5793,11 @@ async function listFormsCommand(opts) {
       title: f2.title || "(Untitled Form)",
       status: f2.status || "active",
       fields: Array.isArray(f2.schema) ? f2.schema.length : 0,
-      mode: isAuthed ? f2.workspaceId || "cloud" : pc11.dim("local")
+      mode: isAuthed ? f2.workspaceId || "cloud" : pc12.dim("local")
     }));
     printTable(rows, ["id", "title", "status", "fields", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc11.dim(`
+      console.log(pc12.dim(`
 Showing ${rows.length} of ${allItems.length} forms. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -5540,8 +5813,8 @@ async function getFormCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc11.bold(item.title || "(Untitled Form)"));
-    console.log(pc11.dim("\u2500".repeat(40)));
+    console.log("\n" + pc12.bold(item.title || "(Untitled Form)"));
+    console.log(pc12.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Status:    ${item.status || "active"}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -5581,7 +5854,7 @@ async function createFormCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created form "${pc11.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created form "${pc12.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create form", err);
     process.exit(1);
@@ -5610,7 +5883,7 @@ async function deleteFormCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc12 from "picocolors";
+import pc13 from "picocolors";
 async function listFlowsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5627,11 +5900,11 @@ async function listFlowsCommand(opts) {
       title: f2.title || "(Untitled Flow)",
       status: f2.status || "draft",
       description: f2.description || "",
-      mode: isAuthed ? "cloud" : pc12.dim("local")
+      mode: isAuthed ? "cloud" : pc13.dim("local")
     }));
     printTable(rows, ["id", "title", "status", "description", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc12.dim(`
+      console.log(pc13.dim(`
 Showing ${rows.length} of ${allItems.length} flows. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -5647,8 +5920,8 @@ async function getFlowCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc12.bold(item.title || "(Untitled Flow)"));
-    console.log(pc12.dim("\u2500".repeat(40)));
+    console.log("\n" + pc13.bold(item.title || "(Untitled Flow)"));
+    console.log(pc13.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Status:    ${item.status || "draft"}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -5687,7 +5960,7 @@ async function createFlowCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created flow "${pc12.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created flow "${pc13.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create flow", err);
     process.exit(1);
@@ -5715,7 +5988,7 @@ async function deleteFlowCommand(id, opts) {
 // src/commands/chats.ts
 init_client2();
 init_formatter();
-import pc13 from "picocolors";
+import pc14 from "picocolors";
 async function resolveChannelId(client, conversationId, nameOrId) {
   if (nameOrId === void 0) return void 0;
   const value = nameOrId.trim();
@@ -5761,8 +6034,8 @@ async function getChatCommand(id, opts) {
       printJson(chat);
       return;
     }
-    console.log("\n" + pc13.bold(chat.name || "(Direct Chat)"));
-    console.log(pc13.dim("\u2500".repeat(40)));
+    console.log("\n" + pc14.bold(chat.name || "(Direct Chat)"));
+    console.log(pc14.dim("\u2500".repeat(40)));
     console.log(`ID:        ${chat.id}`);
     console.log(`Type:      ${chat.type || "direct"}`);
     console.log(`Encrypted: ${chat.isEncrypted ? "yes" : "no"}`);
@@ -5785,9 +6058,9 @@ async function listChatMessagesCommand(conversationId, opts) {
       return;
     }
     for (const msg of res.items || []) {
-      const sender = pc13.bold(msg.senderId || "user");
-      const time3 = pc13.dim(msg.createdAt?.substring(11, 16) || "");
-      const channel = msg.channelId ? pc13.cyan(`#${msg.channelId} `) : "";
+      const sender = pc14.bold(msg.senderId || "user");
+      const time3 = pc14.dim(msg.createdAt?.substring(11, 16) || "");
+      const channel = msg.channelId ? pc14.cyan(`#${msg.channelId} `) : "";
       console.log(`[${time3}] ${channel}${sender}: ${msg.content}`);
     }
   } catch (err) {
@@ -5846,7 +6119,7 @@ async function createChatChannelCommand(conversationId, name, opts) {
       printJson(channel);
       return;
     }
-    printSuccess(`Created channel "${pc13.bold(channel.name || name)}" (${pc13.cyan(channel.id)})`);
+    printSuccess(`Created channel "${pc14.bold(channel.name || name)}" (${pc14.cyan(channel.id)})`);
   } catch (err) {
     printError(`Failed to create channel in "${conversationId}"`, err);
     process.exit(1);
@@ -5861,7 +6134,7 @@ async function renameChatChannelCommand(conversationId, channelId, name, opts) {
       printJson(channel);
       return;
     }
-    printSuccess(`Renamed channel to "${pc13.bold(channel.name || name)}"`);
+    printSuccess(`Renamed channel to "${pc14.bold(channel.name || name)}"`);
   } catch (err) {
     printError(`Failed to rename channel "${channelId}"`, err);
     process.exit(1);
@@ -5886,7 +6159,7 @@ async function deleteChatChannelCommand(conversationId, channelId, opts) {
 // src/commands/collaborators.ts
 init_client2();
 init_formatter();
-import pc14 from "picocolors";
+import pc15 from "picocolors";
 async function listCollaboratorsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -5938,7 +6211,7 @@ async function inviteCollaboratorCommand(resourceType, resourceId, targetUserId,
       printJson(res);
       return;
     }
-    printSuccess(`Invited ${pc14.bold(targetUserId)} to ${resourceType} ${resourceId} as ${opts.permission || "write"}`);
+    printSuccess(`Invited ${pc15.bold(targetUserId)} to ${resourceType} ${resourceId} as ${opts.permission || "write"}`);
   } catch (err) {
     printError("Failed to invite collaborator", err);
     process.exit(1);
@@ -5967,7 +6240,7 @@ async function removeCollaboratorCommand(resourceType, resourceId, targetUserId,
       printJson(res);
       return;
     }
-    printSuccess(`Removed ${pc14.bold(targetUserId)} from ${resourceType} ${resourceId}`);
+    printSuccess(`Removed ${pc15.bold(targetUserId)} from ${resourceType} ${resourceId}`);
   } catch (err) {
     printError("Failed to remove collaborator", err);
     process.exit(1);
@@ -6023,7 +6296,7 @@ async function listIdentitiesCommand(opts) {
 // src/commands/threads.ts
 init_client2();
 init_formatter();
-import pc15 from "picocolors";
+import pc16 from "picocolors";
 async function listThreadsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -6060,8 +6333,8 @@ async function listThreadMessagesCommand(threadId, opts) {
       return;
     }
     for (const msg of res.items || []) {
-      const sender = pc15.bold(msg.userId || "user");
-      const time3 = pc15.dim(msg.createdAt?.substring(11, 16) || "");
+      const sender = pc16.bold(msg.userId || "user");
+      const time3 = pc16.dim(msg.createdAt?.substring(11, 16) || "");
       console.log(`[${time3}] ${sender}: ${msg.content}`);
     }
   } catch (err) {
@@ -6583,15 +6856,15 @@ var L2 = () => {
 // src/commands/vault.ts
 init_client2();
 init_formatter();
-import * as fs7 from "fs";
-import pc16 from "picocolors";
+import * as fs8 from "fs";
+import pc17 from "picocolors";
 
 // src/crypto/session.ts
-import * as fs6 from "fs";
-import * as path6 from "path";
-import * as os3 from "os";
-var SESSION_DIR = path6.join(os3.homedir(), ".kylrix");
-var SESSION_FILE = path6.join(SESSION_DIR, "session.json");
+import * as fs7 from "fs";
+import * as path7 from "path";
+import * as os4 from "os";
+var SESSION_DIR = path7.join(os4.homedir(), ".kylrix");
+var SESSION_FILE = path7.join(SESSION_DIR, "session.json");
 function getVaultSession() {
   const envMek = process.env.KYLRIX_MEK_SESSION || process.env.KYLRIX_MEK;
   if (envMek) {
@@ -6602,10 +6875,10 @@ function getVaultSession() {
     };
   }
   try {
-    if (!fs6.existsSync(SESSION_FILE)) {
+    if (!fs7.existsSync(SESSION_FILE)) {
       return null;
     }
-    const raw = fs6.readFileSync(SESSION_FILE, "utf-8");
+    const raw = fs7.readFileSync(SESSION_FILE, "utf-8");
     const session = JSON.parse(raw);
     if (Date.now() > session.expiresAt) {
       clearVaultSession();
@@ -6618,8 +6891,8 @@ function getVaultSession() {
 }
 function setVaultSession(mekHex, expiresInMinutes = 60) {
   try {
-    if (!fs6.existsSync(SESSION_DIR)) {
-      fs6.mkdirSync(SESSION_DIR, { recursive: true });
+    if (!fs7.existsSync(SESSION_DIR)) {
+      fs7.mkdirSync(SESSION_DIR, { recursive: true });
     }
     const now = Date.now();
     const session = {
@@ -6627,7 +6900,7 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
       unlockedAt: now,
       expiresAt: now + expiresInMinutes * 60 * 1e3
     };
-    fs6.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
+    fs7.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
       encoding: "utf-8",
       mode: 384
     });
@@ -6638,8 +6911,8 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
 }
 function clearVaultSession() {
   try {
-    if (fs6.existsSync(SESSION_FILE)) {
-      fs6.unlinkSync(SESSION_FILE);
+    if (fs7.existsSync(SESSION_FILE)) {
+      fs7.unlinkSync(SESSION_FILE);
     }
   } catch {
   }
@@ -6668,20 +6941,20 @@ async function unlockVaultCommand(opts) {
     if (isAuthed) {
       const res = await getClient(opts).vault.unlockUserMek(masterPassword);
       if (!res.mek) {
-        spinner.stop(pc16.red("Unlock failed."));
+        spinner.stop(pc17.red("Unlock failed."));
         throw new Error("Could not unwrap Master Encryption Key. Verify your Master Password.");
       }
       mek = res.mek;
     }
     const expiry = opts.expiryMinutes ? parseInt(opts.expiryMinutes, 10) : 60;
     const session = setVaultSession(mek, expiry);
-    spinner.stop(pc16.green("Vault unlocked successfully!"));
+    spinner.stop(pc17.green("Vault unlocked successfully!"));
     if (opts.json) {
       printJson(session);
       return;
     }
     printSuccess(`Vault unlocked for the next ${expiry} minutes.`);
-    console.log(pc16.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
+    console.log(pc17.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
   } catch (err) {
     printError("Failed to unlock vault", err);
     process.exit(1);
@@ -6706,14 +6979,14 @@ function statusVaultCommand(opts = {}) {
     });
     return;
   }
-  console.log("\n" + pc16.bold("Vault Security Status:"));
+  console.log("\n" + pc17.bold("Vault Security Status:"));
   if (unlocked && session) {
     const remaining = Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4));
-    console.log(`  Status:    ${pc16.green(pc16.bold("UNLOCKED"))}`);
+    console.log(`  Status:    ${pc17.green(pc17.bold("UNLOCKED"))}`);
     console.log(`  Expires:   In ${remaining} minute(s)`);
   } else {
-    console.log(`  Status:    ${pc16.yellow(pc16.bold("LOCKED"))}`);
-    console.log(pc16.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
+    console.log(`  Status:    ${pc17.yellow(pc17.bold("LOCKED"))}`);
+    console.log(pc17.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
   }
   console.log();
 }
@@ -6748,18 +7021,18 @@ async function listVaultCommand(opts) {
       name: v3.name,
       type: v3.itemType || (v3.isEnv ? "env" : "login"),
       username: v3.username || v3.identity || (v3.isEnv ? "(env-vars)" : ""),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc16.dim("local"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc17.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "type", "username", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc16.dim(`
+      console.log(pc17.dim(`
 Showing ${start}\u2013${end} of ${total} vault items. Use --page <N> or --all to view more.`));
     }
     if (!isAuthed) {
-      console.log(pc16.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
+      console.log(pc17.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
     }
   } catch (err) {
     printError("Failed to list vault items", err);
@@ -6783,8 +7056,8 @@ async function getVaultCommand(id, opts) {
       console.log(item.envText);
       return;
     }
-    console.log("\n" + pc16.bold(item.name || "(Untitled Secret)"));
-    console.log(pc16.dim("\u2500".repeat(40)));
+    console.log("\n" + pc17.bold(item.name || "(Untitled Secret)"));
+    console.log(pc17.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Type:      ${item.itemType || (item.isEnv ? "env" : "login")}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -6792,12 +7065,12 @@ async function getVaultCommand(id, opts) {
     if (item.password) console.log(`Password:  ${item.password}`);
     if (item.url) console.log(`URL:       ${item.url}`);
     if (item.notes) {
-      console.log(pc16.dim("\u2500".repeat(40)));
+      console.log(pc17.dim("\u2500".repeat(40)));
       console.log(item.notes);
     }
     if (item.customFields) {
-      console.log(pc16.dim("\u2500".repeat(40)));
-      console.log(pc16.bold("Custom Fields / Environment Variables:"));
+      console.log(pc17.dim("\u2500".repeat(40)));
+      console.log(pc17.bold("Custom Fields / Environment Variables:"));
       console.log(typeof item.customFields === "string" ? item.customFields : JSON.stringify(item.customFields, null, 2));
     }
     console.log();
@@ -6812,10 +7085,10 @@ async function createVaultCommand(name, opts) {
     const session = getVaultSession();
     let customFields = void 0;
     if (opts.envFile) {
-      if (!fs7.existsSync(opts.envFile)) {
+      if (!fs8.existsSync(opts.envFile)) {
         throw new Error(`File not found: ${opts.envFile}`);
       }
-      customFields = fs7.readFileSync(opts.envFile, "utf-8");
+      customFields = fs8.readFileSync(opts.envFile, "utf-8");
     }
     const payload = {
       name,
@@ -6835,7 +7108,7 @@ async function createVaultCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created secret "${pc16.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created secret "${pc17.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create vault secret", err);
     process.exit(1);
@@ -6864,10 +7137,10 @@ async function deleteVaultCommand(id, opts) {
 init_client2();
 init_config();
 init_formatter();
-import * as fs8 from "fs";
-import * as path7 from "path";
+import * as fs9 from "fs";
+import * as path8 from "path";
 import { spawn } from "child_process";
-import pc17 from "picocolors";
+import pc18 from "picocolors";
 init_store();
 function parseEnvContent(raw) {
   const result = {};
@@ -7003,12 +7276,12 @@ async function getEnvCommand(idOrUrl, opts) {
       console.log(formatEnvLines(resolved.variables, true));
       return;
     }
-    console.log("\n" + pc17.bold(resolved.name || "Environment Variables"));
-    console.log(pc17.dim("\u2500".repeat(45)));
-    console.log(`Secret ID: ${pc17.cyan(resolved.id || idOrUrl)}`);
-    console.log(`Access:    ${resolved.isPublic ? pc17.green("Public / Shared") : pc17.yellow("Vault Protected")}`);
+    console.log("\n" + pc18.bold(resolved.name || "Environment Variables"));
+    console.log(pc18.dim("\u2500".repeat(45)));
+    console.log(`Secret ID: ${pc18.cyan(resolved.id || idOrUrl)}`);
+    console.log(`Access:    ${resolved.isPublic ? pc18.green("Public / Shared") : pc18.yellow("Vault Protected")}`);
     console.log(`Variables: ${Object.keys(resolved.variables).length} found`);
-    console.log(pc17.dim("\u2500".repeat(45)));
+    console.log(pc18.dim("\u2500".repeat(45)));
     console.log(formatEnvLines(resolved.variables, false));
     console.log();
   } catch (err) {
@@ -7018,7 +7291,7 @@ async function getEnvCommand(idOrUrl, opts) {
 }
 async function pullEnvCommand(idOrUrl, opts = {}) {
   try {
-    const targetFile = path7.resolve(process.cwd(), opts.file || ".env");
+    const targetFile = path8.resolve(process.cwd(), opts.file || ".env");
     let varsToPull = {};
     let secretName = "Active Environment";
     if (idOrUrl) {
@@ -7046,13 +7319,13 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       return;
     }
     let existingVars = {};
-    if (fs8.existsSync(targetFile) && opts.append) {
-      const existingRaw = fs8.readFileSync(targetFile, "utf-8");
+    if (fs9.existsSync(targetFile) && opts.append) {
+      const existingRaw = fs9.readFileSync(targetFile, "utf-8");
       existingVars = parseEnvContent(existingRaw);
     }
     const merged = { ...existingVars, ...varsToPull };
     const content = formatEnvLines(merged, false) + "\n";
-    fs8.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
+    fs9.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
     if (opts.json) {
       printJson({
         file: targetFile,
@@ -7061,8 +7334,8 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       });
       return;
     }
-    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc17.bold(secretName)}" into ${pc17.cyan(path7.relative(process.cwd(), targetFile) || targetFile)}`);
-    console.log(pc17.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
+    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc18.bold(secretName)}" into ${pc18.cyan(path8.relative(process.cwd(), targetFile) || targetFile)}`);
+    console.log(pc18.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
   } catch (err) {
     printError("Failed to pull environment variables", err);
     process.exit(1);
@@ -7076,7 +7349,7 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc17.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
+    console.log(pc18.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn(bin, args, {
@@ -7098,11 +7371,11 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
 }
 async function pushEnvCommand(name, opts) {
   try {
-    const filePath = path7.resolve(process.cwd(), opts.file || ".env");
-    if (!fs8.existsSync(filePath)) {
+    const filePath = path8.resolve(process.cwd(), opts.file || ".env");
+    if (!fs9.existsSync(filePath)) {
       throw new Error(`Environment file not found: ${filePath}`);
     }
-    const content = fs8.readFileSync(filePath, "utf-8");
+    const content = fs9.readFileSync(filePath, "utf-8");
     const parsed = parseEnvContent(content);
     const keyCount = Object.keys(parsed).length;
     if (keyCount === 0) {
@@ -7125,7 +7398,7 @@ async function pushEnvCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc17.dim(opts.file || ".env")} to secret "${pc17.bold(item.name || item.id)}" (ID: ${pc17.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc18.dim(opts.file || ".env")} to secret "${pc18.bold(item.name || item.id)}" (ID: ${pc18.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to push environment variables to vault", err);
     process.exit(1);
@@ -7152,15 +7425,15 @@ async function listEnvsCommand(opts) {
       id: v3.id,
       name: v3.name,
       variables: v3.customFields ? Object.keys(parseEnvContent(typeof v3.customFields === "string" ? v3.customFields : JSON.stringify(v3.customFields))).length : "-",
-      access: v3.isPublic ? pc17.green("public") : pc17.dim("private"),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc17.dim("local"),
+      access: v3.isPublic ? pc18.green("public") : pc18.dim("private"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc18.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "variables", "access", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc17.dim(`
+      console.log(pc18.dim(`
 Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N> or --all to view more.`));
     }
   } catch (err) {
@@ -7172,7 +7445,7 @@ Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N>
 // src/commands/exec.ts
 init_zero_knowledge();
 import { spawn as spawn2 } from "child_process";
-import pc18 from "picocolors";
+import pc19 from "picocolors";
 
 // src/enclave.ts
 init_zero_knowledge();
@@ -7311,7 +7584,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc18.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc19.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   if (!commandArgs || commandArgs.length === 0) {
     printError("Missing command to execute. Usage: `kylrix exec [<id>] -- <command...>`");
@@ -7342,7 +7615,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     if (opts.json) {
       printJson({ loaded: names.length, items: names });
     } else {
-      console.log(pc18.dim(`Loaded ${names.length} secret(s) from your agent key`));
+      console.log(pc19.dim(`Loaded ${names.length} secret(s) from your agent key`));
     }
     const childEnv = { ...process.env, ...vars };
     delete childEnv.KYLRIX_AGENT_KEY;
@@ -7384,7 +7657,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc18.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
+    console.log(pc19.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn2(bin, args, {
@@ -7412,7 +7685,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
 // src/commands/totp.ts
 init_client2();
 init_formatter();
-import pc19 from "picocolors";
+import pc20 from "picocolors";
 
 // src/crypto/totp.ts
 import * as crypto2 from "crypto";
@@ -7466,13 +7739,13 @@ async function listTotpCommand(opts) {
       return;
     }
     const rows = (items || []).map((t) => {
-      let codeDisplay = pc19.dim("locked");
+      let codeDisplay = pc20.dim("locked");
       if (t.secret) {
         try {
           const { code, remainingSeconds } = generateTotp(t.secret);
-          codeDisplay = `${pc19.bold(pc19.green(code))} (${remainingSeconds}s)`;
+          codeDisplay = `${pc20.bold(pc20.green(code))} (${remainingSeconds}s)`;
         } catch {
-          codeDisplay = pc19.red("invalid secret");
+          codeDisplay = pc20.red("invalid secret");
         }
       }
       return {
@@ -7481,12 +7754,12 @@ async function listTotpCommand(opts) {
         issuer: t.issuer || "",
         account: t.account || "",
         code: codeDisplay,
-        mode: isAuthed ? t.workspaceId || "cloud" : pc19.dim("local")
+        mode: isAuthed ? t.workspaceId || "cloud" : pc20.dim("local")
       };
     });
     printTable(rows, ["id", "name", "issuer", "account", "code", "mode"]);
     if (isAuthed && !session) {
-      console.log(pc19.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
+      console.log(pc20.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
     }
   } catch (err) {
     printError("Failed to list TOTP entries", err);
@@ -7507,7 +7780,7 @@ async function getTotpCodeCommand(id, opts) {
       return;
     }
     console.log(`
-  ${pc19.bold(item.name || item.issuer || "2FA Code")}: ${pc19.bold(pc19.green(code))} (${remainingSeconds}s remaining)
+  ${pc20.bold(item.name || item.issuer || "2FA Code")}: ${pc20.bold(pc20.green(code))} (${remainingSeconds}s remaining)
 `);
   } catch (err) {
     printError(`Failed to generate TOTP code for "${id}"`, err);
@@ -7532,7 +7805,7 @@ async function createTotpCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created TOTP seed "${pc19.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created TOTP seed "${pc20.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create TOTP entry", err);
     process.exit(1);
@@ -7560,7 +7833,7 @@ async function deleteTotpCommand(id, opts) {
 // src/commands/agents.ts
 init_zero_knowledge();
 import { spawn as spawn3 } from "child_process";
-import pc20 from "picocolors";
+import pc21 from "picocolors";
 init_client2();
 init_formatter();
 async function listAgentSessionsCommand(opts) {
@@ -7621,7 +7894,7 @@ async function connectAgentCommand(command, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc20.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc21.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   let enclave = null;
   try {
@@ -7659,21 +7932,21 @@ async function getAgentSessionCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc20.bold(item.title || "(Untitled Agent Session)"));
-    console.log(pc20.dim("\u2500".repeat(40)));
+    console.log("\n" + pc21.bold(item.title || "(Untitled Agent Session)"));
+    console.log(pc21.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Harness:   ${item.harness || "gemini"}`);
     console.log(`Status:    ${item.status || "idle"}`);
     console.log(`Workspace: ${item.workspaceId || "personal"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
     if (item.prompt) {
-      console.log(pc20.dim("\u2500".repeat(40)));
-      console.log(pc20.bold("Prompt:"));
+      console.log(pc21.dim("\u2500".repeat(40)));
+      console.log(pc21.bold("Prompt:"));
       console.log(item.prompt);
     }
     if (item.transcript) {
-      console.log(pc20.dim("\u2500".repeat(40)));
-      console.log(pc20.bold("Transcript:"));
+      console.log(pc21.dim("\u2500".repeat(40)));
+      console.log(pc21.bold("Transcript:"));
       console.log(typeof item.transcript === "string" ? item.transcript : JSON.stringify(item.transcript, null, 2));
     }
     console.log();
@@ -7695,7 +7968,7 @@ async function startAgentSessionCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Started agent session "${pc20.bold(item.title || item.id)}" (ID: ${item.id})`);
+    printSuccess(`Started agent session "${pc21.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err) {
     printError("Failed to start agent session", err);
     process.exit(1);
@@ -7720,7 +7993,7 @@ async function deleteAgentSessionCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc21 from "picocolors";
+import pc22 from "picocolors";
 async function searchCommand(query, opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -7758,18 +8031,18 @@ async function searchCommand(query, opts) {
     }
     if (!allResults || allResults.length === 0) {
       console.log(`
-No items matching "${pc21.bold(query)}" found.`);
+No items matching "${pc22.bold(query)}" found.`);
       return;
     }
     console.log(`
-Search results for "${pc21.bold(query)}":
+Search results for "${pc22.bold(query)}":
 `);
     const rows = sliced.map((r2) => {
-      let syncBadge = pc21.yellow("\u25CB unsynced");
+      let syncBadge = pc22.yellow("\u25CB unsynced");
       if (r2.syncStatus === "synced" || !r2.isLocal && isAuthed) {
-        syncBadge = pc21.green("\u25CF synced");
+        syncBadge = pc22.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc21.dim("\u{1F4BB} local");
+        syncBadge = pc22.dim("\u{1F4BB} local");
       }
       return {
         kind: r2.kind.toUpperCase(),
@@ -7781,7 +8054,7 @@ Search results for "${pc21.bold(query)}":
     });
     printTable(rows, ["kind", "id", "title", "snippet", "sync"]);
     if (allResults.length > rows.length) {
-      console.log(pc21.dim(`
+      console.log(pc22.dim(`
 Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -7794,7 +8067,7 @@ Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or 
 init_client2();
 init_config();
 init_formatter();
-import pc22 from "picocolors";
+import pc23 from "picocolors";
 async function shareCommand(kind, id, opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7815,10 +8088,10 @@ async function shareCommand(kind, id, opts) {
       });
       return;
     }
-    console.log("\n" + pc22.bold("Resource Share Link:"));
+    console.log("\n" + pc23.bold("Resource Share Link:"));
     console.log(`  Kind: ${kind}`);
     console.log(`  ID:   ${id}`);
-    console.log(`  URL:  ${pc22.underline(pc22.cyan(shareUrl))}`);
+    console.log(`  URL:  ${pc23.underline(pc23.cyan(shareUrl))}`);
     console.log(`  Collaborator Cap: ${profile.quotas?.maxCollaboratorsPerResource || 8} users`);
     console.log();
   } catch (err) {
@@ -7830,7 +8103,7 @@ async function shareCommand(kind, id, opts) {
 // src/commands/billing.ts
 init_client2();
 init_formatter();
-import pc23 from "picocolors";
+import pc24 from "picocolors";
 async function billingStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7839,9 +8112,9 @@ async function billingStatusCommand(opts) {
       printJson(status);
       return;
     }
-    console.log("\n" + pc23.bold("Subscription & Billing:"));
-    console.log(`  Tier:             ${pc23.bold(pc23.cyan(status.tier || "FREE"))}`);
-    console.log(`  Pro Active:       ${status.isPro ? pc23.green("Yes") : "No"}`);
+    console.log("\n" + pc24.bold("Subscription & Billing:"));
+    console.log(`  Tier:             ${pc24.bold(pc24.cyan(status.tier || "FREE"))}`);
+    console.log(`  Pro Active:       ${status.isPro ? pc24.green("Yes") : "No"}`);
     if (status.expiresAt) {
       console.log(`  Expires At:       ${status.expiresAt}`);
     }
@@ -7885,13 +8158,13 @@ async function checkoutBillingCommand(planId, opts) {
       return;
     }
     if (res.depositAddress) {
-      console.log("\n" + pc23.bold(pc23.green("Direct On-Chain Crypto Deposit Address Generated:")));
-      console.log(`  Address: ${pc23.bold(res.depositAddress)}`);
+      console.log("\n" + pc24.bold(pc24.green("Direct On-Chain Crypto Deposit Address Generated:")));
+      console.log(`  Address: ${pc24.bold(res.depositAddress)}`);
       console.log(`  Amount:  ${res.cryptoAmount || ""} ${res.ticker || ""}`);
       console.log(`  QR Code: ${res.qrCodeUrl || "N/A"}`);
     } else if (res.checkoutUrl) {
-      console.log("\n" + pc23.bold("Hosted Checkout Session:"));
-      console.log(`  Open: ${pc23.underline(pc23.cyan(res.checkoutUrl))}`);
+      console.log("\n" + pc24.bold("Hosted Checkout Session:"));
+      console.log(`  Open: ${pc24.underline(pc24.cyan(res.checkoutUrl))}`);
     }
     console.log();
   } catch (err) {
@@ -7907,7 +8180,7 @@ async function claimCouponCommand(couponId, opts) {
       printJson(res);
       return;
     }
-    printSuccess(`Redeemed coupon "${pc23.bold(couponId)}" successfully!`);
+    printSuccess(`Redeemed coupon "${pc24.bold(couponId)}" successfully!`);
   } catch (err) {
     printError(`Failed to redeem coupon "${couponId}"`, err);
     process.exit(1);
@@ -7917,7 +8190,7 @@ async function claimCouponCommand(couponId, opts) {
 // src/commands/admin.ts
 init_client2();
 init_formatter();
-import pc24 from "picocolors";
+import pc25 from "picocolors";
 async function adminStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -7935,13 +8208,13 @@ async function adminStatusCommand(opts) {
       });
       return;
     }
-    console.log("\n" + pc24.bold("Kylrix Instance & Admin Verification:"));
-    console.log(`  Admin Status:     ${isAdmin ? pc24.green(pc24.bold("AUTHORIZED ADMIN")) : pc24.yellow("Standard User")}`);
+    console.log("\n" + pc25.bold("Kylrix Instance & Admin Verification:"));
+    console.log(`  Admin Status:     ${isAdmin ? pc25.green(pc25.bold("AUTHORIZED ADMIN")) : pc25.yellow("Standard User")}`);
     console.log(`  Actor User ID:    ${profile.id}`);
     console.log(`  Identity Email:   ${profile.email || "N/A"}`);
     console.log(`  Account Tier:     ${profile.tier}`);
     console.log(`  Token Scopes:     ${profile.scopes?.join(", ") || "*"}`);
-    console.log(`  Edge Shield:      ${pc24.green("Active (Bot & Burst Protected)")}`);
+    console.log(`  Edge Shield:      ${pc25.green("Active (Bot & Burst Protected)")}`);
     console.log();
   } catch (err) {
     printError("Failed to verify admin status", err);
@@ -7953,7 +8226,7 @@ async function adminStatusCommand(opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc25 from "picocolors";
+import pc26 from "picocolors";
 async function listTagsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -7966,7 +8239,7 @@ async function listTagsCommand(opts) {
       id: t.id,
       name: t.name,
       color: t.color || "",
-      mode: isAuthed ? "cloud" : pc25.dim("local")
+      mode: isAuthed ? "cloud" : pc26.dim("local")
     }));
     printTable(rows, ["id", "name", "color", "mode"]);
   } catch (err) {
@@ -7986,7 +8259,7 @@ async function createTagCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created tag "${pc25.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created tag "${pc26.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create tag", err);
     process.exit(1);
@@ -8068,9 +8341,9 @@ async function purgeTrashCommand(kind, id, opts) {
 // src/commands/export.ts
 init_client2();
 init_formatter();
-import { writeFileSync as writeFileSync6 } from "fs";
-import { resolve as resolve3 } from "path";
-import pc26 from "picocolors";
+import { writeFileSync as writeFileSync7 } from "fs";
+import { resolve as resolve4 } from "path";
+import pc27 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
   "goals",
@@ -8105,10 +8378,10 @@ async function exportDataCommand(opts) {
     }
     const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const fileName = opts.out || `kylrix_export_${date5}.json`;
-    const filePath = resolve3(process.cwd(), fileName);
-    writeFileSync6(filePath, `${JSON.stringify(bundle, null, 2)}
+    const filePath = resolve4(process.cwd(), fileName);
+    writeFileSync7(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
-    printSuccess(`Exported ${categories.length} categories to ${pc26.bold(filePath)}`);
+    printSuccess(`Exported ${categories.length} categories to ${pc27.bold(filePath)}`);
     printInfo(
       `Vault secrets stay in raw encrypted form. Decrypt on import in the app with your MasterPass.`
     );
@@ -8119,18 +8392,18 @@ async function exportDataCommand(opts) {
 }
 
 // src/commands/update.ts
-import pc28 from "picocolors";
+import pc29 from "picocolors";
 
 // src/updater/index.ts
-import * as fs9 from "fs";
-import * as path8 from "path";
-import * as os4 from "os";
+import * as fs10 from "fs";
+import * as path9 from "path";
+import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
-import pc27 from "picocolors";
+import pc28 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.27";
-var CACHE_DIR = path8.join(os4.homedir(), ".kylrix");
-var CACHE_FILE = path8.join(CACHE_DIR, "update-cache.json");
+var CURRENT_VERSION = "1.0.28";
+var CACHE_DIR = path9.join(os5.homedir(), ".kylrix");
+var CACHE_FILE = path9.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
 function compareSemver(v1, v22) {
   const clean1 = v1.replace(/^v/, "").split("-")[0];
@@ -8163,8 +8436,8 @@ async function fetchLatestVersion(timeoutMs = 2500) {
 }
 function readCachedUpdate() {
   try {
-    if (!fs9.existsSync(CACHE_FILE)) return null;
-    const raw = fs9.readFileSync(CACHE_FILE, "utf-8");
+    if (!fs10.existsSync(CACHE_FILE)) return null;
+    const raw = fs10.readFileSync(CACHE_FILE, "utf-8");
     return JSON.parse(raw);
   } catch {
     return null;
@@ -8172,14 +8445,14 @@ function readCachedUpdate() {
 }
 function writeCachedUpdate(latestVersion) {
   try {
-    if (!fs9.existsSync(CACHE_DIR)) {
-      fs9.mkdirSync(CACHE_DIR, { recursive: true });
+    if (!fs10.existsSync(CACHE_DIR)) {
+      fs10.mkdirSync(CACHE_DIR, { recursive: true });
     }
     const cache = {
       latestVersion,
       lastChecked: Date.now()
     };
-    fs9.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
+    fs10.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
   } catch {
   }
 }
@@ -8202,12 +8475,12 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     bun: ["add", "-g", `${PACKAGE_NAME}@${targetVersion}`]
   };
   const args = installArgs[pm] || installArgs.npm;
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     const child = spawn4(pm, args, { stdio: opts.silent ? "ignore" : "inherit" });
     child.on("close", (code) => {
       if (code === 0) {
         writeCachedUpdate(targetVersion === "latest" ? CURRENT_VERSION : targetVersion);
-        resolve4();
+        resolve5();
       } else {
         reject(new Error(`Command "${pm} ${args.join(" ")}" exited with code ${code}`));
       }
@@ -8230,10 +8503,10 @@ async function checkAndAutoUpdateOnRun() {
     if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
       return false;
     }
-    console.error(pc27.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc27.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc27.green(pc27.bold(`v${latest}`))})...`));
+    console.error(pc28.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc28.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc28.green(pc28.bold(`v${latest}`))})...`));
     await executeUpgrade(latest, { silent: true });
     writeCachedUpdate(latest);
-    console.error(pc27.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
+    console.error(pc28.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
     const { spawnSync } = await import("child_process");
     const child = spawnSync(process.argv[0], process.argv.slice(1), {
       stdio: "inherit",
@@ -8250,14 +8523,14 @@ async function checkAndAutoUpdateOnRun() {
 }
 function printUpdateBanner(latest) {
   const boxWidth = 58;
-  const title = `Update available! ${pc27.dim(CURRENT_VERSION)} \u2192 ${pc27.green(pc27.bold(latest))}`;
+  const title = `Update available! ${pc28.dim(CURRENT_VERSION)} \u2192 ${pc28.green(pc28.bold(latest))}`;
   const pm = detectPackageManager();
   const cmd = pm === "pnpm" ? `pnpm add -g ${PACKAGE_NAME}` : `npm i -g ${PACKAGE_NAME}`;
-  const hint = `Run ${pc27.cyan("kylrix update")} or ${pc27.cyan(cmd)}`;
-  console.error("\n" + pc27.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
-  console.error(pc27.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc27.yellow("\u2502"));
-  console.error(pc27.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc27.yellow("\u2502"));
-  console.error(pc27.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
+  const hint = `Run ${pc28.cyan("kylrix update")} or ${pc28.cyan(cmd)}`;
+  console.error("\n" + pc28.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
+  console.error(pc28.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc28.yellow("\u2502"));
+  console.error(pc28.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc28.yellow("\u2502"));
+  console.error(pc28.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
 }
 function scheduleBackgroundUpdateCheck() {
   const argv = process.argv;
@@ -8301,28 +8574,28 @@ async function updateCommand(opts) {
     });
     return;
   }
-  we(pc28.bgCyan(pc28.black(" Kylrix CLI Updater ")));
+  we(pc29.bgCyan(pc29.black(" Kylrix CLI Updater ")));
   v2.step("Checking for updates on npm registry...");
   const latest = await fetchLatestVersion(5e3);
   if (!latest) {
     v2.warn("Could not reach npm registry or version not published yet.");
-    fe(pc28.dim("Please check your network connection and try again."));
+    fe(pc29.dim("Please check your network connection and try again."));
     return;
   }
   const hasUpdate = compareSemver(latest, CURRENT_VERSION) > 0;
   if (!hasUpdate && !opts.force) {
-    v2.success(pc28.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
+    v2.success(pc29.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
     writeCachedUpdate(CURRENT_VERSION);
-    fe(pc28.dim("No update required."));
+    fe(pc29.dim("No update required."));
     return;
   }
   v2.info(
-    hasUpdate ? `New version available: ${pc28.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc28.green(pc28.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
+    hasUpdate ? `New version available: ${pc29.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc29.green(pc29.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
   );
   try {
     await executeUpgrade(latest);
     writeCachedUpdate(latest);
-    fe(pc28.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
+    fe(pc29.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
   } catch (err) {
     printError("Update failed", err);
     process.exit(1);
@@ -8330,7 +8603,7 @@ async function updateCommand(opts) {
 }
 
 // src/commands/sync.ts
-import pc29 from "picocolors";
+import pc30 from "picocolors";
 init_client2();
 init_formatter();
 init_config();
@@ -8338,7 +8611,7 @@ init_sync_resolver();
 async function verifySyncCommand(opts) {
   if (!hasAuth(opts)) {
     if (opts.json) printJson({ verified: false, error: "Authentication required" });
-    else console.log(pc29.yellow("\u26A0 Not logged in. Run `kylrix login` first."));
+    else console.log(pc30.yellow("\u26A0 Not logged in. Run `kylrix login` first."));
     return;
   }
   try {
@@ -8364,7 +8637,7 @@ async function syncCommand(opts) {
     if (opts.json) {
       printJson({ synced: false, error: "Authentication required to sync local items to cloud" });
     } else {
-      console.log(pc29.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
+      console.log(pc30.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
     }
     return;
   }
@@ -8377,19 +8650,19 @@ async function syncCommand(opts) {
         error: "Free accounts operate 100% offline and do not sync to cloud. Cloud sync requires Kylrix Pro."
       });
     } else {
-      console.log(pc29.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
-      console.log(pc29.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
+      console.log(pc30.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
+      console.log(pc30.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
     }
     return;
   }
   const verdict = evaluateOfflineAutoSync(env.apiUrl, env.userId);
   if (verdict.canAutoSync && verdict.sourceContainer && verdict.itemCount > 0) {
     if (!opts.json) {
-      console.log(pc29.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
+      console.log(pc30.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
     }
     migrateOfflineData(verdict.sourceContainer, env.userId, "default");
   } else if (!verdict.canAutoSync && verdict.reason && !opts.json) {
-    console.log(pc29.yellow(`\u26A0 Warning: ${verdict.reason}`));
+    console.log(pc30.yellow(`\u26A0 Warning: ${verdict.reason}`));
   }
   const spinner = L2();
   if (!opts.json) {
@@ -8398,7 +8671,7 @@ async function syncCommand(opts) {
   try {
     const syncRes = await bidirectionalSync(opts);
     if (!opts.json) {
-      spinner.stop(pc29.green("Sync complete!"));
+      spinner.stop(pc30.green("Sync complete!"));
     }
     const config2 = loadConfig();
     if (config2.pendingWarning) {
@@ -8418,15 +8691,15 @@ async function syncCommand(opts) {
     console.log();
     printSuccess("Synchronized with Kylrix Cloud:");
     console.log(
-      pc29.cyan(
+      pc30.cyan(
         `  \u2191 Pushed to cloud: ${pushedTotal} items (${pushed.pushedIdeas} ideas, ${pushed.pushedGoals} goals, ${pushed.pushedEvents || 0} events, ${pushed.pushedForms || 0} forms, ${pushed.pushedFlows || 0} flows)`
       )
     );
-    console.log(pc29.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
-    console.log(pc29.dim("  \u26A1 Local SQLite database is up to date.\n"));
+    console.log(pc30.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
+    console.log(pc30.dim("  \u26A1 Local SQLite database is up to date.\n"));
   } catch (err) {
     if (!opts.json) {
-      spinner.stop(pc29.red("Sync interrupted"));
+      spinner.stop(pc30.red("Sync interrupted"));
     }
     printError("Sync failed", err);
     process.exit(1);
@@ -9351,10 +9624,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path9) {
-  if (!path9)
+function getElementAtPath(obj, path10) {
+  if (!path10)
     return obj;
-  return path9.reduce((acc, key) => acc?.[key], obj);
+  return path10.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9694,11 +9967,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path9, issues) {
+function prefixIssues(path10, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path9);
+    iss.path.unshift(path10);
     return iss;
   });
 }
@@ -10160,16 +10433,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path9 = []) => {
+  const processError = (error63, path10 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path9, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path9, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path9, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else {
-        const fullpath = [...path9, ...issue2.path];
+        const fullpath = [...path10, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -10208,17 +10481,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path9 = []) => {
+  const processError = (error63, path10 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path9, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path9, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path9, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else {
-        const fullpath = [...path9, ...issue2.path];
+        const fullpath = [...path10, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10257,8 +10530,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path9 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path9) {
+  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path10) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -13601,7 +13874,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve4) {
+function isRecursive(inst, stack, resolve5) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -13611,7 +13884,7 @@ function isRecursive(inst, stack, resolve4) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve4);
+      const answer = isRecursive(child, stack, resolve5);
       if (answer > result)
         result = answer;
     }
@@ -13622,7 +13895,7 @@ function isRecursive(inst, stack, resolve4) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve4) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve5) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -13686,7 +13959,7 @@ function isRecursive(inst, stack, resolve4) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve4 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve5 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -27396,13 +27669,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path9 = ref.slice(1).split("/").filter(Boolean);
-  if (path9.length === 0) {
+  const path10 = ref.slice(1).split("/").filter(Boolean);
+  if (path10.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path9[0] === defsKey) {
-    const key = path9[1] === void 0 ? void 0 : decodeJSONPointerSegment(path9[1]);
+  if (path10[0] === defsKey) {
+    const key = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -30123,8 +30396,8 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
     const { loadConfig: loadConfig2 } = (init_config(), __toCommonJS(config_exports));
     const config2 = loadConfig2();
     if (config2.pendingWarning) {
-      const pc30 = __require("picocolors");
-      console.warn(pc30.yellow(`
+      const pc31 = __require("picocolors");
+      console.warn(pc31.yellow(`
 \u26A0 Warning: ${config2.pendingWarning}
 `));
     }
@@ -30163,6 +30436,10 @@ workspaces.command("current").alias("context").description("Show the currently a
 workspaces.command("clear").alias("unuse").description("Reset active workspace back to Personal Virtual Workspace").action((cmdOpts) => clearWorkspaceCommand(cmdOpts));
 program.command("connect").description("Autonomously detect or connect external coding tools (Claude, Cursor, Antigravity, Windsurf, Codex, Kiro)").option("-c, --client <name>", "Tool client name (claude, cursor, antigravity, windsurf, codex, kiro, vscode)").option("-d, --directory <dir>", "Target project directory (defaults to current working directory)").option("-w, --workspace <id>", "Optionally link connected tool to a specific workspace ID").option("-p, --project <id>", "Alias for --workspace").option("--context <text>", "Initial contextual memory or notes to seed for this directory").option("--detect", "Force scan and display installed coding tools").action((cmdOpts) => connectCommand({ ...program.opts(), ...cmdOpts }));
 program.command("connect-status").alias("tools").description("Inspect connected coding tools, directory contexts, and cross-tool synthesized knowledge").option("-d, --directory <dir>", "Target directory filter").action((cmdOpts) => connectStatusCommand({ ...program.opts(), ...cmdOpts }));
+var setup = program.command("setup").description("One-command setup for Kylrix agent and IDE integrations");
+setup.command("agent [tool]").alias("agents").description(
+  "Configure MCP, agent instructions, and the local skill for Claude, Cursor, Gemini, VS Code, Windsurf, or auto-detected tools"
+).option("-d, --directory <dir>", "Project directory (defaults to the current working directory)").option("-g, --global", "Write to user-level config paths where supported (Cursor, Gemini)").option("--no-skill", "Skip installing the local kylrix-mcp skill").option("--no-block", "Skip the managed AGENTS.md/CLAUDE.md/GEMINI.md instruction block").action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
 var ideas = program.command("ideas").aliases(["idea", "notes"]).description("Manage sovereign ideas and notes");
 ideas.command("list").description("List ideas in active workspace or personal store").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
 ideas.command("get <id>").description("Get full idea content and metadata").action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));

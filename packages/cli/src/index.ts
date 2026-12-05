@@ -41,6 +41,7 @@ import {
   addWorkspaceCollaboratorCommand,
 } from './commands/workspaces';
 import { connectCommand, connectStatusCommand } from './commands/connect';
+import { setupAgentCommand } from './commands/setup';
 import {
   listIdeasCommand,
   getIdeaCommand,
@@ -348,6 +349,23 @@ program
   .description('Inspect connected coding tools, directory contexts, and cross-tool synthesized knowledge')
   .option('-d, --directory <dir>', 'Target directory filter')
   .action((cmdOpts) => connectStatusCommand({ ...program.opts(), ...cmdOpts }));
+
+// ── One-Command Agent Setup ──
+const setup = program
+  .command('setup')
+  .description('One-command setup for Kylrix agent and IDE integrations');
+
+setup
+  .command('agent [tool]')
+  .alias('agents')
+  .description(
+    'Configure MCP, agent instructions, and the local skill for Claude, Cursor, Gemini, VS Code, Windsurf, or auto-detected tools'
+  )
+  .option('-d, --directory <dir>', 'Project directory (defaults to the current working directory)')
+  .option('-g, --global', 'Write to user-level config paths where supported (Cursor, Gemini)')
+  .option('--no-skill', 'Skip installing the local kylrix-mcp skill')
+  .option('--no-block', 'Skip the managed AGENTS.md/CLAUDE.md/GEMINI.md instruction block')
+  .action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
 
 // ── 3. Ideas ──
 const ideas = program.command('ideas').aliases(['idea', 'notes']).description('Manage sovereign ideas and notes');

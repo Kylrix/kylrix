@@ -11,7 +11,8 @@ description: >-
 **Start here:** [docs/integrations.md](../docs/integrations.md)
 
 ```bash
-npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
+kylrix setup agent          # auto-detect tools, write MCP config, add AGENTS.md block
+npx skills add kylrix/kylrix --skill mcp
 ```
 
 ## Endpoint
@@ -19,6 +20,10 @@ npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
 **Production:** `https://www.kylrix.space/api/v1/mcp`
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md).
+
+OAuth-capable clients need only the URL: the server exposes
+`/.well-known/oauth-protected-resource/api/v1/mcp`, dynamic client registration,
+and a `401` + `WWW-Authenticate` challenge. PATs still work for clients without OAuth.
 
 ## Quick Start
 

@@ -6,22 +6,10 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { PAT_SCOPES } from '@/lib/api/scopes';
+import { BETTER_AUTH_BASE_URL } from '@/lib/auth/base-url';
+import { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
 
-const configuredAppURL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3005';
-const isLocalAppURL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredAppURL);
-const BETTER_AUTH_BASE_URL = isLocalAppURL
-  ? configuredAppURL
-  : process.env.BETTER_AUTH_URL || configuredAppURL;
-
-export const KYLRIX_OAUTH_SCOPES = [
-  'openid',
-  'profile',
-  'email',
-  'offline_access',
-  'phone',
-  ...PAT_SCOPES,
-] as const;
+export { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
 
 type OtpDeliveryChannel = 'telegram' | 'email' | 'auto';
 
@@ -209,7 +197,7 @@ export const auth = betterAuth({
       },
     }),
     bearer(),
-    jwt(),
+    jwt({ jwt: { issuer: BETTER_AUTH_BASE_URL } }),
     username({
       minUsernameLength: 3,
       maxUsernameLength: 32,
@@ -218,6 +206,12 @@ export const auth = betterAuth({
       loginPage: '/app',
       consentPage: '/oauth/consent',
       scopes: [...KYLRIX_OAUTH_SCOPES],
+      // MCP clients (Claude Code, Cursor, Gemini) register themselves and use
+      // the authorization-code + PKCE flow with no pre-shared client secret.
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      clientRegistrationRequirePKCE: true,
+      clientRegistrationDefaultApplicationType: 'infer',
     }),
   ],
 });

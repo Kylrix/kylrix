@@ -80,6 +80,18 @@ Mint PAT: **Settings → Developers** on [kylrix.space](https://www.kylrix.space
 
 ## Authentication
 
+### OAuth (no PAT required)
+
+MCP clients that implement the MCP authorization spec can connect with just the endpoint URL:
+
+- Resource metadata: `https://www.kylrix.space/.well-known/oauth-protected-resource/api/v1/mcp`
+- Authorization server metadata: `https://www.kylrix.space/.well-known/oauth-authorization-server`
+- Dynamic client registration: `POST https://www.kylrix.space/api/auth/oauth2/register` (PKCE required)
+
+On first connect the client opens the Kylrix consent screen and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated requests return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
+
+Claude Code, Cursor, Gemini CLI, and VS Code support this discovery path. Clients without OAuth discovery can keep using a PAT.
+
 - **PATs**: **Settings → Developers** (`kyl_pat_…`)
 - **OAuth 2.1**: See [oauth2.md](./oauth2.md)
 - **Agents**: See [agents.md](./agents.md)
