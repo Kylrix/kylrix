@@ -3438,7 +3438,7 @@ async function pushLocalItemsToCloud(opts = {}) {
           const created = await client.goals.create({
             title: item.title,
             description: item.description,
-            status: item.status || "not_started",
+            status: item.status === "not_started" ? "todo" : item.status === "completed" ? "done" : item.status || "todo",
             workspaceId: opts.workspace
           });
           db.prepare("UPDATE goals SET sync_status = 'synced', cloud_id = ?, is_local = 1 WHERE id = ?").run(created.id, item.id);
@@ -3521,6 +3521,7 @@ async function pushLocalItemsToCloud(opts = {}) {
                 const created = await client.ideas.create({
                   title: item.title,
                   content: item.content,
+                  category: item.category || void 0,
                   tags: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : void 0,
                   workspaceId: opts.workspace
                 });
@@ -3541,7 +3542,7 @@ async function pushLocalItemsToCloud(opts = {}) {
                 const created = await client.goals.create({
                   title: item.title,
                   description: item.description,
-                  status: item.status || "not_started",
+                  status: item.status === "not_started" ? "todo" : item.status === "completed" ? "done" : item.status || "todo",
                   workspaceId: opts.workspace
                 });
                 item.syncStatus = "synced";
@@ -7844,7 +7845,7 @@ async function billingStatusCommand(opts) {
     if (status.expiresAt) {
       console.log(`  Expires At:       ${status.expiresAt}`);
     }
-    console.log(`  Token Balance:    ${status.tokenBalance ?? 0} tokens`);
+    console.log(`  Token Balance:    ${status.balance?.amount ?? 0} tokens`);
     console.log();
   } catch (err) {
     printError("Failed to fetch billing status", err);
@@ -8128,7 +8129,7 @@ import * as os4 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc27 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.25";
+var CURRENT_VERSION = "1.0.26";
 var CACHE_DIR = path8.join(os4.homedir(), ".kylrix");
 var CACHE_FILE = path8.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -29243,7 +29244,8 @@ var BILLING_STATUS_JSON_SCHEMA = {
     authenticated: { type: "boolean" },
     userId: { type: "string" },
     active: { type: "boolean", description: "Whether the account currently has active Pro/Teams access" },
-    tier: { type: "string", description: "Current tier: FREE, PRO, or TEAMS" },
+    isPro: { type: "boolean", description: "Alias for active, kept for CLI and SDK consumers" },
+    tier: { type: "string", description: "Current tier: FREE, CONTRIBUTOR, PRO, TEAMS, ORG, or LIFETIME" },
     expiresAt: { type: "string", nullable: true, description: "ISO date of current subscription expiry" },
     source: { type: "string", description: "Entitlement origin: subscription, admin, trial, or none" },
     balance: {

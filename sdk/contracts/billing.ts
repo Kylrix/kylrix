@@ -19,6 +19,7 @@ export interface BillingStatusRecord {
   authenticated: boolean;
   userId: string;
   active: boolean;
+  isPro: boolean;
   tier: string;
   expiresAt: string | null;
   source: string;
@@ -98,6 +99,7 @@ export function shapeBillingStatus(data: {
     authenticated: true,
     userId: data.userId,
     active: data.active,
+    isPro: data.active,
     tier: data.tier,
     expiresAt: data.expiresAt,
     source: data.source,
@@ -160,7 +162,8 @@ export const BILLING_STATUS_JSON_SCHEMA = {
     authenticated: { type: 'boolean' },
     userId: { type: 'string' },
     active: { type: 'boolean', description: 'Whether the account currently has active Pro/Teams access' },
-    tier: { type: 'string', description: 'Current tier: FREE, PRO, or TEAMS' },
+    isPro: { type: 'boolean', description: 'Alias for active, kept for CLI and SDK consumers' },
+    tier: { type: 'string', description: 'Current tier: FREE, CONTRIBUTOR, PRO, TEAMS, ORG, or LIFETIME' },
     expiresAt: { type: 'string', nullable: true, description: 'ISO date of current subscription expiry' },
     source: { type: 'string', description: 'Entitlement origin: subscription, admin, trial, or none' },
     balance: {

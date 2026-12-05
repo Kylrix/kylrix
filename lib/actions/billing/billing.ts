@@ -212,7 +212,12 @@ export async function createBillingCheckoutSessionAction(input: {
         const prefs = (await users.getPrefs(user.$id)) as Record<string, unknown>;
         await users.updatePrefs(
           user.$id,
-          applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), String(planId).toUpperCase().startsWith('TEAMS') ? 'TEAMS' : 'PRO'));
+          applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), String(planId).toUpperCase().startsWith('TEAMS') ? 'TEAMS' : 'PRO', user.$id));
+      } catch {}
+
+      try {
+        const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+        invalidateEntitlementCache(user.$id);
       } catch {}
 
       await notifySubscriptionActivated({
@@ -539,6 +544,9 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
       userId: user.$id,
       tier: planTier,
       status: 'active',
+      plan: planTier,
+      currentPeriodStart: currentPeriodStart.toISOString(),
+      currentPeriodEnd: effectivePeriodEnd.toISOString(),
       metadata: JSON.stringify({
         plan: planTier,
         currentPeriodStart: currentPeriodStart.toISOString(),
@@ -577,6 +585,11 @@ export async function claimCouponAction(couponIdInput?: string, jwtInput?: strin
   try {
     const prefs = (await users.getPrefs(user.$id)) as Record<string, unknown>;
     await users.updatePrefs(user.$id, applyProSubscriptionWindowToPrefs(prefs, effectivePeriodEnd.toISOString(), planTier, user.$id));
+  } catch {}
+
+  try {
+    const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+    invalidateEntitlementCache(user.$id);
   } catch {}
 
   await databases.createRow(

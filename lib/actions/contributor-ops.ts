@@ -112,7 +112,7 @@ export async function verifyAndApplyContributorStatus(userId: string): Promise<C
 
     const searchRes = await fetch(searchUrl, { headers });
     if (!searchRes.ok) {
-      // Rate limit or transient error
+      // Rate limit or transient error: never demote an existing grant here.
       return {
         isContributor: false,
         prCount: 0,
@@ -137,48 +137,69 @@ export async function verifyAndApplyContributorStatus(userId: string): Promise<C
       })
       .where(eq(schema.user.id, userId));
 
-    // 4. If contributor, ensure subscriptions table marks Pro tier
+    try {
+      const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+      invalidateEntitlementCache(userId);
+    } catch {}
+
+    // 4. If contributor, ensure the contributor grant row owns a real expiry window.
     if (isContributor) {
       const thirtyDaysFromNow = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      const existingSub = await db
-        .select({ id: schema.subscriptions.id })
-        .from(schema.subscriptions)
-        .where(eq(schema.subscriptions.userId, userId))
-        .limit(1);
+      const metadata = JSON.stringify({
+        contributorGrant: true,
+        githubUsername,
+        prCount,
+        grantedAt: nowIso,
+        expiresAt: thirtyDaysFromNow,
+      });
 
-      if (existingSub.length > 0) {
+      const existingSubs = await db
+        .select({
+          id: schema.subscriptions.id,
+          metadata: schema.subscriptions.metadata,
+        })
+        .from(schema.subscriptions)
+        .where(eq(schema.subscriptions.userId, userId));
+
+      const existingGrant = existingSubs.find((sub) => {
+        try {
+          const parsed = sub.metadata ? JSON.parse(sub.metadata) : null;
+          return parsed && typeof parsed === 'object' && parsed.contributorGrant === true;
+        } catch {
+          return false;
+        }
+      });
+
+      if (existingGrant) {
         await db
           .update(schema.subscriptions)
           .set({
             tier: 'pro',
             status: 'active',
-            metadata: JSON.stringify({
-              contributorGrant: true,
-              githubUsername,
-              prCount,
-              grantedAt: nowIso,
-              expiresAt: thirtyDaysFromNow,
-            }),
+            currentPeriodStart: nowIso,
+            currentPeriodEnd: thirtyDaysFromNow,
+            metadata,
             updatedAt: nowIso,
           })
-          .where(eq(schema.subscriptions.id, existingSub[0].id));
+          .where(eq(schema.subscriptions.id, existingGrant.id));
       } else {
         await db.insert(schema.subscriptions).values({
           id: `sub_contrib_${userId.slice(0, 16)}`,
           userId,
           tier: 'pro',
           status: 'active',
-          metadata: JSON.stringify({
-            contributorGrant: true,
-            githubUsername,
-            prCount,
-            grantedAt: nowIso,
-            expiresAt: thirtyDaysFromNow,
-          }),
+          currentPeriodStart: nowIso,
+          currentPeriodEnd: thirtyDaysFromNow,
+          metadata,
           createdAt: nowIso,
           updatedAt: nowIso,
         });
       }
+
+      try {
+        const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+        invalidateEntitlementCache(userId);
+      } catch {}
     }
 
     return {
@@ -292,6 +313,7 @@ export async function getContributorStatusByUsernameAction(
 
     let prCount = 0;
     let isContributor = false;
+    let prQuerySucceeded = false;
     const parsedPrs: Array<{
       id: number;
       title: string;
@@ -315,6 +337,7 @@ export async function getContributorStatusByUsernameAction(
       });
 
       if (searchRes.ok) {
+        prQuerySucceeded = true;
         const data = await searchRes.json();
         prCount = Number(data.total_count || 0);
         if (Array.isArray(data.items)) {
@@ -364,8 +387,9 @@ export async function getContributorStatusByUsernameAction(
 
     const lastCheckedAt = new Date().toISOString();
 
-    // 5. If targetUserId exists, record/sync in Turso DB
-    if (targetUserId) {
+    // 5. If targetUserId exists, record/sync in Turso DB. Never let a failed
+    // GitHub request clear an existing entitlement.
+    if (targetUserId && prQuerySucceeded) {
       try {
         await db
           .update(schema.user)

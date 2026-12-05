@@ -129,7 +129,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { currentPeriodEnd } = await calculateStackedSubscriptionCredit(
+    const { currentPeriodStart, currentPeriodEnd } = await calculateStackedSubscriptionCredit(
       null,
       targetUserId,
       planId,
@@ -139,17 +139,19 @@ export async function POST(req: Request) {
 
     const now = new Date().toISOString();
     const subId = ulid();
+    const planTier = String(planId).toUpperCase().startsWith('TEAMS') ? 'TEAMS' : 'PRO';
 
     await db.insert(schema.subscriptions).values({
       id: subId,
       userId: targetUserId,
-      tier: 'pro',
+      tier: planTier.toLowerCase(),
       status: 'active',
+      plan: planTier,
+      currentPeriodStart: currentPeriodStart.toISOString(),
+      currentPeriodEnd: currentPeriodEnd.toISOString(),
       createdAt: now,
       updatedAt: now,
     });
-
-    const planTier = String(planId).toUpperCase().startsWith('TEAMS') ? 'TEAMS' : 'PRO';
 
     try {
       const settings = await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, targetUserId)).limit(1);
@@ -157,7 +159,7 @@ export async function POST(req: Request) {
       if (settings.length > 0 && settings[0].preferences) {
         try { prefs = JSON.parse(settings[0].preferences); } catch {}
       }
-      const updatedPrefs = applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), planTier);
+      const updatedPrefs = applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), planTier, targetUserId);
       if (settings.length > 0) {
         await db.update(schema.userSettings).set({ preferences: JSON.stringify(updatedPrefs), updatedAt: now }).where(eq(schema.userSettings.userId, targetUserId));
       } else {
@@ -179,6 +181,11 @@ export async function POST(req: Request) {
     } catch (err) {
       console.error('[Bachs Webhook] Failed to sync to profiles:', err);
     }
+
+    try {
+      const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+      invalidateEntitlementCache(targetUserId);
+    } catch {}
 
     await db.insert(schema.billingTransactions).values({
       id: ulid(),

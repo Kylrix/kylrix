@@ -16,7 +16,7 @@ export class SubscriptionService {
     planId: string,
     months: number,
     ratio = 1) {
-    const { currentPeriodEnd } = await calculateStackedSubscriptionCredit(
+    const { currentPeriodStart, currentPeriodEnd } = await calculateStackedSubscriptionCredit(
       null,
       targetUserId,
       planId,
@@ -33,6 +33,9 @@ export class SubscriptionService {
       userId: targetUserId,
       tier: planTier.toLowerCase(),
       status: 'active',
+      plan: planTier,
+      currentPeriodStart: currentPeriodStart.toISOString(),
+      currentPeriodEnd: currentPeriodEnd.toISOString(),
       createdAt: now,
       updatedAt: now,
     });
@@ -51,7 +54,7 @@ export class SubscriptionService {
         } catch {}
       }
 
-      const updatedPrefs = applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), planTier);
+      const updatedPrefs = applyProSubscriptionWindowToPrefs(prefs, currentPeriodEnd.toISOString(), planTier, targetUserId);
 
       if (userSettings.length > 0) {
         await db
@@ -80,6 +83,11 @@ export class SubscriptionService {
     } catch (err) {
       console.warn('[SubscriptionService] Failed to sync profile tier:', err);
     }
+
+    try {
+      const { invalidateEntitlementCache } = await import('@/lib/services/internal/subscription-entitlement');
+      invalidateEntitlementCache(targetUserId);
+    } catch {}
 
     return { currentPeriodEnd };
   }

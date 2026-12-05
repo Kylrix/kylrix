@@ -6,6 +6,7 @@ import { getOpenSuiteEntitlement, isSelfHostedDeployment } from '@/lib/entitleme
 import {
   maxBillingUiTier,
   resolveBillingTierFromSubscriptionRow,
+  resolveSubscriptionRowExpiry,
   type BillingUiTier,
 } from '@/lib/subscription/tier-resolution';
 import { verifySubscriptionSig } from './subscription-prefs-merge';
@@ -90,10 +91,24 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
         )
       );
 
-    if (matchingUsers.some((u) => Boolean(u.isContributor))) {
+    const nowMs = Date.now();
+    const lastCheckedMs = matchingUsers.reduce((latest, u) => {
+      const checked = u.contributorLastCheckedAt ? new Date(u.contributorLastCheckedAt).getTime() : 0;
+      return Number.isFinite(checked) && checked > latest ? checked : latest;
+    }, 0);
+    const hasContributorFlag = matchingUsers.some((u) => Boolean(u.isContributor));
+    // A legacy flag without a verification timestamp is treated as non-expiring;
+    // current flags roll with the 30-day contribution window.
+    const contributorGraceExpiresAt = hasContributorFlag
+      ? (lastCheckedMs > 0 ? new Date(lastCheckedMs + CONTRIBUTOR_RECHECK_MS).toISOString() : null)
+      : null;
+    const contributorGraceActive = hasContributorFlag
+      && (contributorGraceExpiresAt === null || new Date(contributorGraceExpiresAt).getTime() > nowMs);
+
+    if (contributorGraceActive) {
       const res: EntitlementResult = {
         active: true,
-        expiresAt: null,
+        expiresAt: contributorGraceExpiresAt,
         source: 'subscription_row',
         uiTier: 'CONTRIBUTOR',
       };
@@ -111,12 +126,22 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
 
     let bestTier: BillingUiTier = 'FREE';
     let bestExpiresAt: string | null = null;
+    let bestExpiryMs = Number.NEGATIVE_INFINITY;
     for (const sub of tursoSub) {
       const tier = resolveBillingTierFromSubscriptionRow(sub);
-      if (tier === 'FREE' || tier === bestTier) continue;
-      if (maxBillingUiTier(bestTier, tier) !== bestTier) {
+      if (tier === 'FREE') continue;
+
+      const expiresAt = resolveSubscriptionRowExpiry(sub);
+      const expiryMs = expiresAt ? new Date(expiresAt).getTime() : Number.POSITIVE_INFINITY;
+
+      const outranks = bestTier === 'FREE' || maxBillingUiTier(bestTier, tier) === tier;
+      if (outranks && tier !== bestTier) {
         bestTier = tier;
-        bestExpiresAt = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toISOString() : null;
+        bestExpiresAt = expiresAt;
+        bestExpiryMs = expiryMs;
+      } else if (tier === bestTier && expiryMs > bestExpiryMs) {
+        bestExpiresAt = expiresAt;
+        bestExpiryMs = expiryMs;
       }
     }
 
@@ -132,11 +157,6 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
     }
 
     // Self-heal contributor status from a linked GitHub account (at most once per day).
-    const nowMs = Date.now();
-    const lastCheckedMs = matchingUsers.reduce((latest, u) => {
-      const checked = u.contributorLastCheckedAt ? new Date(u.contributorLastCheckedAt).getTime() : 0;
-      return Number.isFinite(checked) && checked > latest ? checked : latest;
-    }, 0);
     const lastAttemptMs = contributorVerificationAttempts.get(cleanUserId) ?? 0;
     if (lastCheckedMs < nowMs - CONTRIBUTOR_RECHECK_MS && lastAttemptMs < nowMs - CONTRIBUTOR_RECHECK_MS) {
       if (contributorVerificationAttempts.size > 5000) contributorVerificationAttempts.clear();
@@ -147,7 +167,7 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
         if (verified?.isContributor) {
           const res: EntitlementResult = {
             active: true,
-            expiresAt: null,
+            expiresAt: new Date(Date.now() + CONTRIBUTOR_RECHECK_MS).toISOString(),
             source: 'subscription_row',
             uiTier: 'CONTRIBUTOR',
           };

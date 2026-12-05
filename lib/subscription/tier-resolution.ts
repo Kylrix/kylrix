@@ -106,6 +106,35 @@ function parseSubscriptionMetadata(raw: unknown): Record<string, unknown> {
   }
 }
 
+function toTimestampMs(value: unknown): number {
+  if (value === null || value === undefined || value === '') return Number.NaN;
+  const parsed = new Date(value as string).getTime();
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+/**
+ * Effective expiry for a ledger row. Contributor grants store their window in
+ * `metadata.expiresAt`, while paid rows use `current_period_end`; taking the
+ * later value keeps a grant valid even when attached to an older paid row.
+ * `null` means the row has no expiry and is treated as non-expiring.
+ */
+export function resolveSubscriptionRowExpiry(row: BillingSubscriptionRowLike): string | null {
+  const metadata = parseSubscriptionMetadata(row.metadata);
+  const candidates = [
+    row.currentPeriodEnd,
+    metadata.expiresAt,
+    metadata.currentPeriodEnd,
+  ];
+
+  let latestMs = Number.NEGATIVE_INFINITY;
+  for (const candidate of candidates) {
+    const ms = toTimestampMs(candidate);
+    if (Number.isFinite(ms) && ms > latestMs) latestMs = ms;
+  }
+
+  return Number.isFinite(latestMs) ? new Date(latestMs).toISOString() : null;
+}
+
 /**
  * Canonical subscription ledger row → UI tier.
  * Contributor grants are written as `tier: 'pro'` with `metadata.contributorGrant`,
@@ -116,19 +145,18 @@ export function resolveBillingTierFromSubscriptionRow(
   now = Date.now()): BillingUiTier {
   if (String(row.status ?? '').trim().toLowerCase() !== 'active') return 'FREE';
 
+  const metadata = parseSubscriptionMetadata(row.metadata);
+
   let tier = normalizeBillingTier(row.tier);
   if (tier === 'FREE') tier = normalizeBillingTier(row.plan);
+  if (tier === 'FREE') tier = normalizeBillingTier(metadata.plan ?? metadata.planId);
+  if (metadata.contributorGrant === true) tier = 'CONTRIBUTOR';
   if (tier === 'FREE') return 'FREE';
   if (tier === 'LIFETIME') return 'LIFETIME';
 
-  const periodEndRaw = row.currentPeriodEnd;
-  if (periodEndRaw) {
-    const periodEnd = new Date(periodEndRaw as string).getTime();
-    if (!Number.isFinite(periodEnd) || periodEnd <= now) return 'FREE';
-  }
+  const expiresAt = resolveSubscriptionRowExpiry(row);
+  if (expiresAt && new Date(expiresAt).getTime() <= now) return 'FREE';
 
-  const metadata = parseSubscriptionMetadata(row.metadata);
-  if (metadata.contributorGrant === true) return 'CONTRIBUTOR';
   return tier;
 }
 
