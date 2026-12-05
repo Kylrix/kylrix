@@ -505,6 +505,28 @@ async function getAllLinkedWorkspaceObjectIds(
   }
 }
 
+/**
+ * Convenience-mode fallback: unwrap the user's managed MEK server-side so
+ * first-party CLI/API calls work without a password prompt. Agents, jailed
+ * workspace actors and third-party OAuth clients never receive personal escrow.
+ */
+async function resolveManagedConvenienceMekForActor(
+  actor: Partial<ApiActor>
+): Promise<Uint8Array | null> {
+  const a = actor as ApiActor;
+  if (!a?.userId) return null;
+  if (a.isAgent) return null;
+  if (a.kind === 'oauth') return null;
+  if (isWorkspaceJailed(a)) return null;
+  try {
+    const { resolveManagedMek } = await import('@/lib/security/seal-keys');
+    const resolved = await resolveManagedMek(String(a.userId));
+    return resolved ? new Uint8Array(resolved.mek) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveWorkspaceMekBytes(
   tables: any,
   actor: Partial<ApiActor>,
@@ -577,6 +599,13 @@ export async function resolveWorkspaceMekBytes(
         if (pref.entropyHex) return parseMekToBytes(pref.entropyHex);
       }
     } catch {}
+  }
+
+  // C. Personal vault with convenience mode enabled: server-side managed unwrap.
+  // Workspace-targeted calls must resolve the workspace/agent key instead.
+  if (!opts?.workspaceId) {
+    const managed = await resolveManagedConvenienceMekForActor(actor);
+    if (managed) return managed;
   }
 
   return null;
@@ -3236,14 +3265,31 @@ export const ApiResources = {
     const kcRes = await tables.listRows({
       databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
       tableId: KYLRIX_CONFIG.TABLES.VAULT.KEYCHAIN || 'keychain',
-      queries: [Query.equal('userId', actor.userId), Query.limit(1)],
+      queries: [Query.equal('userId', actor.userId), Query.limit(50)],
     });
-    const kc = kcRes.rows?.[0];
+    const { normalizeKeychainRow } = await import('@/lib/vault/normalize-keychain');
+    const normalized = (kcRes.rows || []).map(normalizeKeychainRow).filter(Boolean);
+    // The managed wrapper shares this table; the password row is the unlock one.
+    const kc =
+      normalized.find((row: any) => row.type === 'password') ||
+      normalized[0];
     if (!kc) {
       notFound('Keychain entry not found for user');
     }
 
     if (!opts?.masterPassword) {
+      // Convenience mode enabled: unwrap the managed MEK server-side so CLI and
+      // first-party callers unlock without a password prompt.
+      const managed = await resolveManagedConvenienceMekForActor(actor);
+      if (managed) {
+        return {
+          success: true,
+          unlocked: true,
+          convenience: true,
+          mekHex: Buffer.from(managed).toString('hex'),
+          mekBase64: Buffer.from(managed).toString('base64'),
+        };
+      }
       // Light lifting default: return raw encrypted keychain blob
       return {
         success: true,

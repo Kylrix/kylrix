@@ -87,7 +87,7 @@ export function AgentByokSettings() {
               Autonomous Agent BYOK Keys
             </h3>
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F59E0B]/10 border border-[#F59E0B]/20 text-[9px] font-bold font-mono text-[#F59E0B]">
-              <Sparkles size={10} /> Server Sealed (KYLRIX_MEK)
+              <Sparkles size={10} /> Server Sealed
             </span>
           </div>
           <p className="text-[10px] text-white/35 font-bold mt-1">
@@ -108,7 +108,7 @@ export function AgentByokSettings() {
         <form onSubmit={handleSave} className="space-y-3 rounded-xl bg-[#0A0908] border border-[#6366F1]/30 p-3.5 animate-fadeIn">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white">Select AI Provider</span>
-            <span className="text-[10px] font-mono text-white/40">Sealed with KYLRIX_MEK</span>
+            <span className="text-[10px] font-mono text-white/40">Sealed with Kylrix Seal</span>
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">

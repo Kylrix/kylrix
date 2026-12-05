@@ -1433,3 +1433,48 @@ CREATE TABLE IF NOT EXISTS flow_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_flow_runs_user ON flow_runs (user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_flow_runs_flow ON flow_runs (flow_id, created_at);
+
+-- Convenience mode: managed escrow of the user MEK (default on, opt-out).
+CREATE TABLE IF NOT EXISTS convenience_settings (
+  user_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Server seal root key ring. Roots are random 256-bit keys sealed under the
+-- env-provided KYLRIX_MEK. Each row is sealed under the env key whose fingerprint
+-- it records, so env rotation keeps old and new servers working until finalize.
+CREATE TABLE IF NOT EXISTS seal_roots (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  sealed_root TEXT NOT NULL,
+  env_fingerprint TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  rotated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_version ON seal_roots(version);
+CREATE INDEX IF NOT EXISTS idx_seal_roots_status ON seal_roots(status);
+
+-- Per-user seal key (SEK), sealed under a seal root. Managed wrappers are
+-- sealed with the user's SEK so rotating KYLRIX_MEK never touches vault data.
+CREATE TABLE IF NOT EXISTS user_seal_keys (
+  user_id TEXT PRIMARY KEY,
+  encrypted_seal_key TEXT NOT NULL,
+  root_version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Managed master passwords sealed under the user's SEK. The wrapped MEK itself
+-- lives in the keychain row (type = 'managed'), so deletes revoke escrow.
+CREATE TABLE IF NOT EXISTS managed_key_seals (
+  user_id TEXT PRIMARY KEY,
+  keychain_id TEXT NOT NULL,
+  encrypted_password TEXT NOT NULL,
+  root_version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  rotated_at TEXT,
+  last_used_at TEXT
+);

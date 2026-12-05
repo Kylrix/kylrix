@@ -1,25 +1,24 @@
 import crypto from 'crypto';
 
 /**
- * Retrieves the server-side KYLRIX_MEK as a 32-byte Buffer.
- * Supports 64-hex chars or 44-base64 chars, with a deterministic fallback for dev environments.
+ * Root key material supplied through the environment.
+ *
+ * Production must configure KYLRIX_MEK (64 hex chars or 32-byte base64).
+ * Development falls back to a deterministic local key so clones work offline.
  */
-function getKylrixMekBuffer(): Buffer {
-  const raw = process.env.KYLRIX_MEK;
+export function getEnvRootKeyBuffer(): Buffer {
+  const raw = (process.env.KYLRIX_MEK || '').trim();
   if (!raw) {
     if (process.env.NODE_ENV === 'production') {
-      // Never derive the master key from a public literal: that would let
-      // anyone decrypt server-sealed secrets.
-      const fallbackSecret = process.env.APPWRITE_API_KEY;
-      if (!fallbackSecret) {
-        throw new Error('KYLRIX_MEK must be configured in production');
-      }
-      return crypto.createHash('sha256').update(fallbackSecret).digest();
+      throw new Error('KYLRIX_MEK must be configured in production');
     }
     return crypto.createHash('sha256').update('kylrix-dev-master-encryption-key-local-only').digest();
   }
+  return parseKeyMaterial(raw);
+}
 
-  const clean = raw.trim();
+export function parseKeyMaterial(raw: string): Buffer {
+  const clean = String(raw || '').trim();
   if (/^[0-9a-fA-F]{64}$/.test(clean)) {
     return Buffer.from(clean, 'hex');
   }
@@ -29,47 +28,46 @@ function getKylrixMekBuffer(): Buffer {
   return crypto.createHash('sha256').update(clean).digest();
 }
 
-/**
- * Encrypts arbitrary plaintext using server KYLRIX_MEK (AES-256-GCM).
- * Returns `aes-gcm:<iv_base64>:<tag_base64>:<ciphertext_base64>`.
- */
-export function encryptWithKylrixMek(plaintext: string): string {
-  if (!plaintext) return '';
-  const key = getKylrixMekBuffer();
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  
-  let encrypted = cipher.update(plaintext, 'utf8', 'base64');
-  encrypted += cipher.final('base64');
-  const tag = cipher.getAuthTag();
-
-  return `aes-gcm:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted}`;
+export function fingerprintKey(key: Buffer): string {
+  return crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
 }
 
 /**
- * Decrypts envelope encrypted with server KYLRIX_MEK.
+ * AES-256-GCM envelope: `aes-gcm:<iv_base64>:<tag_base64>:<ciphertext_base64>`.
+ * Used for seal-root and seal-key wrapping and for legacy KYLRIX_MEK escrow.
  */
-export function decryptWithKylrixMek(envelope: string): string {
+export function encryptWithKey(plaintext: string, key: Buffer): string {
+  if (!plaintext) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  let encrypted = cipher.update(plaintext, 'utf8', 'base64');
+  encrypted += cipher.final('base64');
+  const tag = cipher.getAuthTag();
+  return `aes-gcm:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted}`;
+}
+
+export function decryptWithKey(envelope: string, key: Buffer): string {
   if (!envelope) return '';
   if (!envelope.startsWith('aes-gcm:')) {
     throw new Error('Invalid KYLRIX_MEK envelope format');
   }
-
   const parts = envelope.split(':');
   if (parts.length !== 4) {
     throw new Error('Malformed KYLRIX_MEK envelope format');
   }
-
   const [, ivB64, tagB64, ciphertextB64] = parts;
-  const key = getKylrixMekBuffer();
-  const iv = Buffer.from(ivB64, 'base64');
-  const tag = Buffer.from(tagB64, 'base64');
-
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(tag);
-
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
+  decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
   let decrypted = decipher.update(ciphertextB64, 'base64', 'utf8');
   decrypted += decipher.final('utf8');
-
   return decrypted;
+}
+
+/** Legacy escrow helpers sealed directly under the environment root key. */
+export function encryptWithKylrixMek(plaintext: string): string {
+  return encryptWithKey(plaintext, getEnvRootKeyBuffer());
+}
+
+export function decryptWithKylrixMek(envelope: string): string {
+  return decryptWithKey(envelope, getEnvRootKeyBuffer());
 }

@@ -159,6 +159,8 @@ import {
   deleteAgentByokKeyAction,
   hasAgentByokKeyAction,
   getDecryptedAgentByokKey,
+  getManagedConvenienceStatusAction,
+  ensureManagedConvenienceAction,
   enableConvenienceModeAction,
   disableConvenienceModeAction,
   resolveConvenienceMekAction} from './secure-ops/byok-convenience';
@@ -322,6 +324,8 @@ export {
   deleteAgentByokKeyAction,
   hasAgentByokKeyAction,
   getDecryptedAgentByokKey,
+  getManagedConvenienceStatusAction,
+  ensureManagedConvenienceAction,
   enableConvenienceModeAction,
   disableConvenienceModeAction,
   resolveConvenienceMekAction};

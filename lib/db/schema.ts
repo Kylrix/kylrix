@@ -1407,3 +1407,42 @@ export const scheduledJobs = sqliteTable('scheduled_jobs', {
   index('idx_scheduled_jobs_due').on(table.status, table.nextRunAt),
   index('idx_scheduled_jobs_user').on(table.userId, table.status, table.nextRunAt),
 ]);
+
+// Convenience mode / managed MEK escrow.
+export const convenienceSettings = sqliteTable('convenience_settings', {
+  userId: text('user_id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const sealRoots = sqliteTable('seal_roots', {
+  id: text('id').primaryKey(),
+  version: integer('version').notNull(),
+  sealedRoot: text('sealed_root').notNull(),
+  envFingerprint: text('env_fingerprint').notNull(),
+  status: text('status').notNull().default('active'),
+  createdAt: text('created_at').notNull(),
+  rotatedAt: text('rotated_at'),
+}, (table) => [
+  uniqueIndex('idx_seal_roots_version').on(table.version),
+  index('idx_seal_roots_status').on(table.status),
+]);
+
+export const userSealKeys = sqliteTable('user_seal_keys', {
+  userId: text('user_id').primaryKey(),
+  encryptedSealKey: text('encrypted_seal_key').notNull(),
+  rootVersion: integer('root_version').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const managedKeySeals = sqliteTable('managed_key_seals', {
+  userId: text('user_id').primaryKey(),
+  keychainId: text('keychain_id').notNull(),
+  encryptedPassword: text('encrypted_password').notNull(),
+  rootVersion: integer('root_version').notNull(),
+  createdAt: text('created_at').notNull(),
+  rotatedAt: text('rotated_at'),
+  lastUsedAt: text('last_used_at'),
+});

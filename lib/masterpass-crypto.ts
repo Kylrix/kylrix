@@ -191,6 +191,34 @@ class MasterPassCrypto {
     }
   }
 
+  /**
+   * Convenience mode is on by default. After a successful unlock we ask the
+   * server whether a managed wrapper exists; only when it is missing do we send
+   * the raw MEK so the server can mint one. Users who disabled convenience mode
+   * are skipped server-side.
+   */
+  private async ensureManagedConvenience(rawMek: ArrayBuffer): Promise<void> {
+    if (typeof window === 'undefined') return;
+    try {
+      const {
+        getManagedConvenienceStatusAction,
+        ensureManagedConvenienceAction,
+      } = await import('@/lib/actions/secure-ops/byok-convenience');
+      const status = await getManagedConvenienceStatusAction();
+      if (!status?.enabled || !status?.needsMint) return;
+
+      const bytes = new Uint8Array(rawMek);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      await ensureManagedConvenienceAction({ rawUserMekBase64: btoa(binary) });
+    } catch {
+      // Offline or unauthenticated: retried on the next unlock.
+    }
+  }
+
   // Unlock a key has been imported (e.g., from passkey)
   async unlockWithImportedKey(): Promise<boolean> {
     if (!this.masterKey) {
@@ -201,6 +229,7 @@ class MasterPassCrypto {
       const raw = await crypto.subtle.exportKey("raw", this.masterKey);
       const { ecosystemSecurity } = await import('./ecosystem/security');
       await ecosystemSecurity.importMasterKey(raw);
+      void this.ensureManagedConvenience(raw);
     } catch {}
     this.markAsUnlocked();
     await this.syncToServiceWorker();
@@ -234,6 +263,7 @@ class MasterPassCrypto {
         // Sync with EcosystemSecurity for identity logic
         const rawMek = await crypto.subtle.exportKey("raw", this.masterKey!);
         await ecosystemSecurity.importMasterKey(rawMek);
+        void this.ensureManagedConvenience(rawMek);
 
         // Check if we need to silently synchronize MasterPass with account password
         try {
@@ -282,6 +312,7 @@ class MasterPassCrypto {
 
     const rawMek = await crypto.subtle.exportKey("raw", this.masterKey!);
     await ecosystemSecurity.importMasterKey(rawMek);
+    void this.ensureManagedConvenience(rawMek);
 
     // Opportunistically synchronize MasterPass to Appwrite account password
     try {

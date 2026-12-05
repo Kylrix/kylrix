@@ -5,9 +5,10 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
  * Prevents client-side manipulation via account.updatePrefs().
  */
 function subscriptionSigningSecret(): string {
+  // KYLRIX_MEK is deliberately excluded: rotating the seal root must not
+  // invalidate existing subscription signatures.
   const configured = String(
-    process.env.APPWRITE_API_KEY ||
-      process.env.VIEWER_TOKEN_SECRET ||
+    process.env.VIEWER_TOKEN_SECRET ||
       process.env.BETTER_AUTH_SECRET ||
       ''
   );

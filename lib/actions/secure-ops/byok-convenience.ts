@@ -1,7 +1,7 @@
 'use server';
 
 import { getActor } from '../secure-ops/shared';
-import { encryptWithKylrixMek, decryptWithKylrixMek } from '@/lib/crypto/kylrix-mek';
+import { decryptWithKylrixMek } from '@/lib/crypto/kylrix-mek';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, desc, inArray } from 'drizzle-orm';
@@ -56,7 +56,8 @@ export async function saveAgentByokKeyAction(params: {
     if (!provider) throw new Error('Provider cannot be empty');
 
     const keyHint = cleanKey.length > 8 ? `${cleanKey.slice(0, 4)}…${cleanKey.slice(-4)}` : '••••';
-    const encryptedKey = encryptWithKylrixMek(cleanKey);
+    const sealed = await sealForUser(actor.$id, cleanKey);
+    const encryptedKey = sealed.envelope;
     const nowIso = new Date().toISOString();
     const rowId = `byok_${actor.$id}_${provider}`;
 
@@ -187,7 +188,7 @@ export async function getDecryptedAgentByokKey(userId: string, provider: string)
 
   try {
     const rows = await db
-      .select({ encryptedKey: schema.agentByokKeys.encryptedKey })
+      .select({ id: schema.agentByokKeys.id, encryptedKey: schema.agentByokKeys.encryptedKey })
       .from(schema.agentByokKeys)
       .where(
         and(
@@ -199,13 +200,104 @@ export async function getDecryptedAgentByokKey(userId: string, provider: string)
       .limit(1);
 
     if (rows && rows.length > 0 && rows[0].encryptedKey) {
-      return decryptWithKylrixMek(rows[0].encryptedKey);
+      const envelope = rows[0].encryptedKey;
+      if (envelope.startsWith('sek1:')) {
+        return await openForUser(userId, envelope);
+      }
+      // Legacy rows were sealed directly with the env root. Open them, then
+      // re-seal under the user's seal key so future root rotations are safe.
+      const legacy = decryptWithKylrixMek(envelope);
+      try {
+        const reSealed = await sealForUser(userId, legacy);
+        await db
+          .update(schema.agentByokKeys)
+          .set({ encryptedKey: reSealed.envelope, updatedAt: new Date().toISOString() })
+          .where(eq(schema.agentByokKeys.id, rows[0].id));
+      } catch {}
+      return legacy;
     }
   } catch (err) {
     console.warn('[getDecryptedAgentByokKey] Turso query warning:', err);
   }
 
   return null;
+}
+
+import {
+  disableManagedKeys,
+  ensureSealTables,
+  isConvenienceEnabled,
+  mintManagedKey,
+  openForUser,
+  resolveManagedMek,
+  sealForUser,
+  setConvenienceEnabled,
+} from '@/lib/security/seal-keys';
+
+function decodeUserMek(rawUserMekBase64: string): Buffer {
+  const mek = Buffer.from(String(rawUserMekBase64 || ''), 'base64');
+  if (mek.length !== 32) {
+    throw new Error('Invalid user key material');
+  }
+  return mek;
+}
+
+async function hasManagedWrapper(userId: string): Promise<boolean> {
+  await ensureSealTables();
+  const rows = await db
+    .select({ keychainId: schema.managedKeySeals.keychainId })
+    .from(schema.managedKeySeals)
+    .where(eq(schema.managedKeySeals.userId, userId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function getManagedConvenienceStatusAction(params?: { jwt?: string }) {
+  try {
+    const actor = await getActor(params?.jwt);
+    if (!actor?.$id) {
+      return { enabled: false, managed: false, legacy: false, needsMint: false };
+    }
+    await ensureSealTables();
+    const enabled = await isConvenienceEnabled(actor.$id);
+    const managed = await hasManagedWrapper(actor.$id);
+    const legacyRows = await db
+      .select({ id: schema.userConvenienceSessions.id })
+      .from(schema.userConvenienceSessions)
+      .where(eq(schema.userConvenienceSessions.userId, actor.$id))
+      .limit(1);
+    return {
+      enabled,
+      managed,
+      legacy: legacyRows.length > 0,
+      needsMint: enabled && !managed,
+    };
+  } catch {
+    return { enabled: false, managed: false, legacy: false, needsMint: false };
+  }
+}
+
+/**
+ * Called after every successful unlock. Mints a managed wrapper only when the
+ * user has convenience mode enabled and no managed keychain row exists yet
+ * (new users and accounts that predate this feature).
+ */
+export async function ensureManagedConvenienceAction(params: {
+  rawUserMekBase64: string;
+  jwt?: string;
+}) {
+  const actor = await getActor(params.jwt);
+  if (!actor?.$id) throw new Error('Unauthorized');
+
+  if (!(await isConvenienceEnabled(actor.$id))) {
+    return { success: true, skipped: true };
+  }
+  if (await hasManagedWrapper(actor.$id)) {
+    return { success: true, existed: true };
+  }
+
+  await mintManagedKey(actor.$id, decodeUserMek(params.rawUserMekBase64));
+  return { success: true, managed: true };
 }
 
 export async function enableConvenienceModeAction(params: {
@@ -217,42 +309,12 @@ export async function enableConvenienceModeAction(params: {
     const actor = await getActor(params.jwt);
     if (!actor) throw new Error('Unauthorized');
 
-    const encryptedUserMek = encryptWithKylrixMek(params.rawUserMekBase64);
-    let expiresAt: string | null = null;
-    if (params.durationSeconds && params.durationSeconds > 0) {
-      expiresAt = new Date(Date.now() + params.durationSeconds * 1000).toISOString();
+    await setConvenienceEnabled(actor.$id, true);
+    if (!(await hasManagedWrapper(actor.$id))) {
+      await mintManagedKey(actor.$id, decodeUserMek(params.rawUserMekBase64));
     }
 
-    const rowId = `convenience_${actor.$id}`;
-    const nowIso = new Date().toISOString();
-
-    const existing = await db
-      .select()
-      .from(schema.userConvenienceSessions)
-      .where(eq(schema.userConvenienceSessions.userId, actor.$id))
-      .limit(1);
-
-    if (existing.length > 0) {
-      await db
-        .update(schema.userConvenienceSessions)
-        .set({
-          publicKey: encryptedUserMek,
-          expiresAt: expiresAt || undefined,
-          lastUsedAt: nowIso,
-        })
-        .where(eq(schema.userConvenienceSessions.id, existing[0].id));
-    } else {
-      await db.insert(schema.userConvenienceSessions).values({
-        id: rowId,
-        userId: actor.$id,
-        publicKey: encryptedUserMek,
-        expiresAt: expiresAt || undefined,
-        createdAt: nowIso,
-        lastUsedAt: nowIso,
-      });
-    }
-
-    return { success: true, expiresAt };
+    return { success: true, expiresAt: null };
   } catch (err: any) {
     console.error('Failed to enable convenience mode:', err);
     throw new Error(err.message || 'Failed to enable convenience mode');
@@ -262,12 +324,9 @@ export async function enableConvenienceModeAction(params: {
 export async function disableConvenienceModeAction(params?: { jwt?: string }) {
   try {
     const actor = await getActor(params?.jwt);
-    if (!actor) throw new Error('Unauthorized');
+    if (!actor?.$id) throw new Error('Unauthorized');
 
-    await db
-      .delete(schema.userConvenienceSessions)
-      .where(eq(schema.userConvenienceSessions.userId, actor.$id));
-
+    await disableManagedKeys(actor.$id);
     return { success: true };
   } catch (err: any) {
     console.error('Failed to disable convenience mode:', err);
@@ -279,36 +338,20 @@ export async function resolveConvenienceMekAction(params?: { jwt?: string }): Pr
   active: boolean;
   rawUserMekBase64?: string;
   expiresAt?: string | null;
+  source?: 'managed' | 'legacy';
 }> {
   try {
     const actor = await getActor(params?.jwt);
-    if (!actor) return { active: false };
+    if (!actor?.$id) return { active: false };
 
-    const rows = await db
-      .select()
-      .from(schema.userConvenienceSessions)
-      .where(eq(schema.userConvenienceSessions.userId, actor.$id))
-      .limit(1);
+    const resolved = await resolveManagedMek(actor.$id);
+    if (!resolved) return { active: false };
 
-    if (rows.length === 0) return { active: false };
-
-    const doc = rows[0];
-    if (doc.expiresAt) {
-      const exp = new Date(doc.expiresAt).getTime();
-      if (Date.now() > exp) {
-        await db
-          .delete(schema.userConvenienceSessions)
-          .where(eq(schema.userConvenienceSessions.id, doc.id))
-          .catch(() => {});
-        return { active: false };
-      }
-    }
-
-    const rawUserMekBase64 = doc.publicKey ? decryptWithKylrixMek(doc.publicKey) : undefined;
     return {
       active: true,
-      rawUserMekBase64,
-      expiresAt: doc.expiresAt || null,
+      rawUserMekBase64: resolved.mek.toString('base64'),
+      expiresAt: null,
+      source: resolved.source,
     };
   } catch (err: any) {
     console.error('Failed to resolve convenience MEK:', err);

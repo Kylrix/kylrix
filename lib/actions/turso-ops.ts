@@ -701,6 +701,11 @@ function requireInternalWriteCapability(cap: unknown, scope: string): void {
   if (!verifyInternalWriteCapability(cap, scope)) throw new Error('Forbidden');
 }
 
+export async function invalidateKeychainReadCache(): Promise<{ success: true }> {
+  readCache.invalidate('keychain:');
+  return { success: true };
+}
+
 export const listKeychainTurso = cache(async function listKeychainTurso(userId: string) {
   await enforceDirectActionScope(userId);
   return readCache.run(`keychain:${userId}`, async () => {
