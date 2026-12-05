@@ -50,3 +50,4 @@
 - Do not expose a public "tick" endpoint without the internal secret; the route is intentionally secret-gated and lives under `app/api/internal`.
 - Free-plan budget: one lease query per tick when idle; GitHub 5-minute ticks on a public repo are free. Avoid Vercel Hobby cron for 1-minute schedules (once/day limit).
 - **Localhost testing:** Cloudflare cron targets production, so to execute a locally-created job with local code, run `node scripts/test-scheduler-tick.mjs` against `http://localhost:3005` (reads `.env.local`, never prints the secret). Create a goal due ~2–15 minutes out, let the autosave land, then fire the tick. Overdue goals are intentionally skipped.
+- Local E2E verified 2026-12-05: a goal created through the local API with due `+11m` scheduled its reminder at `+1m`; the tick returned `leased 1 / executed 1 / failed 0`, proving the auto-reminder and local execution path together.
