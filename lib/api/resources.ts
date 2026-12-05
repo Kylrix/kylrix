@@ -1004,6 +1004,21 @@ export const ApiResources = {
       await linkObjectToWorkspace(tables, wsId, 'goal', goalId, actor.userId, { title });
     }
 
+    try {
+      if (rowData.dueDate) {
+        const { syncGoalReminder } = await import('@/lib/scheduler/reminders');
+        await syncGoalReminder({
+          userId: actor.userId,
+          goalId,
+          title,
+          dueDate: String(rowData.dueDate),
+          status: String(rowData.status || 'todo'),
+        });
+      }
+    } catch (err: any) {
+      console.warn('[api] goal reminder scheduling skipped:', err?.message || err);
+    }
+
     void import('@/lib/actions/turso-ops').then(({ upsertGoalTurso }) => {
       upsertGoalTurso({
         id: goalId,
@@ -1034,7 +1049,7 @@ export const ApiResources = {
     }
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
-    await assertOwnedGoal(tables, actor, id);
+    const before = await assertOwnedGoal(tables, actor, id);
     const patch = buildGoalUpdatePatch(body);
     if (requestedWs) {
       patch.isWorkspace = true;
@@ -1049,6 +1064,26 @@ export const ApiResources = {
       rowId: id,
       data: patch as any,
     });
+
+    try {
+      if (
+        patch.dueDate !== undefined ||
+        patch.status !== undefined ||
+        patch.completedAt !== undefined ||
+        patch.title !== undefined
+      ) {
+        const { syncGoalReminder } = await import('@/lib/scheduler/reminders');
+        await syncGoalReminder({
+          userId: actor.userId,
+          goalId: id,
+          title: (patch.title as string) || (before as any).title,
+          dueDate: patch.dueDate !== undefined ? (patch.dueDate as any) : (before as any).dueDate,
+          status: (patch.status as string) || (before as any).status,
+        });
+      }
+    } catch (err: any) {
+      console.warn('[api] goal reminder scheduling skipped:', err?.message || err);
+    }
 
     if (requestedWs) {
       await linkObjectToWorkspace(tables, requestedWs, 'goal', id, actor.userId, {
@@ -1091,6 +1126,11 @@ export const ApiResources = {
       },
     });
     await unlinkObjectFromWorkspace(tables, 'goal', id);
+
+    try {
+      const { cancelReminderJob } = await import('@/lib/scheduler/reminders');
+      await cancelReminderJob(actor.userId, `goal:${id}`);
+    } catch {}
 
     void import('@/lib/actions/turso-ops').then(({ deleteGoalTurso }) => {
       deleteGoalTurso(id).catch((e) => console.warn('[turso] ApiResources deleteGoal mirror warning:', e));

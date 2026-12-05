@@ -21,7 +21,9 @@
 - `notify.telegram` — HTML-escaped message to the user's own verified Telegram connection.
 
 ## Reminders
-- Goal/event toggles schedule one `notify.user` job per logical item via `lib/scheduler/reminders.ts`; re-enabling replaces the previous pending job (`reminderKey` = `goal:<id>` / `event:<id>`).
+- **Goal deadlines auto-schedule.** `upsertGoalTurso` is the single write choke point (web autosave, `createGoalSecure`, API/CLI mirror), so it calls `syncGoalReminder` after merging the final row. Goals with a future `dueDate` get one `notify.user` job at `dueDate - 10m`; completed/trashed goals and removed deadlines cancel it. `syncGoalReminder` compares `metadata.reminderDueMs` + `reminderTitle` so routine autosaves never churn jobs.
+- Auto reminders stamp `metadata.scheduled = true`, `reminderJobId`, `reminderDueMs`, `reminderTitle`, `reminderRunAt`, `reminderSource = 'auto'`. Manual bell reminders without a due date are never cleared by autosave; an explicit `metadata.scheduled = false` opts out. Overdue goals do not hot-loop (no new job until the deadline is edited).
+- Goal/event toggles schedule one `notify.user` job per logical item via `lib/scheduler/reminders.ts`; re-enabling replaces the previous pending job (`reminderKey` = `goal:<id>` / `event:<id>`). `deleteGoalTurso` and the API delete path cancel by key.
 - Event reminders run 10 minutes before `startTime`; goal reminders use the due date. The job id is stored in the row's `metadata.reminderJobId`.
 - Reminder times are clamped to at least 60 seconds in the future so a past due date does not hot-loop.
 - Flow scheduling: `flow.run` jobs use the same scheduler; flows can also contain the `notify.user` action, so the scheduler and flow engine share one notification policy.
@@ -47,3 +49,4 @@
 - `NEXT_PUBLIC_APP_URL` is localhost in dev; the cron app URL comes from `KYLRIX_SCHEDULER_APP_URL` (defaults to `BETTER_AUTH_URL` → `https://www.kylrix.space`).
 - Do not expose a public "tick" endpoint without the internal secret; the route is intentionally secret-gated and lives under `app/api/internal`.
 - Free-plan budget: one lease query per tick when idle; GitHub 5-minute ticks on a public repo are free. Avoid Vercel Hobby cron for 1-minute schedules (once/day limit).
+- **Localhost testing:** Cloudflare cron targets production, so to execute a locally-created job with local code, run `node scripts/test-scheduler-tick.mjs` against `http://localhost:3005` (reads `.env.local`, never prints the secret). Create a goal due ~2–15 minutes out, let the autosave land, then fire the tick. Overdue goals are intentionally skipped.

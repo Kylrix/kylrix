@@ -1719,6 +1719,23 @@ export async function upsertGoalTurso(
   data: Partial<typeof schema.goals.$inferInsert> & { id: string; userId: string; title: string }
 ) {
   try {
+    let existingGoal: Record<string, any> | null = null;
+    try {
+      const rows = await db
+        .select({
+          userId: schema.goals.userId,
+          title: schema.goals.title,
+          dueDate: schema.goals.dueDate,
+          status: schema.goals.status,
+          completedAt: schema.goals.completedAt,
+          metadata: schema.goals.metadata,
+        })
+        .from(schema.goals)
+        .where(eq(schema.goals.id, data.id))
+        .limit(1);
+      existingGoal = rows[0] || null;
+    } catch {}
+
     if (data.description !== undefined) {
       const incomingLength = textLength(data.description);
       if (incomingLength > CONTENT_LIMITS.goalDescription) {
@@ -1744,19 +1761,31 @@ export async function upsertGoalTurso(
       }
       if (incoming && typeof incoming === 'object') {
         let existing: Record<string, any> = {};
-        try {
-          const rows = await db
-            .select({ metadata: schema.goals.metadata })
-            .from(schema.goals)
-            .where(eq(schema.goals.id, data.id))
-            .limit(1);
-          if (rows[0]?.metadata) {
-            try { existing = JSON.parse(rows[0].metadata); } catch {}
-          }
-        } catch {}
+        if (existingGoal?.metadata) {
+          try { existing = JSON.parse(existingGoal.metadata); } catch {}
+        }
         (data as any).metadata = JSON.stringify({ ...existing, ...incoming });
       }
     }
+
+    try {
+      const { syncGoalReminder } = await import('@/lib/scheduler/reminders');
+      const ownerId = String(existingGoal?.userId || data.userId || '');
+      if (ownerId) {
+        const reminder = await syncGoalReminder({
+          userId: ownerId,
+          goalId: data.id,
+          title: data.title !== undefined ? data.title : existingGoal?.title,
+          dueDate: data.dueDate !== undefined ? data.dueDate : existingGoal?.dueDate,
+          status: data.status !== undefined ? data.status : existingGoal?.status,
+          metadata: data.metadata !== undefined ? (data as any).metadata : existingGoal?.metadata,
+        });
+        if (reminder.metadata) (data as any).metadata = reminder.metadata;
+      }
+    } catch (err: any) {
+      console.warn('[turso-ops] goal reminder sync skipped:', err?.message || err);
+    }
+
     invalidateResourceCache('goals', data.userId, data.id);
     const { insertPayload, updatePayload } = goalUpsertParts(data as any, new Date().toISOString());
     const eventPayload = { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId };
@@ -1850,6 +1879,12 @@ export async function deleteGoalTurso(goalId: string) {
       .where(eq(schema.goals.id, goalId))
       .limit(1);
     const ownerId = ownerRows[0]?.userId;
+    if (ownerId) {
+      try {
+        const { cancelReminderJob } = await import('@/lib/scheduler/reminders');
+        await cancelReminderJob(ownerId, `goal:${goalId}`);
+      } catch {}
+    }
     await db
       .update(schema.goals)
       .set({ isTrashed: true, updatedAt })
