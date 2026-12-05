@@ -33,7 +33,8 @@ Cloud-only commands (require auth):
 - TOTP must use `generateTotp` from `packages/cli/src/crypto/totp` (real RFC 6238 HMAC-SHA1). Never hand-roll a generator.
 - Cloud vault/TOTP writes require the CLI vault session (`x-mek`); the extension currently keeps secrets local-only. Do not pretend a cloud write happened.
 - Workspaces view item click calls `kylrix.workspaces.switchById`; the personal node invokes it with no args to clear `workspaceId`.
-- `.vscodeignore` must exclude `src`, `tsconfig.json`, `tsup.config.ts`, maps, and lockfiles; `dist/extension.cjs` is the only runtime payload.
+- `.vscodeignore` must exclude `src`, `tsconfig.json`, `tsup.config.ts`, maps, lockfiles, and `*.vsix`; `dist/extension.cjs` and `assets/` are the runtime payload.
+- The activity bar container uses `assets/kylrix.svg`, a monochrome `currentColor` version of the Kylrix mark. Do not use a built-in codicon such as `$(shield)` for `viewsContainers.activitybar[].icon` — it renders an unrelated generic icon.
 
 ## Build & package (never publish)
 
