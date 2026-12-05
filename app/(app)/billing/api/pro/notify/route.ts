@@ -7,6 +7,7 @@ import { calculateStackedSubscriptionCredit } from '@/lib/billing/subscription-s
 import { notifySubscriptionActivated, notifyGiftSubscriptionActivated } from '@/lib/billing/subscription-notifications';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
 import {
+  fetchBlockBeeCheckoutState,
   shouldVerifyBlockBeeWebhookSignature,
   verifyBlockBeeWebhookPostSignature} from '@/lib/billing/blockbee-webhook-verify';
 import {
@@ -197,6 +198,21 @@ export async function POST(req: Request) {
     console.warn(
       `[BlockBee IPN] Paid ${valuePaidUsd} below expected floor ${floorPay} (registered ${meta.expectedAmountUsd})`);
     return new Response('*ok*', { status: 200 });
+  }
+
+  const remoteState = await fetchBlockBeeCheckoutState(paymentId);
+  if (remoteState === 'unpaid') {
+    console.error(`[BlockBee IPN] BlockBee reports payment_id=${paymentId} as unpaid/expired — refusing fulfillment`);
+    await logBillingWebhookCall({
+      paymentId,
+      provider: 'blockbee',
+      payload: rawBody,
+      status: 'failed',
+      errorMessage: 'Out-of-band checkout state is unpaid'});
+    return new Response('*ok*', { status: 200 });
+  }
+  if (remoteState === 'unknown') {
+    console.warn(`[BlockBee IPN] Out-of-band checkout state unavailable for payment_id=${paymentId}; relying on signed IPN`);
   }
 
   let expectedPrice = calculateSubscriptionPrice(meta.planId, meta.countryCode, 'CRYPTO', meta.months);

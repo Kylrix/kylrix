@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq, lt, or } from 'drizzle-orm';
 
 export type BlockBeePendingCheckoutMeta = {
   paymentId: string;
@@ -59,11 +59,51 @@ export async function markBlockBeePendingCheckoutConsumed(paymentId: string) {
   } catch {}
 }
 
-export async function acquireBlockBeeIpnLock(_paymentId: string, _payerUserId: string): Promise<'owner' | 'skip' | 'retry'> {
-  return 'owner';
+/**
+ * Atomically claims one fulfillment pass per payment. A completed or
+ * concurrently-processing IPN is skipped, so a replayed webhook cannot
+ * re-activate a subscription. Claims older than 15 minutes are reclaimable
+ * so a crashed handler does not strand a legitimate payment.
+ */
+export async function acquireBlockBeeIpnLock(paymentId: string, _payerUserId: string): Promise<'owner' | 'skip' | 'retry'> {
+  try {
+    const now = new Date();
+    const staleIso = new Date(now.getTime() - 15 * 60_000).toISOString();
+    const rows = await db
+      .update(schema.billingTransactions)
+      .set({ status: 'processing', updatedAt: now.toISOString() })
+      .where(
+        and(
+          eq(schema.billingTransactions.paymentId, paymentId),
+          or(
+            eq(schema.billingTransactions.status, 'pending'),
+            and(
+              eq(schema.billingTransactions.status, 'processing'),
+              lt(schema.billingTransactions.updatedAt, staleIso)
+            )
+          )
+        )
+      )
+      .returning({ id: schema.billingTransactions.id });
+    return rows.length > 0 ? 'owner' : 'skip';
+  } catch {
+    return 'retry';
+  }
 }
 
-export async function releaseBlockBeeIpnLock(_paymentId: string) {}
+export async function releaseBlockBeeIpnLock(paymentId: string) {
+  try {
+    await db
+      .update(schema.billingTransactions)
+      .set({ status: 'pending', updatedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(schema.billingTransactions.paymentId, paymentId),
+          eq(schema.billingTransactions.status, 'processing')
+        )
+      );
+  } catch {}
+}
 
 export async function completeBlockBeeIpnLock(paymentId: string, _payerUserId: string, _snapshot: Record<string, unknown>) {
   await markBlockBeePendingCheckoutConsumed(paymentId);

@@ -36,3 +36,43 @@ export function verifyBlockBeeWebhookPostSignature(
 export function shouldVerifyBlockBeeWebhookSignature(): boolean {
   return process.env.BLOCKBEE_ALLOW_UNSIGNED_WEBHOOKS !== 'true';
 }
+
+
+export type BlockBeeCheckoutState = 'paid' | 'unpaid' | 'unknown';
+
+/**
+ * Out-of-band confirmation against BlockBee's checkout log. Called before
+ * fulfilling an IPN so a forged/replayed webhook cannot grant Pro time on
+ * its own. Fail-open on network/API errors: the signed IPN, pending-checkout
+ * registry, amount floor and atomic IPN lock remain the primary defenses.
+ */
+export async function fetchBlockBeeCheckoutState(paymentId: string): Promise<BlockBeeCheckoutState> {
+  const apiKey = process.env.BLOCKBEE_API?.trim();
+  if (!apiKey || !paymentId) return 'unknown';
+
+  const base = (process.env.BLOCKBEE_API_BASE || 'https://api.blockbee.io').replace(/\/+$/, '');
+  const url = `${base}/checkout/logs/?apikey=${encodeURIComponent(apiKey)}&token=${encodeURIComponent(paymentId)}`;
+
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return 'unknown';
+    const data = (await res.json()) as {
+      status?: string;
+      is_paid?: boolean | number | string;
+      is_pending?: boolean | number | string;
+      is_expired?: boolean | number | string;
+    };
+    if (data?.status !== 'success') return 'unknown';
+
+    const paid = data.is_paid === true || data.is_paid === 1 || String(data.is_paid).toLowerCase() === 'true';
+    if (paid) return 'paid';
+
+    const pending = data.is_pending === true || data.is_pending === 1 || String(data.is_pending).toLowerCase() === 'true';
+    const expired = data.is_expired === true || data.is_expired === 1 || String(data.is_expired).toLowerCase() === 'true';
+    if (!pending && expired) return 'unpaid';
+
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
