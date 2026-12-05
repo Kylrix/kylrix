@@ -34,7 +34,9 @@
 ## Gotchas (hard-won)
 - Raw libsql rows are snake_case; drizzle rows are camelCase. `parseRow` is for raw SQL, `mapDrizzleRow` for drizzle — do not mix.
 - Turso over HTTP intermittently closes idle keep-alive sockets (`UND_ERR_SOCKET`, "fetch failed"), including on write-back after a job already ran. All scheduler DB calls go through `withRetry`/`exec` (3 attempts); keep it that way or jobs will be marked failed after successful side effects (duplicate-ish retries).
-- The Cloudflare token in `.env.local` (`CLOUDFLARE_API`) can list/read Workers but returned 403 on upload/schedules/secrets; `/accounts`, `/zones`, and `/tokens` are not available to it. Uploading the Worker needs a token with Workers Scripts:Edit.
+- `CLOUDFLARE_API` may be an account-owned token (`cfat…`), not a user token. Account tokens return 401 on `/user/tokens/verify` and cannot use `/user/*`; that is expected, not invalid. Verify with `/accounts/{id}`, `/zones?name=…`, or `/accounts/{id}/workers/scripts` instead.
+- The Worker schedules endpoint takes a **bare JSON array**, `[{ "cron": "* * * * *" }]`, not `{ schedules: [...] }`. The wrong shape returns 400 code 10026. `deploy.mjs` must send the array or the upload succeeds but cron is never set.
+- As of 2026-12-05 the account token has Workers Scripts:Edit and `kylrix-scheduler` is deployed with `* * * * *` → `https://www.kylrix.space/api/internal/runtime-functions`. The GitHub Actions tick is now redundant (double ticks remain lease-safe), but keep it until a Cloudflare tick is observed.
 - `NEXT_PUBLIC_APP_URL` is localhost in dev; the cron app URL comes from `KYLRIX_SCHEDULER_APP_URL` (defaults to `BETTER_AUTH_URL` → `https://www.kylrix.space`).
 - Do not expose a public "tick" endpoint without the internal secret; the route is intentionally secret-gated and lives under `app/api/internal`.
 - Free-plan budget: one lease query per tick when idle; GitHub 5-minute ticks on a public repo are free. Avoid Vercel Hobby cron for 1-minute schedules (once/day limit).

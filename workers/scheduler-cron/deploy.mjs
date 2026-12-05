@@ -108,7 +108,7 @@ for (const [name, text] of [
 const schedule = await cf(`/workers/scripts/${workerName}/schedules`, {
   method: 'PUT',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ schedules: [{ cron }] }),
+  body: JSON.stringify([{ cron }]),
 });
 if (!schedule.body?.success) fail('Cron schedule', schedule);
 console.log(`cron ${cron} -> ${appUrl}/api/internal/runtime-functions`);
