@@ -65,6 +65,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `mcp` | Model Context Protocol (MCP) server: Stateless JSON-RPC over Streamable HTTP for AI tools, Claude Code, Cursor, and autonomous agents. |
 | `oauth2` | Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorization code flow with PKCE, and consent token exchange. |
 | `cli` | `@kylrix/cli` command surface, local-first merge rules, goal status/workspace permission mappings, dogfooding workflow, and version-bump shipping rules. |
+| `vscode` | VS Code extension surface parity: command map, local-first views, cloud-backed workspace/chat/billing commands, packaging, and manifest wiring. |
 
 ---
 

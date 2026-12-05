@@ -35,6 +35,7 @@ export async function createNoteCommand(refreshCb?: () => void) {
         const cloudItem = await getClient().ideas.create({
           title,
           content: content || '',
+          category: category || 'general',
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
       } catch {}
@@ -86,6 +87,63 @@ export async function openNoteCommand(noteId?: string) {
   }
 }
 
+export async function editNoteCommand(noteId?: string, refreshCb?: () => void) {
+  try {
+    let target = typeof noteId === 'string' ? noteId : (noteId as any)?.ideaId;
+    if (!target) {
+      const res = LocalStore.listIdeas();
+      const selected = await vscode.window.showQuickPick(
+        (res.items || []).map((i) => ({ label: i.title || i.id, description: i.category, id: i.id })),
+        { placeHolder: 'Select a note to edit' },
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+
+    const note = LocalStore.getIdea(target!);
+    if (!note) {
+      vscode.window.showErrorMessage(`Note not found: ${target}`);
+      return;
+    }
+
+    const title = await vscode.window.showInputBox({ prompt: 'Note title', value: note.title || '' });
+    if (title === undefined) return;
+    const category = await vscode.window.showInputBox({
+      prompt: 'Category',
+      value: note.category || 'general',
+    });
+    if (category === undefined) return;
+    const content = await vscode.window.showInputBox({
+      prompt: 'Note body (Markdown)',
+      value: note.content || '',
+    });
+    if (content === undefined) return;
+
+    LocalStore.updateIdea(note.id, {
+      title: title || note.title,
+      category: category || 'general',
+      content,
+    });
+
+    if (hasAuth()) {
+      try {
+        await getClient().ideas.update(note.cloudId || note.id, {
+          title: title || note.title,
+          category: category || 'general',
+          content,
+        });
+      } catch (err: any) {
+        vscode.window.showWarningMessage(`Saved locally; cloud update failed: ${err?.message || String(err)}`);
+      }
+    }
+
+    vscode.window.showInformationMessage(`Updated note "${title || note.title}".`);
+    refreshCb?.();
+  } catch (err: any) {
+    vscode.window.showErrorMessage(`Failed to edit note: ${err?.message || String(err)}`);
+  }
+}
+
 export async function deleteNoteCommand(noteId?: string, refreshCb?: () => void) {
   try {
     if (!noteId) {
@@ -110,6 +168,15 @@ export async function deleteNoteCommand(noteId?: string, refreshCb?: () => void)
     );
 
     if (confirm === 'Delete') {
+      const note = LocalStore.getIdea(noteId!);
+      if (hasAuth() && note?.cloudId) {
+        try {
+          await getClient().ideas.delete(note.cloudId);
+        } catch (err: any) {
+          vscode.window.showErrorMessage(`Could not delete note from cloud: ${err?.message || String(err)}`);
+          return;
+        }
+      }
       LocalStore.deleteIdea(noteId!);
       vscode.window.showInformationMessage(`Deleted note ${noteId}`);
       if (refreshCb) refreshCb();

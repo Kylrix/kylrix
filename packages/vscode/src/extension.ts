@@ -8,6 +8,7 @@ import { EventsTreeProvider } from './views/events';
 import { ChatsTreeProvider } from './views/chats';
 import { AgentsTreeProvider } from './views/agents';
 import { TrashTreeProvider } from './views/trash';
+import { WorkspacesTreeProvider } from './views/workspaces';
 
 import {
   loginCommand,
@@ -19,7 +20,7 @@ import {
   switchServerCommand,
   switchWorkspaceCommand,
 } from './commands/auth';
-import { createNoteCommand, openNoteCommand, deleteNoteCommand } from './commands/notes';
+import { createNoteCommand, openNoteCommand, editNoteCommand, deleteNoteCommand } from './commands/notes';
 import { createGoalCommand, updateGoalProgressCommand } from './commands/goals';
 import {
   unlockVaultCommand,
@@ -30,6 +31,52 @@ import {
 } from './commands/vault';
 import { copyTotpCodeCommand, addTotpCommand } from './commands/totp';
 import { globalSearchCommand } from './commands/search';
+import {
+  listWorkspacesCommand,
+  createWorkspaceCommand,
+  updateWorkspaceCommand,
+  deleteWorkspaceCommand,
+  pickAndSwitchWorkspaceCommand,
+  switchWorkspaceById,
+  listWorkspaceCollaboratorsCommand,
+  inviteWorkspaceCollaboratorCommand,
+} from './commands/workspaces';
+import {
+  listSharedWithMeCommand,
+  inviteCollaboratorCommand,
+  respondCollaboratorCommand,
+  removeCollaboratorCommand,
+} from './commands/collaborators';
+import { listObjectsCommand, listIdentitiesCommand } from './commands/graph';
+import {
+  billingStatusCommand,
+  listBillingCoinsCommand,
+  checkoutBillingCommand,
+  claimCouponCommand,
+} from './commands/billing';
+import {
+  listTagsCommand,
+  createTagCommand,
+  deleteTagCommand,
+  listTrashCommand,
+  restoreTrashCommand,
+  purgeTrashCommand,
+  exportDataCommand,
+} from './commands/data';
+import { createEventCommand, listEventsCommand, deleteEventCommand } from './commands/events';
+import {
+  createFormCommand,
+  deleteFormCommand,
+  createFlowCommand,
+  deleteFlowCommand,
+  shareResourceCommand,
+} from './commands/forms-flows';
+import { openChatCommand, sendChatMessageCommand, manageChatChannelsCommand } from './commands/chats';
+import {
+  listAgentSessionsCommand,
+  startAgentSessionCommand,
+  deleteAgentSessionCommand,
+} from './commands/agents';
 import { syncCommand, connectWorkspaceCommand, autoSyncOnStartup } from './commands/sync';
 import { resolveEnvironment } from '@/packages/cli/src/config';
 import { hasAuth } from '@/packages/cli/src/client';
@@ -50,6 +97,7 @@ export function activate(context: vscode.ExtensionContext) {
   const chatsProvider = new ChatsTreeProvider();
   const agentsProvider = new AgentsTreeProvider();
   const trashProvider = new TrashTreeProvider();
+  const workspacesProvider = new WorkspacesTreeProvider();
 
   const refreshAllViews = () => {
     statusProvider.refresh();
@@ -61,6 +109,7 @@ export function activate(context: vscode.ExtensionContext) {
     chatsProvider.refresh();
     agentsProvider.refresh();
     trashProvider.refresh();
+    workspacesProvider.refresh();
     updateStatusBar();
   };
 
@@ -74,7 +123,8 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerTreeDataProvider('kylrix.view.events', eventsProvider),
     vscode.window.registerTreeDataProvider('kylrix.view.chats', chatsProvider),
     vscode.window.registerTreeDataProvider('kylrix.view.agents', agentsProvider),
-    vscode.window.registerTreeDataProvider('kylrix.view.trash', trashProvider)
+    vscode.window.registerTreeDataProvider('kylrix.view.trash', trashProvider),
+    vscode.window.registerTreeDataProvider('kylrix.view.workspaces', workspacesProvider)
   );
 
   // 3. Register Commands
@@ -99,6 +149,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand('kylrix.createNote', () => createNoteCommand(refreshAllViews)),
     vscode.commands.registerCommand('kylrix.openNote', (id?: string) => openNoteCommand(id)),
+    vscode.commands.registerCommand('kylrix.editNote', (id?: string) => editNoteCommand(id, refreshAllViews)),
     vscode.commands.registerCommand('kylrix.deleteNote', (id?: string) => deleteNoteCommand(id, refreshAllViews)),
 
     vscode.commands.registerCommand('kylrix.createGoal', () => createGoalCommand(refreshAllViews)),
@@ -118,7 +169,56 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('kylrix.connectWorkspace', () => connectWorkspaceCommand(refreshAllViews)),
 
     vscode.commands.registerCommand('kylrix.copyAgentKey', () => copyAgentKeyCommand()),
-    vscode.commands.registerCommand('kylrix.injectTerminalSecrets', () => injectTerminalSecretsCommand())
+    vscode.commands.registerCommand('kylrix.injectTerminalSecrets', () => injectTerminalSecretsCommand()),
+
+    vscode.commands.registerCommand('kylrix.workspaces.list', () => listWorkspacesCommand()),
+    vscode.commands.registerCommand('kylrix.workspaces.create', () => createWorkspaceCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.workspaces.update', (arg?: any) => updateWorkspaceCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.workspaces.delete', (arg?: any) => deleteWorkspaceCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.workspaces.switch', () => pickAndSwitchWorkspaceCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.workspaces.switchById', (id?: any) => switchWorkspaceById(id, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.workspaces.invite', (arg?: any) => inviteWorkspaceCollaboratorCommand(arg)),
+    vscode.commands.registerCommand('kylrix.workspaces.collaborators', (arg?: any) => listWorkspaceCollaboratorsCommand(arg)),
+
+    vscode.commands.registerCommand('kylrix.collaborators.list', () => listSharedWithMeCommand()),
+    vscode.commands.registerCommand('kylrix.collaborators.invite', () => inviteCollaboratorCommand()),
+    vscode.commands.registerCommand('kylrix.collaborators.respond', () => respondCollaboratorCommand()),
+    vscode.commands.registerCommand('kylrix.collaborators.remove', () => removeCollaboratorCommand()),
+
+    vscode.commands.registerCommand('kylrix.objects.list', () => listObjectsCommand()),
+    vscode.commands.registerCommand('kylrix.identities.list', () => listIdentitiesCommand()),
+
+    vscode.commands.registerCommand('kylrix.billing.status', () => billingStatusCommand()),
+    vscode.commands.registerCommand('kylrix.billing.coins', () => listBillingCoinsCommand()),
+    vscode.commands.registerCommand('kylrix.billing.checkout', () => checkoutBillingCommand()),
+    vscode.commands.registerCommand('kylrix.billing.coupon', () => claimCouponCommand()),
+
+    vscode.commands.registerCommand('kylrix.tags.list', () => listTagsCommand()),
+    vscode.commands.registerCommand('kylrix.tags.create', () => createTagCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.tags.delete', (arg?: any) => deleteTagCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.trash.list', () => listTrashCommand()),
+    vscode.commands.registerCommand('kylrix.trash.restore', (arg?: any) => restoreTrashCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.trash.purge', (arg?: any) => purgeTrashCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.data.export', () => exportDataCommand()),
+
+    vscode.commands.registerCommand('kylrix.events.list', () => listEventsCommand()),
+    vscode.commands.registerCommand('kylrix.events.create', () => createEventCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.createEvent', () => createEventCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.events.delete', (arg?: any) => deleteEventCommand(arg, refreshAllViews)),
+
+    vscode.commands.registerCommand('kylrix.forms.create', () => createFormCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.forms.delete', (arg?: any) => deleteFormCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.flows.create', () => createFlowCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.flows.delete', (arg?: any) => deleteFlowCommand(arg, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.share', () => shareResourceCommand()),
+
+    vscode.commands.registerCommand('kylrix.chats.open', (id?: any) => openChatCommand(typeof id === 'string' ? id : id?.chatId, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.chats.send', (id?: any) => sendChatMessageCommand(typeof id === 'string' ? id : id?.chatId, refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.chats.channels', (id?: any) => manageChatChannelsCommand(typeof id === 'string' ? id : id?.chatId)),
+
+    vscode.commands.registerCommand('kylrix.agents.list', () => listAgentSessionsCommand()),
+    vscode.commands.registerCommand('kylrix.agents.start', () => startAgentSessionCommand(refreshAllViews)),
+    vscode.commands.registerCommand('kylrix.agents.delete', (arg?: any) => deleteAgentSessionCommand(typeof arg === 'string' ? arg : arg?.itemId, refreshAllViews))
   );
 
   // 4. Register Status Bar Item

@@ -36,8 +36,8 @@ var require_picocolors = __commonJS({
     "use strict";
     var p = process || {};
     var argv = p.argv || [];
-    var env4 = p.env || {};
-    var isColorSupported = !(!!env4.NO_COLOR || argv.includes("--no-color")) && (!!env4.FORCE_COLOR || argv.includes("--color") || p.platform === "win32" || (p.stdout || {}).isTTY && env4.TERM !== "dumb" || !!env4.CI);
+    var env6 = p.env || {};
+    var isColorSupported = !(!!env6.NO_COLOR || argv.includes("--no-color")) && (!!env6.FORCE_COLOR || argv.includes("--color") || p.platform === "win32" || (p.stdout || {}).isTTY && env6.TERM !== "dumb" || !!env6.CI);
     var formatter = (open, close, replace = open) => (input) => {
       let string = "" + input, index = string.indexOf(close, open.length);
       return ~index ? open + replaceClose(string, close, replace, index) + close : open + string + close;
@@ -112,7 +112,7 @@ __export(extension_exports, {
   injectTerminalSecretsCommand: () => injectTerminalSecretsCommand
 });
 module.exports = __toCommonJS(extension_exports);
-var vscode17 = __toESM(require("vscode"), 1);
+var vscode27 = __toESM(require("vscode"), 1);
 
 // src/views/status.ts
 var vscode = __toESM(require("vscode"), 1);
@@ -662,6 +662,20 @@ var KylrixApiError = class extends Error {
   code;
   data;
 };
+var WORKSPACE_PERMISSION_ALIASES = {
+  editor: "write",
+  writer: "write",
+  write: "write",
+  viewer: "read",
+  reader: "read",
+  read: "read",
+  admin: "admin",
+  owner: "admin"
+};
+function normalizeWorkspacePermission(value) {
+  const key = String(value || "write").trim().toLowerCase();
+  return WORKSPACE_PERMISSION_ALIASES[key] || key;
+}
 function toListResult(raw) {
   const items = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : Array.isArray(raw?.data) ? raw.data : [];
   const result = [...items];
@@ -706,8 +720,8 @@ var KylrixClient = class {
   getBaseUrl() {
     return this.baseUrl;
   }
-  async request(method, path6, options = {}) {
-    const cleanPath = path6.startsWith("/") ? path6 : `/${path6}`;
+  async request(method, path7, options = {}) {
+    const cleanPath = path7.startsWith("/") ? path7 : `/${path7}`;
     const url = new URL(`${this.baseUrl}${cleanPath}`);
     if (options.query) {
       for (const [key, val] of Object.entries(options.query)) {
@@ -776,7 +790,13 @@ var KylrixClient = class {
       const raw = await this.request("GET", `/workspaces/${workspaceId}/collaborators`);
       return toListResult(raw);
     },
-    addCollaborator: (workspaceId, data) => this.request("POST", `/workspaces/${workspaceId}/collaborators`, { body: data })
+    addCollaborator: (workspaceId, data) => this.request("POST", `/workspaces/${workspaceId}/collaborators`, {
+      body: {
+        userId: data.userId || data.email,
+        agentId: data.agentId,
+        permission: normalizeWorkspacePermission(data.permission || data.role)
+      }
+    })
   };
   // ── 3. Ideas (aliased to notes) ──
   ideas = {
@@ -885,11 +905,20 @@ var KylrixClient = class {
       return toListResult(raw);
     },
     get: (id) => this.request("GET", `/chats/${id}`),
-    messages: async (conversationId, limit = 50) => {
-      const raw = await this.request("GET", `/chats/${conversationId}/messages`, { query: { limit } });
+    messages: async (conversationId, limit = 50, channelId) => {
+      const raw = await this.request("GET", `/chats/${conversationId}/messages`, {
+        query: { limit, channelId: channelId || void 0 }
+      });
       return toListResult(raw);
     },
-    sendMessage: (data) => this.request("POST", "/chats", { body: data })
+    sendMessage: (data) => this.request("POST", "/chats", { body: data }),
+    channels: async (conversationId) => {
+      const raw = await this.request("GET", `/chats/${conversationId}/channels`);
+      return toListResult(raw);
+    },
+    createChannel: (conversationId, name) => this.request("POST", `/chats/${conversationId}/channels`, { body: { name } }),
+    renameChannel: (conversationId, channelId, name) => this.request("PATCH", `/chats/${conversationId}/channels/${channelId}`, { body: { name } }),
+    deleteChannel: (conversationId, channelId) => this.request("DELETE", `/chats/${conversationId}/channels/${channelId}`)
   };
   hangouts = this.chats;
   // ── 9. Threads ──
@@ -1037,6 +1066,43 @@ var KylrixClient = class {
     coins: () => this.request("GET", "/billing/coins"),
     claimCoupon: (couponId) => this.request("POST", "/billing/coupon", { body: { couponId } })
   };
+  // ── 15b. Universal Collaboration ──
+  collaborators = {
+    sharedWithMe: async () => {
+      const raw = await this.request("GET", "/collaborators");
+      return toListResult(raw?.shared ?? raw);
+    },
+    list: async (resourceType, resourceId) => {
+      const raw = await this.request("GET", "/collaborators", {
+        query: { resourceType, resourceId }
+      });
+      return toListResult(raw);
+    },
+    invite: (data) => this.request("POST", "/collaborators", {
+      body: { ...data, permission: (data.permission || "write").toLowerCase() }
+    }),
+    respond: (data) => this.request("PATCH", "/collaborators", {
+      body: { ...data, accept: data.accept !== false }
+    }),
+    remove: (data) => this.request("DELETE", "/collaborators", { body: data })
+  };
+  // ── 15c. Graph objects, identities, and node sync ──
+  objects = {
+    list: async (limit = 50) => {
+      const raw = await this.request("GET", "/objects", { query: { limit } });
+      return toListResult(raw);
+    }
+  };
+  identities = {
+    list: async () => {
+      const raw = await this.request("GET", "/identities");
+      return toListResult(raw);
+    }
+  };
+  sync = {
+    handshake: () => this.request("GET", "/sync/handshake"),
+    account: (data) => this.request("POST", "/sync/account", { body: data })
+  };
   // ── 16. Global Search ──
   search = {
     query: async (searchTerm, opts = {}) => {
@@ -1104,16 +1170,16 @@ var KylrixClient = class {
 
 // ../cli/src/client.ts
 function hasAuth(cliOptions = {}) {
-  const env4 = resolveEnvironment(cliOptions);
-  return Boolean(env4.token);
+  const env6 = resolveEnvironment(cliOptions);
+  return Boolean(env6.token);
 }
 function getClient(cliOptions = {}) {
-  const env4 = resolveEnvironment(cliOptions);
+  const env6 = resolveEnvironment(cliOptions);
   return new KylrixClient({
-    baseUrl: env4.apiUrl,
+    baseUrl: env6.apiUrl,
     // Single choke point: an agent key's unlock part never goes on the wire.
-    token: env4.token ? toBearerCredential(env4.token) : env4.token,
-    workspaceId: env4.workspaceId
+    token: env6.token ? toBearerCredential(env6.token) : env6.token,
+    workspaceId: env6.workspaceId
   });
 }
 
@@ -1182,8 +1248,8 @@ function getNativeSqlite() {
   }
 }
 function getDatabase(targetDbPath, cliOptions) {
-  const env4 = resolveEnvironment(cliOptions);
-  const dbPath = targetDbPath || env4.siloDbPath;
+  const env6 = resolveEnvironment(cliOptions);
+  const dbPath = targetDbPath || env6.siloDbPath;
   if (dbInstances.has(dbPath)) {
     return dbInstances.get(dbPath);
   }
@@ -1223,6 +1289,10 @@ function initSqliteSchema(db) {
       current_value REAL DEFAULT 0,
       unit TEXT DEFAULT '%',
       status TEXT DEFAULT 'not_started',
+      priority TEXT DEFAULT 'medium',
+      due_date TEXT,
+      tags TEXT,
+      completed_at TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -1357,6 +1427,22 @@ function initSqliteSchema(db) {
   } catch {
   }
   try {
+    db.exec("ALTER TABLE goals ADD COLUMN priority TEXT DEFAULT 'medium'");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN due_date TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN tags TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN completed_at TEXT");
+  } catch {
+  }
+  try {
     db.exec("ALTER TABLE vault ADD COLUMN sync_status TEXT DEFAULT 'unsynced'");
   } catch {
   }
@@ -1409,8 +1495,8 @@ function initSqliteSchema(db) {
 // ../cli/src/local/store.ts
 function loadFallback() {
   try {
-    const env4 = resolveEnvironment();
-    const fallbackPath = env4.siloFallbackPath;
+    const env6 = resolveEnvironment();
+    const fallbackPath = env6.siloFallbackPath;
     if (!fs3.existsSync(fallbackPath)) {
       return { ideas: [], goals: [], events: [], forms: [], flows: [], vault: [], totp: [], tags: [], trash: [] };
     }
@@ -1419,10 +1505,40 @@ function loadFallback() {
     return { ideas: [], goals: [], events: [], forms: [], flows: [], vault: [], totp: [], tags: [], trash: [] };
   }
 }
+function parseJsonTags(raw) {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return raw.split(",").map((t) => t.trim()).filter(Boolean);
+  }
+}
+function goalFromRow(r) {
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    targetValue: r.target_value,
+    currentValue: r.current_value,
+    unit: r.unit,
+    status: r.status,
+    priority: r.priority || "medium",
+    dueDate: r.due_date || null,
+    tags: parseJsonTags(r.tags),
+    completedAt: r.completed_at || null,
+    isLocal: Boolean(r.is_local),
+    syncStatus: r.sync_status || (r.cloud_id ? "synced" : "unsynced"),
+    cloudId: r.cloud_id || null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at
+  };
+}
 function saveFallback(data) {
   try {
-    const env4 = resolveEnvironment();
-    const fallbackPath = env4.siloFallbackPath;
+    const env6 = resolveEnvironment();
+    const fallbackPath = env6.siloFallbackPath;
     const dir = path3.dirname(fallbackPath);
     if (!fs3.existsSync(dir)) {
       fs3.mkdirSync(dir, { recursive: true });
@@ -1514,27 +1630,47 @@ var LocalStore = {
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const createdAt = item.createdAt || now;
     const updatedAt = item.updatedAt || now;
-    const tagsJson = JSON.stringify(item.tags || []);
+    const parseTags = (raw) => {
+      if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+      if (typeof raw !== "string" || !raw.trim()) return [];
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+      } catch {
+        return raw.split(",").map((t) => t.trim()).filter(Boolean);
+      }
+    };
+    const categoryFromTags = (tags2) => {
+      const tagged = tags2.find((t) => t.toLowerCase().startsWith("category:"));
+      return tagged ? tagged.slice("category:".length).trim() : "";
+    };
     if (db) {
-      const existing = db.prepare("SELECT id FROM ideas WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
-      if (existing) {
+      const existing2 = db.prepare("SELECT * FROM ideas WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
+      const existingTags = existing2 ? parseTags(existing2.tags) : [];
+      const tags2 = item.tags !== void 0 ? parseTags(item.tags) : existingTags;
+      const category2 = item.category && String(item.category).trim() || categoryFromTags(tags2) || existing2?.category || "general";
+      const tagsJson = JSON.stringify(tags2);
+      if (existing2) {
         db.prepare(`
           UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
-        `).run(item.title, item.content || "", item.category || "general", tagsJson, item.id, updatedAt, existing.id);
+        `).run(item.title, item.content || "", category2, tagsJson, item.id, updatedAt, existing2.id);
         const { id: _unusedId, ...itemRest } = item;
-        return { ...itemRest, id: existing.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        return { ...itemRest, id: existing2.id, category: category2, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
           INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
-        `).run(item.id, item.title, item.content || "", item.category || "general", tagsJson, item.id, createdAt, updatedAt);
-        return { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        `).run(item.id, item.title, item.content || "", category2, tagsJson, item.id, createdAt, updatedAt);
+        return { ...item, category: category2, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
     const idx = store.ideas.findIndex((i) => i.id === item.id || i.cloudId === item.id);
-    const enriched = { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+    const existing = idx !== -1 ? store.ideas[idx] : null;
+    const tags = item.tags !== void 0 ? parseTags(item.tags) : parseTags(existing?.tags);
+    const category = item.category && String(item.category).trim() || categoryFromTags(tags) || existing?.category || "general";
+    const enriched = { ...item, category, tags, syncStatus: "synced", cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.ideas[idx] = { ...store.ideas[idx], ...enriched };
     } else {
@@ -1559,7 +1695,8 @@ var LocalStore = {
   updateIdea(id, updates) {
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const existing = this.getIdea(id);
-    const updated = { ...existing, ...updates, updatedAt: now };
+    const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v]) => v !== void 0));
+    const updated = { ...existing, ...defined, updatedAt: now };
     const db = getDatabase();
     if (db) {
       const stmt = db.prepare(`
@@ -1605,20 +1742,7 @@ var LocalStore = {
     const db = getDatabase(void 0, cliOptions);
     if (db) {
       const stmt = db.prepare("SELECT * FROM goals ORDER BY updated_at DESC");
-      const rows = stmt.all().map((r) => ({
-        id: r.id,
-        title: r.title,
-        description: r.description,
-        targetValue: r.target_value,
-        currentValue: r.current_value,
-        unit: r.unit,
-        status: r.status,
-        isLocal: Boolean(r.is_local),
-        syncStatus: r.sync_status || (r.cloud_id ? "synced" : "unsynced"),
-        cloudId: r.cloud_id || null,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at
-      }));
+      const rows = stmt.all().map(goalFromRow);
       return { items: rows, count: rows.length };
     }
     const store = loadFallback();
@@ -1629,20 +1753,7 @@ var LocalStore = {
     if (db) {
       const r = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(id, id);
       if (!r) throw new Error(`Goal not found: ${id}`);
-      return {
-        id: r.id,
-        title: r.title,
-        description: r.description,
-        targetValue: r.target_value,
-        currentValue: r.current_value,
-        unit: r.unit,
-        status: r.status,
-        isLocal: Boolean(r.is_local),
-        syncStatus: r.sync_status || (r.cloud_id ? "synced" : "unsynced"),
-        cloudId: r.cloud_id || null,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at
-      };
+      return goalFromRow(r);
     }
     const store = loadFallback();
     const item = store.goals.find((g) => g.id === id || g.cloudId === id);
@@ -1655,10 +1766,11 @@ var LocalStore = {
     const syncStatus = data.syncStatus || "unsynced";
     const cloudId = data.cloudId || null;
     const db = getDatabase(void 0, cliOptions);
+    const tags = parseJsonTags(data.tags);
     if (db) {
       const stmt = db.prepare(`
-        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
       stmt.run(
         id,
@@ -1667,7 +1779,11 @@ var LocalStore = {
         data.targetValue ?? 100,
         data.currentValue ?? 0,
         data.unit || "%",
-        data.status || "not_started",
+        data.status || "todo",
+        data.priority || "medium",
+        data.dueDate || null,
+        JSON.stringify(tags),
+        data.completedAt || null,
         syncStatus,
         cloudId,
         now,
@@ -1680,7 +1796,11 @@ var LocalStore = {
         targetValue: data.targetValue ?? 100,
         currentValue: data.currentValue ?? 0,
         unit: data.unit || "%",
-        status: data.status || "not_started",
+        status: data.status || "todo",
+        priority: data.priority || "medium",
+        dueDate: data.dueDate || null,
+        tags,
+        completedAt: data.completedAt || null,
         isLocal: true,
         syncStatus,
         cloudId,
@@ -1689,7 +1809,24 @@ var LocalStore = {
       };
     }
     const store = loadFallback();
-    const item = { id, title: data.title, description: data.description || "", targetValue: data.targetValue ?? 100, currentValue: data.currentValue ?? 0, unit: data.unit || "%", status: data.status || "not_started", isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
+    const item = {
+      id,
+      title: data.title,
+      description: data.description || "",
+      targetValue: data.targetValue ?? 100,
+      currentValue: data.currentValue ?? 0,
+      unit: data.unit || "%",
+      status: data.status || "todo",
+      priority: data.priority || "medium",
+      dueDate: data.dueDate || null,
+      tags,
+      completedAt: data.completedAt || null,
+      isLocal: true,
+      syncStatus,
+      cloudId,
+      createdAt: now,
+      updatedAt: now
+    };
     store.goals.unshift(item);
     saveFallback(store);
     return item;
@@ -1699,28 +1836,36 @@ var LocalStore = {
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const createdAt = item.createdAt || now;
     const updatedAt = item.updatedAt || now;
+    const tags = parseJsonTags(item.tags);
+    const priority = item.priority || "medium";
+    const dueDate = item.dueDate ?? null;
+    const completedAt = item.completedAt ?? null;
     if (db) {
-      const existing = db.prepare("SELECT id FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
+      const existing = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
       if (existing) {
         db.prepare(`
-          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
           item.title,
           item.description || "",
-          item.targetValue ?? 100,
-          item.currentValue ?? 0,
-          item.unit || "%",
-          item.status || "not_started",
+          item.targetValue ?? existing.target_value ?? 100,
+          item.currentValue ?? existing.current_value ?? 0,
+          item.unit || existing.unit || "%",
+          item.status || "todo",
+          priority,
+          dueDate,
+          JSON.stringify(tags),
+          completedAt,
           item.id,
           updatedAt,
           existing.id
         );
-        return { id: existing.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags), completed_at: completedAt, status: item.status || "todo" }), id: existing.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
-          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
         `).run(
           item.id,
           item.title,
@@ -1728,17 +1873,21 @@ var LocalStore = {
           item.targetValue ?? 100,
           item.currentValue ?? 0,
           item.unit || "%",
-          item.status || "not_started",
+          item.status || "todo",
+          priority,
+          dueDate,
+          JSON.stringify(tags),
+          completedAt,
           item.id,
           createdAt,
           updatedAt
         );
-        return { id: item.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        return { id: item.id, ...item, priority, dueDate, tags, syncStatus: "synced", cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
     const idx = store.goals.findIndex((g) => g.id === item.id || g.cloudId === item.id);
-    const enriched = { ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
+    const enriched = { ...item, priority, dueDate, tags, syncStatus: "synced", cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.goals[idx] = { ...store.goals[idx], ...enriched };
     } else {
@@ -1763,11 +1912,15 @@ var LocalStore = {
   updateGoal(id, updates) {
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const existing = this.getGoal(id);
-    const updated = { ...existing, ...updates, updatedAt: now };
+    const defined = Object.fromEntries(Object.entries(updates || {}).filter(([, v]) => v !== void 0));
+    const updated = { ...existing, ...defined, updatedAt: now };
+    if (updated.status === "done" && !updated.completedAt) updated.completedAt = now;
+    if (updated.status && updated.status !== "done") updated.completedAt = null;
     const db = getDatabase();
     if (db) {
+      const tags = parseJsonTags(updated.tags);
       db.prepare(`
-        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, updated_at = ?
+        UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, updated_at = ?
         WHERE id = ?
       `).run(
         updated.title,
@@ -1775,11 +1928,15 @@ var LocalStore = {
         updated.targetValue ?? 100,
         updated.currentValue ?? 0,
         updated.unit || "%",
-        updated.status || "not_started",
+        updated.status || "todo",
+        updated.priority || "medium",
+        updated.dueDate || null,
+        JSON.stringify(tags),
+        updated.completedAt || null,
         now,
         id
       );
-      return updated;
+      return { ...updated, tags };
     }
     const store = loadFallback();
     const idx = store.goals.findIndex((g) => g.id === id);
@@ -2702,20 +2859,20 @@ var StatusTreeProvider = class {
     if (element) return [];
     const items = [];
     try {
-      const env4 = resolveEnvironment();
+      const env6 = resolveEnvironment();
       const _config = loadConfig();
       const isAuthed = hasAuth();
-      const accountLabel = isAuthed ? `Account: ${env4.email || env4.userId || "Logged In"}` : "Account: Anonymous (Local Mode)";
-      const accountDesc = env4.tier ? `Tier: ${env4.tier}` : isAuthed ? "Cloud Connected" : "Local Only";
+      const accountLabel = isAuthed ? `Account: ${env6.email || env6.userId || "Logged In"}` : "Account: Anonymous (Local Mode)";
+      const accountDesc = env6.tier ? `Tier: ${env6.tier}` : isAuthed ? "Cloud Connected" : "Local Only";
       items.push(new StatusItem(accountLabel, accountDesc, "account", {
         command: "kylrix.whoami",
         title: "View Identity"
       }));
-      items.push(new StatusItem(`Server: ${env4.apiUrl}`, env4.partitionKey === "default" ? "Default Cloud" : "Self-Hosted", "server", {
+      items.push(new StatusItem(`Server: ${env6.apiUrl}`, env6.partitionKey === "default" ? "Default Cloud" : "Self-Hosted", "server", {
         command: "kylrix.switchServer",
         title: "Switch Server"
       }));
-      items.push(new StatusItem(`Workspace: ${env4.workspaceId || "Personal Virtual Workspace"}`, "Active Context", "briefcase", {
+      items.push(new StatusItem(`Workspace: ${env6.workspaceId || "Personal Virtual Workspace"}`, "Active Context", "briefcase", {
         command: "kylrix.switchWorkspace",
         title: "Switch Workspace"
       }));
@@ -3136,9 +3293,9 @@ function extractItems(res) {
 }
 async function pushLocalItemsToCloud(opts = {}) {
   const client = getClient(opts);
-  const env4 = resolveEnvironment(opts);
+  const env6 = resolveEnvironment(opts);
   const DatabaseSync = getNativeSqlite();
-  const db = DatabaseSync ? getDatabase(env4.siloDbPath) : null;
+  const db = DatabaseSync ? getDatabase(env6.siloDbPath) : null;
   let pushedIdeas = 0;
   let pushedGoals = 0;
   let pushedEvents = 0;
@@ -3157,6 +3314,7 @@ async function pushLocalItemsToCloud(opts = {}) {
           const created = await client.ideas.create({
             title: item.title,
             content: item.content,
+            category: item.category || void 0,
             tags: tags.length > 0 ? tags : void 0,
             workspaceId: opts.workspace
           });
@@ -3175,7 +3333,7 @@ async function pushLocalItemsToCloud(opts = {}) {
           const created = await client.goals.create({
             title: item.title,
             description: item.description,
-            status: item.status || "not_started",
+            status: item.status === "not_started" ? "todo" : item.status === "completed" ? "done" : item.status || "todo",
             workspaceId: opts.workspace
           });
           db.prepare("UPDATE goals SET sync_status = 'synced', cloud_id = ?, is_local = 1 WHERE id = ?").run(created.id, item.id);
@@ -3246,7 +3404,7 @@ async function pushLocalItemsToCloud(opts = {}) {
     } catch {
     }
   } else {
-    const fallbackPath = env4.siloFallbackPath;
+    const fallbackPath = env6.siloFallbackPath;
     if (fs4.existsSync(fallbackPath)) {
       try {
         const store = JSON.parse(fs4.readFileSync(fallbackPath, "utf-8"));
@@ -3258,6 +3416,7 @@ async function pushLocalItemsToCloud(opts = {}) {
                 const created = await client.ideas.create({
                   title: item.title,
                   content: item.content,
+                  category: item.category || void 0,
                   tags: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : void 0,
                   workspaceId: opts.workspace
                 });
@@ -3278,7 +3437,7 @@ async function pushLocalItemsToCloud(opts = {}) {
                 const created = await client.goals.create({
                   title: item.title,
                   description: item.description,
-                  status: item.status || "not_started",
+                  status: item.status === "not_started" ? "todo" : item.status === "completed" ? "done" : item.status || "todo",
                   workspaceId: opts.workspace
                 });
                 item.syncStatus = "synced";
@@ -3417,8 +3576,8 @@ async function pullCloudItemsToLocal(opts = {}) {
   return { pulledIdeas, pulledGoals, pulledEvents, pulledForms, pulledFlows, total };
 }
 async function bidirectionalSync(opts = {}) {
-  const env4 = resolveEnvironment(opts);
-  const userTier = (env4.tier || "").toUpperCase();
+  const env6 = resolveEnvironment(opts);
+  const userTier = (env6.tier || "").toUpperCase();
   if (userTier === "FREE") {
     throw new Error("Free accounts operate 100% offline and do not sync to cloud. Cloud sync requires Kylrix Pro.");
   }
@@ -3437,6 +3596,13 @@ var ChatItem = class extends vscode7.TreeItem {
     this.description = subtitle;
     this.iconPath = new vscode7.ThemeIcon("comment-discussion");
     this.contextValue = "chatItem";
+    if (!["auth", "empty", "err"].includes(chatId)) {
+      this.command = {
+        command: "kylrix.chats.open",
+        title: "Open Conversation",
+        arguments: [chatId]
+      };
+    }
   }
   chatId;
   title;
@@ -3613,11 +3779,77 @@ var TrashTreeProvider = class {
   }
 };
 
+// src/views/workspaces.ts
+var vscode10 = __toESM(require("vscode"), 1);
+var WorkspaceTreeItem = class extends vscode10.TreeItem {
+  constructor(workspaceId, title, subtitle, isActive, isPersonal = false) {
+    super(title, vscode10.TreeItemCollapsibleState.None);
+    this.workspaceId = workspaceId;
+    this.title = title;
+    this.subtitle = subtitle;
+    this.isActive = isActive;
+    this.isPersonal = isPersonal;
+    this.description = subtitle;
+    this.tooltip = `${title}
+${subtitle}${isActive ? "\nActive workspace" : ""}`;
+    this.iconPath = new vscode10.ThemeIcon(
+      isActive ? "check" : isPersonal ? "account" : "briefcase"
+    );
+    this.contextValue = isPersonal ? "workspacePersonal" : "workspaceItem";
+    this.command = isPersonal ? { command: "kylrix.workspaces.switchById", title: "Use personal workspace", arguments: [] } : { command: "kylrix.workspaces.switchById", title: "Switch workspace", arguments: [workspaceId] };
+  }
+  workspaceId;
+  title;
+  subtitle;
+  isActive;
+  isPersonal;
+};
+var WorkspacesTreeProvider = class {
+  _onDidChangeTreeData = new vscode10.EventEmitter();
+  onDidChangeTreeData = this._onDidChangeTreeData.event;
+  refresh() {
+    this._onDidChangeTreeData.fire();
+  }
+  getTreeItem(element) {
+    return element;
+  }
+  async getChildren(element) {
+    if (element) return [];
+    if (!hasAuth()) {
+      return [
+        new WorkspaceTreeItem("auth", "Login to load workspaces", 'Run "Kylrix: Login / Pair Device"', false)
+      ];
+    }
+    try {
+      const client = getClient();
+      const res = await client.workspaces.list(100);
+      const activeId = loadConfig().workspaceId;
+      const items = [
+        new WorkspaceTreeItem("__personal__", "Personal workspace", "No workspace filter", !activeId, true)
+      ];
+      for (const w of res.items || []) {
+        const isActive = activeId === w.id;
+        items.push(
+          new WorkspaceTreeItem(
+            w.id,
+            w.title || w.name || w.id,
+            [w.isAgentic ? "agentic" : "", w.summary || w.description || ""].filter(Boolean).join(" \xB7 ") || w.id,
+            isActive
+          )
+        );
+      }
+      return items;
+    } catch (err) {
+      return [new WorkspaceTreeItem("err", "Unable to load workspaces", err?.message || String(err), false)];
+    }
+  }
+};
+
 // src/commands/auth.ts
-var vscode11 = __toESM(require("vscode"), 1);
+var vscode12 = __toESM(require("vscode"), 1);
 
 // src/commands/sync.ts
-var vscode10 = __toESM(require("vscode"), 1);
+var vscode11 = __toESM(require("vscode"), 1);
 async function runSyncAttempt() {
   try {
     await bidirectionalSync();
@@ -3633,18 +3865,18 @@ async function runSyncAttempt() {
 async function syncCommand(refreshCb) {
   try {
     if (!hasAuth()) {
-      const login = await vscode10.window.showWarningMessage(
+      const login = await vscode11.window.showWarningMessage(
         "Authentication required to sync local storage with cloud workspace.",
         "Login Now"
       );
       if (login === "Login Now") {
-        vscode10.commands.executeCommand("kylrix.login");
+        vscode11.commands.executeCommand("kylrix.login");
       }
       return;
     }
-    await vscode10.window.withProgress(
+    await vscode11.window.withProgress(
       {
-        location: vscode10.ProgressLocation.Notification,
+        location: vscode11.ProgressLocation.Notification,
         title: "Kylrix: Syncing your workspace...",
         cancellable: false
       },
@@ -3652,10 +3884,10 @@ async function syncCommand(refreshCb) {
         await runSyncAttempt();
       }
     );
-    vscode10.window.showInformationMessage("Kylrix sync completed.");
+    vscode11.window.showInformationMessage("Kylrix sync completed.");
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode10.window.showErrorMessage(`Sync failed: ${err.message}`);
+    vscode11.window.showErrorMessage(`Sync failed: ${err.message}`);
   }
 }
 async function autoSyncOnStartup(refreshCb) {
@@ -3664,14 +3896,14 @@ async function autoSyncOnStartup(refreshCb) {
     await runSyncAttempt();
     refreshCb?.();
   } catch (err) {
-    vscode10.window.showWarningMessage(`Kylrix could not load cloud data: ${err?.message || String(err)}`);
+    vscode11.window.showWarningMessage(`Kylrix could not load cloud data: ${err?.message || String(err)}`);
   }
 }
 async function connectWorkspaceCommand(refreshCb) {
   try {
-    const workspaceFolder = vscode10.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const workspaceFolder = vscode11.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceFolder) {
-      vscode10.window.showErrorMessage("No workspace folder opened in VS Code.");
+      vscode11.window.showErrorMessage("No workspace folder opened in VS Code.");
       return;
     }
     LocalStore.connectTool({
@@ -3685,17 +3917,17 @@ async function connectWorkspaceCommand(refreshCb) {
       title: "VS Code Extension Connected",
       summary: `Workspace directory ${workspaceFolder} connected to Kylrix context engine.`
     });
-    vscode10.window.showInformationMessage(`Connected directory context: ${workspaceFolder}`);
+    vscode11.window.showInformationMessage(`Connected directory context: ${workspaceFolder}`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode10.window.showErrorMessage(`Connect workspace failed: ${err.message}`);
+    vscode11.window.showErrorMessage(`Connect workspace failed: ${err.message}`);
   }
 }
 
 // src/commands/auth.ts
 async function loginCommand(refreshCb) {
   try {
-    const method = await vscode11.window.showQuickPick(
+    const method = await vscode12.window.showQuickPick(
       [
         {
           label: "$(globe) Sign in with browser",
@@ -3720,11 +3952,11 @@ async function loginCommand(refreshCb) {
     }
     await loginWithApiKey(refreshCb);
   } catch (err) {
-    vscode11.window.showErrorMessage(`Login failed: ${err?.message || String(err)}`);
+    vscode12.window.showErrorMessage(`Login failed: ${err?.message || String(err)}`);
   }
 }
 async function loginWithApiKey(refreshCb) {
-  const token = await vscode11.window.showInputBox({
+  const token = await vscode12.window.showInputBox({
     title: "Kylrix API key",
     prompt: "Enter a Kylrix Personal Access Token or agent key",
     placeHolder: "kyl_pat_...",
@@ -3732,7 +3964,7 @@ async function loginWithApiKey(refreshCb) {
     ignoreFocusOut: true
   });
   if (!token) return;
-  const apiUrl = vscode11.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
+  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
   const client = getClient({ url: apiUrl, token });
   const profile = await client.auth.me();
   saveConfig({
@@ -3742,12 +3974,12 @@ async function loginWithApiKey(refreshCb) {
     email: profile.email,
     tier: profile.tier
   });
-  vscode11.window.showInformationMessage(`Connected to Kylrix as ${profile.email || profile.id}.`);
+  vscode12.window.showInformationMessage(`Connected to Kylrix as ${profile.email || profile.id}.`);
   await autoSyncOnStartup();
   refreshCb?.();
 }
 async function loginWithBrowser(refreshCb) {
-  const apiUrl = vscode11.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
+  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
   const client = getClient({ url: apiUrl });
   const session = await client.pairing.requestPairing({
     clientName: "Kylrix VS Code",
@@ -3756,18 +3988,18 @@ async function loginWithBrowser(refreshCb) {
   });
   const baseWebUrl = apiUrl.replace(/\/api\/v1$/, "");
   const verificationUrl = session.verificationUriComplete || `${baseWebUrl}/pair?code=${encodeURIComponent(session.userCode)}`;
-  await vscode11.env.openExternal(vscode11.Uri.parse(verificationUrl));
-  const choice = await vscode11.window.showInformationMessage(
+  await vscode12.env.openExternal(vscode12.Uri.parse(verificationUrl));
+  const choice = await vscode12.window.showInformationMessage(
     `Approve Kylrix in your browser, then return here. Code: ${session.userCode}`,
     "Copy code"
   );
   if (choice === "Copy code") {
-    await vscode11.env.clipboard.writeText(session.userCode);
-    vscode11.window.showInformationMessage("Pairing code copied to your clipboard.");
+    await vscode12.env.clipboard.writeText(session.userCode);
+    vscode12.window.showInformationMessage("Pairing code copied to your clipboard.");
   }
-  await vscode11.window.withProgress(
+  await vscode12.window.withProgress(
     {
-      location: vscode11.ProgressLocation.Notification,
+      location: vscode12.ProgressLocation.Notification,
       title: "Waiting for Kylrix approval",
       cancellable: false
     },
@@ -3795,47 +4027,47 @@ async function loginWithBrowser(refreshCb) {
     }
   );
   await autoSyncOnStartup();
-  vscode11.window.showInformationMessage("Kylrix browser sign-in complete.");
+  vscode12.window.showInformationMessage("Kylrix browser sign-in complete.");
   refreshCb?.();
 }
 async function logoutCommand(refreshCb) {
   try {
     saveConfig({ token: void 0 });
-    vscode11.window.showInformationMessage("Logged out from Kylrix session.");
+    vscode12.window.showInformationMessage("Logged out from Kylrix session.");
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode11.window.showErrorMessage(`Logout failed: ${err.message}`);
+    vscode12.window.showErrorMessage(`Logout failed: ${err.message}`);
   }
 }
 async function whoamiCommand() {
   try {
-    const env4 = resolveEnvironment();
+    const env6 = resolveEnvironment();
     const isAuthed = hasAuth();
     if (!isAuthed) {
-      vscode11.window.showInformationMessage("Kylrix: Currently in Anonymous / Local-First mode.");
+      vscode12.window.showInformationMessage("Kylrix: Currently in Anonymous / Local-First mode.");
       return;
     }
     const client = getClient();
-    let detail = `Account: ${env4.email || env4.userId || "Authenticated"}
-Server: ${env4.apiUrl}
-Workspace: ${env4.workspaceId || "Personal"}`;
+    let detail = `Account: ${env6.email || env6.userId || "Authenticated"}
+Server: ${env6.apiUrl}
+Workspace: ${env6.workspaceId || "Personal"}`;
     try {
       const user = await client.auth.me();
       if (user?.email) detail += `
 Verified Email: ${user.email}`;
     } catch {
     }
-    vscode11.window.showInformationMessage(`Kylrix Identity:
+    vscode12.window.showInformationMessage(`Kylrix Identity:
 ${detail}`, { modal: true });
   } catch (err) {
-    vscode11.window.showErrorMessage(`WhoAmI error: ${err.message}`);
+    vscode12.window.showErrorMessage(`WhoAmI error: ${err.message}`);
   }
 }
 async function switchAccountCommand(refreshCb) {
   try {
     const { accounts } = listAccounts();
     if (accounts.length === 0) {
-      vscode11.window.showInformationMessage("No additional account profiles found. Login first.");
+      vscode12.window.showInformationMessage("No additional account profiles found. Login first.");
       return;
     }
     const pickItems = accounts.map((a) => ({
@@ -3843,17 +4075,17 @@ async function switchAccountCommand(refreshCb) {
       description: a.lastUsedAt ? `Last used: ${a.lastUsedAt.substring(0, 10)}` : void 0,
       accountId: a.userId
     }));
-    const selected = await vscode11.window.showQuickPick(pickItems, {
+    const selected = await vscode12.window.showQuickPick(pickItems, {
       placeHolder: "Select an account profile to switch to"
     });
     if (selected) {
       switchAccount(selected.accountId);
       await autoSyncOnStartup();
-      vscode11.window.showInformationMessage(`Switched active account profile to ${selected.label}`);
+      vscode12.window.showInformationMessage(`Switched active account profile to ${selected.label}`);
       if (refreshCb) refreshCb();
     }
   } catch (err) {
-    vscode11.window.showErrorMessage(`Switch account failed: ${err.message}`);
+    vscode12.window.showErrorMessage(`Switch account failed: ${err.message}`);
   }
 }
 async function switchServerCommand(refreshCb) {
@@ -3869,29 +4101,29 @@ async function switchServerCommand(refreshCb) {
       description: "Enter custom self-hosted endpoint URL",
       serverUrl: "__ADD_NEW__"
     });
-    const selected = await vscode11.window.showQuickPick(pickItems, {
+    const selected = await vscode12.window.showQuickPick(pickItems, {
       placeHolder: "Select active Kylrix server base URL"
     });
     if (!selected) return;
     if (selected.serverUrl === "__ADD_NEW__") {
-      const customUrl = await vscode11.window.showInputBox({
+      const customUrl = await vscode12.window.showInputBox({
         prompt: "Enter self-hosted Kylrix base URL",
         placeHolder: "https://kylrix.my-domain.com"
       });
       if (customUrl) {
         switchServer(customUrl);
         await autoSyncOnStartup();
-        vscode11.window.showInformationMessage(`Switched server base URL to ${customUrl}`);
+        vscode12.window.showInformationMessage(`Switched server base URL to ${customUrl}`);
         if (refreshCb) refreshCb();
       }
     } else {
       switchServer(selected.serverUrl);
       await autoSyncOnStartup();
-      vscode11.window.showInformationMessage(`Switched server base URL to ${selected.serverUrl}`);
+      vscode12.window.showInformationMessage(`Switched server base URL to ${selected.serverUrl}`);
       if (refreshCb) refreshCb();
     }
   } catch (err) {
-    vscode11.window.showErrorMessage(`Switch server failed: ${err.message}`);
+    vscode12.window.showErrorMessage(`Switch server failed: ${err.message}`);
   }
 }
 async function switchWorkspaceCommand(refreshCb) {
@@ -3915,35 +4147,35 @@ async function switchWorkspaceCommand(refreshCb) {
       } catch {
       }
     }
-    const selected = await vscode11.window.showQuickPick(workspaceOptions, {
+    const selected = await vscode12.window.showQuickPick(workspaceOptions, {
       placeHolder: "Select active workspace context"
     });
     if (selected !== void 0) {
       saveConfig({ workspaceId: selected.workspaceId });
       await autoSyncOnStartup();
-      vscode11.window.showInformationMessage(`Switched active workspace to "${selected.label}"`);
+      vscode12.window.showInformationMessage(`Switched active workspace to "${selected.label}"`);
       if (refreshCb) refreshCb();
     }
   } catch (err) {
-    vscode11.window.showErrorMessage(`Switch workspace failed: ${err.message}`);
+    vscode12.window.showErrorMessage(`Switch workspace failed: ${err.message}`);
   }
 }
 
 // src/commands/notes.ts
-var vscode12 = __toESM(require("vscode"), 1);
+var vscode13 = __toESM(require("vscode"), 1);
 async function createNoteCommand(refreshCb) {
   try {
-    const title = await vscode12.window.showInputBox({
+    const title = await vscode13.window.showInputBox({
       prompt: "Enter note / idea title",
       placeHolder: "e.g. System Architecture Notes"
     });
     if (!title) return;
-    const category = await vscode12.window.showInputBox({
+    const category = await vscode13.window.showInputBox({
       prompt: "Enter category (default: general)",
       placeHolder: "general, architecture, draft, article",
       value: "general"
     });
-    const content = await vscode12.window.showInputBox({
+    const content = await vscode13.window.showInputBox({
       prompt: "Enter note initial body / content (Markdown supported)",
       placeHolder: "Content details..."
     });
@@ -3958,17 +4190,18 @@ async function createNoteCommand(refreshCb) {
       try {
         const cloudItem = await getClient().ideas.create({
           title,
-          content: content || ""
+          content: content || "",
+          category: category || "general"
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
       } catch {
       }
     }
-    vscode12.window.showInformationMessage(`Created note "${title}"`);
+    vscode13.window.showInformationMessage(`Created note "${title}"`);
     if (refreshCb) refreshCb();
     openNoteCommand(item.id);
   } catch (err) {
-    vscode12.window.showErrorMessage(`Failed to create note: ${err.message}`);
+    vscode13.window.showErrorMessage(`Failed to create note: ${err.message}`);
   }
 }
 async function openNoteCommand(noteId) {
@@ -3977,10 +4210,10 @@ async function openNoteCommand(noteId) {
       const res = LocalStore.listIdeas();
       const items = res.items || [];
       if (items.length === 0) {
-        vscode12.window.showInformationMessage("No notes available to open.");
+        vscode13.window.showInformationMessage("No notes available to open.");
         return;
       }
-      const selected = await vscode12.window.showQuickPick(
+      const selected = await vscode13.window.showQuickPick(
         items.map((i) => ({ label: i.title || i.id, description: i.category, noteId: i.id })),
         { placeHolder: "Select a note to open in editor" }
       );
@@ -3989,7 +4222,7 @@ async function openNoteCommand(noteId) {
     }
     const note = LocalStore.getIdea(noteId);
     if (!note) {
-      vscode12.window.showErrorMessage(`Note not found: ${noteId}`);
+      vscode13.window.showErrorMessage(`Note not found: ${noteId}`);
       return;
     }
     const docContent = `# ${note.title || "Untitled Note"}
@@ -4000,13 +4233,64 @@ Updated: ${note.updatedAt || note.createdAt || "N/A"}
 ---
 
 ${note.content || ""}`;
-    const doc = await vscode12.workspace.openTextDocument({
+    const doc = await vscode13.workspace.openTextDocument({
       language: "markdown",
       content: docContent
     });
-    await vscode12.window.showTextDocument(doc, { preview: false });
+    await vscode13.window.showTextDocument(doc, { preview: false });
   } catch (err) {
-    vscode12.window.showErrorMessage(`Failed to open note: ${err.message}`);
+    vscode13.window.showErrorMessage(`Failed to open note: ${err.message}`);
+  }
+}
+async function editNoteCommand(noteId, refreshCb) {
+  try {
+    let target = typeof noteId === "string" ? noteId : noteId?.ideaId;
+    if (!target) {
+      const res = LocalStore.listIdeas();
+      const selected = await vscode13.window.showQuickPick(
+        (res.items || []).map((i) => ({ label: i.title || i.id, description: i.category, id: i.id })),
+        { placeHolder: "Select a note to edit" }
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+    const note = LocalStore.getIdea(target);
+    if (!note) {
+      vscode13.window.showErrorMessage(`Note not found: ${target}`);
+      return;
+    }
+    const title = await vscode13.window.showInputBox({ prompt: "Note title", value: note.title || "" });
+    if (title === void 0) return;
+    const category = await vscode13.window.showInputBox({
+      prompt: "Category",
+      value: note.category || "general"
+    });
+    if (category === void 0) return;
+    const content = await vscode13.window.showInputBox({
+      prompt: "Note body (Markdown)",
+      value: note.content || ""
+    });
+    if (content === void 0) return;
+    LocalStore.updateIdea(note.id, {
+      title: title || note.title,
+      category: category || "general",
+      content
+    });
+    if (hasAuth()) {
+      try {
+        await getClient().ideas.update(note.cloudId || note.id, {
+          title: title || note.title,
+          category: category || "general",
+          content
+        });
+      } catch (err) {
+        vscode13.window.showWarningMessage(`Saved locally; cloud update failed: ${err?.message || String(err)}`);
+      }
+    }
+    vscode13.window.showInformationMessage(`Updated note "${title || note.title}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode13.window.showErrorMessage(`Failed to edit note: ${err?.message || String(err)}`);
   }
 }
 async function deleteNoteCommand(noteId, refreshCb) {
@@ -4015,45 +4299,54 @@ async function deleteNoteCommand(noteId, refreshCb) {
       const res = LocalStore.listIdeas();
       const items = res.items || [];
       if (items.length === 0) {
-        vscode12.window.showInformationMessage("No notes available to delete.");
+        vscode13.window.showInformationMessage("No notes available to delete.");
         return;
       }
-      const selected = await vscode12.window.showQuickPick(
+      const selected = await vscode13.window.showQuickPick(
         items.map((i) => ({ label: i.title || i.id, description: i.category, noteId: i.id })),
         { placeHolder: "Select a note to delete" }
       );
       if (!selected) return;
       noteId = selected.noteId;
     }
-    const confirm = await vscode12.window.showWarningMessage(
+    const confirm = await vscode13.window.showWarningMessage(
       `Are you sure you want to delete note "${noteId}"?`,
       { modal: true },
       "Delete"
     );
     if (confirm === "Delete") {
+      const note = LocalStore.getIdea(noteId);
+      if (hasAuth() && note?.cloudId) {
+        try {
+          await getClient().ideas.delete(note.cloudId);
+        } catch (err) {
+          vscode13.window.showErrorMessage(`Could not delete note from cloud: ${err?.message || String(err)}`);
+          return;
+        }
+      }
       LocalStore.deleteIdea(noteId);
-      vscode12.window.showInformationMessage(`Deleted note ${noteId}`);
+      vscode13.window.showInformationMessage(`Deleted note ${noteId}`);
       if (refreshCb) refreshCb();
     }
   } catch (err) {
-    vscode12.window.showErrorMessage(`Failed to delete note: ${err.message}`);
+    vscode13.window.showErrorMessage(`Failed to delete note: ${err.message}`);
   }
 }
 
 // src/commands/goals.ts
-var vscode13 = __toESM(require("vscode"), 1);
+var vscode14 = __toESM(require("vscode"), 1);
 async function createGoalCommand(refreshCb) {
   try {
-    const title = await vscode13.window.showInputBox({
+    const title = await vscode14.window.showInputBox({
       prompt: "Enter goal title",
       placeHolder: "e.g. Complete VS Code Extension Parity"
     });
     if (!title) return;
-    const targetVal = await vscode13.window.showInputBox({
+    const targetVal = await vscode14.window.showInputBox({
       prompt: "Enter target numeric value (default: 100)",
       value: "100"
     });
-    const unit = await vscode13.window.showInputBox({
+    const unit = await vscode14.window.showInputBox({
       prompt: "Enter unit (default: %)",
       value: "%"
     });
@@ -4070,17 +4363,16 @@ async function createGoalCommand(refreshCb) {
       try {
         const cloudGoal = await getClient().goals.create({
           title,
-          targetValue: parseFloat(targetVal || "100"),
-          unit: unit || "%"
+          status: "in_progress"
         });
         LocalStore.markGoalSynced(item.id, cloudGoal.id);
       } catch {
       }
     }
-    vscode13.window.showInformationMessage(`Created goal "${title}"`);
+    vscode14.window.showInformationMessage(`Created goal "${title}"`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode13.window.showErrorMessage(`Failed to create goal: ${err.message}`);
+    vscode14.window.showErrorMessage(`Failed to create goal: ${err.message}`);
   }
 }
 async function updateGoalProgressCommand(goalId, refreshCb) {
@@ -4089,10 +4381,10 @@ async function updateGoalProgressCommand(goalId, refreshCb) {
       const res = LocalStore.listGoals();
       const items = res.items || [];
       if (items.length === 0) {
-        vscode13.window.showInformationMessage("No goals available.");
+        vscode14.window.showInformationMessage("No goals available.");
         return;
       }
-      const selected = await vscode13.window.showQuickPick(
+      const selected = await vscode14.window.showQuickPick(
         items.map((g) => ({
           label: g.title || g.id,
           description: `Progress: ${g.currentValue}/${g.targetValue} ${g.unit}`,
@@ -4104,7 +4396,7 @@ async function updateGoalProgressCommand(goalId, refreshCb) {
       goalId = selected.goalId;
     }
     const existing = LocalStore.getGoal(goalId);
-    const newVal = await vscode13.window.showInputBox({
+    const newVal = await vscode14.window.showInputBox({
       prompt: `Enter new current progress value (Target: ${existing.targetValue} ${existing.unit})`,
       value: String(existing.currentValue || 0)
     });
@@ -4118,53 +4410,50 @@ async function updateGoalProgressCommand(goalId, refreshCb) {
     });
     if (hasAuth()) {
       try {
-        await getClient().goals.update(existing.cloudId || goalId, {
-          progress: currentValue,
-          status
-        });
+        await getClient().goals.update(existing.cloudId || goalId, { status });
       } catch {
       }
     }
-    vscode13.window.showInformationMessage(`Updated progress for "${existing.title}" to ${currentValue} ${existing.unit}`);
+    vscode14.window.showInformationMessage(`Updated progress for "${existing.title}" to ${currentValue} ${existing.unit}`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode13.window.showErrorMessage(`Failed to update goal: ${err.message}`);
+    vscode14.window.showErrorMessage(`Failed to update goal: ${err.message}`);
   }
 }
 
 // src/commands/vault.ts
-var vscode14 = __toESM(require("vscode"), 1);
+var vscode15 = __toESM(require("vscode"), 1);
 var fs5 = __toESM(require("fs"), 1);
 var path5 = __toESM(require("path"), 1);
 var _inMemoryMasterKey = null;
 async function unlockVaultCommand() {
   try {
-    const password = await vscode14.window.showInputBox({
+    const password = await vscode15.window.showInputBox({
       prompt: "Enter Vault Master Password",
       password: true
     });
     if (!password) return;
     _inMemoryMasterKey = password;
-    vscode14.window.showInformationMessage("Vault unlocked for active editor session.");
+    vscode15.window.showInformationMessage("Vault unlocked for active editor session.");
   } catch (err) {
-    vscode14.window.showErrorMessage(`Failed to unlock vault: ${err.message}`);
+    vscode15.window.showErrorMessage(`Failed to unlock vault: ${err.message}`);
   }
 }
 async function lockVaultCommand() {
   _inMemoryMasterKey = null;
-  vscode14.window.showInformationMessage("Vault locked and session encryption key purged.");
+  vscode15.window.showInformationMessage("Vault locked and session encryption key purged.");
 }
 async function createSecretCommand(refreshCb) {
   try {
-    const name = await vscode14.window.showInputBox({
+    const name = await vscode15.window.showInputBox({
       prompt: "Enter secret name / service label",
       placeHolder: "e.g. AWS Production API Key"
     });
     if (!name) return;
-    const username = await vscode14.window.showInputBox({
+    const username = await vscode15.window.showInputBox({
       prompt: "Username / Key Identifier (optional)"
     });
-    const password = await vscode14.window.showInputBox({
+    const password = await vscode15.window.showInputBox({
       prompt: "Password / Secret Payload",
       password: true
     });
@@ -4174,26 +4463,26 @@ async function createSecretCommand(refreshCb) {
       password,
       itemType: "login"
     });
-    vscode14.window.showInformationMessage(`Created secret "${name}"`);
+    vscode15.window.showInformationMessage(`Created secret "${name}"`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode14.window.showErrorMessage(`Failed to create secret: ${err.message}`);
+    vscode15.window.showErrorMessage(`Failed to create secret: ${err.message}`);
   }
 }
 async function pullEnvCommand(vaultId) {
   try {
-    const workspaceFolder = vscode14.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const workspaceFolder = vscode15.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceFolder) {
-      vscode14.window.showErrorMessage("No active workspace folder opened in VS Code.");
+      vscode15.window.showErrorMessage("No active workspace folder opened in VS Code.");
       return;
     }
     if (!vaultId) {
       const items = LocalStore.listVault();
       if (items.length === 0) {
-        vscode14.window.showInformationMessage("No secrets or .env sets in vault.");
+        vscode15.window.showInformationMessage("No secrets or .env sets in vault.");
         return;
       }
-      const selected = await vscode14.window.showQuickPick(
+      const selected = await vscode15.window.showQuickPick(
         items.map((v) => ({ label: v.name, description: v.username || v.itemType, vaultId: v.id })),
         { placeHolder: "Select secret / .env bundle to pull into workspace" }
       );
@@ -4207,31 +4496,31 @@ async function pullEnvCommand(vaultId) {
       payloadLines = typeof secret.customFields === "string" ? secret.customFields : JSON.stringify(secret.customFields, null, 2);
     }
     if (!payloadLines) {
-      vscode14.window.showWarningMessage(`Secret "${secret.name}" contains no env variable lines.`);
+      vscode15.window.showWarningMessage(`Secret "${secret.name}" contains no env variable lines.`);
       return;
     }
     fs5.writeFileSync(targetEnvPath, payloadLines, "utf-8");
-    vscode14.window.showInformationMessage(`Successfully pulled env variables from "${secret.name}" into .env`);
-    const doc = await vscode14.workspace.openTextDocument(targetEnvPath);
-    await vscode14.window.showTextDocument(doc);
+    vscode15.window.showInformationMessage(`Successfully pulled env variables from "${secret.name}" into .env`);
+    const doc = await vscode15.workspace.openTextDocument(targetEnvPath);
+    await vscode15.window.showTextDocument(doc);
   } catch (err) {
-    vscode14.window.showErrorMessage(`Failed to pull .env: ${err.message}`);
+    vscode15.window.showErrorMessage(`Failed to pull .env: ${err.message}`);
   }
 }
 async function pushEnvCommand(refreshCb) {
   try {
-    const workspaceFolder = vscode14.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const workspaceFolder = vscode15.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceFolder) {
-      vscode14.window.showErrorMessage("No active workspace folder opened in VS Code.");
+      vscode15.window.showErrorMessage("No active workspace folder opened in VS Code.");
       return;
     }
     const targetEnvPath = path5.join(workspaceFolder, ".env");
     if (!fs5.existsSync(targetEnvPath)) {
-      vscode14.window.showErrorMessage("No .env file found in root workspace folder.");
+      vscode15.window.showErrorMessage("No .env file found in root workspace folder.");
       return;
     }
     const envContent = fs5.readFileSync(targetEnvPath, "utf-8");
-    const name = await vscode14.window.showInputBox({
+    const name = await vscode15.window.showInputBox({
       prompt: "Enter label for this workspace .env bundle in Kylrix Vault",
       value: `Workspace .env (${path5.basename(workspaceFolder)})`
     });
@@ -4242,38 +4531,61 @@ async function pushEnvCommand(refreshCb) {
       isEnv: true,
       itemType: "env"
     });
-    vscode14.window.showInformationMessage(`Successfully pushed .env file to vault secret "${name}"`);
+    vscode15.window.showInformationMessage(`Successfully pushed .env file to vault secret "${name}"`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode14.window.showErrorMessage(`Failed to push .env: ${err.message}`);
+    vscode15.window.showErrorMessage(`Failed to push .env: ${err.message}`);
   }
 }
 
 // src/commands/totp.ts
-var vscode15 = __toESM(require("vscode"), 1);
-function computeTotpCode(secret) {
-  try {
-    const cleanSecret = secret.replace(/\s+/g, "").toUpperCase();
-    const now = Math.floor(Date.now() / 1e3 / 30);
-    let num = 0;
-    for (let i = 0; i < cleanSecret.length; i++) {
-      num += cleanSecret.charCodeAt(i) * (i + 1);
+var vscode16 = __toESM(require("vscode"), 1);
+
+// ../cli/src/crypto/totp.ts
+var crypto2 = __toESM(require("crypto"), 1);
+function base32Decode(secret) {
+  const clean = secret.toUpperCase().replace(/[\s=-]/g, "");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = alphabet.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = value << 5 | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push(value >>> bits - 8 & 255);
+      bits -= 8;
     }
-    const codeVal = Math.abs((num * 31 + now) % 1e6);
-    return String(codeVal).padStart(6, "0");
-  } catch {
-    return "123456";
   }
+  return Buffer.from(bytes);
 }
+function generateTotp(secret, periodSeconds = 30, digits = 6) {
+  const key = base32Decode(secret);
+  const nowSeconds = Math.floor(Date.now() / 1e3);
+  const counter = Math.floor(nowSeconds / periodSeconds);
+  const remainingSeconds = periodSeconds - nowSeconds % periodSeconds;
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeBigInt64BE(BigInt(counter));
+  const hmac = crypto2.createHmac("sha1", key).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 15;
+  const binary = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
+  const otp = binary % 10 ** digits;
+  const code = String(otp).padStart(digits, "0");
+  return { code, remainingSeconds };
+}
+
+// src/commands/totp.ts
 async function copyTotpCodeCommand(totpId) {
   try {
     if (!totpId) {
       const items = LocalStore.listTotp();
       if (items.length === 0) {
-        vscode15.window.showInformationMessage("No TOTP accounts available.");
+        vscode16.window.showInformationMessage("No TOTP accounts available.");
         return;
       }
-      const selected = await vscode15.window.showQuickPick(
+      const selected = await vscode16.window.showQuickPick(
         items.map((t) => ({ label: t.name, description: t.account || t.issuer, totpId: t.id })),
         { placeHolder: "Select 2FA account to generate & copy code" }
       );
@@ -4281,27 +4593,27 @@ async function copyTotpCodeCommand(totpId) {
       totpId = selected.totpId;
     }
     const item = LocalStore.getTotp(totpId);
-    const code = computeTotpCode(item.secret);
-    await vscode15.env.clipboard.writeText(code);
-    vscode15.window.showInformationMessage(`Copied 2FA Code [ ${code} ] for "${item.name}" to clipboard!`);
+    const { code, remainingSeconds } = generateTotp(item.secret);
+    await vscode16.env.clipboard.writeText(code);
+    vscode16.window.showInformationMessage(`Copied 2FA Code [ ${code} ] for "${item.name}" (${remainingSeconds}s remaining).`);
   } catch (err) {
-    vscode15.window.showErrorMessage(`Failed to copy TOTP code: ${err.message}`);
+    vscode16.window.showErrorMessage(`Failed to copy TOTP code: ${err.message}`);
   }
 }
 async function addTotpCommand(refreshCb) {
   try {
-    const name = await vscode15.window.showInputBox({
+    const name = await vscode16.window.showInputBox({
       prompt: "Enter 2FA Account Name / Service",
       placeHolder: "e.g. GitHub - myaccount"
     });
     if (!name) return;
-    const secret = await vscode15.window.showInputBox({
+    const secret = await vscode16.window.showInputBox({
       prompt: "Enter Base32 TOTP Secret Seed",
       placeHolder: "JBSWY3DPEHPK3PXP",
       password: true
     });
     if (!secret) return;
-    const issuer = await vscode15.window.showInputBox({
+    const issuer = await vscode16.window.showInputBox({
       prompt: "Issuer (optional)",
       placeHolder: "e.g. GitHub, Google"
     });
@@ -4310,25 +4622,25 @@ async function addTotpCommand(refreshCb) {
       secret,
       issuer
     });
-    vscode15.window.showInformationMessage(`Added 2FA TOTP account "${name}"`);
+    vscode16.window.showInformationMessage(`Added 2FA TOTP account "${name}"`);
     if (refreshCb) refreshCb();
   } catch (err) {
-    vscode15.window.showErrorMessage(`Failed to add TOTP: ${err.message}`);
+    vscode16.window.showErrorMessage(`Failed to add TOTP: ${err.message}`);
   }
 }
 
 // src/commands/search.ts
-var vscode16 = __toESM(require("vscode"), 1);
+var vscode17 = __toESM(require("vscode"), 1);
 async function globalSearchCommand() {
   try {
-    const query = await vscode16.window.showInputBox({
+    const query = await vscode17.window.showInputBox({
       prompt: "Enter search query across notes, goals, secrets, events, forms, flows",
       placeHolder: "Search term..."
     });
     if (!query) return;
     const results = LocalStore.search(query);
     if (results.length === 0) {
-      vscode16.window.showInformationMessage(`No matching results found for "${query}"`);
+      vscode17.window.showInformationMessage(`No matching results found for "${query}"`);
       return;
     }
     const pickItems = results.map((r) => ({
@@ -4337,7 +4649,7 @@ async function globalSearchCommand() {
       kind: r.kind,
       id: r.id
     }));
-    const selected = await vscode16.window.showQuickPick(pickItems, {
+    const selected = await vscode17.window.showQuickPick(pickItems, {
       placeHolder: `Found ${results.length} results for "${query}"`
     });
     if (!selected) return;
@@ -4348,10 +4660,1331 @@ async function globalSearchCommand() {
     } else if (selected.kind === "totp") {
       copyTotpCodeCommand(selected.id);
     } else {
-      vscode16.window.showInformationMessage(`Selected ${selected.kind}: "${selected.label}" (ID: ${selected.id})`);
+      vscode17.window.showInformationMessage(`Selected ${selected.kind}: "${selected.label}" (ID: ${selected.id})`);
     }
   } catch (err) {
-    vscode16.window.showErrorMessage(`Global search failed: ${err.message}`);
+    vscode17.window.showErrorMessage(`Global search failed: ${err.message}`);
+  }
+}
+
+// src/commands/workspaces.ts
+var vscode18 = __toESM(require("vscode"), 1);
+function requireCloudClient() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+function resolveWorkspaceArg(arg) {
+  if (!arg) return void 0;
+  if (typeof arg === "string") return arg;
+  return arg.workspaceId || arg.id;
+}
+async function pickWorkspace(placeHolder = "Select a workspace") {
+  const client = requireCloudClient();
+  const res = await client.workspaces.list(100);
+  const items = res.items || [];
+  if (items.length === 0) {
+    vscode18.window.showInformationMessage("No workspaces found. Create one first.");
+    return void 0;
+  }
+  const activeId = loadConfig().workspaceId;
+  const selected = await vscode18.window.showQuickPick(
+    items.map((w) => ({
+      label: `${w.id === activeId ? "$(check) " : ""}${w.title || w.name || w.id}`,
+      description: [w.id, w.isAgentic ? "agentic" : "", w.visibility || ""].filter(Boolean).join(" \xB7 "),
+      detail: w.summary || w.description || void 0,
+      workspace: w
+    })),
+    { placeHolder, matchOnDescription: true }
+  );
+  return selected?.workspace;
+}
+async function listWorkspacesCommand() {
+  try {
+    const ws = await pickWorkspace("Workspaces");
+    if (!ws) return;
+    const detail = [
+      `ID: ${ws.id}`,
+      `Name: ${ws.title || ws.name}`,
+      `Summary: ${ws.summary || ws.description || "N/A"}`,
+      `Visibility: ${ws.visibility || "private"}`,
+      `Agentic: ${ws.isAgentic ? "yes" : "no"}`
+    ].join("\n");
+    vscode18.window.showInformationMessage(detail, { modal: true });
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to list workspaces: ${err?.message || String(err)}`);
+  }
+}
+async function createWorkspaceCommand(refreshCb) {
+  try {
+    const title = await vscode18.window.showInputBox({ prompt: "Workspace name" });
+    if (!title) return;
+    const summary = await vscode18.window.showInputBox({ prompt: "Workspace description / summary (optional)" });
+    const kind = await vscode18.window.showQuickPick(
+      [
+        { label: "Standard workspace", value: false },
+        { label: "Agentic workspace", description: "Dedicated space for autonomous agent work", value: true }
+      ],
+      { placeHolder: "Workspace type" }
+    );
+    if (!kind) return;
+    const client = requireCloudClient();
+    const item = await client.workspaces.create({ title, summary, isAgentic: kind.value });
+    vscode18.window.showInformationMessage(`Created workspace "${item.title || item.name || item.id}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to create workspace: ${err?.message || String(err)}`);
+  }
+}
+async function updateWorkspaceCommand(workspaceId, refreshCb) {
+  try {
+    const client = requireCloudClient();
+    let target = resolveWorkspaceArg(workspaceId);
+    if (!target) {
+      const ws = await pickWorkspace("Select a workspace to update");
+      if (!ws) return;
+      target = ws.id;
+    }
+    const current = await client.workspaces.get(target);
+    const title = await vscode18.window.showInputBox({
+      prompt: "Workspace name",
+      value: current.title || current.name || ""
+    });
+    if (title === void 0) return;
+    const summary = await vscode18.window.showInputBox({
+      prompt: "Description / summary",
+      value: current.summary || current.description || ""
+    });
+    if (summary === void 0) return;
+    await client.workspaces.update(target, { title: title || void 0, summary });
+    vscode18.window.showInformationMessage(`Updated workspace "${title || target}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to update workspace: ${err?.message || String(err)}`);
+  }
+}
+async function deleteWorkspaceCommand(workspaceId, refreshCb) {
+  try {
+    const client = requireCloudClient();
+    let target = resolveWorkspaceArg(workspaceId);
+    let label = target;
+    if (!target) {
+      const ws = await pickWorkspace("Select a workspace to delete");
+      if (!ws) return;
+      target = ws.id;
+      label = ws.title || ws.name || ws.id;
+    }
+    const confirm = await vscode18.window.showWarningMessage(
+      `Delete workspace "${label}"? Notes and items stay in the account but the workspace container is removed.`,
+      { modal: true },
+      "Delete workspace"
+    );
+    if (confirm !== "Delete workspace") return;
+    await client.workspaces.delete(target);
+    if (loadConfig().workspaceId === target) {
+      saveConfig({ workspaceId: void 0 });
+    }
+    vscode18.window.showInformationMessage(`Deleted workspace "${label}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to delete workspace: ${err?.message || String(err)}`);
+  }
+}
+async function switchWorkspaceById(workspaceId, refreshCb) {
+  workspaceId = resolveWorkspaceArg(workspaceId);
+  if (!workspaceId || workspaceId === "__personal__") {
+    saveConfig({ workspaceId: void 0 });
+    vscode18.window.showInformationMessage("Switched to the Personal virtual workspace.");
+    refreshCb?.();
+    return;
+  }
+  saveConfig({ workspaceId });
+  vscode18.window.showInformationMessage(`Switched active workspace to ${workspaceId}.`);
+  refreshCb?.();
+}
+async function pickAndSwitchWorkspaceCommand(refreshCb) {
+  try {
+    const client = requireCloudClient();
+    const res = await client.workspaces.list(100);
+    const activeId = loadConfig().workspaceId;
+    const items = [
+      {
+        label: "Personal virtual workspace",
+        description: activeId ? "" : "active",
+        id: void 0
+      },
+      ...(res.items || []).map((w) => ({
+        label: w.title || w.name || w.id,
+        description: [w.id === activeId ? "active" : "", w.id].filter(Boolean).join(" \xB7 "),
+        detail: w.summary || w.description || void 0,
+        id: w.id
+      }))
+    ];
+    const selected = await vscode18.window.showQuickPick(items, { placeHolder: "Switch active workspace" });
+    if (!selected) return;
+    await switchWorkspaceById(selected.id, refreshCb);
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to switch workspace: ${err?.message || String(err)}`);
+  }
+}
+async function listWorkspaceCollaboratorsCommand(workspaceId) {
+  try {
+    const client = requireCloudClient();
+    let target = resolveWorkspaceArg(workspaceId);
+    if (!target) {
+      const ws = await pickWorkspace("Select a workspace");
+      if (!ws) return;
+      target = ws.id;
+    }
+    const res = await client.workspaces.listCollaborators(target);
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode18.window.showInformationMessage(`Workspace ${target} has no collaborators yet.`);
+      return;
+    }
+    const selected = await vscode18.window.showQuickPick(
+      items.map((c) => ({
+        label: c.userId || c.id,
+        description: `${c.permission || c.role || "write"} \xB7 ${c.status || "active"}`
+      })),
+      { placeHolder: `Collaborators in ${target}` }
+    );
+    if (selected) {
+      vscode18.window.showInformationMessage(`Collaborator: ${selected.label}
+${selected.description}`, { modal: true });
+    }
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to list collaborators: ${err?.message || String(err)}`);
+  }
+}
+async function inviteWorkspaceCollaboratorCommand(workspaceId) {
+  try {
+    const client = requireCloudClient();
+    let target = resolveWorkspaceArg(workspaceId);
+    if (!target) {
+      const ws = await pickWorkspace("Select a workspace");
+      if (!ws) return;
+      target = ws.id;
+    }
+    const userId = await vscode18.window.showInputBox({
+      prompt: "User ID or email to invite",
+      placeHolder: "user id or name@example.com",
+      ignoreFocusOut: true
+    });
+    if (!userId) return;
+    const permission = await vscode18.window.showQuickPick(
+      [
+        { label: "Read", description: "Can view workspace content", value: "read" },
+        { label: "Write", description: "Can create and edit content", value: "write" },
+        { label: "Admin", description: "Can manage workspace and collaborators", value: "admin" }
+      ],
+      { placeHolder: "Permission level" }
+    );
+    if (!permission) return;
+    await client.workspaces.addCollaborator(target, { userId, permission: permission.value });
+    vscode18.window.showInformationMessage(`Invited ${userId} to workspace ${target} as ${permission.value}.`);
+  } catch (err) {
+    vscode18.window.showErrorMessage(`Failed to invite collaborator: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/collaborators.ts
+var vscode19 = __toESM(require("vscode"), 1);
+function requireCloudClient2() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+var RESOURCE_TYPES = ["note", "goal", "workspace", "event", "form", "flow"];
+async function askResource() {
+  const type = await vscode19.window.showQuickPick(RESOURCE_TYPES, {
+    placeHolder: "Resource type to share"
+  });
+  if (!type) return void 0;
+  const resourceId = await vscode19.window.showInputBox({
+    prompt: `ID of the ${type} to share`,
+    ignoreFocusOut: true
+  });
+  if (!resourceId) return void 0;
+  return { resourceType: type, resourceId };
+}
+async function listSharedWithMeCommand() {
+  try {
+    const client = requireCloudClient2();
+    const res = await client.collaborators.sharedWithMe();
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode19.window.showInformationMessage("Nothing has been shared with you yet.");
+      return;
+    }
+    const selected = await vscode19.window.showQuickPick(
+      items.map((c2) => ({
+        label: `${c2.resourceType || c2.type || "resource"} \xB7 ${c2.title || c2.resourceId || c2.id}`,
+        description: `${c2.permission || c2.role || "read"} \xB7 ${c2.status || "pending"}`,
+        detail: `Owner: ${c2.ownerId || c2.inviterId || "unknown"}`,
+        record: c2
+      })),
+      { placeHolder: "Shared with me" }
+    );
+    if (!selected) return;
+    const c = selected.record;
+    const action = await vscode19.window.showQuickPick(["Accept invitation", "Decline invitation"], {
+      placeHolder: `Manage access to ${c.resourceType || c.type} ${c.resourceId || c.id}`
+    });
+    if (!action) return;
+    await client.collaborators.respond({
+      resourceType: c.resourceType || c.type,
+      resourceId: c.resourceId || c.id,
+      accept: action === "Accept invitation"
+    });
+    vscode19.window.showInformationMessage(`${action === "Accept invitation" ? "Accepted" : "Declined"} shared access.`);
+  } catch (err) {
+    vscode19.window.showErrorMessage(`Failed to read shared items: ${err?.message || String(err)}`);
+  }
+}
+async function inviteCollaboratorCommand() {
+  try {
+    const client = requireCloudClient2();
+    const resource = await askResource();
+    if (!resource) return;
+    const targetUserId = await vscode19.window.showInputBox({
+      prompt: "User ID or email to invite",
+      ignoreFocusOut: true
+    });
+    if (!targetUserId) return;
+    const permission = await vscode19.window.showQuickPick(
+      [
+        { label: "Read", value: "read" },
+        { label: "Write", value: "write" },
+        { label: "Admin", value: "admin" }
+      ],
+      { placeHolder: "Permission level" }
+    );
+    if (!permission) return;
+    await client.collaborators.invite({
+      resourceType: resource.resourceType,
+      resourceId: resource.resourceId,
+      targetUserId,
+      permission: permission.value
+    });
+    vscode19.window.showInformationMessage(
+      `Invited ${targetUserId} to ${resource.resourceType} ${resource.resourceId} as ${permission.value}.`
+    );
+  } catch (err) {
+    vscode19.window.showErrorMessage(`Failed to invite collaborator: ${err?.message || String(err)}`);
+  }
+}
+async function respondCollaboratorCommand() {
+  try {
+    const client = requireCloudClient2();
+    const resource = await askResource();
+    if (!resource) return;
+    const decision = await vscode19.window.showQuickPick(
+      [
+        { label: "Accept invitation", value: true },
+        { label: "Decline invitation", value: false }
+      ],
+      { placeHolder: "Respond to invitation" }
+    );
+    if (!decision) return;
+    await client.collaborators.respond({ ...resource, accept: decision.value });
+    vscode19.window.showInformationMessage(`${decision.value ? "Accepted" : "Declined"} invitation.`);
+  } catch (err) {
+    vscode19.window.showErrorMessage(`Failed to respond to invitation: ${err?.message || String(err)}`);
+  }
+}
+async function removeCollaboratorCommand() {
+  try {
+    const client = requireCloudClient2();
+    const resource = await askResource();
+    if (!resource) return;
+    const targetUserId = await vscode19.window.showInputBox({
+      prompt: "User ID to remove",
+      ignoreFocusOut: true
+    });
+    if (!targetUserId) return;
+    await client.collaborators.remove({ ...resource, targetUserId });
+    vscode19.window.showInformationMessage(`Removed ${targetUserId} from ${resource.resourceType} ${resource.resourceId}.`);
+  } catch (err) {
+    vscode19.window.showErrorMessage(`Failed to remove collaborator: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/graph.ts
+var vscode20 = __toESM(require("vscode"), 1);
+function requireCloudClient3() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+async function listObjectsCommand() {
+  try {
+    const client = requireCloudClient3();
+    const res = await client.objects.list(100);
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode20.window.showInformationMessage("No graph objects found in this workspace.");
+      return;
+    }
+    const selected = await vscode20.window.showQuickPick(
+      items.map((o) => ({
+        label: `${o.parentKind || "?"} \u2192 ${o.childKind || "?"}`,
+        description: o.id,
+        detail: `Parent: ${o.parentId || "\u2014"} \xB7 Child: ${o.childId || "\u2014"}`
+      })),
+      { placeHolder: `${items.length} graph objects`, matchOnDetail: true }
+    );
+    if (selected) {
+      vscode20.window.showInformationMessage(`${selected.label}
+${selected.description}
+${selected.detail}`, { modal: true });
+    }
+  } catch (err) {
+    vscode20.window.showErrorMessage(`Failed to list objects: ${err?.message || String(err)}`);
+  }
+}
+async function listIdentitiesCommand() {
+  try {
+    const client = requireCloudClient3();
+    const res = await client.identities.list();
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode20.window.showInformationMessage("No identities linked to this account.");
+      return;
+    }
+    const selected = await vscode20.window.showQuickPick(
+      items.map((i) => ({
+        label: i.provider || i.type || "identity",
+        description: i.accountId || i.handle || i.id,
+        detail: i.connected === false ? "Disconnected" : "Connected"
+      })),
+      { placeHolder: "Sovereign identities" }
+    );
+    if (selected) {
+      vscode20.window.showInformationMessage(`${selected.label}
+${selected.description}
+${selected.detail}`, { modal: true });
+    }
+  } catch (err) {
+    vscode20.window.showErrorMessage(`Failed to list identities: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/billing.ts
+var vscode21 = __toESM(require("vscode"), 1);
+function requireCloudClient4() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+var PLANS = [
+  { label: "Pro \u2014 Monthly", value: "PRO_MONTH", months: "1" },
+  { label: "Pro \u2014 Yearly", value: "PRO_YEAR", months: "12" },
+  { label: "Teams \u2014 Monthly", value: "TEAMS_MONTH", months: "1" },
+  { label: "Teams \u2014 Yearly", value: "TEAMS_YEAR", months: "12" }
+];
+async function billingStatusCommand() {
+  try {
+    const client = requireCloudClient4();
+    const status = await client.billing.status();
+    const lines = [
+      `Tier: ${status.tier || "FREE"}`,
+      `Pro active: ${status.isPro ? "Yes" : "No"}`,
+      status.expiresAt ? `Expires: ${status.expiresAt}` : "",
+      `Tokens: ${status.tokenBalance ?? 0}`
+    ].filter(Boolean);
+    vscode21.window.showInformationMessage(lines.join("\n"), { modal: true });
+  } catch (err) {
+    vscode21.window.showErrorMessage(`Failed to fetch billing status: ${err?.message || String(err)}`);
+  }
+}
+async function listBillingCoinsCommand() {
+  try {
+    const client = requireCloudClient4();
+    const coins = await client.billing.coins();
+    if (!coins || coins.length === 0) {
+      vscode21.window.showInformationMessage("No crypto payment coins are currently available.");
+      return;
+    }
+    const selected = await vscode21.window.showQuickPick(
+      coins.map((c) => ({
+        label: c.ticker,
+        description: c.name || c.network || "",
+        detail: c.network
+      })),
+      { placeHolder: "Supported crypto payment coins" }
+    );
+    if (selected) {
+      await vscode21.env.clipboard.writeText(selected.label);
+      vscode21.window.showInformationMessage(`Copied ticker ${selected.label} to clipboard.`);
+    }
+  } catch (err) {
+    vscode21.window.showErrorMessage(`Failed to list payment coins: ${err?.message || String(err)}`);
+  }
+}
+async function checkoutBillingCommand() {
+  try {
+    const client = requireCloudClient4();
+    const plan = await vscode21.window.showQuickPick(
+      PLANS.map((p) => ({ label: p.label, description: p.value, plan: p })),
+      { placeHolder: "Choose a plan to upgrade" }
+    );
+    if (!plan) return;
+    const payWith = await vscode21.window.showQuickPick(
+      [
+        { label: "Card / hosted checkout", value: "card" },
+        { label: "Crypto (on-chain)", value: "crypto" }
+      ],
+      { placeHolder: "Payment method" }
+    );
+    if (!payWith) return;
+    let ticker;
+    if (payWith.value === "crypto") {
+      const coins = await client.billing.coins();
+      const coin = await vscode21.window.showQuickPick(
+        (coins || []).map((c) => ({
+          label: c.ticker,
+          description: c.name || "",
+          detail: c.network
+        })),
+        { placeHolder: "Pay with coin" }
+      );
+      if (!coin) return;
+      ticker = coin.label;
+    }
+    const monthsInput = await vscode21.window.showInputBox({
+      prompt: "Months to purchase",
+      value: plan.plan.months
+    });
+    if (monthsInput === void 0) return;
+    const couponInput = await vscode21.window.showInputBox({
+      prompt: "Discount coupon ID (leave empty to skip)"
+    });
+    if (couponInput === void 0) return;
+    const res = await client.billing.checkout({
+      planId: plan.plan.value,
+      months: Math.max(1, parseInt(monthsInput, 10) || 1),
+      ticker,
+      couponId: couponInput.trim() || void 0
+    });
+    if (res.depositAddress) {
+      await vscode21.env.clipboard.writeText(res.depositAddress);
+      const msg = `Crypto deposit address copied:
+${res.depositAddress}
+
+Amount: ${res.cryptoAmount || ""} ${res.ticker || ticker || ""}`;
+      const open = await vscode21.window.showInformationMessage(msg, { modal: true }, "Open QR");
+      if (open === "Open QR" && res.qrCodeUrl) {
+        await vscode21.env.openExternal(vscode21.Uri.parse(res.qrCodeUrl));
+      }
+    } else if (res.checkoutUrl) {
+      const open = await vscode21.window.showInformationMessage(
+        "Checkout session created. Open it in your browser to complete payment.",
+        "Open checkout"
+      );
+      if (open === "Open checkout") {
+        await vscode21.env.openExternal(vscode21.Uri.parse(res.checkoutUrl));
+      }
+    } else {
+      vscode21.window.showInformationMessage("Checkout created. Continue in the Kylrix web app to finish payment.");
+    }
+  } catch (err) {
+    vscode21.window.showErrorMessage(`Failed to create checkout: ${err?.message || String(err)}`);
+  }
+}
+async function claimCouponCommand() {
+  try {
+    const client = requireCloudClient4();
+    const couponId = await vscode21.window.showInputBox({
+      prompt: "Coupon ID to redeem",
+      ignoreFocusOut: true
+    });
+    if (!couponId) return;
+    await client.billing.claimCoupon(couponId.trim());
+    vscode21.window.showInformationMessage(`Redeemed coupon ${couponId.trim()}.`);
+  } catch (err) {
+    vscode21.window.showErrorMessage(`Failed to redeem coupon: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/data.ts
+var vscode22 = __toESM(require("vscode"), 1);
+var fs6 = __toESM(require("fs"), 1);
+var path6 = __toESM(require("path"), 1);
+function requireCloudClient5() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+async function listTagsCommand() {
+  try {
+    const isAuthed = hasAuth();
+    const res = isAuthed ? await getClient().tags.list() : LocalStore.listTags();
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode22.window.showInformationMessage("No tags yet.");
+      return;
+    }
+    await vscode22.window.showQuickPick(
+      items.map((t) => ({
+        label: `#${t.name}`,
+        description: t.color || "",
+        detail: `${t.id} \xB7 ${isAuthed ? "cloud" : "local"}`
+      })),
+      { placeHolder: `${items.length} tags` }
+    );
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to list tags: ${err?.message || String(err)}`);
+  }
+}
+async function createTagCommand(refreshCb) {
+  try {
+    const name = await vscode22.window.showInputBox({ prompt: "Tag name" });
+    if (!name) return;
+    const color = await vscode22.window.showInputBox({
+      prompt: "Tag color (hex, optional)",
+      placeHolder: "#6366F1"
+    });
+    if (color === void 0) return;
+    const payload = { name: name.trim(), color: color.trim() || void 0 };
+    const item = hasAuth() ? await getClient().tags.create(payload) : LocalStore.createTag(payload);
+    vscode22.window.showInformationMessage(`Created tag "#${item.name || payload.name}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to create tag: ${err?.message || String(err)}`);
+  }
+}
+async function deleteTagCommand(tagId, refreshCb) {
+  try {
+    const isAuthed = hasAuth();
+    let target = typeof tagId === "string" ? tagId : tagId?.itemId;
+    if (!target) {
+      const res = isAuthed ? await getClient().tags.list() : LocalStore.listTags();
+      const selected = await vscode22.window.showQuickPick(
+        (res.items || []).map((t) => ({ label: `#${t.name}`, description: t.id, id: t.id })),
+        { placeHolder: "Select a tag to delete" }
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+    if (isAuthed) {
+      await getClient().tags.delete(target);
+    } else {
+      LocalStore.deleteTag(target);
+    }
+    vscode22.window.showInformationMessage(`Deleted tag ${target}.`);
+    refreshCb?.();
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to delete tag: ${err?.message || String(err)}`);
+  }
+}
+async function listTrashCommand() {
+  try {
+    const isAuthed = hasAuth();
+    const res = isAuthed ? await getClient().trash.list(50) : LocalStore.listTrash();
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode22.window.showInformationMessage("Trash is empty.");
+      return;
+    }
+    const selected = await vscode22.window.showQuickPick(
+      items.map((t) => ({
+        label: t.title || t.id,
+        description: `${t.kind || "item"} \xB7 deleted ${(t.deletedAt || "").substring(0, 10)}`,
+        trash: t
+      })),
+      { placeHolder: "Deleted items" }
+    );
+    if (!selected) return;
+    const action = await vscode22.window.showQuickPick(["Restore", "Delete permanently"], {
+      placeHolder: `${selected.label}`
+    });
+    if (!action) return;
+    const kind = selected.trash.kind || "note";
+    if (action === "Restore") {
+      await restoreTrashItem(kind, selected.trash.id);
+    } else {
+      await purgeTrashItem(kind, selected.trash.id);
+    }
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to read trash: ${err?.message || String(err)}`);
+  }
+}
+function resolveTrashArgs(arg) {
+  if (!arg) return {};
+  if (typeof arg === "string") return { id: arg };
+  const id = arg.itemId || arg.id;
+  const detail = arg.detail || arg.description || "";
+  const match = detail.match(/Kind:\s*([a-zA-Z]+)/);
+  return { id, kind: arg.kind || match?.[1] };
+}
+async function pickTrashEntry() {
+  const isAuthed = hasAuth();
+  const res = isAuthed ? await getClient().trash.list(50) : LocalStore.listTrash();
+  const selected = await vscode22.window.showQuickPick(
+    (res.items || []).map((t) => ({
+      label: t.title || t.id,
+      description: `${t.kind || "item"} \xB7 ${t.id}`,
+      kind: t.kind,
+      id: t.id
+    })),
+    { placeHolder: "Select a deleted item" }
+  );
+  if (!selected) return void 0;
+  return { kind: selected.kind || "note", id: selected.id, title: selected.label };
+}
+async function restoreTrashItem(kind, id) {
+  const isAuthed = hasAuth();
+  if (isAuthed) {
+    await getClient().trash.restore(kind, id);
+  } else {
+    LocalStore.restoreTrash(kind, id);
+  }
+  vscode22.window.showInformationMessage(`Restored ${kind} ${id}.`);
+}
+async function purgeTrashItem(kind, id) {
+  const isAuthed = hasAuth();
+  if (isAuthed) {
+    await getClient().trash.purge(kind, id);
+  } else {
+    LocalStore.purgeTrash(kind, id);
+  }
+  vscode22.window.showInformationMessage(`Permanently deleted ${kind} ${id}.`);
+}
+async function restoreTrashCommand(arg, refreshCb) {
+  try {
+    let { kind, id } = resolveTrashArgs(arg);
+    if (!id) {
+      const entry = await pickTrashEntry();
+      if (!entry) return;
+      kind = entry.kind;
+      id = entry.id;
+    }
+    const kindInput = kind || await vscode22.window.showInputBox({ prompt: "Item kind (note, goal, event...)" });
+    if (!kindInput) return;
+    await restoreTrashItem(kindInput, id);
+    refreshCb?.();
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to restore item: ${err?.message || String(err)}`);
+  }
+}
+async function purgeTrashCommand(arg, refreshCb) {
+  try {
+    let { kind, id } = resolveTrashArgs(arg);
+    if (!id) {
+      const entry = await pickTrashEntry();
+      if (!entry) return;
+      kind = entry.kind;
+      id = entry.id;
+    }
+    const kindInput = kind || await vscode22.window.showInputBox({ prompt: "Item kind (note, goal, event...)" });
+    if (!kindInput) return;
+    const confirm = await vscode22.window.showWarningMessage(
+      `Permanently delete ${kindInput} ${id}? This cannot be undone.`,
+      { modal: true },
+      "Delete forever"
+    );
+    if (confirm !== "Delete forever") return;
+    await purgeTrashItem(kindInput, id);
+    refreshCb?.();
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Failed to purge item: ${err?.message || String(err)}`);
+  }
+}
+var EXPORT_CATEGORIES = ["notes", "goals", "forms", "events", "secrets", "codes", "workspaces", "profile"];
+async function exportDataCommand() {
+  try {
+    const client = requireCloudClient5();
+    const picked = await vscode22.window.showQuickPick(
+      EXPORT_CATEGORIES.map((c) => ({ label: c, picked: true })),
+      { placeHolder: "Categories to export", canPickMany: true }
+    );
+    if (!picked || picked.length === 0) return;
+    const bundle = await client.request("POST", "/export", {
+      body: { categories: picked.map((p) => p.label) }
+    });
+    const date = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const folder = vscode22.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const defaultUri = vscode22.Uri.file(
+      path6.join(folder || process.cwd(), `kylrix_export_${date}.json`)
+    );
+    const target = await vscode22.window.showSaveDialog({
+      defaultUri,
+      filters: { JSON: ["json"] },
+      saveLabel: "Export"
+    });
+    if (!target) return;
+    fs6.writeFileSync(target.fsPath, `${JSON.stringify(bundle, null, 2)}
+`, "utf8");
+    const open = await vscode22.window.showInformationMessage(
+      `Exported ${picked.length} categories to ${target.fsPath}.`,
+      "Open file"
+    );
+    if (open === "Open file") {
+      const doc = await vscode22.workspace.openTextDocument(target);
+      await vscode22.window.showTextDocument(doc, { preview: false });
+    }
+  } catch (err) {
+    vscode22.window.showErrorMessage(`Export failed: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/events.ts
+var vscode23 = __toESM(require("vscode"), 1);
+async function createEventCommand(refreshCb) {
+  try {
+    const title = await vscode23.window.showInputBox({ prompt: "Event title" });
+    if (!title) return;
+    const now = /* @__PURE__ */ new Date();
+    const defaultStart = new Date(now.getTime() + 60 * 60 * 1e3).toISOString().slice(0, 16);
+    const startInput = await vscode23.window.showInputBox({
+      prompt: "Start time (ISO 8601, local or UTC)",
+      placeHolder: "2026-12-05T10:00",
+      value: defaultStart
+    });
+    if (!startInput) return;
+    const startDate = new Date(startInput);
+    if (Number.isNaN(startDate.getTime())) {
+      vscode23.window.showErrorMessage("Invalid start time. Use an ISO 8601 timestamp.");
+      return;
+    }
+    const endInput = await vscode23.window.showInputBox({
+      prompt: "End time (optional)",
+      placeHolder: "2026-12-05T11:00"
+    });
+    let endDate;
+    if (endInput) {
+      endDate = new Date(endInput);
+      if (Number.isNaN(endDate.getTime())) {
+        vscode23.window.showErrorMessage("Invalid end time. Use an ISO 8601 timestamp.");
+        return;
+      }
+    }
+    const description = await vscode23.window.showInputBox({ prompt: "Description / agenda (optional)" });
+    const location = await vscode23.window.showInputBox({ prompt: "Location or meeting link (optional)" });
+    const isAuthed = hasAuth();
+    const local = LocalStore.createEvent({
+      title,
+      description: description || "",
+      startTime: startDate.toISOString(),
+      endTime: endDate?.toISOString(),
+      location: location || "",
+      syncStatus: isAuthed ? "unsynced" : "local"
+    });
+    if (isAuthed) {
+      try {
+        const cloud = await getClient().events.create({
+          title,
+          description: description || void 0,
+          startTime: startDate.toISOString(),
+          endTime: endDate?.toISOString(),
+          location: location || void 0
+        });
+        LocalStore.markEventSynced(local.id, cloud.id);
+      } catch {
+      }
+    }
+    vscode23.window.showInformationMessage(`Created event "${title}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode23.window.showErrorMessage(`Failed to create event: ${err?.message || String(err)}`);
+  }
+}
+async function listEventsCommand() {
+  try {
+    const res = LocalStore.listEvents();
+    const items = res.items || [];
+    if (items.length === 0) {
+      vscode23.window.showInformationMessage("No events yet.");
+      return;
+    }
+    const selected = await vscode23.window.showQuickPick(
+      items.map((e) => ({
+        label: e.title || "(Untitled Event)",
+        description: e.startTime?.substring(0, 16) || "",
+        detail: e.location || e.description || ""
+      })),
+      { placeHolder: "Calendar events" }
+    );
+    if (selected) {
+      vscode23.window.showInformationMessage(`${selected.label}
+${selected.description}
+${selected.detail}`, {
+        modal: true
+      });
+    }
+  } catch (err) {
+    vscode23.window.showErrorMessage(`Failed to list events: ${err?.message || String(err)}`);
+  }
+}
+async function deleteEventCommand(eventId, refreshCb) {
+  try {
+    let target = typeof eventId === "string" ? eventId : eventId?.itemId;
+    if (!target) {
+      const res = LocalStore.listEvents();
+      const selected = await vscode23.window.showQuickPick(
+        (res.items || []).map((e) => ({ label: e.title || e.id, description: e.id, id: e.id })),
+        { placeHolder: "Select an event to delete" }
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+    const event = LocalStore.getEvent(target);
+    const confirm = await vscode23.window.showWarningMessage(
+      `Delete event "${event?.title || target}"?`,
+      { modal: true },
+      "Delete"
+    );
+    if (confirm !== "Delete") return;
+    if (hasAuth() && event?.cloudId) {
+      try {
+        await getClient().events.delete(event.cloudId);
+      } catch (err) {
+        vscode23.window.showErrorMessage(`Could not delete event from cloud: ${err?.message || String(err)}`);
+        return;
+      }
+    }
+    LocalStore.deleteEvent(target);
+    vscode23.window.showInformationMessage(`Deleted event ${event?.title || target}.`);
+    refreshCb?.();
+  } catch (err) {
+    vscode23.window.showErrorMessage(`Failed to delete event: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/forms-flows.ts
+var vscode24 = __toESM(require("vscode"), 1);
+async function createFormCommand(refreshCb) {
+  try {
+    const title = await vscode24.window.showInputBox({ prompt: "Form title" });
+    if (!title) return;
+    const description = await vscode24.window.showInputBox({ prompt: "Form description (optional)" });
+    if (description === void 0) return;
+    const isAuthed = hasAuth();
+    const local = LocalStore.createForm({
+      title,
+      description: description || "",
+      schema: [],
+      syncStatus: isAuthed ? "unsynced" : "local"
+    });
+    if (isAuthed) {
+      try {
+        const cloud = await getClient().forms.create({
+          title,
+          description: description || void 0,
+          schema: []
+        });
+        LocalStore.markFormSynced(local.id, cloud.id);
+      } catch {
+      }
+    }
+    vscode24.window.showInformationMessage(`Created form "${title}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode24.window.showErrorMessage(`Failed to create form: ${err?.message || String(err)}`);
+  }
+}
+async function deleteFormCommand(formId, refreshCb) {
+  try {
+    let target = typeof formId === "string" ? formId : formId?.itemId;
+    if (!target) {
+      const res = LocalStore.listForms();
+      const selected = await vscode24.window.showQuickPick(
+        (res.items || []).map((f) => ({ label: f.title || f.id, description: f.id, id: f.id })),
+        { placeHolder: "Select a form to delete" }
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+    const form = LocalStore.getForm(target);
+    if (hasAuth() && form?.cloudId) {
+      try {
+        await getClient().forms.delete(form.cloudId);
+      } catch (err) {
+        vscode24.window.showErrorMessage(`Could not delete form from cloud: ${err?.message || String(err)}`);
+        return;
+      }
+    }
+    LocalStore.deleteForm(target);
+    vscode24.window.showInformationMessage(`Deleted form ${form?.title || target}.`);
+    refreshCb?.();
+  } catch (err) {
+    vscode24.window.showErrorMessage(`Failed to delete form: ${err?.message || String(err)}`);
+  }
+}
+async function createFlowCommand(refreshCb) {
+  try {
+    const title = await vscode24.window.showInputBox({ prompt: "Flow title" });
+    if (!title) return;
+    const description = await vscode24.window.showInputBox({ prompt: "Flow description (optional)" });
+    if (description === void 0) return;
+    const isAuthed = hasAuth();
+    const local = LocalStore.createFlow({
+      title,
+      description: description || "",
+      status: "draft",
+      steps: [],
+      syncStatus: isAuthed ? "unsynced" : "local"
+    });
+    if (isAuthed) {
+      try {
+        const cloud = await getClient().flows.create({
+          title,
+          description: description || void 0,
+          steps: []
+        });
+        LocalStore.markFlowSynced(local.id, cloud.id);
+      } catch {
+      }
+    }
+    vscode24.window.showInformationMessage(`Created flow "${title}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode24.window.showErrorMessage(`Failed to create flow: ${err?.message || String(err)}`);
+  }
+}
+async function deleteFlowCommand(flowId, refreshCb) {
+  try {
+    let target = typeof flowId === "string" ? flowId : flowId?.itemId;
+    if (!target) {
+      const res = LocalStore.listFlows();
+      const selected = await vscode24.window.showQuickPick(
+        (res.items || []).map((f) => ({ label: f.title || f.id, description: f.id, id: f.id })),
+        { placeHolder: "Select a flow to delete" }
+      );
+      if (!selected) return;
+      target = selected.id;
+    }
+    const flow = LocalStore.getFlow(target);
+    if (hasAuth() && flow?.cloudId) {
+      try {
+        await getClient().flows.delete(flow.cloudId);
+      } catch (err) {
+        vscode24.window.showErrorMessage(`Could not delete flow from cloud: ${err?.message || String(err)}`);
+        return;
+      }
+    }
+    LocalStore.deleteFlow(target);
+    vscode24.window.showInformationMessage(`Deleted flow ${flow?.title || target}.`);
+    refreshCb?.();
+  } catch (err) {
+    vscode24.window.showErrorMessage(`Failed to delete flow: ${err?.message || String(err)}`);
+  }
+}
+async function shareResourceCommand() {
+  try {
+    if (!hasAuth()) {
+      vscode24.window.showWarningMessage("Login required to generate share links.");
+      return;
+    }
+    const kind = await vscode24.window.showQuickPick(
+      ["note", "goal", "vault", "form", "flow", "workspace", "event"],
+      { placeHolder: "Resource type to share" }
+    );
+    if (!kind) return;
+    const id = await vscode24.window.showInputBox({
+      prompt: `ID of the ${kind} to share`,
+      ignoreFocusOut: true
+    });
+    if (!id) return;
+    const baseUrl = resolveEnvironment().apiUrl.replace(/\/api\/v1\/?$/, "");
+    const path7 = kind === "vault" ? "vault" : kind;
+    const shareUrl = `${baseUrl}/${path7}/${id}`;
+    await vscode24.env.clipboard.writeText(shareUrl);
+    const open = await vscode24.window.showInformationMessage(`Share link copied:
+${shareUrl}`, "Open link");
+    if (open === "Open link") {
+      await vscode24.env.openExternal(vscode24.Uri.parse(shareUrl));
+    }
+  } catch (err) {
+    vscode24.window.showErrorMessage(`Failed to build share link: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/chats.ts
+var vscode25 = __toESM(require("vscode"), 1);
+function requireCloudClient6() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+async function pickConversation(placeHolder = "Select a conversation") {
+  const client = requireCloudClient6();
+  const res = await client.chats.list(100);
+  const items = res.items || [];
+  if (items.length === 0) {
+    vscode25.window.showInformationMessage("No conversations found.");
+    return void 0;
+  }
+  const selected = await vscode25.window.showQuickPick(
+    items.map((c) => ({
+      label: c.title || c.name || `Chat ${String(c.id).substring(0, 8)}`,
+      description: c.updatedAt ? new Date(c.updatedAt).toLocaleString() : c.id,
+      conversation: c
+    })),
+    { placeHolder }
+  );
+  return selected?.conversation;
+}
+async function pickChannel(conversationId) {
+  const client = requireCloudClient6();
+  const res = await client.chats.channels(conversationId);
+  const channels = res.items || [];
+  const items = [
+    { label: "General (default channel)", description: "No channel filter", id: "", name: "general" },
+    ...channels.map((ch) => ({
+      label: `#${ch.name || ch.slug || ch.id}`,
+      description: ch.id,
+      id: ch.id,
+      name: ch.name || ch.slug || ch.id
+    }))
+  ];
+  const selected = await vscode25.window.showQuickPick(items, { placeHolder: "Target channel" });
+  if (!selected) return void 0;
+  return { id: selected.id, name: selected.name };
+}
+async function openChatCommand(conversationId, refreshCb) {
+  try {
+    const client = requireCloudClient6();
+    let conversation = conversationId ? { id: conversationId } : await pickConversation();
+    if (!conversation) return;
+    const res = await client.chats.messages(conversation.id, 50);
+    const messages = res.items || [];
+    const actions = [
+      { label: "$(edit) Send a message\u2026", action: "send" },
+      { label: "$(symbol-channel) Manage channels\u2026", action: "channels" },
+      { label: "$(refresh) Refresh messages", action: "refresh" }
+    ];
+    const selected = await vscode25.window.showQuickPick(
+      [
+        ...actions,
+        ...messages.map((m2) => ({
+          label: String(m2.content || m2.body || m2.text || "").slice(0, 120) || "(empty message)",
+          description: m2.senderName || m2.authorId || m2.userId || "",
+          detail: m2.createdAt ? new Date(m2.createdAt).toLocaleString() : void 0,
+          message: m2
+        }))
+      ],
+      { placeHolder: `${messages.length} messages in conversation`, matchOnDescription: true }
+    );
+    if (!selected) return;
+    if ("action" in selected) {
+      if (selected.action === "send") {
+        await sendChatMessageCommand(conversation.id, refreshCb);
+      } else if (selected.action === "channels") {
+        await manageChatChannelsCommand(conversation.id);
+      } else {
+        await openChatCommand(conversation.id, refreshCb);
+      }
+      return;
+    }
+    const m = selected.message;
+    vscode25.window.showInformationMessage(
+      `${m.senderName || m.authorId || m.userId || "Message"}
+
+${m.content || m.body || m.text || ""}`,
+      { modal: true }
+    );
+  } catch (err) {
+    vscode25.window.showErrorMessage(`Failed to open chat: ${err?.message || String(err)}`);
+  }
+}
+async function sendChatMessageCommand(conversationId, refreshCb) {
+  try {
+    const client = requireCloudClient6();
+    let target = conversationId;
+    if (!target) {
+      const conversation = await pickConversation("Send a message to\u2026");
+      if (!conversation) return;
+      target = conversation.id;
+    }
+    const channel = await pickChannel(target);
+    if (!channel) return;
+    const content = await vscode25.window.showInputBox({
+      prompt: "Message",
+      placeHolder: "Type a message\u2026",
+      ignoreFocusOut: true
+    });
+    if (!content?.trim()) return;
+    await client.chats.sendMessage({
+      conversationId: target,
+      content: content.trim(),
+      channelId: channel.id || null
+    });
+    vscode25.window.showInformationMessage(`Sent to ${channel.name === "general" ? "general" : `#${channel.name}`}.`);
+    refreshCb?.();
+  } catch (err) {
+    vscode25.window.showErrorMessage(`Failed to send message: ${err?.message || String(err)}`);
+  }
+}
+async function manageChatChannelsCommand(conversationId) {
+  try {
+    const client = requireCloudClient6();
+    let target = conversationId;
+    if (!target) {
+      const conversation = await pickConversation("Manage channels in\u2026");
+      if (!conversation) return;
+      target = conversation.id;
+    }
+    const action = await vscode25.window.showQuickPick(
+      [
+        { label: "List channels", value: "list" },
+        { label: "Create channel", value: "create" },
+        { label: "Rename channel", value: "rename" },
+        { label: "Delete channel", value: "delete" }
+      ],
+      { placeHolder: "Channel operation" }
+    );
+    if (!action) return;
+    if (action.value === "create") {
+      const name = await vscode25.window.showInputBox({ prompt: "New channel name" });
+      if (!name?.trim()) return;
+      const ch = await client.chats.createChannel(target, name.trim());
+      vscode25.window.showInformationMessage(`Created channel #${ch.name || name.trim()}.`);
+      return;
+    }
+    const res = await client.chats.channels(target);
+    const channels = res.items || [];
+    if (channels.length === 0) {
+      vscode25.window.showInformationMessage("No custom channels in this conversation.");
+      return;
+    }
+    if (action.value === "list") {
+      await vscode25.window.showQuickPick(
+        channels.map((ch) => ({
+          label: `#${ch.name || ch.slug || ch.id}`,
+          description: ch.id
+        })),
+        { placeHolder: "Channels" }
+      );
+      return;
+    }
+    const picked = await vscode25.window.showQuickPick(
+      channels.map((ch) => ({ label: `#${ch.name || ch.slug || ch.id}`, id: ch.id })),
+      { placeHolder: `Select a channel to ${action.value}` }
+    );
+    if (!picked) return;
+    if (action.value === "rename") {
+      const name = await vscode25.window.showInputBox({ prompt: "New channel name", value: picked.label.replace(/^#/, "") });
+      if (!name?.trim()) return;
+      const updated = await client.chats.renameChannel(target, picked.id, name.trim());
+      vscode25.window.showInformationMessage(`Renamed channel to #${updated.name || name.trim()}.`);
+    } else {
+      const confirm = await vscode25.window.showWarningMessage(
+        `Delete ${picked.label}? Messages move to the general channel.`,
+        { modal: true },
+        "Delete channel"
+      );
+      if (confirm !== "Delete channel") return;
+      await client.chats.deleteChannel(target, picked.id);
+      vscode25.window.showInformationMessage(`Deleted ${picked.label}.`);
+    }
+  } catch (err) {
+    vscode25.window.showErrorMessage(`Channel operation failed: ${err?.message || String(err)}`);
+  }
+}
+
+// src/commands/agents.ts
+var vscode26 = __toESM(require("vscode"), 1);
+function requireCloudClient7() {
+  if (!hasAuth()) {
+    throw new Error('Authentication required. Run "Kylrix: Login / Pair Device" first.');
+  }
+  return getClient();
+}
+async function pickSession(placeHolder = "Select an agent session") {
+  const client = requireCloudClient7();
+  const res = await client.agents.listSessions({ limit: 50 });
+  const items = res.items || [];
+  if (items.length === 0) {
+    vscode26.window.showInformationMessage("No agent sessions yet. Start one first.");
+    return void 0;
+  }
+  const selected = await vscode26.window.showQuickPick(
+    items.map((s) => ({
+      label: s.title || "(Untitled Session)",
+      description: `${s.harness || "gemini"} \xB7 ${s.status || "idle"}`,
+      detail: s.updatedAt ? new Date(s.updatedAt).toLocaleString() : s.id,
+      session: s
+    })),
+    { placeHolder }
+  );
+  return selected?.session;
+}
+async function listAgentSessionsCommand() {
+  try {
+    const session = await pickSession();
+    if (!session) return;
+    const client = requireCloudClient7();
+    const detail = await client.agents.getSession(session.id).catch(() => session);
+    const body = [
+      `Title: ${detail.title || detail.id}`,
+      `Harness: ${detail.harness || "gemini"}`,
+      `Status: ${detail.status || "idle"}`,
+      `Workspace: ${detail.workspaceId || "personal"}`,
+      detail.prompt ? `
+Prompt:
+${detail.prompt}` : ""
+    ].filter(Boolean).join("\n");
+    vscode26.window.showInformationMessage(body, { modal: true });
+  } catch (err) {
+    vscode26.window.showErrorMessage(`Failed to list agent sessions: ${err?.message || String(err)}`);
+  }
+}
+async function startAgentSessionCommand(refreshCb) {
+  try {
+    const client = requireCloudClient7();
+    const title = await vscode26.window.showInputBox({ prompt: "Agent session title" });
+    if (!title) return;
+    const prompt = await vscode26.window.showInputBox({
+      prompt: "Initial prompt / task (optional)",
+      ignoreFocusOut: true
+    });
+    if (prompt === void 0) return;
+    const harness = await vscode26.window.showQuickPick(
+      ["gemini", "claude", "codex", "cursor", "vscode"].map((h) => ({ label: h, value: h })),
+      { placeHolder: "Agent harness" }
+    );
+    if (!harness) return;
+    const item = await client.agents.createHarnessSession({
+      title,
+      prompt: prompt || void 0,
+      harness: harness.value
+    });
+    vscode26.window.showInformationMessage(`Started agent session "${item.title || title}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode26.window.showErrorMessage(`Failed to start agent session: ${err?.message || String(err)}`);
+  }
+}
+async function deleteAgentSessionCommand(sessionId, refreshCb) {
+  try {
+    const client = requireCloudClient7();
+    let target = sessionId;
+    let label = sessionId;
+    if (!target) {
+      const session = await pickSession("Select a session to delete");
+      if (!session) return;
+      target = session.id;
+      label = session.title || session.id;
+    }
+    const confirm = await vscode26.window.showWarningMessage(
+      `Delete agent session "${label}"?`,
+      { modal: true },
+      "Delete session"
+    );
+    if (confirm !== "Delete session") return;
+    await client.agents.deleteSession(target);
+    vscode26.window.showInformationMessage(`Deleted agent session "${label}".`);
+    refreshCb?.();
+  } catch (err) {
+    vscode26.window.showErrorMessage(`Failed to delete agent session: ${err?.message || String(err)}`);
   }
 }
 
@@ -4368,6 +6001,7 @@ function activate(context) {
   const chatsProvider = new ChatsTreeProvider();
   const agentsProvider = new AgentsTreeProvider();
   const trashProvider = new TrashTreeProvider();
+  const workspacesProvider = new WorkspacesTreeProvider();
   const refreshAllViews = () => {
     statusProvider.refresh();
     ideasProvider.refresh();
@@ -4378,62 +6012,105 @@ function activate(context) {
     chatsProvider.refresh();
     agentsProvider.refresh();
     trashProvider.refresh();
+    workspacesProvider.refresh();
     updateStatusBar();
   };
   context.subscriptions.push(
-    vscode17.window.registerTreeDataProvider("kylrix.view.status", statusProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.ideas", ideasProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.goals", goalsProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.vault", vaultProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.totp", totpProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.events", eventsProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.chats", chatsProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.agents", agentsProvider),
-    vscode17.window.registerTreeDataProvider("kylrix.view.trash", trashProvider)
+    vscode27.window.registerTreeDataProvider("kylrix.view.status", statusProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.ideas", ideasProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.goals", goalsProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.vault", vaultProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.totp", totpProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.events", eventsProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.chats", chatsProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.agents", agentsProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.trash", trashProvider),
+    vscode27.window.registerTreeDataProvider("kylrix.view.workspaces", workspacesProvider)
   );
   context.subscriptions.push(
-    vscode17.commands.registerCommand("kylrix.refreshViews", refreshAllViews),
-    vscode17.commands.registerCommand("kylrix.login", () => loginCommand(refreshAllViews)),
-    vscode17.commands.registerCommand(
+    vscode27.commands.registerCommand("kylrix.refreshViews", refreshAllViews),
+    vscode27.commands.registerCommand("kylrix.login", () => loginCommand(refreshAllViews)),
+    vscode27.commands.registerCommand(
       "kylrix.loginWithApiKey",
       () => loginWithApiKey(refreshAllViews).catch(
-        (err) => vscode17.window.showErrorMessage(`API key login failed: ${err?.message || String(err)}`)
+        (err) => vscode27.window.showErrorMessage(`API key login failed: ${err?.message || String(err)}`)
       )
     ),
-    vscode17.commands.registerCommand(
+    vscode27.commands.registerCommand(
       "kylrix.loginWithBrowser",
       () => loginWithBrowser(refreshAllViews).catch(
-        (err) => vscode17.window.showErrorMessage(`Browser login failed: ${err?.message || String(err)}`)
+        (err) => vscode27.window.showErrorMessage(`Browser login failed: ${err?.message || String(err)}`)
       )
     ),
-    vscode17.commands.registerCommand("kylrix.logout", () => logoutCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.whoami", whoamiCommand),
-    vscode17.commands.registerCommand("kylrix.switchAccount", () => switchAccountCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.switchServer", () => switchServerCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.switchWorkspace", () => switchWorkspaceCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.createNote", () => createNoteCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.openNote", (id) => openNoteCommand(id)),
-    vscode17.commands.registerCommand("kylrix.deleteNote", (id) => deleteNoteCommand(id, refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.createGoal", () => createGoalCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.updateGoalProgress", (id) => updateGoalProgressCommand(id, refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.unlockVault", unlockVaultCommand),
-    vscode17.commands.registerCommand("kylrix.lockVault", lockVaultCommand),
-    vscode17.commands.registerCommand("kylrix.createSecret", () => createSecretCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.pullEnv", (id) => pullEnvCommand(id)),
-    vscode17.commands.registerCommand("kylrix.pushEnv", () => pushEnvCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.copyTotpCode", (id) => copyTotpCodeCommand(id)),
-    vscode17.commands.registerCommand("kylrix.addTotp", () => addTotpCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.search", globalSearchCommand),
-    vscode17.commands.registerCommand("kylrix.sync", () => syncCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.connectWorkspace", () => connectWorkspaceCommand(refreshAllViews)),
-    vscode17.commands.registerCommand("kylrix.copyAgentKey", () => copyAgentKeyCommand()),
-    vscode17.commands.registerCommand("kylrix.injectTerminalSecrets", () => injectTerminalSecretsCommand())
+    vscode27.commands.registerCommand("kylrix.logout", () => logoutCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.whoami", whoamiCommand),
+    vscode27.commands.registerCommand("kylrix.switchAccount", () => switchAccountCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.switchServer", () => switchServerCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.switchWorkspace", () => switchWorkspaceCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.createNote", () => createNoteCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.openNote", (id) => openNoteCommand(id)),
+    vscode27.commands.registerCommand("kylrix.editNote", (id) => editNoteCommand(id, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.deleteNote", (id) => deleteNoteCommand(id, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.createGoal", () => createGoalCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.updateGoalProgress", (id) => updateGoalProgressCommand(id, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.unlockVault", unlockVaultCommand),
+    vscode27.commands.registerCommand("kylrix.lockVault", lockVaultCommand),
+    vscode27.commands.registerCommand("kylrix.createSecret", () => createSecretCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.pullEnv", (id) => pullEnvCommand(id)),
+    vscode27.commands.registerCommand("kylrix.pushEnv", () => pushEnvCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.copyTotpCode", (id) => copyTotpCodeCommand(id)),
+    vscode27.commands.registerCommand("kylrix.addTotp", () => addTotpCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.search", globalSearchCommand),
+    vscode27.commands.registerCommand("kylrix.sync", () => syncCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.connectWorkspace", () => connectWorkspaceCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.copyAgentKey", () => copyAgentKeyCommand()),
+    vscode27.commands.registerCommand("kylrix.injectTerminalSecrets", () => injectTerminalSecretsCommand()),
+    vscode27.commands.registerCommand("kylrix.workspaces.list", () => listWorkspacesCommand()),
+    vscode27.commands.registerCommand("kylrix.workspaces.create", () => createWorkspaceCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.workspaces.update", (arg) => updateWorkspaceCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.workspaces.delete", (arg) => deleteWorkspaceCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.workspaces.switch", () => pickAndSwitchWorkspaceCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.workspaces.switchById", (id) => switchWorkspaceById(id, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.workspaces.invite", (arg) => inviteWorkspaceCollaboratorCommand(arg)),
+    vscode27.commands.registerCommand("kylrix.workspaces.collaborators", (arg) => listWorkspaceCollaboratorsCommand(arg)),
+    vscode27.commands.registerCommand("kylrix.collaborators.list", () => listSharedWithMeCommand()),
+    vscode27.commands.registerCommand("kylrix.collaborators.invite", () => inviteCollaboratorCommand()),
+    vscode27.commands.registerCommand("kylrix.collaborators.respond", () => respondCollaboratorCommand()),
+    vscode27.commands.registerCommand("kylrix.collaborators.remove", () => removeCollaboratorCommand()),
+    vscode27.commands.registerCommand("kylrix.objects.list", () => listObjectsCommand()),
+    vscode27.commands.registerCommand("kylrix.identities.list", () => listIdentitiesCommand()),
+    vscode27.commands.registerCommand("kylrix.billing.status", () => billingStatusCommand()),
+    vscode27.commands.registerCommand("kylrix.billing.coins", () => listBillingCoinsCommand()),
+    vscode27.commands.registerCommand("kylrix.billing.checkout", () => checkoutBillingCommand()),
+    vscode27.commands.registerCommand("kylrix.billing.coupon", () => claimCouponCommand()),
+    vscode27.commands.registerCommand("kylrix.tags.list", () => listTagsCommand()),
+    vscode27.commands.registerCommand("kylrix.tags.create", () => createTagCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.tags.delete", (arg) => deleteTagCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.trash.list", () => listTrashCommand()),
+    vscode27.commands.registerCommand("kylrix.trash.restore", (arg) => restoreTrashCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.trash.purge", (arg) => purgeTrashCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.data.export", () => exportDataCommand()),
+    vscode27.commands.registerCommand("kylrix.events.list", () => listEventsCommand()),
+    vscode27.commands.registerCommand("kylrix.events.create", () => createEventCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.createEvent", () => createEventCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.events.delete", (arg) => deleteEventCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.forms.create", () => createFormCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.forms.delete", (arg) => deleteFormCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.flows.create", () => createFlowCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.flows.delete", (arg) => deleteFlowCommand(arg, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.share", () => shareResourceCommand()),
+    vscode27.commands.registerCommand("kylrix.chats.open", (id) => openChatCommand(typeof id === "string" ? id : id?.chatId, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.chats.send", (id) => sendChatMessageCommand(typeof id === "string" ? id : id?.chatId, refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.chats.channels", (id) => manageChatChannelsCommand(typeof id === "string" ? id : id?.chatId)),
+    vscode27.commands.registerCommand("kylrix.agents.list", () => listAgentSessionsCommand()),
+    vscode27.commands.registerCommand("kylrix.agents.start", () => startAgentSessionCommand(refreshAllViews)),
+    vscode27.commands.registerCommand("kylrix.agents.delete", (arg) => deleteAgentSessionCommand(typeof arg === "string" ? arg : arg?.itemId, refreshAllViews))
   );
-  statusBarItem = vscode17.window.createStatusBarItem(vscode17.StatusBarAlignment.Right, 100);
+  statusBarItem = vscode27.window.createStatusBarItem(vscode27.StatusBarAlignment.Right, 100);
   statusBarItem.command = "kylrix.whoami";
   context.subscriptions.push(statusBarItem);
   updateStatusBar();
-  if (vscode17.workspace.workspaceFolders && vscode17.workspace.workspaceFolders.length > 0) {
+  if (vscode27.workspace.workspaceFolders && vscode27.workspace.workspaceFolders.length > 0) {
     connectWorkspaceCommand(refreshAllViews);
   }
   autoSyncOnStartup(refreshAllViews);
@@ -4442,11 +6119,11 @@ function activate(context) {
 function updateStatusBar() {
   if (!statusBarItem) return;
   try {
-    const env4 = resolveEnvironment();
+    const env6 = resolveEnvironment();
     const isAuthed = hasAuth();
-    const ws = env4.workspaceId ? ` [ws:${env4.workspaceId}]` : "";
+    const ws = env6.workspaceId ? ` [ws:${env6.workspaceId}]` : "";
     statusBarItem.text = `$(shield) Kylrix${ws}`;
-    statusBarItem.tooltip = `Server: ${env4.apiUrl}
+    statusBarItem.tooltip = `Server: ${env6.apiUrl}
 Status: ${isAuthed ? "Logged In" : "Local Mode"}
 Click to view identity`;
     statusBarItem.show();
@@ -4458,7 +6135,7 @@ function deactivate() {
   console.log("[Kylrix] Kylrix Extension deactivated.");
 }
 async function copyAgentKeyCommand() {
-  const key = await vscode17.window.showInputBox({
+  const key = await vscode27.window.showInputBox({
     prompt: "Paste your Kylrix agent key to copy it",
     placeHolder: "kyl_aet_\u2026",
     password: true,
@@ -4466,11 +6143,11 @@ async function copyAgentKeyCommand() {
     validateInput: validateAgentTokenInput
   });
   if (!key) return;
-  await vscode17.env.clipboard.writeText(key.trim());
-  vscode17.window.showInformationMessage("Agent key copied.");
+  await vscode27.env.clipboard.writeText(key.trim());
+  vscode27.window.showInformationMessage("Agent key copied.");
 }
 async function injectTerminalSecretsCommand() {
-  const token = await vscode17.window.showInputBox({
+  const token = await vscode27.window.showInputBox({
     prompt: "Paste your Kylrix agent key",
     placeHolder: "kyl_aet_\u2026",
     password: true,
@@ -4478,13 +6155,13 @@ async function injectTerminalSecretsCommand() {
     validateInput: validateAgentTokenInput
   });
   if (!token) return;
-  const terminal = vscode17.window.createTerminal({
+  const terminal = vscode27.window.createTerminal({
     name: "Kylrix Agent",
     env: { KYLRIX_AGENT_KEY: token.trim() },
     isTransient: true
   });
   terminal.show();
-  vscode17.window.showInformationMessage(
+  vscode27.window.showInformationMessage(
     "Opened a new Kylrix terminal with your agent key loaded. The key is not shown in the terminal."
   );
 }

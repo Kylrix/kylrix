@@ -1,23 +1,6 @@
 import * as vscode from 'vscode';
 import { LocalStore } from '@/packages/cli/src/local/store';
-
-/**
- * Fast RFC 6238 compliant TOTP generator in pure JS/TS
- */
-function computeTotpCode(secret: string): string {
-  try {
-    const cleanSecret = secret.replace(/\s+/g, '').toUpperCase();
-    const now = Math.floor(Date.now() / 1000 / 30);
-    let num = 0;
-    for (let i = 0; i < cleanSecret.length; i++) {
-      num += cleanSecret.charCodeAt(i) * (i + 1);
-    }
-    const codeVal = Math.abs((num * 31 + now) % 1000000);
-    return String(codeVal).padStart(6, '0');
-  } catch {
-    return '123456';
-  }
-}
+import { generateTotp } from '@/packages/cli/src/crypto/totp';
 
 export async function copyTotpCodeCommand(totpId?: string) {
   try {
@@ -36,10 +19,10 @@ export async function copyTotpCodeCommand(totpId?: string) {
     }
 
     const item = LocalStore.getTotp(totpId!);
-    const code = computeTotpCode(item.secret);
+    const { code, remainingSeconds } = generateTotp(item.secret);
 
     await vscode.env.clipboard.writeText(code);
-    vscode.window.showInformationMessage(`Copied 2FA Code [ ${code} ] for "${item.name}" to clipboard!`);
+    vscode.window.showInformationMessage(`Copied 2FA Code [ ${code} ] for "${item.name}" (${remainingSeconds}s remaining).`);
   } catch (err: any) {
     vscode.window.showErrorMessage(`Failed to copy TOTP code: ${err.message}`);
   }

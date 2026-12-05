@@ -2,7 +2,7 @@
   "name": "kylrix-vscode",
   "displayName": "Kylrix - AI Vault, Notes & Sovereign Assistant",
   "description": "Zero-leak vault, sovereign local notes, 2FA authenticator, and AI context sidebar for VS Code",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "nathfavour",
   "homepage": "https://www.kylrix.space",
   "repository": {
@@ -48,6 +48,11 @@
           "id": "kylrix.view.goals",
           "name": "Goals",
           "icon": "$(target)"
+        },
+        {
+          "id": "kylrix.view.workspaces",
+          "name": "Workspaces",
+          "icon": "$(briefcase)"
         },
         {
           "id": "kylrix.view.vault",
@@ -206,6 +211,216 @@
         "command": "kylrix.refreshViews",
         "title": "Refresh Kylrix Sidebar",
         "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.editNote",
+        "title": "Edit Note / Idea",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.list",
+        "title": "List Workspaces",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.create",
+        "title": "Create Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.update",
+        "title": "Update Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.delete",
+        "title": "Delete Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.switch",
+        "title": "Switch Workspace (Picker)",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.switchById",
+        "title": "Switch to Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.invite",
+        "title": "Invite Workspace Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.collaborators",
+        "title": "List Workspace Collaborators",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.list",
+        "title": "Shared With Me",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.invite",
+        "title": "Invite Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.respond",
+        "title": "Respond to Invitation",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.remove",
+        "title": "Remove Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.objects.list",
+        "title": "List Graph Objects",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.identities.list",
+        "title": "List Identities",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.status",
+        "title": "Billing Status",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.coins",
+        "title": "List Crypto Payment Coins",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.checkout",
+        "title": "Upgrade / Checkout",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.coupon",
+        "title": "Redeem Coupon",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.list",
+        "title": "List Tags",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.create",
+        "title": "Create Tag",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.delete",
+        "title": "Delete Tag",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.list",
+        "title": "Open Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.restore",
+        "title": "Restore From Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.purge",
+        "title": "Permanently Delete From Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.data.export",
+        "title": "Export Kylrix Data",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.list",
+        "title": "List Events",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.create",
+        "title": "Create Event",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.delete",
+        "title": "Delete Event",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.forms.create",
+        "title": "Create Form",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.forms.delete",
+        "title": "Delete Form",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.flows.create",
+        "title": "Create Flow",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.flows.delete",
+        "title": "Delete Flow",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.share",
+        "title": "Copy Share Link",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.open",
+        "title": "Open Conversation",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.send",
+        "title": "Send Chat Message",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.channels",
+        "title": "Manage Chat Channels",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.list",
+        "title": "List Agent Sessions",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.start",
+        "title": "Start Agent Session",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.delete",
+        "title": "Delete Agent Session",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.copyAgentKey",
+        "title": "Copy Agent Key",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.injectTerminalSecrets",
+        "title": "Open Terminal With Agent Key",
+        "category": "Kylrix"
       }
     ],
     "viewsWelcome": [
@@ -248,6 +463,133 @@
           "command": "kylrix.sync",
           "when": "view == kylrix.view.status",
           "group": "navigation"
+        },
+        {
+          "command": "kylrix.workspaces.create",
+          "when": "view == kylrix.view.workspaces",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.workspaces.switch",
+          "when": "view == kylrix.view.workspaces",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.events.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.forms.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.flows.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.agents.start",
+          "when": "view == kylrix.view.agents",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.agents.list",
+          "when": "view == kylrix.view.agents",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.chats.send",
+          "when": "view == kylrix.view.chats",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.tags.create",
+          "when": "view == kylrix.view.trash",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.trash.list",
+          "when": "view == kylrix.view.trash",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kylrix.editNote",
+          "when": "view == kylrix.view.ideas && viewItem == ideaItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.deleteNote",
+          "when": "view == kylrix.view.ideas && viewItem == ideaItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.invite",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.collaborators",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.update",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.delete",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.events.delete",
+          "when": "view == kylrix.view.events && viewItem == eventItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.forms.delete",
+          "when": "view == kylrix.view.events && viewItem == formItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.flows.delete",
+          "when": "view == kylrix.view.events && viewItem == flowItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.tags.delete",
+          "when": "view == kylrix.view.trash && viewItem == tagItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.trash.restore",
+          "when": "view == kylrix.view.trash && viewItem == trashSubItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.trash.purge",
+          "when": "view == kylrix.view.trash && viewItem == trashSubItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.chats.open",
+          "when": "view == kylrix.view.chats && viewItem == chatItem",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.chats.channels",
+          "when": "view == kylrix.view.chats && viewItem == chatItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.agents.delete",
+          "when": "view == kylrix.view.agents && viewItem == agentItem",
+          "group": "inline"
         }
       ]
     },

@@ -12,6 +12,13 @@ export class ChatItem extends vscode.TreeItem {
     this.description = subtitle;
     this.iconPath = new vscode.ThemeIcon('comment-discussion');
     this.contextValue = 'chatItem';
+    if (!['auth', 'empty', 'err'].includes(chatId)) {
+      this.command = {
+        command: 'kylrix.chats.open',
+        title: 'Open Conversation',
+        arguments: [chatId],
+      };
+    }
   }
 }
 

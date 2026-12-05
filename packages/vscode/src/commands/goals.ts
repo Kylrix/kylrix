@@ -35,9 +35,8 @@ export async function createGoalCommand(refreshCb?: () => void) {
       try {
         const cloudGoal = await getClient().goals.create({
           title,
-          targetValue: parseFloat(targetVal || '100'),
-          unit: unit || '%',
-        } as any);
+          status: 'in_progress',
+        });
         LocalStore.markGoalSynced(item.id, cloudGoal.id);
       } catch {}
     }
@@ -89,10 +88,8 @@ export async function updateGoalProgressCommand(goalId?: string, refreshCb?: () 
 
     if (hasAuth()) {
       try {
-        await getClient().goals.update(existing.cloudId || goalId!, {
-          progress: currentValue,
-          status,
-        } as any);
+        // Cloud goals track workflow status only; numeric progress stays local.
+        await getClient().goals.update(existing.cloudId || goalId!, { status });
       } catch {}
     }
 

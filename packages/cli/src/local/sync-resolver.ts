@@ -442,7 +442,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
           const created = await client.goals.create({
             title: item.title,
             description: item.description,
-            status: item.status || 'not_started',
+            status: item.status === 'not_started' ? 'todo' : item.status === 'completed' ? 'done' : item.status || 'todo',
             workspaceId: opts.workspace,
           } as any);
           db.prepare("UPDATE goals SET sync_status = 'synced', cloud_id = ?, is_local = 1 WHERE id = ?").run(created.id, item.id);
@@ -533,6 +533,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
                 const created = await client.ideas.create({
                   title: item.title,
                   content: item.content,
+                  category: item.category || undefined,
                   tags: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : undefined,
                   workspaceId: opts.workspace,
                 });
@@ -553,7 +554,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
                 const created = await client.goals.create({
                   title: item.title,
                   description: item.description,
-                  status: item.status || 'not_started',
+                  status: item.status === 'not_started' ? 'todo' : item.status === 'completed' ? 'done' : item.status || 'todo',
                   workspaceId: opts.workspace,
                 } as any);
                 item.syncStatus = 'synced';
