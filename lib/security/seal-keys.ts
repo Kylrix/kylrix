@@ -22,7 +22,8 @@ import {
  *
  * Rotating the env root only re-seals the seal root; vault data and per-user
  * keys are never touched. Disabling convenience mode deletes the managed
- * keychain row, the sealed password, the SEK and the legacy escrow row.
+ * keychain row, the sealed managed password and the legacy escrow row, but
+ * keeps the user's SEK because the same key seals BYOK provider keys.
  */
 
 const DDL = [
@@ -579,7 +580,11 @@ export async function provisionManagedVaultForUser(
   return task;
 }
 
-/** Deletes every managed/escrow artifact for a user. */
+/**
+ * Deletes the managed wrapper and escrow rows for a user. The shared per-user
+ * SEK is kept: it also seals BYOK provider keys, so deleting it would strand
+ * credentials that have nothing to do with convenience mode.
+ */
 export async function disableManagedKeys(userId: string): Promise<void> {
   await ensureSealTables();
   if (!(await hasPersonalKeychain(userId))) {
@@ -595,7 +600,6 @@ export async function disableManagedKeys(userId: string): Promise<void> {
 
   await setConvenienceEnabled(userId, false);
   await db.delete(schema.managedKeySeals).where(eq(schema.managedKeySeals.userId, userId));
-  await db.delete(schema.userSealKeys).where(eq(schema.userSealKeys.userId, userId));
   await db.delete(schema.userConvenienceSessions).where(eq(schema.userConvenienceSessions.userId, userId));
 
   const keychainIds = Array.from(new Set([
