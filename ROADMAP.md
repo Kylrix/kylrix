@@ -1,74 +1,62 @@
 # 🎯 Kylrix Roadmap
 
-High-level engineering vision, systemic architectural objectives, and decade-scale product pillars for the Kylrix ecosystem.
+High-level engineering vision and the five decade-scale pillars, with status reconciled against the code on 2026-12-05. Executable detail lives in [`ROADMAPS/`](./ROADMAPS/README.md); tactical issues in [`TODO.md`](TODO.md). Contributor rewards: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-For tactical issues, pain points, and current sprints, see [**`TODO.md`**](TODO.md).  
-For the developer reward program, see [**`CONTRIBUTING.md`**](CONTRIBUTING.md).
+Legend: `[x]` shipped and verified · `[ ]` open (partial work named).
+
+**Current reality:** Better Auth + Turso are canonical, passkey sign-in is fixed (`4b27f86`), and most product surfaces exist. The top release risks are not vision items — they are P0 gaps: workspace object reads lack membership checks, the realtime worker is unauthenticated, audit logging writes to a dead stub, Sudo is client-only, billing has no cancellation/receipts, file storage was removed while the UI still calls it, and the Docker build still patches a deleted `lib/appwrite/` directory. See `ROADMAPS/OPERATIONS_QUALITY.md` and `ROADMAPS/SECURITY_VAULT.md` before starting new pillars.
 
 ---
 
 ## 🚀 Pillar 1: Appwrite Phase-Out & Pure Better Auth / Turso Transition
 
-Our primary systemic objective is eliminating third-party backend bloat and establishing a lean, sovereign stack powered by **Better Auth** and **Turso (libSQL)**.
-
-- [ ] **Zero-Appwrite Runtime & Dependency Eviction**:
-  - Completely eradicate `@appwrite.io/console`, Appwrite client/server SDKs, and legacy admin singletons from the entire codebase.
-  - Eliminate all remaining `lib/appwrite/` utilities, Appwrite DI adapters, and legacy document/collection abstractions.
-  - Deprecate `appwrite.config.json` and remove the multi-container MariaDB/Redis Appwrite stack from self-host environments.
-- [ ] **First-Class Better Auth Architecture**:
-  - Migrate all session handling, email/password, social OAuth 2.1, passkey/WebAuthn, and MFA flows to a unified Better Auth instance.
-  - Implement zero-overhead server session validation across Next.js middleware, Server Actions, and `/api/v1` routes.
-  - Native multi-tenant workspace scoping directly integrated into Better Auth organization plugins.
-- [ ] **Canonical Turso (libSQL) Relational Layer**:
-  - Consolidate all primary tables (notes, goals, workspaces, agents, vaults, forms, flows) onto Turso using Drizzle ORM.
-  - Ensure zero runtime schema drift between embedded local SQLite (`@kylrix/cli`, LocalEngine) and remote distributed Turso instances.
-  - Build automated database migration tooling to transition legacy self-hosted instances from Appwrite/MariaDB to pure Turso / SQLite.
+- [x] **Zero-Appwrite runtime** — no `appwrite`/`node-appwrite` dependency, `lib/appwrite/` deleted, primary CRUD on Drizzle/Turso. Passkey/auth sessions are Better Auth.
+- [ ] **Final residue removal** — delete `appwrite.config.json`, rename `context/appwrite-context.tsx` and remaining `appwriteAccountId` migration shims, and remove the Appwrite compose/provision path. The Dockerfile currently `sed`-patches a deleted directory and breaks builds.
+- [ ] **First-Class Better Auth Architecture** — sessions/OTP/passkeys/2FA/OAuth are on Better Auth; still open: organization/workspace scoping via Better Auth plugins, email verification policy, server-side MFA enablement, and OAuth client scope policy.
+- [x] **Canonical Turso (libSQL) Relational Layer** — 89 tables in `turso-schema.sql`, Drizzle definitions and repository in `lib/db`; CLI and app share libSQL.
+- [ ] **Migration tooling & drift checks** — no `./drizzle` migrations or version table; `form_responses` is missing from `lib/db/schema.ts`. Add generated migrations, a startup preflight, and Appwrite→Turso importer hardening.
 
 ---
 
 ## 🏛️ Pillar 2: Anti-Fragile Zero-Vendor Architecture
 
-User data and local agent cognition must outlive cloud infrastructure providers and operate with 100% offline survivability.
-
-- [ ] **Multi-Model Local Inference Orchestration**:
-  - Direct zero-latency integration with local Ollama, llama.cpp, and vLLM runtimes alongside cloud LLMs.
-  - Context caching and semantic routing across local models and remote reasoning models without leaking unencrypted project prompts.
-- [ ] **Multi-Engine Storage Agnosticism**:
-  - Seamless migration pathways between embedded SQLite (local/node:sqlite), distributed Turso (libSQL), and standalone Postgres backends without app-level schema divergence.
-- [ ] **WebAssembly (WASM) Local Cryptographic Primitives**:
-  - Portable, audit-grade WebAssembly compilation for Argon2id, AES-256-GCM, and Ed25519 signatures across both browser workers and embedded terminal runtimes.
+- [ ] **Multi-Model Local Inference** — no Ollama/llama.cpp/vLLM integration. First step: localhost Ollama with a “never fall back to cloud” private-workspace switch.
+- [ ] **Multi-Engine Storage Agnosticism** — Drizzle is SQLite/libSQL-only; embedded SQLite works, Postgres does not. Treat as a dialect-abstraction project, not a config flag.
+- [ ] **Portable Crypto Primitives** — Argon2id ships via WASM (`hash-wasm`), AES-256-GCM uses WebCrypto, Ed25519 identity keys use `@noble`, and OAuth JWKS is EdDSA via Better Auth. Open: Worker offloading for Argon2, versioned envelopes, and a post-quantum migration plan.
 
 ---
 
 ## 🤖 Pillar 3: Autonomous Agent Mesh & Sovereign Workspaces
 
-Workspaces are first-class execution domains shared equally between human developers and autonomous AI agents.
-
-- [ ] **Decentralized Agent Mesh Protocol**:
-  - WebRTC and Libp2p direct peer-to-peer tunnels allowing local IDE agents (Cursor, Windsurf, Claude Code, AGY) to coordinate sub-tasks across separate machines with zero intermediary relay.
-- [ ] **Granular Object-Level Capability Grants**:
-  - Cryptographic object capabilities (O-Caps) granting subagents ephemeral, read-only or read-write access to specific notes, credentials, or task trees without exposing the whole workspace.
-- [ ] **Self-Synthesizing Cross-Tool Memory Layer**:
-  - Real-time directory-by-directory context distillation capturing decisions made across Claude, Cursor, Antigravity, and terminal CLI sessions into unified, searchable graph memory.
+- [x] **Agent foundations** — Kylie/Sidekick runtime, workspace-scoped sessions, 56-tool registry, BYOK, sealed agent reads, WebMCP, durable scheduler jobs.
+- [ ] **Decentralized Agent Mesh** — no WebRTC/libp2p or A2A messaging. Flows are declarative and the client executor only dispatches UI actions; there is no user-code sandbox to build yet.
+- [ ] **Object-Level Capability Grants (O-Caps)** — agents receive workspace-level access today; no per-object ephemeral grants.
+- [ ] **Self-Synthesizing Cross-Tool Memory** — no context distillation from IDEs/CLI/agents.
 
 ---
 
 ## 🔐 Pillar 4: Zero-Leak Project Environments & Keychains
 
-Development environments and production secrets must remain impenetrable across compromised runtimes.
-
-- [ ] **Hardware Security Module (HSM) & Secure Enclave Integration**:
-  - Native bridging with Apple Secure Enclave, YubiKey, and Linux TPM2 for holding MasterPass root entropy without exposing private keys to system RAM.
-- [ ] **Automated Ephemeral Secret Injection**:
-  - Dynamic `kylrix exec --env <project> -- <command>` running child build processes with injected RAM-only environment variables that immediately purge on process termination.
-- [ ] **Real-Time Secret Revocation & Leak Sentinel**:
-  - Background memory sanitizer continuously checking outgoing agent tool outputs against active encrypted secret hashes before dispatching to remote inference APIs.
+- [x] **Vault primitives** — Argon2id + AES-GCM, passkey PRF unlock, MasterPass setup/reset, deterministic vault workflows, encrypted keychain.
+- [x] **Ephemeral secret injection** — `kylrix exec` injects unlocked env vars into a child process without writing them to disk.
+- [ ] **Zero-knowledge by default** — managed convenience unlock is default-on and server-decryptable; decide default-off + disclosure or stop calling the product zero-knowledge. Remove the passkey fallback seed.
+- [ ] **HSM / Secure Enclave / TPM2** — not implemented; start with WebAuthn/YubiKey hmac-secret.
+- [ ] **Secret leak sentinel** — no scan of outgoing agent/tool output against active secret hashes before remote inference.
 
 ---
 
 ## 🌐 Pillar 5: Decentralized Real-Time Sync & Sovereign Identity
 
-- [ ] **Conflict-Free Replicated Data Types (CRDT) for Relational State**:
-  - Upgrading local SQLite and cloud replication engines to conflict-free relational CRDTs for multi-device live editing with zero merge collisions.
-- [ ] **Decentralized Identifiers (DID) & Passkey Sovereignty**:
-  - Cross-platform WebAuthn/Passkey identity verification enabling self-sovereign accounts without third-party OAuth provider dependencies.
+- [x] **Sovereign passkey identity** — passkeys sign in and unlock the vault; no third-party OAuth dependency required.
+- [x] **Local-first sync** — LocalEngine/RxDB outbox, retries, tombstones, notes replication.
+- [ ] **CRDT for relational state** — `crdt` columns/helpers exist but no write path uses them; pull is notes-only and conflicts are last-write-wins. Decide merge semantics before claiming CRDT.
+- [ ] **Decentralized Identifiers (DID)** — not started; passkey accounts are the current sovereign primitive.
+- [ ] **Authorized realtime** — the realtime worker is unauthenticated and user-room-only; add signed room tokens and workspace rooms before building collaborative presence.
+
+---
+
+## How this file stays honest
+
+1. Detailed status, evidence and sequencing live in `ROADMAPS/<domain>.md`; this file only summarizes direction.
+2. Check off an item only when its `ROADMAPS` counterpart is verified in code.
+3. Delete vision items that no longer fit; do not carry dead pillars for appearance.

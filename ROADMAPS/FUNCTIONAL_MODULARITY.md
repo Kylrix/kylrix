@@ -67,20 +67,21 @@ export interface SystemTool<TInput = any, TOutput = any> {
 ```
 
 #### Actionable Execution Phases
-- [ ] **Phase 1.1**: Define the universal `SystemTool` interface and registry in `lib/tools/registry.ts`.
+- [ ] **Phase 1.1 (partial)**: `lib/tools/registry.ts` exists with 56 tool definitions consumed by UI and agent paths, but it uses loose `Record<string, any>` parameters and `{success,data,error}` results. Replace it with the typed `SystemTool` interface (Zod in/out, invocation context) in `lib/tools/registry.ts`.
 - [ ] **Phase 1.2**: Implement input/output Zod validation middleware that executes uniformly across all transport adapters.
-- [ ] **Phase 1.3**: Migrating existing `ApiResources` functions in `lib/api/resources.ts` to register as declarative `SystemTool` instances.
-- [ ] **Phase 1.4**: Standardize error envelope signatures (handling `PaymentRequiredError`, `NotFoundError`, `UnauthorizedError`) across all tools.
+- [ ] **Phase 1.3**: Migrate existing `ApiResources` functions in `lib/api/resources.ts` (4,853 lines) to register as declarative `SystemTool` instances.
+- [ ] **Phase 1.4**: Standardize error envelope signatures (handling `PaymentRequiredError`, `NotFoundError`, `UnauthorizedError`) across all tools — including the currently divergent 429 shape.
 
 ---
 
 ### Item 2: Primitive Layer Consolidation (CRUD, Search, Sync, Vault, Execution)
 
 #### Problem & Current State
-The primitives themselves currently hold transport-aware logic or dual-path fallbacks:
-- `secure-ops/projects.ts` contains fallback logic between Turso SQLite queries and legacy Appwrite calls.
-- `lib/services/sync-engine.ts` handles payload prefix parsing (`cred:`, `totp:`, `note:`) with entity-specific flush handlers (`flushNotePending`, `flushGoalPending`).
+The primitives themselves still mix transport concerns and bypass the shared layer:
+- `lib/api/resources.ts` (4,853 lines) and `lib/actions/turso-ops.ts` (2,841 lines) contain hand-built query paths even though `lib/db/repository.ts` provides a Drizzle repository.
+- `lib/services/sync-engine.ts` handles payload prefix parsing (`cred:`, `totp:`, `note:`) with six entity-specific flush handlers (`flushNotePending`, `flushGoalPending`, `flushCredentialPending`, `flushTotpPending`, `flushEventPending`, `flushFormPending`).
 - Local-first hydration in UI hooks independently implements cache check fallbacks (`f_notes_list`, `f_notes_list_guest`).
+- Workspace reads in `lib/workspaces/workspace-payloads.ts` take a caller-supplied `workspaceId` without a membership predicate (see `DATA_SYNC_STORAGE.md` P0).
 
 #### Architectural Specification
 Extract and streamline building blocks into fundamental, reusable engine primitives:
@@ -93,9 +94,9 @@ Extract and streamline building blocks into fundamental, reusable engine primiti
    - Single-pass decryption pipeline consolidating MasterPass key unwrapping, DEK AES-GCM, and MEK fallback logic.
 
 #### Actionable Execution Phases
-- [ ] **Phase 2.1**: Refactor entity sync flushes in `autonomicSyncEngine` to use an entity-adapter map (`Map<string, SyncAdapter>`), eliminating hardcoded `if/else` checks for `cred:`, `totp:`, `note:`, `goal:`.
-- [ ] **Phase 2.2**: Unify database query generation across all entities using `lib/db/queries.ts` and `TursoDatabaseAdapter`.
-- [ ] **Phase 2.3**: Eliminate dual-path Appwrite fallbacks from primary CRUD operations, routing 100% of entity operations through canonical Turso/Drizzle definitions.
+- [ ] **Phase 2.1**: Refactor entity sync flushes in `autonomicSyncEngine` to use an entity-adapter map (`Map<string, SyncAdapter>`), eliminating the six hardcoded `flush*Pending` handlers for `cred:`, `totp:`, `note:`, `goal:`, `event:`, `form:`.
+- [ ] **Phase 2.2 (partial)**: `lib/db/repository.ts` is a live Drizzle-based repository, but `lib/api/resources.ts` and `lib/actions/turso-ops.ts` still carry hand-built query paths. Finish adoption across both.
+- [x] **Phase 2.3**: Dual-path Appwrite fallbacks are gone from primary CRUD (`lib/appwrite/` deleted; `secure-ops/projects.ts` queries Turso only). Remaining Appwrite references are legacy column names, one config file and compose services — tracked in `OPERATIONS_QUALITY.md`.
 
 ---
 
@@ -197,9 +198,9 @@ Unify agent execution with human execution:
 - Dynamic tool registration allows plugins or runtime extension packages (`packages/`) to inject new tools into the registry at startup.
 
 #### Actionable Execution Phases
-- [ ] **Phase 5.1**: Build capability-checking middleware validating token scopes / O-Cap grants against `SystemTool.id`.
-- [ ] **Phase 5.2**: Provide runtime tool discovery endpoint for AI agents (`/api/v1/tools/catalog`).
-- [ ] **Phase 5.3**: Ensure CLI (`@kylrix/cli`), VS Code extension (`packages/vscode`), and Web MCP runtimes call identical tool dispatchers.
+- [ ] **Phase 5.1 (partial)**: `lib/tools/gate.ts` already enforces feature entitlements per tool. Add cryptographic Object-Capability (O-Cap) grants mapped to `SystemTool.id`; today no O-Cap token type exists.
+- [ ] **Phase 5.2**: Provide runtime tool discovery endpoint for AI agents (`/api/v1/tools/catalog`) — it does not exist; MCP catalog is still hand-maintained in `lib/mcp/tool-catalog.ts`.
+- [ ] **Phase 5.3**: Make CLI (`@kylrix/cli`), VS Code (`packages/vscode`), bots and Web MCP call the same dispatcher. Today CLI/VS Code call REST; bots call `ApiResources`/direct helpers.
 
 ---
 
