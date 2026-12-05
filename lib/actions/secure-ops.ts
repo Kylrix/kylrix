@@ -84,8 +84,6 @@ import {
 } from './secure-ops/projects';
 
 import {
-  mintDailyLoginSecure,
-  runTokenOperationSecure,
   recordAnonymizedTelemetrySecure,
   dispatchEmailSecure,
   getSharedProfilesSecure,
@@ -116,7 +114,6 @@ import {
   isFollowingSecure,
   getFollowStatsSecure,
   getFollowListSecure,
-  listMainWalletsSecure,
   listRowsSecure,
   getRowSecure,
   promotethreadResourceThreadToStorySecure,
@@ -248,8 +245,6 @@ export {
   postThreadMessageSecure,
   deleteThreadSecure,
   approveProjectJoinRequestSecure,
-  mintDailyLoginSecure,
-  runTokenOperationSecure,
   recordAnonymizedTelemetrySecure,
   dispatchEmailSecure,
   
@@ -289,7 +284,6 @@ export {
   isFollowingSecure,
   getFollowStatsSecure,
   getFollowListSecure,
-  listMainWalletsSecure,
   listRowsSecure,
   getRowSecure,
   promotethreadResourceThreadToStorySecure,

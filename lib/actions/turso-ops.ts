@@ -295,11 +295,6 @@ export async function consolidateUserByEmail(
         await db.update(schema.profiles).set({ userId: canonicalId }).where(inArray(schema.profiles.userId, duplicateIds)).catch(() => {});
       }
 
-      for (const dupId of duplicateIds) {
-        await db.update(schema.wallets).set({ ownerId: `user:${canonicalId}` }).where(eq(schema.wallets.ownerId, `user:${dupId}`)).catch(() => {});
-        await db.update(schema.wallets).set({ ownerId: canonicalId }).where(eq(schema.wallets.ownerId, dupId)).catch(() => {});
-      }
-
       await db
         .update(schema.user)
         .set({
@@ -2421,36 +2416,6 @@ export async function upsertSubscriptionTurso(data: typeof schema.subscriptions.
   }
 }
 
-export async function upsertWalletTurso(data: typeof schema.wallets.$inferInsert) {
-  try {
-    await rejectDirectActionCall();
-    const updatedAt = data.updatedAt || new Date().toISOString();
-    const payload = { ...data, updatedAt };
-    await db.insert(schema.wallets).values(payload).onConflictDoUpdate({
-      target: schema.wallets.id,
-      set: payload,
-    });
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
-}
-
-export async function upsertKylrixTokenLedgerTurso(data: typeof schema.kylrixTokenLedger.$inferInsert) {
-  try {
-    await rejectDirectActionCall();
-    const updatedAt = data.updatedAt || new Date().toISOString();
-    const payload = { ...data, updatedAt };
-    await db.insert(schema.kylrixTokenLedger).values(payload).onConflictDoUpdate({
-      target: schema.kylrixTokenLedger.id,
-      set: payload,
-    });
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
-}
-
 export async function upsertTelegramConnectionTurso(data: typeof schema.telegramConnections.$inferInsert) {
   try {
     await rejectDirectActionCall();
@@ -2471,45 +2436,6 @@ export async function upsertTelegramConnectionTurso(data: typeof schema.telegram
   } catch (err: any) {
     console.warn('[upsertTelegramConnectionTurso] Warning:', err.message);
     return { success: false, error: err.message };
-  }
-}
-
-export async function getUserTokenBalanceAction(userId: string) {
-  try {
-    if (!userId) return null;
-    const { desc } = await import('drizzle-orm');
-    const rows = await db
-      .select({
-        balanceAfterMicro: schema.kylrixTokenLedger.balanceAfterMicro,
-      })
-      .from(schema.kylrixTokenLedger)
-      .where(eq(schema.kylrixTokenLedger.userId, userId))
-      .orderBy(desc(schema.kylrixTokenLedger.createdAt))
-      .limit(50);
-
-    for (const r of rows) {
-      if (r.balanceAfterMicro !== null && r.balanceAfterMicro !== undefined && String(r.balanceAfterMicro).trim() !== '') {
-        const micro = BigInt(String(r.balanceAfterMicro));
-        const amount = (Number(micro) / 1_000_000).toFixed(6).replace(/\.?0+$/, '');
-        return { amountMicro: micro.toString(), amount, symbol: '$KYLRIX' };
-      }
-    }
-    return { amountMicro: '0', amount: '0', symbol: '$KYLRIX' };
-  } catch (_err) {
-    return null;
-  }
-}
-
-export async function getUserWalletsAction(userId: string) {
-  try {
-    if (!userId) return [];
-    const rows = await db
-      .select()
-      .from(schema.wallets)
-      .where(eq(schema.wallets.ownerId, `user:${userId}`));
-    return rows;
-  } catch {
-    return [];
   }
 }
 

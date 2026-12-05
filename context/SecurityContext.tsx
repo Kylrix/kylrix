@@ -78,7 +78,7 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  // Background security enclave hydrate on auth (keychain + identity + wallets)
+  // Background security enclave hydrate on auth (keychain + identity)
   useEffect(() => {
     if (!user?.$id) return;
     void syncKeychainLocal();

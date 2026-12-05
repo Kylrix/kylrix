@@ -58,21 +58,12 @@ describe('topbar helpers', () => {
       identity: {
         displayName: 'Kylrix User',
         username: 'kylrix',
-        walletConnected: true,
       },
     });
 
     expect(surface.currentApp).toBe('connect');
     expect(surface.identity.displayName).toBe('Kylrix User');
-    expect(surface.showConnectCta).toBe(false);
-
-    const disconnectedSurface = createConnectTopbarSurface({
-      identity: {
-        displayName: 'Guest',
-        walletConnected: false,
-      },
-    });
-    expect(disconnectedSurface.showConnectCta).toBe(true);
+    expect(surface.showConnectCta).toBe(true);
   });
 
   it('creates ecosystem panel items with selected indicator', () => {

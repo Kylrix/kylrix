@@ -40,7 +40,6 @@ import {
     Lock,
     Hash,
     Plus,
-    Zap,
     EyeOff,
     Eye,
     Lightbulb,
@@ -75,7 +74,6 @@ import { IdentityAvatar, IdentityName } from '../common/IdentityBadge';
 import { buildNoteAttachmentMetadata } from '@/sdk';
 import { hasPaidKylrixPlan } from '@/lib/utils';
 import { showUpgradeIsland } from '@/lib/upgrade-island';
-import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useSudo } from '@/context/SudoContext';
 import { PresenceService } from '@/lib/services/presence';
 
@@ -247,12 +245,10 @@ export const ChatWindow = ({
     const channelLoadRef = useRef<string | null>(null);
     const messageLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { openFileDrawer } = useUnifiedFileDrawer();
-    const { open: openUnifiedDrawer } = useUnifiedDrawer();
     const { openSidebar, closeSidebar } = useDynamicSidebar();
     const { openOverlay, closeOverlay } = useOverlay();
     const [_isPending, startTransition] = useTransition();
     const isProPlan = hasPaidKylrixPlan(user);
-    const { openWalletWithIntent } = useWalletOverlay();
     const _searchParams = useSearchParams();
 
     const partnerId = useMemo(() => {
@@ -262,18 +258,6 @@ export const ChatWindow = ({
         if (type !== 'direct' || !user?.$id) return null;
         return conversation.participants?.find((p: string) => p !== user.$id) || null;
     }, [conversation, user?.$id]);
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const handleTip = () => {
-        if (!partnerId) return;
-        setAnchorEl(null);
-        openWalletWithIntent({
-            mode: 'send',
-            toUser: {
-                id: partnerId,
-                username: conversation?.name?.replace(/^@/, '') || 'User',
-                displayName: conversation?.name || 'User'}});
-    };
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -2763,25 +2747,7 @@ export const ChatWindow = ({
                                 </div>
                             </div>
 
-                            <div className="mb-4 grid grid-cols-2 gap-1.5">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const msg = messageAnchorEl.msg;
-                                        setMessageAnchorEl(null);
-                                        openUnifiedDrawer('zap', {
-                                            targetId: msg.$id,
-                                            source: 'ecosystem',
-                                            targetKind: 'chat',
-                                            targetOwnerId: msg.senderId,
-                                            authorName: conversationDisplayName || 'Message Author',
-                                        });
-                                    }}
-                                    className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#F59E0B]/50 bg-black px-2 py-3 text-sm font-bold text-white hover:border-[#F59E0B]"
-                                >
-                                    <Zap size={16} className="shrink-0 text-[#F59E0B]" />
-                                    <span className="truncate">Zap</span>
-                                </button>
+                            <div className="mb-4 grid grid-cols-1 gap-1.5">
                                 <button
                                     type="button"
                                     onClick={() => handleReply(messageAnchorEl.msg)}

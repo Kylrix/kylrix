@@ -39,7 +39,6 @@ export interface AgenticExecutionContext {
     opts?: { blocks?: AgenticMessageBlock[] }) => void;
   openDrawer?: (type: string, payload?: Record<string, unknown>) => void;
   openDetailOverlay?: (kind: string, id: string) => void;
-  openWalletWithIntent?: (intent: any) => void;
   recordSessionObject?: (payload: {
     objectId: string;
     objectType: string;
@@ -125,19 +124,14 @@ async function executeAgenticToolCall(
     }
 
     // ── Drawers / UI chrome ─────────────────────────────────────
-    if (key === 'ui.open_drawer' || key === 'create_or_select_agent' || key === 'open_wallet_funding') {
+    if (key === 'ui.open_drawer' || key === 'create_or_select_agent') {
       const drawerType =
-        key === 'open_wallet_funding'
-          ? 'wallet'
-          : key === 'create_or_select_agent'
-            ? 'agent-create'
-            : String(args.drawer || 'agent-create');
+        key === 'create_or_select_agent'
+          ? 'agent-create'
+          : String(args.drawer || 'agent-create');
       ctx.openDrawer?.(drawerType, {
         name: args.name,
         goal: args.goal,
-        amount: args.amount,
-        chainId: args.chainId,
-        intentId: args.intentId,
         agentId: args.agentId || call.specifier});
       ctx.onClose?.();
       return { success: true, summary: `Opened ${drawerType} drawer` };
@@ -661,125 +655,6 @@ async function executeAgenticToolCall(
         await deleteRow('passwordManagerDb', 'workflows', delId);
       }
       return { success: true, summary: `Deleted ${type}: ${delId}` };
-    }
-
-    // ── Wallet Balance & Chains ────────────────────────────────
-    if (key === 'wallet_get_balance') {
-      if (!ctx.user?.$id) {
-        return { success: false, summary: '', error: 'Please sign in to check wallet balances.' };
-      }
-      const { WalletService } = await import('@/lib/services/wallets');
-      const { KylrixTokenService } = await import('@/lib/services/token');
-      
-      const userWallets = await WalletService.listMainWallets(ctx.user.$id).catch(() => []);
-      const userBalance = await KylrixTokenService.getUserBalance(ctx.user.$id).catch(() => ({ amount: '0' }));
-
-      // Fuzzy chain pattern normalization
-      const rawToken = String(args.token || args.chain || call.specifier || 'ALL').trim().toLowerCase();
-      let normalizedFilter = 'ALL';
-      if (/kyl|kts|token/i.test(rawToken)) normalizedFilter = 'KYLRIX';
-      else if (/sol/i.test(rawToken)) normalizedFilter = 'SOL';
-      else if (/eth|ether/i.test(rawToken)) normalizedFilter = 'ETH';
-      else if (/btc|bit/i.test(rawToken)) normalizedFilter = 'BTC';
-      else if (/sui/i.test(rawToken)) normalizedFilter = 'SUI';
-      else if (/base/i.test(rawToken)) normalizedFilter = 'BASE';
-      else if (/poly|pol|matic/i.test(rawToken)) normalizedFilter = 'POL';
-      else if (/arb/i.test(rawToken)) normalizedFilter = 'ARB';
-      else if (rawToken !== 'all') normalizedFilter = rawToken.toUpperCase();
-
-      const allItems = [
-        {
-          token: 'KYLRIX',
-          chainName: 'Kylrix Ledger',
-          address: ctx.user.$id,
-          balance: userBalance?.amount || '0',
-          color: '#6366F1'
-        },
-        ...userWallets.map(w => ({
-          token: w.symbol,
-          chainName: w.label,
-          address: w.address,
-          balance: '0.00',
-          color: w.symbol === 'SOL' ? '#14F195' : w.symbol === 'ETH' ? '#627EEA' : w.symbol === 'BTC' ? '#F7931A' : '#818cf8'
-        }))
-      ];
-
-      const items = allItems.filter(
-        item => normalizedFilter === 'ALL' || item.token.toUpperCase() === normalizedFilter
-      );
-
-      const messageBlocks: AgenticMessageBlock[] = [
-        {
-          type: 'wallet_balances',
-          items: items.length > 0 ? items : allItems,
-          totalKylrix: userBalance?.amount || '0'
-        }
-      ];
-
-      return {
-        success: true,
-        summary: `Retrieved ${items.length || allItems.length} wallet balance(s)`,
-        messageBlocks
-      };
-    }
-
-    // ── Wallet Send Tokens ───────────────────────────────────────
-    if (key === 'wallet_send_tokens') {
-      if (!ctx.user?.$id) {
-        return { success: false, summary: '', error: 'Please sign in to transfer tokens.' };
-      }
-      const token = String(args.token || 'KYLRIX').toUpperCase();
-      const amount = String(args.amount || '0');
-      const recipientUsername = String(args.recipientUsername || args.recipient || '').replace(/^@/, '');
-      const recipientUserId = String(args.recipientUserId || '');
-
-      if (ctx.openWalletWithIntent) {
-        ctx.openWalletWithIntent({
-          mode: 'send',
-          toUser: recipientUserId || recipientUsername ? {
-            id: recipientUserId,
-            username: recipientUsername || 'recipient',
-            displayName: recipientUsername || recipientUserId || 'Recipient'
-          } : null
-        });
-        return {
-          success: true,
-          summary: `Prepared transfer of ${amount} ${token} to ${recipientUsername ? '@' + recipientUsername : 'recipient'}`
-        };
-      }
-
-      return {
-        success: true,
-        summary: `Initiated transfer of ${amount} ${token}`
-      };
-    }
-
-    // ── Search Users / Directory ────────────────────────────────
-    if (key === 'search_users') {
-      const q = String(args.query || call.specifier || '').trim();
-
-      const limit = Number(args.limit) || 6;
-      const { UsersService } = await import('@/lib/services/users');
-      
-      const results = await UsersService.searchUsers(q).catch(() => []);
-      const matched = results.slice(0, limit).map((u: any) => ({
-        id: u.$id || u.userId || u.id,
-        username: u.username || u.name || 'user',
-        displayName: u.displayName || u.name || u.username || 'User',
-        avatarUrl: u.avatarUrl || u.avatar || undefined
-      }));
-
-      const block: AgenticMessageBlock = {
-        type: 'user_search',
-        query: q,
-        users: matched
-      };
-
-      return {
-        success: true,
-        summary: `Found ${matched.length} user(s) matching "${q}"`,
-        messageBlocks: [block]
-      };
     }
 
     // ── Agent Provisioning Keys & CLI Skills ─────────────────────

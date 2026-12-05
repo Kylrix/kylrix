@@ -42,13 +42,11 @@ export interface ConnectTopbarIdentity {
   username?: string | null;
   profilePicId?: string | null;
   profilePreviewUrl?: string | null;
-  walletConnected?: boolean;
 }
 
 export interface ConnectTopbarSurface extends TopbarSurface {
   identity: ConnectTopbarIdentity;
   searchPlaceholder: string;
-  walletLabel: string;
   showConnectCta: boolean;
 }
 
@@ -116,7 +114,6 @@ export function createConnectTopbarSurface(params: {
   snippets?: TopbarSnippet[];
   identity: ConnectTopbarIdentity;
   searchPlaceholder?: string;
-  walletLabel?: string;
   showConnectCta?: boolean;
 }): ConnectTopbarSurface {
   return {
@@ -128,8 +125,7 @@ export function createConnectTopbarSurface(params: {
     layout: TOPBAR_LAYOUT,
     identity: params.identity,
     searchPlaceholder: params.searchPlaceholder || 'Search notes, goals, moments, calls, people, apps',
-    walletLabel: params.walletLabel || 'Wallet',
-    showConnectCta: params.showConnectCta ?? !params.identity.walletConnected};
+    showConnectCta: params.showConnectCta ?? true};
 }
 
 

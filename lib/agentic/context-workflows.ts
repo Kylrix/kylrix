@@ -518,7 +518,7 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           id: 'accounts-billing',
           label: 'Billing help',
           description: 'Subscription questions',
-          icon: 'wallet',
+          icon: 'credit-card',
           kind: 'prompt',
           prompt: 'Answer questions about my Kylrix plan, billing cycle, and upgrade options.'},
       ];

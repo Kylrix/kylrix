@@ -388,7 +388,6 @@ function SettingsPageInner() {
 
     const [referralStats, setReferralStats] = useState<{
         totalReferred: number;
-        totalTokensEarned: string;
         referralLink: string;
     } | null>(null);
     const [copiedReferral, setCopiedReferral] = useState(false);
@@ -740,12 +739,9 @@ function SettingsPageInner() {
                                                      <h4 className="text-white font-bold text-sm md:text-base font-clash m-0 truncate">
                                                          Referral & Growth
                                                      </h4>
-                                                     <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">
-                                                         +1.5 $KYL / invite
-                                                     </span>
                                                  </div>
                                                  <p className="text-white/60 text-xs font-medium mt-0.5 m-0 line-clamp-2 sm:line-clamp-none">
-                                                     Earn 1.5 $KYL for each user who joins with your link, plus 0.5 $KYL for 30-day activity.
+                                                     Invite others to Kylrix and grow your trusted network.
                                                  </p>
                                              </div>
                                         </div>
@@ -755,10 +751,6 @@ function SettingsPageInner() {
                                             <div className="bg-[#161412] border-2 border-white/20 rounded-xl px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px]">
                                                 <span className="text-[9px] font-bold text-white/50 uppercase tracking-widest font-mono">Referred</span>
                                                 <span className="text-white font-black text-xs font-mono">{referralStats?.totalReferred ?? 0}</span>
-                                            </div>
-                                            <div className="bg-[#161412] border-2 border-emerald-500/30 rounded-xl px-3 py-1.5 flex flex-col items-center justify-center min-w-[85px]">
-                                                <span className="text-[9px] font-bold text-emerald-400/80 uppercase tracking-widest font-mono">Earned</span>
-                                                <span className="text-emerald-400 font-black text-xs font-mono">+{referralStats?.totalTokensEarned ?? '0.0'} $KYL</span>
                                             </div>
                                         </div>
                                     </div>

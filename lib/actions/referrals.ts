@@ -15,7 +15,6 @@ export async function getReferralStatsAction(username?: string | null, jwt?: str
   if (!userId) {
     return {
       totalReferred: 0,
-      totalTokensEarned: '0.0',
       referralLink: ReferralService.buildReferralLink(username || ''),
       referrals: [],
     };

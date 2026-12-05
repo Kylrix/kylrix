@@ -10,7 +10,6 @@ export type UnorganicEmailEventType =
   | 'event_registered'
   | 'password_shared'
   | 'message_streak'
-  | 'token_transfer_received'
   | 'project_invited'
   | 'subscription_expiry_reminder'
   | 'feature_announcement'
@@ -54,7 +53,6 @@ export const SOURCE_PRIORITY: Record<UnorganicEmailSource, number> = {
 
 export const EVENT_PRIORITY: Record<UnorganicEmailEventType, number> = {
   task_assigned: 50,
-  token_transfer_received: 44,
   form_response_submitted: 42,
   password_shared: 38,
   note_collaborator_added: 32,
@@ -190,14 +188,6 @@ export function resolveEventCopy(input: {
         ctaText,
         ctaUrl,
       };
-    case 'token_transfer_received':
-      return {
-        subject: `You received ${resourceTitle || 'a KYLRIX transfer'}`,
-        title: 'KYLRIX transfer received',
-        body: `${actorName} sent ${resourceTitle || 'KYLRIX tokens'} to your wallet.`.trim(),
-        ctaText,
-        ctaUrl,
-      };
     case 'message_streak':
       return {
         subject: `You have unread inbox messages from ${actorName}`,
@@ -210,7 +200,7 @@ export function resolveEventCopy(input: {
       return {
         subject: `Your Kylrix Pro subscription expires in 2 days`,
         title: 'Subscription Expiry Reminder',
-        body: `Your paid Kylrix Pro subscription is expiring in 2 days. To avoid being downgraded back to the free plan, please fund your in-app wallet or renew your subscription ahead of expiry.`.trim(),
+        body: `Your paid Kylrix Pro subscription is expiring in 2 days. To avoid being downgraded back to the free plan, please renew your subscription ahead of expiry.`.trim(),
         ctaText: 'Renew Subscription',
         ctaUrl: `${KYLRIX_AUTH_URI}/accounts/settings/profile`,
       };

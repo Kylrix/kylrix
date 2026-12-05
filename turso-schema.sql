@@ -33,18 +33,6 @@ CREATE TABLE account_ledger (
   updated_at TEXT
 );
 
-CREATE TABLE agent_payment_intents (
-      id TEXT PRIMARY KEY,
-      user_id TEXT,
-      agent_id TEXT,
-      amount REAL,
-      currency TEXT,
-      status TEXT,
-      metadata TEXT,
-      created_at TEXT,
-      updated_at TEXT
-    , tx_hash TEXT, payload TEXT, chain_id INTEGER, session_id TEXT);
-
 CREATE TABLE agentic_sessions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -461,16 +449,6 @@ CREATE TABLE keychain (
     updated_at TEXT NOT NULL
   );
 
-CREATE TABLE kylrix_token_ledger (
-      id TEXT PRIMARY KEY,
-      user_id TEXT,
-      amount REAL,
-      type TEXT,
-      reason TEXT,
-      metadata TEXT,
-      created_at TEXT
-    , row_type TEXT, tx_id TEXT, idempotency_key TEXT, event_type TEXT, counterparty_user_id TEXT, amount_micro TEXT, delta_micro TEXT, balance_after_micro TEXT, status TEXT, source_type TEXT, source_id TEXT, genesis_at TEXT, contract_version TEXT, max_supply_micro TEXT, total_minted_micro TEXT, total_burned_micro TEXT, circulating_micro TEXT, root_balance_micro TEXT, risk_level TEXT, last_activity_at TEXT, last_spike_at TEXT, updated_at TEXT, balance REAL DEFAULT 0, delta REAL DEFAULT 0);
-
 CREATE TABLE messages (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
@@ -666,7 +644,6 @@ CREATE TABLE profiles (
   display_name TEXT,
   bio TEXT,
   avatar TEXT,
-  wallet_address TEXT,
   public_key TEXT,
   status TEXT DEFAULT 'active',
   preferences TEXT,
@@ -806,16 +783,6 @@ CREATE TABLE telegram_connections (
   created_at TEXT
 , user_id TEXT, telegram_user_id TEXT, username TEXT);
 
-CREATE TABLE token_registry (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-      mint_address TEXT,
-      balance TEXT DEFAULT '0',
-      ledger TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
 CREATE TABLE tool_calls (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -933,30 +900,6 @@ CREATE TABLE `verification` (
 	`expires_at` integer NOT NULL,
 	`created_at` integer,
 	`updated_at` integer
-);
-
-CREATE TABLE wallets (
-  id TEXT PRIMARY KEY,
-  owner_id TEXT NOT NULL,
-  address TEXT NOT NULL,
-  chain TEXT NOT NULL DEFAULT 'evm',
-  encrypted_secret TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'embedded',
-  metadata TEXT,
-  created_at TEXT,
-  updated_at TEXT
-, is_primary INTEGER DEFAULT 0, user_id TEXT);
-
-CREATE TABLE web3_transactions (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  chain TEXT NOT NULL,
-  hash TEXT NOT NULL,
-  from_addr TEXT,
-  to_addr TEXT,
-  value TEXT NOT NULL DEFAULT '0',
-  symbol TEXT NOT NULL DEFAULT 'ETH',
-  timestamp INTEGER NOT NULL
 );
 
 CREATE TABLE workflows (

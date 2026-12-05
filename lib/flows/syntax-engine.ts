@@ -14,7 +14,7 @@ export const KNOWN_ACTION_IDS: string[] = Array.from(
     ...AGENTIC_TOOLS_REGISTRY.map((t) => t.key),
     // canonical agentic keys also usable as workflow actionIds
     'create_note','update_note','get_note','create_goal','update_goal','create_project',
-    'create_or_select_agent','open_wallet_funding','link_to_project','suggest_next_steps',
+    'create_or_select_agent','link_to_project','suggest_next_steps',
     'toggle_privacy','navigate_workspace','switch_workspace','ui.navigate','search_ecosystem',
     'objects.form.read','objects.form.submit','ui.preview.open','delete_resource','list_goals',
     // universal tool ids

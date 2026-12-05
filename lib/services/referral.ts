@@ -2,7 +2,6 @@ import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, or, desc } from 'drizzle-orm';
-import { InternalKylrixTokenService } from '@/lib/services/internal/kylrix-token';
 
 export type AttributionPayload = {
   ref: string;
@@ -13,7 +12,6 @@ export type AttributionPayload = {
 
 export type ReferralStats = {
   totalReferred: number;
-  totalTokensEarned: string;
   referralLink: string;
   referrals: Array<{
     id: string;
@@ -189,28 +187,7 @@ export const ReferralService = {
         createdAt: now,
       });
 
-      // 4. Reward token minting to referrer (1.5 tokens for referral signup)
-      try {
-        await InternalKylrixTokenService.mintForActivity({
-          userId: referrerId,
-          idempotencyKey: `mint:referral_signup:${referrerId}:${newUserId}`,
-          activityType: 'referral_signup',
-          uniqueActors: 2,
-          trustScore: 85,
-          sourceType: 'referral_signup',
-          sourceId: newUserId,
-        });
-
-        await db
-          .update(schema.referrals)
-          .set({ tokensRewarded: true })
-          .where(eq(schema.referrals.id, rowId));
-
-        return { ok: true, rewarded: true, referrerId };
-      } catch (mintErr: any) {
-        console.warn('[ReferralService] Referral row created but token mint failed:', mintErr?.message);
-        return { ok: true, rewarded: false, referrerId };
-      }
+      return { ok: true, rewarded: false, referrerId };
     } catch (err: any) {
       if (err?.message?.includes('UNIQUE constraint') || err?.message?.includes('PRIMARY KEY')) {
         return { ok: true, alreadyReferred: true };
@@ -242,12 +219,9 @@ export const ReferralService = {
     }
 
     const totalCount = rows.length;
-    const rewardedCount = rows.filter((r: any) => Boolean(r.tokensRewarded)).length;
-    const totalTokensEarned = (rewardedCount * 1.5).toFixed(1);
 
     return {
       totalReferred: totalCount,
-      totalTokensEarned,
       referralLink,
       referrals: rows.map((r: any) => ({
         id: r.id,

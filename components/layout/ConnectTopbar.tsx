@@ -25,7 +25,6 @@ import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { searchLocalEngine, type GlobalResult } from '@/lib/search/globalLocalSearch';
 import {
   Terminal,
-  Wallet,
   Copy as CopyIcon,
   Search,
   X as CloseIcon,
@@ -64,7 +63,6 @@ import { IdentityAvatar } from '@/components/common/IdentityBadge';
 import { useWebMcpContext } from '@/context/WebMcpContext';
 import { useNativeSidebarApiOptional } from '@/context/RightRailContext';
 import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
-import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
@@ -100,7 +98,6 @@ interface ConnectTopbarProps {
 export default function ConnectTopbar({
   className}: ConnectTopbarProps) {
   const { user, logout, isAuthenticating, updatePreferences } = useAuth();
-  const { openWallet } = useWalletOverlay();
   const { toggleInspector: toggleWebMcp, isInspectorOpen: isWebMcpOpen } = useWebMcpContext();
   const { open: openUnified } = useUnifiedDrawer();
   const nativeSidebar = useNativeSidebarApiOptional();
@@ -1779,7 +1776,7 @@ export default function ConnectTopbar({
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>Referral Link</span>
             </Typography>
             <Box component="span" sx={{ fontSize: '9.5px', fontFamily: 'monospace', color: '#10B981', bgcolor: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.2)', px: 1.25, py: 0.35, borderRadius: '6px', fontWeight: 800, flexShrink: 0, lineHeight: 1.2 }}>
-              +1.5 $KYL / join
+              Invite
             </Box>
           </Box>
 
@@ -1819,19 +1816,9 @@ export default function ConnectTopbar({
           <AccountSwitcher onSwitched={handleCloseAll} compact />
         </Box>
 
-        {/* 3. Action Buttons (Wallet & Settings side-by-side, Sign Out below) */}
+        {/* 3. Action Buttons (Settings, Sign Out) */}
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, pt: 0.25, minWidth: 0, width: '100%' }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25, minWidth: 0, width: '100%' }}>
-            <Button
-              onClick={() => {
-                handleCloseAll();
-                openWallet();
-              }}
-              sx={{ minHeight: 46, borderRadius: '16px', bgcolor: alpha(appAccent, 0.08), border: `1px solid ${alpha(appAccent, 0.16)}`, color: appAccent, px: 2, py: 1.25, fontSize: '0.86rem', textTransform: 'none', fontWeight: 800, minWidth: 0, overflow: 'hidden', '&:hover': { bgcolor: alpha(appAccent, 0.15) } }}
-              startIcon={<Wallet size={15} style={{ flexShrink: 0 }} />}
-            >
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, lineHeight: 1.3 }}>Wallet</span>
-            </Button>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr', gap: 1.25, minWidth: 0, width: '100%' }}>
             <Button
               onClick={() => {
                 handleCloseAll();

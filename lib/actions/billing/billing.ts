@@ -685,19 +685,11 @@ export async function hydrateSessionAction(jwt?: string | null) {
   const userId = user.$id;
 
   try {
-    const [profileRes, entitlement, tokenBal, walletsRes, activityRes] = await Promise.all([
+    const [profileRes, entitlement, activityRes] = await Promise.all([
       databases.listRows(CHAT_DB_ID, KYLRIX_CONFIG.TABLES.CHAT.PROFILES, [
         Query.equal('userId', userId),
         Query.limit(1)]),
       getVerifiedProEntitlementForUser(userId),
-      (async () => {
-          const { InternalKylrixTokenService } = await import('@/lib/services/internal/kylrix-token');
-          return InternalKylrixTokenService.getUserBalance(userId);
-      })(),
-      databases.listRows(KYLRIX_CONFIG.DATABASES.PASSWORD_MANAGER, KYLRIX_CONFIG.TABLES.PASSWORD_MANAGER.WALLETS, [
-        Query.equal('ownerId', `user:${userId}`),
-        Query.equal('type', 'main'),
-        Query.limit(10)]),
       databases.listRows(CHAT_DB_ID, KYLRIX_CONFIG.TABLES.CHAT.ACCOUNT_EVENTS, [
         Query.equal('userId', userId),
         Query.orderDesc('$updatedAt'),
@@ -711,19 +703,7 @@ export async function hydrateSessionAction(jwt?: string | null) {
         tier: entitlement.uiTier,
         active: entitlement.active,
         expiresAt: entitlement.expiresAt,
-        source: entitlement.source,
-        balance: {
-          amount: tokenBal.amount,
-          symbol: tokenBal.symbol},
-        wallets: walletsRes.rows.map((w: any) => ({
-          id: w.$id,
-          chain: w.chain,
-          address: w.address,
-          type: w.type,
-          label: w.chain,
-          symbol: w.chain.toUpperCase(),
-          family: (w.chain === 'sol' ? 'solana' : 'evm') as 'evm' | 'solana' | 'bitcoin' | 'sui',
-          publicProfile: true}))},
+        source: entitlement.source},
       presence: activityRes.rows[0] || null};
   } catch (error) {
     console.error('[hydrateSessionAction] Error:', error);

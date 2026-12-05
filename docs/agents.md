@@ -2,7 +2,7 @@
 
 **→ [Wire any agent in 60 seconds](./integrations.md)**
 
-Kylrix supports autonomous AI agents operating with zero-trust isolation, sovereign on-chain EVM wallets, and dual-access Master Encryption Key (MEK) wrappers.
+Kylrix supports autonomous AI agents operating with zero-trust isolation, sovereign opaque identities, and dual-access Master Encryption Key (MEK) wrappers.
 
 ---
 
@@ -42,7 +42,8 @@ curl -X POST https://www.kylrix.space/api/v1/agents/provision \
 - `agentId`: Unique agent identifier.
 - `agentToken`: Autonomous agent PAT with workspace scopes.
 - `defaultWorkspaceId`: Isolated agent workspace.
-- `walletAddress`: EVM wallet address (`0x...`).
+- `publicKey`: Opaque sovereign agent identity (`agent_...`).
+- `mekHex`: Hex-encoded Master Encryption Key for the agent vault.
 
 ---
 

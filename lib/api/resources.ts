@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { ulid } from '@/lib/utils/ulid';
 import { Permission, Query, Role } from '@/lib/data';
 import { systemTables, type SystemTablesPort } from '@/lib/data';
@@ -1450,7 +1451,7 @@ export const ApiResources = {
         try {
           parsedConfig = JSON.parse(existingAgentRow.config || '{}');
         } catch {}
-        if (parsedConfig.walletAddress) {
+        if (existingAgentRow.publicKey) {
           const err = new Error('Conflict: Sovereign cryptographic identity is already sealed for this agent. Pass forceReset: true to regenerate.');
           (err as any).status = 409;
           (err as any).code = 'identity_already_sealed';
@@ -1459,7 +1460,6 @@ export const ApiResources = {
             agentUserId: `agent_${agentId}`,
             username: parsedConfig.username,
             name: parsedConfig.name,
-            walletAddress: parsedConfig.walletAddress,
             publicKey: existingAgentRow.publicKey,
             workspaceId: parsedConfig.workspaceId,
           };
@@ -1468,10 +1468,10 @@ export const ApiResources = {
       }
     }
 
-    // 2. Generate autonomous keys, BIP39 mnemonic & multi-chain wallets
+    // 2. Generate autonomous identity + symmetric agent key material
     const name = String(body.name || 'Autonomous Agent').trim().slice(0, 128);
     const agentType = String(body.agentType || 'autonomous').trim().slice(0, 64);
-    const crypto = await this.deriveAgentSovereignCrypto(typeof body.mnemonic === 'string' ? body.mnemonic : undefined);
+    const material = this.deriveAgentIdentityKeys();
 
     const agentUserId = `agent_${agentId}`;
     const cleanHandle = `ag_${name.trim().toLowerCase().replace(/[^a-z0-9_]/g, '') || agentId.slice(0, 8)}`;
@@ -1511,14 +1511,12 @@ export const ApiResources = {
         tableId: 'agents',
         rowId: agentId,
         data: {
-          publicKey: crypto.ethAddress,
+          publicKey: material.publicKey,
           config: JSON.stringify({
             name,
             agentType,
             agentUserId,
             username: cleanHandle,
-            walletAddress: crypto.walletAddressJson,
-            walletMap: crypto.walletMap,
             workspaceId,
             capabilities: body.capabilities || ['notes', 'goals', 'chats', 'events'],
             updatedAt: now,
@@ -1533,14 +1531,12 @@ export const ApiResources = {
         rowId: agentId,
         data: {
           ownerId: actor.userId,
-          publicKey: crypto.ethAddress,
+          publicKey: material.publicKey,
           config: JSON.stringify({
             name,
             agentType,
             agentUserId,
             username: cleanHandle,
-            walletAddress: crypto.walletAddressJson,
-            walletMap: crypto.walletMap,
             workspaceId,
             capabilities: body.capabilities || ['notes', 'goals', 'chats', 'events'],
             createdAt: now,
@@ -1563,8 +1559,7 @@ export const ApiResources = {
         username: cleanHandle,
         displayName: `${name.trim()} (Smart Agent)`,
         bio: String(body.bio || body.goal || `Autonomous ${agentType} smart partner`),
-        walletAddress: crypto.walletAddressJson,
-        publicKey: crypto.ethAddress,
+        publicKey: material.publicKey,
         status: 'online',
         preferences: JSON.stringify({
           isAgentic: true,
@@ -1573,7 +1568,6 @@ export const ApiResources = {
           agentType,
           role: String(body.role || name),
           goal: String(body.goal || ''),
-          walletAddress: crypto.walletMap,
           updatedAt: now,
         }),
         isPublic: true,
@@ -1591,8 +1585,7 @@ export const ApiResources = {
         data: {
           username: cleanHandle,
           displayName: `${name.trim()} (Smart Agent)`,
-          walletAddress: crypto.walletAddressJson,
-          publicKey: crypto.ethAddress,
+          publicKey: material.publicKey,
           status: 'online',
           preferences: JSON.stringify({
             isAgentic: true,
@@ -1601,7 +1594,6 @@ export const ApiResources = {
             agentType,
             role: String(body.role || name),
             goal: String(body.goal || ''),
-            walletAddress: crypto.walletMap,
             updatedAt: now,
           }),
         },
@@ -1616,11 +1608,8 @@ export const ApiResources = {
       agentType,
       workspaceId,
       workspaceTitle,
-      mnemonic: crypto.mnemonic,
-      walletAddress: crypto.walletAddressJson,
-      walletMap: crypto.walletMap,
-      mekHex: crypto.mekHex,
-      publicKey: crypto.ethAddress,
+      mekHex: material.mekHex,
+      publicKey: material.publicKey,
       ownerId: actor.userId,
       createdAt: now,
     };
@@ -4199,85 +4188,12 @@ export const ApiResources = {
     badRequest(`Unknown trash kind: ${kind}`);
   },
 
-  async deriveAgentSovereignCrypto(customMnemonic?: string) {
-    const bip39 = await import('@scure/bip39');
-    const { wordlist } = await import('@scure/bip39/wordlists/english.js');
-    const { HDKey } = await import('@scure/bip32');
-    const secp256k1 = await import('@noble/secp256k1');
-    const ed25519 = await import('@noble/ed25519');
-    const { sha512 } = await import('@noble/hashes/sha2.js');
-    const { base58, bech32 } = await import('@scure/base');
-    const { keccak_256 } = await import('@noble/hashes/sha3.js');
-    const { ripemd160: hash160 } = await import('@noble/hashes/legacy.js');
-    const { blake2b } = await import('@noble/hashes/blake2.js');
-
-    ed25519.hashes.sha512 = (message: Uint8Array) => sha512(message);
-    ed25519.hashes.sha512Async = (message: Uint8Array) => Promise.resolve(sha512(message));
-
-    const mnemonic = customMnemonic || bip39.generateMnemonic(wordlist, 128);
-    const seed = await bip39.mnemonicToSeed(mnemonic);
-    const rootKey = HDKey.fromMasterSeed(seed);
-
-    // 1. EVM (m/44'/60'/0'/0/0)
-    const evmChild = rootKey.derive("m/44'/60'/0'/0/0");
-    if (!evmChild.privateKey) throw new Error('Failed to derive EVM key');
-    const evmPub = secp256k1.getPublicKey(evmChild.privateKey, false).slice(1);
-    const evmHash = keccak_256(evmPub);
-    const ethAddress = '0x' + Array.from(evmHash.slice(-20)).map((b) => b.toString(16).padStart(2, '0')).join('').toLowerCase();
-
-    // 2. Solana (m/44'/501'/0'/0')
-    const solChild = rootKey.derive("m/44'/501'/0'/0'");
-    if (!solChild.privateKey) throw new Error('Failed to derive Solana key');
-    const solPub = await ed25519.getPublicKey(solChild.privateKey);
-    const solAddress = base58.encode(solPub);
-
-    // 3. Bitcoin (m/84'/0'/0'/0/0 Native SegWit P2WPKH)
-    const btcChild = rootKey.derive("m/84'/0'/0'/0/0");
-    if (!btcChild.publicKey) throw new Error('Failed to derive Bitcoin key');
-    const pkh = hash160(btcChild.publicKey);
-    const btcWords = bech32.toWords(pkh);
-    const btcAddress = bech32.encode('bc', [0, ...btcWords]);
-
-    // 4. Sui (m/44'/784'/0'/0'/0')
-    const suiChild = rootKey.derive("m/44'/784'/0'/0'/0'");
-    if (!suiChild.privateKey) throw new Error('Failed to derive Sui key');
-    const suiPub = await ed25519.getPublicKey(suiChild.privateKey);
-    const tmp = new Uint8Array(33);
-    tmp.set([0x00]);
-    tmp.set(suiPub, 1);
-    const suiHash = blake2b(tmp, { dkLen: 32 });
-    const suiAddress = '0x' + Array.from(suiHash).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 64);
-
-    // 5. 32-byte MEK Hex
-    const mekHex = Array.from(evmChild.privateKey).map((b) => b.toString(16).padStart(2, '0')).join('');
-
-    // 6. Multi-chain Wallet JSON map matching Kylrix standard
-    const walletMap = {
-      sol: solAddress,
-      eth: ethAddress,
-      btc: btcAddress,
-      sui: suiAddress,
-      base: ethAddress,
-      polygon: ethAddress,
-      arbitrum: ethAddress,
-    };
-
-    const walletAddressJson = JSON.stringify({
-      sol: solAddress,
-      eth: ethAddress,
-      btc: btcAddress,
-      sui: suiAddress,
-    });
-
+  deriveAgentIdentityKeys(): { mekHex: string; publicKey: string } {
+    const mek = crypto.randomBytes(32);
+    const identity = crypto.randomBytes(32);
     return {
-      mnemonic,
-      walletAddressJson,
-      walletMap,
-      ethAddress,
-      solAddress,
-      btcAddress,
-      suiAddress,
-      mekHex,
+      mekHex: mek.toString('hex'),
+      publicKey: `agent_${identity.toString('hex')}`,
     };
   },
 
@@ -4855,22 +4771,14 @@ export const ApiResources = {
   async getBillingStatus(actor: ApiActor) {
     requireScope(actor, 'billing:read');
     const { getVerifiedProEntitlementForUser } = await import('@/lib/services/internal/subscription-entitlement');
-    const { InternalKylrixTokenService } = await import('@/lib/services/internal/kylrix-token');
     const { createSystemClient } = await import('@/lib/data');
 
-    const [entitlement, balance, txList] = await Promise.all([
+    const [entitlement, txList] = await Promise.all([
       getVerifiedProEntitlementForUser(actor.userId).catch(() => ({
         active: false,
         expiresAt: null,
         source: 'none' as const,
         uiTier: 'FREE' as const,
-      })),
-      InternalKylrixTokenService.getUserBalance(actor.userId).then((b: any) => ({
-        amount: typeof b?.amount === 'number' ? b.amount : parseFloat(b?.amount || '0') || 0,
-        symbol: String(b?.symbol || 'KYL'),
-      })).catch(() => ({
-        amount: 0,
-        symbol: 'KYL',
       })),
       (async () => {
         try {
@@ -4893,7 +4801,6 @@ export const ApiResources = {
       tier: entitlement.uiTier,
       expiresAt: entitlement.expiresAt,
       source: entitlement.source,
-      balance,
       transactions: txList,
     });
   },

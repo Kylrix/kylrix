@@ -7,7 +7,6 @@ export type CachedIdentity = {
   publicKey: string | null;
   preferences: any | null;
   bio: string | null;
-  walletAddress: string | null;
   cachedAt: number;
   source?: string;
   socialStats?: any;
@@ -30,7 +29,6 @@ type IdentityInput = Partial<CachedIdentity> & {
   publicKey?: string | null;
   preferences?: any | null;
   bio?: string | null;
-  walletAddress?: string | null;
   isPublic?: boolean | null;
   isGuest?: boolean | null;
   isAvatar?: boolean | null;
@@ -121,7 +119,6 @@ function normalizeIdentity(input: IdentityInput | null | undefined): CachedIdent
   const publicKey = input.publicKey || null;
   const preferences = input.preferences || null;
   const bio = input.bio || null;
-  const walletAddress = input.walletAddress || null;
   const isPublic = input.isPublic !== undefined ? input.isPublic : null;
   const isGuest = input.isGuest !== undefined ? input.isGuest : null;
   const isAvatar = input.isAvatar !== undefined ? input.isAvatar : null;
@@ -137,7 +134,6 @@ function normalizeIdentity(input: IdentityInput | null | undefined): CachedIdent
     publicKey,
     preferences,
     bio,
-    walletAddress,
     isPublic,
     isGuest,
     isAvatar,

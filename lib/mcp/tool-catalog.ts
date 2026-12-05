@@ -623,7 +623,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   },
   {
     name: 'get_billing_status',
-    description: 'Get current account subscription entitlement, tier (FREE/PRO/TEAMS), active expiry date, Kylrix token balance, and transaction history.',
+    description: 'Get current account subscription entitlement, tier (FREE/PRO/TEAMS), active expiry date, and transaction history.',
     inputSchema: MCP_BILLING_STATUS_INPUT,
     outputSchema: BILLING_STATUS_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.8 },

@@ -2,22 +2,6 @@ import { verifyProEntitlementAction, hydrateSessionAction } from '@/lib/actions/
 import { getOpenSuiteEntitlement, isSelfHostedDeployment } from '@/lib/entitlements';
 import { type BillingUiTier } from '../subscription/tier-resolution';
 
-interface BalanceData {
-  amount: string;
-  symbol: string;
-}
-
-export interface WalletSummary {
-  id: string;
-  chain: string;
-  label: string;
-  symbol: string;
-  family: string;
-  address: string;
-  type?: string;
-  publicProfile?: boolean;
-}
-
 interface EntitlementData {
   uiTier: BillingUiTier;
   active: boolean;
@@ -34,14 +18,6 @@ const DEBOUNCE_MS = 2000;
 let lastEntitlementFetch = 0;
 
 export const BillingCacheService = {
-  async getBalance(_userId: string, _force = false): Promise<BalanceData> {
-    return { amount: '0', symbol: 'KYLRIX' };
-  },
-
-  async getWallets(_userId: string, _force = false): Promise<WalletSummary[]> {
-    return [];
-  },
-
   async getEntitlement(userId: string, force = false): Promise<EntitlementData> {
     if (isSelfHostedDeployment()) {
       const open = getOpenSuiteEntitlement();
@@ -119,11 +95,7 @@ export const BillingCacheService = {
   async hydrate(userId: string, force = false) {
     if (hydrationInFlight?.userId === userId) return hydrationInFlight.promise;
 
-    const promise = Promise.all([
-      this.getBalance(userId, force),
-      this.getWallets(userId, force),
-      this.getEntitlement(userId, force),
-    ]);
+    const promise = this.getEntitlement(userId, force);
 
     hydrationInFlight = { userId, promise };
     void promise.finally(() => {

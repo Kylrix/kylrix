@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Heart, Zap, Repeat2, User, Shield, ArrowRight, X } from 'lucide-react';
+import { Heart, Repeat2, User, Shield, ArrowRight, X } from 'lucide-react';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useRouter } from 'next/navigation';
 
@@ -36,7 +36,6 @@ export function ReactionDetailDrawer({
   const avatar = actor?.avatar;
   const emoji = data?.emoji || '❤️';
 
-  const isZap = data?.title?.toLowerCase().includes('zap') || data?.message?.toLowerCase().includes('zap');
   const isRepost = data?.title?.toLowerCase().includes('boost') || data?.title?.toLowerCase().includes('repost');
 
   const handleViewProfile = () => {
@@ -61,11 +60,7 @@ export function ReactionDetailDrawer({
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
         <div className="flex items-center gap-2">
-          {isZap ? (
-            <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-400">
-              <Zap size={16} className="fill-amber-400" />
-            </span>
-          ) : isRepost ? (
+          {isRepost ? (
             <span className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
               <Repeat2 size={16} />
             </span>
@@ -75,7 +70,7 @@ export function ReactionDetailDrawer({
             </span>
           )}
           <span className="text-sm font-extrabold font-clash">
-            {isZap ? 'Lightning Zap' : isRepost ? 'Post Repost' : 'Reaction Details'}
+            {isRepost ? 'Post Repost' : 'Reaction Details'}
           </span>
         </div>
         <button
@@ -118,7 +113,7 @@ export function ReactionDetailDrawer({
         </div>
 
         <div className="shrink-0 text-2xl">
-          {isZap ? '⚡' : isRepost ? '🔁' : emoji}
+          {isRepost ? '🔁' : emoji}
         </div>
       </div>
 

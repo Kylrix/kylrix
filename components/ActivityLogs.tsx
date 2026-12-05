@@ -44,8 +44,6 @@ const EVENT_ICONS: Record<string, string> = {
   'passkey.update': '🔓',
   'passkey.delete': '🗑️',
   'oauth.create': '🔗',
-  'wallet.create': '💰',
-  'wallet.update': '💰',
   'mfa.create': '🔐',
   'mfa.delete': '🚪'};
 
@@ -56,7 +54,6 @@ const EVENT_COLORS: Record<string, string> = {
   'account.email.update': '#8b5cf6',
   'passkey.create': '#ec4899',
   'passkey.delete': '#ef4444',
-  'wallet.create': '#f59e0b',
   'oauth.create': '#06b6d4'};
 
 export default function ActivityLogs({ onLogsLoaded }: ActivityLogsProps) {

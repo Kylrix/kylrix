@@ -26,8 +26,6 @@ export { getUserProfilePicId } from '@/sdk/identity';
 
 // Convenience accessor for auth method
 
-// Convenience accessor for wallet address (checks both walletEth and walletAddress)
-
 /**
  * Client-side tier for paywalls (`subscriptionExpiresAt`-aware; never trusts `tier`/`subscriptionTier`
  * alone for PRO unless expiry is valid).
@@ -128,8 +126,6 @@ export function hasEffectivePaidAccess(user: any, subscriptionTier?: string | nu
 
 
 // Get list of OAuth identity providers connected to the account
-
-// Check if user has a wallet connected
 
 // Format bytes into human readable size (B, KB, MB, GB)
 

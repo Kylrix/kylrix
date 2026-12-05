@@ -11,7 +11,6 @@ import {
   Trash2, 
   Copy, 
   Check, 
-  Wallet, 
   Globe, 
   Radio, 
   ShieldCheck, 
@@ -288,26 +287,6 @@ export function AgentActionDrawer({
               </button>
             </div>
 
-            {/* Agentic Wallet Address */}
-            <div className="p-2.5 rounded-xl bg-[#161412] border border-white/[0.04] flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <span className="text-[9px] font-mono uppercase text-white/40 font-bold flex items-center gap-1">
-                  <Wallet size={10} className="text-[#6366F1]" /> Agentic EVM Wallet
-                </span>
-                <span className="text-xs font-mono text-white font-bold block truncate mt-0.5">
-                  {profile?.walletAddress || '0x... (Provisioning)'}
-                </span>
-              </div>
-              {profile?.walletAddress && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(profile.walletAddress, 'Wallet Address', 'wallet')}
-                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer shrink-0"
-                >
-                  {copiedKey === 'wallet' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                </button>
-              )}
-            </div>
           </div>
 
           {/* ── Active Tokens & Provisioning Keys ── */}

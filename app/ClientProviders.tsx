@@ -18,9 +18,7 @@ import { DynamicSidebarProvider } from '@/components/ui/DynamicSidebar';
 import { SidebarProvider } from '@/components/ui/SidebarContext';
 import { NativeSidebarProvider } from '@/context/RightRailContext';
 import { SectionProvider } from '@/context/SectionContext';
-import { WalletOverlayProvider } from '@/context/WalletOverlayContext';
 import { AgenticDrawerProvider } from '@/context/AgenticDrawerContext';
-import { TokenOpsProvider } from '@/context/TokenOpsContext';
 import { PresenceProvider } from '@/components/providers/PresenceProvider';
 import { AIProvider } from '@/context/AIContext';
 import { AppChromeProvider } from '@/components/providers/AppChromeProvider';
@@ -104,10 +102,8 @@ const rootProvidersList: Array<React.ComponentType<{ children: ReactNode }>> = [
   NativeSidebarProvider,
   SudoProvider,
   SectionProvider,
-  WalletOverlayProvider,
   AgenticDrawerProvider,
   PresenceProvider,
-  TokenOpsProvider,
   AIProvider,
   SetupProvider,
   TrashPurgeProvider,

@@ -147,14 +147,6 @@ export const AGENTIC_TOOLS_REGISTRY: AgenticToolDefinition[] = [
     parameters: ['name', 'goal'],
   },
   {
-    key: 'open_wallet_funding',
-    name: 'Open Wallet Funding',
-    description:
-      'Open wallet-guided funding flow for agentic execution. Optional args: amount, chainId, intentId, agentId. Use this when task needs funded execution.',
-    requiresAuthorization: false,
-    parameters: ['amount', 'chainId', 'intentId', 'agentId'],
-  },
-  {
     key: 'link_to_project',
     name: 'Connect to Project',
     description:
@@ -249,30 +241,6 @@ export const AGENTIC_TOOLS_REGISTRY: AgenticToolDefinition[] = [
     requiresAuthorization: false,
     parameters: ['query'],
   },
-  {
-    key: 'wallet_get_balance',
-    name: 'Get Wallet Balance & Chains',
-    description:
-      'Fetch current balances and chain addresses for Kylrix, Solana, ETH, BTC, SUI, Base, Polygon, Arbitrum. Optional args: token (string, e.g. "SOL", "KYLRIX", "ALL"). Reads verified balances and addresses without requiring auth prompts.',
-    requiresAuthorization: false,
-    parameters: ['token'],
-  },
-  {
-    key: 'wallet_send_tokens',
-    name: 'Send Tokens / Kylrix',
-    description:
-      'Initiate a token transfer or native Kylrix tip to a recipient. Args: token (string, e.g. "KYLRIX", "SOL"), amount (string or number), recipientUsername (string) or recipientUserId (string). Requires authorization and security unlock.',
-    requiresAuthorization: true,
-    parameters: ['token', 'amount', 'recipientUsername', 'recipientUserId'],
-  },
-  {
-    key: 'search_users',
-    name: 'Search Users / Directory',
-    description:
-      'Search users by username, display name, or handle to select a transfer target or mention. Args: query (string). Returns matched user cards with avatars and user IDs directly in chat.',
-    requiresAuthorization: false,
-    parameters: ['query', 'limit'],
-  },
 ];
 
 /** Exact create_note / update_note / next-step args the model must emit. */
@@ -366,16 +334,6 @@ export const NOTE_TOOL_PAYLOAD_SCHEMA = `{
     "args": {
       "name": "optional suggested agent name",
       "goal": "optional agent objective"
-    }
-  },
-  "open_wallet_funding": {
-    "toolKey": "open_wallet_funding",
-    "specifier": "optional agent id",
-    "args": {
-      "amount": "optional numeric amount",
-      "chainId": "optional numeric chain id",
-      "intentId": "optional payment intent id",
-      "agentId": "optional target agent id"
     }
   }
 }`;

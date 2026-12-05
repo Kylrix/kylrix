@@ -36,7 +36,6 @@ export default async function UserProfileOGImage({
         const tags = (prefs.tags || (profile as any).tags || []) as string[];
         const tagChips = tags.slice(0, 2).map((t) => `#${t}`);
         chips = [`@${username}`, ...tagChips];
-        if (prefs.tipEnabled) chips = ['Tips on', ...chips].slice(0, 3);
       } catch {
         /* ignore */
       }

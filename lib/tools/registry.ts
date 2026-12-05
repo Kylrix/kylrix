@@ -30,7 +30,6 @@ interface EcosystemToolDefinition {
     | 'user'
     | 'storage'
     | 'github'
-    | 'wallet'
     | 'developer'
     | 'markdown'
     | 'math'

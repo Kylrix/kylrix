@@ -19,7 +19,7 @@ export default async function Image() {
       accent: 'rose',
       ownerLabel: 'Open Source',
       ownerName: productName,
-      chips: ['Tips', 'Crypto', 'Sponsor Badges'],
+      chips: ['Crypto', 'Sponsor Badges'],
     }),
     size
   );

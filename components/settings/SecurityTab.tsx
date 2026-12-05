@@ -20,7 +20,6 @@ import { AgentByokSettings } from '@/components/settings/AgentByokSettings';
 import { UnlockOnDemandSettings } from '@/components/settings/UnlockOnDemandSettings';
 import { HardVerificationSettings } from '@/components/settings/HardVerificationSettings';
 import { FlowInstallSecuritySettings } from '@/components/settings/FlowInstallSecuritySettings';
-import { ZapSecuritySettings } from '@/components/settings/ZapSecuritySettings';
 import { formatDateWithFallback } from '@/lib/date-utils';
 import { useAppwriteVault } from '@/context/appwrite-context';
 import { useAuth } from '@/lib/auth';
@@ -726,8 +725,6 @@ export function SecurityTab({
       <AgentByokSettings />
 
       <FlowInstallSecuritySettings />
-
-      <ZapSecuritySettings />
 
       {/* Redesigned 2FA Section connected to Better Auth */}
       <section className="rounded-[22px] bg-[#161412] border-2 border-white/20 p-5 space-y-4 shadow-xl">

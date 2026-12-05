@@ -24,17 +24,6 @@ export async function invalidateRowCache(tableId?: string, rowId?: string) {
   }
 }
 
-export type TokenAction =
-  | 'state'
-  | 'initialize'
-  | 'mint_activity'
-  | 'transfer'
-  | 'zap'
-  | 'ledger'
-  | 'balance'
-  | 'fine_to_root'
-  | 'lock_claim'
-  | 'settle_claim';
 
 export const VIEWER_COOKIE = 'kylrix_viewer_id';
 const viewerSecret = () => {

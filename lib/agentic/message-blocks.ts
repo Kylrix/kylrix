@@ -9,21 +9,6 @@ export type EcosystemHitRef = {
   id: string;
 };
 
-export type WalletBalanceItem = {
-  token: string;
-  chainName: string;
-  address?: string;
-  balance: string;
-  color?: string;
-};
-
-export type UserSearchHit = {
-  id: string;
-  username: string;
-  displayName: string;
-  avatarUrl?: string;
-};
-
 export type AgenticMessageBlock =
   | { type: 'markdown'; content: string }
   | {
@@ -33,28 +18,12 @@ export type AgenticMessageBlock =
       hits: EcosystemHitRef[];
     }
   | {
-      type: 'wallet_balances';
-      items: WalletBalanceItem[];
-      totalKylrix?: string;
-    }
-  | {
-      type: 'user_search';
-      query: string;
-      users: UserSearchHit[];
-    }
-  | {
       type: 'pending_auth';
       toolKey: string;
       name: string;
       status: 'pending' | 'authorized' | 'rejected';
       specifier?: string;
     }
-  | {
-      type: 'chain_selector';
-      title?: string;
-      selectedChain?: string;
-      chains: Array<{ symbol: string; name: string; color: string; supported: boolean }>;
-    };
 
 const KYLIX_BLOCKS_PREFIX = '__KYLIX_BLOCKS__:';
 

@@ -23,10 +23,6 @@ export interface BillingStatusRecord {
   tier: string;
   expiresAt: string | null;
   source: string;
-  balance: {
-    amount: number;
-    symbol: string;
-  };
   transactions: Array<{
     id: string;
     plan: string;
@@ -92,7 +88,6 @@ export function shapeBillingStatus(data: {
   tier: string;
   expiresAt: string | null;
   source: string;
-  balance: { amount: number; symbol: string };
   transactions?: any[];
 }): BillingStatusRecord {
   return {
@@ -103,7 +98,6 @@ export function shapeBillingStatus(data: {
     tier: data.tier,
     expiresAt: data.expiresAt,
     source: data.source,
-    balance: data.balance,
     transactions: (data.transactions || []).map((tx) => ({
       id: tx.$id || tx.paymentId || tx.id,
       plan: tx.plan || 'pro',
@@ -150,7 +144,7 @@ export const BILLING_CHECKOUT_JSON_SCHEMA = {
     status: { type: 'string', description: 'Payment status (pending, completed)' },
     addressIn: { type: 'string', nullable: true, description: 'Direct on-chain deposit address for CLI/autonomous agent payments' },
     qrCode: { type: 'string', nullable: true, description: 'Base64/URL QR code for on-chain crypto payment' },
-    paymentUri: { type: 'string', nullable: true, description: 'BIP21 / Crypto URI for wallet automation' },
+    paymentUri: { type: 'string', nullable: true, description: 'BIP21 / Crypto payment URI' },
     minimumTransactionCoin: { type: 'number', nullable: true, description: 'Minimum deposit required in native coin units' },
     coin: { type: 'string', nullable: true, description: 'Crypto ticker selected for direct payment' },
   },
@@ -166,13 +160,6 @@ export const BILLING_STATUS_JSON_SCHEMA = {
     tier: { type: 'string', description: 'Current tier: FREE, CONTRIBUTOR, PRO, TEAMS, ORG, or LIFETIME' },
     expiresAt: { type: 'string', nullable: true, description: 'ISO date of current subscription expiry' },
     source: { type: 'string', description: 'Entitlement origin: subscription, admin, trial, or none' },
-    balance: {
-      type: 'object',
-      properties: {
-        amount: { type: 'number' },
-        symbol: { type: 'string' },
-      },
-    },
     transactions: {
       type: 'array',
       items: {

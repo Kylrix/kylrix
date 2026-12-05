@@ -522,13 +522,6 @@ class EcosystemSecurity {
         }
       }
 
-      // 2. Fallback to AgentIdentityService
-      const { AgentIdentityService } = await import('@/lib/services/agent-identity');
-      const key = await AgentIdentityService.getAgentCryptoKey(cleanId);
-      if (key) {
-        this.agentMekCache.set(cleanId, key);
-        return key;
-      }
       return null;
     } catch {
       return null;

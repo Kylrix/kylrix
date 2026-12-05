@@ -36,7 +36,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         <ThreadNoteClaimer />
         {children}
         <SidekickHistoryBridge />
-        {/* Agentic/wallet/unified → NativeSidebarBridge; object details → Overlay/DynamicSidebar */}
+        {/* Agentic/unified → NativeSidebarBridge; object details → Overlay/DynamicSidebar */}
       </EcosystemProviders>
     </Suspense>
   );

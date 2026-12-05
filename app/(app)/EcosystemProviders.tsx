@@ -9,7 +9,6 @@ import { ProfileProvider } from '@/components/providers/ProfileProvider';
 import { NoteDrawerProvider } from '@/context/NoteDrawerContext';
 import { LoginDrawerProvider } from '@/context/LoginDrawerContext';
 import { ChatNotificationProvider } from '@/components/providers/ChatNotificationProvider';
-import { TokenOpsProvider } from '@/context/TokenOpsContext';
 import { EcosystemStateTracker } from '@/components/providers/EcosystemStateTracker';
 import { FlowRuntimeProvider } from '@/components/flows/FlowRuntimeProvider';
 
@@ -41,7 +40,6 @@ const ecosystemProvidersList: Array<React.ComponentType<{ children: ReactNode }>
   SourceProvider,
   NoteDrawerProvider,
   LoginDrawerProvider,
-  TokenOpsProvider,
   ChatNotificationProvider,
   EcosystemStateTracker,
   FlowRuntimeProvider,

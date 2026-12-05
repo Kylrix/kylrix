@@ -17,7 +17,6 @@ import { useLayout } from '@/context/LayoutContext';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { isCommChatOverlayContent } from '@/components/objects/CommObjectDetail';
 import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
-import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useSidebar as useSidebarContext } from '@/components/ui/SidebarContext';
 import { useRightRailOptional } from '@/context/RightRailContext';
 import { NativeSidebarBridge } from '@/components/layout/NativeSidebarBridge';
@@ -121,7 +120,6 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
   const { isOpen: isDynamicSidebarOpen, closeSidebar } = useDynamicSidebar();
   const { isCollapsed } = useSidebarContext();
   const rightRail = useRightRailOptional();
-  const { isWalletOpen, closeWallet } = useWalletOverlay();
   const { } = useAppChrome();
   const { isDrawerOpen, setIsDrawerOpen } = useDrawerState();
   const { isOpen: isUnifiedFileDrawerOpen } = useUnifiedFileDrawer();
@@ -188,7 +186,6 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
       lastPathnameRef.current = pathname;
       if (isDynamicSidebarOpen) closeSidebar();
       if (isOverlayOpen) closeOverlay();
-      if (isWalletOpen) closeWallet();
       if (showProUpgrade) closeProUpgrade();
       if (secondarySidebar.isOpen) closeSecondarySidebar();
       // Agentic stays open (stubborn native sidebar) across routes
@@ -199,14 +196,12 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
     pathname,
     isDynamicSidebarOpen,
     isOverlayOpen,
-    isWalletOpen,
     showProUpgrade,
     secondarySidebar.isOpen,
     isDrawerOpen,
     unifiedDrawerActive,
     closeSidebar,
     closeOverlay,
-    closeWallet,
     closeProUpgrade,
     closeSecondarySidebar,
     setIsDrawerOpen,
@@ -320,14 +315,13 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
       {!isDesktopShell && <AppDynamicSidebarPortal />}
 
       {/* --- LAYER 2: OVERLAYS --- */}
-      {/* Agentic / wallet / unified → NativeSidebarBridge; mobile / modal overlays → UnifiedBottomDrawer */}
+      {/* Agentic / unified → NativeSidebarBridge; mobile / modal overlays → UnifiedBottomDrawer */}
       {unifiedDrawerActive !== 'navbar' &&
         (!isDesktopShell ||
           [
             'login',
             'share-context',
             'share-note',
-            'zap',
             'delete-confirm',
             'delete-note',
             'security-confirm',

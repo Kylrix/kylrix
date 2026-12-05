@@ -52,7 +52,6 @@ import {
   User,
   Users,
   Video,
-  Wallet,
   Workflow,
   X,
   Zap} from 'lucide-react';
@@ -62,7 +61,6 @@ import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { type ChatPendingObject } from '@/lib/chat/pending-object';
 import { ChatObjectPreview } from '@/components/chat/ChatObjectPreview';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
-import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useSudo } from '@/context/SudoContext';
 import { isHardVerificationEnabled } from '@/components/settings/HardVerificationSettings';
 import { useAuth } from '@/context/auth/AuthContext';
@@ -86,7 +84,6 @@ import { getAgenticUserMessage } from '@/lib/agentic/errors';
 import { getAppColor } from '@/lib/ecosystem-app-colors';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { account } from '@/lib/data';
-import { WalletService } from '@/lib/services/wallets';
 import { toast } from 'react-hot-toast';
 import { ContextMenu } from '@/components/ui/ContextMenu';
 import { useHintEngine } from '@/hooks/useHintEngine';
@@ -231,7 +228,7 @@ const QUICK_ICON_MAP: Record<string, ComponentType<{ size?: number; strokeWidth?
   'file-plus': FilePlus,
   search: Search,
   milestone: Milestone,
-  wallet: Wallet};
+}
 
 function zoneLabel(zone: string): string {
   const labels: Record<string, string> = {
@@ -254,7 +251,6 @@ interface AgenticPanelContentProps {
 export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentProps) {
   const { consumePendingPrompt } = useAgenticDrawer();
   const { open: openUnified } = useUnifiedDrawer();
-  const { openWalletWithIntent } = useWalletOverlay();
   const { promptSudo, isUnlocked: isVaultUnlocked } = useSudo();
   const { user } = useAuth();
   const { notes: allNotes, pushLiveNote, registerComposeSession, unregisterComposeSession, migrateDraftNoteId, removeNote } = useNotes();
@@ -284,8 +280,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
   const [runningWorkflowId, setRunningWorkflowId] = useState<string | null>(null);
   const [agentCount, setAgentCount] = useState(0);
 
-  const [pendingPayment, setPendingPayment] = useState<{ agentId: string; amount: number; intentId: string; chainId: number; phase?: 'review' | 'processing' | 'done' } | null>(null);
-  const [signing, setSigning] = useState(false);
   const [pendingToolAuth, setPendingToolAuth] = useState<{ toolKey: string; name: string; specifier?: string; args?: any; assistantId?: string } | null>(null);
   const [showSessionsDrawer, setShowSessionsDrawer] = useState(false);
   const [sessions, setSessions] = useState<any[]>([]);
@@ -355,60 +349,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         console.error('Failed to sync kylie live input to remote settings:', err);
       }
     }, 1500);
-  };
-
-  useEffect(() => {
-    const handlePaymentRequest = (e: CustomEvent) => {
-      const { agentId, amount, intentId, chainId } = e.detail;
-      setPendingPayment({ agentId, amount, intentId, chainId, phase: 'review' });
-    };
-    window.addEventListener('kylrix:request-payment' as any, handlePaymentRequest);
-    return () => window.removeEventListener('kylrix:request-payment' as any, handlePaymentRequest);
-  }, []);
-
-
-  const handleApprovePayment = async () => {
-    if (!pendingPayment || !user?.$id) return;
-    setSigning(true);
-    setPendingPayment((prev) => (prev ? { ...prev, phase: 'processing' } : prev));
-    try {
-      const privKey = await WalletService.derivePrivateKey(user.$id, 'arbitrum');
-      const signature = `0x${privKey.slice(0, 10)}...mock_signature...${Date.now()}`;
-      const { submitGasRelayAction } = await import('@/lib/actions/secure-ops/arbitrum-rail');
-      const { jwt } = await account.createJWT().catch(() => ({ jwt: null }));
-      
-      const result = await submitGasRelayAction({
-        jwt: jwt || undefined,
-        intentId: pendingPayment.intentId,
-        signature: signature,
-        userAddress: '0x' + user.$id.slice(-40),
-        targetAddress: '0x' + pendingPayment.agentId.slice(-40),
-        amount: pendingPayment.amount,
-        chainId: pendingPayment.chainId
-      });
-
-      toast.success('Agent funded successfully!');
-      window.dispatchEvent(new CustomEvent('kylrix:payment-completed', {
-        detail: {
-          intentId: pendingPayment.intentId,
-          txHash: result.txHash,
-          agentId: pendingPayment.agentId
-        }
-      }));
-
-      setMessages(prev => [...prev, {
-        id: ulid(),
-        role: 'assistant',
-        content: `✅ Agent payment of ${pendingPayment.amount} ARB approved. On-chain Stream funded! Tx: ${result.txHash}`
-      }]);
-      setPendingPayment((prev) => (prev ? { ...prev, phase: 'done' } : prev));
-      setTimeout(() => setPendingPayment(null), 900);
-    } catch (err: any) {
-      toast.error(err.message || 'Payment approval failed');
-      setPendingPayment((prev) => (prev ? { ...prev, phase: 'review' } : prev));
-    } finally {
-      setSigning(false);
-    }
   };
 
   const handleStartNewSession = async () => {
@@ -1044,16 +984,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                   }
                 }
 
-                // If tool is a sensitive transaction requiring sudo/MasterPass unlock
-                if (call.toolKey === 'wallet_send_tokens') {
-                  const unlocked = await promptSudo('unlock', false, false);
-                  if (!unlocked) {
-                    toast.error('Transaction cancelled: MasterPass verification required');
-                    await recordToolCall(call, 'error', 'MasterPass verification cancelled');
-                    continue;
-                  }
-                }
-
                 try {
                   const recordSessionObject = async (payload: {
                     objectId: string;
@@ -1126,7 +1056,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                       openDrawer: (type: string, payload?: Record<string, unknown>) => {
                         openUnified(type as any, payload);
                       },
-                      openWalletWithIntent,
                       recordSessionObject},
                     toolDef.name);
                   if (!result.success) {
@@ -1754,9 +1683,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                 onPickHit={(hit) => {
                   void runPrompt(`Load "${hit.title}" (${hit.id}) and explain its core details and interesting parts in plain language.`);
                 }}
-                onSelectChain={(chain) => {
-                  void runPrompt(`Fetch my ${chain} wallet balance and address`);
-                }}
               />
               {msg.role === 'assistant' && msg.tools && msg.tools.length > 0 && (
                 <div className="mt-2.5 flex flex-col gap-1.5">
@@ -1826,40 +1752,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
 
       {/* Sticky composer */}
       <div className="flex-shrink-0 border-t border-white/20 bg-[#0E0D0C] px-3 sm:px-5 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom,20px))]">
-        {pendingPayment ? (
-          <div className="mb-3 p-4 rounded-2xl bg-[#000000] border-2 border-white/20 flex flex-col gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <Wallet size={16} />
-              </div>
-              <div className="flex-1 text-left">
-                <h3 className="text-white text-xs font-bold leading-tight">Authorize Agent Funding</h3>
-                <p className="text-[#9B9691] text-[10px] leading-snug mt-0.5">
-                  Deposit {pendingPayment.amount} ARB to fund Agent {pendingPayment.agentId.substring(0, 8)}...
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={signing}
-                onClick={handleApprovePayment}
-                className="flex-1 py-2 px-3 rounded-xl bg-white text-black text-xs font-black hover:bg-zinc-200 transition disabled:opacity-50 cursor-pointer"
-              >
-                {signing ? 'Signing with MEK...' : 'Sign & Fund Stream'}
-              </button>
-              <button
-                type="button"
-                disabled={signing}
-                onClick={() => setPendingPayment(null)}
-                className="py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/20 text-white text-xs font-bold transition cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : null}
-
         {isWorkspaceReadOnly ? (
           <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-300 text-xs font-semibold">
             <Lock size={16} className="shrink-0 text-amber-400" />
@@ -2230,50 +2122,33 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
 
               <div className="flex items-center gap-3.5 shrink-0">
                 <div className="w-11 h-11 rounded-2xl bg-[#6366F1]/15 border border-[#6366F1]/30 flex items-center justify-center text-[#6366F1] shrink-0">
-                  {pendingToolAuth.toolKey.startsWith('wallet_') ? <Wallet size={20} /> : <Shield size={20} />}
+                  <Shield size={20} />
                 </div>
                 <div className="flex-1 text-left min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-white text-sm font-bold font-satoshi truncate">
-                      {pendingToolAuth.toolKey.startsWith('wallet_') ? 'Agentic Wallet Access' : 'Authorize Action'}
+                      Authorize Action
                     </h3>
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#6366F1]/20 text-[#818cf8]">
                       Kylie Inbuilt
                     </span>
                   </div>
                   <p className="text-white/60 text-xs font-satoshi mt-0.5">
-                    Allow <strong>Kylie</strong> {pendingToolAuth.toolKey === 'wallet_get_balance' ? 'to read your wallet balances and on-chain addresses?' : `to execute ${pendingToolAuth.name}?`}
+                    Allow <strong>Kylie</strong> to execute {pendingToolAuth.name}?
                   </p>
                 </div>
               </div>
 
-              {/* Permissions & Scope Overview */}
-              <div className="p-4 rounded-2xl bg-[#0A0908] border border-white/[0.06] space-y-2.5 text-left shrink-0">
-                <div className="text-[11px] font-extrabold text-white/50 uppercase tracking-wider font-satoshi">
-                  Requested Scope & Chains
-                </div>
-                {(() => {
-                  const rawToken = String(pendingToolAuth.args?.token || pendingToolAuth.args?.chain || 'ALL').toUpperCase();
-                  const isAll = rawToken === 'ALL';
-                  return (
-                    <div className="grid grid-cols-2 gap-2 text-xs font-satoshi">
-                      <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.04] text-white/80 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                        <span className="truncate">{isAll ? 'Kylrix Ledger' : `${rawToken} Network`}</span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.04] text-white/80 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                        <span className="truncate">{isAll ? 'Solana & EVM Chains' : 'Read Balance & Address'}</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                {pendingToolAuth.args && (
-                  <div className="text-[11px] text-white/40 font-mono pt-2 border-t border-white/[0.04] truncate">
-                    Intent: {pendingToolAuth.toolKey} {JSON.stringify(pendingToolAuth.args)}
+              {pendingToolAuth.args && (
+                <div className="p-4 rounded-2xl bg-[#0A0908] border border-white/[0.06] text-left shrink-0">
+                  <div className="text-[11px] font-extrabold text-white/50 uppercase tracking-wider font-satoshi mb-2">
+                    Requested Intent
                   </div>
-                )}
-              </div>
+                  <div className="text-[11px] text-white/40 font-mono truncate">
+                    {pendingToolAuth.toolKey} {JSON.stringify(pendingToolAuth.args)}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-white/5 space-y-2 shrink-0">
@@ -2308,7 +2183,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                           openDrawer: (type: string, payload?: Record<string, unknown>) => {
                             openUnified(type as any, payload);
                           },
-                          openWalletWithIntent,
                         },
                         auth.name
                       );
@@ -2378,7 +2252,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                           openDrawer: (type: string, payload?: Record<string, unknown>) => {
                             openUnified(type as any, payload);
                           },
-                          openWalletWithIntent,
                         },
                         auth.name
                       );

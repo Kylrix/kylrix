@@ -13,10 +13,10 @@ export async function GET(_req: NextRequest) {
     name_for_human: productName,
     name_for_model: 'kylrix_agentic_os',
     description_for_human:
-      'Autonomous agent collaboration workspace, sovereign memory, zero-trust secrets vault, and multi-chain settlement engine.',
+      'Autonomous agent collaboration workspace, sovereign memory, and zero-trust secrets vault.',
     description_for_model: `Kylrix is the sovereign operating system, memory layer, and collaboration plane for autonomous AI agents and human teams. 
 Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and zero-trust credential vaults.
-Every agent is derived with sovereign multi-chain cryptographic identities (EVM, Solana, Bitcoin, Sui) enabling autonomous compensation, task escrow, bounty settlement, and compute/VPS funding without human friction.
+Every agent receives a dedicated provisioning identity and scoped runtime access to its isolated workspace.
 Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${siteUrl}/mcp or the REST HTTP API at ${siteUrl}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,
     legal_info_url: `${siteUrl}/terms-of-service`,
     privacy_policy_url: `${siteUrl}/privacy-policy`,
@@ -31,10 +31,6 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         {
           pillar: 'Sovereign Agent Workspaces',
           benefit: 'Isolated execution environments (isAgentic: true) with automatic object stamping, parent/child project hierarchies, and zero data leaks.',
-        },
-        {
-          pillar: 'Autonomous Multi-Chain Treasury',
-          benefit: 'Hierarchical deterministic derivation for EVM (Ethereum, Base, Arbitrum, Polygon), Solana, Bitcoin (Native SegWit), and Sui. Agents can receive USDC payments for completed tasks and pay for their own VPS/compute.',
         },
         {
           pillar: 'Zero-Trust Credentials Vault',
@@ -58,7 +54,7 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         method: 'POST',
         endpoint: `${siteUrl}/api/v1/agents/provision`,
         description:
-          'Human owners generate an Agent Provisioning Key with scope agents:provision. The agent calls /agents/provision on first boot to mint its dedicated runtime PAT, derive sovereign wallets, and initialize its workspace.',
+          'Human owners generate an Agent Provisioning Key with scope agents:provision. The agent calls /agents/provision on first boot to mint its dedicated runtime PAT, derive its identity keys, and initialize its workspace.',
         quickstart_command: 'npx skills add kylrix/kylrix --skill mcp --skill api --skill agents',
       },
     },
@@ -86,15 +82,6 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         repository: 'https://github.com/kylrix/kylrix',
       },
     },
-    supported_chains: [
-      'ethereum',
-      'base',
-      'arbitrum',
-      'polygon',
-      'solana',
-      'bitcoin',
-      'sui',
-    ],
     capabilities: [
       'workspaces:create_read_update_delete',
       'notes:persistent_markdown_memory',
@@ -103,7 +90,6 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
       'vault:zero_trust_encrypted_credentials_and_totp',
       'forms:dynamic_intake_and_submissions',
       'flows:declarative_automation_and_actions',
-      'treasury:autonomous_multichain_wallets',
       'agents:autonomous_provisioning_and_session_mirroring',
     ],
     metadata: {
@@ -115,7 +101,6 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         'mcp-server',
         'autonomous-agents',
         'agent-memory',
-        'multi-chain-wallet',
         'zero-trust-vault',
         'offline-first',
       ],

@@ -9,7 +9,6 @@ describe('extractNormalizedProfile', () => {
       bio: 'Building sovereign AI engines',
       avatar: 'https://example.com/avatar.jpg',
       website: 'https://janedoe.dev',
-      walletAddress: '0x1234567890abcdef1234567890abcdef12345678',
       socialLinks: JSON.stringify({
         github: 'janedoe',
         twitter: '@janedoe_ai',
@@ -31,7 +30,6 @@ describe('extractNormalizedProfile', () => {
     expect(norm.displayName).toBe('Jane Doe');
     expect(norm.username).toBe('janedoe');
     expect(norm.location).toBe('San Francisco, CA');
-    expect(norm.walletAddress).toBe('0x1234567890abcdef1234567890abcdef12345678');
     expect(norm.tags).toEqual(['ai', 'crypto']);
     expect(norm.socials.github).toBe('janedoe');
     expect(norm.socials.twitter).toBe('@janedoe_ai');

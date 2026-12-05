@@ -130,7 +130,6 @@ const WorkspaceCopilotDrawer = dynamic(
 );
 
 const FollowListDrawer = dynamic(() => import('./FollowListDrawer').then((m) => m.FollowListDrawer), { ssr: false });
-const ZapDrawer = dynamic(() => import('./ZapDrawer').then((m) => m.ZapDrawer), { ssr: false });
 const SanitizeDrawer = dynamic(() => import('./SanitizeDrawer').then((m) => m.SanitizeDrawer), { ssr: false });
 const PricingDrawer = dynamic(() => import('../objects/PricingDrawer').then((m) => m.PricingDrawer), { ssr: false });
 const TagObjectDetail = dynamic(() => import('../objects/TagObjectDetail').then((m) => m.TagObjectDetail), { ssr: false });
@@ -161,8 +160,6 @@ export function unifiedDrawerWidth(content: DrawerContent): number {
       return 560;
     case 'follow-list':
       return 460;
-    case 'zap':
-      return 420;
     default:
       return 420;
   }
@@ -519,20 +516,6 @@ export function UnifiedDrawerBody({ activeContent, drawerData, onClose }: Props)
         <TrashObjectDetail
           onClose={onClose}
           embedded
-        />
-      );
-    case 'zap':
-      return (
-        <ZapDrawer
-          isOpen
-          onClose={onClose}
-          targetId={drawerData?.targetId || drawerData?.noteId || ''}
-          source="ecosystem"
-          ecosystemTargetId={drawerData?.ecosystemTargetId}
-          targetKind={drawerData?.targetKind || 'note'}
-          targetOwnerId={drawerData?.targetOwnerId}
-          authorName={drawerData?.authorName || drawerData?.recipientName || 'Creator'}
-          onZapSuccess={drawerData?.onZapSuccess}
         />
       );
     case 'reaction-detail':

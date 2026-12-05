@@ -33,7 +33,7 @@ const PRESET_TIERS: { tier: BadgeTier; amount: number; label: string; desc: stri
     tier: 'supporter',
     amount: 5,
     label: 'Supporter',
-    desc: 'Micro-tip & community backer badge',
+    desc: 'Community backer badge',
     icon: 'heart',
   },
   {

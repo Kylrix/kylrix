@@ -6,7 +6,7 @@
  */
 export type SidekickTarget = {
   id: string;
-  type: 'note' | 'idea' | 'goal' | 'event' | 'form' | 'chat' | 'hangout' | 'flow' | 'profile' | 'search' | 'wallet' | 'project';
+  type: 'note' | 'idea' | 'goal' | 'event' | 'form' | 'chat' | 'hangout' | 'flow' | 'profile' | 'search' | 'project';
   title?: string;
   content?: string;
   metadata?: Record<string, unknown>;
@@ -64,12 +64,6 @@ function getObjectNuanceInstructions(target: SidekickTarget): string {
         'OBJECT NUANCE — SEARCH SURFACE:',
         '- You run implicitly within search to return agentic assistance, contextual hints, and domain recommendations as the user searches.',
         '- Provide instant concise query suggestions, related workspace objects, and direct navigation links.',
-      ].join('\n');
-    case 'wallet':
-      return [
-        'OBJECT NUANCE — WALLET:',
-        '- Provide quick help actions, balance insights, transfer assistance (e.g., "Send to ..."), and past transaction history analysis.',
-        '- Suggest top-ups, safety checks, and address verification.',
       ].join('\n');
     case 'note':
     case 'idea':

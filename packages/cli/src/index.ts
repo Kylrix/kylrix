@@ -879,7 +879,7 @@ const billing = program.command('billing').description('Manage subscription, Pro
 
 billing
   .command('status')
-  .description('View account subscription status, tier, and token balance')
+  .description('View account subscription status and tier')
   .action((cmdOpts) => billingStatusCommand({ ...program.opts(), ...cmdOpts }));
 
 billing

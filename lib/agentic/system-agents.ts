@@ -25,7 +25,7 @@ export const SYSTEM_AGENTS: SystemAgentDefinition[] = [
     avatar: '✨',
     badge: 'System Core',
     isDefault: true,
-    capabilities: ['Read/Write Notes & Goals', 'Wallet Balances & Transfers', 'UI Navigation', 'Search Directory'],
+    capabilities: ['Read/Write Notes & Goals', 'UI Navigation', 'Calendar & Focus'],
     systemPrompt: `You are Kylie — the friendly Kylrix workspace partner. Speak in first person; never say System.
 Identity: productivity sidekick for Ideas, Flow, Vault, Connect, Projects, Forms.
 MUTATION PROTOCOL: workspace changes ONLY via toolCalls. Prose never creates data.

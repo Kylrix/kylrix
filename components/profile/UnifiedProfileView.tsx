@@ -12,7 +12,6 @@ import {
   UserPlus,
   UserCheck,
   Link as LinkIcon,
-  Coins,
   Share2,
   X,
   Sparkles,
@@ -21,7 +20,6 @@ import {
   GitPullRequest,
   Github,
   MapPin,
-  Wallet,
   Globe,
   Twitter,
   Send,
@@ -29,7 +27,6 @@ import {
 } from 'lucide-react';
 import { billingTierLabel } from '@/lib/subscription/tier-resolution';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
-import { useWalletOverlay } from '@/context/WalletOverlayContext';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -349,9 +346,7 @@ export function UnifiedProfileView({
   isPage,
 }: UnifiedProfileViewProps) {
   const { user } = useAuth();
-  const { openWalletWithIntent } = useWalletOverlay();
   const { open: openUnifiedDrawer } = useUnifiedDrawer();
-  const [tipEnabled, setTipEnabled] = useState<boolean>(true);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const router = useRouter();
 
@@ -409,10 +404,6 @@ export function UnifiedProfileView({
           const cachedProfile = await LocalEngine.cacheGet<any>(profileCacheKey).catch(() => null);
           if (cachedProfile && !cancelled) {
             setRawProfileData(cachedProfile);
-            try {
-              const prefsObj = typeof cachedProfile.preferences === 'string' ? JSON.parse(cachedProfile.preferences) : cachedProfile.preferences || {};
-              if (typeof prefsObj.tipEnabled === 'boolean') setTipEnabled(prefsObj.tipEnabled);
-            } catch {}
           }
         }
 
@@ -431,15 +422,6 @@ export function UnifiedProfileView({
             handleForContributor = prof.username.trim().replace(/^@/, '');
           }
 
-          try {
-            const prefs = typeof (prof as any).preferences === 'string'
-              ? JSON.parse((prof as any).preferences)
-              : (prof as any).preferences || {};
-            if (typeof prefs.tipEnabled === 'boolean') {
-              setTipEnabled(prefs.tipEnabled);
-            }
-          } catch {}
-
           setRawProfileData(prof);
           if (profileCacheKey) {
             void LocalEngine.cacheSet(profileCacheKey, prof);
@@ -451,15 +433,6 @@ export function UnifiedProfileView({
           if (prof.username && isCleanUsername(prof.username)) {
             handleForContributor = prof.username.trim().replace(/^@/, '');
           }
-
-          try {
-            const prefs = typeof (prof as any).preferences === 'string'
-              ? JSON.parse((prof as any).preferences)
-              : (prof as any).preferences || {};
-            if (typeof prefs.tipEnabled === 'boolean') {
-              setTipEnabled(prefs.tipEnabled);
-            }
-          } catch {}
 
           setRawProfileData(prof);
           if (profileCacheKey) {
@@ -674,29 +647,6 @@ export function UnifiedProfileView({
                 <span>Message</span>
               </button>
 
-              {tipEnabled !== false && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onClose) onClose();
-                    openWalletWithIntent({
-                      mode: 'send',
-                      toUser: {
-                        id: targetUid || '',
-                        username: rawUsername || '',
-                        displayName: activeDisplayName,
-                      },
-                    });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-black hover:bg-emerald-400 active:scale-95 transition-all shadow-[0_4px_12px_rgba(16,185,129,0.25)] cursor-pointer"
-                  title={`Tip ${activeDisplayName}`}
-                  aria-label={`Tip ${activeDisplayName}`}
-                >
-                  <Coins size={14} />
-                  <span className="hidden sm:inline">Tip</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={handleToggleFollow}
@@ -896,27 +846,12 @@ export function UnifiedProfileView({
               </p>
             )}
 
-            {/* Location & Wallet Pill strip */}
-            {(normalizedProfile.location || normalizedProfile.walletAddress) && (
+            {normalizedProfile.location && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {normalizedProfile.location && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#161412] border border-white/20 text-xs font-medium text-white/80">
-                    <MapPin size={12} className="text-rose-400 shrink-0" />
-                    <span>{normalizedProfile.location}</span>
-                  </span>
-                )}
-                {normalizedProfile.walletAddress && (
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(normalizedProfile.walletAddress!, 'Wallet Address')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#161412] border border-white/20 hover:border-white/40 text-xs font-mono text-emerald-400 transition-colors cursor-pointer"
-                    title="Copy Wallet Address"
-                  >
-                    <Wallet size={12} className="shrink-0" />
-                    <span>{normalizedProfile.walletAddress.slice(0, 6)}…{normalizedProfile.walletAddress.slice(-4)}</span>
-                    {copiedKey === 'Wallet Address' ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} className="text-white/40" />}
-                  </button>
-                )}
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#161412] border border-white/20 text-xs font-medium text-white/80">
+                  <MapPin size={12} className="text-rose-400 shrink-0" />
+                  <span>{normalizedProfile.location}</span>
+                </span>
               </div>
             )}
 

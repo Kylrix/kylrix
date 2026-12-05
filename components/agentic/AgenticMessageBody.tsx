@@ -1,9 +1,6 @@
 import { AgenticMarkdown } from './AgenticMarkdown';
 import { EcosystemHitCards } from './EcosystemHitCards';
 import { JsonRenderer, looksLikeJson } from './JsonRenderer';
-import { AgenticWalletCards } from './AgenticWalletCards';
-import { AgenticUserCards } from './AgenticUserCards';
-import { AgenticChainSelector } from './AgenticChainSelector';
 import type { AgenticMessageBlock } from '@/lib/agentic/message-blocks';
 import type { HydratedEcosystemHit } from '@/lib/agentic/hydrate-ecosystem-hits';
 
@@ -47,35 +44,6 @@ export function AgenticMessageBody({ content, blocks, onPickHit, onSelectChain }
               plan={block.plan}
               hits={block.hits}
               onPick={onPickHit}
-            />
-          );
-        }
-        if (block.type === 'wallet_balances') {
-          return (
-            <AgenticWalletCards
-              key={`wallet-${idx}`}
-              items={block.items}
-              totalKylrix={block.totalKylrix}
-            />
-          );
-        }
-        if (block.type === 'user_search') {
-          return (
-            <AgenticUserCards
-              key={`users-${idx}`}
-              query={block.query}
-              users={block.users}
-            />
-          );
-        }
-        if (block.type === 'chain_selector') {
-          return (
-            <AgenticChainSelector
-              key={`chain-sel-${idx}`}
-              title={block.title}
-              selectedChain={block.selectedChain}
-              chains={block.chains}
-              onSelectChain={onSelectChain}
             />
           );
         }

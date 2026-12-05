@@ -12,7 +12,6 @@ export interface NormalizedProfile {
   bannerUrl: string | null;
   website: string | null;
   location: string | null;
-  walletAddress: string | null;
   tags: string[];
   links: NormalizedProfileLink[];
   socials: {
@@ -35,7 +34,6 @@ export function extractNormalizedProfile(profile: any): NormalizedProfile {
       bannerUrl: null,
       website: null,
       location: null,
-      walletAddress: null,
       tags: [],
       links: [],
       socials: {},
@@ -81,11 +79,6 @@ export function extractNormalizedProfile(profile: any): NormalizedProfile {
     prefs.location ||
     metadataObj.location ||
     profile.location ||
-    null;
-
-  const walletAddress =
-    profile.walletAddress ||
-    prefs.walletAddress ||
     null;
 
   const rawTags = Array.isArray(prefs.tags)
@@ -204,7 +197,6 @@ export function extractNormalizedProfile(profile: any): NormalizedProfile {
     bannerUrl: profile.bannerUrl || null,
     website,
     location,
-    walletAddress,
     tags,
     links: uniqueLinks,
     socials,

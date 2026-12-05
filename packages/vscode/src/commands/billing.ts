@@ -23,7 +23,6 @@ export async function billingStatusCommand() {
       `Tier: ${status.tier || 'FREE'}`,
       `Pro active: ${status.isPro ? 'Yes' : 'No'}`,
       status.expiresAt ? `Expires: ${status.expiresAt}` : '',
-      `Tokens: ${status.tokenBalance ?? 0}`,
     ].filter(Boolean);
     vscode.window.showInformationMessage(lines.join('\n'), { modal: true });
   } catch (err: any) {

@@ -16,7 +16,6 @@ import {
   Bell,
   MessageSquare,
   Heart,
-  Zap,
   UserPlus,
   UserCheck,
   ShieldCheck,
@@ -46,11 +45,11 @@ import { useOverlay } from '@/components/ui/OverlayContext';
 import { useSection } from '@/context/SectionContext';
 import { executeNotificationAction } from '@/lib/notifications/resolve-notification-action';
 
-export type NotificationCategory = 'all' | 'replies' | 'likes' | 'zaps' | 'follows' | 'system';
+export type NotificationCategory = 'all' | 'replies' | 'likes' | 'follows' | 'system';
 
 export interface KylrixNotification {
   id: string;
-  category: 'replies' | 'likes' | 'zaps' | 'follows' | 'system';
+  category: 'replies' | 'likes' | 'follows' | 'system';
   title: string;
   message: string;
   time: string;
@@ -300,7 +299,7 @@ export function NotificationContent({
     void harvestLiveActivity(false);
   }, [harvestLiveActivity]);
 
-  // Live merge when ambient workspace tip lands in LocalEngine
+  // Live merge when ambient workspace notifications land in LocalEngine
   useEffect(() => {
     const onLocal = (e: Event) => {
       const detail = (e as CustomEvent).detail as
@@ -461,7 +460,7 @@ export function NotificationContent({
   }, [notifications, dismissedIds, readIds]);
 
   const unreadCounts = useMemo(() => {
-    const counts = { all: 0, replies: 0, likes: 0, zaps: 0, follows: 0, system: 0 };
+    const counts = { all: 0, replies: 0, likes: 0, follows: 0, system: 0 };
     for (const n of visibleNotifications) {
       if (!n.read) {
         counts.all++;
@@ -485,7 +484,6 @@ export function NotificationContent({
     { id: 'all', label: 'All', icon: <Bell size={13} /> },
     { id: 'replies', label: 'Replies', icon: <MessageSquare size={13} /> },
     { id: 'likes', label: 'Likes', icon: <Heart size={13} /> },
-    { id: 'zaps', label: 'Zaps', icon: <Zap size={13} /> },
     { id: 'follows', label: 'Follows', icon: <UserPlus size={13} /> },
     { id: 'system', label: 'System', icon: <ShieldCheck size={13} /> },
   ];
@@ -496,8 +494,6 @@ export function NotificationContent({
         return <MessageSquare size={17} strokeWidth={2.4} />;
       case 'likes':
         return <Heart size={17} strokeWidth={2.4} />;
-      case 'zaps':
-        return <Zap size={17} strokeWidth={2.4} />;
       case 'follows':
         return <UserPlus size={17} strokeWidth={2.4} />;
       case 'system':

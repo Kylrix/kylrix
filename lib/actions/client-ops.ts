@@ -28,7 +28,6 @@ import {
   deleteEventSecure,
   addEventManagerSecure,
   removeEventManagerSecure,
-  runTokenOperationSecure,
   addObjectToProjectSecure,
   removeObjectFromProjectSecure,
   createthreadNoteSecure,
@@ -461,13 +460,6 @@ export async function removeEventManager(eventId: string, userId: string) {
   const jwt = await getJwt();
   return removeEventManagerSecure(eventId, userId, jwt);
 }
-
-// --- Operations & Engagement ---
-export async function runTokenOperation(body: any) {
-  // If JWT is needed inside body or operation, secure action can use getActor(jwt)
-  return runTokenOperationSecure(body);
-}
-
 
 export async function secureUploadFile(_formData: FormData): Promise<{ $id: string }> {
   throw new Error('File storage has been removed. secureUploadFile is not supported.');

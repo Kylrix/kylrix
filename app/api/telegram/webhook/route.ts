@@ -388,15 +388,12 @@ async function renderSettingsMenu(actor: ApiActor) {
 
     const isPro = Boolean(billing?.active || profile?.quotas?.isPro);
     const tier = billing?.tier || profile?.tier || 'FREE';
-    const balance = billing?.balance?.amount ?? 0;
-    const symbol = billing?.balance?.symbol || 'KYL';
 
     const text =
       '<b>⚙️ Kylrix Account & Security Settings</b>\n\n' +
       `👤 <b>User ID:</b> <code>${actor.userId}</code>\n` +
       `🛡️ <b>Subscription Tier:</b> ${isPro ? '⭐ <b>PRO</b>' : `<b>${escapeHtml(tier)}</b>`}\n` +
       `👥 <b>Collaborators Cap:</b> ${profile?.quotas?.maxCollaboratorsPerResource ?? 8} per resource\n` +
-      `🪙 <b>Token Balance:</b> <code>${balance} ${symbol}</code>\n` +
       `🔒 <b>Zero-Knowledge Security:</b> Active & Enforced\n` +
       `📱 <b>Telegram Bridge:</b> Connected & Verified\n\n` +
       'All actions from Telegram sync instantly to your cloud and offline-first caches.';

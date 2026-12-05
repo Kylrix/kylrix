@@ -18,7 +18,6 @@ export async function billingStatusCommand(opts: { url?: string; token?: string;
     if (status.expiresAt) {
       console.log(`  Expires At:       ${status.expiresAt}`);
     }
-    console.log(`  Token Balance:    ${status.balance?.amount ?? 0} tokens`);
     console.log();
   } catch (err: any) {
     printError('Failed to fetch billing status', err);

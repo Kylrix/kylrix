@@ -196,7 +196,7 @@ export function AgentByokSettings() {
         {!loading && keys.length === 0 && !showAdd && (
           <div className="rounded-xl bg-[#0A0908] border border-white/[0.04] p-4 text-center">
             <p className="text-xs text-white/35 font-satoshi m-0">
-              No BYOK keys configured. Agents will default to standard workspace and token balance execution.
+              No BYOK keys configured. Agents will default to standard workspace execution.
             </p>
           </div>
         )}

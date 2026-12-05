@@ -49,18 +49,12 @@ const Overlay: React.FC = () => {
     ((content.props as any).conversationId !== undefined && (content.props as any).seed !== undefined)
   );
 
-  const isWalletOverlay = React.isValidElement(content) && (
-    (content.props as any).isWallet !== undefined ||
-    (content.type as any).name === 'WalletSidebar' ||
-    (content.type as any).name === 'WalletDetail'
-  );
-
   const isHangout = isHangoutsDrawerContent(content) || (React.isValidElement(content) && (
     (content.type as any).name === 'HangoutsDrawer' ||
     (content.type as any).displayName === 'HangoutsDrawer'
   ));
 
-  const isFlapover = isHangout || (!isProfileSidebar && !isWalletOverlay && React.isValidElement(content) && (
+  const isFlapover = isHangout || (!isProfileSidebar && React.isValidElement(content) && (
     (content.props as any).note !== undefined ||
     (content.props as any).taskId !== undefined ||
     (content.props as any).formId !== undefined ||
@@ -86,7 +80,7 @@ const Overlay: React.FC = () => {
   ));
 
   const drawerHeight = isMobile && !isFlapover
-    ? (isWalletOverlay ? (isExpanded ? '100dvh' : '65dvh') : isProfileSidebar ? (isExpanded ? '100dvh' : '60vh') : (isExpanded ? '100dvh' : '60dvh'))
+    ? (isProfileSidebar ? (isExpanded ? '100dvh' : '60vh') : (isExpanded ? '100dvh' : '60dvh'))
     : '100dvh';
   const paperWidth = isFlapover ? '100%' : isMobile ? '100%' : 'min(100vw, 720px)';
 

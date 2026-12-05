@@ -6,7 +6,6 @@
  * - sec_enclave_keychain_{userId}
  * - sec_enclave_userdoc_{userId}
  * - sec_enclave_identity_{userId}   (e2e_connect identity row)
- * - sec_enclave_wallets_{userId}
  * - sec_enclave_meta_{userId}       (last hydrated at, flags)
  */
 
@@ -29,9 +28,6 @@ function userDocKey(userId: string) {
 }
 function identityKey(userId: string) {
   return `${PREFIX}_identity_${userId}`;
-}
-function walletsKey(userId: string) {
-  return `${PREFIX}_wallets_${userId}`;
 }
 function metaKey(userId: string) {
   return `${PREFIX}_meta_${userId}`;
@@ -101,7 +97,6 @@ export const SecurityEnclave = {
   keychainKey,
   userDocKey,
   identityKey,
-  walletsKey,
   metaKey,
 
   async getKeychain(userId: string): Promise<any[]> {
@@ -190,17 +185,6 @@ export const SecurityEnclave = {
   async setIdentity(userId: string, row: any | null): Promise<void> {
     if (!userId) return;
     await LocalEngine.cacheSet(identityKey(userId), row);
-  },
-
-  async getWallets(userId: string): Promise<any[]> {
-    if (!userId) return [];
-    const rows = await LocalEngine.cacheGet<any[]>(walletsKey(userId));
-    return Array.isArray(rows) ? rows : [];
-  },
-
-  async setWallets(userId: string, rows: any[]): Promise<void> {
-    if (!userId) return;
-    await LocalEngine.cacheSet(walletsKey(userId), Array.isArray(rows) ? rows : []);
   },
 
   async getMeta(userId: string): Promise<EnclaveMeta | null> {

@@ -461,16 +461,6 @@ export const subscriptions = sqliteTable('subscriptions', {
   updatedAt: text('updated_at').notNull(),
 });
 
-export const tokenRegistry = sqliteTable('token_registry', {
-  id: text('id').primaryKey(),
-  userId: text('user_id').notNull(),
-  mintAddress: text('mint_address'),
-  balance: text('balance').default('0'),
-  ledger: text('ledger'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
 export const threads = sqliteTable('threads', {
   id: text('id').primaryKey(),
   creatorId: text('creator_id').notNull(),
@@ -836,7 +826,6 @@ export const profiles = sqliteTable('profiles', {
   displayName: text('display_name'),
   bio: text('bio'),
   avatar: text('avatar'),
-  walletAddress: text('wallet_address'),
   publicKey: text('public_key'),
   status: text('status').default('active'),
   preferences: text('preferences'),
@@ -901,65 +890,12 @@ export const sponsorships = sqliteTable('sponsorships', {
   createdAt: text('created_at'),
 });
 
-// 7. Wallets, Web3 Transactions & Compute Ledger
-export const wallets = sqliteTable('wallets', {
-  id: text('id').primaryKey(),
-  ownerId: text('owner_id').notNull(),
-  address: text('address').notNull(),
-  chain: text('chain').notNull().default('evm'),
-  encryptedSecret: text('encrypted_secret').notNull(),
-  type: text('type').notNull().default('embedded'),
-  metadata: text('metadata'),
-  createdAt: text('created_at'),
-  updatedAt: text('updated_at'),
-});
-
-export const web3Transactions = sqliteTable('web3_transactions', {
-  id: text('id').primaryKey(),
-  userId: text('user_id').notNull(),
-  chain: text('chain').notNull(),
-  hash: text('hash').notNull(),
-  from: text('from_addr').notNull(),
-  to: text('to_addr').notNull(),
-  value: text('value').notNull().default('0'),
-  symbol: text('symbol').notNull().default('ETH'),
-  timestamp: integer('timestamp').notNull(),
-});
-
+// 7. Compute Ledger
 export const computeLedger = sqliteTable('compute_ledger', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
   tokensConsumed: integer('tokens_consumed').notNull().default(0),
   timestamp: text('timestamp').notNull(),
-});
-
-export const kylrixTokenLedger = sqliteTable('kylrix_token_ledger', {
-  id: text('id').primaryKey(),
-  rowType: text('row_type').notNull().default('event'), // 'state' | 'event'
-  txId: text('tx_id'),
-  idempotencyKey: text('idempotency_key'),
-  eventType: text('event_type'),
-  userId: text('user_id'),
-  counterpartyUserId: text('counterparty_user_id'),
-  amountMicro: text('amount_micro'),
-  deltaMicro: text('delta_micro'),
-  balanceAfterMicro: text('balance_after_micro'),
-  status: text('status').default('settled'),
-  sourceType: text('source_type'),
-  sourceId: text('source_id'),
-  metadata: text('metadata'),
-  genesisAt: text('genesis_at'),
-  contractVersion: text('contract_version'),
-  maxSupplyMicro: text('max_supply_micro'),
-  totalMintedMicro: text('total_minted_micro'),
-  totalBurnedMicro: text('total_burned_micro'),
-  circulatingMicro: text('circulating_micro'),
-  rootBalanceMicro: text('root_balance_micro'),
-  riskLevel: text('risk_level'),
-  lastActivityAt: text('last_activity_at'),
-  lastSpikeAt: text('last_spike_at'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
 });
 
 // 8. Coupons, Billing Transactions & Account Attention Ledger
@@ -1106,18 +1042,6 @@ export const agentByokKeys = sqliteTable('agent_byok_keys', {
   encryptedKey: text('encrypted_key').notNull(),
   iv: text('iv'),
   status: text('status').default('active'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
-export const agentPaymentIntents = sqliteTable('agent_payment_intents', {
-  id: text('id').primaryKey(),
-  userId: text('user_id').notNull(),
-  agentId: text('agent_id').notNull(),
-  amount: text('amount').notNull(),
-  currency: text('currency').default('USD'),
-  status: text('status').default('pending'),
-  metadata: text('metadata'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronUp, Copy, Crown, MessageSquare, X, ExternalLink, MapPin, Wallet, Check } from 'lucide-react';
+import { ChevronUp, Copy, Crown, MessageSquare, X, ExternalLink, MapPin } from 'lucide-react';
 import { useSubscription } from '@/context/subscription/SubscriptionContext';
 import { billingTierLabel } from '@/lib/subscription/tier-resolution';
 import { IdentityAvatar } from '@/components/IdentityBadge';
@@ -51,7 +51,6 @@ export function ProfileSidebar({
     seed?.avatar?.startsWith?.('http') ? seed.avatar : null,
   );
   const [groupTab, setGroupTab] = useState<'overview' | 'members' | 'media'>('overview');
-  const [copiedWallet, setCopiedWallet] = useState(false);
 
   const isGroup = Boolean(conversation?.type === 'group' || conversation?.type === 'channel');
   const uid = profile?.userId || profile?.$id || userId;
@@ -240,32 +239,12 @@ export function ProfileSidebar({
             </p>
           )}
 
-          {/* Location & Wallet Pill strip */}
-          {!isGroup && normalized && (normalized.location || normalized.walletAddress) && (
+          {!isGroup && normalized?.location && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {normalized.location && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#161412] border border-white/15 text-[11px] font-medium text-white/80">
-                  <MapPin size={11} className="text-rose-400 shrink-0" />
-                  <span>{normalized.location}</span>
-                </span>
-              )}
-              {normalized.walletAddress && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(normalized.walletAddress!);
-                    setCopiedWallet(true);
-                    toast.success('Wallet address copied');
-                    setTimeout(() => setCopiedWallet(false), 1500);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#161412] border border-white/15 hover:border-white/30 text-[11px] font-mono text-emerald-400 transition-colors cursor-pointer"
-                  title="Copy Wallet Address"
-                >
-                  <Wallet size={11} className="shrink-0" />
-                  <span>{normalized.walletAddress.slice(0, 6)}…{normalized.walletAddress.slice(-4)}</span>
-                  {copiedWallet ? <Check size={10} className="text-emerald-400" /> : <Copy size={10} className="text-white/40" />}
-                </button>
-              )}
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#161412] border border-white/15 text-[11px] font-medium text-white/80">
+                <MapPin size={11} className="text-rose-400 shrink-0" />
+                <span>{normalized.location}</span>
+              </span>
             </div>
           )}
 

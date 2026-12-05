@@ -5,99 +5,15 @@ import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
-import { InternalKylrixTokenService } from '@/lib/services/internal/kylrix-token';
 import { dispatchEmail } from '@/lib/services/internal/emailDispatch';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
 import { PublicResourceType } from '@/lib/share/resource-types';
-import { TokenAction } from './shared';
 import { ulid } from '@/lib/utils/ulid';
 import { createReadCache } from '@/lib/server/read-cache';
 
-const { getActor, isEnvAdminUser, isEnvSERVERSDKUser } = shared;
+const { getActor, isEnvAdminUser } = shared;
 // Reads requested by several components on mount; short TTL, explicit invalidation on writes.
 const readCache = createReadCache(20_000);
-
-export async function mintDailyLoginSecure(input: { userId: string; dateKey: string; jwt?: string }) {
-  const actor = await getActor(input.jwt);
-  if (!actor) throw new Error('Unauthorized');
-  
-  const userId = String(input?.userId || '').trim();
-  const dateKey = String(input?.dateKey || '').trim();
-  if (!userId || !dateKey) throw new Error('userId and dateKey are required');
-
-  if (userId !== actor.$id && !isEnvAdminUser(actor)) {
-    throw new Error('Forbidden');
-  }
-
-  try {
-    return await InternalKylrixTokenService.mintForActivity({
-      userId,
-      idempotencyKey: `mint:daily_login:${dateKey}:${userId}`,
-      activityType: 'daily_login',
-      uniqueActors: 1,
-      trustScore: 70,
-      sourceType: 'daily_login',
-      sourceId: dateKey,
-    });
-  } catch (err: any) {
-    return { accepted: false, reason: err?.message || 'MINT_FAILED' };
-  }
-}
-
-export async function runTokenOperationSecure(body: any) {
-  const actor = await getActor();
-  if (!actor) throw new Error('Unauthorized');
-  
-  const action = String(body?.action || '').trim() as TokenAction;
-  const isSERVERSDK = isEnvSERVERSDKUser(actor);
-  if (!action) throw new Error('action is required');
-
-  if (action === 'state') return InternalKylrixTokenService.getState();
-  if (action === 'initialize') {
-    if (!isSERVERSDK) throw new Error('Forbidden');
-    const state = await InternalKylrixTokenService.initializeState();
-    return { initialized: true, state };
-  }
-  if (action === 'transfer') {
-    const fromUserId = String(body?.fromUserId || '').trim();
-    if (!isSERVERSDK && fromUserId !== actor.$id) throw new Error('Forbidden');
-    return InternalKylrixTokenService.transfer({
-      fromUserId,
-      toUserId: String(body?.toUserId || '').trim(),
-      amountMicro: String(body?.amountMicro || ''),
-      idempotencyKey: String(body?.idempotencyKey || '').trim(),
-      sourceType: String(body?.sourceType || 'transfer'),
-      sourceId: String(body?.sourceId || ''),
-      metadata: body?.metadata || undefined,
-    });
-  }
-  if (action === 'zap') {
-    const fromUserId = String(body?.fromUserId || actor.$id || '').trim();
-    if (!isSERVERSDK && fromUserId !== actor.$id) throw new Error('Forbidden');
-    return InternalKylrixTokenService.zapObject({
-      fromUserId,
-      targetKind: body?.targetKind,
-      targetId: String(body?.targetId || '').trim(),
-      targetOwnerId: String(body?.targetOwnerId || '').trim(),
-      amountMicro: String(body?.amountMicro || '1'),
-      idempotencyKey: String(body?.idempotencyKey || `zap:${ulid()}`),
-      comment: body?.comment,
-    });
-  }
-  if (action === 'ledger') {
-    const userId = String(body?.userId || actor.$id || '').trim();
-    if (!isSERVERSDK && userId !== actor.$id) throw new Error('Forbidden');
-    const rows = await InternalKylrixTokenService.listUserLedger(userId, Number(body?.limit || 100));
-    return { rows };
-  }
-  if (action === 'balance') {
-    const userId = String(body?.userId || actor.$id || '').trim();
-    if (!isSERVERSDK && userId !== actor.$id) throw new Error('Forbidden');
-    return InternalKylrixTokenService.getUserBalance(userId);
-  }
-
-  throw new Error('Unknown token action');
-}
 
 export async function recordAnonymizedTelemetrySecure(params: {
   niche: any;
@@ -151,7 +67,6 @@ export async function getSharedProfilesSecure(userIds: string[], jwt?: string) {
       username: doc.username,
       avatar: doc.avatar || null,
       bio: doc.bio || null,
-      walletAddress: doc.walletAddress || null,
       publicKey: doc.publicKey || null,
     }));
 
@@ -322,13 +237,6 @@ export async function unpinResourceSecure(
     );
   readCache.invalidate('pins:');
   return { success: true };
-}
-
-export async function listMainWalletsSecure(jwt?: string) {
-  const actor = await getActor(jwt);
-  if (!actor?.$id) throw new Error('Unauthorized');
-  const { WalletService } = await import('@/lib/services/wallets');
-  return await WalletService.listMainWallets(actor.$id);
 }
 
 export async function getFollowListSecure(userId: string, direction: 'followers' | 'following') {
@@ -1149,7 +1057,7 @@ export async function updateProfileSecure(userId: string, data: Record<string, a
 
   const allowed = [
     'username', 'displayName', 'bio', 'avatar', 'avatarUrl', 'bannerUrl', 'website',
-    'socialLinks', 'preferences', 'publicKey', 'walletAddress', 'status', 'metadata',
+    'socialLinks', 'preferences', 'publicKey', 'status', 'metadata',
     'isPublic', 'isGuest', 'isAvatar', 'isContact', 'isOnlineVisible',
   ] as const;
   const patch: Record<string, any> = {};
@@ -1232,7 +1140,6 @@ export async function getGlobalProfileStatusSecure(userId: string) {
       avatar: profile?.avatar || profile?.avatarUrl || user?.image || null,
       avatarUrl: profile?.avatarUrl || profile?.avatar || user?.image || null,
       bio: profile?.bio || null,
-      walletAddress: profile?.walletAddress || null,
       publicKey: profile?.publicKey || null,
       preferences: prefs,
       isPublic: profile?.isPublic ?? true,

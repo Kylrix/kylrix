@@ -13,7 +13,7 @@ import type { SubscriptionTier, PaymentMethod, RegionConfig } from '@/lib/subscr
 import { PPP_DATA, calculateSubscriptionPrice } from '@/lib/subscription/ppp';
 import { account } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
-import { BillingCacheService, type WalletSummary } from '@/lib/services/billing';
+import { BillingCacheService } from '@/lib/services/billing';
 
 export type { BillingUiTier };
 
@@ -25,15 +25,12 @@ interface SubscriptionState {
   isLoading: boolean;
   prices: Record<SubscriptionTier, number>;
   exchangeRates: Record<string, number>;
-  tokenBalance: { amount: string; symbol: string } | null;
-  wallets: WalletSummary[];
   expiresAt: string | null;
   setPaymentMethod: (method: PaymentMethod) => void;
   setRegion: (countryCode: string) => void;
   refreshPrices: () => void;
   /** Re-query trusted entitlement (payments, ledger, staff prefs tracks). */
   refreshEntitlement: (force?: boolean) => Promise<void>;
-  refreshBalances: (force?: boolean) => Promise<void>;
 }
 
 const SubscriptionContext = createContext<SubscriptionState | undefined>(undefined);
@@ -49,15 +46,12 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const [_regionLoading, _setRegionLoading] = useState(true);
   const [exchangeRates, _setExchangeRates] = useState<Record<string, number>>({ USD: 1 });
   
-  const [tokenBalance, setTokenBalance] = useState<{ amount: string; symbol: string } | null>(null);
-  const [wallets, setWallets] = useState<WalletSummary[]>([]);
-  const [balanceLoading, setBalanceLoading] = useState(false);
 
   const detectedRegion = useMemo(() => {
     return { ...PPP_DATA.DEFAULT, countryCode: 'US' };
   }, []);
 
-  const isLoading = authLoading || tierLoading || balanceLoading;
+  const isLoading = authLoading || tierLoading;
 
 
 
@@ -135,23 +129,6 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     }
   }, [user, authLoading]);
 
-  const refreshBalances = useCallback(async (force = false) => {
-    if (authLoading || !user?.$id) return;
-    setBalanceLoading(true);
-    try {
-      const [bal, w] = await Promise.all([
-        BillingCacheService.getBalance(user.$id, force),
-        BillingCacheService.getWallets(user.$id, force)
-      ]);
-      setTokenBalance(bal);
-      setWallets(w);
-    } catch (err) {
-      console.warn('[SubscriptionContext] Failed to refresh balances:', err);
-    } finally {
-      setBalanceLoading(false);
-    }
-  }, [user?.$id, authLoading]);
-
   const checkSubscriptionExpiry = useCallback(async (expiresAtVal: string | null, active: boolean) => {
     if (!active || !expiresAtVal || !user?.$id) return;
 
@@ -186,20 +163,15 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const hydrateSubscriptionState = useCallback(async (force = false) => {
     if (authLoading || !user?.$id) return;
     setTierLoading(true);
-    setBalanceLoading(true);
     try {
       if (isSelfHostedDeployment()) {
         const open = getOpenSuiteEntitlement();
         setCurrentTier(open.uiTier);
         setExpiresAt(open.expiresAt);
-        setTokenBalance(null);
-        setWallets([]);
         return;
       }
       if ((user as { isPulse?: boolean }).isPulse) {
         setCurrentTier('FREE');
-        setTokenBalance(null);
-        setWallets([]);
         setExpiresAt(null);
         return;
       }
@@ -226,8 +198,6 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       if (force) {
         const serverData = await BillingCacheService.hydrateFromServer(user.$id);
         if (serverData?.billing) {
-            setTokenBalance({ amount: serverData.billing.balance.amount, symbol: serverData.billing.balance.symbol });
-            setWallets(serverData.billing.wallets);
             const resolvedTier = (serverData.billing.tier === 'FREE' && hasContributorHint) ? 'CONTRIBUTOR' : serverData.billing.tier;
             setCurrentTier(resolvedTier);
             setExpiresAt(serverData.billing.expiresAt);
@@ -236,9 +206,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
         }
       }
 
-      const [bal, w, ent] = await BillingCacheService.hydrate(user.$id, force);
-      setTokenBalance(bal);
-      setWallets(w);
+      const ent = await BillingCacheService.hydrate(user.$id, force);
       const resolvedTier = (ent.uiTier === 'FREE' && hasContributorHint) ? 'CONTRIBUTOR' : ent.uiTier;
       setCurrentTier(resolvedTier);
       setExpiresAt(ent.expiresAt);
@@ -247,20 +215,11 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       console.warn('[SubscriptionContext] Failed to hydrate subscription state:', err);
     } finally {
       setTierLoading(false);
-      setBalanceLoading(false);
     }
   }, [user, authLoading, checkSubscriptionExpiry]);
 
   useEffect(() => {
     void hydrateSubscriptionState();
-  }, [hydrateSubscriptionState]);
-
-  useEffect(() => {
-    const handler = () => {
-      void hydrateSubscriptionState(true); // Force refresh on ledger events
-    };
-    window.addEventListener('kylrix:token-event', handler);
-    return () => window.removeEventListener('kylrix:token-event', handler);
   }, [hydrateSubscriptionState]);
 
   const value: SubscriptionState = useMemo(
@@ -271,14 +230,11 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       isLoading,
       prices,
       exchangeRates,
-      tokenBalance,
-      wallets,
       expiresAt,
       setPaymentMethod,
       setRegion: setRegionCode,
       refreshPrices: () => {},
       refreshEntitlement,
-      refreshBalances,
     }),
     [
       currentTier,
@@ -287,11 +243,8 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       isLoading,
       prices,
       exchangeRates,
-      tokenBalance,
-      wallets,
       expiresAt,
       refreshEntitlement,
-      refreshBalances],
   );
 
   return <SubscriptionContext.Provider value={value}>{children}</SubscriptionContext.Provider>;

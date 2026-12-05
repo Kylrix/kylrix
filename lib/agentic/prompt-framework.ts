@@ -48,22 +48,6 @@ When user asks to "explain an interesting note" or "pick this idea (ID)" or "wha
 `;
 }
 
-function buildWalletGuide(): string {
-  return `
-[WALLET & TOKENS]
-1. BALANCE QUERIES:
-   - When user asks to check or fetch balances (e.g. "fetch my balance", "get my SOL balance", "what tokens do I have", "check my Kylrix balance", "fetch arbitrum"):
-   - ALWAYS emit toolCall "wallet_get_balance" with args.token (e.g. "SOL", "KYLRIX", "ARBITRUM", "ALL").
-   - NEVER output text claiming you are retrieving balances without emitting the "wallet_get_balance" toolCall in the SAME turn.
-2. USER SEARCH / DIRECTORY:
-   - Only use "search_users" when user explicitly asks to find a human person or username (e.g. "find user Alice", "who is Bob").
-3. TOKEN TRANSFERS:
-   - For standard Kylrix token tips: emit toolCall "wallet_send_tokens" with args: token, amount, recipientUsername.
-`;
-}
-
-
-
 function buildMultiTurnGuide(): string {
   return `
 [MULTI-TURN, FULFILLMENT & HUMAN TERMINOLOGY]
@@ -138,7 +122,6 @@ export function assembleSystemInstructionBlocks(opts: {
     'FORMS: read form schema via objects.form.read; preview via ui.preview.open; submit via objects.form.submit.',
     buildNavigationGuide(),
     buildSearchGuide(),
-    buildWalletGuide(),
     buildMultiTurnGuide(),
     buildWorkflowGuide(),
     buildFormattingGuide(),
