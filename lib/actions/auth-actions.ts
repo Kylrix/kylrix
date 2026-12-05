@@ -15,6 +15,9 @@ import {
 } from '@/lib/config/auth-methods';
 import { auth } from '@/lib/auth/better-auth';
 import { deriveMekFromMasterPassword } from '@/lib/api/vault-crypto';
+import { createReadCache } from '@/lib/server/read-cache';
+
+const logReadCache = createReadCache(60_000);
 
 function getAppwriteSecret(): string {
   return process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET || 'secret-key-fallback';
@@ -167,67 +170,71 @@ export async function listAccountLogsSecure(jwt?: string) {
       return { success: true, logs: [] };
     }
 
-    const allLogs: any[] = [];
+    const allLogs = await logReadCache.run(`accountlogs:${actor.$id}`, async () => {
+      const logs: any[] = [];
 
-    try {
-      const tursoLogs = await db
-        .select()
-        .from(schema.activityLog)
-        .where(eq(schema.activityLog.userId, actor.$id))
-        .orderBy(desc(schema.activityLog.createdAt))
-        .limit(100);
+      try {
+        const tursoLogs = await db
+          .select()
+          .from(schema.activityLog)
+          .where(eq(schema.activityLog.userId, actor.$id))
+          .orderBy(desc(schema.activityLog.createdAt))
+          .limit(100);
 
-      if (tursoLogs && tursoLogs.length > 0) {
-        for (const l of tursoLogs) {
-          allLogs.push({
-            $id: l.id,
-            event: l.action,
-            eventType: l.action,
-            action: l.action,
-            userId: l.userId,
-            targetType: l.resourceType || 'System',
-            targetId: l.resourceId || null,
-            details: l.metadata,
-            metadata: l.metadata,
-            ip: '127.0.0.1',
-            geo: '',
-            clientName: l.resourceType || 'Kylrix System',
-            deviceType: 'desktop',
-            time: l.createdAt,
-            $createdAt: l.createdAt,
-          });
+        if (tursoLogs && tursoLogs.length > 0) {
+          for (const l of tursoLogs) {
+            logs.push({
+              $id: l.id,
+              event: l.action,
+              eventType: l.action,
+              action: l.action,
+              userId: l.userId,
+              targetType: l.resourceType || 'System',
+              targetId: l.resourceId || null,
+              details: l.metadata,
+              metadata: l.metadata,
+              ip: '127.0.0.1',
+              geo: '',
+              clientName: l.resourceType || 'Kylrix System',
+              deviceType: 'desktop',
+              time: l.createdAt,
+              $createdAt: l.createdAt,
+            });
+          }
         }
+
+        const sessions = await db
+          .select()
+          .from(schema.session)
+          .where(eq(schema.session.userId, actor.$id))
+          .orderBy(desc(schema.session.createdAt))
+          .limit(10);
+
+        for (const s of sessions) {
+          const createdAtIso = s.createdAt ? new Date(s.createdAt).toISOString() : new Date().toISOString();
+          if (!logs.some(l => l.$id === `sess-log-${s.id}`)) {
+            logs.push({
+              $id: `sess-log-${s.id}`,
+              event: 'account.sessions.create',
+              eventType: 'account.sessions.create',
+              userId: actor.$id,
+              ip: s.ipAddress || '127.0.0.1',
+              geo: '',
+              clientName: s.userAgent || 'Web Browser',
+              deviceType: /mobile|android|iphone/i.test(s.userAgent || '') ? 'mobile' : 'desktop',
+              time: createdAtIso,
+              $createdAt: createdAtIso,
+            });
+          }
+        }
+      } catch (err: any) {
+        console.warn('[listAccountLogsSecure] Turso activityLog query warning:', err.message);
       }
 
-      const sessions = await db
-        .select()
-        .from(schema.session)
-        .where(eq(schema.session.userId, actor.$id))
-        .orderBy(desc(schema.session.createdAt))
-        .limit(10);
+      logs.sort((a, b) => new Date(b.$createdAt).getTime() - new Date(a.$createdAt).getTime());
+      return logs;
+    });
 
-      for (const s of sessions) {
-        const createdAtIso = s.createdAt ? new Date(s.createdAt).toISOString() : new Date().toISOString();
-        if (!allLogs.some(l => l.$id === `sess-log-${s.id}`)) {
-          allLogs.push({
-            $id: `sess-log-${s.id}`,
-            event: 'account.sessions.create',
-            eventType: 'account.sessions.create',
-            userId: actor.$id,
-            ip: s.ipAddress || '127.0.0.1',
-            geo: '',
-            clientName: s.userAgent || 'Web Browser',
-            deviceType: /mobile|android|iphone/i.test(s.userAgent || '') ? 'mobile' : 'desktop',
-            time: createdAtIso,
-            $createdAt: createdAtIso,
-          });
-        }
-      }
-    } catch (err: any) {
-      console.warn('[listAccountLogsSecure] Turso activityLog query warning:', err.message);
-    }
-
-    allLogs.sort((a, b) => new Date(b.$createdAt).getTime() - new Date(a.$createdAt).getTime());
     return { success: true, logs: allLogs };
   } catch (error: any) {
     console.error('Error fetching account activity logs:', error);

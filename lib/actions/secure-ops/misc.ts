@@ -11,8 +11,11 @@ import { buildPublicResourceUrl } from '@/lib/share/public-url';
 import { PublicResourceType } from '@/lib/share/resource-types';
 import { TokenAction } from './shared';
 import { ulid } from '@/lib/utils/ulid';
+import { createReadCache } from '@/lib/server/read-cache';
 
 const { getActor, isEnvAdminUser, isEnvSERVERSDKUser } = shared;
+// Reads requested by several components on mount; short TTL, explicit invalidation on writes.
+const readCache = createReadCache(20_000);
 
 export async function mintDailyLoginSecure(input: { userId: string; dateKey: string; jwt?: string }) {
   const actor = await getActor(input.jwt);
@@ -251,11 +254,13 @@ export async function listResourcePinsSecure(userId: string, resourceType?: stri
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
   if (String(userId || '') !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');
-  const { and, eq: eqOp } = await import('drizzle-orm');
-  const conditions = [eqOp(schema.userResourcePins.userId, actor.$id)];
-  if (resourceType) conditions.push(eqOp(schema.userResourcePins.resourceType, String(resourceType)));
-  const rows = await db.select().from(schema.userResourcePins).where(and(...conditions));
-  return rows.map((r) => ({ ...r, $id: r.id }));
+  return readCache.run(`pins:${actor.$id}:${resourceType || 'all'}`, async () => {
+    const { and, eq: eqOp } = await import('drizzle-orm');
+    const conditions = [eqOp(schema.userResourcePins.userId, actor.$id)];
+    if (resourceType) conditions.push(eqOp(schema.userResourcePins.resourceType, String(resourceType)));
+    const rows = await db.select().from(schema.userResourcePins).where(and(...conditions));
+    return rows.map((r) => ({ ...r, $id: r.id }));
+  });
 }
 
 export async function pinResourceSecure(
@@ -292,6 +297,7 @@ export async function pinResourceSecure(
     pinnedAt: new Date().toISOString(),
   };
   await db.insert(schema.userResourcePins).values(row);
+  readCache.invalidate('pins:');
   return { success: true, ...row, $id: id };
 }
 
@@ -314,6 +320,7 @@ export async function unpinResourceSecure(
         eq(schema.userResourcePins.resourceId, String(resourceId || '')),
       ),
     );
+  readCache.invalidate('pins:');
   return { success: true };
 }
 
@@ -1054,15 +1061,17 @@ export async function getProfileByUsernameSecure(username: string) {
 
 export async function getProfileByIdSecure(userId: string) {
   if (!userId) return null;
-  try {
-    const rows = await db
-      .select()
-      .from(schema.profiles)
-      .where(eq(schema.profiles.userId, userId))
-      .limit(1);
-    if (rows.length > 0) return { ...rows[0], $id: rows[0].id };
-  } catch {}
-  return null;
+  return readCache.run(`profile:${userId}`, async () => {
+    try {
+      const rows = await db
+        .select()
+        .from(schema.profiles)
+        .where(eq(schema.profiles.userId, userId))
+        .limit(1);
+      if (rows.length > 0) return { ...rows[0], $id: rows[0].id };
+    } catch {}
+    return null;
+  });
 }
 
 export async function ensureProfileSecure(user: any, jwt?: string): Promise<any> {
@@ -1117,10 +1126,12 @@ export async function updateProfileSecure(userId: string, data: Record<string, a
     const username =
       (typeof data?.username === 'string' && data.username.trim()) ||
       `u${userId.slice(0, 12)}`;
+    readCache.invalidate(`profile:${userId}`);
     return await UsersService.createProfile(userId, username.replace(/^@/, '').toLowerCase(), patch);
   }
 
   await db.update(schema.profiles).set(patch).where(eq(schema.profiles.userId, userId));
+  readCache.invalidate(`profile:${userId}`);
   return { ...existing[0], ...patch, userId, $id: existing[0].id };
 }
 

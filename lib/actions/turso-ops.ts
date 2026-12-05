@@ -6,6 +6,7 @@ import * as schema from '@/lib/db/schema';
 import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
 import { invalidateRowCache } from '@/lib/actions/secure-ops/shared';
 import { CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
+import { createReadCache } from '@/lib/server/read-cache';
 
 function tooLong(length: number, limit: number, label: string) {
   return `${label} is too long (${length.toLocaleString('en-US')} characters). The limit is ${limit.toLocaleString('en-US')} characters.`;
@@ -18,6 +19,8 @@ type CacheEntry<T> = {
 
 const queryTTLMs = 60000; // 60 seconds short TTL for list queries with write-invalidation
 const resourceCache = new Map<string, CacheEntry<any>>();
+// Cross-request coalescing for reads that several components request on mount.
+const readCache = createReadCache(20_000);
 // Account identity resolution is stable between signups; React `cache()` only dedupes
 // within one render/request, so each server action invocation would re-run 5+ queries.
 const resolvedUserIdsTTLMs = 5 * 60 * 1000;
@@ -440,6 +443,7 @@ export async function upsertKeychainTurso(data: typeof schema.keychain.$inferIns
       target: schema.keychain.id,
       set: payload,
     });
+    readCache.invalidate('keychain:');
     return { success: true };
   } catch (err: any) {
     console.error('[turso-ops] upsertKeychainTurso failed:', err);
@@ -642,25 +646,28 @@ export const resolveAllUserIds = cache(async function resolveAllUserIds(userId: 
   return resolvedIds;
 });
 
-export async function listKeychainTurso(userId: string) {
-  try {
-    const allUserIds = await resolveAllUserIds(userId);
+export const listKeychainTurso = cache(async function listKeychainTurso(userId: string) {
+  return readCache.run(`keychain:${userId}`, async () => {
+    try {
+      const allUserIds = await resolveAllUserIds(userId);
 
-    const rows = await db
-      .select()
-      .from(schema.keychain)
-      .where(inArray(schema.keychain.userId, allUserIds));
-    const normalizedRows = Array.isArray(rows) ? rows.map(normalizeKeychainRowSync) : [];
-    return { success: true, rows: normalizedRows };
-  } catch (err: any) {
-    console.error('[turso-ops] listKeychainTurso failed:', err);
-    return { success: false, rows: [], error: err.message };
-  }
-}
+      const rows = await db
+        .select()
+        .from(schema.keychain)
+        .where(inArray(schema.keychain.userId, allUserIds));
+      const normalizedRows = Array.isArray(rows) ? rows.map(normalizeKeychainRowSync) : [];
+      return { success: true, rows: normalizedRows };
+    } catch (err: any) {
+      console.error('[turso-ops] listKeychainTurso failed:', err);
+      return { success: false, rows: [], error: err.message };
+    }
+  });
+});
 
 export async function deleteKeychainTurso(id: string) {
   try {
     await db.delete(schema.keychain).where(eq(schema.keychain.id, id));
+    readCache.invalidate('keychain:');
     return { success: true };
   } catch (err: any) {
     console.error('[turso-ops] deleteKeychainTurso failed:', err);
@@ -1392,6 +1399,7 @@ export async function upsertUserSettingsTurso(data: typeof schema.userSettings.$
         updatedAt,
       },
     });
+    readCache.invalidate('usersettings:');
     return { success: true };
   } catch (err: any) {
     console.error('[turso-ops] upsertUserSettingsTurso failed:', err);
@@ -1399,18 +1407,20 @@ export async function upsertUserSettingsTurso(data: typeof schema.userSettings.$
   }
 }
 
-export async function getUserSettingsTurso(userId: string) {
-  try {
-    const rows = await db
-      .select()
-      .from(schema.userSettings)
-      .where(eq(schema.userSettings.userId, userId))
-      .limit(1);
-    return { success: true, settings: rows[0] || null };
-  } catch (err: any) {
-    return { success: false, settings: null, error: err.message };
-  }
-}
+export const getUserSettingsTurso = cache(async function getUserSettingsTurso(userId: string) {
+  return readCache.run(`usersettings:${userId}`, async () => {
+    try {
+      const rows = await db
+        .select()
+        .from(schema.userSettings)
+        .where(eq(schema.userSettings.userId, userId))
+        .limit(1);
+      return { success: true, settings: rows[0] || null };
+    } catch (err: any) {
+      return { success: false, settings: null, error: err.message };
+    }
+  }, 15_000);
+});
 
 export async function listUserSessionsTurso(userId: string) {
   try {
@@ -1821,35 +1831,38 @@ export async function upsertGoalTurso(
 }
 
 export const listGoalsTurso = cache(async function listGoalsTurso(userId: string) {
-  const cacheKey = `goals:${userId}`;
-  const cached = resourceCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.data;
-  }
-
-  try {
-    const allUserIds = await resolveAllUserIds(userId);
-
-    const rows = await db
-      .select()
-      .from(schema.goals)
-      .where(and(
-        inArray(schema.goals.userId, allUserIds),
-        or(eq(schema.goals.isTrashed, false), isNull(schema.goals.isTrashed)),
-      ))
-      .orderBy(desc(schema.goals.updatedAt))
-      .limit(LIST_SAFETY_LIMIT);
-    const result = { success: true, rows };
-    if (rows.length > 0) {
-      resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
-    } else {
-      resourceCache.delete(cacheKey);
+  // ttl 0 = single-flight only; resourceCache below stays the source of truth.
+  return readCache.run(`goals:${userId}`, async () => {
+    const cacheKey = `goals:${userId}`;
+    const cached = resourceCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
     }
-    return result;
-  } catch (err: any) {
-    console.error('[turso-ops] listGoalsTurso failed:', err);
-    return { success: false, rows: [], error: err.message };
-  }
+
+    try {
+      const allUserIds = await resolveAllUserIds(userId);
+
+      const rows = await db
+        .select()
+        .from(schema.goals)
+        .where(and(
+          inArray(schema.goals.userId, allUserIds),
+          or(eq(schema.goals.isTrashed, false), isNull(schema.goals.isTrashed)),
+        ))
+        .orderBy(desc(schema.goals.updatedAt))
+        .limit(LIST_SAFETY_LIMIT);
+      const result = { success: true, rows };
+      if (rows.length > 0) {
+        resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
+      } else {
+        resourceCache.delete(cacheKey);
+      }
+      return result;
+    } catch (err: any) {
+      console.error('[turso-ops] listGoalsTurso failed:', err);
+      return { success: false, rows: [], error: err.message };
+    }
+  }, 0);
 });
 
 export async function getGoalTurso(goalId: string) {
@@ -2096,46 +2109,48 @@ export async function upsertEventTurso(data: typeof schema.events.$inferInsert) 
 }
 
 export const listEventsTurso = cache(async function listEventsTurso(userId: string) {
-  const cacheKey = `events:${userId}`;
-  const cached = resourceCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.data;
-  }
-
-  try {
-    const allUserIds = await resolveAllUserIds(userId);
-    const wsRes = await listWorkspacesTurso(userId).catch(() => ({ rows: [] }));
-    const workspaceIds = Array.isArray(wsRes?.rows)
-      ? wsRes.rows.map((w: any) => w.id).filter(Boolean)
-      : [];
-
-    // Ownership scope is a union (own rows, co-owned rows, workspace rows); trash is an AND filter.
-    const ownership = [
-      or(
-        inArray(schema.events.userId, allUserIds),
-        inArray(schema.events.creatorId, allUserIds)
-      ),
-    ];
-    if (workspaceIds.length > 0) {
-      ownership.push(inArray(schema.events.workspaceId, workspaceIds));
+  return readCache.run(`events:${userId}`, async () => {
+    const cacheKey = `events:${userId}`;
+    const cached = resourceCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
     }
 
-    const rows = await db
-      .select()
-      .from(schema.events)
-      .where(and(
-        or(...ownership),
-        or(eq(schema.events.isTrash, false), isNull(schema.events.isTrash)),
-      ))
-      .orderBy(desc(schema.events.createdAt))
-      .limit(LIST_SAFETY_LIMIT);
-    const result = { success: true, rows };
-    resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
-    return result;
-  } catch (err: any) {
-    console.error('[turso-ops] listEventsTurso failed:', err);
-    return { success: false, rows: [], error: err.message };
-  }
+    try {
+      const allUserIds = await resolveAllUserIds(userId);
+      const wsRes = await listWorkspacesTurso(userId).catch(() => ({ rows: [] }));
+      const workspaceIds = Array.isArray(wsRes?.rows)
+        ? wsRes.rows.map((w: any) => w.id).filter(Boolean)
+        : [];
+
+      // Ownership scope is a union (own rows, co-owned rows, workspace rows); trash is an AND filter.
+      const ownership = [
+        or(
+          inArray(schema.events.userId, allUserIds),
+          inArray(schema.events.creatorId, allUserIds)
+        ),
+      ];
+      if (workspaceIds.length > 0) {
+        ownership.push(inArray(schema.events.workspaceId, workspaceIds));
+      }
+
+      const rows = await db
+        .select()
+        .from(schema.events)
+        .where(and(
+          or(...ownership),
+          or(eq(schema.events.isTrash, false), isNull(schema.events.isTrash)),
+        ))
+        .orderBy(desc(schema.events.createdAt))
+        .limit(LIST_SAFETY_LIMIT);
+      const result = { success: true, rows };
+      resourceCache.set(cacheKey, { data: result, expiresAt: Date.now() + queryTTLMs });
+      return result;
+    } catch (err: any) {
+      console.error('[turso-ops] listEventsTurso failed:', err);
+      return { success: false, rows: [], error: err.message };
+    }
+  }, 0);
 });
 
 export async function upsertAgenticSessionTurso(data: typeof schema.agenticSessions.$inferInsert) {

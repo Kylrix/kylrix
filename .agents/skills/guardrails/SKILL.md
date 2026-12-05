@@ -33,3 +33,9 @@ description: Core architectural guardrails, routing policies, shipping velocity,
 - **Calls are gone from the frontend**: do not add call UI or call notifications; Inbox replaces them.
 - **Kylrix ledger/wallet stays** (in-app credits, referral tokens, future systems): keep token-transfer notifications; do not scrap the ledger.
 - **Encrypted vs open inbox**: encrypted inbox content must never appear in email/Telegram previews (we hold no keys) — say "Encrypted" and link to the app; unencrypted inbox may include a preview.
+
+## 5. Read Amplification (server actions)
+- Every server action invocation is its own POST (`POST /<current route>` in dev logs); React `cache()` only dedupes inside one request. Several components mounting the same safe read will re-query the DB N times.
+- Use `createReadCache()` from `lib/server/read-cache.ts` for hot reads: short TTL for data that changes rarely (`getUserSettingsTurso` 15s, keychain/pins/profile/logs 20–60s) and `ttlMs = 0` for single-flight only (keeps existing `resourceCache`/React-cache semantics, e.g. `listGoalsTurso`, `listEventsTurso`).
+- Always invalidate the matching prefix from the write path (`upsertKeychainTurso`, `upsertUserSettingsTurso`, `pin/unpinResourceSecure`, `updateProfileSecure`). Never cache mutation results or auth-critical reads (passkey verification, sudo, secrets decryption).
+- `LocalEngine` is imported dynamically on the client; HMR can return a partial namespace. Always guard `typeof LocalEngine.cacheSet === 'function'` and catch the import promise (`lib/identity-cache.ts`).

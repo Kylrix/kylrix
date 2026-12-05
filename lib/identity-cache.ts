@@ -99,9 +99,13 @@ function storeIdentity(identity: CachedIdentity) {
     memoryCache.set(`username:${identity.username}`, identity);
   }
   persistStorage();
-  void import('@/lib/services/LocalEngine').then(({ LocalEngine }) => {
-    void LocalEngine.cacheSet(`identity:${identity.userId}`, identity).catch(() => {});
-  });
+  void import('@/lib/services/LocalEngine')
+    .then(({ LocalEngine }) => {
+      // HMR can hand back a partial module namespace during reloads.
+      if (typeof LocalEngine?.cacheSet !== 'function') return;
+      void LocalEngine.cacheSet(`identity:${identity.userId}`, identity).catch(() => {});
+    })
+    .catch(() => {});
   emitUpdate(identity);
 }
 
