@@ -40,6 +40,7 @@ const baseUrl = (
   'http://localhost:3005'
 ).replace(/\/+$/, '');
 const batchSize = Math.max(1, Number(process.env.KYLRIX_TEST_BATCH) || 8);
+const timeoutMs = Math.max(5_000, Number(process.env.KYLRIX_TEST_TIMEOUT_MS) || 90_000);
 
 const url = `${baseUrl}/api/internal/runtime-functions`;
 console.log(`POST ${url} (batchSize=${batchSize})`);
@@ -52,6 +53,7 @@ try {
       'x-kylrix-jobs-secret': secret,
     },
     body: JSON.stringify({ job: 'run_scheduled_jobs', payload: { batchSize } }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await response.text();
   console.log(`HTTP ${response.status}`);
