@@ -28,6 +28,7 @@ type EntitlementResult = {
 const entitlementCache = new Map<string, { data: EntitlementResult; expiresAt: number }>();
 const ENTITLEMENT_TTL_MS = 60000; // 60 seconds
 const CONTRIBUTOR_RECHECK_MS = 24 * 60 * 60 * 1000;
+const CONTRIBUTOR_GRANT_MS = 30 * 24 * 60 * 60 * 1000;
 const contributorVerificationAttempts = new Map<string, number>();
 
 export function invalidateEntitlementCache(userId?: string) {
@@ -100,7 +101,7 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
     // A legacy flag without a verification timestamp is treated as non-expiring;
     // current flags roll with the 30-day contribution window.
     const contributorGraceExpiresAt = hasContributorFlag
-      ? (lastCheckedMs > 0 ? new Date(lastCheckedMs + CONTRIBUTOR_RECHECK_MS).toISOString() : null)
+      ? (lastCheckedMs > 0 ? new Date(lastCheckedMs + CONTRIBUTOR_GRANT_MS).toISOString() : null)
       : null;
     const contributorGraceActive = hasContributorFlag
       && (contributorGraceExpiresAt === null || new Date(contributorGraceExpiresAt).getTime() > nowMs);
@@ -167,7 +168,7 @@ export const getVerifiedProEntitlementForUser = cache(async function getVerified
         if (verified?.isContributor) {
           const res: EntitlementResult = {
             active: true,
-            expiresAt: new Date(Date.now() + CONTRIBUTOR_RECHECK_MS).toISOString(),
+            expiresAt: new Date(Date.now() + CONTRIBUTOR_GRANT_MS).toISOString(),
             source: 'subscription_row',
             uiTier: 'CONTRIBUTOR',
           };
