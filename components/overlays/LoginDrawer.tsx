@@ -12,7 +12,7 @@ import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { account, invalidateCurrentUserCache } from '@/lib/data';
-import { getPasskeyLoginOptionsAction, verifyPasskeyLoginAction, checkEmailAuthStatusAction, selfHostedSignUpAction } from '@/lib/actions/auth-actions';
+import { getPasskeyLoginOptionsAction, verifyPasskeyLoginAction, checkEmailAuthStatusAction, provisionVaultPasswordAction } from '@/lib/actions/auth-actions';
 import { performNativePasskeyAuthentication } from '@/lib/webauthn-utils';
 import { KYLRIX_AGENTS_SKILL_INSTALL } from '@/lib/api/public';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
@@ -99,12 +99,12 @@ export function LoginDrawer() {
 
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [hasMasterpass, setHasMasterpass] = useState(false);
+  const [hasPassword, setHasPassword] = useState(false);
   const [userExists, setUserExists] = useState<boolean | null>(null);
   const [telegramAvailable, setTelegramAvailable] = useState(false);
   const [otpChannel, setOtpChannel] = useState<'telegram' | 'email'>('email');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [useOTPAlternative, setUseOTPAlternative] = useState(false);
   const [copiedSkill, setCopiedSkill] = useState(false);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [authPolicy, setAuthPolicy] = useState({
@@ -118,9 +118,9 @@ export function LoginDrawer() {
   useEffect(() => {
     if (step !== 'email') {
       setHasMasterpass(false);
+      setHasPassword(false);
       setUserExists(null);
       setPassword('');
-      setUseOTPAlternative(false);
       return;
     }
 
@@ -129,9 +129,9 @@ export function LoginDrawer() {
 
     if (!emailValid) {
       setHasMasterpass(false);
+      setHasPassword(false);
       setUserExists(null);
       setPassword('');
-      setUseOTPAlternative(false);
       setTelegramAvailable(false);
       setOtpChannel('email');
       return;
@@ -153,18 +153,12 @@ export function LoginDrawer() {
             passkeySignup: Boolean(res.passkeySignup),
             passwordless: Boolean(res.passwordless),
           });
-          if (res.exists && res.hasMasterpass) {
-            setHasMasterpass(true);
-          } else {
-            setHasMasterpass(false);
-            if (!res.emailPasswordSignup && !res.isSelfHosted) {
-              setUseOTPAlternative(false);
-            }
-          }
+          setHasMasterpass(Boolean(res.exists && res.hasMasterpass));
+          setHasPassword(Boolean(res.exists && res.hasPassword));
         } else {
           setUserExists(null);
           setHasMasterpass(false);
-          setUseOTPAlternative(false);
+          setHasPassword(false);
           setTelegramAvailable(false);
           setOtpChannel('email');
         }
@@ -198,6 +192,10 @@ export function LoginDrawer() {
     }
     const emailTrimmed = email.trim();
     if (!emailTrimmed || !password) return;
+    if (userExists !== true) {
+      toast.error('Password sign-in is only available for existing accounts. Use a one-time code.');
+      return;
+    }
 
     setLoading(true);
 
@@ -206,120 +204,84 @@ export function LoginDrawer() {
       invalidateCurrentUserCache();
 
       const { authClient } = await import('@/lib/auth/better-auth-client');
-      const { getUserPasswordSyncStatusTurso, checkAndSyncAppwritePasswordToBetterAuth } = await import('@/lib/actions/turso-ops');
-      let betterAuthLoggedIn = false;
-      let session: { userId: string } | null = null;
-      let createdAccount = false;
 
-      const pwdStatus = await getUserPasswordSyncStatusTurso({ email: emailTrimmed });
+      const trySignIn = async (): Promise<'ok' | 'mfa' | 'failed'> => {
+        const res = await authClient.signIn.email({ email: emailTrimmed, password });
+        if (res?.data?.user) return 'ok';
+        if ((res?.data as any)?.twoFactorRedirect) return 'mfa';
+        return 'failed';
+      };
 
-      // 1. If user has an existing Appwrite account and password is not yet synced to Turso:
-      // Try FIRST to see if that password works in Appwrite (the first time)
-      if (pwdStatus.needsAppwritePasswordCheck) {
-        try {
-          session = await account.createEmailPasswordSession(emailTrimmed, password);
-        } catch (loginErr) {
-          if (isMfaRequiredError(loginErr)) {
-            setMfaLoginMethod('password');
-            setMfaDrawerOpen(true);
-            return;
-          }
-          // If Appwrite password fails, proceed to test Better Auth
-        }
-
-        // If it worked in Appwrite, register it in Better Auth / Turso!
-        if (session?.userId) {
-          try {
-            const syncRes = await checkAndSyncAppwritePasswordToBetterAuth({
-              email: emailTrimmed,
-              password,
-              appwriteUserId: session.userId,
-            });
-
-            if (syncRes.synced) {
-              await authClient.signIn.email({
-                email: emailTrimmed,
-                password,
-              }).catch(() => {});
-              betterAuthLoggedIn = true;
-            }
-          } catch (syncErr) {
-            console.warn('[LoginDrawer] Password sync to Better Auth warning:', syncErr);
-          }
+      let outcome: 'ok' | 'mfa' | 'failed' = 'failed';
+      try {
+        outcome = await trySignIn();
+      } catch (err: any) {
+        if (isMfaRequiredError(err) || String(err?.message || '').toLowerCase().includes('two_factor')) {
+          setMfaLoginMethod('password');
+          setMfaDrawerOpen(true);
+          return;
         }
       }
 
-      // 2. If not yet logged in with Better Auth, attempt direct Better Auth login
-      if (!betterAuthLoggedIn) {
+      if (outcome === 'mfa') {
+        setMfaLoginMethod('password');
+        setMfaDrawerOpen(true);
+        return;
+      }
+
+      // Migrated accounts have a vault key but no Better Auth password yet.
+      // The server provisions it only after proving the password unlocks the vault.
+      if (outcome !== 'ok' && hasMasterpass) {
+        const provisioned = await provisionVaultPasswordAction({ email: emailTrimmed, password })
+          .catch(() => ({ success: false as const, error: 'Incorrect email or password.' }));
+        if (!provisioned.success) {
+          throw new Error(provisioned.error || 'Incorrect email or password.');
+        }
         try {
-          const betterRes = await authClient.signIn.email({
-            email: emailTrimmed,
-            password,
-          });
-          if (betterRes?.data?.user) {
-            betterAuthLoggedIn = true;
-          } else if ((betterRes?.data as any)?.twoFactorRedirect) {
-            setMfaLoginMethod('password');
-            setMfaDrawerOpen(true);
-            return;
-          }
+          outcome = await trySignIn();
         } catch (err: any) {
-          if (isMfaRequiredError(err) || String(err?.message || '').toLowerCase().includes('two_factor')) {
+          if (isMfaRequiredError(err)) {
             setMfaLoginMethod('password');
             setMfaDrawerOpen(true);
             return;
           }
+          outcome = 'failed';
+        }
+        if (outcome === 'mfa') {
+          setMfaLoginMethod('password');
+          setMfaDrawerOpen(true);
+          return;
         }
       }
 
-      // 3. If still not logged in, handle self-hosted signup or throw invalid credentials
-      if (!betterAuthLoggedIn && !session) {
-        if (!authPolicy.emailPasswordSignup) {
-          throw new Error('Invalid email or password');
-        }
-        if (password.length < 8) {
-          throw new Error('Password must be at least 8 characters to create an account.');
-        }
-
-        const signUpRes = await selfHostedSignUpAction({
-          email: emailTrimmed,
-          password,
-          name: emailTrimmed.split('@')[0],
-        });
-        if (!signUpRes.success || !signUpRes.userId) {
-          throw new Error(signUpRes.error || 'Failed to create account');
-        }
-        createdAccount = true;
-        session = await account.createEmailPasswordSession(emailTrimmed, password);
-        // Register in Better Auth
-        await checkAndSyncAppwritePasswordToBetterAuth({
-          email: emailTrimmed,
-          password,
-          appwriteUserId: session?.userId,
-        });
-        await authClient.signIn.email({
-          email: emailTrimmed,
-          password,
-        }).catch(() => {});
+      if (outcome !== 'ok') {
+        throw new Error('Incorrect email or password. Try a one-time code instead.');
       }
 
-      const activeUserId = session?.userId || (await authClient.getSession().then((s: any) => s?.data?.user?.id).catch(() => null)) || emailTrimmed;
+      const activeUserId = await authClient
+        .getSession()
+        .then((s: any) => s?.data?.user?.id)
+        .catch(() => null);
+      if (!activeUserId) {
+        throw new Error('Sign-in did not create a session. Please try again.');
+      }
 
-      const vaultInput = {
+      const vaultResult = await ensureMasterPassVaultConfigured({
         userId: activeUserId,
         email: emailTrimmed,
         masterPassword: password,
         name: emailTrimmed.split('@')[0],
-      };
+      }).catch(async (vaultErr: any) => {
+        await authClient.signOut().catch(() => {});
+        throw new Error(
+          hasMasterpass
+            ? 'That password did not unlock your vault. Try your vault password or use a one-time code.'
+            : (vaultErr?.message || 'Could not unlock your vault.'),
+        );
+      });
 
-      const vaultResult = await ensureMasterPassVaultConfigured(vaultInput);
-
-      if (createdAccount && vaultResult === 'initialized') {
-        toast.success('Account and vault created successfully!');
-      } else if (createdAccount) {
-        toast.success('Account created successfully!');
-      } else if (vaultResult === 'initialized') {
-        toast.success('Logged in and vault configured successfully!');
+      if (vaultResult === 'initialized') {
+        toast.success('Vault configured successfully!');
       } else {
         toast.success('Logged in successfully!');
       }
@@ -445,16 +407,18 @@ export function LoginDrawer() {
     };
   }, [isOpen, isAddAccountMode, close, refreshUser]);
 
-  const handleSendOTP = async (e?: React.FormEvent) => {
+  const handleSendOTP = async (e: React.FormEvent | undefined, requestedChannel: 'telegram' | 'email') => {
     if (e) e.preventDefault();
     if (!email) return;
+    const channel = requestedChannel === 'telegram' && telegramAvailable ? 'telegram' : 'email';
     setLoading(true);
 
     try {
       const cleanEmail = email.trim();
-      const channel = telegramAvailable ? otpChannel : 'email';
       const id = await loginWithEmailOTP(cleanEmail, channel);
       setUserId(id as any);
+      setOtpChannel(channel);
+      setOtp('');
       setStep('otp');
       toast.success(channel === 'telegram' ? 'Code sent to your Telegram' : 'Code sent to your email');
     } catch (err: any) {
@@ -462,23 +426,24 @@ export function LoginDrawer() {
         setAccountSuspended(true);
         return;
       }
-      toast.error(err.message || 'Failed to send login email');
+      toast.error(err.message || 'Failed to send login code');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendCodeToEmail = async () => {
+  const handleResendOTP = async (requestedChannel: 'telegram' | 'email') => {
     if (!email || loading) return;
+    const channel = requestedChannel === 'telegram' && telegramAvailable ? 'telegram' : 'email';
     setLoading(true);
     try {
-      const id = await loginWithEmailOTP(email.trim(), 'email');
+      const id = await loginWithEmailOTP(email.trim(), channel);
       setUserId(id as any);
-      setOtpChannel('email');
+      setOtpChannel(channel);
       setOtp('');
-      toast.success('Code sent to your email');
+      toast.success(channel === 'telegram' ? 'New code sent to your Telegram' : 'New code sent to your email');
     } catch (err: any) {
-      toast.error(err.message || 'Failed to send code to email');
+      toast.error(err.message || 'Failed to send login code');
     } finally {
       setLoading(false);
     }
@@ -642,48 +607,21 @@ export function LoginDrawer() {
 
       case 'email':
         const policy = authPolicy;
-        const isNewEmailPasswordUser = userExists === false && policy.emailPasswordSignup;
         const canUsePasswordSignin =
           userExists === true &&
           policy.emailPasswordSignin &&
-          (hasMasterpass || policy.isSelfHosted);
-        const showPasswordOnSelfHostEmailStep =
-          policy.isSelfHosted &&
-          (policy.emailPasswordSignup || policy.emailPasswordSignin);
-        const showPasswordField =
-          !policy.passwordless &&
-          !useOTPAlternative &&
-          (showPasswordOnSelfHostEmailStep ||
-            isNewEmailPasswordUser ||
-            canUsePasswordSignin);
+          (hasMasterpass || hasPassword);
+        const showPasswordField = !policy.passwordless && canUsePasswordSignin;
+        const canSendTelegram = userExists === true && telegramAvailable;
+        const passwordPlaceholder = hasMasterpass ? 'Enter your vault password' : 'Enter your account password';
 
-        const submitHandler = showPasswordField ? handlePasswordSubmit : handleSendOTP;
-
-        let buttonLabel = 'Send Login Code';
-        if (showPasswordField) {
-          buttonLabel = policy.emailPasswordSignup ? 'Sign in' : 'Login with Password';
-        }
-
-        let switchLabel = '';
-        if (passwordlessMode) {
-          switchLabel = '';
-        } else if (isNewEmailPasswordUser) {
-          switchLabel = useOTPAlternative
-            ? 'Create account with Password instead'
-            : 'Sign up with Email OTP instead';
-        } else if (canUsePasswordSignin || showPasswordOnSelfHostEmailStep || hasMasterpass) {
-          switchLabel = useOTPAlternative
-            ? 'Login with Password instead'
-            : 'Login with Email OTP instead';
-        }
-
-        const passwordPlaceholder = policy.emailPasswordSignup
-          ? 'Enter your password (min. 8 chars for new accounts)'
-          : (policy.isSelfHosted ? 'Enter your password' : 'Enter your master password');
+        const submitHandler = showPasswordField
+          ? handlePasswordSubmit
+          : (e: React.FormEvent) => handleSendOTP(e, 'email');
 
         return (
-          <form 
-            onSubmit={submitHandler} 
+          <form
+            onSubmit={submitHandler}
             className="space-y-4 animate-fadeIn"
           >
             <div className="relative">
@@ -710,7 +648,7 @@ export function LoginDrawer() {
             {showPasswordField && (
               <div className="relative animate-fadeIn">
                 <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-                  <span className="text-white/30 text-sm font-semibold">🔑</span>
+                  <Key className="w-4 h-4 text-white/30" />
                 </div>
                 <input
                   type={showPassword ? "text" : "password"}
@@ -732,59 +670,85 @@ export function LoginDrawer() {
               </div>
             )}
 
-            {!showPasswordField && telegramAvailable && (
-              <div className="grid grid-cols-2 gap-2">
+            {showPasswordField ? (
+              <>
                 <button
-                  type="button"
-                  onClick={() => setOtpChannel('telegram')}
-                  disabled={loading}
-                  className={`h-[42px] rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
-                    otpChannel === 'telegram'
-                      ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                      : 'border-[#34322F] bg-[#0A0908] text-[#9B9691] hover:text-white hover:border-white/20'
-                  }`}
+                  type="submit"
+                  disabled={loading || !email || !password}
+                  className="w-full h-[52px] rounded-xl bg-white hover:bg-white/90 text-black font-black text-sm transition-all cursor-pointer flex justify-center items-center disabled:opacity-50"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Telegram</span>
+                  {loading ? (
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black" />
+                  ) : (
+                    'Sign in with password'
+                  )}
                 </button>
+
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-white/10" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                    or use a one-time code
+                  </span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+
+                <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleSendOTP(undefined, 'email')}
+                    disabled={loading || !email}
+                    className="h-[48px] rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] hover:text-white hover:border-white/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>Email code</span>
+                  </button>
+                  {canSendTelegram && (
+                    <button
+                      type="button"
+                      onClick={() => handleSendOTP(undefined, 'telegram')}
+                      disabled={loading || !email}
+                      className="h-[48px] rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] hover:text-white hover:border-white/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>Telegram code</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
                 <button
-                  type="button"
-                  onClick={() => setOtpChannel('email')}
-                  disabled={loading}
-                  className={`h-[42px] rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
-                    otpChannel === 'email'
-                      ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                      : 'border-[#34322F] bg-[#0A0908] text-[#9B9691] hover:text-white hover:border-white/20'
-                  }`}
+                  type="submit"
+                  disabled={loading || !email}
+                  className="w-full h-[52px] rounded-xl bg-white hover:bg-white/90 text-black font-black text-sm transition-all cursor-pointer flex justify-center items-center gap-2 disabled:opacity-50"
                 >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>Email</span>
+                  {loading ? (
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black" />
+                  ) : (
+                    <>
+                      <Mail className="w-4.5 h-4.5" />
+                      <span>Email me a code</span>
+                    </>
+                  )}
                 </button>
-              </div>
+                {canSendTelegram && (
+                  <button
+                    type="button"
+                    onClick={() => handleSendOTP(undefined, 'telegram')}
+                    disabled={loading || !email}
+                    className="w-full h-[48px] rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] hover:text-white hover:border-white/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Send code to Telegram instead</span>
+                  </button>
+                )}
+              </>
             )}
 
-            <button
-              type="submit"
-              disabled={loading || !email || (showPasswordField && !password)}
-              className="w-full h-[52px] rounded-xl bg-white hover:bg-white/90 text-black font-black text-sm transition-all cursor-pointer flex justify-center items-center disabled:opacity-50"
-            >
-              {loading ? (
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black" />
-              ) : (
-                buttonLabel
-              )}
-            </button>
-
-            {switchLabel && (
-              <div className="flex justify-center pt-2">
-                <button
-                  type="button"
-                  onClick={() => setUseOTPAlternative(!useOTPAlternative)}
-                  className="text-xs text-[#6366F1] hover:underline font-bold transition-all"
-                >
-                  {switchLabel}
-                </button>
-              </div>
+            {userExists === false && (
+              <p className="text-[11px] text-center text-[#9B9691] leading-relaxed m-0">
+                New here? We&apos;ll create your account after you verify the code.
+              </p>
             )}
 
           </form>
@@ -814,16 +778,29 @@ export function LoginDrawer() {
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#6366F1]" />
               </div>
             )}
-            {telegramAvailable && otpChannel === 'telegram' && (
-              <button
-                type="button"
-                onClick={handleSendCodeToEmail}
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 text-xs text-[#6366F1] hover:underline font-bold transition-all disabled:opacity-50"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                <span>Send code to email instead</span>
-              </button>
+            {!loading && (
+              <div className={`grid gap-2 ${telegramAvailable ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                <button
+                  type="button"
+                  onClick={() => handleResendOTP('email')}
+                  disabled={loading || !email}
+                  className="h-[42px] rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] hover:text-white hover:border-white/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>New email code</span>
+                </button>
+                {telegramAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => handleResendOTP('telegram')}
+                    disabled={loading || !email}
+                    className="h-[42px] rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] hover:text-white hover:border-white/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>New Telegram code</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         );

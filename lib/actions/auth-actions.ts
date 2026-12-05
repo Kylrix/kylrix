@@ -10,8 +10,11 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 import {
   isEmailPasswordSignupEnabled,
+  isEmailPasswordSigninEnabled,
   getAuthMethodPolicy,
 } from '@/lib/config/auth-methods';
+import { auth } from '@/lib/auth/better-auth';
+import { deriveMekFromMasterPassword } from '@/lib/api/vault-crypto';
 
 function getAppwriteSecret(): string {
   return process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET || 'secret-key-fallback';
@@ -395,6 +398,7 @@ export type EmailAuthStatusResult =
       success: true;
       exists: boolean;
       hasMasterpass: boolean;
+      hasPassword: boolean;
       telegramAvailable: boolean;
       userId?: string;
     } & ReturnType<typeof getAuthMethodPolicy>)
@@ -412,11 +416,19 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
       .limit(1);
 
     if (usersList.length === 0) {
-      return { success: true, exists: false, hasMasterpass: false, telegramAvailable: false, ...authPolicy };
+      return {
+        success: true,
+        exists: false,
+        hasMasterpass: false,
+        hasPassword: false,
+        telegramAvailable: false,
+        ...authPolicy,
+      };
     }
 
     const userId = usersList[0].id;
     let hasMasterpass = false;
+    let hasPassword = false;
     let telegramAvailable = false;
 
     try {
@@ -434,6 +446,20 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
     }
 
     try {
+      const credentialRows = await db
+        .select({ password: schema.account.password })
+        .from(schema.account)
+        .where(and(
+          eq(schema.account.userId, userId),
+          eq(schema.account.providerId, 'credential'),
+        ))
+        .limit(1);
+      hasPassword = Boolean(credentialRows[0]?.password);
+    } catch (e) {
+      console.warn('Error checking credential password:', e);
+    }
+
+    try {
       const keychainRows = await db
         .select()
         .from(schema.keychain)
@@ -446,10 +472,145 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
       console.warn('Error checking keychain table for masterpass:', e);
     }
 
-    return { success: true, exists: true, hasMasterpass, telegramAvailable, userId, ...authPolicy };
+    return { success: true, exists: true, hasMasterpass, hasPassword, telegramAvailable, userId, ...authPolicy };
   } catch (error: any) {
     console.error('Error checking email auth status action:', error);
     return { success: false, error: error.message };
+  }
+}
+
+const VAULT_PASSWORD_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const VAULT_PASSWORD_ATTEMPT_LIMIT = 5;
+const vaultPasswordAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkVaultPasswordAttempts(email: string): boolean {
+  const now = Date.now();
+  const entry = vaultPasswordAttempts.get(email);
+  if (!entry || entry.resetAt <= now) {
+    vaultPasswordAttempts.delete(email);
+    return true;
+  }
+  return entry.count < VAULT_PASSWORD_ATTEMPT_LIMIT;
+}
+
+function recordVaultPasswordFailure(email: string): void {
+  const now = Date.now();
+  const entry = vaultPasswordAttempts.get(email);
+  if (!entry || entry.resetAt <= now) {
+    vaultPasswordAttempts.set(email, { count: 1, resetAt: now + VAULT_PASSWORD_ATTEMPT_WINDOW_MS });
+    return;
+  }
+  entry.count += 1;
+}
+
+/**
+ * Migrated accounts may have no Better Auth password, or a stale one that no
+ * longer matches their vault password. Only write a credential password after
+ * the submitted password is proven to decrypt the existing vault key.
+ * Never creates accounts; the vault row must already exist.
+ */
+export async function provisionVaultPasswordAction(payload: {
+  email: string;
+  password: string;
+}): Promise<{ success: true } | { success: false; error: string }> {
+  const genericError = 'Incorrect email or password.';
+  try {
+    if (!isEmailPasswordSigninEnabled()) {
+      return { success: false, error: 'Password sign-in is disabled on this instance.' };
+    }
+
+    const email = (payload.email || '').trim().toLowerCase();
+    const password = payload.password || '';
+    if (!email || !password || password.length < 8) {
+      return { success: false, error: genericError };
+    }
+
+    if (!checkVaultPasswordAttempts(email)) {
+      return { success: false, error: 'Too many attempts. Please try again later.' };
+    }
+
+    const usersList = await db
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.email, email))
+      .limit(1);
+    const userId = usersList[0]?.id;
+    if (!userId) {
+      recordVaultPasswordFailure(email);
+      return { success: false, error: genericError };
+    }
+
+    const credentialRows = await db
+      .select({ password: schema.account.password })
+      .from(schema.account)
+      .where(and(
+        eq(schema.account.userId, userId),
+        eq(schema.account.providerId, 'credential'),
+      ))
+      .limit(1);
+    const credential = credentialRows[0] || null;
+
+    const keychainRows = await db
+      .select({
+        encryptedPayload: schema.keychain.encryptedPayload,
+        nonce: schema.keychain.nonce,
+        metadata: schema.keychain.metadata,
+      })
+      .from(schema.keychain)
+      .where(and(
+        eq(schema.keychain.userId, userId),
+        eq(schema.keychain.type, 'password'),
+      ));
+
+    let unlocked = false;
+    for (const row of keychainRows) {
+      if (!row.encryptedPayload || !row.nonce) continue;
+      const mek = await deriveMekFromMasterPassword({
+        password,
+        salt: row.nonce,
+        wrappedKey: row.encryptedPayload,
+        params: row.metadata,
+      }).catch(() => null);
+      if (mek) {
+        mek.fill(0);
+        unlocked = true;
+        break;
+      }
+    }
+
+    if (!unlocked) {
+      recordVaultPasswordFailure(email);
+      return { success: false, error: genericError };
+    }
+
+    const ctx = await auth.$context;
+    if (credential?.password) {
+      const matchesExisting = await ctx.password
+        .verify({ hash: credential.password, password })
+        .catch(() => false);
+      if (matchesExisting) {
+        vaultPasswordAttempts.delete(email);
+        return { success: true };
+      }
+    }
+
+    const passwordHash = await ctx.password.hash(password);
+    if (credential) {
+      await ctx.internalAdapter.updatePassword(userId, passwordHash);
+    } else {
+      await ctx.internalAdapter.createAccount({
+        userId,
+        providerId: 'credential',
+        accountId: userId,
+        password: passwordHash,
+      });
+    }
+
+    vaultPasswordAttempts.delete(email);
+    return { success: true };
+  } catch (error: any) {
+    console.error('[auth] Vault password provisioning failed:', error?.message || error);
+    return { success: false, error: genericError };
   }
 }
 

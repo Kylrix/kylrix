@@ -419,7 +419,7 @@ export async function deriveMekFromMasterPassword(params: {
     }
   }
 
-  // 2. PBKDF2 fallback
+  // 2. PBKDF2 fallback (canonical 600k, legacy 100k)
   try {
     const enc = new TextEncoder();
     const baseKey = await globalThis.crypto.subtle.importKey(
@@ -429,31 +429,36 @@ export async function deriveMekFromMasterPassword(params: {
       false,
       ['deriveBits']
     );
-    const derivedBits = await globalThis.crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: saltBytes as any,
-        iterations: 100000,
-        hash: 'SHA-256',
-      },
-      baseKey,
-      256
-    );
+    for (const iterations of [600000, 100000]) {
+      try {
+        const derivedBits = await globalThis.crypto.subtle.deriveBits(
+          {
+            name: 'PBKDF2',
+            salt: saltBytes as any,
+            iterations,
+            hash: 'SHA-256',
+          },
+          baseKey,
+          256
+        );
 
-    const authKey = await globalThis.crypto.subtle.importKey(
-      'raw',
-      derivedBits,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt']
-    );
+        const authKey = await globalThis.crypto.subtle.importKey(
+          'raw',
+          derivedBits,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
 
-    const decrypted = await globalThis.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      authKey,
-      ciphertext
-    );
-    return new Uint8Array(decrypted);
+        const decrypted = await globalThis.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv },
+          authKey,
+          ciphertext
+        );
+        return new Uint8Array(decrypted);
+      } catch {}
+    }
+    return null;
   } catch (_pbkdf2Err) {
     return null;
   }

@@ -52,9 +52,11 @@ Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_in
 - Client screens hydrate the last known `{ isVerified }` from `lib/local-first/snapshot.ts` (localStorage snapshot with TTL) and revalidate in the background; offline keeps the snapshot.
 
 ## Login / 2FA OTP delivery
+- The login drawer must expose **Email code** and **Telegram code** as separate, explicit actions (Mail and Send icons). Never present Telegram as a sub-option of "email OTP" or rely on a channel toggle that silently defaults to Telegram.
 - OTP delivery channel is chosen by the caller with the request header `x-kylrix-otp-channel: telegram|email` (`lib/auth/better-auth.ts` reads it from the Better Auth endpoint context). Missing header means `auto`: Telegram when the account has a verified `telegram_connections` row, email otherwise.
+- Unregistered emails are valid OTP targets (emailOTP auto-signup). They have no `user` row, so `dispatchUnorganicEmails` cannot resolve them — send directly with `sendMailerooEmail` in that branch. Returning early for `!userId` silently dropped every new-user login code.
 - Telegram OTPs go through `dispatchTelegramNotification(userId, ...)`, which is already account-scoped. Never query all verified Telegram rows — that bug broadcast every 2FA code to every connected account.
 - Email OTPs dispatch `auth_verification` / `mfa_challenge`, and their metadata carries `deliveryChannel: 'email'` so `dispatchUnorganicEmails` skips the Telegram branch. Both event types are first-class in `EVENT_PRIORITY`; without them `normalizeEventType` falls back to `group_member_added` ("Group access") copy.
 - OTP event types bypass the in-memory email dedupe cache and `buildQueueMetadata` strips `otp` from stored custom metadata. Never log OTPs.
-- `checkEmailAuthStatusAction` also returns `telegramAvailable` so the login drawer can preselect Telegram; it stays a boolean only (no chat id or username).
+- `checkEmailAuthStatusAction` returns `telegramAvailable`, `hasMasterpass`, and `hasPassword` so the drawer can choose the right method. Keep them booleans only (no chat id, username, or hash).
 
