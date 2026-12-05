@@ -31,7 +31,6 @@
   ],
   "ignoreDependencies": [
     "@types/*",
-    "cross-env",
     "dexie",
     "knip",
     "tailwindcss"
