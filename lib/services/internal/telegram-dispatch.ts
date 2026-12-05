@@ -8,12 +8,14 @@ export interface TelegramDispatchContext {
   resourceId?: string | null;
   notificationType?: 'invite' | 'standard';
   title?: string;
+  ctaUrl?: string | null;
+  ctaText?: string | null;
 }
 
 export async function dispatchTelegramNotification(
   targetUserId: string,
   message: string,
-  _context?: TelegramDispatchContext
+  context?: TelegramDispatchContext
 ) {
   try {
     const rows = await db
@@ -30,6 +32,13 @@ export async function dispatchTelegramNotification(
     const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_API;
     if (!botToken) return false;
 
+    const buttonUrl = /^https?:\/\//i.test(String(context?.ctaUrl || '')) ? String(context?.ctaUrl) : '';
+    const replyMarkup = buttonUrl
+      ? {
+          inline_keyboard: [[{ text: String(context?.ctaText || 'Open Kylrix').slice(0, 64), url: buttonUrl }]],
+        }
+      : undefined;
+
     const send = () =>
       fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
@@ -39,6 +48,7 @@ export async function dispatchTelegramNotification(
           text: message,
           parse_mode: 'HTML',
           disable_web_page_preview: true,
+          ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
         }),
         signal: AbortSignal.timeout(15000),
       });

@@ -1367,10 +1367,11 @@ export async function toggleEventReminderSecure(eventId: string, enabled: boolea
   let reminderJobId: string | null = null;
   try {
     const { scheduleReminderJob, cancelReminderJob, formatReminderDeadline } = await import('@/lib/scheduler/reminders');
+    const { notificationAppBaseUrl } = await import('@/lib/notifications/urls');
     if (enabled) {
       const start = new Date(row.startTime).getTime();
       const runAt = Number.isFinite(start) ? start - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
-      const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+      const base = notificationAppBaseUrl();
       const when = Number.isFinite(start) ? formatReminderDeadline(start) : 'soon';
       const scheduled = await scheduleReminderJob({
         userId: actor.$id,
@@ -1439,10 +1440,11 @@ export async function toggleTaskReminderSecure(taskId: string, enabled: boolean,
   let reminderJobId: string | null = null;
   try {
     const { scheduleReminderJob, cancelReminderJob, formatReminderDeadline } = await import('@/lib/scheduler/reminders');
+    const { notificationAppBaseUrl } = await import('@/lib/notifications/urls');
     if (enabled) {
       const due = row.dueDate ? new Date(row.dueDate).getTime() : NaN;
       const runAt = Number.isFinite(due) ? due - 10 * 60 * 1000 : Date.now() + 60 * 60 * 1000;
-      const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+      const base = notificationAppBaseUrl();
       const deadline = Number.isFinite(due) ? formatReminderDeadline(due) : '';
       const scheduled = await scheduleReminderJob({
         userId: actor.$id,

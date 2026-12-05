@@ -1,4 +1,5 @@
 import { cancelScheduledJob, createScheduledJob, listScheduledJobs } from './service';
+import { notificationAppBaseUrl } from '@/lib/notifications/urls';
 
 const MIN_LEAD_MS = 60_000;
 const GOAL_LEAD_MS = 10 * 60 * 1000;
@@ -163,7 +164,7 @@ export async function syncGoalReminder(input: GoalReminderSyncInput): Promise<Go
     };
   }
 
-  const appBase = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+  const appBase = notificationAppBaseUrl();
   const deadline = formatReminderDeadline(dueMs);
   const scheduled = await scheduleReminderJob({
     userId,

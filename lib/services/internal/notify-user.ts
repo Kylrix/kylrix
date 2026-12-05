@@ -5,6 +5,7 @@ import { ulid } from '@/lib/utils/ulid';
 import { dispatchTelegramNotification } from './telegram-dispatch';
 import { createMessageInternal } from './chat';
 import { escapeTelegramHtml } from '@/lib/email/renderer';
+import { notificationAppBaseUrl } from '@/lib/notifications/urls';
 
 export type NotifyChannel = 'telegram' | 'inbox' | 'email';
 
@@ -38,7 +39,7 @@ export function systemInboxConversationId(userId: string): string {
 }
 
 function appBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+  return notificationAppBaseUrl();
 }
 
 function sanitizeChannels(channels?: NotifyChannel[]): NotifyChannel[] {
@@ -206,6 +207,8 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
         const ok = await dispatchTelegramNotification(userId, text, {
           notificationType: 'standard',
           title,
+          ctaUrl: input.ctaUrl || null,
+          ctaText,
         });
         attempts.push({ channel, ok });
         if (ok) {
