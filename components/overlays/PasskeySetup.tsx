@@ -243,7 +243,8 @@ export function PasskeySetupPanel({
         regResp,
         challengeBase64,
         window.location.hostname,
-        window.location.host
+        window.location.host,
+        { userId, name: passkeyName, useForLogin: alsoUseForLogin },
       );
 
       if (!verifyRegRes.success || !verifyRegRes.publicKey) {
@@ -251,6 +252,8 @@ export function PasskeySetupPanel({
       }
 
       const cosePublicKey = verifyRegRes.publicKey;
+      const transports = regResp.response.transports || [];
+      const prfEnabled = !!(alsoUseForLogin && extensionResults?.prf?.enabled && extensionResults?.prf?.results?.first);
 
       await AppwriteService.createKeychainEntry({
         userId,
@@ -262,10 +265,15 @@ export function PasskeySetupPanel({
           name: passkeyName,
           publicKey: cosePublicKey,
           counter: 0,
-          transports: regResp.response.transports || [],
+          transports,
           created: new Date().toISOString(),
           rpId,
-          prf: !!(alsoUseForLogin && extensionResults?.prf?.enabled && extensionResults?.prf?.results?.first)}),
+          prf: prfEnabled}),
+        counter: 0,
+        transports,
+        name: passkeyName,
+        rpId,
+        prf: prfEnabled,
         isBackup: false,
         authPass: false,
         publicKey: cosePublicKey,

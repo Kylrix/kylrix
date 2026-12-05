@@ -12,7 +12,7 @@ import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { account, invalidateCurrentUserCache } from '@/lib/data';
-import { getPasskeyLoginOptionsAction, verifyPasskeyLoginAction, checkEmailAuthStatusAction, provisionVaultPasswordAction } from '@/lib/actions/auth-actions';
+import { getPasskeyLoginOptionsAction, getPasskeyLoginStrategyAction, verifyPasskeyLoginAction, checkEmailAuthStatusAction, provisionVaultPasswordAction } from '@/lib/actions/auth-actions';
 import { performNativePasskeyAuthentication } from '@/lib/webauthn-utils';
 import { KYLRIX_AGENTS_SKILL_INSTALL } from '@/lib/api/public';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
@@ -303,31 +303,41 @@ export function LoginDrawer() {
   const handlePasskeyLogin = async () => {
     setPasskeyLoading(true);
     try {
-      // 1. Primary: Better Auth Passkey Sign In
-      try {
+      // Preflight chooses exactly one ceremony. Attempting Better Auth first
+      // and then the legacy path caused two OS prompts ("none found", then
+      // the real credential list).
+      const strategy = await getPasskeyLoginStrategyAction().catch(() => null);
+
+      if (strategy?.success && !strategy.native && strategy.eligibleCount === 0) {
+        toast.error('No passkeys are registered. Sign in with email first, then add one.');
+        return;
+      }
+
+      if (strategy?.success && strategy.native) {
         const res = await (authClient as any)?.signIn?.passkey?.({
           returnWebAuthnResponse: true,
         });
         if (res?.data?.session || res?.data?.user) {
+          try {
+            const passkeyUserId = res.data.user?.id || res.data.session?.userId;
+            if (passkeyUserId) localStorage.setItem(`kylrix_has_passkey_${passkeyUserId}`, 'true');
+          } catch {}
           toast.success('Authenticated via Passkey!');
           await refreshUser(true);
           navigateToAppAfterAuth();
           return;
         }
-        if (res?.error && res.error.message && !res.error.message.includes('not found') && !res.error.message.includes('No passkey')) {
-          console.warn('[LoginDrawer] Better Auth passkey sign-in failed, checking fallback:', res.error);
-        }
-      } catch (betterAuthErr: any) {
-        if (betterAuthErr.name === 'NotAllowedError') {
-          return;
-        }
-        console.warn('[LoginDrawer] Better Auth passkey sign-in fallback:', betterAuthErr);
+        const message = String(res?.error?.message || '');
+        if (/cancel|not allowed|dismiss/i.test(message)) return;
+        throw new Error(message || 'Passkey sign-in failed');
       }
 
-      // 2. Secondary: Fallback to token exchange
+      // Legacy keychain passkey: one ceremony with allowCredentials, then the
+      // server verifies the assertion, mirrors the credential into Better Auth
+      // and writes a properly signed session cookie.
       const hostname = window.location.hostname;
       const hostHeader = window.location.host;
-      
+
       const optionsRes = await getPasskeyLoginOptionsAction(undefined, hostname);
       if (!optionsRes.success || !optionsRes.options || !optionsRes.challengeToken) {
         throw new Error(optionsRes.error || 'Failed to generate passkey options');
@@ -336,22 +346,18 @@ export function LoginDrawer() {
       const authResp = await performNativePasskeyAuthentication(optionsRes.options);
       const verifyRes = await verifyPasskeyLoginAction(authResp, optionsRes.challengeToken, hostname, hostHeader);
 
-      if (!verifyRes.success || !verifyRes.token) {
+      if (!verifyRes.success || !verifyRes.userId) {
         throw new Error(verifyRes.error || 'Passkey verification failed');
       }
 
-      // Complete session creation using the minted token
-      await account.deleteSession('current').catch(() => {});
       invalidateCurrentUserCache();
-      await account.createSession({ userId: verifyRes.userId, secret: verifyRes.token });
-      
       localStorage.setItem(`kylrix_has_passkey_${verifyRes.userId}`, 'true');
 
       toast.success('Authenticated via Passkey!');
       await refreshUser(true);
       navigateToAppAfterAuth();
     } catch (err: any) {
-      if (err.name === 'NotAllowedError') {
+      if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
         // User cancelled or timed out
         return;
       }

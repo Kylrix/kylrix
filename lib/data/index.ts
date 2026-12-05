@@ -398,11 +398,25 @@ export const AppwriteService = {
   async createKeychainEntry(data: any): Promise<any> {
     const { upsertKeychainTurso } = await import('@/lib/actions/turso-ops');
     const now = new Date().toISOString();
+    const type = data.type || 'password';
+    let parsedParams: any = {};
+    try {
+      parsedParams = typeof data.params === 'string' ? JSON.parse(data.params) : (data.params || {});
+    } catch {}
+    const passkeyFields = type === 'passkey' ? {
+      publicKey: data.publicKey || parsedParams.publicKey || null,
+      counter: data.counter ?? parsedParams.counter ?? 0,
+      transports: data.transports ?? parsedParams.transports ?? [],
+      name: data.name || parsedParams.name || null,
+      rpId: data.rpId || parsedParams.rpId || null,
+      prf: data.prf ?? parsedParams.prf ?? false,
+      authPasskey: data.authPasskey !== false,
+    } : {};
     const result = await upsertKeychainTurso({
       id: data.id || data.$id || `keychain_${Date.now()}`,
       userId: data.userId,
       account: data.account || 'masterpass',
-      type: data.type || 'password',
+      type,
       encryptedPayload: data.encryptedPayload || data.wrappedKey || '',
       nonce: data.nonce || data.salt || null,
       metadata: JSON.stringify({
@@ -410,6 +424,7 @@ export const AppwriteService = {
         params: data.params || null,
         isArgon: data.isArgon ?? null,
         isPending: data.isPending ?? false,
+        ...passkeyFields,
       }),
       createdAt: data.createdAt || now,
       updatedAt: now,

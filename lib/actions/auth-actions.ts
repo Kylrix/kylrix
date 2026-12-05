@@ -54,7 +54,7 @@ async function resolveOrigin(overrideHostname?: string, overrideHostHeader?: str
   return { rpID, origin: `${protocol}://${host}` };
 }
 
-function verifyChallengeToken(challengeToken: string): { valid: boolean; challenge?: string; expired?: boolean } {
+function verifyChallengeToken(challengeToken: string): { valid: boolean; challenge?: string; expiresAt?: number; expired?: boolean } {
   const parts = challengeToken.split('.');
   if (parts.length !== 2) return { valid: false };
 
@@ -82,9 +82,143 @@ function verifyChallengeToken(challengeToken: string): { valid: boolean; challen
     if (Date.now() > payload.e) {
       return { valid: false, expired: true };
     }
-    return { valid: true, challenge: payload.c };
+    return { valid: true, challenge: payload.c, expiresAt: Number(payload.e) || undefined };
   } catch {
     return { valid: false };
+  }
+}
+
+type ParsedPasskeyMeta = {
+  credentialId: string | null;
+  publicKey: string | null;
+  counter: number;
+  transports: string[];
+  authPasskey: boolean;
+  rpId: string | null;
+  prf: boolean;
+  name: string | null;
+};
+
+/**
+ * Keychain passkeys have been written in several shapes over time: flat
+ * metadata, nested `params` JSON strings, and the older `account` fallback.
+ * Normalize all of them so login verification and backfill agree.
+ */
+function parsePasskeyMeta(row: { account?: string | null; metadata?: any; nonce?: string | null }): ParsedPasskeyMeta {
+  let meta: any = {};
+  try {
+    meta = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : (row.metadata || {});
+  } catch {}
+
+  let params: any = {};
+  const rawParams = meta.params ?? row.nonce ?? null;
+  try {
+    params = typeof rawParams === 'string' ? JSON.parse(rawParams) : (rawParams || {});
+  } catch {}
+
+  const accountFallback = row.account && row.account !== 'passkey' && row.account !== 'masterpass'
+    ? row.account
+    : null;
+  const transports = Array.isArray(meta.transports)
+    ? meta.transports
+    : Array.isArray(params.transports)
+      ? params.transports
+      : typeof meta.transports === 'string'
+        ? meta.transports.split(',').filter(Boolean)
+        : [];
+
+  return {
+    credentialId: meta.credentialId || params.credentialId || accountFallback || null,
+    publicKey: meta.publicKey || params.publicKey || null,
+    counter: Number(meta.counter ?? params.counter ?? 0) || 0,
+    transports,
+    authPasskey: meta.authPasskey !== undefined
+      ? meta.authPasskey !== false
+      : params.authPasskey !== undefined
+        ? params.authPasskey !== false
+        : true,
+    rpId: meta.rpId || params.rpId || null,
+    prf: Boolean(meta.prf ?? params.prf),
+    name: meta.name || params.name || null,
+  };
+}
+
+async function mirrorPasskeyIntoBetterAuth(entry: {
+  userId: string;
+  credentialId: string;
+  publicKey: string;
+  counter: number;
+  name?: string | null;
+  deviceType?: string | null;
+  backedUp?: boolean;
+  transports?: string[];
+  aaguid?: string | null;
+}) {
+  const existing = await db
+    .select({ id: schema.passkey.id })
+    .from(schema.passkey)
+    .where(eq(schema.passkey.credentialID, entry.credentialId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db
+      .update(schema.passkey)
+      .set({ counter: entry.counter })
+      .where(eq(schema.passkey.id, existing[0].id));
+    return existing[0].id;
+  }
+
+  const id = `pk_${ulid()}`;
+  await db.insert(schema.passkey).values({
+    id,
+    name: entry.name || null,
+    publicKey: entry.publicKey,
+    userId: entry.userId,
+    credentialID: entry.credentialId,
+    counter: entry.counter,
+    deviceType: entry.deviceType || 'singleDevice',
+    backedUp: entry.backedUp ?? false,
+    transports: (entry.transports || []).join(','),
+    createdAt: new Date(),
+    aaguid: entry.aaguid || null,
+  }).onConflictDoNothing();
+
+  return id;
+}
+
+/**
+ * Password and passkey credentials are sign-in only. The client must never be
+ * able to create an account through these flows.
+ */
+export async function getPasskeyLoginStrategyAction(): Promise<{
+  success: boolean;
+  native: boolean;
+  eligibleCount: number;
+  unmirroredCount: number;
+}> {
+  try {
+    const keychainRows = await db
+      .select({ account: schema.keychain.account, metadata: schema.keychain.metadata, nonce: schema.keychain.nonce })
+      .from(schema.keychain)
+      .where(eq(schema.keychain.type, 'passkey'));
+
+    const eligible = new Set<string>();
+    for (const row of keychainRows) {
+      const parsed = parsePasskeyMeta(row);
+      if (parsed.authPasskey && parsed.credentialId) eligible.add(parsed.credentialId);
+    }
+
+    const passkeyRows = await db
+      .select({ credentialID: schema.passkey.credentialID })
+      .from(schema.passkey);
+    const mirrored = new Set(passkeyRows.map((row) => row.credentialID));
+    const unmirrored = [...eligible].filter((id) => !mirrored.has(id));
+    const native = unmirrored.length === 0 && (eligible.size > 0 || mirrored.size > 0);
+
+    return { success: true, native, eligibleCount: eligible.size, unmirroredCount: unmirrored.length };
+  } catch (error: any) {
+    console.warn('[auth] Passkey strategy lookup failed:', error?.message || error);
+    return { success: false, native: false, eligibleCount: 0, unmirroredCount: 0 };
   }
 }
 
@@ -102,15 +236,13 @@ export async function getPasskeyLoginOptionsAction(email?: string, hostname?: st
           .from(schema.keychain)
           .where(and(eq(schema.keychain.userId, userId), eq(schema.keychain.type, 'passkey')));
 
-        allowCredentials = keychainRows.map((k) => {
-          let meta: any = {};
-          try { meta = typeof k.metadata === 'string' ? JSON.parse(k.metadata) : (k.metadata || {}); } catch {}
-          const credId = meta.credentialId || k.account;
-          return {
-            id: credId,
+        allowCredentials = keychainRows
+          .map((k) => parsePasskeyMeta(k))
+          .filter((meta) => meta.authPasskey && Boolean(meta.credentialId))
+          .map((meta) => ({
+            id: meta.credentialId as string,
             type: 'public-key' as const,
-          };
-        }).filter((c) => Boolean(c.id));
+          }));
       }
     }
 
@@ -255,134 +387,171 @@ export async function verifyPasskeyLoginAction(
   hostHeader?: string
 ) {
   try {
-    let row: any = null;
+    let keychainRow: typeof schema.keychain.$inferSelect | null = null;
+    let parsed: ParsedPasskeyMeta | null = null;
 
-    try {
-      const keychainRows = await db
-        .select()
-        .from(schema.keychain)
-        .where(eq(schema.keychain.type, 'passkey'));
+    const keychainRows = await db
+      .select()
+      .from(schema.keychain)
+      .where(eq(schema.keychain.type, 'passkey'));
 
-      for (const k of keychainRows) {
-        let meta: any = {};
-        try {
-          meta = typeof k.metadata === 'string' ? JSON.parse(k.metadata) : (k.metadata || {});
-        } catch {}
-        const credId = meta.credentialId || (k.account !== 'passkey' && k.account !== 'masterpass' ? k.account : null);
-        if (credId === authResp.id) {
-          row = {
-            $id: k.id,
-            userId: k.userId,
-            credentialId: credId,
-            publicKey: meta.publicKey,
-            params: k.nonce || meta.params || null,
-            authPasskey: meta.authPasskey !== false,
-            wrappedKey: k.encryptedPayload,
-            fromTurso: true,
-          };
-          break;
-        }
+    for (const k of keychainRows) {
+      const meta = parsePasskeyMeta(k);
+      if (meta.credentialId && meta.credentialId === authResp.id) {
+        keychainRow = k;
+        parsed = meta;
+        break;
       }
-    } catch (tursoErr) {
-      console.warn('[verifyPasskeyLoginAction] Turso keychain lookup warning:', tursoErr);
     }
 
-    if (!row) {
+    if (!keychainRow || !parsed) {
       return { success: false, error: 'Credential not found' };
     }
 
-    if (row.authPasskey === false) {
+    if (!parsed.credentialId) {
+      return { success: false, error: 'Credential not found' };
+    }
+
+    if (!parsed.authPasskey) {
       return { success: false, error: 'This passkey is not authorized for login' };
+    }
+
+    if (!parsed.publicKey) {
+      return { success: false, error: 'This passkey is missing its public key. Please add it again.' };
+    }
+
+    const challengeCheck = verifyChallengeToken(challengeToken);
+    if (!challengeCheck.valid || !challengeCheck.challenge) {
+      return { success: false, error: challengeCheck.expired ? 'Login session expired. Please retry.' : 'Invalid challenge token' };
+    }
+
+    // Burn the challenge so a captured assertion cannot mint a second session.
+    try {
+      const challengeId = `pkchal_${createHash('sha256').update(challengeToken).digest('hex')}`;
+      const consumed = await db.insert(schema.verification).values({
+        id: challengeId,
+        identifier: 'passkey-login-challenge',
+        value: challengeCheck.challenge,
+        expiresAt: new Date(challengeCheck.expiresAt || Date.now() + 300000),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }).onConflictDoNothing().returning({ id: schema.verification.id });
+      if (consumed.length === 0) {
+        return { success: false, error: 'This passkey challenge was already used. Please retry.' };
+      }
+    } catch (err: any) {
+      console.error('[verifyPasskeyLoginAction] Challenge consumption failed:', err?.message || err);
+      return { success: false, error: 'Could not verify passkey login. Please retry.' };
     }
 
     const { rpID, origin } = await resolveOrigin(hostname, hostHeader);
 
-    const challengeCheck = verifyChallengeToken(challengeToken);
-    if (!challengeCheck.valid) {
-      return { success: false, error: challengeCheck.expired ? 'Login session expired. Please retry.' : 'Invalid challenge token' };
-    }
-
-    const expectedChallenge = challengeCheck.challenge;
+    // The native Better Auth flow may have advanced the counter for this
+    // credential already. Never verify against a stale lower value.
+    let storedCounter = parsed.counter;
+    try {
+      const mirroredCounter = await db
+        .select({ counter: schema.passkey.counter })
+        .from(schema.passkey)
+        .where(eq(schema.passkey.credentialID, parsed.credentialId))
+        .limit(1);
+      if (mirroredCounter.length > 0) {
+        storedCounter = Math.max(storedCounter, Number(mirroredCounter[0].counter) || 0);
+      }
+    } catch {}
 
     const verification = await verifyAuthenticationResponse({
       response: authResp,
-      expectedChallenge: expectedChallenge!,
+      expectedChallenge: challengeCheck.challenge,
       expectedOrigin: origin,
       expectedRPID: rpID,
       credential: {
-        id: row.credentialId,
-        publicKey: Uint8Array.from(Buffer.from(row.publicKey, 'base64')),
-        counter: row.params ? (JSON.parse(row.params).counter || 0) : 0}});
+        id: parsed.credentialId,
+        publicKey: Uint8Array.from(Buffer.from(parsed.publicKey, 'base64')),
+        counter: storedCounter,
+        transports: parsed.transports as any,
+      }});
 
-    if (verification.verified) {
-      const { authenticationInfo } = verification;
-      if (row.params) {
-        try {
-          const paramsObj = JSON.parse(row.params);
-          paramsObj.counter = authenticationInfo.newCounter;
-          await db
-            .update(schema.keychain)
-            .set({ nonce: JSON.stringify(paramsObj), updatedAt: new Date().toISOString() })
-            .where(eq(schema.keychain.id, row.$id));
-        } catch (e) {
-          console.warn('Failed to update passkey counter:', e);
-        }
-      }
-
-      const { cookies } = await import('next/headers');
-      const userRows = await db
-        .select()
-        .from(schema.user)
-        .where(eq(schema.user.id, row.userId))
-        .limit(1);
-
-      if (userRows.length === 0) {
-        await db.insert(schema.user).values({
-          id: row.userId,
-          name: 'User',
-          email: `${row.userId}@kylrix.local`,
-          emailVerified: true,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-      }
-
-      const sessionToken = ulid();
-      const sessionId = ulid();
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-      await db.insert(schema.session).values({
-        id: sessionId,
-        userId: row.userId,
-        token: sessionToken,
-        expiresAt,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      const cookieStore = await cookies();
-      cookieStore.set('better-auth.session_token', sessionToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        expires: expiresAt,
-      });
-
-      const fallbackSeed = createHmac('sha256', getAppwriteSecret())
-        .update(row.credentialId + row.userId)
-        .digest('base64');
-
-      return {
-        success: true,
-        verified: true,
-        token: sessionToken,
-        userId: row.userId,
-        wrappedKey: row.wrappedKey,
-        fallbackSeed};
+    if (!verification.verified) {
+      return { success: false, error: 'Invalid WebAuthn assertion' };
     }
 
-    return { success: false, error: 'Invalid WebAuthn assertion' };
+    const newCounter = verification.authenticationInfo.newCounter;
+
+    try {
+      let rawMeta: any = {};
+      try { rawMeta = typeof keychainRow.metadata === 'string' ? JSON.parse(keychainRow.metadata) : (keychainRow.metadata || {}); } catch {}
+      let params: any = {};
+      const rawParams = rawMeta.params ?? keychainRow.nonce ?? null;
+      try { params = typeof rawParams === 'string' ? JSON.parse(rawParams) : (rawParams || {}); } catch {}
+      params.counter = newCounter;
+      const paramsJson = JSON.stringify(params);
+      await db
+        .update(schema.keychain)
+        .set({
+          nonce: paramsJson,
+          metadata: JSON.stringify({ ...rawMeta, counter: newCounter, params: paramsJson }),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.keychain.id, keychainRow.id));
+    } catch (e) {
+      console.warn('Failed to update passkey counter:', e);
+    }
+
+    // Passkeys are sign-in only. Never create an account from an assertion.
+    const userRows = await db
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.id, keychainRow.userId))
+      .limit(1);
+
+    if (userRows.length === 0) {
+      return { success: false, error: 'No account is linked to this passkey' };
+    }
+
+    // Backfill Better Auth's passkey table so native passkey sign-in works.
+    try {
+      await mirrorPasskeyIntoBetterAuth({
+        userId: keychainRow.userId,
+        credentialId: parsed.credentialId,
+        publicKey: parsed.publicKey,
+        counter: newCounter,
+        name: parsed.name,
+        transports: parsed.transports,
+      });
+    } catch (e) {
+      console.warn('[verifyPasskeyLoginAction] Better Auth passkey mirror failed:', e);
+    }
+
+    // A raw session token in the cookie is rejected by Better Auth's signed
+    // cookie check. Create a real session and sign the cookie the same way.
+    const { cookies } = await import('next/headers');
+    const ctx = await auth.$context;
+    const betterSession = await ctx.internalAdapter.createSession(keychainRow.userId);
+    if (!betterSession?.token) {
+      return { success: false, error: 'Could not create a session. Please retry.' };
+    }
+
+    const sessionCookie = (ctx as any).authCookies.sessionToken;
+    const signature = createHmac('sha256', ctx.secret).update(betterSession.token).digest('base64');
+    const cookieStore = await cookies();
+    // Next encodes cookie values itself on write and Better Auth decodes once
+    // on read, so pass the signed token unencoded.
+    cookieStore.set(sessionCookie.name, `${betterSession.token}.${signature}`, {
+      ...(sessionCookie.attributes || {}),
+      maxAge: sessionCookie.attributes?.maxAge ?? 7 * 24 * 60 * 60,
+    });
+
+    const fallbackSeed = createHmac('sha256', getAppwriteSecret())
+      .update(parsed.credentialId + keychainRow.userId)
+      .digest('base64');
+
+    return {
+      success: true,
+      verified: true,
+      userId: keychainRow.userId,
+      wrappedKey: keychainRow.encryptedPayload,
+      fallbackSeed};
   } catch (error: any) {
     console.error('Error verifying passkey action:', error);
     return { success: false, error: error.message };
@@ -748,7 +917,8 @@ export async function verifyPasskeyRegistrationAction(
   registrationResponse: any,
   expectedChallenge: string,
   hostname?: string,
-  hostHeader?: string
+  hostHeader?: string,
+  meta?: { userId?: string; name?: string; useForLogin?: boolean }
 ) {
   try {
     const { rpID, origin } = await resolveOrigin(hostname, hostHeader);
@@ -761,12 +931,66 @@ export async function verifyPasskeyRegistrationAction(
 
     if (verification.verified && verification.registrationInfo) {
       const regInfo = verification.registrationInfo as any;
-      const credentialPublicKey = regInfo.credential?.publicKey || regInfo.credentialPublicKey;
+      const credential = regInfo.credential || {};
+      const credentialPublicKey = credential.publicKey || regInfo.credentialPublicKey;
       if (!credentialPublicKey) {
         return { success: false, error: 'Registration returned empty public key' };
       }
+
       const publicKeyBase64 = Buffer.from(credentialPublicKey).toString('base64');
-      return { success: true, publicKey: publicKeyBase64 };
+      const counter = Number(credential.counter ?? 0) || 0;
+      const deviceType: string = regInfo.credentialDeviceType || 'singleDevice';
+      const backedUp = Boolean(regInfo.credentialBackedUp);
+      const aaguid: string | null = regInfo.aaguid || null;
+      const transports: string[] = Array.isArray(registrationResponse?.response?.transports)
+        ? registrationResponse.response.transports
+        : [];
+      const credentialId: string | null = registrationResponse?.id || credential.id || null;
+
+      if (!credentialId) {
+        return { success: false, error: 'Registration returned no credential id' };
+      }
+
+      // Mirror login-capable passkeys into Better Auth's own table so
+      // authClient.signIn.passkey() works. Decryption-only passkeys stay in
+      // the keychain only.
+      const useForLogin = meta?.useForLogin !== false;
+      if (useForLogin) {
+        const { getActor } = await import('./secure-ops/shared');
+        const actor = await getActor();
+        if (!actor?.$id) {
+          return { success: false, error: 'You must be signed in to register a passkey' };
+        }
+        if (meta?.userId && actor.$id !== meta.userId) {
+          return { success: false, error: 'Unauthorized' };
+        }
+        try {
+          await mirrorPasskeyIntoBetterAuth({
+            userId: actor.$id,
+            credentialId,
+            publicKey: publicKeyBase64,
+            counter,
+            name: meta?.name || null,
+            deviceType,
+            backedUp,
+            transports,
+            aaguid,
+          });
+        } catch (mirrorErr) {
+          // The keychain row still works and login can backfill this later.
+          console.warn('[auth] Failed to mirror passkey into Better Auth:', mirrorErr);
+        }
+      }
+
+      return {
+        success: true,
+        publicKey: publicKeyBase64,
+        counter,
+        deviceType,
+        backedUp,
+        aaguid,
+        transports,
+      };
     }
     console.error('Registration verification failed. Response detail:', verification);
     return { success: false, error: 'Registration verification failed on verification constraints' };
