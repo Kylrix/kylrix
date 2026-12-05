@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   finalizeSealRotationAction,
@@ -10,6 +10,12 @@ import {
   revokeManagedKeyForUserAction,
   rotateSealKeyAction,
 } from '@/lib/actions/admin/seal-keys';
+
+type ConfirmAction =
+  | { kind: 'import' }
+  | { kind: 'rotate' }
+  | { kind: 'finalize' }
+  | { kind: 'revoke'; userId: string };
 
 type ManagedUser = {
   userId: string;
@@ -53,6 +59,8 @@ export default function SealKeyManager() {
   const [newEnvKey, setNewEnvKey] = useState<string | null>(null);
   const [rootKeyInput, setRootKeyInput] = useState('');
   const [importing, setImporting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,77 +78,63 @@ export default function SealKeyManager() {
     void load();
   }, [load]);
 
-  const handleRotate = async () => {
-    const confirmed = window.confirm(
-      'Generate a new root key?\n\nVault data is not re-encrypted. You must copy the new value into KYLRIX_MEK and redeploy. The old env key keeps working until you finalize.',
-    );
-    if (!confirmed) return;
-    setRotating(true);
-    try {
-      const res = await rotateSealKeyAction('ROTATE');
-      setNewEnvKey(res.newEnvKey);
-      toast.success(`Root version ${res.version} prepared. Update KYLRIX_MEK, then finalize.`);
-      await load();
-    } catch (err: any) {
-      toast.error(err?.message || 'Rotation failed');
-    } finally {
-      setRotating(false);
-    }
-  };
-
-  const handleImportRoot = async () => {
-    const trimmed = rootKeyInput.trim();
-    if (!trimmed) {
+  const requestImportRoot = () => {
+    if (!rootKeyInput.trim()) {
       toast.error('Paste a root key first');
       return;
     }
-    const confirmed = window.confirm(
-      'Store this as the active root key?\n\nEvery existing user seal key is re-sealed under it, managed vault wrappers keep working, and vault data is never re-encrypted. The key is sealed under KYLRIX_MEK and never displayed again.',
-    );
-    if (!confirmed) return;
-    setImporting(true);
+    setConfirmAction({ kind: 'import' });
+  };
+
+  const executeConfirmedAction = async () => {
+    const action = confirmAction;
+    if (!action || confirmBusy) return;
+    setConfirmBusy(true);
     try {
-      const res = await importSealRootKeyAction(trimmed, 'STORE ROOT KEY');
-      setRootKeyInput('');
-      toast.success(
-        `Root v${res.version} stored (${res.fingerprint})${
-          res.resealedUsers ? ` · re-sealed ${res.resealedUsers} user key(s)` : ''
-        }`,
-      );
+      if (action.kind === 'import') {
+        const trimmed = rootKeyInput.trim();
+        if (!trimmed) {
+          toast.error('Paste a root key first');
+          setConfirmAction(null);
+          return;
+        }
+        setImporting(true);
+        const res = await importSealRootKeyAction(trimmed, 'STORE ROOT KEY');
+        setRootKeyInput('');
+        toast.success(
+          `Root v${res.version} stored (${res.fingerprint})${
+            res.resealedUsers ? ` · re-sealed ${res.resealedUsers} user key(s)` : ''
+          }`,
+        );
+      } else if (action.kind === 'rotate') {
+        setRotating(true);
+        const res = await rotateSealKeyAction('ROTATE');
+        setNewEnvKey(res.newEnvKey);
+        toast.success(`Root version ${res.version} prepared. Update KYLRIX_MEK, then finalize.`);
+      } else if (action.kind === 'finalize') {
+        const res = await finalizeSealRotationAction('FINALIZE');
+        setNewEnvKey(null);
+        toast.success(`Finalized. Removed ${res.removed} superseded root(s).`);
+      } else {
+        await revokeManagedKeyForUserAction(action.userId);
+        toast.success('Managed key revoked');
+      }
+      setConfirmAction(null);
       await load();
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to store root key');
+      const fallback =
+        action.kind === 'import'
+          ? 'Failed to store root key'
+          : action.kind === 'rotate'
+            ? 'Rotation failed'
+            : action.kind === 'finalize'
+              ? 'Finalize failed'
+              : 'Revoke failed';
+      toast.error(err?.message || fallback);
     } finally {
       setImporting(false);
-    }
-  };
-
-  const handleFinalize = async () => {
-    const confirmed = window.confirm(
-      'Finalize rotation?\n\nOnly do this after KYLRIX_MEK has been updated and the app redeployed. Superseded roots will be deleted permanently.',
-    );
-    if (!confirmed) return;
-    try {
-      const res = await finalizeSealRotationAction('FINALIZE');
-      setNewEnvKey(null);
-      toast.success(`Finalized. Removed ${res.removed} superseded root(s).`);
-      await load();
-    } catch (err: any) {
-      toast.error(err?.message || 'Finalize failed');
-    }
-  };
-
-  const handleRevoke = async (userId: string) => {
-    const confirmed = window.confirm(
-      `Revoke managed unlock for ${userId}? Their convenience mode will be turned off and their next operations will require the master password.`,
-    );
-    if (!confirmed) return;
-    try {
-      await revokeManagedKeyForUserAction(userId);
-      toast.success('Managed key revoked');
-      await load();
-    } catch (err: any) {
-      toast.error(err?.message || 'Revoke failed');
+      setRotating(false);
+      setConfirmBusy(false);
     }
   };
 
@@ -154,6 +148,52 @@ export default function SealKeyManager() {
     }
   };
 
+  const confirmMeta =
+    confirmAction?.kind === 'import'
+      ? {
+          title: 'Store root key',
+          body: 'This becomes the active root for this installation. It is sealed under the running KYLRIX_MEK and never displayed again.',
+          note:
+            status.sealKeyUsers > 0
+              ? `${status.sealKeyUsers} existing user seal key(s) will be re-sealed. Vault data is not re-encrypted.`
+              : 'Vault data is not re-encrypted. This is a one-time setup.',
+          confirmLabel: 'Store root key',
+          confirmClass: 'bg-emerald-500 text-black hover:bg-emerald-400',
+          iconClass: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
+          icon: <ShieldCheck size={16} />,
+        }
+      : confirmAction?.kind === 'rotate'
+        ? {
+            title: 'Generate a new root key',
+            body: 'Rotation prepares a fresh environment key. Copy the one-time value into KYLRIX_MEK and redeploy; the old key keeps working until you finalize.',
+            note: 'Vault data and user seal keys are not re-encrypted.',
+            confirmLabel: 'Generate & rotate',
+            confirmClass: 'bg-[#6366F1] text-white hover:bg-[#5254E8]',
+            iconClass: 'text-indigo-300 border-indigo-500/30 bg-indigo-500/10',
+            icon: <RefreshCw size={16} />,
+          }
+        : confirmAction?.kind === 'finalize'
+          ? {
+              title: 'Finalize rotation',
+              body: 'Only continue after KYLRIX_MEK has been updated and the app redeployed. Superseded roots are deleted permanently.',
+              note: 'This cannot be undone.',
+              confirmLabel: 'Finalize',
+              confirmClass: 'bg-emerald-500 text-black hover:bg-emerald-400',
+              iconClass: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
+              icon: <AlertTriangle size={16} />,
+            }
+          : confirmAction?.kind === 'revoke'
+            ? {
+                title: 'Revoke managed unlock',
+                body: `User ${confirmAction.userId} loses zero-prompt vault access and must unlock with their master password or passkey from now on.`,
+                note: 'Their saved provider keys are kept.',
+                confirmLabel: 'Revoke',
+                confirmClass: 'bg-rose-500 text-white hover:bg-rose-400',
+                iconClass: 'text-rose-300 border-rose-500/30 bg-rose-500/10',
+                icon: <Trash2 size={16} />,
+              }
+            : null;
+
   return (
     <div className="space-y-5 max-w-4xl">
       <div>
@@ -161,8 +201,8 @@ export default function SealKeyManager() {
           <KeyRound size={18} /> Seal Keys
         </h2>
         <p className="text-[11px] text-white/40 font-bold mt-1">
-          Root keys that protect managed (convenience) vault wrappers. Env rotation never
-          re-encrypts vault data or user seal keys; importing a new root re-seals seal keys only.
+          Root keys that protect managed (convenience) vault wrappers. Storing the root is a
+          one-time setup per installation; env rotation never re-encrypts vault data or user seal keys.
         </p>
       </div>
 
@@ -179,45 +219,65 @@ export default function SealKeyManager() {
         <Stat label="Superseded roots" value={String(status.supersededRoots)} />
       </div>
 
-      <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-3">
-        <div>
+      {status.version !== null ? (
+        <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-1.5">
           <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55">
             Root key escrow
           </h3>
-          <p className="text-[10px] text-white/35 font-bold mt-1">
-            Paste the 32-byte root key (64 hex chars or base64). It is sealed under the running
-            KYLRIX_MEK with per-version AAD, stored in <span className="font-mono">seal_roots</span>,
-            and never displayed again. Storing a new root re-seals every user seal key so managed
-            wrappers keep opening; vault data is never re-encrypted.
+          <p className="text-[10px] text-white/35 font-bold">
+            Root v{status.version} is registered ({status.origin === 'operator' ? 'operator supplied' : 'generated by Kylrix'})
+            and sealed under the running KYLRIX_MEK. A root key is stored once per installation — to change the
+            environment key, use rotation below.
           </p>
-          {status.sealKeyUsers > 0 && (
-            <p className="text-[10px] font-bold text-amber-300/80 mt-1.5">
-              This will re-seal {status.sealKeyUsers} existing user seal key(s). The previous root
-              stays readable until finalized.
+        </div>
+      ) : loading ? (
+        <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-1.5">
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55">
+            Root key escrow
+          </h3>
+          <p className="text-[10px] text-white/35 font-bold">Checking root status…</p>
+        </div>
+      ) : (
+        <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-3">
+          <div>
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55">
+              Root key escrow
+            </h3>
+            <p className="text-[10px] text-white/35 font-bold mt-1">
+              Paste the 32-byte root key (64 hex chars or base64). It is sealed under the running
+              KYLRIX_MEK with per-version AAD, stored in <span className="font-mono">seal_roots</span>,
+              and never displayed again. This is a one-time setup per installation.
             </p>
-          )}
+            {status.sealKeyUsers > 0 && (
+              <p className="text-[10px] font-bold text-amber-300/80 mt-1.5">
+                This will re-seal {status.sealKeyUsers} existing user seal key(s). The previous root
+                stays readable until finalized.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={rootKeyInput}
+              onChange={(event) => setRootKeyInput(event.target.value)}
+              placeholder="64 hex characters or 32-byte base64"
+              disabled={loading}
+              className="flex-1 min-w-0 rounded-lg bg-[#0A0908] border border-white/10 px-2.5 py-2 text-[11px] font-mono text-white/80 disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={requestImportRoot}
+              disabled={loading || importing || !rootKeyInput.trim()}
+              className="py-2 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+            >
+              <ShieldCheck size={12} />
+              {importing ? 'Storing…' : 'Store root key'}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={rootKeyInput}
-            onChange={(event) => setRootKeyInput(event.target.value)}
-            placeholder="64 hex characters or 32-byte base64"
-            className="flex-1 min-w-0 rounded-lg bg-[#0A0908] border border-white/10 px-2.5 py-2 text-[11px] font-mono text-white/80"
-          />
-          <button
-            type="button"
-            onClick={handleImportRoot}
-            disabled={importing || !rootKeyInput.trim()}
-            className="py-2 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
-          >
-            <ShieldCheck size={12} />
-            {importing ? 'Storing…' : 'Store root key'}
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-5 space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -235,7 +295,7 @@ export default function SealKeyManager() {
           </div>
           <button
             type="button"
-            onClick={handleRotate}
+            onClick={() => setConfirmAction({ kind: 'rotate' })}
             disabled={rotating}
             className="py-1.5 px-3 rounded-lg text-[11px] font-extrabold bg-[#6366F1] text-white cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
           >
@@ -266,7 +326,7 @@ export default function SealKeyManager() {
             </div>
             <button
               type="button"
-              onClick={handleFinalize}
+              onClick={() => setConfirmAction({ kind: 'finalize' })}
               className="py-1.5 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 cursor-pointer flex items-center gap-1.5"
             >
               <ShieldCheck size={12} /> Finalize after redeploy
@@ -297,7 +357,7 @@ export default function SealKeyManager() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleRevoke(row.userId)}
+                  onClick={() => setConfirmAction({ kind: 'revoke', userId: row.userId })}
                   className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 cursor-pointer"
                   title="Revoke managed key"
                 >
@@ -308,6 +368,76 @@ export default function SealKeyManager() {
           </div>
         )}
       </div>
+
+      {confirmAction && confirmMeta && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-end md:items-stretch md:justify-end bg-black/75 animate-in fade-in duration-150"
+          onClick={() => {
+            if (!confirmBusy) setConfirmAction(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={confirmMeta.title}
+            className="w-full md:w-[440px] bg-[#161412] border-t-2 md:border-t-0 md:border-l-2 border-white/20 rounded-t-[24px] md:rounded-none max-h-[88dvh] md:max-h-none md:h-dvh flex flex-col overflow-hidden shadow-2xl animate-slide-up"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${confirmMeta.iconClass}`}>
+                  {confirmMeta.icon}
+                </span>
+                <h3 className="font-black font-clash text-base text-white truncate">
+                  {confirmMeta.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => !confirmBusy && setConfirmAction(null)}
+                disabled={confirmBusy}
+                className="p-2 rounded-xl hover:bg-white/10 text-white/60 hover:text-white transition-all cursor-pointer disabled:opacity-40"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              <p className="text-[12px] font-semibold text-white/75 leading-relaxed">
+                {confirmMeta.body}
+              </p>
+              <p className="text-[11px] font-bold text-white/45 leading-relaxed">
+                {confirmMeta.note}
+              </p>
+            </div>
+
+            <div className="p-4 pb-6 md:pb-4 border-t border-white/10 flex items-stretch gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                disabled={confirmBusy}
+                className="flex-1 py-2.5 rounded-xl text-[11px] font-extrabold bg-white/[0.06] border border-white/10 text-white hover:bg-white/10 cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedAction}
+                disabled={confirmBusy}
+                className={`flex-1 py-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 ${confirmMeta.confirmClass}`}
+              >
+                {confirmBusy ? (
+                  <RefreshCw size={12} className="animate-spin" />
+                ) : (
+                  confirmMeta.icon
+                )}
+                {confirmBusy ? 'Working…' : confirmMeta.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
