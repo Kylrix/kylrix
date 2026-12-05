@@ -35,9 +35,19 @@ function readHeader(headers: unknown, name: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-function readOtpChannel(ctx?: { headers?: unknown; request?: { headers?: Headers } }): OtpDeliveryChannel {
+function readOtpChannel(ctx?: {
+  headers?: unknown;
+  request?: { headers?: Headers };
+  getHeader?: (name: string) => string | null;
+}): OtpDeliveryChannel {
   try {
-    let raw = readHeader(ctx?.headers, 'x-kylrix-otp-channel');
+    let raw = '';
+    try {
+      raw = ctx?.getHeader?.('x-kylrix-otp-channel') || '';
+    } catch {}
+    if (!raw) {
+      raw = readHeader(ctx?.headers, 'x-kylrix-otp-channel');
+    }
     if (!raw) {
       raw = readHeader(ctx?.request?.headers, 'x-kylrix-otp-channel');
     }
@@ -46,6 +56,30 @@ function readOtpChannel(ctx?: { headers?: unknown; request?: { headers?: Headers
     return 'auto';
   } catch {
     return 'auto';
+  }
+}
+
+async function sendOtpEmail(email: string, otp: string, label: string): Promise<boolean> {
+  try {
+    const { sendMailerooEmail } = await import('@/lib/email/maileroo');
+    const result = await sendMailerooEmail({
+      to: email,
+      from: process.env.EMAIL_OTP_FROM || 'Kylrix <codes@kylrix.space>',
+      subject: label,
+      html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
+  <p style="margin:0 0 12px">Your Kylrix code is:</p>
+  <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#111">${otp}</p>
+  <p style="margin:0;color:#555">It expires in 5 minutes. If you did not request it, ignore this message.</p>
+</div>`,
+      text: `Your Kylrix code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
+    });
+    if (!result.success) {
+      console.warn('[Auth] OTP email delivery failed:', result.error);
+    }
+    return result.success;
+  } catch (error: any) {
+    console.warn('[Auth] OTP email delivery error:', error?.message || error);
+    return false;
   }
 }
 
@@ -130,25 +164,7 @@ export const auth = betterAuth({
 
           if (telegramDelivered) return;
 
-          try {
-            const { dispatchEmail } = await import('@/lib/services/internal/emailDispatch');
-            await dispatchEmail({
-              eventType: 'mfa_challenge',
-              sourceApp: 'auth',
-              verificationMode: 'error',
-              actorName: user.name || 'User',
-              actorId: user.id,
-              recipientIds: [user.id],
-              recipientEmails: [user.email],
-              resourceId: `otp:${Date.now()}`,
-              resourceTitle: 'Two-Factor Authentication Code',
-              resourceType: 'auth.mfa',
-              templateKey: 'kylrix:mfa-challenge',
-              ctaUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space',
-              ctaText: 'Open Kylrix',
-              metadata: { otp, email: user.email, deliveryChannel: 'email' },
-            }).catch(() => {});
-          } catch {}
+          await sendOtpEmail(user.email, otp, 'Your Kylrix two-factor code');
         },
       },
     }),
@@ -176,50 +192,13 @@ export const auth = betterAuth({
           if (telegramDelivered) return;
         }
 
-        if (!userId) {
-          // New accounts have no row yet, so the notification queue cannot resolve them.
-          if (channel === 'telegram') return;
-          try {
-            const { sendMailerooEmail } = await import('@/lib/email/maileroo');
-            const result = await sendMailerooEmail({
-              to: cleanEmail,
-              subject: 'Your Kylrix login code',
-              html: `<p>Your Kylrix login code is <strong>${otp}</strong>. It expires in 5 minutes.</p><p>If you did not request it, ignore this message.</p>`,
-              text: `Your Kylrix login code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
-            });
-            if (!result.success) {
-              console.warn('[Auth] Email OTP delivery failed for unregistered address:', result.error);
-            }
-          } catch (error: any) {
-            console.warn('[Auth] Email OTP delivery error for unregistered address:', error?.message || error);
-          }
-          return;
-        }
+        if (channel === 'telegram' && !userId) return;
 
-        try {
-          const { dispatchEmail } = await import('@/lib/services/internal/emailDispatch');
-          const delivery = await dispatchEmail({
-            eventType: 'auth_verification',
-            sourceApp: 'auth',
-            verificationMode: 'error',
-            actorName: cleanEmail.split('@')[0],
-            actorId: userId,
-            recipientIds: [userId],
-            recipientEmails: [cleanEmail],
-            resourceId: `otp:${Date.now()}`,
-            resourceTitle: 'Login Verification Code',
-            resourceType: 'auth.otp',
-            templateKey: 'kylrix:mfa-challenge',
-            ctaUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space',
-            ctaText: 'Sign In',
-            metadata: { otp, email: cleanEmail, deliveryChannel: 'email' },
-          }).catch(() => null);
-          if (!delivery?.success) {
-            console.warn('[Auth] Email OTP delivery failed');
-          }
-        } catch (error: any) {
-          console.warn('[Auth] Email OTP delivery error:', error?.message || error);
-        }
+        await sendOtpEmail(
+          cleanEmail,
+          otp,
+          type === 'forget-password' ? 'Your Kylrix password reset code' : 'Your Kylrix login code',
+        );
       },
     }),
     bearer(),
