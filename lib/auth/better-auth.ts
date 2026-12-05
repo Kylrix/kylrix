@@ -64,7 +64,6 @@ async function sendOtpEmail(email: string, otp: string, label: string): Promise<
     const { sendMailerooEmail } = await import('@/lib/email/maileroo');
     const result = await sendMailerooEmail({
       to: email,
-      from: process.env.EMAIL_OTP_FROM || 'Kylrix <codes@kylrix.space>',
       subject: label,
       html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
   <p style="margin:0 0 12px">Your Kylrix code is:</p>
