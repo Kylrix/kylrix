@@ -2229,9 +2229,15 @@ export const ApiResources = {
     }
 
     if (!row) notFound('Chat not found');
-    const parts = Array.isArray(row.participants) ? row.participants : [];
+    let parts: string[] = [];
+    try {
+      parts = typeof row.participants === 'string' ? JSON.parse(row.participants) : (row.participants || []);
+    } catch {
+      parts = [];
+    }
+    if (!Array.isArray(parts)) parts = [];
     if (!parts.includes(actor.userId)) notFound('Chat not found');
-    return shapeChatDetail(row);
+    return shapeChatDetail({ ...row, participants: parts });
   },
 
   async listChatChannels(actor: ApiActor, conversationId: string) {

@@ -59,7 +59,8 @@ export const ChatService = {
         rows: res.rows || [],
         authoritative: true,
       };
-    } catch {
+    } catch (err: any) {
+      console.error('[ChatService] getConversations failed:', err?.message || err);
       return { total: 0, rows: [], authoritative: false };
     }
   },

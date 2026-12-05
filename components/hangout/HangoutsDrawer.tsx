@@ -285,6 +285,8 @@ export function HangoutsDrawer({
       // Authoritative remote fetch in background
       try {
         const res = await ChatService.getConversations(currentUserId, { forceRefresh: true });
+        // A failed fetch (authoritative: false) must not paint an empty inbox over cached rows.
+        if (!Array.isArray(res) && res?.authoritative === false) return;
         const rows = (Array.isArray(res) ? res : res?.rows || []).filter((r: any) => !LocalEngine.isDeleted(r.$id || r.id, currentUserId));
         const enriched = await enrichFromMessageCache(rows);
         const decryptedRows = await hydrateDecryptedSecureChats(enriched);
