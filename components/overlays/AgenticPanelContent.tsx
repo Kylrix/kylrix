@@ -251,7 +251,7 @@ interface AgenticPanelContentProps {
 export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentProps) {
   const { consumePendingPrompt } = useAgenticDrawer();
   const { open: openUnified } = useUnifiedDrawer();
-  const { promptSudo, isUnlocked: isVaultUnlocked } = useSudo();
+  const { isUnlocked: isVaultUnlocked } = useSudo();
   const { user } = useAuth();
   const { notes: allNotes, pushLiveNote, registerComposeSession, unregisterComposeSession, migrateDraftNoteId, removeNote } = useNotes();
   const { setCachedData } = useDataNexus();

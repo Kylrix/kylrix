@@ -2353,7 +2353,7 @@ export async function listWorkflowsTurso(ownerId?: string) {
   }
 }
 
-export async function upsertCouponTurso(data: typeof schema.coupons.$inferInsert) {
+export async function upsertCouponTurso(data: typeof schema.coupons.$inferInsert & { __cap?: string }) {
   try {
     requireInternalWriteCapability((data as any).__cap, `coupon:${data.id}`);
     const payload = { ...data };
@@ -2400,7 +2400,7 @@ export async function deleteCouponTurso(id: string, cap?: string) {
   }
 }
 
-export async function upsertSubscriptionTurso(data: typeof schema.subscriptions.$inferInsert) {
+export async function upsertSubscriptionTurso(data: typeof schema.subscriptions.$inferInsert & { __cap?: string }) {
   try {
     requireInternalWriteCapability((data as any).__cap, `subscription:${data.userId}`);
     const updatedAt = data.updatedAt || new Date().toISOString();

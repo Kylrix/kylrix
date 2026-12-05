@@ -245,6 +245,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       exchangeRates,
       expiresAt,
       refreshEntitlement,
+    ]
   );
 
   return <SubscriptionContext.Provider value={value}>{children}</SubscriptionContext.Provider>;

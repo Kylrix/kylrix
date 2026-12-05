@@ -9,10 +9,9 @@ interface AgenticMessageBodyProps {
   content: string;
   blocks?: AgenticMessageBlock[];
   onPickHit?: (hit: HydratedEcosystemHit) => void;
-  onSelectChain?: (chain: string) => void;
 }
 
-export function AgenticMessageBody({ content, blocks, onPickHit, onSelectChain }: AgenticMessageBodyProps) {
+export function AgenticMessageBody({ content, blocks, onPickHit }: AgenticMessageBodyProps) {
   const hasBlocks = Boolean(blocks?.length);
   let trimmed = String(content || '').trim();
   if (hasBlocks && trimmed.startsWith('### Search:')) {

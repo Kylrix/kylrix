@@ -355,7 +355,6 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
     wantsArticle ? 'Article content' : 'Note content',
   );
 
-  const { upsertNoteTurso } = await import('@/lib/actions/turso-ops');
   const createWorkspaceId = data?.workspaceId ?? data?.projectId ?? null;
   await upsertNoteTurso({
     id: reservedRowId,
