@@ -45,6 +45,7 @@ import {
   LogOut,
   Settings,
   Users,
+  Zap,
 } from 'lucide-react';
 
 import Logo from '@/components/common/Logo';
@@ -1002,6 +1003,7 @@ export default function ConnectTopbar({
                     { name: 'vault', label: 'Vault', color: '#6366F1', href: '/vault', Icon: Lock },
                     { name: 'tags', label: 'Tags', color: '#F87171', action: () => openUnified('tags'), Icon: TagIcon },
                     { name: 'trash', label: 'Trash', color: '#EF4444', action: () => openUnified('trash'), Icon: TrashIcon },
+                    { name: 'rules', label: 'Rules', color: '#A855F7', action: () => window.dispatchEvent(new CustomEvent('kylrix:open-rules')), Icon: Zap },
                   ].map((app) => {
                     const AppIcon = app.Icon;
                     return (

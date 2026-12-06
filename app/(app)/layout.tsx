@@ -5,6 +5,7 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { EcosystemProviders } from './EcosystemProviders';
 import { ThreadNoteClaimer } from '@/components/landing/ThreadNoteClaimer';
 import { SidekickHistoryBridge } from '@/components/agentic/SidekickHistoryBridge';
+import { RulesEngineHost } from '@/components/rules/RulesEngineHost';
 
 export default function AppLayout({
   children}: {
@@ -36,6 +37,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         <ThreadNoteClaimer />
         {children}
         <SidekickHistoryBridge />
+        <RulesEngineHost />
         {/* Agentic/unified → NativeSidebarBridge; object details → Overlay/DynamicSidebar */}
       </EcosystemProviders>
     </Suspense>
