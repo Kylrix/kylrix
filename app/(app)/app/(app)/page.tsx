@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Tag, X, ChevronRight, Plus, FileText, FileSpreadsheet, Target, CalendarDays, MessageCircle, Clock3 } from 'lucide-react';
+import { Tag, X, ChevronRight, Plus, FileText, FileSpreadsheet, Clock3 } from 'lucide-react';
 
 import { NoteObjectRow } from '@/components/ui/NoteObjectRow';
 import { useNotes } from '@/context/NotesContext';
@@ -12,7 +12,6 @@ import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
 import { PinnedNotesSidebar } from '@/components/ui/PinnedNotesSidebar';
 import { useFAB } from '@/context/FABContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { useQuickCreate } from '@/context/QuickCreateContext';
 import { useWorkspaceFilteredItems } from '@/hooks/useWorkspaceFilteredItems';
 import { useObjectDetailOpener } from '@/hooks/useObjectDetailOpener';
 import { getWorkspaceTheme } from '@/lib/utils/workspace-theme';
@@ -48,7 +47,6 @@ export default function IdeasPage() {
   const workspaceTheme = getWorkspaceTheme(activeWorkspace);
   const { openSidebar } = useDynamicSidebar();
   const { open: openUnified } = useUnifiedDrawer();
-  const { openQuickCreate } = useQuickCreate();
   const { setConfiguration, resetConfiguration } = useFAB();
   const openObjectDetail = useObjectDetailOpener();
 
@@ -63,15 +61,10 @@ export default function IdeasPage() {
       mainIcon: <Plus size={26} strokeWidth={3} />,
       onMainClick: openCreateNote,
       suppressWorkflow: true,
-      actions: [
-        { id: 'goal', label: 'New Goal', icon: <Target size={18} />, onClick: () => openQuickCreate('goal') },
-        { id: 'event', label: 'New Event', icon: <CalendarDays size={18} />, onClick: () => openQuickCreate('event') },
-        { id: 'chat', label: 'New Chat', icon: <MessageCircle size={18} />, onClick: () => openQuickCreate('chat') },
-        { id: 'form', label: 'New Form', icon: <FileSpreadsheet size={18} />, href: '/forms' },
-      ],
+      actions: [],
     });
     return () => resetConfiguration();
-  }, [setConfiguration, resetConfiguration, openCreateNote, openQuickCreate, workspaceTheme.accentColor]);
+  }, [setConfiguration, resetConfiguration, openCreateNote, workspaceTheme.accentColor]);
 
   const activeNotes = useMemo(() => (notes || []).filter((n: any) => n && n.isTrash !== true && n.isDeleted !== true), [notes]);
   const { filteredItems: workspaceScopedNotes } = useWorkspaceFilteredItems(activeNotes, 'note');
