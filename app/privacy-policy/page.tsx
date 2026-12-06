@@ -12,7 +12,7 @@ const sectionMetadata: Record<string, { title: string; description: string }> = 
   },
   collection: {
     title: "2. What We Collect (Hosted Cloud)",
-    description: "Account credentials, stored notes, diagnostic crash logs, and anonymized user tokens."
+    description: "Account credentials, stored ideas, diagnostic crash logs, and anonymized user tokens."
   },
   use: {
     title: "3. How We Use Data",

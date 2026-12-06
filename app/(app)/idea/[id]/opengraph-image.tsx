@@ -4,7 +4,7 @@ import { renderKylrixShareCard } from '@/lib/og/share-card';
 import { resolveOwnerForOg } from '@/lib/og/resolve-avatar';
 import { getProductName } from '@/lib/config/product';
 
-export const alt = 'Kylrix Shared Note';
+export const alt = 'Kylrix Shared Idea';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 export const runtime = 'nodejs';
@@ -35,8 +35,8 @@ export default async function SharedNoteOGImage({
   const { id } = await params;
 
   const productName = getProductName();
-  let noteTitle = 'Shared Note';
-  let noteDesc = `View this secure shared note on ${productName}.`;
+  let noteTitle = 'Shared Idea';
+  let noteDesc = `View this secure shared idea on ${productName}.`;
   let isEncrypted = false;
   let dateText = '';
   let tags: string[] = [];
@@ -52,10 +52,10 @@ export default async function SharedNoteOGImage({
         meta = JSON.parse(note.metadata || '{}');
       } catch {}
       isEncrypted = !!note.dek || meta.isEncrypted === true;
-      noteTitle = note.title || 'Untitled Note';
+      noteTitle = note.title || 'Untitled Idea';
 
       if (isEncrypted) {
-        noteDesc = 'Protected note — unlock to read.';
+        noteDesc = 'Protected idea — unlock to read.';
       } else if (note.content) {
         const clean = stripPreview(note.content);
         noteDesc = clean.slice(0, 110) + (clean.length > 110 ? '...' : '');
@@ -80,8 +80,8 @@ export default async function SharedNoteOGImage({
 
   return new ImageResponse(
     renderKylrixShareCard({
-      productLabel: 'Kylrix Note',
-      eyebrow: isEncrypted ? 'Protected note' : 'Shared note',
+      productLabel: 'Kylrix Idea',
+      eyebrow: isEncrypted ? 'Protected idea' : 'Shared idea',
       title: noteTitle,
       description: noteDesc,
       accent: 'indigo',

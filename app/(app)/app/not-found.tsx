@@ -84,7 +84,7 @@ export default function NotFound() {
 
           {/* Title */}
           <Typography variant="h2" sx={{ mb: 1.5, fontWeight: 'bold' }}>
-            Oops! This note got lost
+            Oops! This idea got lost
           </Typography>
 
           {/* Description */}

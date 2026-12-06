@@ -55,7 +55,7 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
   const PAGE_SIZE = 20;
 
   const queriesCfg = useMemo(() => [
-    { type: 'Note', db: KYLRIX_CONFIG.DATABASES.NOTE, table: KYLRIX_CONFIG.TABLES.NOTE.NOTES, titleField: 'title', defaultTitle: 'Untitled Note', userField: 'userId' },
+    { type: 'Idea', db: KYLRIX_CONFIG.DATABASES.NOTE, table: KYLRIX_CONFIG.TABLES.NOTE.NOTES, titleField: 'title', defaultTitle: 'Untitled Idea', userField: 'userId' },
     { type: 'Tag', db: KYLRIX_CONFIG.DATABASES.NOTE, table: KYLRIX_CONFIG.TABLES.NOTE.TAGS, titleField: 'name', defaultTitle: 'Untitled Tag', userField: 'userId' },
     { type: 'Goal', db: KYLRIX_CONFIG.DATABASES.FLOW, table: KYLRIX_CONFIG.TABLES.FLOW.TASKS, titleField: 'title', defaultTitle: 'Untitled Goal', userField: 'userId' },
     { type: 'Event', db: KYLRIX_CONFIG.DATABASES.FLOW, table: KYLRIX_CONFIG.TABLES.FLOW.EVENTS, titleField: 'title', defaultTitle: 'Untitled Event', userField: 'userId' },
@@ -151,7 +151,7 @@ export function TrashObjectDetail({ onClose }: TrashObjectDetailProps) {
   const items = useMemo(() => {
     return itemsAll.filter((it) => {
       if (activeTab === 'All') return true;
-      if (activeTab === 'Ideas' || activeTab === 'Notes') return it.type === 'Note';
+      if (activeTab === 'Ideas' || activeTab === 'Idea' || activeTab === 'Notes') return it.type === 'Idea';
       if (activeTab === 'Goals') return it.type === 'Goal';
       if (activeTab === 'Forms') return it.type === 'Form';
       if (activeTab === 'Inbox' || activeTab === 'Hangouts') return it.type === 'Inbox' || it.type === 'Hangout';

@@ -20,11 +20,11 @@ export async function generateAIAction(note: Notes, action: 'summarize' | 'gramm
 
   const systemInstructions = {
     summarize: "Summarize the following note concisely while preserving key details. Use bullet points if helpful.",
-    grammar: "Improve the grammar and clarity of the following note while keeping the original intent and tone.",
+    grammar: "Improve the grammar and clarity of the following idea while keeping the original intent and tone.",
     expand: "Expand on the ideas in this note, providing more detail and structure."
   };
 
-  const prompt = `Note Title: ${note.title}\nNote Content:\n${note.content}`;
+  const prompt = `Idea Title: ${note.title}\nIdea Content:\n${note.content}`;
 
   const result = await generateAIContent({
     mode: 'GENERIC_CHAT',
@@ -94,7 +94,7 @@ export async function convertNoteToGoalAgentic(note: Notes, options?: ConvertOpt
   const roomTitles = await readTheRoom(note.$id);
 
   const systemInstruction = `You are Kylrix AI, an agentic goal architect.
-Your task is to analyze an Idea/Note in the context of the user's workspace ideas and synthesize actionable Goals for Kylrix Flow. You may produce ONE OR MULTIPLE high-leverage goals if the idea encompasses multiple distinct outcomes.
+Your task is to analyze an Idea in the context of the user's workspace ideas and synthesize actionable Goals for Kylrix Flow. You may produce ONE OR MULTIPLE high-leverage goals if the idea encompasses multiple distinct outcomes.
 
 Return ONLY a JSON array of goal objects (no markdown blocks, raw JSON) in the format:
 [
@@ -174,7 +174,7 @@ export async function convertObjectToIdeasAgentic(
   const isWorkspace = Boolean(options?.isWorkspace || projectId);
 
   const systemInstruction = `You are Kylrix AI, an agentic synthesis architect.
-Analyze the provided ${sourceObject.type} and extract core ideas, research points, and key takeaways into structured Ideas/Notes. You can generate multiple distinct ideas if relevant.
+Analyze the provided ${sourceObject.type} and extract core ideas, research points, and key takeaways into structured Ideas. You can generate multiple distinct ideas if relevant.
 
 Return ONLY a JSON array of idea objects:
 [

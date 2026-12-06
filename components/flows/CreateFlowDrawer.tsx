@@ -237,7 +237,7 @@ export function CreateFlowDrawer({ onClose, onCreated, draftId: draftIdProp, ini
             <span className="ml-auto text-[10px] font-bold text-white/25">Knows all tools, outputs correct JSON</span>
           </div>
           <div className="flex gap-2">
-            <input value={agenticPrompt} onChange={e=>setAgenticPrompt(e.target.value)} placeholder='e.g. "When I save an idea, create a goal and search my notes"' className="flex-1 rounded-xl bg-[#161412] border border-white/[0.08] px-3 py-2.5 text-sm text-white placeholder:text-white/25 outline-none focus:border-[#A855F7]/30"/>
+            <input value={agenticPrompt} onChange={e=>setAgenticPrompt(e.target.value)} placeholder='e.g. "When I save an idea, create a goal and search my ideas"' className="flex-1 rounded-xl bg-[#161412] border border-white/[0.08] px-3 py-2.5 text-sm text-white placeholder:text-white/25 outline-none focus:border-[#A855F7]/30"/>
             <button type="button" disabled={busy} onClick={handleGenerate} className="px-4 py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"><Sparkles size={14}/> {busy ? 'Generating…' : 'Generate'}</button>
           </div>
           <p className="text-[11px] text-white/30">Generates steps + preview + JSON. Uses flowSyntaxEngine heuristic (client) — LLM path can be wired later.</p>

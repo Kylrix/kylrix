@@ -5,8 +5,8 @@ import { getClient, hasAuth } from '@/packages/cli/src/client';
 export async function createNoteCommand(refreshCb?: () => void) {
   try {
     const title = await vscode.window.showInputBox({
-      prompt: 'Enter note / idea title',
-      placeHolder: 'e.g. System Architecture Notes',
+      prompt: 'Enter idea title',
+      placeHolder: 'e.g. System Architecture Ideas',
     });
 
     if (!title) return;
@@ -18,7 +18,7 @@ export async function createNoteCommand(refreshCb?: () => void) {
     });
 
     const content = await vscode.window.showInputBox({
-      prompt: 'Enter note initial body / content (Markdown supported)',
+      prompt: 'Enter idea body / content (Markdown supported)',
       placeHolder: 'Content details...',
     });
 
@@ -41,13 +41,13 @@ export async function createNoteCommand(refreshCb?: () => void) {
       } catch {}
     }
 
-    vscode.window.showInformationMessage(`Created note "${title}"`);
+    vscode.window.showInformationMessage(`Created idea "${title}"`);
     if (refreshCb) refreshCb();
 
     // Open in editor
     openNoteCommand(item.id);
   } catch (err: any) {
-    vscode.window.showErrorMessage(`Failed to create note: ${err.message}`);
+    vscode.window.showErrorMessage(`Failed to create idea: ${err.message}`);
   }
 }
 
@@ -57,12 +57,12 @@ export async function openNoteCommand(noteId?: string) {
       const res = LocalStore.listIdeas();
       const items = res.items || [];
       if (items.length === 0) {
-        vscode.window.showInformationMessage('No notes available to open.');
+        vscode.window.showInformationMessage('No ideas available to open.');
         return;
       }
       const selected = await vscode.window.showQuickPick(
         items.map((i) => ({ label: i.title || i.id, description: i.category, noteId: i.id })),
-        { placeHolder: 'Select a note to open in editor' }
+        { placeHolder: 'Select an idea to open in editor' }
       );
       if (!selected) return;
       noteId = selected.noteId;
@@ -70,11 +70,11 @@ export async function openNoteCommand(noteId?: string) {
 
     const note = LocalStore.getIdea(noteId!);
     if (!note) {
-      vscode.window.showErrorMessage(`Note not found: ${noteId}`);
+      vscode.window.showErrorMessage(`Idea not found: ${noteId}`);
       return;
     }
 
-    const docContent = `# ${note.title || 'Untitled Note'}\n\nCategory: ${note.category || 'general'}\nUpdated: ${note.updatedAt || note.createdAt || 'N/A'}\n\n---\n\n${note.content || ''}`;
+    const docContent = `# ${note.title || 'Untitled Idea'}\n\nCategory: ${note.category || 'general'}\nUpdated: ${note.updatedAt || note.createdAt || 'N/A'}\n\n---\n\n${note.content || ''}`;
 
     const doc = await vscode.workspace.openTextDocument({
       language: 'markdown',
@@ -83,7 +83,7 @@ export async function openNoteCommand(noteId?: string) {
 
     await vscode.window.showTextDocument(doc, { preview: false });
   } catch (err: any) {
-    vscode.window.showErrorMessage(`Failed to open note: ${err.message}`);
+    vscode.window.showErrorMessage(`Failed to open idea: ${err.message}`);
   }
 }
 
@@ -94,7 +94,7 @@ export async function editNoteCommand(noteId?: string, refreshCb?: () => void) {
       const res = LocalStore.listIdeas();
       const selected = await vscode.window.showQuickPick(
         (res.items || []).map((i) => ({ label: i.title || i.id, description: i.category, id: i.id })),
-        { placeHolder: 'Select a note to edit' },
+        { placeHolder: 'Select an idea to edit' },
       );
       if (!selected) return;
       target = selected.id;
@@ -102,11 +102,11 @@ export async function editNoteCommand(noteId?: string, refreshCb?: () => void) {
 
     const note = LocalStore.getIdea(target!);
     if (!note) {
-      vscode.window.showErrorMessage(`Note not found: ${target}`);
+      vscode.window.showErrorMessage(`Idea not found: ${target}`);
       return;
     }
 
-    const title = await vscode.window.showInputBox({ prompt: 'Note title', value: note.title || '' });
+    const title = await vscode.window.showInputBox({ prompt: 'Idea title', value: note.title || '' });
     if (title === undefined) return;
     const category = await vscode.window.showInputBox({
       prompt: 'Category',
@@ -114,7 +114,7 @@ export async function editNoteCommand(noteId?: string, refreshCb?: () => void) {
     });
     if (category === undefined) return;
     const content = await vscode.window.showInputBox({
-      prompt: 'Note body (Markdown)',
+      prompt: 'Idea body (Markdown)',
       value: note.content || '',
     });
     if (content === undefined) return;
@@ -137,10 +137,10 @@ export async function editNoteCommand(noteId?: string, refreshCb?: () => void) {
       }
     }
 
-    vscode.window.showInformationMessage(`Updated note "${title || note.title}".`);
+    vscode.window.showInformationMessage(`Updated idea "${title || note.title}".`);
     refreshCb?.();
   } catch (err: any) {
-    vscode.window.showErrorMessage(`Failed to edit note: ${err?.message || String(err)}`);
+    vscode.window.showErrorMessage(`Failed to edit idea: ${err?.message || String(err)}`);
   }
 }
 
@@ -150,19 +150,19 @@ export async function deleteNoteCommand(noteId?: string, refreshCb?: () => void)
       const res = LocalStore.listIdeas();
       const items = res.items || [];
       if (items.length === 0) {
-        vscode.window.showInformationMessage('No notes available to delete.');
+        vscode.window.showInformationMessage('No ideas available to delete.');
         return;
       }
       const selected = await vscode.window.showQuickPick(
         items.map((i) => ({ label: i.title || i.id, description: i.category, noteId: i.id })),
-        { placeHolder: 'Select a note to delete' }
+        { placeHolder: 'Select an idea to delete' }
       );
       if (!selected) return;
       noteId = selected.noteId;
     }
 
     const confirm = await vscode.window.showWarningMessage(
-      `Are you sure you want to delete note "${noteId}"?`,
+      `Are you sure you want to delete idea "${noteId}"?`,
       { modal: true },
       'Delete'
     );
@@ -173,15 +173,15 @@ export async function deleteNoteCommand(noteId?: string, refreshCb?: () => void)
         try {
           await getClient().ideas.delete(note.cloudId);
         } catch (err: any) {
-          vscode.window.showErrorMessage(`Could not delete note from cloud: ${err?.message || String(err)}`);
+          vscode.window.showErrorMessage(`Could not delete idea from cloud: ${err?.message || String(err)}`);
           return;
         }
       }
       LocalStore.deleteIdea(noteId!);
-      vscode.window.showInformationMessage(`Deleted note ${noteId}`);
+      vscode.window.showInformationMessage(`Deleted idea ${noteId}`);
       if (refreshCb) refreshCb();
     }
   } catch (err: any) {
-    vscode.window.showErrorMessage(`Failed to delete note: ${err.message}`);
+    vscode.window.showErrorMessage(`Failed to delete idea: ${err.message}`);
   }
 }

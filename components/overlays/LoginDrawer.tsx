@@ -824,7 +824,7 @@ export function LoginDrawer() {
                 </span>
               </div>
               <p className="text-xs text-white/60 leading-relaxed font-sans m-0">
-                Autonomous agents operate in isolated environments using <strong>Agent Provisioning Keys</strong> (<code className="text-[#818CF8] font-mono">kyl_apk_…</code>). They have zero access to your private notes or credentials.
+                Autonomous agents operate in isolated environments using <strong>Agent Provisioning Keys</strong> (<code className="text-[#818CF8] font-mono">kyl_apk_…</code>). They have zero access to your private ideas or credentials.
               </p>
             </div>
 

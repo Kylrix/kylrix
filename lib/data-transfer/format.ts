@@ -12,7 +12,7 @@ export const EXPORT_CATEGORIES = [
 export type ExportCategory = (typeof EXPORT_CATEGORIES)[number];
 
 export const EXPORT_CATEGORY_META: Record<ExportCategory, { label: string; description: string }> = {
-  notes: { label: 'Ideas & Notes', description: 'Every note and idea you have written.' },
+  notes: { label: 'Ideas', description: 'Every idea you have written.' },
   goals: { label: 'Goals & Tasks', description: 'Goals, tasks, priorities, and due dates.' },
   forms: { label: 'Forms', description: 'Form definitions and their settings.' },
   events: { label: 'Events', description: 'Calendar events and schedules.' },
@@ -59,6 +59,7 @@ export function normalizeExportCategories(input: unknown): ExportCategory[] {
   const allowed = new Set<string>(EXPORT_CATEGORIES);
   const picked = input
     .map((value) => String(value || '').trim().toLowerCase())
+    .map((value) => (value === 'ideas' ? 'notes' : value))
     .filter((value): value is ExportCategory => allowed.has(value));
   return picked.length > 0 ? Array.from(new Set(picked)) : [...DEFAULT_EXPORT_CATEGORIES];
 }

@@ -117,7 +117,7 @@ export async function deleteWorkspaceCommand(workspaceId?: any, refreshCb?: () =
       label = ws.title || ws.name || ws.id;
     }
     const confirm = await vscode.window.showWarningMessage(
-      `Delete workspace "${label}"? Notes and items stay in the account but the workspace container is removed.`,
+      `Delete workspace "${label}"? Ideas and items stay in the account but the workspace container is removed.`,
       { modal: true },
       'Delete workspace',
     );

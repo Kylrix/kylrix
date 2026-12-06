@@ -61,6 +61,16 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
   delete_workspace_project: (actor, args) =>
     ApiResources.deleteWorkspaceProject(actor, String(args.workspaceId), String(args.projectId)),
 
+  list_ideas: async (actor, args) =>
+    mcpListResult(
+      await ApiResources.listNotes(actor, getLimit(args, 25), { workspaceId: getWorkspaceId(args) }),
+    ),
+  get_idea: (actor, args) => ApiResources.getNote(actor, String(args.id)),
+  create_idea: (actor, args) => ApiResources.createNote(actor, args),
+  update_idea: (actor, args) => ApiResources.updateNote(actor, String(args.id), args),
+  delete_idea: (actor, args) => ApiResources.deleteNote(actor, String(args.id)),
+
+  // Legacy aliases kept for clients holding cached tool definitions.
   list_notes: async (actor, args) =>
     mcpListResult(
       await ApiResources.listNotes(actor, getLimit(args, 25), { workspaceId: getWorkspaceId(args) }),

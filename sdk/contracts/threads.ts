@@ -120,7 +120,7 @@ export const MCP_THREAD_LIST_INPUT = {
   properties: {
     parent_kind: {
       type: 'string',
-      description: 'Parent object type: workspace, note, goal, …',
+      description: 'Parent object type: workspace, idea, goal, …',
     },
     parent_id: { type: 'string', description: 'Parent object ID' },
     limit: { type: 'number', description: 'Max threads to return (default: 25)' },

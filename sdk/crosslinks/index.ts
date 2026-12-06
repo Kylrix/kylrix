@@ -37,7 +37,7 @@ export function buildNoteAttachmentMetadata(note: {
     subType: 'shared_note',
     referenceId: note.$id || null,
     payload: {
-      label: note.title || 'Attached Note',
+      label: note.title || 'Attached Idea',
       preview: String(note.content || '').slice(0, 100),
     },
   };

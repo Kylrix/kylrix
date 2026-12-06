@@ -29,19 +29,19 @@ export function getKylrixAiTools(ctx?: ToolExecutionContext) {
   return {
     create_note: tool({
       description:
-        'Create a new Idea/Note in Kylrix. System assigns userId and ID. Emits create_note toolCall for UI live-sync.',
+        'Create a new Idea in Kylrix. System assigns userId and ID. Emits create_note toolCall for UI live-sync.',
       inputSchema: AGENTIC_TOOL_SCHEMAS.create_note,
       execute: async (args) => emit('create_note', args),
     }),
 
     update_note: tool({
-      description: 'Update an existing Idea/Note by its ID with new title, content, or tags.',
+      description: 'Update an existing Idea by its ID with new title, content, or tags.',
       inputSchema: AGENTIC_TOOL_SCHEMAS.update_note,
       execute: async (args) => emit('update_note', args),
     }),
 
     get_note: tool({
-      description: 'Fetch and read an Idea/Note by its ID for analysis or discussion.',
+      description: 'Fetch and read an Idea by its ID for analysis or discussion.',
       inputSchema: AGENTIC_TOOL_SCHEMAS.get_note,
       execute: async (args) => emit('get_note', args),
     }),

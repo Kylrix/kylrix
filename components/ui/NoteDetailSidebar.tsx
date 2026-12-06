@@ -331,7 +331,7 @@ export function NoteDetailSidebar({
     if (isEditingInCM) return;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
       // Also guard title tag input focus
-      const titleActive = active.getAttribute?.('placeholder') === 'Untitled note';
+      const titleActive = active.getAttribute?.('placeholder') === 'Untitled idea';
       if (titleActive) return;
     }
     setTitle(liveNote.title || '');
@@ -420,7 +420,7 @@ export function NoteDetailSidebar({
             setTags(stringifyNoteTags(decrypted.tags));
             setIsLocallyDecrypted(true);
             updateLocalAndParentNote(decrypted);
-            showSuccess('Note decrypted', 'Content is now visible.');
+            showSuccess('Idea decrypted', 'Content is now visible.');
           }
         } catch (err) {
           console.error('[NoteSidebar] Auto-decryption failed:', err);
@@ -575,10 +575,10 @@ export function NoteDetailSidebar({
     try {
       if (pinned) await unpinNoteFunc(liveNote.$id);
       else await pinNoteFunc(liveNote.$id);
-      showSuccess(pinned ? 'Note unpinned' : 'Note pinned');
+      showSuccess(pinned ? 'Idea unpinned' : 'Idea pinned');
     } catch (err: any) {
       if (err.message?.includes('limit reached')) {
-        openProUpgrade('Pinned Notes');
+        openProUpgrade('Pinned Ideas');
         return;
       }
       showError('Failed to update pin');
@@ -590,7 +590,7 @@ export function NoteDetailSidebar({
       const updated = await toggleNoteVisibility(liveNote.$id, !isPublic);
       if (updated) {
         updateLocalAndParentNote(updated);
-        showSuccess(updated.isPublic ? 'Note is now Public' : 'Note is now Private');
+        showSuccess(updated.isPublic ? 'Idea is now Public' : 'Idea is now Private');
       }
     } catch (err: any) {
       if (err.message === 'VAULT_LOCKED') {
@@ -629,7 +629,7 @@ export function NoteDetailSidebar({
 
   const handleCopyShareLink = useCallback(async () => {
     if (!isPublic) {
-      showError('Note is private', 'Make the note public before copying its link.');
+      showError('Idea is private', 'Make the idea public before copying its link.');
       return;
     }
 
@@ -684,7 +684,7 @@ export function NoteDetailSidebar({
       const task = await convertNoteToGoalAgentic(liveNote as any);
       if (task) {
         updateLocalAndParentNote({ ...liveNote, linkedTaskId: task.$id } as any);
-        showSuccess('Goal created from note');
+        showSuccess('Goal created from idea');
       }
     } catch (_err) {
       showError('Failed to create goal');
@@ -924,7 +924,7 @@ export function NoteDetailSidebar({
             <OpenIcon size={18} />
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">Export Note</span>
+            <span className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">Export Idea</span>
             <span className="text-[11px] font-semibold text-[#9B9691]">Download or share markdown file</span>
           </div>
         </button>
@@ -1131,12 +1131,12 @@ export function NoteDetailSidebar({
                 className="min-w-0 flex-1 text-left"
               >
                 <span className="text-[#6366F1] font-extrabold font-clash text-lg leading-tight truncate block">
-                  {vaultUnlocked ? 'Decrypting secure note…' : 'Locked note'}
+                  {vaultUnlocked ? 'Decrypting secure idea…' : 'Locked idea'}
                 </span>
               </button>
             ) : readOnly ? (
               <span className="w-full min-w-0 text-[#6366F1] font-extrabold text-lg font-clash tracking-tight leading-tight truncate block">
-                {title || 'Untitled note'}
+                {title || 'Untitled idea'}
               </span>
             ) : (
               <BareMetalInput
@@ -1146,8 +1146,8 @@ export function NoteDetailSidebar({
                 onValueChange={handleTitleChange}
                 enableLocalEngine={false}
                 className="w-full min-w-0 bg-transparent text-[#6366F1] font-extrabold text-lg font-clash tracking-tight leading-tight border-none focus:outline-none placeholder:text-white/25"
-                placeholder="Untitled note"
-                aria-label="Note title"
+                placeholder="Untitled idea"
+                aria-label="Idea title"
               />
             )}
           </div>
@@ -1219,7 +1219,7 @@ export function NoteDetailSidebar({
                   detail: {
                     type: 'note',
                     id: liveNote.$id,
-                    title: liveNote.title || title || 'Untitled note',
+                    title: liveNote.title || title || 'Untitled idea',
                     content: liveNote.content || content || '',
                     tags: liveNote.tags || [],
                   },
@@ -1381,7 +1381,7 @@ export function NoteDetailSidebar({
                 <p className="text-[#9B9691] text-sm font-semibold leading-relaxed">
                   {vaultUnlocked
                     ? 'Decrypting secure note, please wait…'
-                    : 'Secure content hidden. Unlock your vault to view and edit this note.'}
+                    : 'Secure content hidden. Unlock your vault to view and edit this idea.'}
                 </p>
               </button>
             ) : (
@@ -1391,7 +1391,7 @@ export function NoteDetailSidebar({
                 parentId={liveNote.$id}
                 parentKind="note"
                 readOnly={readOnly || shouldMaskEncrypted}
-                placeholder="Write in markdown — headings, lists, links, voice notes, and attachments are rendered live."
+                placeholder="Write in markdown — headings, lists, links, voice memos, and attachments are rendered live."
                 minHeight="280px"
               />
             )}
@@ -1840,7 +1840,7 @@ export function NoteDetailSidebar({
           <div className="space-y-2.5">
             <p className="text-sm font-black text-white">Attached object permissions</p>
             <p className="text-xs text-white/70 leading-relaxed">
-              Every secondary object attached to this note keeps the permission system of its own primary object.
+              Every secondary object attached to this idea keeps the permission system of its own primary object.
               If someone cannot access that primary object, they will see no access here too.
             </p>
             <p className="text-xs text-white/55 leading-relaxed">

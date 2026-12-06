@@ -124,7 +124,7 @@ export function createConnectTopbarSurface(params: {
     searchTargets: [],
     layout: TOPBAR_LAYOUT,
     identity: params.identity,
-    searchPlaceholder: params.searchPlaceholder || 'Search notes, goals, moments, calls, people, apps',
+    searchPlaceholder: params.searchPlaceholder || 'Search ideas, goals, moments, calls, people, apps',
     showConnectCta: params.showConnectCta ?? true};
 }
 
@@ -171,7 +171,7 @@ export function createTopbarSearchSurface(params: {
     {
       id: 'draft-note',
       kind: 'note',
-      title: 'Draft a note',
+      title: 'Draft an idea',
       description: 'Capture the current context before it disappears.',
       href: resolveUrl('note', '?mode=compose'),
       accent: '#EC4899',
@@ -211,13 +211,13 @@ export function createTopbarSearchSurface(params: {
 
   const searchTargets: TopbarSearchCard[] = [
     {
-      id: 'search-notes',
+      id: 'search-ideas',
       kind: 'note',
-      title: 'Search notes',
+      title: 'Search ideas',
       description: 'Find drafts, archives, and research.',
       href: resolveUrl('note', `?search=${encodeURIComponent(query)}`),
       accent: '#EC4899',
-      terms: ['note', 'notes', 'writing', 'draft']},
+      terms: ['idea', 'ideas', 'writing', 'draft']},
     {
       id: 'search-goals',
       kind: 'goal',
@@ -279,7 +279,7 @@ export function createTopbarSearchSurface(params: {
     searchTargets: (query ? filtered : searchTargets).slice(0, 6),
     layout: TOPBAR_LAYOUT,
     query,
-    searchPlaceholder: 'Search notes, goals, moments, calls, people, apps',
+    searchPlaceholder: 'Search ideas, goals, moments, calls, people, apps',
     quickActionLabel: 'Quick actions',
     searchAcrossLabel: 'Search across apps',
     peopleLabel: 'People'};

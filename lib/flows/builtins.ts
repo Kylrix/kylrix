@@ -102,7 +102,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     id: 'kylrix-math-mode',
     name: 'Math Mode',
     description:
-      'Write math, solve equations, and plot charts right in your notes. Install this flow to turn it on. Web only — never runs over MCP or the API.',
+      'Write math, solve equations, and plot charts right in your ideas. Install this flow to turn it on. Web only — never runs over MCP or the API.',
     niche: 'workspace',
     steps: [
       step('markdown.transform'),
@@ -138,7 +138,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     id: 'kylrix-edit-notifier',
     name: 'Edit Notifier',
     description:
-      'Drop a teammate user ID in the config and they get an inbox note the moment one of your notes or goals changes. Inbox only — no email or Telegram spam.',
+      'Drop a teammate user ID in the config and they get an inbox message the moment one of your ideas or goals changes. Inbox only — no email or Telegram spam.',
     niche: 'workspace',
     steps: [step('inbox.send', { params: { recipientId: '{{config.recipientId}}', content: '{{actor.name}} edited “{{object.title}}”' } })],
     isPublic: true,
@@ -172,15 +172,15 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
   },
   {
     id: 'kylrix-goal-from-note',
-    name: 'Goal From Note',
+    name: 'Goal From Idea',
     description:
-      'Tag a note with “goal” and it spins up a matching goal automatically. A tiny flow you can chain into bigger ones.',
+      'Tag an idea with “goal” and it spins up a matching goal automatically. A tiny flow you can chain into bigger ones.',
     niche: 'workspace',
     steps: [
       step('objects.goal.create', {
         params: { title: '{{object.title}}', description: '{{object.content}}', niche: 'general' },
       }),
-      step('ui.toast', { params: { message: 'Goal created from note' } }),
+      step('ui.toast', { params: { message: 'Goal created from idea' } }),
     ],
     isPublic: true,
     isAnonymized: true,
@@ -195,7 +195,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
         step('objects.goal.create', {
           params: { title: '{{object.title}}', description: '{{object.content}}', niche: 'general' },
         }),
-        step('ui.toast', { params: { message: 'Goal created from note' }, continueOnError: true }),
+        step('ui.toast', { params: { message: 'Goal created from idea' }, continueOnError: true }),
       ],
       capabilities: ['objects.goal.create', 'ui.toast'],
     }),
@@ -244,7 +244,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     description:
       'Adds a compact pinned-items rail entry to the sidebar so your starred objects are always one click away.',
     niche: 'workspace',
-    steps: [step('ui.navigate', { params: { url: '/notes' } })],
+    steps: [step('ui.navigate', { params: { url: '/app' } })],
     isPublic: true,
     isAnonymized: true,
     createdAt: '2026-11-23T00:00:00.000Z',
@@ -254,15 +254,15 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
       kind: 'ui',
       surfaces: ['web'],
       triggers: [{ type: 'manual' }],
-      steps: [step('ui.navigate', { params: { url: '/notes' }, continueOnError: true })],
+      steps: [step('ui.navigate', { params: { url: '/app' }, continueOnError: true })],
       ui: [
         {
           slot: 'sidebar',
           type: 'button',
           preset: 'nav.link',
-          label: 'Pinned Notes',
+          label: 'Pinned Ideas',
           icon: 'pin',
-          params: { url: '/notes' },
+          params: { url: '/app' },
           order: 140,
         },
       ],
@@ -352,7 +352,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     id: 'kylrix-idea-to-goal',
     name: 'Idea → Goal composer',
     description:
-      'Demonstrates composition: this flow adds an object-toolbar button, then chains into Goal From Note to do the actual work.',
+      'Demonstrates composition: this flow adds an object-toolbar button, then chains into Goal From Idea to do the actual work.',
     niche: 'workspace',
     steps: [
       step('objects.goal.create', {

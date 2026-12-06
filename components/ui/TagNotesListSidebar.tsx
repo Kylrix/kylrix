@@ -45,7 +45,7 @@ export function TagNotesListSidebar({
         const fetchedNotes = await getNotesByTag(tag.$id);
         setNotes(fetchedNotes || []);
       } catch (err: any) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch notes');
+        setError(err instanceof Error ? err.message : 'Failed to fetch ideas');
         setNotes([]);
       } finally {
         setLoading(false);
@@ -123,7 +123,7 @@ export function TagNotesListSidebar({
                 fontStyle: 'italic'
               }}
             >
-              No notes with this tag
+              No ideas with this tag
             </Typography>
           </Box>
         ) : (
@@ -175,7 +175,7 @@ export function TagNotesListSidebar({
             fontSize: '0.75rem'
           }}
         >
-          {selectedNote ? 'Back to notes' : 'Back'}
+          {selectedNote ? 'Back to ideas' : 'Back'}
         </Typography>
       </Box>
 

@@ -340,7 +340,7 @@ export function NewProjectDrawer() {
                 letterSpacing: '0.06em',
               }}
             >
-              Link existing {template?.id?.includes('form') ? 'Form' : 'Note'} (Optional)
+              Link existing {template?.id?.includes('form') ? 'Form' : 'Idea'} (Optional)
             </Typography>
 
             {loadingResources ? (

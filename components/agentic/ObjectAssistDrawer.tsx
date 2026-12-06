@@ -41,7 +41,7 @@ const KIND_PRESETS: Record<string, string[]> = {
     'Increase Quarterly User Engagement',
   ],
   note: [
-    'Meeting Notes and Key Action Items',
+    'Meeting Summary and Key Action Items',
     'Project Brief and Tech Spec',
   ],
 };

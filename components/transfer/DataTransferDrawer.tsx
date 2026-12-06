@@ -215,7 +215,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
       return;
     }
 
-    const parsed = parseMarkdownSections(trimmed, name.replace(/\.[^.]+$/, '') || 'Imported note');
+    const parsed = parseMarkdownSections(trimmed, name.replace(/\.[^.]+$/, '') || 'Imported idea');
     if (parsed.sections.length === 0) throw new Error('No readable content was found in this file.');
     setSections(parsed.sections);
     setSectionKinds(
@@ -514,7 +514,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      ['Notes', bundlePreview.counts.notes],
+                      ['Ideas', bundlePreview.counts.notes],
                       ['Goals', bundlePreview.counts.goals],
                       ['Forms', bundlePreview.counts.forms],
                       ['Events', bundlePreview.counts.events],
@@ -553,7 +553,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
                   <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/5 p-3 flex items-start gap-2 text-[11px] text-amber-300 font-medium">
                     <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                     <span>
-                      {lowConfidenceCount} section{lowConfidenceCount === 1 ? '' : 's'} could be a note or a goal.
+                      {lowConfidenceCount} section{lowConfidenceCount === 1 ? '' : 's'} could be an idea or a goal.
                       Confirm what each one should become before importing.
                     </span>
                   </div>
@@ -587,7 +587,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
                             }
                             className="h-8 rounded-lg bg-black border-2 border-white/20 text-[11px] font-bold text-white px-2"
                           >
-                            <option value="note">Note</option>
+                            <option value="note">Idea</option>
                             <option value="goal">Goal</option>
                             <option value="skip">Skip</option>
                           </select>

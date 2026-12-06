@@ -1,5 +1,5 @@
 /**
- * Canonical Note contract — single source of truth for REST, MCP, and agent tools.
+ * Canonical Idea contract — single source of truth for REST, MCP, and agent tools.
  */
 import { z } from 'zod';
 
@@ -106,14 +106,14 @@ export const MCP_NOTE_LIST_INPUT = {
   type: 'object',
   properties: {
     workspaceId: { type: 'string', description: 'Optional workspace ID filter' },
-    limit: { type: 'number', description: 'Maximum number of notes to return (default: 25)' },
+    limit: { type: 'number', description: 'Maximum number of ideas to return (default: 25)' },
   },
 } as const;
 
 export const MCP_NOTE_GET_INPUT = {
   type: 'object',
   properties: {
-    id: { type: 'string', description: 'Note ID to retrieve' },
+    id: { type: 'string', description: 'Idea ID to retrieve' },
   },
   required: ['id'],
 } as const;
@@ -121,10 +121,10 @@ export const MCP_NOTE_GET_INPUT = {
 export const MCP_NOTE_CREATE_INPUT = {
   type: 'object',
   properties: {
-    title: { type: 'string', description: 'Title of the note' },
+    title: { type: 'string', description: 'Title of the idea' },
     content: { type: 'string', description: 'Markdown body content' },
-    workspaceId: { type: 'string', description: 'Optional workspace ID to bind this note to' },
-    isPublic: { type: 'boolean', description: 'Whether the note is accessible via public share link' },
+    workspaceId: { type: 'string', description: 'Optional workspace ID to bind this idea to' },
+    isPublic: { type: 'boolean', description: 'Whether the idea is accessible via public share link' },
     tags: { type: 'array', items: { type: 'string' }, description: 'Optional list of tag names' },
   },
   required: ['title'],
@@ -133,8 +133,8 @@ export const MCP_NOTE_CREATE_INPUT = {
 export const MCP_NOTE_UPDATE_INPUT = {
   type: 'object',
   properties: {
-    id: { type: 'string', description: 'ID of the note to update' },
-    title: { type: 'string', description: 'Updated note title' },
+    id: { type: 'string', description: 'ID of the idea to update' },
+    title: { type: 'string', description: 'Updated idea title' },
     content: { type: 'string', description: 'Updated markdown content' },
     isPublic: { type: 'boolean', description: 'Public share status' },
     tags: { type: 'array', items: { type: 'string' }, description: 'Updated list of tag names' },
@@ -145,7 +145,7 @@ export const MCP_NOTE_UPDATE_INPUT = {
 export const MCP_NOTE_DELETE_INPUT = {
   type: 'object',
   properties: {
-    id: { type: 'string', description: 'ID of the note to delete' },
+    id: { type: 'string', description: 'ID of the idea to delete' },
   },
   required: ['id'],
 } as const;

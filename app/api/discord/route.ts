@@ -3077,7 +3077,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account before searching your goals and notes.',
+              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account before searching your goals and ideas.',
             },
           });
         }

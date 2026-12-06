@@ -60,7 +60,7 @@ export interface ScopeCategoryDef {
 export const SCOPE_CATEGORIES: ScopeCategoryDef[] = [
   {
     key: 'ideas',
-    label: 'Ideas & Notes',
+    label: 'Ideas',
     icon: Lightbulb,
     scopes: ['notes:read', 'notes:write'],
   },
@@ -630,8 +630,8 @@ export function CreatePatDrawer({
                   <div className="flex items-center gap-3">
                     <Lightbulb size={16} className="text-indigo-400" />
                     <div>
-                      <p className="text-xs font-bold text-white">Private Notes</p>
-                      <p className="text-[10px] text-white/40">Private notes you have locked</p>
+                      <p className="text-xs font-bold text-white">Private Ideas</p>
+                      <p className="text-[10px] text-white/40">Private ideas you have locked</p>
                     </div>
                   </div>
                   <input

@@ -20,7 +20,7 @@ The database architecture is built on top of **Turso (LibSQL / SQLite)**.
 | **Users** | `user` | `user` | `id`, `email`, `username`, `appwriteAccountId`, `twoFactorEnabled`, `isContributor` |
 | **Accounts** | `account` | `account` | `id`, `userId`, `providerId`, `accountAccountId` |
 | **Sessions** | `session` | `session` | `id`, `token`, `userId`, `expiresAt` |
-| **Notes** | `notes` | `notes` | `id`, `userId`, `title`, `body`, `tags`, `isPublic`, `isGuest`, `projectId` |
+| **Ideas** | `notes` | `notes` | `id`, `userId`, `title`, `body`, `tags`, `isPublic`, `isGuest`, `projectId` |
 | **Goals** | `goals` | `goals` | `id`, `userId`, `title`, `status`, `priority`, `dueDate`, `completedAt`, `projectId`, `metadata` |
 | **Vault Credentials** | `vault` | `credentials` | `id`, `userId`, `title`, `type`, `encryptedData`, `account`, `metadata` |
 | **TOTP Secrets** | `totp` | `totp_secrets` | `id`, `userId`, `title`, `encryptedSecret`, `account`, `issuer`, `period`, `digits` |

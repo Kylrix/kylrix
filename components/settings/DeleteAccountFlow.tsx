@@ -88,7 +88,7 @@ export function DeleteAccountFlow({ onClose }: { onClose?: () => void }) {
               <p className="text-xs font-extrabold uppercase tracking-wider text-white/60 flex items-center gap-1.5"><Database size={12}/> What will be purged</p>
               <ul className="text-xs text-white/70 space-y-1 list-disc pl-4">
                 <li>Vault secrets, TOTP, keychain identities, encrypted rows</li>
-                <li>Notes, goals, tasks, projects, events, forms, threads, comments</li>
+                <li>Ideas, goals, tasks, projects, events, forms, threads, comments</li>
                 <li>Agent Inbox — messages, reactions, epochs, call links, app_activity</li>
                 <li>Storage files — attachments, voice notes, avatars (all buckets)</li>
                 <li>Profiles, preferences, sessions, security logs</li>

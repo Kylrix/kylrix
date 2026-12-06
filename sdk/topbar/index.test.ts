@@ -20,8 +20,8 @@ describe('topbar helpers', () => {
     const action = createTopbarAction({
       id: 'draft',
       kind: 'note',
-      title: 'Draft a note',
-      description: 'Capture a note',
+      title: 'Draft an idea',
+      description: 'Capture an idea',
       terms: ['draft'],
       onSelect: vi.fn(),
       app: 'note',

@@ -46,7 +46,7 @@ type CopilotMessage = {
 };
 
 const QUICK_ACTION_PILLS = [
-  { label: 'Draft meeting notes', prompt: 'Create note: Workspace Meeting Notes' },
+  { label: 'Draft meeting summary', prompt: 'Create idea: Workspace Meeting Summary' },
   { label: 'List overdue goals', prompt: '/search overdue' },
   { label: 'Export workspace envs', prompt: 'Export workspace envs' },
   { label: 'Provision agent key', prompt: 'Provision agent key' },
@@ -108,7 +108,7 @@ export function WorkspaceCopilotDrawer({
             {
               id: `welcome_${workspaceId}`,
               role: 'assistant',
-              content: `Welcome to **Kylrix Copilot** for **${workspaceTitle}**.\n\nI can autonomously manage notes, goals, secrets, search ecosystem data, and automate workflows across your entire workspace.\n\nType a command or pick a quick action below.`,
+              content: `Welcome to **Kylrix Copilot** for **${workspaceTitle}**.\n\nI can autonomously manage ideas, goals, secrets, search ecosystem data, and automate workflows across your entire workspace.\n\nType a command or pick a quick action below.`,
               mode: 'online',
               at: new Date().toISOString(),
             },
@@ -364,7 +364,7 @@ export function WorkspaceCopilotDrawer({
                 handleSend();
               }
             }}
-            placeholder={`Ask Copilot across ${workspaceTitle} (or type /note, /goal)…`}
+            placeholder={`Ask Copilot across ${workspaceTitle} (or type /idea, /goal)…`}
             className="flex-1 bg-[#161412] border border-white/[0.08] rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-[#6366F1] min-w-0 font-satoshi"
           />
           <button

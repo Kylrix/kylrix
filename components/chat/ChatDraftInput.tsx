@@ -111,7 +111,7 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
         const { encryptThreadData } = await import('@/lib/encryption/thread-crypto');
         const threadSecret = ulid();
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-        const titleEnc = await encryptThreadData('Secure Note');
+        const titleEnc = await encryptThreadData('Secure Idea');
         const contentEnc = await encryptThreadData(val, titleEnc.key);
         const note = await (AppwriteService as any).createSendthreadObject?.({
           title: titleEnc.encrypted,
@@ -129,7 +129,7 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
           localStorage.setItem(
             'kylrix_send_sparks',
             JSON.stringify([
-              { id: note.$id, kind: 'note', title: 'Secure Note', url, expiresAt },
+              { id: note.$id, kind: 'note', title: 'Secure Idea', url, expiresAt },
               ...existing,
             ]),
           );

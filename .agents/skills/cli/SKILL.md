@@ -20,10 +20,10 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 
 - Statuses: API goals use `todo | in_progress | done | blocked`. Legacy CLI/local values `not_started`, `completed`, `paused` must be normalized (`normalizeGoalStatus` in `commands/goals.ts`) before any cloud call, or the zod schema silently rejects the write.
 - Workspace collaborators: API expects `{ userId | agentId, permission: read|write|admin }`, not `{ email, role }`. `editor`→`write`, `viewer`→`read`.
-- Notes: `category` is persisted explicitly now, but historically derived from a `category:<name>` tag. Keep appending that tag for compatibility.
+- Ideas: `category` is persisted explicitly now, but historically derived from a `category:<name>` tag. Keep appending that tag for compatibility.
 - Chat channels: `general` is implicit (`channel_id = NULL`) — never a row or the string `'general'`. Deleting a channel reassigns its messages to general. CLI channel arguments accept name, slug, id, or `general`.
 
 ## Useful surfaces
 
-- `ideas|notes`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`.
+- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`.
 - API parity source of truth: `sdk/contracts/*` and `sdk/api/client.ts`. When exposing a route, update contracts → client → CLI command → `packages/cli/src/index.ts` registration.

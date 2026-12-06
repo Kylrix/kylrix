@@ -3,7 +3,7 @@ name: mcp
 description: >-
   Connect AI tools, Claude Code, Cursor, and autonomous agents to Kylrix via the
   Model Context Protocol (MCP) server. Provides stateless JSON-RPC over Streamable HTTP
-  with full 1:1 parity for workspaces, notes, goals, calendar, forms, flows, chats, moments, and agent sessions.
+  with full 1:1 parity for workspaces, ideas, goals, calendar, forms, flows, chats, moments, and agent sessions.
 ---
 
 # Kylrix Model Context Protocol (MCP)
@@ -72,7 +72,7 @@ Mint PAT: **Settings → Developers** on [kylrix.space](https://www.kylrix.space
 |---|---|
 | **Identity & Scopes** | `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
 | **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator` |
-| **Notes & Ideas** | `list_notes`, `get_note`, `create_note`, `update_note`, `delete_note` |
+| **Ideas** | `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea` |
 | **Goals & Tasks** | `list_goals`, `get_goal`, `create_goal`, `update_goal`, `delete_goal` |
 | **Calendar & Events** | `list_events`, `get_event`, `create_event`, `update_event`, `delete_event` |
 | **Forms** | `list_forms`, `get_form`, `create_form`, `delete_form` |

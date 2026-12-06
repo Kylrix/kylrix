@@ -34,7 +34,7 @@ const Logo: React.FC<LogoProps> = ({
     accounts: "ACCOUNTS",
     vault: "VAULT",
     flow: "FLOW",
-    note: "NOTE",
+    note: "IDEA",
     connect: "CONNECT",
     send: "SEND",
     projects: "PROJECTS"};

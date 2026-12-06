@@ -696,7 +696,7 @@ export function WorkspaceTab() {
                   </span>
                 </div>
                 <p className="text-[11px] text-white/40 leading-relaxed m-0 max-w-lg">
-                  Strictly disables all AI integrations, assistants (including Kylie), and cloud models for this workspace. No workspace notes or objects enter external models. Offline engines only.
+                  Strictly disables all AI integrations, assistants (including Kylie), and cloud models for this workspace. No workspace ideas or objects enter external models. Offline engines only.
                 </p>
               </div>
             </div>

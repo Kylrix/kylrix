@@ -160,7 +160,7 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     BLOCK_BEGIN,
     '## Kylrix MCP',
     '',
-    `Use the \`kylrix\` MCP server at ${mcpUrl} for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
+    `Use the \`kylrix\` MCP server at ${mcpUrl} for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
     `Authenticate with \`Authorization: Bearer kyl_pat_…\` — mint a token at ${apiBase}/settings?tab=developers.`,
     '',
     `Prefer MCP tools. If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\` or call the REST API at ${apiBase}/api/v1.`,
@@ -190,7 +190,7 @@ export function upsertKylrixBlock(filePath: string, block: string): SetupResult[
 function skillMarkdown(mcpUrl: string): string {
   return `---
 name: kylrix-mcp
-description: Use Kylrix MCP tools for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.
+description: Use Kylrix MCP tools for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.
 ---
 
 # Kylrix MCP
@@ -198,7 +198,7 @@ description: Use Kylrix MCP tools for notes, goals, events, forms, flows, chats,
 Endpoint: ${mcpUrl}
 Auth: \`Authorization: Bearer kyl_pat_…\` — never commit the token.
 
-Tools include \`list_notes\`, \`get_note\`, \`create_note\`, \`update_note\`, \`delete_note\`,
+Tools include \`list_ideas\`, \`get_idea\`, \`create_idea\`, \`update_idea\`, \`delete_idea\`,
 \`list_goals\`, \`create_goal\`, \`list_events\`, \`create_event\`, \`list_forms\`, \`list_flows\`,
 \`list_chats\`, \`send_chat_message\`, \`list_workspaces\`, \`list_tags\`, \`list_trash\`, and vault metadata tools.
 

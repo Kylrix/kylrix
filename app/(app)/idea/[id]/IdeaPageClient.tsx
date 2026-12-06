@@ -65,7 +65,7 @@ async function decryptNoteIfNeeded(note: Notes, key?: string): Promise<Notes> {
   if (!isT4 && !isLocked && !isthread) return note;
   if (!key) {
     if (isLocked || isT4 || isthread) {
-      throw new Error('This note is encrypted and requires a decryption key.');
+      throw new Error('This idea is encrypted and requires a decryption key.');
     }
     return note;
   }
@@ -333,7 +333,7 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
       <div className="min-h-screen bg-[#161412] flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 rounded-full border-2 border-[#6366F1]/30 border-t-[#6366F1] animate-spin" />
-          <p className="text-white/40 text-sm font-semibold">Loading note…</p>
+          <p className="text-white/40 text-sm font-semibold">Loading idea…</p>
         </div>
       </div>
     );
@@ -366,18 +366,18 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
           <div className="space-y-2">
             <h1 className="text-white text-2xl font-black tracking-tight font-clash">
               {isExpired
-                ? 'Note has expired'
+                ? 'Idea has expired'
                 : isNotFound
-                ? 'Note not found'
+                ? 'Idea not found'
                 : 'Access restricted'}
             </h1>
             <p className="text-white/45 text-sm font-semibold leading-relaxed">
               {isExpired
                 ? 'This temporary note is no longer available. It was set to expire automatically.'
                 : isNotFound
-                ? "This note doesn't exist or has been deleted by the owner."
+                ? "This idea doesn't exist or has been deleted by the owner."
                 : needsLogin
-                ? 'This note is private. Sign in to check if you have access.'
+                ? 'This idea is private. Sign in to check if you have access.'
                 : "You don't have permission to view this note. Ask the owner to share it with you."}
             </p>
           </div>

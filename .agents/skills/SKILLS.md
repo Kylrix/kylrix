@@ -74,7 +74,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 
 | Skill | Description |
 |---|---|
-| `note` | Notes SDK, private/shared/public partitioning, crosslinks tagging relations, and shared caching. |
+| `note` | Ideas SDK (notes table), private/shared/public partitioning, crosslinks tagging relations, and shared caching. |
 | `share` | Public share/publish flags: per-table storage map, metadata merges, list cache invalidation, and ShareLockButton state. |
 | `threads` | Unified plaintext discussions, comments, thread messages, and reactions across notes, goals, workspaces, and objects. |
 | `inbox` | Inboxes (conversations) + channels: implicit `general` (NULL `channel_id`), per-channel local caching, workspace inbox `ws-<workspaceId>`, membership, and realtime fan-out. |

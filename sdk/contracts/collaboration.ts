@@ -5,7 +5,7 @@ export const MCP_COLLAB_RESOURCE_INPUT = {
   properties: {
     resourceType: {
       type: 'string',
-      description: 'Resource kind: note, goal, event, form, vault, flow, workspace',
+      description: 'Resource kind: idea, goal, event, form, vault, flow, workspace',
     },
     resourceId: { type: 'string', description: 'Resource row ID' },
   },

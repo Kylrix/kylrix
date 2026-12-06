@@ -12,7 +12,7 @@ export const FEATURE_CATALOG: Record<string, string> = {
   voice: 'Audio messages & voice notes',
   file_upload: 'Cloud file storage & attachments',
   sharing: 'Direct sharing & collaborators on objects',
-  pinned_notes: 'Pinned notes',
+  pinned_notes: 'Pinned ideas',
   milestones: 'Goal milestones',
   discussions: 'Resource discussions',
   oauth_provider: 'Sign in with your app (OAuth)',

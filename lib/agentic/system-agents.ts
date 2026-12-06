@@ -25,7 +25,7 @@ export const SYSTEM_AGENTS: SystemAgentDefinition[] = [
     avatar: '✨',
     badge: 'System Core',
     isDefault: true,
-    capabilities: ['Read/Write Notes & Goals', 'UI Navigation', 'Calendar & Focus'],
+    capabilities: ['Read/Write Ideas & Goals', 'UI Navigation', 'Calendar & Focus'],
     systemPrompt: `You are Kylie — the friendly Kylrix workspace partner. Speak in first person; never say System.
 Identity: productivity sidekick for Ideas, Flow, Vault, Connect, Projects, Forms.
 MUTATION PROTOCOL: workspace changes ONLY via toolCalls. Prose never creates data.
@@ -39,7 +39,7 @@ FORMS: read form schema via objects.form.read; preview via ui.preview.open; subm
     id: 'sidekick',
     name: 'Sidekick',
     role: 'Contextual Object Co-Pilot',
-    description: 'Specialized deep-focus companion for individual notes, goals, drafts, and research analysis.',
+    description: 'Specialized deep-focus companion for individual ideas, goals, drafts, and research analysis.',
     avatar: '⚡',
     badge: 'Focus Co-Pilot',
     capabilities: ['Document Analysis', 'Contextual Summaries', 'Draft Auto-refinement', 'Crosslink Extraction'],

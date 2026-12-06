@@ -1820,7 +1820,7 @@ export const ChatWindow = ({
             await ChatService.sendMessage(
                 conversationId,
                 user.$id,
-                note.title || 'Attached Note',
+                note.title || 'Attached Idea',
                 'attachment',
                 [note.$id],
                 undefined,
@@ -1828,7 +1828,7 @@ export const ChatWindow = ({
             );
         } catch (error: unknown) {
             console.error('Failed to send note:', error);
-            toast.error("Failed to attach note");
+            toast.error("Failed to attach idea");
         } finally {
             setSending(false);
         }
@@ -2598,7 +2598,7 @@ export const ChatWindow = ({
                             <FileIcon size={18} strokeWidth={2} color="#9B9691" /> Upload File
                         </MenuItem>
                         <MenuItem onClick={() => { setNoteModalOpen(true); setAttachAnchorEl(null); }} sx={{ gap: 1.5, py: 1.5, px: 2, fontWeight: 700, fontSize: '0.85rem', '&:hover': { bgcolor: '#252321' } }}>
-                            <FileText size={18} strokeWidth={2} color="#9B9691" /> Attach Note
+                            <FileText size={18} strokeWidth={2} color="#9B9691" /> Attach Idea
                         </MenuItem>
                         <MenuItem onClick={() => { setSecretModalOpen(true); setAttachAnchorEl(null); }} sx={{ gap: 1.5, py: 1.5, px: 2, fontWeight: 700, fontSize: '0.85rem', '&:hover': { bgcolor: '#252321' } }}>
                             <Key size={18} strokeWidth={2} color="#9B9691" /> Attach Secret

@@ -33,7 +33,7 @@ export function analyzeFlowCapabilities(steps: { actionId: string }[]): {
     const act = s.actionId.toLowerCase();
     if (act.includes('write') || act.includes('create') || act.includes('update') || act.includes('delete')) {
       hasWrite = true;
-      caps.add('Can modify your saved notes or objects');
+      caps.add('Can modify your saved ideas or objects');
     }
     if (act.includes('read') || act.includes('resolve')) {
       caps.add('Reads object content and workspace metadata');

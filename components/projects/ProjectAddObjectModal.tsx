@@ -412,7 +412,7 @@ export default function ProjectAddObjectModal({
 
   const getTabLabel = () => {
     switch (tab) {
-      case 0: return 'Note';
+      case 0: return 'Idea';
       case 1: return 'Goal';
       case 2: return 'Secret';
       case 3: return 'Form';
@@ -476,7 +476,7 @@ export default function ProjectAddObjectModal({
             }
           }}
         >
-            <Tab icon={<FileText size={14} />} iconPosition="start" label="Note" />
+            <Tab icon={<FileText size={14} />} iconPosition="start" label="Idea" />
             <Tab icon={<Target size={14} />} iconPosition="start" label="Goal" />
             <Tab icon={<Lock size={14} />} iconPosition="start" label="Secret" />
             <Tab icon={<ClipboardList size={14} />} iconPosition="start" label="Form" />

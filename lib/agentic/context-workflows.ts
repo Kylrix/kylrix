@@ -40,10 +40,10 @@ const ZONE_META: Record<
 > = {
   note: {
     title: 'Ideas',
-    subtitle: 'Capture, refine, and turn notes into action.',
+    subtitle: 'Capture, refine, and turn ideas into action.',
     placeholder: 'Ask Kylie to help you with anything…',
     accentApp: 'note',
-    systemHint: 'User is in Ideas (notes). Help compose notes, summarize, tag, and convert ideas into tasks.'},
+    systemHint: 'User is in Ideas. Help compose ideas, summarize, tag, and convert them into tasks.'},
   flow: {
     title: 'Flow',
     subtitle: 'Plan tasks, goals, and what happens next.',
@@ -64,7 +64,7 @@ const ZONE_META: Record<
     systemHint: 'User is in Connect. Help draft messages, plan follow-ups, and coordinate people.'},
   projects: {
     title: 'Projects',
-    subtitle: 'Ship work with linked notes, tasks, and people.',
+    subtitle: 'Ship work with linked ideas, tasks, and people.',
     placeholder: 'Ask Kylie to help you with anything…',
     accentApp: 'root',
     systemHint: 'User is in Projects. Help with scope research, status, collaborators, and delivery planning.'},
@@ -91,7 +91,7 @@ const ZONE_META: Record<
     subtitle: 'Your full Kylrix environment at a glance.',
     placeholder: 'Ask Kylie to help you with anything…',
     accentApp: 'root',
-    systemHint: 'User is in the general workspace. Help across notes, tasks, vault, and projects.'}};
+    systemHint: 'User is in the general workspace. Help across ideas, tasks, vault, and projects.'}};
 
 function resolveZone(pathname: string): AgenticZone {
   if (pathname.startsWith('/app')) return 'note';
@@ -134,9 +134,9 @@ export function resolveAgenticPageContext(pathname: string): AgenticPageContext 
   }
 
   if (zone === 'note' && resourceId) {
-    title = 'Note editor';
-    subtitle = 'Polish this note or branch it into tasks.';
-    systemHint = `User is editing note ${resourceId}. Help compose, rewrite, summarize, and extract tasks.`;
+    title = 'Idea editor';
+    subtitle = 'Polish this idea or branch it into tasks.';
+    systemHint = `User is editing idea ${resourceId}. Help compose, rewrite, summarize, and extract tasks.`;
   }
 
   if (zone === 'flow' && route.includes('/goals')) {
@@ -170,20 +170,20 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
       return [
         {
           id: 'note-compose',
-          label: 'Compose a note',
+          label: 'Compose an idea',
           description: 'Start a fresh idea with structure',
           icon: 'file-plus',
           kind: 'prompt',
-          prompt: 'Help me compose a new note. Ask one clarifying question, then draft a clear title and body with sections.'},
+          prompt: 'Help me compose a new idea. Ask one clarifying question, then draft a clear title and body with sections.'},
         {
           id: 'note-rewrite',
-          label: 'Polish this note',
+          label: 'Polish this idea',
           description: 'Tighten tone and clarity',
           icon: 'pen-line',
           kind: 'prompt',
           prompt: resourceId
-            ? `Rewrite note ${resourceId} for clarity. Keep the meaning, improve flow, and suggest a stronger title.`
-            : 'Rewrite my latest note for clarity. Keep the meaning and suggest a stronger title.'},
+            ? `Rewrite idea ${resourceId} for clarity. Keep the meaning, improve flow, and suggest a stronger title.`
+            : 'Rewrite my latest idea for clarity. Keep the meaning and suggest a stronger title.'},
         {
           id: 'note-summarize',
           label: 'Summarize',
@@ -191,8 +191,8 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           icon: 'sparkles',
           kind: 'instant',
           prompt: resourceId
-            ? `Summarize note ${resourceId} into 5 bullets with next actions.`
-            : 'Summarize my pinned notes into 5 bullets with next actions.',
+            ? `Summarize idea ${resourceId} into 5 bullets with next actions.`
+            : 'Summarize my pinned ideas into 5 bullets with next actions.',
           autoRun: true},
         {
           id: 'note-tasks',
@@ -201,8 +201,8 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           icon: 'list-todo',
           kind: 'instant',
           prompt: resourceId
-            ? `From note ${resourceId}, extract a prioritized task list with due hints.`
-            : 'From my latest notes, extract a prioritized task list with due hints.',
+            ? `From idea ${resourceId}, extract a prioritized task list with due hints.`
+            : 'From my latest ideas, extract a prioritized task list with due hints.',
           autoRun: true},
         {
           id: 'note-tags',
@@ -210,11 +210,11 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           description: 'Organize and find faster',
           icon: 'tags',
           kind: 'instant',
-          prompt: 'Suggest 5 practical tags for my recent notes and explain when to use each.',
+          prompt: 'Suggest 5 practical tags for my recent ideas and explain when to use each.',
           autoRun: true},
         {
           id: 'note-shared',
-          label: 'Shared notes',
+          label: 'Shared ideas',
           description: 'Open collaboration hub',
           icon: 'share-2',
           kind: 'navigate',
@@ -357,11 +357,11 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           autoRun: true},
         {
           id: 'connect-meeting',
-          label: 'Meeting notes',
+          label: 'Meeting summary',
           description: 'Turn chat into actions',
           icon: 'pen-line',
           kind: 'prompt',
-          prompt: 'Turn this conversation into meeting notes with decisions, owners, and next tasks.'},
+          prompt: 'Turn this conversation into a meeting summary with decisions, owners, and next tasks.'},
         {
           id: 'connect-chats',
           label: 'Open hangouts',
@@ -415,7 +415,7 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
         {
           id: 'project-link',
           label: 'Link work',
-          description: 'Notes, tasks, secrets',
+          description: 'Ideas, tasks, secrets',
           icon: 'link-2',
           kind: 'navigate',
           href: resourceId ? `/workspace/${resourceId}` : '/app'},
@@ -477,7 +477,7 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           description: 'Daily triage automation',
           icon: 'sunrise',
           kind: 'instant',
-          prompt: 'Propose a morning triage agent routine across notes, tasks, and inbox follow-ups.',
+          prompt: 'Propose a morning triage agent routine across ideas, tasks, and inbox follow-ups.',
           autoRun: true},
         {
           id: 'agents-audit',
@@ -527,11 +527,11 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
       return [
         {
           id: 'ws-compose-note',
-          label: 'Compose a note',
+          label: 'Compose an idea',
           description: 'Start in Ideas',
           icon: 'file-plus',
           kind: 'prompt',
-          prompt: 'Help me compose a new note with a title, outline, and first draft.'},
+          prompt: 'Help me compose a new idea with a title, outline, and first draft.'},
         {
           id: 'ws-schedule-task',
           label: 'Schedule a task',
@@ -545,12 +545,12 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           description: 'Cross-app snapshot',
           icon: 'sunrise',
           kind: 'instant',
-          prompt: 'Give a morning brief across notes, tasks, vault alerts, and projects.',
+          prompt: 'Give a morning brief across ideas, tasks, vault alerts, and projects.',
           autoRun: true},
         {
           id: 'ws-notes',
           label: 'Ideas',
-          description: 'Notes workspace',
+          description: 'Ideas workspace',
           icon: 'lightbulb',
           kind: 'navigate',
           href: '/app'},

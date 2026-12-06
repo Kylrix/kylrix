@@ -283,7 +283,7 @@ export default function PrivacyPolicyClient() {
               Depending on how you use the hosted service, we may process:
               <ul>
                 <li><strong>Account data:</strong> username, authentication identifiers, session tokens, and optional email if you provide it for login or notifications</li>
-                <li><strong>Content you store:</strong> notes, vault entries, messages, files, tasks, and other workspace data you create — stored to provide the service</li>
+                <li><strong>Content you store:</strong> ideas, vault entries, messages, files, tasks, and other workspace data you create — stored to provide the service</li>
                 <li><strong>Usage and stability signals:</strong> anonymized crash reports, performance metrics, and diagnostic events required on our hosted platform</li>
                 <li><strong>Billing data:</strong> if you purchase paid features, payment-related records handled through our payment processors (we do not need to store full card numbers)</li>
                 <li><strong>Support communications:</strong> information you send when contacting us</li>
@@ -310,7 +310,7 @@ export default function PrivacyPolicyClient() {
                 <li>Process subscriptions or payments where applicable</li>
                 <li>Respond to support requests and legal obligations</li>
               </ul>
-              We do not sell your personal data. We do not use your private vault or note content for advertising.
+              We do not sell your personal data. We do not use your private vault or idea content for advertising.
             </Typography>
           </LegalCard>
 

@@ -92,7 +92,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
           clientVersion: '1.0.0',
           isOffline,
           features: [
-            'notes',
+            'ideas',
             'goals',
             'workspaces',
             'flows',
@@ -134,18 +134,18 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
     },
   },
 
-  // ── 2. Notes & Ideas ─────────────────────────────────────────
+  // ── 2. Ideas ────────────────────────────────────────────────
   {
-    name: 'kylrix_list_notes',
-    description: 'List notes in the user workspace with optional search query, tags filter, and limit. Reads from LocalEngine & RxDB when offline.',
-    category: 'notes',
+    name: 'kylrix_list_ideas',
+    description: 'List ideas in the user workspace with optional search query, tags filter, and limit. Reads from LocalEngine & RxDB when offline.',
+    category: 'ideas',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Optional search text to filter note titles and content' },
+        query: { type: 'string', description: 'Optional search text to filter idea titles and content' },
         tag: { type: 'string', description: 'Optional tag filter' },
-        limit: { type: 'number', description: 'Maximum number of notes to return (default: 50)' },
-        workspaceId: { type: 'string', description: 'Optional workspace ID to restrict notes' },
+        limit: { type: 'number', description: 'Maximum number of ideas to return (default: 50)' },
+        workspaceId: { type: 'string', description: 'Optional workspace ID to restrict ideas' },
       },
     },
     execute: async (args) => {
@@ -207,7 +207,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
 
       const simplified = items.slice(0, limit).map((n: any) => ({
         id: n.$id || n.id,
-        title: n.title || 'Untitled Note',
+        title: n.title || 'Untitled Idea',
         snippet: (n.content || n.body || '').slice(0, 200),
         tags: n.tags || [],
         isPinned: !!n.isPinned,
@@ -215,18 +215,18 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
         updatedAt: n.$updatedAt || n.updatedAt,
       }));
 
-      return formatResult(simplified, `Found ${simplified.length} notes.`);
+      return formatResult(simplified, `Found ${simplified.length} ideas.`);
     },
   },
 
   {
-    name: 'kylrix_get_note',
-    description: 'Retrieve full details and content of a note by its ID.',
-    category: 'notes',
+    name: 'kylrix_get_idea',
+    description: 'Retrieve full details and content of an idea by its ID.',
+    category: 'ideas',
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'ID of the note to retrieve' },
+        id: { type: 'string', description: 'ID of the idea to retrieve' },
       },
       required: ['id'],
     },
@@ -255,7 +255,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
       return formatResult(
         {
           id: res.$id || res.id,
-          title: res.title || 'Untitled Note',
+          title: res.title || 'Untitled Idea',
           content: res.content || res.body || '',
           tags: res.tags || [],
           isPinned: !!res.isPinned,
@@ -268,14 +268,14 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   },
 
   {
-    name: 'kylrix_create_note',
-    description: 'Create a new note with title, content, and optional tags.',
-    category: 'notes',
+    name: 'kylrix_create_idea',
+    description: 'Create a new idea with title, content, and optional tags.',
+    category: 'ideas',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Title of the note' },
-        content: { type: 'string', description: 'Markdown content or body of the note' },
+        title: { type: 'string', description: 'Title of the idea' },
+        content: { type: 'string', description: 'Markdown content or body of the idea' },
         tags: {
           type: 'array',
           items: { type: 'string' },
@@ -286,7 +286,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
       required: ['title'],
     },
     execute: async (args) => {
-      const title = String(args.title || 'Untitled Note').trim();
+      const title = String(args.title || 'Untitled Idea').trim();
       const content = String(args.content || '').trim();
       const tags = Array.isArray(args.tags) ? args.tags : [];
       const uid = getEffectiveUserId();
@@ -350,19 +350,19 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
 
       return formatResult(
         { id, title, tags, createdAt: normalizedDoc.$createdAt },
-        `Note "${title}" created successfully (ID: ${id}).`
+        `Idea "${title}" created successfully (ID: ${id}).`
       );
     },
   },
 
   {
-    name: 'kylrix_update_note',
-    description: 'Update the title, content, or tags of an existing note.',
-    category: 'notes',
+    name: 'kylrix_update_idea',
+    description: 'Update the title, content, or tags of an existing idea.',
+    category: 'ideas',
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'ID of the note to update' },
+        id: { type: 'string', description: 'ID of the idea to update' },
         title: { type: 'string', description: 'Updated title' },
         content: { type: 'string', description: 'Updated body content' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Updated tags' },
@@ -413,13 +413,13 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   },
 
   {
-    name: 'kylrix_delete_note',
-    description: 'Delete or move a note to trash.',
-    category: 'notes',
+    name: 'kylrix_delete_idea',
+    description: 'Delete or move an idea to trash.',
+    category: 'ideas',
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'ID of the note to delete' },
+        id: { type: 'string', description: 'ID of the idea to delete' },
       },
       required: ['id'],
     },
@@ -956,7 +956,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   // ── 9. Tags ─────────────────────────────────────────────────
   {
     name: 'kylrix_list_tags',
-    description: 'List tags across notes and resources in the workspace.',
+    description: 'List tags across ideas and resources in the workspace.',
     category: 'tags',
     inputSchema: {
       type: 'object',

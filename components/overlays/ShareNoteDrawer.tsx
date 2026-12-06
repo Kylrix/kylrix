@@ -104,7 +104,7 @@ const getResourceConfig = (type: string) => {
         allowedPermissions: ['viewer', 'editor', 'admin'],
         addOnlyViewer: false,
         permissionDetails: {
-          viewer: { title: 'Viewer', desc: 'Can read and view note contents.' },
+          viewer: { title: 'Viewer', desc: 'Can read and view idea contents.' },
           editor: { title: 'Editor', desc: 'Can edit and write updates to the note.' },
           admin: { title: 'Admin', desc: 'Full admin access, including sharing permissions.' }
         }

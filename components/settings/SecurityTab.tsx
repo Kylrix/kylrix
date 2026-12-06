@@ -590,7 +590,7 @@ export function SecurityTab({
               : managedOnly
               ? 'Kylrix holds a sealed copy of your vault key. Set your own master password to take full control.'
               : needsSetup
-              ? 'Set up a master password to encrypt your credentials, keychains, and private notes'
+              ? 'Set up a master password to encrypt your credentials, keychains, and private ideas'
               : isUnlocked
               ? 'Decrypted encryption key active in memory'
               : 'Locked with your master password or passkey'

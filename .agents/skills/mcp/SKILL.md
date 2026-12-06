@@ -10,5 +10,5 @@ description: Model Context Protocol (MCP) server for Kylrix. Stateless JSON-RPC 
 - Enables external AI assistants (Cursor, Claude, Copilot, autonomous subagents) to interact directly with Kylrix resources.
 
 ## 2. Tools & Capabilities
-- 1:1 parity with Kylrix resources: workspaces, notes, goals, calendar events, forms, flows, moments, and agent sessions.
+- 1:1 parity with Kylrix resources: workspaces, ideas, goals, calendar events, forms, flows, moments, and agent sessions.
 - Operations inherit zero-trust user context and workspace boundaries.

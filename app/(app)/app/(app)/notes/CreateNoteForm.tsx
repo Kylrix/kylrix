@@ -832,7 +832,7 @@ export default function CreateNoteForm({
 
   const saveComposerNote = useCallback(async (source: Notes): Promise<Notes> => {
     if (!source.$id) {
-      throw new Error('Missing note id for save');
+      throw new Error('Missing idea id for save');
     }
 
     return withNotePersistLock(source.$id, async () => {

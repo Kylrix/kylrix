@@ -35,7 +35,7 @@ function shapeBaseTrashItem<K extends string>(row: Record<string, unknown>, kind
 export function shapeTrashNoteItem(row: Record<string, unknown>) {
   const r = row as any;
   return {
-    ...shapeBaseTrashItem(row, 'note', 'Untitled note'),
+    ...shapeBaseTrashItem(row, 'note', 'Untitled idea'),
     summary: r.summary || (r.content ? String(r.content).slice(0, 140) : ''),
   };
 }

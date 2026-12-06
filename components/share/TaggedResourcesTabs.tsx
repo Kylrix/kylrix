@@ -306,7 +306,7 @@ export function TaggedResourcesTabs({
             key={note.$id}
             id={note.$id}
             projectId={projectId}
-            title={note.title || 'Untitled Note'} 
+            title={note.title || 'Untitled Idea'}
             kind="note"
             isPublic={Boolean(note.isPublic || note.isPublished || note.published)}
             isGuest={Boolean(note.isGuest ?? note.isPublic ?? note.isPublished ?? note.published)}
@@ -320,7 +320,7 @@ export function TaggedResourcesTabs({
               'note-detail',
               { hideHeader: true }
             )}
-            onUnlink={() => handleUnlinkTagged(note.title || 'Untitled Note')}
+            onUnlink={() => handleUnlinkTagged(note.title || 'Untitled Idea')}
             keepPermission={note.keepPermission ?? true}
             onToggleKeepPermission={handleToggleKeepPermission ? (checked) => handleToggleKeepPermission(note.$id, 'note', checked) : undefined}
           />

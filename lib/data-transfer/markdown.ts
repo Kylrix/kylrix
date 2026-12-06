@@ -57,7 +57,7 @@ function toSection(id: string, title: string, body: string): MarkdownSection {
  * Splits a markdown document into importable sections. Headings become the
  * natural boundaries; a document without headings stays one section.
  */
-export function parseMarkdownSections(text: string, fallbackTitle = 'Imported note'): ParsedMarkdown {
+export function parseMarkdownSections(text: string, fallbackTitle = 'Imported idea'): ParsedMarkdown {
   const normalized = String(text || '').replace(/\r\n?/g, '\n');
   const { body, title: frontTitle } = parseFrontMatter(normalized);
   const lines = body.split('\n');

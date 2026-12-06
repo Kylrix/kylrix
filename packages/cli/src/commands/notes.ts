@@ -31,7 +31,7 @@ export async function listNotesCommand(opts: {
 
     printTable(rows, ['id', 'title', 'category', 'workspace', 'createdAt']);
   } catch (err: any) {
-    printError('Failed to list notes', err);
+    printError('Failed to list ideas', err);
     process.exit(1);
   }
 }
@@ -46,17 +46,17 @@ export async function getNoteCommand(id: string, opts: { url?: string; token?: s
       return;
     }
 
-    console.log('\n' + pc.bold(item.title || '(Untitled Note)'));
+    console.log('\n' + pc.bold(item.title || '(Untitled Idea)'));
     console.log(pc.dim('─'.repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Workspace: ${item.workspaceId || 'personal'}`);
     console.log(`Category:  ${item.category || 'general'}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || 'N/A'}`);
     console.log(pc.dim('─'.repeat(40)));
-    console.log(item.content || pc.dim('(Empty note content)'));
+    console.log(item.content || pc.dim('(Empty idea content)'));
     console.log();
   } catch (err: any) {
-    printError(`Failed to get note "${id}"`, err);
+    printError(`Failed to get idea "${id}"`, err);
     process.exit(1);
   }
 }
@@ -91,9 +91,9 @@ export async function createNoteCommand(
       return;
     }
 
-    printSuccess(`Created note "${pc.bold(item.title || item.id)}" (ID: ${item.id})`);
+    printSuccess(`Created idea "${pc.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err: any) {
-    printError('Failed to create note', err);
+    printError('Failed to create idea', err);
     process.exit(1);
   }
 }
@@ -121,9 +121,9 @@ export async function updateNoteCommand(
       return;
     }
 
-    printSuccess(`Updated note "${pc.bold(item.title || item.id)}"`);
+    printSuccess(`Updated idea "${pc.bold(item.title || item.id)}"`);
   } catch (err: any) {
-    printError(`Failed to update note "${id}"`, err);
+    printError(`Failed to update idea "${id}"`, err);
     process.exit(1);
   }
 }
@@ -138,9 +138,9 @@ export async function deleteNoteCommand(id: string, opts: { url?: string; token?
       return;
     }
 
-    printSuccess(`Deleted note "${id}"`);
+    printSuccess(`Deleted idea "${id}"`);
   } catch (err: any) {
-    printError(`Failed to delete note "${id}"`, err);
+    printError(`Failed to delete idea "${id}"`, err);
     process.exit(1);
   }
 }

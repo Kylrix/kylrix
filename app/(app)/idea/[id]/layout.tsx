@@ -12,8 +12,8 @@ export async function generateMetadata({
 
     if (!note) {
       return {
-        title: 'Shared Note · Kylrix',
-        description: 'View this shared note securely.'};
+        title: 'Shared Idea · Kylrix',
+        description: 'View this shared idea securely.'};
     }
 
     let meta: any = {};
@@ -22,10 +22,10 @@ export async function generateMetadata({
     } catch {}
     const isEncrypted = !!note.dek || meta.isEncrypted === true;
 
-    const titleText = note.title?.trim() || 'Shared Note';
-    const title = isEncrypted ? 'Protected Note · Kylrix' : `${titleText} · Kylrix`;
+    const titleText = note.title?.trim() || 'Shared Idea';
+    const title = isEncrypted ? 'Protected Idea · Kylrix' : `${titleText} · Kylrix`;
     const description = isEncrypted
-      ? 'This note is secure and password-protected.'
+      ? 'This idea is secure and password-protected.'
       : (note.content || 'View this note shared securely via Kylrix.').slice(0, 160).trim() +
         ((note.content || '').length > 160 ? '…' : '');
 
@@ -38,8 +38,8 @@ export async function generateMetadata({
     return buildOgMetadata({ title, description, imageUrl: previewImage });
   } catch {
     return {
-      title: 'Shared Note · Kylrix',
-      description: 'View shared notes securely.'};
+      title: 'Shared Idea · Kylrix',
+      description: 'View shared ideas securely.'};
   }
 }
 

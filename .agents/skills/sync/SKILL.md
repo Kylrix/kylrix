@@ -27,7 +27,7 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - Never push server-fetched pages back to Turso. `pushNotesBatchTurso` only flushes pending/dirty rows (baseline snapshot first).
 
 ## 5. Partial-Update Survival Rules (web CRUD foundation)
-- **One writer per entity**: Notes persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the coalesced idle flush.
+- **One writer per entity**: Ideas persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the coalesced idle flush.
 - **Patch-aware upserts, not defaults**: A generic `onConflictDoUpdate({ set: payload })` built with `x || fallback` silently clobbers rows on partial patches. Every entity needs insert/update parts:
   - `noteUpsertParts`, `goalUpsertParts`, `eventUpsertParts`, `formUpsertParts` in `lib/actions/turso-ops.ts` supply NOT NULL insert columns but only patch caller-provided update columns.
   - Vault and TOTP upserts are inherently partial (pin, folder, tags): `upsertVaultItemTurso` / `upsertTotpSecretTurso` must patch only sent columns, never rewrite ciphertext/IV/metadata from `|| ''` defaults.

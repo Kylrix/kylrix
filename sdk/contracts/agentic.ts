@@ -44,7 +44,7 @@ export interface AgenticToolDefinition {
 /** Canonical Zod contracts keyed by agentic tool name. */
 export const AGENTIC_TOOL_SCHEMAS = {
   create_note: noteCreateInputZod.extend({
-    content: z.string().describe('Full markdown content of the note'),
+    content: z.string().describe('Full markdown content of the idea'),
   }),
   update_note: noteUpdateInputZod.extend({
     patches: z.array(z.object({
@@ -77,23 +77,23 @@ export const AGENTIC_TOOL_SCHEMAS = {
 export const AGENTIC_TOOLS_REGISTRY: AgenticToolDefinition[] = [
   {
     key: 'create_note',
-    name: 'Create Idea (Note)',
+    name: 'Create Idea',
     description:
-      'Create a new Idea row in table notes (id 67ff05f3002502ef239e). Specifiers: none. REQUIRED args: title (string), content (string markdown). Optional: tags (string[]), isPublic (boolean). System assigns userId/$id. After success the client upserts the live notes list. NEVER claim creation without emitting this toolCall.',
+      'Create a new Idea row. Specifiers: none. REQUIRED args: title (string), content (string markdown). Optional: tags (string[]), isPublic (boolean). System assigns userId/$id. After success the client upserts the live notes list. NEVER claim creation without emitting this toolCall.',
     requiresAuthorization: false,
     parameters: ['title', 'content', 'tags', 'isPublic'],
   },
   {
     key: 'update_note',
-    name: 'Update Idea (Note)',
+    name: 'Update Idea',
     description:
-      'Edit an existing Idea. Preferred: args.id (note $id) + fields to change (title, content, tags, isPublic) OR args.patches [{ before, after, target, replacement }] for surgical text edits without re-emitting full content.',
+      'Edit an existing Idea. Preferred: args.id (idea $id) + fields to change (title, content, tags, isPublic) OR args.patches [{ before, after, target, replacement }] for surgical text edits without re-emitting full content.',
     requiresAuthorization: false,
     parameters: ['id', 'title', 'content', 'patches', 'tags', 'isPublic'],
   },
   {
     key: 'patch_note',
-    name: 'Surgically Patch Idea (Note)',
+    name: 'Surgically Patch Idea',
     description:
       'Surgically update sections of an Idea markdown body using string anchors (before, after, target, replacement) without returning the entire text. Preferred for long notes.',
     requiresAuthorization: false,
@@ -101,9 +101,9 @@ export const AGENTIC_TOOLS_REGISTRY: AgenticToolDefinition[] = [
   },
   {
     key: 'get_note',
-    name: 'Get Idea (Note)',
+    name: 'Get Idea',
     description:
-      'Load one Idea by $id for continued reading. Preferred: args.id (note $id). Legacy specifier note_$id still accepted. Prefer ids from [SESSION OBJECTS].',
+      'Load one Idea by $id for continued reading. Preferred: args.id (idea $id). Legacy specifier note_$id still accepted. Prefer ids from [SESSION OBJECTS].',
     requiresAuthorization: false,
     parameters: ['id'],
   },

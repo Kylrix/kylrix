@@ -7,7 +7,7 @@ import { copyTotpCodeCommand } from './totp';
 export async function globalSearchCommand() {
   try {
     const query = await vscode.window.showInputBox({
-      prompt: 'Enter search query across notes, goals, secrets, events, forms, flows',
+      prompt: 'Enter search query across ideas, goals, secrets, events, forms, flows',
       placeHolder: 'Search term...',
     });
 

@@ -20,7 +20,7 @@ export const KYLRIX_APP_TONES: Record<KylrixApp, { primary: string; secondary: s
   kylrix: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: KYLRIX_COLORS.ecosystemPrimary, label: 'Kylrix' },
   vault: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#10B981', label: 'Vault' },
   flow: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#A855F7', label: 'Flow' },
-  note: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#EC4899', label: 'Note' },
+  note: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#EC4899', label: 'Ideas' },
   connect: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#F59E0B', label: 'Connect' },
   send: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#EC4899', label: 'Send' },
   projects: { primary: KYLRIX_COLORS.ecosystemPrimary, secondary: '#6366F1', label: 'Projects' }};

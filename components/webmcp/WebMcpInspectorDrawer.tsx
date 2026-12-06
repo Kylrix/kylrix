@@ -422,7 +422,7 @@ export function WebMcpInspectorDrawer() {
                   <span className="text-[#FFFFFF] shrink-0 text-xs uppercase font-extrabold tracking-wider">Try:</span>
                   {[
                     "create an idea titled 'into the unknown' talking bout uncertainties of adulthood",
-                    "list all my current notes in this workspace",
+                    "list all my current ideas in this workspace",
                     "create a goal titled 'Launch WebMCP' with target 2026-10-01",
                   ].map((sample) => (
                     <button
@@ -483,7 +483,7 @@ export function WebMcpInspectorDrawer() {
                     type="text"
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder="Test prompt (e.g. create a note titled into the unknown)..."
+                    placeholder="Test prompt (e.g. create an idea titled into the unknown)..."
                     disabled={aiLoading}
                     className="flex-1 bg-[#000000] border border-white/15 focus:border-emerald-500 text-[#FFFFFF] placeholder-white/50 text-xs font-mono rounded-xl px-4 py-3 focus:outline-none transition-colors disabled:opacity-50"
                   />
@@ -706,9 +706,9 @@ export function WebMcpInspectorDrawer() {
 {`// Query available tools
 const tools = await navigator.modelContext.listTools();
 
-// Create a new note directly in the active session
-const result = await navigator.modelContext.executeTool('kylrix_create_note', {
-  title: 'Meeting Notes from Agent',
+// Create a new idea directly in the active session
+const result = await navigator.modelContext.executeTool('kylrix_create_idea', {
+  title: 'Meeting Summary from Agent',
   content: 'Captured action items and goals.',
   tags: ['agent', 'hackathon']
 });`}

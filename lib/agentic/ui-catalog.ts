@@ -23,7 +23,7 @@ export const UI_DESTINATIONS: UiDestination[] = [
   {
     id: 'ideas.home',
     label: 'Ideas',
-    description: 'Notes and ideas list',
+    description: 'Ideas list',
     route: '/app',
     zone: 'note',
     aliases: ['ideas', 'notes', 'app', 'brainstorm']},

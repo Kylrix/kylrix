@@ -199,38 +199,38 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   },
 
 
-  // ── 3. Notes & Ideas (schemas from sdk/contracts/notes.ts) ──
+  // ── 3. Ideas (schemas from sdk/contracts/notes.ts) ──
   {
-    name: 'list_notes',
-    description: 'List notes and ideas, with optional workspace filtering.',
+    name: 'list_ideas',
+    description: 'List ideas, with optional workspace filtering.',
     inputSchema: MCP_NOTE_LIST_INPUT,
     outputSchema: MCP_NOTE_LIST_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.95 },
   },
   {
-    name: 'get_note',
-    description: 'Retrieve full markdown content, title, tags, and metadata for a specific note.',
+    name: 'get_idea',
+    description: 'Retrieve full markdown content, title, tags, and metadata for a specific idea.',
     inputSchema: MCP_NOTE_GET_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.9 },
   },
   {
-    name: 'create_note',
-    description: 'Create a new markdown note or idea, optionally linking it to a workspace.',
+    name: 'create_idea',
+    description: 'Create a new markdown idea, optionally linking it to a workspace.',
     inputSchema: MCP_NOTE_CREATE_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },
   },
   {
-    name: 'update_note',
-    description: 'Update the title, content, or visibility of an existing note.',
+    name: 'update_idea',
+    description: 'Update the title, content, or visibility of an existing idea.',
     inputSchema: MCP_NOTE_UPDATE_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.85 },
   },
   {
-    name: 'delete_note',
-    description: 'Move a note to trash or delete it.',
+    name: 'delete_idea',
+    description: 'Move an idea to trash or delete it.',
     inputSchema: MCP_NOTE_DELETE_INPUT,
     outputSchema: MCP_SUCCESS_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: true, priority: 0.6 },
@@ -443,7 +443,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   },
   {
     name: 'list_collaborators',
-    description: 'List collaborators on any resource (note, goal, event, form, vault, flow, workspace).',
+    description: 'List collaborators on any resource (idea, goal, event, form, vault, flow, workspace).',
     inputSchema: MCP_COLLAB_LIST_INPUT,
     outputSchema: MCP_COLLAB_LIST_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.75 },
@@ -503,14 +503,14 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   // ── 10. Discussion Threads ──
   {
     name: 'list_threads',
-    description: 'List discussion threads, optionally filtered by parent object (workspace, note, goal).',
+    description: 'List discussion threads, optionally filtered by parent object (workspace, idea, goal).',
     inputSchema: MCP_THREAD_LIST_INPUT,
     outputSchema: MCP_THREAD_LIST_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.78 },
   },
   {
     name: 'ensure_thread',
-    description: 'Get or create the discussion thread for a parent object (workspace, note, goal).',
+    description: 'Get or create the discussion thread for a parent object (workspace, idea, goal).',
     inputSchema: MCP_THREAD_ENSURE_INPUT,
     outputSchema: THREAD_RECORD_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.8 },
@@ -645,7 +645,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'export_user_data',
     description:
-      'Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: notes, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.',
+      'Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -653,7 +653,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
           type: 'array',
           items: {
             type: 'string',
-            enum: ['notes', 'goals', 'forms', 'events', 'secrets', 'codes', 'workspaces', 'profile'],
+            enum: ['ideas', 'goals', 'forms', 'events', 'secrets', 'codes', 'workspaces', 'profile'],
           },
           description: 'Categories to include. Defaults to everything.',
         },

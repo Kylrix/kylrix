@@ -53,10 +53,10 @@ const FEATURE_CONTEXT_HIGHLIGHTS: Record<string, { desc: string; fix: string; ti
     desc: 'Direct project invitations and shared scopes are on paid tiers.',
     fix: 'Upgrade to co-author and share full project workspaces.',
   },
-  'Pinned Notes': {
+  'Pinned Ideas': {
     title: 'Unlimited Pinned Items',
     desc: 'Keep essential objects front and center.',
-    fix: 'Upgrade to pin unlimited ideas, notes, goals, and forms.',
+    fix: 'Upgrade to pin unlimited ideas, goals, and forms.',
   },
   'Article Mode': {
     title: 'Long-Form Article Publishing',

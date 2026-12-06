@@ -37,7 +37,7 @@ export const BUILTIN_OBJECT_WORKFLOWS: BuiltinObjectWorkflow[] = [
   {
     id: 'wf-convert-goal-idea',
     name: 'Create Idea from Goal',
-    description: 'Transform goal objective and tasks back into a conceptual idea note.',
+    description: 'Transform goal objective and tasks back into a conceptual idea.',
     targetObjectTypes: ['goal'],
     icon: 'FileText',
     requiresAI: true,
@@ -47,12 +47,12 @@ export const BUILTIN_OBJECT_WORKFLOWS: BuiltinObjectWorkflow[] = [
   {
     id: 'wf-create-idea-event',
     name: 'Create Idea from Event',
-    description: 'Extract takeaways, meeting notes, and research points from calendar event.',
+    description: 'Extract takeaways, meeting summaries, and research points from calendar event.',
     targetObjectTypes: ['event'],
     icon: 'FileText',
     requiresAI: true,
     handlerKind: 'convert_event_to_idea',
-    promptTemplate: 'Summarize meeting/event notes and draft key ideas and follow-ups. Title: {{title}}\nDetails: {{content}}',
+    promptTemplate: 'Summarize meeting/event takeaways and draft key ideas and follow-ups. Title: {{title}}\nDetails: {{content}}',
   },
   {
     id: 'wf-create-goal-event',

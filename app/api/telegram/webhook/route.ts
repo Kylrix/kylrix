@@ -867,7 +867,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       await sendTelegramMessage(
         chatId,
         '🎉 <b>Successfully Paired!</b>\n\n' +
-          'Your Telegram account is now securely linked to Kylrix. Everything you type here seamlessly creates, reads, and updates your sovereign notes and goals.\n\n' +
+          'Your Telegram account is now securely linked to Kylrix. Everything you type here seamlessly creates, reads, and updates your sovereign ideas and goals.\n\n' +
           'Tap a button below to explore your workspace:',
         buildMainMenuMarkup()
       );
@@ -882,7 +882,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       await sendTelegramMessage(
         chatId,
         '👋 <b>Welcome to Kylrix Bot!</b>\n\n' +
-          'To connect your account and enable two-way CRUD for notes, tasks, and goals:\n' +
+          'To connect your account and enable two-way CRUD for ideas, tasks, and goals:\n' +
           '1. Open Kylrix at <a href="https://www.kylrix.space/app">www.kylrix.space</a>\n' +
           '2. Go to <b>Settings > Connect > Telegram</b>\n' +
           '3. Tap the pairing link to connect instantly.'
@@ -1004,7 +1004,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       await sendTelegramMessage(
         chatId,
         `⚡ <b>Quick Capture Mode</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n` +
-          'Simply send any thought, link, or note text and it will immediately save to your Kylrix workspace!'
+          'Simply send any thought, link, or idea and it will immediately save to your Kylrix workspace!'
       );
       return { success: true };
     }

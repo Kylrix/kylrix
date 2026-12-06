@@ -617,7 +617,7 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
 
   if (a === 'tools') {
     const err = new Error(
-      'Use REST resource routes (e.g. POST /api/v1/notes). Tool execution is not a public API.',
+      'Use REST resource routes (e.g. POST /api/v1/ideas). Tool execution is not a public API.',
     );
     (err as any).status = 410;
     (err as any).code = 'gone';

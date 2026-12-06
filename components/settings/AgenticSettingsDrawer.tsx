@@ -972,7 +972,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                 </div>
 
                 <p className="text-xs text-white/45 m-0">
-                  Scope: <code className="font-mono text-[#818cf8]">agents:provision</code> — registers the agent and mints its own workspace token. Does not access your notes or vault.
+                  Scope: <code className="font-mono text-[#818cf8]">agents:provision</code> — registers the agent and mints its own workspace token. Does not access your ideas or vault.
                 </p>
               </div>
             ) : (

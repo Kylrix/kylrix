@@ -22,7 +22,7 @@ The desktop navigation (`components/UnifiedLeftSidebar.tsx`) organizes primary w
 
 | Section | Icon | Route | Purpose |
 |---|---|---|---|
-| **Ideas & Forms** | `NotesIcon` / `FormsIcon` | `/app` & `/forms` | Notes compose canvas & public form builder |
+| **Ideas & Forms** | `NotesIcon` / `FormsIcon` | `/app` & `/forms` | Ideas compose canvas & public form builder |
 | **Goals & Events** | `GoalsIcon` / `EventsIcon` | `/goals` & `/events` | Goal milestones & calendar events |
 | **Vault & TOTPs** | `VaultIcon` / `TotpIcon` | `/vault` & `/vault/totp` | E2EE password manager & 2FA authenticator |
 | **Settings** | `SettingsIcon` | `/settings` | Security, developer PATs, WebMCP & profile settings |

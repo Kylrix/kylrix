@@ -352,18 +352,18 @@ export function SidekickDrawer({
       } else if (actionType === 'note') {
         const { createNote } = await import('@/lib/actions/client-ops');
         const noteTitle = promptText ? promptText.replace(/^draft\s+(a\s+)?(note|summary)\s*(for|on)?\s*/i, '').trim() : `Summary of ${target.title || target.type}`;
-        const formattedTitle = noteTitle ? noteTitle.charAt(0).toUpperCase() + noteTitle.slice(1) : `Note: ${target.title || target.type}`;
+        const formattedTitle = noteTitle ? noteTitle.charAt(0).toUpperCase() + noteTitle.slice(1) : `Idea: ${target.title || target.type}`;
         const newNote = await createNote({
           title: formattedTitle,
-          content: `### Executive Note for ${target.title || target.type}\n\n**Source Object:** ${target.type} (${target.id})\n\n**Context:**\n${target.content || 'N/A'}`,
+          content: `### Executive Idea for ${target.title || target.type}\n\n**Source Object:** ${target.type} (${target.id})\n\n**Context:**\n${target.content || 'N/A'}`,
           tags: target.tags || ['sidekick', 'ai'],
           isPublic: false,
         });
-        toast.success(`Note created: ${newNote.title}`);
+        toast.success(`Idea created: ${newNote.title}`);
         const assistantMsg: ChatMsg = {
           id: `a_${Date.now()}`,
           role: 'assistant',
-          content: `💡 **Created Note:** **"${newNote.title}"**\n\nSaved to Ideas & Notes with relevant context from this ${target.type}.`,
+          content: `💡 **Created Idea:** **"${newNote.title}"**\n\nSaved to Ideas with relevant context from this ${target.type}.`,
         };
         const updated = [...messages, assistantMsg];
         setMessages(updated);
@@ -671,7 +671,7 @@ export function SidekickDrawer({
                       className="p-2.5 rounded-xl bg-[#0A0908] border border-white/5 hover:border-emerald-500/30 hover:bg-emerald-500/5 transition-all text-left flex items-center gap-2 cursor-pointer group"
                     >
                       <FileText size={15} className="text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
-                      <span className="text-xs font-bold text-white/80 group-hover:text-white">Draft Summary Note</span>
+                      <span className="text-xs font-bold text-white/80 group-hover:text-white">Draft Summary Idea</span>
                     </button>
 
                     <button

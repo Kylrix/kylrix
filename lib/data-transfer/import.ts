@@ -152,7 +152,7 @@ export async function importExportBundle(
       summary.notes += 1;
     } catch (error) {
       summary.failed += 1;
-      summary.errors.push(`Note "${cleanText(row.title, 60) || 'Untitled'}": ${(error as Error).message}`);
+      summary.errors.push(`Idea "${cleanText(row.title, 60) || 'Untitled'}": ${(error as Error).message}`);
     }
   }
 
@@ -210,8 +210,8 @@ export async function importMarkdownSections(
   for (const section of selected) {
     done += 1;
     const kind = section.suggestedKind;
-    onProgress?.(kind === 'goal' ? 'Importing goals…' : 'Importing notes…', done, selected.length);
-    const title = (section.title || 'Imported note').trim().slice(0, 180);
+    onProgress?.(kind === 'goal' ? 'Importing goals…' : 'Importing ideas…', done, selected.length);
+    const title = (section.title || 'Imported idea').trim().slice(0, 180);
     try {
       if (kind === 'goal') {
         const id = createId('goal');

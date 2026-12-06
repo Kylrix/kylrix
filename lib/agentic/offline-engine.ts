@@ -17,9 +17,9 @@ export interface OfflineActionChip {
 }
 
 export const WORKSPACE_SLASH_COMMANDS: OfflineActionChip[] = [
-  { label: '/note', command: '/note ', description: 'Create a note immediately in this workspace' },
+  { label: '/idea', command: '/idea ', description: 'Create an idea immediately in this workspace' },
   { label: '/goal', command: '/goal ', description: 'Create an actionable goal in this workspace' },
-  { label: '/search', command: '/search ', description: 'Search notes, goals, and items locally' },
+  { label: '/search', command: '/search ', description: 'Search ideas, goals, and items locally' },
   { label: '/vault', command: '/vault ', description: 'Find credentials or open vault' },
 ];
 
@@ -67,8 +67,8 @@ export function parseOfflineIntent(prompt: string): {
   if (!text) return null;
 
   // Slash commands
-  if (text.startsWith('/note')) {
-    return { verb: 'create', entity: 'note', argument: text.replace(/^\/note\s*/i, '').trim() };
+  if (text.startsWith('/idea') || text.startsWith('/note')) {
+    return { verb: 'create', entity: 'note', argument: text.replace(/^\/(?:idea|note)\s*/i, '').trim() };
   }
   if (text.startsWith('/goal')) {
     return { verb: 'create', entity: 'goal', argument: text.replace(/^\/goal\s*/i, '').trim() };
@@ -82,7 +82,7 @@ export function parseOfflineIntent(prompt: string): {
 
   // Verb-Noun Heuristics
   // create | draft | add note [title]
-  const noteMatch = text.match(/^(?:create|draft|add)\s+(?:a\s+)?note\s*(?::\s*|\s+)?(.+)?$/i);
+  const noteMatch = text.match(/^(?:create|draft|add)\s+(?:an?\s+)?(?:idea|note)\s*(?::\s*|\s+)?(.+)?$/i);
   if (noteMatch) {
     return { verb: 'create', entity: 'note', argument: (noteMatch[1] || '').trim() };
   }
@@ -134,13 +134,13 @@ export async function executeDeterministicOfflineIntent(
     return {
       handled: false,
       type: 'unknown',
-      summary: `I'm running in offline mode. You can use quick actions like \`/note\`, \`/goal\`, or \`/search\` to manage items locally.`,
+      summary: `I'm running in offline mode. You can use quick actions like \`/idea\`, \`/goal\`, or \`/search\` to manage items locally.`,
     };
   }
 
   // 1. Create Note
   if (intent.verb === 'create' && intent.entity === 'note') {
-    const rawTitle = intent.argument || 'Untitled Note';
+    const rawTitle = intent.argument || 'Untitled Idea';
     const noteId = `note_${ulid()}`;
     const nowIso = new Date().toISOString();
     const isCustomWs = wsId !== 'personal' && wsId !== 'inbox' && wsId !== 'default';
@@ -173,7 +173,7 @@ export async function executeDeterministicOfflineIntent(
     return {
       handled: true,
       type: 'create_note',
-      summary: `Created note: **${rawTitle}** locally. It will sync automatically when back online.`,
+      summary: `Created idea: **${rawTitle}** locally. It will sync automatically when back online.`,
       toolCall: {
         toolKey: 'create_note',
         specifier: noteId,
@@ -298,10 +298,10 @@ export async function executeDeterministicOfflineIntent(
 
     let summaryText = `**Local Search Results for "${intent.argument}":**\n\n`;
     if (!matchedNotes.length && !matchedGoals.length) {
-      summaryText += `No matching local notes or goals found.`;
+      summaryText += `No matching local ideas or goals found.`;
     } else {
       if (matchedNotes.length) {
-        summaryText += `**Notes:**\n` + matchedNotes.map((n) => `- ${n.title || 'Untitled'}`).join('\n') + `\n\n`;
+        summaryText += `**Ideas:**\n` + matchedNotes.map((n) => `- ${n.title || 'Untitled'}`).join('\n') + `\n\n`;
       }
       if (matchedGoals.length) {
         summaryText += `**Goals:**\n` + matchedGoals.map((g) => `- [${g.status === 'completed' ? 'x' : ' '}] ${g.title || 'Untitled'}`).join('\n');
@@ -335,7 +335,7 @@ export async function executeDeterministicOfflineIntent(
   return {
     handled: false,
     type: 'unknown',
-    summary: `Unknown offline command. Try \`/note\`, \`/goal\`, or \`/search\`.`,
+    summary: `Unknown offline command. Try \`/idea\`, \`/goal\`, or \`/search\`.`,
   };
 }
 

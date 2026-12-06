@@ -131,7 +131,7 @@ Bridge your sovereign Kylrix workspace into Cursor, Windsurf, or Claude Code:
 ### Ideas & Articles
 | Command | Description |
 |---|---|
-| `kylrix ideas list` | List sovereign ideas and notes |
+| `kylrix ideas list` | List your ideas |
 | `kylrix ideas get <id>` | View idea content |
 | `kylrix ideas create <title>` | Create a new idea (`--content`, `--category`, `--tags`) |
 | `kylrix ideas update <id>` | Update idea title or content |

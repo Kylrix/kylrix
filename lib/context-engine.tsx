@@ -192,9 +192,9 @@ export function LocalContextProvider({ children }: { children: React.ReactNode }
             let actionHref = '';
 
             if (app === 'note') {
-              title = 'Quick Note Shortcut';
-              description = 'You frequently manage notes. Jump straight back to your workspace notes?';
-              actionLabel = 'Write note';
+              title = 'Quick Idea Shortcut';
+              description = 'You frequently manage ideas. Jump straight back to your workspace ideas?';
+              actionLabel = 'Write idea';
               actionHref = '/app';
             } else if (app === 'projects') {
               title = 'Workflow Hub Suggestion';

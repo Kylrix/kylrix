@@ -383,10 +383,10 @@ function NoteDetailContainer({
         await deleteNote(id);
         removeNote(id);
         invalidate(`note_${id}`);
-        showSuccess('Deleted', 'Note removed');
+        showSuccess('Deleted', 'Idea removed');
         onBack();
       } catch {
-        showError('Delete failed', 'Could not delete the note.');
+        showError('Delete failed', 'Could not delete the idea.');
       }
     },
     [invalidate, onBack, removeNote, showError, showSuccess],

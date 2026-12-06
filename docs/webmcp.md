@@ -13,7 +13,7 @@ Instead of relying on fragile DOM scraping or vision-based screenshot clicking, 
 ```mermaid
 graph LR
   A[AI Agent / ChatGPT / Chrome] -->|navigator.modelContext.listTools()| B[Kylrix Web App]
-  A -->|executeTool('kylrix_create_note', args)| B
+  A -->|executeTool('kylrix_create_idea', args)| B
   B -->|Secure LocalEngine & Client Operations| C[Encrypted Database & Reactive Store]
   B -->|Returns JSON Schema Result| A
 ```
@@ -44,11 +44,11 @@ Navigate to **Settings → Developers** or click the **WebMCP Status Badge** in 
 | Tool Name | Category | Description |
 | :--- | :--- | :--- |
 | `kylrix_get_app_context` | `system` | Retrieves active workspace, route location, and client capabilities. |
-| `kylrix_list_notes` | `notes` | Searches and lists notes in the active workspace. |
-| `kylrix_create_note` | `notes` | Creates a new note with markdown content and tags. |
-| `kylrix_get_note` | `notes` | Retrieves full note details and markdown body. |
-| `kylrix_update_note` | `notes` | Modifies existing note title, body, or tags. |
-| `kylrix_delete_note` | `notes` | Moves a note to trash. |
+| `kylrix_list_ideas` | `ideas` | Searches and lists ideas in the active workspace. |
+| `kylrix_create_idea` | `ideas` | Creates a new idea with markdown content and tags. |
+| `kylrix_get_idea` | `ideas` | Retrieves full idea details and markdown body. |
+| `kylrix_update_idea` | `ideas` | Modifies existing idea title, body, or tags. |
+| `kylrix_delete_idea` | `ideas` | Moves an idea to trash. |
 | `kylrix_list_goals` | `goals` | Lists tracked goals and progress milestones. |
 | `kylrix_create_goal` | `goals` | Creates a new tracked goal. |
 | `kylrix_list_workspaces` | `workspaces` | Lists user workspaces and projects. |
@@ -71,8 +71,8 @@ You can test WebMCP in the browser console on any Kylrix page:
 const tools = await navigator.modelContext.listTools();
 console.log(tools);
 
-// 2. Create a note through WebMCP
-const res = await navigator.modelContext.executeTool('kylrix_create_note', {
+// 2. Create an idea through WebMCP
+const res = await navigator.modelContext.executeTool('kylrix_create_idea', {
   title: 'WebMCP Agent Briefing',
   content: 'Captured live via browser modelContext invocation.',
   tags: ['webmcp', 'w3c', 'hackathon']

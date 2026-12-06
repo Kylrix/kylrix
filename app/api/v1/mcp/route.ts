@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     name: getProductName().toLowerCase().replace(/\s+/g, '-'),
     displayName: getProductName(),
-    description: `${getProductName()} Model Context Protocol (MCP) Server — Connect agents and LLMs to sovereign workspaces, notes, goals, calendar events, forms, flows, chats, and vault objects.`,
+    description: `${getProductName()} Model Context Protocol (MCP) Server — Connect agents and LLMs to sovereign workspaces, ideas, goals, calendar events, forms, flows, chats, and vault objects.`,
     version: KYLRIX_MCP_VERSION,
     homepage: getProductSiteUrl(),
     iconUrl: `${getProductSiteUrl()}/apple-touch-icon.png`,

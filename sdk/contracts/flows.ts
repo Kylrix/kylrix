@@ -128,7 +128,7 @@ export const MCP_FLOW_BINDING_INPUT = {
       description: 'Allowed surfaces for this scope',
     },
     workspaceId: { type: 'string', description: 'Workspace ID to scope the binding' },
-    entityKind: { type: 'string', description: 'Object kind (note, goal, event, form, vault...)' },
+    entityKind: { type: 'string', description: 'Object kind (idea, goal, event, form, vault...)' },
     entityId: { type: 'string', description: 'Object ID to scope the binding' },
     config: { type: 'object', description: 'Flow config values for this scope' },
   },

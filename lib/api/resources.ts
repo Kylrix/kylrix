@@ -246,7 +246,7 @@ async function assertOwnedNote(tables: SystemTablesPort, actor: ApiActor, id: st
     .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
     .catch(() => null)) as any;
   if (!row || (row.userId !== actor.userId && !row.isPublic && !row.isGuest && !row.isPublished)) {
-    notFound('Note not found');
+    notFound('Idea not found');
   }
   if (row.userId === actor.userId) {
     await assertObjectInWorkspace(tables, actor, 'note', id, row);
@@ -273,7 +273,7 @@ async function assertNoteOwner(tables: SystemTablesPort, actor: ApiActor, id: st
     .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
     .catch(() => null)) as any;
   if (!row || row.userId !== actor.userId) {
-    notFound('Note not found');
+    notFound('Idea not found');
   }
   await assertObjectInWorkspace(tables, actor, 'note', id, row);
   return row;
@@ -767,7 +767,7 @@ export const ApiResources = {
       .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
       .catch(() => null)) as any;
     if (!row || (!row.isPublic && !row.isGuest && !row.isPublished)) {
-      notFound('Note not found or is not shared publicly');
+      notFound('Idea not found or is not shared publicly');
     }
     return shapeNote(row);
   },
@@ -776,11 +776,11 @@ export const ApiResources = {
     requireScope(actor, 'notes:write');
     const title = clampNoteTitle(String(body?.title || '').trim() || 'Untitled', 'Untitled');
     const content = body?.content != null ? String(body.content) : '';
-    assertContentLimit(content, CONTENT_LIMITS.noteFree, 'Note content');
+    assertContentLimit(content, CONTENT_LIMITS.noteFree, 'Idea content');
     const requestedWs = body?.workspaceId || body?.projectId ? String(body.workspaceId || body.projectId) : null;
     const wsId = enforceWorkspaceJailing(actor, requestedWs);
     if (!wsId && isWorkspaceJailed(actor)) {
-      throw new WorkspaceJailError('Creating personal notes is forbidden for jailed workspace actors');
+      throw new WorkspaceJailError('Creating personal ideas is forbidden for jailed workspace actors');
     }
     const tables = systemTables();
     const now = new Date().toISOString();
@@ -886,7 +886,7 @@ export const ApiResources = {
           .catch(() => null);
         // Grandfather oversized legacy notes: only enforce growth past the free cap.
         if (textLength((current as any)?.content) <= CONTENT_LIMITS.noteFree) {
-          assertContentLimit(nextContent, CONTENT_LIMITS.noteFree, 'Note content');
+          assertContentLimit(nextContent, CONTENT_LIMITS.noteFree, 'Idea content');
         }
       }
       patch.content = nextContent;

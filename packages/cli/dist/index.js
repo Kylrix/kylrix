@@ -4987,7 +4987,7 @@ function buildInstructionBlock(apiBase, mcpUrl) {
     BLOCK_BEGIN,
     "## Kylrix MCP",
     "",
-    `Use the \`kylrix\` MCP server at ${mcpUrl} for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
+    `Use the \`kylrix\` MCP server at ${mcpUrl} for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
     `Authenticate with \`Authorization: Bearer kyl_pat_\u2026\` \u2014 mint a token at ${apiBase}/settings?tab=developers.`,
     "",
     `Prefer MCP tools. If a capability is not exposed as an MCP tool, run \`kylrix <domain> \u2026\` or call the REST API at ${apiBase}/api/v1.`,
@@ -5017,7 +5017,7 @@ ${block}
 function skillMarkdown(mcpUrl) {
   return `---
 name: kylrix-mcp
-description: Use Kylrix MCP tools for notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.
+description: Use Kylrix MCP tools for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.
 ---
 
 # Kylrix MCP
@@ -5025,7 +5025,7 @@ description: Use Kylrix MCP tools for notes, goals, events, forms, flows, chats,
 Endpoint: ${mcpUrl}
 Auth: \`Authorization: Bearer kyl_pat_\u2026\` \u2014 never commit the token.
 
-Tools include \`list_notes\`, \`get_note\`, \`create_note\`, \`update_note\`, \`delete_note\`,
+Tools include \`list_ideas\`, \`get_idea\`, \`create_idea\`, \`update_idea\`, \`delete_idea\`,
 \`list_goals\`, \`create_goal\`, \`list_events\`, \`create_event\`, \`list_forms\`, \`list_flows\`,
 \`list_chats\`, \`send_chat_message\`, \`list_workspaces\`, \`list_tags\`, \`list_trash\`, and vault metadata tools.
 
@@ -8401,7 +8401,7 @@ import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc28 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.28";
+var CURRENT_VERSION = "1.0.30";
 var CACHE_DIR = path9.join(os5.homedir(), ".kylrix");
 var CACHE_FILE = path9.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -28663,23 +28663,23 @@ var MCP_NOTE_LIST_INPUT = {
   type: "object",
   properties: {
     workspaceId: { type: "string", description: "Optional workspace ID filter" },
-    limit: { type: "number", description: "Maximum number of notes to return (default: 25)" }
+    limit: { type: "number", description: "Maximum number of ideas to return (default: 25)" }
   }
 };
 var MCP_NOTE_GET_INPUT = {
   type: "object",
   properties: {
-    id: { type: "string", description: "Note ID to retrieve" }
+    id: { type: "string", description: "Idea ID to retrieve" }
   },
   required: ["id"]
 };
 var MCP_NOTE_CREATE_INPUT = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Title of the note" },
+    title: { type: "string", description: "Title of the idea" },
     content: { type: "string", description: "Markdown body content" },
-    workspaceId: { type: "string", description: "Optional workspace ID to bind this note to" },
-    isPublic: { type: "boolean", description: "Whether the note is accessible via public share link" },
+    workspaceId: { type: "string", description: "Optional workspace ID to bind this idea to" },
+    isPublic: { type: "boolean", description: "Whether the idea is accessible via public share link" },
     tags: { type: "array", items: { type: "string" }, description: "Optional list of tag names" }
   },
   required: ["title"]
@@ -28687,8 +28687,8 @@ var MCP_NOTE_CREATE_INPUT = {
 var MCP_NOTE_UPDATE_INPUT = {
   type: "object",
   properties: {
-    id: { type: "string", description: "ID of the note to update" },
-    title: { type: "string", description: "Updated note title" },
+    id: { type: "string", description: "ID of the idea to update" },
+    title: { type: "string", description: "Updated idea title" },
     content: { type: "string", description: "Updated markdown content" },
     isPublic: { type: "boolean", description: "Public share status" },
     tags: { type: "array", items: { type: "string" }, description: "Updated list of tag names" }
@@ -28698,7 +28698,7 @@ var MCP_NOTE_UPDATE_INPUT = {
 var MCP_NOTE_DELETE_INPUT = {
   type: "object",
   properties: {
-    id: { type: "string", description: "ID of the note to delete" }
+    id: { type: "string", description: "ID of the idea to delete" }
   },
   required: ["id"]
 };
@@ -28899,7 +28899,7 @@ var getGoalInputZod = external_exports.object({
 });
 var AGENTIC_TOOL_SCHEMAS = {
   create_note: noteCreateInputZod.extend({
-    content: external_exports.string().describe("Full markdown content of the note")
+    content: external_exports.string().describe("Full markdown content of the idea")
   }),
   update_note: noteUpdateInputZod.extend({
     patches: external_exports.array(external_exports.object({
@@ -29172,7 +29172,7 @@ var MCP_FLOW_BINDING_INPUT = {
       description: "Allowed surfaces for this scope"
     },
     workspaceId: { type: "string", description: "Workspace ID to scope the binding" },
-    entityKind: { type: "string", description: "Object kind (note, goal, event, form, vault...)" },
+    entityKind: { type: "string", description: "Object kind (idea, goal, event, form, vault...)" },
     entityId: { type: "string", description: "Object ID to scope the binding" },
     config: { type: "object", description: "Flow config values for this scope" }
   },
@@ -29224,7 +29224,7 @@ var MCP_COLLAB_RESOURCE_INPUT = {
   properties: {
     resourceType: {
       type: "string",
-      description: "Resource kind: note, goal, event, form, vault, flow, workspace"
+      description: "Resource kind: idea, goal, event, form, vault, flow, workspace"
     },
     resourceId: { type: "string", description: "Resource row ID" }
   },
@@ -29297,7 +29297,7 @@ var MCP_THREAD_LIST_INPUT = {
   properties: {
     parent_kind: {
       type: "string",
-      description: "Parent object type: workspace, note, goal, \u2026"
+      description: "Parent object type: workspace, idea, goal, \u2026"
     },
     parent_id: { type: "string", description: "Parent object ID" },
     limit: { type: "number", description: "Max threads to return (default: 25)" }
@@ -29737,38 +29737,38 @@ var MCP_TOOL_ENTRIES = [
     outputSchema: MCP_SUCCESS_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.6 }
   },
-  // ── 3. Notes & Ideas (schemas from sdk/contracts/notes.ts) ──
+  // ── 3. Ideas (schemas from sdk/contracts/notes.ts) ──
   {
-    name: "list_notes",
-    description: "List notes and ideas, with optional workspace filtering.",
+    name: "list_ideas",
+    description: "List ideas, with optional workspace filtering.",
     inputSchema: MCP_NOTE_LIST_INPUT,
     outputSchema: MCP_NOTE_LIST_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.95 }
   },
   {
-    name: "get_note",
-    description: "Retrieve full markdown content, title, tags, and metadata for a specific note.",
+    name: "get_idea",
+    description: "Retrieve full markdown content, title, tags, and metadata for a specific idea.",
     inputSchema: MCP_NOTE_GET_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.9 }
   },
   {
-    name: "create_note",
-    description: "Create a new markdown note or idea, optionally linking it to a workspace.",
+    name: "create_idea",
+    description: "Create a new markdown idea, optionally linking it to a workspace.",
     inputSchema: MCP_NOTE_CREATE_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.9 }
   },
   {
-    name: "update_note",
-    description: "Update the title, content, or visibility of an existing note.",
+    name: "update_idea",
+    description: "Update the title, content, or visibility of an existing idea.",
     inputSchema: MCP_NOTE_UPDATE_INPUT,
     outputSchema: NOTE_RECORD_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.85 }
   },
   {
-    name: "delete_note",
-    description: "Move a note to trash or delete it.",
+    name: "delete_idea",
+    description: "Move an idea to trash or delete it.",
     inputSchema: MCP_NOTE_DELETE_INPUT,
     outputSchema: MCP_SUCCESS_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: true, priority: 0.6 }
@@ -29976,7 +29976,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "list_collaborators",
-    description: "List collaborators on any resource (note, goal, event, form, vault, flow, workspace).",
+    description: "List collaborators on any resource (idea, goal, event, form, vault, flow, workspace).",
     inputSchema: MCP_COLLAB_LIST_INPUT,
     outputSchema: MCP_COLLAB_LIST_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.75 }
@@ -30034,14 +30034,14 @@ var MCP_TOOL_ENTRIES = [
   // ── 10. Discussion Threads ──
   {
     name: "list_threads",
-    description: "List discussion threads, optionally filtered by parent object (workspace, note, goal).",
+    description: "List discussion threads, optionally filtered by parent object (workspace, idea, goal).",
     inputSchema: MCP_THREAD_LIST_INPUT,
     outputSchema: MCP_THREAD_LIST_OUTPUT,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.78 }
   },
   {
     name: "ensure_thread",
-    description: "Get or create the discussion thread for a parent object (workspace, note, goal).",
+    description: "Get or create the discussion thread for a parent object (workspace, idea, goal).",
     inputSchema: MCP_THREAD_ENSURE_INPUT,
     outputSchema: THREAD_RECORD_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.8 }
@@ -30171,7 +30171,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "export_user_data",
-    description: "Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: notes, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.",
+    description: "Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.",
     inputSchema: {
       type: "object",
       properties: {
@@ -30179,7 +30179,7 @@ var MCP_TOOL_ENTRIES = [
           type: "array",
           items: {
             type: "string",
-            enum: ["notes", "goals", "forms", "events", "secrets", "codes", "workspaces", "profile"]
+            enum: ["ideas", "goals", "forms", "events", "secrets", "codes", "workspaces", "profile"]
           },
           description: "Categories to include. Defaults to everything."
         },
@@ -30434,13 +30434,13 @@ workspaces.command("delete <id>").description("Delete a workspace by ID").action
 workspaces.command("switch <id>").alias("use").description("Set the default active workspace for all subsequent CLI commands").action((id, cmdOpts) => switchWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));
 workspaces.command("current").alias("context").description("Show the currently active workspace and session context").action((cmdOpts) => currentWorkspaceCommand(cmdOpts));
 workspaces.command("clear").alias("unuse").description("Reset active workspace back to Personal Virtual Workspace").action((cmdOpts) => clearWorkspaceCommand(cmdOpts));
-program.command("connect").description("Autonomously detect or connect external coding tools (Claude, Cursor, Antigravity, Windsurf, Codex, Kiro)").option("-c, --client <name>", "Tool client name (claude, cursor, antigravity, windsurf, codex, kiro, vscode)").option("-d, --directory <dir>", "Target project directory (defaults to current working directory)").option("-w, --workspace <id>", "Optionally link connected tool to a specific workspace ID").option("-p, --project <id>", "Alias for --workspace").option("--context <text>", "Initial contextual memory or notes to seed for this directory").option("--detect", "Force scan and display installed coding tools").action((cmdOpts) => connectCommand({ ...program.opts(), ...cmdOpts }));
+program.command("connect").description("Autonomously detect or connect external coding tools (Claude, Cursor, Antigravity, Windsurf, Codex, Kiro)").option("-c, --client <name>", "Tool client name (claude, cursor, antigravity, windsurf, codex, kiro, vscode)").option("-d, --directory <dir>", "Target project directory (defaults to current working directory)").option("-w, --workspace <id>", "Optionally link connected tool to a specific workspace ID").option("-p, --project <id>", "Alias for --workspace").option("--context <text>", "Initial contextual memory or ideas to seed for this directory").option("--detect", "Force scan and display installed coding tools").action((cmdOpts) => connectCommand({ ...program.opts(), ...cmdOpts }));
 program.command("connect-status").alias("tools").description("Inspect connected coding tools, directory contexts, and cross-tool synthesized knowledge").option("-d, --directory <dir>", "Target directory filter").action((cmdOpts) => connectStatusCommand({ ...program.opts(), ...cmdOpts }));
 var setup = program.command("setup").description("One-command setup for Kylrix agent and IDE integrations");
 setup.command("agent [tool]").alias("agents").description(
   "Configure MCP, agent instructions, and the local skill for Claude, Cursor, Gemini, VS Code, Windsurf, or auto-detected tools"
 ).option("-d, --directory <dir>", "Project directory (defaults to the current working directory)").option("-g, --global", "Write to user-level config paths where supported (Cursor, Gemini)").option("--no-skill", "Skip installing the local kylrix-mcp skill").option("--no-block", "Skip the managed AGENTS.md/CLAUDE.md/GEMINI.md instruction block").action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
-var ideas = program.command("ideas").aliases(["idea", "notes"]).description("Manage sovereign ideas and notes");
+var ideas = program.command("ideas").aliases(["idea"]).description("Manage your ideas");
 ideas.command("list").description("List ideas in active workspace or personal store").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
 ideas.command("get <id>").description("Get full idea content and metadata").action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("create <title>").description("Create a new idea").option("-c, --content <text>", "Idea body content").option("--category <category>", "Idea category", "general").option("--tags <tags>", "Comma-separated tag list").action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
@@ -30550,7 +30550,7 @@ threads.command("messages <threadId>").description("Read messages in a thread").
 threads.command("send <threadId> <message>").description("Post a message into a thread").action(
   (threadId, message, cmdOpts) => sendThreadMessageCommand(threadId, message, { ...program.opts(), ...cmdOpts })
 );
-var collaborators = program.command("collaborators").alias("collab").description("Share and manage access across any resource (notes, goals, workspaces)");
+var collaborators = program.command("collaborators").alias("collab").description("Share and manage access across any resource (ideas, goals, workspaces)");
 collaborators.command("list [resourceType] [resourceId]").alias("ls").description("List shared-with-me resources, or collaborators of a specific resource").action(
   (resourceType, resourceId, cmdOpts) => listCollaboratorsCommand({
     ...program.opts(),
@@ -30587,7 +30587,7 @@ var trash = program.command("trash").description("Inspect and restore soft-delet
 trash.command("list").description("List deleted items in trash").action((cmdOpts) => listTrashCommand({ ...program.opts(), ...cmdOpts }));
 trash.command("restore <kind> <id>").description("Restore a soft-deleted item").action((kind, id, cmdOpts) => restoreTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 trash.command("purge <kind> <id>").description("Permanently purge a deleted item").action((kind, id, cmdOpts) => purgeTrashCommand(kind, id, { ...program.opts(), ...cmdOpts }));
-program.command("export").description("Export your Kylrix data as a portable kylrix-export JSON bundle").option("-c, --categories <list>", "Comma-separated categories (notes,goals,forms,events,secrets,codes,workspaces,profile)").option("-o, --out <file>", 'Write to this file, or "-" for stdout').action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
+program.command("export").description("Export your Kylrix data as a portable kylrix-export JSON bundle").option("-c, --categories <list>", "Comma-separated categories (ideas,goals,forms,events,secrets,codes,workspaces,profile)").option("-o, --out <file>", 'Write to this file, or "-" for stdout').action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
 program.command("sync").description("Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace").option("--verify", "Verify the sync handshake with the cloud without pushing or pulling").action(
   (cmdOpts) => cmdOpts.verify ? verifySyncCommand({ ...program.opts(), ...cmdOpts }) : syncCommand({ ...program.opts(), ...cmdOpts })
 );

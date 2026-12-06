@@ -1,12 +1,12 @@
 # Kylrix VS Code Extension
 
-Official VS Code Extension for **Kylrix** — Sovereign AI Vault, Notes, 2FA Authenticator, and Cross-Tool Context Assistant.
+Official VS Code Extension for **Kylrix** — Sovereign AI Vault, Ideas, 2FA Authenticator, and Cross-Tool Context Assistant.
 
 ## Features
 
 - **Rich Activity Bar Sidebar**:
   - **Identity & Session**: Real-time account status, active workspace indicator, vault security state, and one-click cloud sync.
-  - **Notes & Ideas**: Sovereign local-first markdown note taking, article previews, categories, and instant cloud sync.
+  - **Ideas**: Sovereign local-first markdown idea capture, article previews, categories, and instant cloud sync.
   - **Goals & Progress**: Goal tracking with visual progress bars (`[████░░░░] 50%`) and status badges.
   - **Vault & Secrets**: Encrypted credentials, `.env` file injection (`Pull .env` / `Push .env`), and vault locking.
   - **2FA Authenticator**: Sovereign 2FA TOTP code generator with instant clipboard copy.

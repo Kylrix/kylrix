@@ -339,7 +339,7 @@ program
   .option('-d, --directory <dir>', 'Target project directory (defaults to current working directory)')
   .option('-w, --workspace <id>', 'Optionally link connected tool to a specific workspace ID')
   .option('-p, --project <id>', 'Alias for --workspace')
-  .option('--context <text>', 'Initial contextual memory or notes to seed for this directory')
+  .option('--context <text>', 'Initial contextual memory or ideas to seed for this directory')
   .option('--detect', 'Force scan and display installed coding tools')
   .action((cmdOpts) => connectCommand({ ...program.opts(), ...cmdOpts }));
 
@@ -368,7 +368,7 @@ setup
   .action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
 
 // ── 3. Ideas ──
-const ideas = program.command('ideas').aliases(['idea', 'notes']).description('Manage sovereign ideas and notes');
+const ideas = program.command('ideas').aliases(['idea']).description('Manage your ideas');
 
 ideas
   .command('list')
@@ -834,7 +834,7 @@ threads
 const collaborators = program
   .command('collaborators')
   .alias('collab')
-  .description('Share and manage access across any resource (notes, goals, workspaces)');
+  .description('Share and manage access across any resource (ideas, goals, workspaces)');
 
 collaborators
   .command('list [resourceType] [resourceId]')
@@ -969,7 +969,7 @@ trash
 program
   .command('export')
   .description('Export your Kylrix data as a portable kylrix-export JSON bundle')
-  .option('-c, --categories <list>', 'Comma-separated categories (notes,goals,forms,events,secrets,codes,workspaces,profile)')
+  .option('-c, --categories <list>', 'Comma-separated categories (ideas,goals,forms,events,secrets,codes,workspaces,profile)')
   .option('-o, --out <file>', 'Write to this file, or "-" for stdout')
   .action((cmdOpts) => exportDataCommand({ ...program.opts(), ...cmdOpts }));
 

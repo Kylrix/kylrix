@@ -104,7 +104,7 @@ export function PinnedNotesSidebar({ offset = 0, notes: providedNotes }: { offse
               '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' },
             }}
             size="small"
-            aria-label="Close pinned notes"
+            aria-label="Close pinned ideas"
           >
             <CloseIcon fontSize="small" />
           </IconButton>
@@ -141,13 +141,13 @@ export function PinnedNotesSidebar({ offset = 0, notes: providedNotes }: { offse
           <Box sx={{ py: 8, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
             <CircularProgress size={22} sx={{ color: '#6366F1' }} />
             <Typography variant="body2" sx={{ ml: 2, color: '#fff', fontWeight: 700, fontFamily: 'var(--font-satoshi), sans-serif' }}>
-              Loading pinned notes...
+              Loading pinned ideas...
             </Typography>
           </Box>
         ) : !loading && displayNotes.length === 0 ? (
           <Box sx={{ py: 8, px: 2, textAlign: 'center' }}>
             <Typography variant="body2" sx={{ color: '#fff', fontStyle: 'italic', fontFamily: 'var(--font-satoshi), sans-serif', fontSize: '0.85rem' }}>
-              No additional pinned notes in this workspace.
+              No additional pinned ideas in this workspace.
             </Typography>
           </Box>
         ) : (

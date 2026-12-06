@@ -239,8 +239,8 @@ function registerCoreTools() {
     id: 'objects.idea.create',
     domain: 'idea',
     action: 'create',
-    name: 'Create Idea (Note)',
-    description: 'Create a new markdown note/idea.',
+    name: 'Create Idea',
+    description: 'Create a new markdown idea.',
     parameters: {
       title: { type: 'string', description: 'Idea title', required: true },
       content: { type: 'string', description: 'Markdown content body', required: true },
@@ -274,10 +274,10 @@ function registerCoreTools() {
     id: 'objects.idea.read',
     domain: 'idea',
     action: 'read',
-    name: 'Read Idea (Note)',
+    name: 'Read Idea',
     description: 'Read an idea by ID or list user ideas.',
     parameters: {
-      id: { type: 'string', description: 'Note ID' },
+      id: { type: 'string', description: 'Idea ID' },
     },
     execute: async (params) => {
       const { getNoteAction, listNotesAction } = await import('@/lib/actions/notes');
@@ -294,10 +294,10 @@ function registerCoreTools() {
     id: 'objects.idea.update',
     domain: 'idea',
     action: 'update',
-    name: 'Update Idea (Note)',
-    description: 'Update an existing idea note.',
+    name: 'Update Idea',
+    description: 'Update an existing idea.',
     parameters: {
-      id: { type: 'string', description: 'Note ID', required: true },
+      id: { type: 'string', description: 'Idea ID', required: true },
       title: { type: 'string', description: 'New title' },
       content: { type: 'string', description: 'New content body' },
       tags: { type: 'array', description: 'Updated tag array' },
@@ -329,10 +329,10 @@ function registerCoreTools() {
     id: 'objects.idea.delete',
     domain: 'idea',
     action: 'delete',
-    name: 'Delete Idea (Note)',
-    description: 'Delete an idea note by ID.',
+    name: 'Delete Idea',
+    description: 'Delete an idea by ID.',
     parameters: {
-      id: { type: 'string', description: 'Note ID', required: true },
+      id: { type: 'string', description: 'Idea ID', required: true },
     },
     execute: async (params) => {
       const { deleteNoteAction } = await import('@/lib/actions/notes');

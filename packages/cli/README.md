@@ -72,7 +72,7 @@ kylrix server switch http://localhost:3005
 
 ### 4. Essential Commands
 
-#### Sovereign Ideas & Notes
+#### Sovereign Ideas
 ```bash
 # List ideas
 kylrix ideas list
@@ -192,7 +192,7 @@ Plug your sovereign Kylrix workspace into Cursor, Windsurf, Claude Code, or Anti
 | **Accounts** | `accounts list`, `switch`, `current`, `remove` | Multi-account profiles and switching under base URI silos |
 | **Servers** | `server list`, `switch`, `current`, `add`, `remove` | Backend base URIs, partitions, and self-hosted instances |
 | **Workspaces** | `workspaces list`, `get`, `create`, `delete`, `switch`, `current`, `clear` | Multi-workspace management & active scope switching |
-| **Ideas & Articles** | `ideas list`, `get`, `create`, `update`, `delete`, `articles` | Sovereign notes, brainstorms, and long-form articles |
+| **Ideas & Articles** | `ideas list`, `get`, `create`, `update`, `delete`, `articles` | Your ideas, brainstorms, and long-form articles |
 | **Goals** | `goals list`, `get`, `create`, `update`, `delete` | Objective and habit milestone tracking |
 | **Vault & Secrets** | `vault unlock`, `lock`, `status`, `list`, `get`, `create`, `delete` | End-to-end encrypted credentials and project `.env` files |
 | **2FA TOTP** | `totp list`, `code`, `create`, `delete` | Real-time 6-digit TOTP verification code generation |

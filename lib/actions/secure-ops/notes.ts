@@ -352,7 +352,7 @@ export async function createNoteSecure(data: any, jwt?: string): Promise<any> {
   assertContentLimit(
     validated.content || '',
     wantsArticle ? CONTENT_LIMITS.noteArticle : CONTENT_LIMITS.noteFree,
-    wantsArticle ? 'Article content' : 'Note content',
+    wantsArticle ? 'Article content' : 'Idea content',
   );
 
   const createWorkspaceId = data?.workspaceId ?? data?.projectId ?? null;
@@ -439,7 +439,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
       const limit = isArticle ? CONTENT_LIMITS.noteArticle : CONTENT_LIMITS.noteFree;
       // Grandfather rows saved before limits existed: never block edits to oversized legacy notes.
       if (textLength(existingRow?.content) <= limit) {
-        assertContentLimit(data.content, limit, isArticle ? 'Article content' : 'Note content');
+        assertContentLimit(data.content, limit, isArticle ? 'Article content' : 'Idea content');
       }
     }
   }

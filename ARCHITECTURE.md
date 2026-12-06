@@ -203,7 +203,7 @@ UI Action → LocalEngine (0ms UI Paint) ──► Mark Pending (rev)
 ## 10. Public REST API & OAuth 2.1 / OIDC
 
 ### 10.1 REST API (`/api/v1`)
-- Exposes structured endpoints for Notes, Goals, Events, Workspaces, Forms, Feed Moments, Conversations, Threads, and Agents.
+- Exposes structured endpoints for Ideas, Goals, Events, Workspaces, Forms, Feed Moments, Conversations, Threads, and Agents.
 - Authenticated via Personal Access Tokens (`pats` prefix + SHA-256 hash lookup) and OAuth 2.1 Bearer JWTs.
 - Enforces rolling 1-minute and 24-hour rate limit buckets (`pat_rate_state`, `api_user_rate_state`).
 

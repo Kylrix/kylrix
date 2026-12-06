@@ -194,7 +194,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
             },
           },
           {
-            label: 'Create Note with Selection',
+            label: 'Create Idea with Selection',
             icon: <FileText size={16} />,
             onClick: () => {
               try {
@@ -276,7 +276,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
       if (isSidebar) {
         menuTitle = 'Navigation Hub';
         items.push(
-          { label: 'Notes & Ideas', icon: <FileText size={16} />, onClick: () => router.push('/app') },
+          { label: 'Ideas', icon: <FileText size={16} />, onClick: () => router.push('/app') },
           { label: 'Agent Inbox', icon: <MessageSquare size={16} />, onClick: () => router.push('/app') },
           { label: 'Goals & Tasks', icon: <CheckCircle2 size={16} />, onClick: () => router.push('/goals') },
           { label: 'Security Vault', icon: <Lock size={16} />, onClick: () => router.push('/vault') },
@@ -287,7 +287,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
         menuTitle = 'Topbar Actions';
         items.push(
           { label: 'Universal Search', icon: <Search size={16} />, onClick: () => focusGlobalSearch() },
-          { label: 'Quick Capture Note', icon: <Plus size={16} />, onClick: () => openUnifiedDrawer('note') },
+          { label: 'Quick Capture Idea', icon: <Plus size={16} />, onClick: () => openUnifiedDrawer('note') },
           { label: 'Home', icon: <Layers size={16} />, onClick: () => router.push('/app') }
         );
       } else {
@@ -334,10 +334,10 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
             }
           );
         } else if (appType === 'note') {
-          menuTitle = 'Notes & Ideas';
+          menuTitle = 'Ideas';
           items.push(
-            { label: 'New Scratch Note', icon: <Plus size={16} className="text-amber-400" />, onClick: () => openUnifiedDrawer('note') },
-            { label: 'Search Notes Directory', icon: <Search size={16} />, onClick: () => focusGlobalSearch('Search notes, tags, and ideas...') },
+            { label: 'New Scratch Idea', icon: <Plus size={16} className="text-amber-400" />, onClick: () => openUnifiedDrawer('note') },
+            { label: 'Search Ideas Directory', icon: <Search size={16} />, onClick: () => focusGlobalSearch('Search ideas and tags...') },
             { label: 'Home', icon: <Layers size={16} />, onClick: () => router.push('/app') },
             { label: 'Settings', icon: <Settings size={16} />, onClick: () => router.push('/settings') }
           );
@@ -353,7 +353,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
           items.push(
             { label: 'New Goal / Task', icon: <Plus size={16} className="text-emerald-400" />, onClick: () => router.push('/tasks?action=new') },
             { label: 'Create Workflow', icon: <Layers size={16} />, onClick: () => router.push('/flows') },
-            { label: 'Notes & Ideas', icon: <FileText size={16} />, onClick: () => router.push('/app') }
+            { label: 'Ideas', icon: <FileText size={16} />, onClick: () => router.push('/app') }
           );
         } else if (appType === 'accounts') {
           menuTitle = 'Settings & Identity';
@@ -365,7 +365,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
         } else {
           menuTitle = 'Quick Actions';
           items.push(
-            { label: 'Quick Capture Note', icon: <Plus size={16} />, onClick: () => openUnifiedDrawer('note') },
+            { label: 'Quick Capture Idea', icon: <Plus size={16} />, onClick: () => openUnifiedDrawer('note') },
             { label: 'Universal Search', icon: <Search size={16} />, onClick: () => focusGlobalSearch() },
             { label: 'Connect Stream', icon: <MessageSquare size={16} />, onClick: () => router.push('/app') },
             { label: 'Settings', icon: <Settings size={16} />, onClick: () => router.push('/settings') }

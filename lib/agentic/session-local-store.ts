@@ -278,12 +278,12 @@ export const AgenticSessionLocalStore = {
       id: sessionId,
       userId,
       targetType: 'kylieHangout',
-      context: 'Kylie Assistant — Ecosystem AI assistant with full tool access, note/task management, and natural guidance.',
+      context: 'Kylie Assistant — Ecosystem AI assistant with full tool access, idea/task management, and natural guidance.',
       chatHistory: [
         {
           id: `msg_welcome_${Date.now()}`,
           role: 'assistant',
-          content: "Hey there! I'm **Kylie**, your AI assistant for Kylrix. I can help you write notes, organize tasks, run system workflows, search your workspace, or answer questions. What are we working on today?",
+          content: "Hey there! I'm **Kylie**, your AI assistant for Kylrix. I can help you write ideas, organize tasks, run system workflows, search your workspace, or answer questions. What are we working on today?",
           syncStatus: 'synced',
         },
       ],

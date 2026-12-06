@@ -4,7 +4,7 @@ Feature-parity rules and build/package workflow for the Kylrix VS Code extension
 
 ## Command surface
 
-Views (activity bar **Kylrix**): Home, Notes, Workspaces, Goals, Vault, Authenticator, Activity (events/forms/flows), Conversations, Assistant, Archive (tags/trash).
+Views (activity bar **Kylrix**): Home, Ideas, Workspaces, Goals, Vault, Authenticator, Activity (events/forms/flows), Conversations, Assistant, Archive (tags/trash).
 
 Local-first commands (work signed-out):
 - notes: `createNote`, `openNote`, `editNote`, `deleteNote`
@@ -28,7 +28,7 @@ Cloud-only commands (require auth):
 
 - `package.json` must declare every command that `extension.ts` registers; a contributed-but-unregistered command (e.g. old `createEvent`) throws at invocation. `extension.ts` registers `kylrix.createEvent` and `kylrix.events.create` to the same handler.
 - Tree command arguments are the **TreeItem object**, not a string. Every command that is also a `view/item/context` entry must resolve `arg.workspaceId / arg.itemId / arg.chatId` and fall back to a QuickPick when invoked from the palette.
-- Notes: pass `category` on cloud create (`ideas.create({title, content, category})`); category does not ride on tags here. Deleting a synced note must call `ideas.delete(note.cloudId)` first and abort local delete on cloud failure.
+- Ideas: pass `category` on cloud create (`ideas.create({title, content, category})`); category does not ride on tags here. Deleting a synced note must call `ideas.delete(note.cloudId)` first and abort local delete on cloud failure.
 - Goals: cloud contract (`sdk/contracts/goals.ts`) only accepts `title/description/status/priority/dueDate/tags` — **no `targetValue`/`currentValue`/`unit`/`progress`**. Keep numeric progress local; send `{ status }` on update (`todo|in_progress|done|blocked`).
 - TOTP must use `generateTotp` from `packages/cli/src/crypto/totp` (real RFC 6238 HMAC-SHA1). Never hand-roll a generator.
 - Cloud vault/TOTP writes require the CLI vault session (`x-mek`); the extension currently keeps secrets local-only. Do not pretend a cloud write happened.

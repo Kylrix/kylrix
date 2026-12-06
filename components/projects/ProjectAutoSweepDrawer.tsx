@@ -141,7 +141,7 @@ export default function ProjectAutoSweepDrawer({
               </div>
               <p className="text-xs text-white/55 leading-relaxed font-medium">
                 Every object you own that carries <strong className="text-white/80">any of this project&apos;s tags</strong>{' '}
-                (notes, goals, vault items, events, and more) can appear in Tagged Resources for project members.
+                (ideas, goals, vault items, events, and more) can appear in Tagged Resources for project members.
                 This does not change object permissions by itself, but it does surface them inside the project.
               </p>
             </div>

@@ -832,7 +832,7 @@ function SettingsPageInner() {
                                                 Trash bin
                                             </h4>
                                             <p className="text-white/60 text-xs font-semibold mt-0.5 leading-relaxed">
-                                                Review and manage recently soft-deleted notes, credentials, tags, forms, events, and tasks.
+                                                Review and manage recently soft-deleted ideas, credentials, tags, forms, events, and tasks.
                                             </p>
                                         </div>
                                     </div>
@@ -1028,7 +1028,7 @@ function SettingsPageInner() {
                                             </span>
                                         </div>
                                         <p className="text-xs text-white/50 leading-relaxed font-medium mt-1 m-0">
-                                            Instantly destroy all account records, vault credentials, private notes, workspaces, and identity bindings. There is no grace period, no recycle bin, and no recovery possible.
+                                            Instantly destroy all account records, vault credentials, private ideas, workspaces, and identity bindings. There is no grace period, no recycle bin, and no recovery possible.
                                         </p>
                                     </div>
                                 </div>

@@ -102,7 +102,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
         const { KYLRIX_CONFIG } = await import('@/lib/data');
         const newTrashItem = {
           id: note.$id,
-          title: note.title || 'Untitled Note',
+          title: note.title || 'Untitled Idea',
           type: 'Note',
           deletedAt: new Date().toISOString(),
           databaseId: KYLRIX_CONFIG.DATABASES.NOTE,
@@ -215,7 +215,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
   const handleAIAction = React.useCallback(async (action: 'summarize' | 'grammar' | 'expand') => {
     if (isAIProcessing) return;
     setIsAIProcessing(true);
-    showInfo(`AI is ${action === 'grammar' ? 'fixing' : action + 'ing'} your note...`);
+    showInfo(`AI is ${action === 'grammar' ? 'fixing' : action + 'ing'} your idea...`);
     try {
       const result = await generateAIAction(note, action);
       const updated = await updateNote(note.$id, {
@@ -251,15 +251,15 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
     try {
       if (pinned) {
         await unpinNote(note.$id);
-        showSuccess('Note unpinned');
+        showSuccess('Idea unpinned');
       } else {
         await pinNote(note.$id);
-        showSuccess('Note pinned');
+        showSuccess('Idea pinned');
       }
     } catch (err: any) {
       const isLimitError = err.message?.includes('limit reached');
       if (isLimitError) {
-        openProUpgrade('Pinned Notes');
+        openProUpgrade('Pinned Ideas');
         return;
       }
       showError(err.message || 'Failed to update pin status');
@@ -330,7 +330,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
     resourceId: note.$id,
     isPublic: !!note.isPublic,
     isGuest: !!note.isGuest,
-    resourceTitle: note.title || 'Untitled Note',
+    resourceTitle: note.title || 'Untitled Idea',
     resolveShareUrl: resolveNoteShareUrl,
     onUpdate: (updatedFields?: { isPublic: boolean; isGuest: boolean }) => {
       const updated = updatedFields ? { ...note, ...updatedFields } : note;
@@ -443,8 +443,8 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
   ], [pinned, enterSelectMode, accessControlItems, isPro, handlePinToggle, isLocked, handleLockToggle, handleAIAction, handleCreateTodo, openShare, openDelete, liveNote, note, onUpdate, resolveNoteShareUrl, showError, showSuccess, showInfo, activeWorkspace?.id, cardTitle, upsertNote, openSidebar, openOverlay, closeSidebar, closeOverlay]);
 
   const previewText = React.useMemo(() => {
-    if (isEncryptedNote) return isLocked ? 'Locked note' : 'Encrypted note';
-    if (note.format === 'doodle') return 'Sketch note (no longer supported)';
+    if (isEncryptedNote) return isLocked ? 'Locked idea' : 'Encrypted idea';
+    if (note.format === 'doodle') return 'Sketch idea (no longer supported)';
     const cleaned = (liveNote.content || '')
       .replace(/\[\[kylrix-object:.*?\]\]/g, '')
       .replace(/!\[.*?\]\(.*?\)/g, '')

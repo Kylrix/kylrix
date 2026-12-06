@@ -398,7 +398,7 @@ export default function TaskDetails({ taskId, onBack }: TaskDetailsProps) {
         if (!active) return;
         setNoteResults(res.rows.filter((row: any) => row.$id !== task.id));
       } catch (error) {
-        console.error('Failed to search notes', error);
+        console.error('Failed to search ideas', error);
         if (active) setNoteResults([]);
       } finally {
         if (active) setIsSearchingNotes(false);

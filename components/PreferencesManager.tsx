@@ -283,7 +283,7 @@ export default function PreferencesManager({ onSave }: { onSave?: () => void }) 
             <div className="min-w-0 flex-1">
               <h4 className="text-sm font-bold text-white m-0">Compact Information Density</h4>
               <p className="text-xs text-white/40 font-medium leading-relaxed m-0 mt-0.5">
-                Reduce vertical padding in note lists, credential rows, and sidebars for higher information throughput.
+                Reduce vertical padding in idea lists, credential rows, and sidebars for higher information throughput.
               </p>
             </div>
             <ModernSwitch
@@ -310,7 +310,7 @@ export default function PreferencesManager({ onSave }: { onSave?: () => void }) 
             <div className="min-w-0 flex-1">
               <h4 className="text-sm font-bold text-white m-0">Tactile Audio Feedback</h4>
               <p className="text-xs text-white/40 font-medium leading-relaxed m-0 mt-0.5">
-                Play subtle audio clicks and chimes on note creation, unlock authentication, and completed sweeps.
+                Play subtle audio clicks and chimes on idea creation, unlock authentication, and completed sweeps.
               </p>
             </div>
             <ModernSwitch

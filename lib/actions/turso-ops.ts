@@ -1655,7 +1655,7 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
     const nowIso = new Date().toISOString();
     const { insertPayload, updatePayload } = noteUpsertParts(data as any, nowIso);
     if (!insertPayload.id || !insertPayload.userId) {
-      return { success: false, error: 'Missing note id or userId' };
+      return { success: false, error: 'Missing idea id or userId' };
     }
 
     if ((data as any).content !== undefined) {
@@ -1678,7 +1678,7 @@ export async function upsertNoteTurso(data: typeof schema.notes.$inferInsert) {
         if (textLength(existing?.content) <= limit && incomingLength > limit) {
           return {
             success: false,
-            error: tooLong(incomingLength, limit, isArticle ? 'Article content' : 'Note content'),
+            error: tooLong(incomingLength, limit, isArticle ? 'Article content' : 'Idea content'),
           };
         }
       }

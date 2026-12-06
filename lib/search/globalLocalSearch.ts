@@ -84,7 +84,7 @@ const ECOSYSTEM_DESTINATIONS: Array<{
   {
     kind: 'note',
     id: 'app-notes',
-    title: 'Ideas & Notes',
+    title: 'Ideas',
     subtitle: 'Private and shared ideas workspace',
     href: '/app',
     accent: '#6366F1',

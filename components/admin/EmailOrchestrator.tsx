@@ -24,7 +24,7 @@ interface User {
 const logoVariations = [
   { id: 'root', name: 'Kylrix (Root)', color: '#6366F1' },
   { id: 'vault', name: 'Vault', color: '#6366F1' },
-  { id: 'note', name: 'Note', color: '#6366F1' },
+  { id: 'note', name: 'Idea', color: '#6366F1' },
   { id: 'flow', name: 'Flow', color: '#6366F1' },
   { id: 'connect', name: 'Connect', color: '#6366F1' }
 ];

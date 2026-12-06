@@ -1,7 +1,7 @@
 {
   "name": "kylrix-vscode",
-  "displayName": "Kylrix - AI Vault, Notes & Sovereign Assistant",
-  "description": "Zero-leak vault, sovereign local notes, 2FA authenticator, and AI context sidebar for VS Code",
+  "displayName": "Kylrix - AI Vault, Ideas & Sovereign Assistant",
+  "description": "Zero-leak vault, sovereign local ideas, 2FA authenticator, and AI context sidebar for VS Code",
   "version": "1.0.3",
   "publisher": "nathfavour",
   "homepage": "https://www.kylrix.space",
@@ -41,7 +41,7 @@
         },
         {
           "id": "kylrix.view.ideas",
-          "name": "Notes",
+          "name": "Ideas",
           "icon": "$(notebook)"
         },
         {
@@ -129,17 +129,17 @@
       },
       {
         "command": "kylrix.createNote",
-        "title": "Create Note / Idea",
+        "title": "Create Idea",
         "category": "Kylrix"
       },
       {
         "command": "kylrix.openNote",
-        "title": "Open Note in Editor",
+        "title": "Open Idea in Editor",
         "category": "Kylrix"
       },
       {
         "command": "kylrix.deleteNote",
-        "title": "Delete Note / Idea",
+        "title": "Delete Idea",
         "category": "Kylrix"
       },
       {
@@ -214,7 +214,7 @@
       },
       {
         "command": "kylrix.editNote",
-        "title": "Edit Note / Idea",
+        "title": "Edit Idea",
         "category": "Kylrix"
       },
       {
@@ -426,7 +426,7 @@
     "viewsWelcome": [
       {
         "view": "kylrix.view.status",
-        "contents": "Connect Kylrix to bring your notes, goals, and secure workspace into VS Code.\n\n[Sign in with browser](command:kylrix.loginWithBrowser)  [Use an API key](command:kylrix.loginWithApiKey)"
+        "contents": "Connect Kylrix to bring your ideas, goals, and secure workspace into VS Code.\n\n[Sign in with browser](command:kylrix.loginWithBrowser)  [Use an API key](command:kylrix.loginWithApiKey)"
       }
     ],
     "menus": {

@@ -34,7 +34,7 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://www.kylrix.sp
 | Scope | Description |
 |---|---|
 | `profile:read` | Profile and identity |
-| `notes:read` / `notes:write` | Ideas & markdown notes |
+| `notes:read` / `notes:write` | Ideas & markdown pages |
 | `goals:read` / `goals:write` | Goals & tasks |
 | `workspaces:read` / `workspaces:write` | Workspaces & nested projects |
 | `chats:read` / `chats:write` | Conversations, threads, messages |
@@ -61,8 +61,8 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://www.kylrix.sp
 ### Profile
 - `GET /me`
 
-### Notes & goals
-- `GET /notes?workspace_id=&limit=` · `POST /notes` · `GET|PATCH|DELETE /notes/:id`
+### Ideas & goals
+- `GET /ideas?workspace_id=&limit=` · `POST /ideas` · `GET|PATCH|DELETE /ideas/:id` (`/notes` remains a compatibility alias)
 - `GET /goals?workspace_id=&status=&limit=` · `POST /goals` · `GET|PATCH|DELETE /goals/:id`
 
 ### Workspaces & projects

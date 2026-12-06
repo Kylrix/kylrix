@@ -7,7 +7,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  const { path = [] } = await ctx.params;
+  const { path: rawPath = [] } = await ctx.params;
+  // Ideas is the product name; /notes remains the canonical backing route.
+  const path = rawPath[0] === 'ideas'
+    ? ['notes', ...rawPath.slice(1)]
+    : rawPath[0] === 'public' && rawPath[1] === 'ideas'
+      ? ['public', 'notes', ...rawPath.slice(2)]
+      : rawPath;
   
   // CLI / REST Unauthenticated Auth (Sign up & Sign in with email/password -> PAT)
   // POST /api/v1/auth/signup, POST /api/v1/auth/signin, GET /api/v1/auth/status
@@ -73,7 +79,7 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[]
       return jsonOk(result);
     } catch (err: any) {
       const status = err?.status || (err?.message?.includes('not found') ? 404 : 400);
-      return Response.json({ error: err?.message || 'Failed to resolve public note' }, { status });
+      return Response.json({ error: err?.message || 'Failed to resolve public idea' }, { status });
     }
   }
 

@@ -283,7 +283,7 @@ async function executeInstantRequestActionInner(
     const activeNotes = (notesRes.rows || [])
       .filter((n: any) => n.isTrash !== true)
       .slice(0, 5)
-      .map((n: any) => `- Note ID: ${n.$id}, Title: "${n.title}"`)
+      .map((n: any) => `- Idea ID: ${n.$id}, Title: "${n.title}"`)
       .join('\n');
     const activeTasks = (tasksRes.rows || [])
       .map((t: any) => `- Goal/Task ID: ${t.$id}, Title: "${t.title}" (Status: ${t.status}${t.isAgentic ? ', Kylie-made' : ''})`)
@@ -353,7 +353,7 @@ ${activeProjects || 'None'}
       for (const note of notesRes.rows) {
         const title = String(note.title || "").toLowerCase();
         if (title && (lowerMessage.includes(title) || (note.$id && lowerMessage.includes(note.$id.toLowerCase())))) {
-          matchedResources.push(`- Note ID: ${note.$id}, Title: "${note.title}"`);
+          matchedResources.push(`- Idea ID: ${note.$id}, Title: "${note.title}"`);
         }
       }
     }
