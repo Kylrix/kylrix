@@ -515,12 +515,20 @@ export function SecurityTab({
   // asking for a current master password they never chose.
   const [managedOnly, setManagedOnly] = useState(false);
   const [managedStatusLoaded, setManagedStatusLoaded] = useState(false);
+  const [managedStatus, setManagedStatus] = useState<{
+    enabled: boolean;
+    managed: boolean;
+    legacy: boolean;
+    needsMint: boolean;
+    personalKeychain: boolean;
+  } | null>(null);
   useEffect(() => {
     let active = true;
     void import('@/lib/actions/secure-ops/byok-convenience')
       .then(({ getManagedConvenienceStatusAction }) => getManagedConvenienceStatusAction())
       .then((status) => {
         if (!active) return;
+        setManagedStatus(status || null);
         setManagedOnly(Boolean(status?.enabled && !status?.personalKeychain));
         setManagedStatusLoaded(true);
       })
@@ -531,6 +539,35 @@ export function SecurityTab({
       active = false;
     };
   }, []);
+
+  // If the vault is unlocked while this page checks the status, finish the
+  // managed keychain setup right away — same idempotent mint the unlock path
+  // runs. Never mints while locked: the MEK only leaves the device on active
+  // unlock (or this check, which requires an unlocked vault).
+  useEffect(() => {
+    if (!managedStatus || managedStatus.managed || !managedStatus.needsMint || !isUnlocked) return;
+    void (async () => {
+      try {
+        const { masterPassCrypto } = await import('@/lib/masterpass-crypto');
+        const { ensureManagedConvenienceAction } = await import(
+          '@/lib/actions/secure-ops/byok-convenience'
+        );
+        const rawMek = await masterPassCrypto.exportKey();
+        if (!rawMek) return;
+        const bytes = new Uint8Array(rawMek);
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+        }
+        bytes.fill(0);
+        await ensureManagedConvenienceAction({ rawUserMekBase64: btoa(binary) });
+        setManagedStatus((prev) => (prev ? { ...prev, managed: true, needsMint: false } : prev));
+      } catch {
+        // Offline or session hiccup — the next unlock retries.
+      }
+    })();
+  }, [managedStatus, isUnlocked]);
 
   const vaultSetup = hasMasterpass === true || hasPasskey || managedOnly;
   const needsSetup =
@@ -982,6 +1019,63 @@ export function SecurityTab({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Managed Keychain */}
+      <section className="rounded-[22px] bg-[#161412] border-2 border-white/20 p-5 space-y-3.5 shadow-xl">
+        <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs font-black uppercase tracking-wider text-white font-satoshi">
+                Managed Keychain
+              </h3>
+              {!managedStatusLoaded ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-white/5 text-white/40 border-white/10">
+                  Checking…
+                </span>
+              ) : managedStatus?.managed ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                  Active
+                </span>
+              ) : managedStatus?.enabled ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-amber-500/15 text-amber-400 border-amber-500/30">
+                  <ShieldAlert className="w-3 h-3 text-amber-400" />
+                  Waiting for unlock
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-white/5 text-white/40 border-white/10">
+                  Off
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-white/50 font-satoshi mt-0.5">
+              Lets Kylrix open your vault on this device without asking for your master password every time.
+            </p>
+          </div>
+        </div>
+
+        <Row
+          icon={<KeyRound className="w-4 h-4" />}
+          title={
+            managedStatus?.managed
+              ? 'Your managed keychain is set up'
+              : managedStatus?.enabled
+                ? 'Activation is automatic'
+                : 'Managed unlock is turned off'
+          }
+          meta={
+            !managedStatusLoaded
+              ? 'Checking your vault keys…'
+              : managedStatus?.managed
+                ? 'Unlocks on this device are handled silently and securely. Turn it off from Unlock Preferences above.'
+                : managedStatus?.enabled
+                  ? managedStatus?.personalKeychain
+                    ? 'Unlock your vault once — the managed keychain activates itself during that unlock (or right now, since your vault is already open).'
+                    : 'It is created automatically the first time you unlock your vault.'
+                  : 'Enable "Unlock on this device" in Unlock Preferences to use a managed keychain.'
+          }
+        />
       </section>
 
       {/* Danger Zone — Reset Vault (isolated at bottom) */}
