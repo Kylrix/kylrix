@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { jwtVerify, type JWTPayload } from 'jose';
 
 export type VerifiedOAuthAccess = {
@@ -18,35 +19,41 @@ export async function verifyOAuthAccessToken(token: string): Promise<VerifiedOAu
     const { db } = await import('@/lib/db');
     const { oauthAccessToken } = await import('@/lib/db/schema');
     const { eq } = await import('drizzle-orm');
-    const [row] = await db
-      .select()
-      .from(oauthAccessToken)
-      .where(eq(oauthAccessToken.token, token))
-      .limit(1);
+    // Better Auth stores opaque tokens hashed (SHA-256, base64url, no padding).
+    // Fall back to the raw token for deployments configured with plain storage.
+    const hashedToken = createHash('sha256').update(token).digest('base64url');
+    const storedCandidates = hashedToken === token ? [token] : [hashedToken, token];
 
-    if (row && !row.revoked) {
+    for (const candidate of storedCandidates) {
+      const [row] = await db
+        .select()
+        .from(oauthAccessToken)
+        .where(eq(oauthAccessToken.token, candidate))
+        .limit(1);
+
+      if (!row || row.revoked) continue;
       const isExpired = row.expiresAt ? row.expiresAt.getTime() < Date.now() : false;
-      if (!isExpired && row.userId) {
-        let scopes: string[] = [];
-        try {
-          scopes =
-            typeof row.scopes === 'string'
-              ? JSON.parse(row.scopes)
-              : Array.isArray(row.scopes)
-                ? row.scopes
-                : [];
-        } catch {
-          scopes = String(row.scopes || '')
-            .split(/\s+/)
-            .filter(Boolean);
-        }
-        return {
-          userId: row.userId,
-          clientId: row.clientId,
-          scopes,
-          payload: { sub: row.userId, client_id: row.clientId, scope: scopes.join(' ') },
-        };
+      if (isExpired || !row.userId) continue;
+
+      let scopes: string[] = [];
+      try {
+        scopes =
+          typeof row.scopes === 'string'
+            ? JSON.parse(row.scopes)
+            : Array.isArray(row.scopes)
+              ? row.scopes
+              : [];
+      } catch {
+        scopes = String(row.scopes || '')
+          .split(/\s+/)
+          .filter(Boolean);
       }
+      return {
+        userId: row.userId,
+        clientId: row.clientId,
+        scopes,
+        payload: { sub: row.userId, client_id: row.clientId, scope: scopes.join(' ') },
+      };
     }
   } catch {
     // Continue to JWT verification
