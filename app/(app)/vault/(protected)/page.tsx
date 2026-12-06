@@ -162,10 +162,6 @@ function DashboardPageContent() {
     });
   };
 
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-
   const loadAllCredentials = useCallback(async (background = false, cursorToUse: string | null = null, force = false) => {
     const activeUserId = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || 'guest';
     if (!background && !cursorToUse) setLoading(true);
