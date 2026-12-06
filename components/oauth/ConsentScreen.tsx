@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ShieldCheck, ShieldX, Loader2, UserCheck, Users } from 'lucide-react';
+import { ShieldCheck, ShieldX, Loader2, UserCheck, Users, ChevronDown, ChevronUp } from 'lucide-react';
 import { account } from '@/lib/data';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { isLockedOidcScope, scopeLabel } from '@/lib/oauth2/config';
@@ -21,6 +21,7 @@ export function ConsentScreen() {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [request, setRequest] = useState<ConsentRequest | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [showAllScopes, setShowAllScopes] = useState(false);
   const [accountLabel, setAccountLabel] = useState('');
   const [app, setApp] = useState<{ name: string; tagline: string; logoUri: string } | null>(null);
 
@@ -59,17 +60,22 @@ export function ConsentScreen() {
       const scopes = scopeParam.split(/\s+/).filter(Boolean);
       setRequest({ clientId: clientIdParam, scopes });
       setSelected(scopes);
+      setShowAllScopes(false);
 
-      let meta = { name: clientIdParam, tagline: 'OAuth 2.1 Application', logoUri: '' };
+      const meta = { name: 'Unnamed app', tagline: 'OAuth 2.1 Application', logoUri: '' };
       try {
         const clientRes = await fetch(
-          `/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientIdParam)}`
+          `/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientIdParam)}`,
+          { credentials: 'include' }
         );
         if (clientRes.ok) {
           const data = await clientRes.json();
-          if (data?.name) meta.name = data.name;
-          if (data?.icon) meta.logoUri = data.icon;
-          if (data?.uri) meta.tagline = data.uri;
+          const name = data?.client_name || data?.name;
+          const uri = data?.client_uri || data?.uri;
+          const logo = data?.logo_uri || data?.icon;
+          if (name) meta.name = String(name);
+          if (uri) meta.tagline = String(uri);
+          if (logo) meta.logoUri = String(logo);
         }
       } catch {}
       setApp(meta);
@@ -140,7 +146,18 @@ export function ConsentScreen() {
     await submitConsent(false);
   };
 
-  const appName = app?.name || 'An app';
+  const appName = app?.name?.trim() || 'Unnamed app';
+
+  const primaryScopes = useMemo(() => {
+    if (!request) return [];
+    const locked = request.scopes.filter(isLockedOidcScope);
+    const optional = request.scopes.filter((scope) => !isLockedOidcScope(scope));
+    const reads = optional.filter((scope) => scope.endsWith(':read') || scope === 'offline_access');
+    const rest = optional.filter((scope) => !reads.includes(scope));
+    return [...locked, ...reads, ...rest].slice(0, 6);
+  }, [request]);
+  const visibleScopes = showAllScopes ? request?.scopes || [] : primaryScopes;
+  const hasMoreScopes = (request?.scopes.length || 0) > primaryScopes.length;
 
   return (
     <div className="min-h-[100dvh] bg-[#0A0908] text-white font-satoshi flex items-center justify-center p-4">
@@ -149,11 +166,11 @@ export function ConsentScreen() {
           <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-white/40">
             Sign in with Kylrix
           </p>
-          <h1 className="text-2xl font-black font-clash tracking-tight text-white">
+          <h1 className="text-2xl font-black font-clash tracking-tight text-white break-words [overflow-wrap:anywhere]">
             Allow {appName}?
           </h1>
           {app?.tagline ? (
-            <p className="text-sm text-white/45">{app.tagline}</p>
+            <p className="text-sm text-white/45 break-words [overflow-wrap:anywhere]">{app.tagline}</p>
           ) : (
             <p className="text-sm text-white/45">
               This app wants permission to use your Kylrix account.
@@ -225,11 +242,16 @@ export function ConsentScreen() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/40">
-                Permissions
-              </p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/40">
+                  Permissions
+                </p>
+                <span className="text-[10px] font-bold text-white/30">
+                  {request.scopes.length} requested
+                </span>
+              </div>
               <ul className="space-y-2">
-                {request.scopes.map((scope) => {
+                {visibleScopes.map((scope) => {
                   const locked = isLockedOidcScope(scope);
                   const on = selected.includes(scope);
                   return (
@@ -259,6 +281,26 @@ export function ConsentScreen() {
                   );
                 })}
               </ul>
+              {hasMoreScopes ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllScopes((value) => !value)}
+                  aria-expanded={showAllScopes}
+                  className="inline-flex items-center gap-1.5 px-1 py-1 text-xs font-bold text-[#6366F1] hover:underline cursor-pointer"
+                >
+                  {showAllScopes ? (
+                    <>
+                      Show fewer permissions
+                      <ChevronUp size={14} />
+                    </>
+                  ) : (
+                    <>
+                      Show all {request.scopes.length} permissions
+                      <ChevronDown size={14} />
+                    </>
+                  )}
+                </button>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -275,10 +317,11 @@ export function ConsentScreen() {
                 type="button"
                 disabled={acting || selected.length === 0}
                 onClick={() => void onApprove()}
-                className="inline-flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#6366F1] text-white text-sm font-extrabold cursor-pointer disabled:opacity-40"
+                title={`Allow ${appName}`}
+                className="inline-flex min-w-0 items-center justify-center gap-2 py-3 rounded-2xl bg-[#6366F1] text-white text-sm font-extrabold cursor-pointer disabled:opacity-40"
               >
-                <ShieldCheck size={16} />
-                Allow {appName}
+                <ShieldCheck size={16} className="shrink-0" />
+                <span className="min-w-0 truncate">Allow {appName}</span>
               </button>
             </div>
           </>
