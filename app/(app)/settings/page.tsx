@@ -677,7 +677,7 @@ function SettingsPageInner() {
                 )}
 
                 {activeTab === 'general' && (
-                    <div className="space-y-10 pb-24 max-w-4xl">
+                    <div className="space-y-10 pb-24 w-full max-w-[1440px]">
                         {/* Profile & Identity Banner */}
                         <div className="p-6 md:p-7 bg-[#000000] border-2 border-white/20 rounded-[28px] shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
                             <div className="flex items-center gap-4 min-w-0 flex-1">
@@ -1051,13 +1051,13 @@ function SettingsPageInner() {
                 )}
 
                 {activeTab === 'billing' && (
-                    <div className="pb-24 max-w-3xl">
+                    <div className="pb-24 w-full max-w-[1440px]">
                         <BillingContent />
                     </div>
                 )}
 
                 {activeTab === 'security' && (
-                    <div className="space-y-8 pb-24 max-w-3xl">
+                    <div className="space-y-8 pb-24 w-full max-w-[1440px]">
                         <SecurityTab
                             isUnlocked={isUnlocked}
                             hasMasterpass={_hasMasterpass}
@@ -1192,7 +1192,7 @@ function SettingsPageInner() {
                 {activeTab === 'developers' && <DevelopersTab />}
 
                 {activeTab === 'identities' && (
-                    <div id="oauth" className="pb-24 max-w-3xl space-y-4">
+                    <div id="oauth" className="pb-24 w-full max-w-[1440px] space-y-4">
                         <h2 className="text-xl font-black font-clash text-white tracking-tight">
                             Connected Apps
                         </h2>

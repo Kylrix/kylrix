@@ -574,7 +574,7 @@ export function SecurityTab({
     managedStatusLoaded && !managedOnly && hasMasterpass === false && !hasPasskey && !loadingPasskeys;
 
   return (
-    <div className="flex flex-col gap-4 pb-24 max-w-3xl text-white">
+    <div className="flex flex-col gap-4 pb-24 w-full max-w-[1440px] text-white">
       <Section
         title="Vault"
         action={

@@ -234,7 +234,7 @@ export function DevelopersTab() {
   const activePats = pats.filter((p) => p.status === 'active').length;
 
   return (
-    <div className="space-y-4 pb-24 max-w-3xl font-satoshi">
+    <div className="space-y-4 pb-24 w-full max-w-[1440px] font-satoshi">
       <h2 className="text-xl font-black font-clash text-white tracking-tight">Developers</h2>
 
       <Section title="Agent skills">
