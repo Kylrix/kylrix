@@ -1041,7 +1041,14 @@ class MasterPassCrypto {
 
       const decoder = new TextDecoder();
       const plaintext = decoder.decode(decrypted);
-      return JSON.parse(plaintext);
+      // Payloads sealed outside encryptData (e.g. vault-crypto wrapped DEKs, whose
+      // plaintext is raw base64 text) are not JSON — return them verbatim instead
+      // of failing the whole decryption. Mirrors decryptDataForWorkspace.
+      try {
+        return JSON.parse(plaintext);
+      } catch {
+        return plaintext;
+      }
     } catch (error: unknown) {
       logError("Decryption failed", error as Error);
       throw new Error("Failed to decrypt data");
