@@ -304,6 +304,17 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
 
       if (!resourceId) return;
 
+      // Only the caller that knows the row is still private may publish.
+      // Reopening the share drawer on an already-public row must never issue
+      // another DB update, cache invalidation and realtime broadcast.
+      if (!confirmPending && isPublic && isGuest) {
+        if (active) {
+          setIsConfirming(false);
+          setShareLive(true);
+        }
+        return;
+      }
+
       // 3. Confirm share publication with server
       try {
         const res = await executeInstantShare(resourceType, resourceId, {

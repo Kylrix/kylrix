@@ -94,16 +94,41 @@ export async function buildInstantShareUrlWithDek(
   };
 }
 
+function sharePendingKey(resourceType: PublicResourceType, resourceId: string): string | null {
+  const kind = String(resourceType);
+  if (kind === 'note' || kind === 'idea') return resourceId;
+  if (kind === 'goal' || kind === 'task') return `goal:${resourceId}`;
+  if (kind === 'credential' || kind === 'secret') return `cred:${resourceId}`;
+  if (kind === 'totp') return `totp:${resourceId}`;
+  if (kind === 'form') return `form:${resourceId}`;
+  if (kind === 'event') return `event:${resourceId}`;
+  return null;
+}
+
+/**
+ * Only flush content that is already queued. Share itself is a single toggle
+ * write; stamping a fresh pending row here used to double every share into a
+ * content upsert plus the share update. Returns true when a pending write
+ * exists and must complete before the share flags are persisted.
+ */
 async function enqueueShareFlush(
   resourceType: PublicResourceType,
   resourceId: string,
-): Promise<void> {
+): Promise<boolean> {
+  if (!autonomicSyncEngine.isPending(resourceId)) return false;
+  const kind = String(resourceType);
   try {
-    if (resourceType === 'note') {
+    if (kind === 'note' || kind === 'idea') {
       const { getLiveNoteForSync } = await import('@/lib/sync/pending-sync-bridge');
       const live = getLiveNoteForSync(resourceId);
+      if (!live) {
+        autonomicSyncEngine.markPending(resourceId, new Date().toISOString(), undefined, {
+          force: true,
+        });
+        return true;
+      }
       const stamped = {
-        ...(live || { $id: resourceId }),
+        ...live,
         $id: resourceId,
         isPublic: true,
         isGuest: true,
@@ -112,33 +137,40 @@ async function enqueueShareFlush(
         $updatedAt: new Date().toISOString(),
       };
       autonomicSyncEngine.markPending(resourceId, stamped.updatedAt, stamped, { force: true });
-    } else if (resourceType === 'goal' || resourceType === 'task') {
-      const { getLiveGoalForSync } = await import('@/lib/sync/pending-sync-bridge');
-      const live = getLiveGoalForSync(resourceId);
-      if (live) {
-        const { goalPendingKey } = await import('@/lib/sync/goal-keys');
-        autonomicSyncEngine.markPending(
-          goalPendingKey(resourceId),
-          new Date().toISOString(),
-          { ...live, isPublic: true, isGuest: true },
-          { force: true },
-        );
-      } else {
-        autonomicSyncEngine.markPending(resourceId, new Date().toISOString(), undefined, {
-          force: true,
-        });
-      }
-    } else if (!autonomicSyncEngine.isPending(resourceId)) {
-      autonomicSyncEngine.markPending(resourceId, new Date().toISOString(), undefined, {
-        force: true,
-      });
+      return true;
     }
+
+    if (kind === 'goal' || kind === 'task') {
+      const { getLiveGoalForSync } = await import('@/lib/sync/pending-sync-bridge');
+      const { goalPendingKey } = await import('@/lib/sync/goal-keys');
+      const live = getLiveGoalForSync(resourceId);
+      autonomicSyncEngine.markPending(
+        goalPendingKey(resourceId),
+        new Date().toISOString(),
+        live ? { ...live, isPublic: true, isGuest: true } : undefined,
+        { force: true },
+      );
+      return true;
+    }
+
+    const pendingKey = sharePendingKey(resourceType, resourceId);
+    if (!pendingKey) return false;
+    autonomicSyncEngine.markPending(pendingKey, new Date().toISOString(), undefined, {
+      force: true,
+    });
+    return true;
   } catch (enqueueErr) {
     console.warn('[InstantShare] force enqueue warning:', enqueueErr);
+    return true;
   }
 }
 
 const activePublishPromises = new Map<string, Promise<InstantShareResult>>();
+// ShareLockButton and the drawer can both ask to confirm the same share within
+// a few milliseconds of each other; a short success memo prevents the second
+// caller from issuing a redundant DB update + cache invalidation + broadcast.
+const recentPublishes = new Map<string, number>();
+const RECENT_PUBLISH_MS = 1_500;
 
 /**
  * Flush row + set isPublic/isGuest. Does not build URL.
@@ -154,11 +186,31 @@ export async function ensureSharePublished(
     return existing;
   }
 
+  const publishedAt = recentPublishes.get(cacheKey);
+  if (publishedAt && Date.now() - publishedAt < RECENT_PUBLISH_MS) {
+    return {
+      success: true,
+      url: buildInstantShareUrl(resourceType, resourceId, { projectId: options.projectId }),
+      copied: false,
+      published: true,
+      pending: false,
+      isPublic: true,
+      isGuest: true,
+    };
+  }
+
   const promise = (async (): Promise<InstantShareResult> => {
     const url = buildInstantShareUrl(resourceType, resourceId, { projectId: options.projectId });
     try {
-      await enqueueShareFlush(resourceType, resourceId);
-      await autonomicSyncEngine.runCycle().catch(() => {});
+      const hadPending = await enqueueShareFlush(resourceType, resourceId);
+      if (hadPending) {
+        // Drain the queued content first so the share toggle is the final
+        // writer. runCycle() now resolves to the in-flight cycle when one is
+        // already running, so this cannot start a parallel duplicate flush.
+        for (let attempt = 0; attempt < 3 && autonomicSyncEngine.isPending(resourceId); attempt += 1) {
+          await autonomicSyncEngine.runCycle().catch(() => {});
+        }
+      }
 
       const publishRes = await toggleResourcePublicGuest({
         resourceType,
@@ -180,6 +232,7 @@ export async function ensureSharePublished(
         };
       }
 
+      recentPublishes.set(cacheKey, Date.now());
       return {
         success: true,
         url,

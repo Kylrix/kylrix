@@ -35,6 +35,8 @@ let isAuthPaused = false;
 let flushQueuedDuringSync = false;
 let persistWriteChain: Promise<void> = Promise.resolve();
 let firstPendingTimestamp: number | null = null;
+let cycleWaiters: Array<() => void> = [];
+let watchdogTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // Every sync cycle used to call /api/auth/get-session, tripling function invocations
 // per write. Cache the identity briefly and invalidate it on auth events.
@@ -69,6 +71,18 @@ if (typeof window !== 'undefined') {
   });
   window.addEventListener('kylrix:auth:logout', () => {
     cachedActiveUserId = null;
+  });
+  window.addEventListener('online', () => {
+    scheduleDemandFlush({ immediate: true });
+  });
+  // Background tabs throttle timers; flush whatever is queued as the page hides.
+  window.addEventListener('pagehide', () => {
+    if (pendingById.size > 0) scheduleDemandFlush({ immediate: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && pendingById.size > 0) {
+      scheduleDemandFlush({ immediate: true });
+    }
   });
 }
 
@@ -184,6 +198,32 @@ function scheduleDemandFlush(opts?: { immediate?: boolean; retry?: boolean; disc
 
 function triggerAutonomicSyncScheduler(opts?: { activeEditing?: boolean; discrete?: boolean }) {
   scheduleDemandFlush(opts);
+}
+
+/**
+ * Safety net: if a debounce timer is ever lost (background tab timers, a
+ * dropped cycle) the queue re-arms itself and force-flushes rather than
+ * leaving an item amber for minutes. Failures are excluded so this can never
+ * turn a backoff into a retry storm.
+ */
+function armWatchdog() {
+  if (typeof window === 'undefined' || watchdogTimeout) return;
+  watchdogTimeout = setTimeout(() => {
+    watchdogTimeout = null;
+    if (pendingById.size === 0 || isAuthPaused) return;
+    const hasFailures = Array.from(failedSyncAttempts.values()).some((info) => info.count > 0);
+    if (!hasFailures && !isSyncing) {
+      scheduleDemandFlush({ immediate: true });
+    }
+    armWatchdog();
+  }, 5_000);
+}
+
+function disarmWatchdogIfIdle() {
+  if (pendingById.size === 0 && watchdogTimeout) {
+    clearTimeout(watchdogTimeout);
+    watchdogTimeout = null;
+  }
 }
 
 function goalRevisionOf(task: any): string {
@@ -761,6 +801,7 @@ export const autonomicSyncEngine = {
     }
     writePersistedQueue();
     notifyStatusListeners();
+    armWatchdog();
 
     if (payload) {
       try {
@@ -829,6 +870,7 @@ export const autonomicSyncEngine = {
     if (pendingById.size === 0) {
       firstPendingTimestamp = null;
     }
+    disarmWatchdogIfIdle();
     writePersistedQueue();
     notifyStatusListeners();
   },
@@ -857,28 +899,36 @@ export const autonomicSyncEngine = {
     if (pendingById.size === 0) {
       firstPendingTimestamp = null;
     }
+    disarmWatchdogIfIdle();
     writePersistedQueue();
     notifyStatusListeners();
   },
 
   async runCycle() {
-    if (isAuthPaused || isSyncing || isDogfoodSafetyActive()) return;
+    if (isAuthPaused || isDogfoodSafetyActive()) return;
+    if (isSyncing) {
+      // Resolve to the in-flight cycle instead of returning a no-op promise;
+      // callers that need a durable write (e.g. share publish) can now await it.
+      flushQueuedDuringSync = true;
+      await new Promise<void>((resolve) => cycleWaiters.push(resolve));
+      return;
+    }
     if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
       return;
     }
 
     if (pendingById.size === 0) return;
 
-    let activeUserId: string | null = null;
-    if (typeof window !== 'undefined') {
-      activeUserId = await resolveActiveUserId();
-    }
-
-    if (!activeUserId) return;
-
     isSyncing = true;
 
     try {
+      let activeUserId: string | null = null;
+      if (typeof window !== 'undefined') {
+        activeUserId = await resolveActiveUserId();
+      }
+
+      if (!activeUserId) return;
+
       const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
       const db = await getRxDB().catch(() => null);
 
@@ -943,6 +993,9 @@ export const autonomicSyncEngine = {
         }
       }
       flushQueuedDuringSync = false;
+      const waiters = cycleWaiters;
+      cycleWaiters = [];
+      for (const resolve of waiters) resolve();
     }
   },
 };

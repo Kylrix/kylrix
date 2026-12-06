@@ -36,6 +36,17 @@ on every Turso table (`turso-schema.sql`). Persistence lives in
 
 ## Sync race
 
-`ensureSharePublished` enqueues a pending flush before toggling. The stamped note payload must
-include `isPublished: true` as well as `isPublic`/`isGuest`, otherwise the flush can rewrite
+`ensureSharePublished` only flushes content that is **already queued**, then runs the single
+`toggleResourcePublicGuest` write. It no longer enqueues a synthetic pending row, so sharing an
+already-synced object costs exactly one DB update. The stamped note payload must include
+`isPublished: true` as well as `isPublic`/`isGuest`, otherwise the flush can rewrite
 `is_published` back to `false` after a successful share.
+
+- Pending keys are namespaced (`goal:`, `cred:`, `totp:`, `form:`, `event:`). Never call
+  `markPending(rawId)` for a non-note resource — the engine would flush it as a note row.
+- Draining is bounded and awaits the in-flight cycle (`runCycle()` now resolves to it), so the
+  share toggle is always the final writer.
+- `ShareContextDrawer` must not publish again when it was opened on a row that is already
+  `isPublic && isGuest`; otherwise every drawer open becomes an update + cache invalidation +
+  realtime broadcast.
+- A 1.5s success memo dedupes `ShareLockButton` and the drawer confirming the same share.
