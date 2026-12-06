@@ -263,7 +263,7 @@ export function searchLocalEngine(qRaw: string, ctx: GlobalSearchCtx): GlobalRes
   const vaultCreds = ctx.vaultCreds || [];
   for (const c of vaultCreds) {
     const title = c.title || c.name || c.username || 'Secret';
-    if (includes(title, q) || includes(c.username, q) || includes(c.url, q)) {
+    if (includes(title, q) || includes(c.username, q) || includes(c.url, q) || includes(c.notes, q)) {
       out.push({
         kind: 'secret',
         id: c.$id || c.id,

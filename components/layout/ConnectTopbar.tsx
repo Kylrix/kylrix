@@ -203,6 +203,73 @@ export default function ConnectTopbar({
   const [localForms, setLocalForms] = useState<any[]>([]);
   const [localVaultCreds, setLocalVaultCreds] = useState<any[]>([]);
   const [localVaultTotp, setLocalVaultTotp] = useState<any[]>([]);
+  // Volatile in-memory decryption overlay: secrets become searchable by plaintext
+  // while the vault is unlocked. Never persisted to LocalEngine — cleared on close/lock.
+  const [decryptedCreds, setDecryptedCreds] = useState<Map<string, { name?: string; username?: string; url?: string; notes?: string }>>(new Map());
+
+  useEffect(() => {
+    if (!searchOpen) {
+      setDecryptedCreds(new Map());
+      return;
+    }
+    let cancelled = false;
+    const build = async () => {
+      try {
+        const { masterPassCrypto, looksEncrypted } = await import('@/lib/masterpass-crypto');
+        const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
+        const unlocked = !!(ecosystemSecurity.status.isUnlocked || masterPassCrypto.isVaultUnlocked());
+        if (!unlocked) {
+          if (!cancelled) setDecryptedCreds(new Map());
+          return;
+        }
+        const { unwrapCredentialDek, decryptCredentialField } = await import('@/lib/vault/credential-decrypt');
+        const overlay = new Map<string, { name?: string; username?: string; url?: string; notes?: string }>();
+        for (const cred of (localVaultCreds || []).slice(0, 300)) {
+          const id = cred?.$id || cred?.id;
+          if (!id) continue;
+          try {
+            const dekKey = cred?.dek ? await unwrapCredentialDek(cred.dek, activeWorkspace) : null;
+            const entry: { name?: string; username?: string; url?: string; notes?: string } = {};
+            for (const field of ['name', 'username', 'url', 'notes'] as const) {
+              const val = cred?.[field];
+              if (val && typeof val === 'string' && looksEncrypted(val)) {
+                try {
+                  const plain = await decryptCredentialField(val, dekKey, activeWorkspace);
+                  if (plain && plain !== val) entry[field] = plain;
+                } catch {}
+              }
+            }
+            if (Object.keys(entry).length > 0) overlay.set(String(id), entry);
+          } catch {}
+        }
+        if (!cancelled) setDecryptedCreds(overlay);
+      } catch {
+        if (!cancelled) setDecryptedCreds(new Map());
+      }
+    };
+    void build();
+    const onUnlock = () => void build();
+    const onLock = () => setDecryptedCreds(new Map());
+    window.addEventListener('kylrix:vault-unlocked', onUnlock);
+    window.addEventListener('vault-unlocked', onUnlock);
+    window.addEventListener('vault-locked', onLock);
+    window.addEventListener('kylrix:vault-locked', onLock);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('kylrix:vault-unlocked', onUnlock);
+      window.removeEventListener('vault-unlocked', onUnlock);
+      window.removeEventListener('vault-locked', onLock);
+      window.removeEventListener('kylrix:vault-locked', onLock);
+    };
+  }, [searchOpen, localVaultCreds, activeWorkspace]);
+
+  const searchableVaultCreds = useMemo(() => {
+    if (decryptedCreds.size === 0) return localVaultCreds;
+    return (localVaultCreds || []).map((c) => {
+      const overlay = decryptedCreds.get(String(c?.$id || c?.id));
+      return overlay ? { ...c, ...overlay } : c;
+    });
+  }, [localVaultCreds, decryptedCreds]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -244,7 +311,7 @@ export default function ConnectTopbar({
       events: localEvents,
       forms: localForms,
       flows: [],
-      vaultCreds: localVaultCreds,
+      vaultCreds: searchableVaultCreds,
       vaultTotp: localVaultTotp,
       moments: [],
       chats: [],
@@ -252,7 +319,7 @@ export default function ConnectTopbar({
       tags: localTags,
       trash: localTrash,
     });
-  }, [debouncedSearchQuery, notes, tasks, projects, localEvents, localForms, localVaultCreds, localVaultTotp, localTags, localTrash]);
+  }, [debouncedSearchQuery, notes, tasks, projects, localEvents, localForms, searchableVaultCreds, localVaultTotp, localTags, localTrash]);
   const [workspaceOnlySearch, setWorkspaceOnlySearch] = useState(false);
   const scopedGlobalResults = useMemo(() => {
     if (!workspaceOnlySearch) return globalResults;
@@ -759,7 +826,7 @@ export default function ConnectTopbar({
       // Default system shortcuts
       const builtInActions: Record<string, string> = {
         f: 'search',
-        k: 'agent',
+        k: 'search',
         s: 'apps',
         u: 'profile',
         p: '/app',
