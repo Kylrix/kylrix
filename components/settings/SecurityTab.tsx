@@ -835,7 +835,7 @@ export function SecurityTab({
               </span>
             </div>
             <p className="text-[11px] text-white/50 font-satoshi mt-0.5">
-              Secure your account using Better Auth multi-factor verification (TOTP, Email OTP, Passkey, Recovery Codes).
+              Require a second step — a code from an authenticator app or an emailed code — when signing in.
             </p>
           </div>
 
@@ -937,7 +937,7 @@ export function SecurityTab({
               <div className="min-w-0">
                 <p className="text-sm font-bold text-white">Email Security Code</p>
                 <p className="text-[11px] text-white/40 font-satoshi truncate">
-                  One-time 6-digit verification code dispatched to your registered email
+                  One-time 6-digit code emailed to you automatically whenever 2FA is on
                 </p>
               </div>
             </div>
@@ -1002,7 +1002,7 @@ export function SecurityTab({
               <div className="min-w-0">
                 <p className="text-sm font-bold text-white">Emergency Recovery Codes</p>
                 <p className="text-[11px] text-white/40 font-satoshi truncate">
-                  Single-use codes generated during setup & saved in client-sealed vault
+                  Single-use codes created automatically when you turn on 2FA
                 </p>
               </div>
             </div>
@@ -1014,7 +1014,7 @@ export function SecurityTab({
                     : 'bg-white/5 text-white/35 border-white/10'
                 }`}
               >
-                {accountMfaEnabled || mfaFactors?.mfaEnabled ? 'Saved' : 'Not Set'}
+                {accountMfaEnabled || mfaFactors?.mfaEnabled ? 'Created with 2FA' : 'Not set'}
               </span>
             </div>
           </div>

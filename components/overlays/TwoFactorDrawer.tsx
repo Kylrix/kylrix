@@ -1,16 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import {
   createTotpAuthenticator,
   disableAllMfaFactors,
-  enableAccountMfa,
   generateMfaRecoveryCodes,
-  isMfaFullyEnabled,
+  isPasswordRequiredError,
   listCurrentMfaFactors,
-  removeEmailFactor,
-  removeTotpFactor,
   type MfaLoginMethod,
   verifyTotpAuthenticator,
 } from '@/lib/mfa';
@@ -25,6 +22,7 @@ import {
   Fingerprint,
   ArrowLeft,
   Unlock,
+  RefreshCw,
 } from 'lucide-react';
 import { useSudo } from '@/context/SudoContext';
 
@@ -39,24 +37,32 @@ type Props = {
   mode?: 'setup' | 'reminder';
 };
 
-type Step = 'manage' | 'recovery' | 'email-verify' | 'totp' | 'passkey' | 'recovery-view';
+type Step = 'manage' | 'totp' | 'codes' | 'codes-view';
 
-const RECOVERY_HINT = 'Save these codes somewhere safe. They are shown once.';
+const RECOVERY_HINT = 'Save these codes somewhere safe. Each one works once.';
 
 function MethodRow({
   icon,
   title,
+  meta,
   on,
+  badge,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
   disabled,
   danger,
 }: {
   icon: ReactNode;
   title: string;
-  on: boolean;
+  meta?: ReactNode;
+  on?: boolean;
+  badge?: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
   disabled?: boolean;
   danger?: boolean;
 }) {
@@ -67,19 +73,30 @@ function MethodRow({
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-white">{title}</p>
-        <p className={`text-[11px] font-extrabold uppercase tracking-wide mt-0.5 ${on ? 'text-emerald-400' : 'text-white/35'}`}>
-          {on ? 'On' : 'Off'}
-        </p>
+        {meta ? <p className="text-[11px] text-white/40 font-satoshi mt-0.5">{meta}</p> : null}
+        {typeof on === 'boolean' ? (
+          <p className={`text-[11px] font-extrabold uppercase tracking-wide mt-0.5 ${on ? 'text-emerald-400' : 'text-white/35'}`}>
+            {badge || (on ? 'On' : 'Off')}
+          </p>
+        ) : null}
       </div>
+      {secondaryActionLabel && onSecondaryAction ? (
+        <button
+          type="button"
+          onClick={onSecondaryAction}
+          disabled={disabled}
+          className="py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border border-white/10 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 disabled:opacity-40 shrink-0"
+        >
+          {secondaryActionLabel}
+        </button>
+      ) : null}
       {actionLabel && onAction ? (
         <button
           type="button"
           onClick={onAction}
           disabled={disabled}
-          className={`py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border-none disabled:opacity-40 ${
-            danger
-              ? 'bg-red-500/15 text-red-400'
-              : 'bg-[#6366F1] text-white'
+          className={`py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border-none disabled:opacity-40 shrink-0 ${
+            danger ? 'bg-red-500/15 text-red-400' : 'bg-[#6366F1] text-white'
           }`}
         >
           {actionLabel}
@@ -89,8 +106,29 @@ function MethodRow({
   );
 }
 
+function CodeGrid({ codes }: { codes: string[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      {codes.map((code) => (
+        <div
+          key={code}
+          className="p-3 rounded-xl bg-[#161412] border border-white/[0.06] font-mono text-center text-white text-xs select-all"
+        >
+          {code}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Full 2FA manage/setup panel — mount in Overlay (mobile) or native right rail (desktop).
+ *
+ * Better Auth reality (v1.7): there is ONE switch (user.twoFactorEnabled).
+ * TOTP is the configured factor, the email code is available automatically
+ * whenever 2FA is on, and backup codes are created by /two-factor/enable and
+ * re-creatable via /two-factor/generate-backup-codes (requires 2FA enabled).
+ * Sensitive operations require the account password when the user has one.
  */
 export function TwoFactorPanel({
   onClose,
@@ -104,9 +142,7 @@ export function TwoFactorPanel({
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(ecosystemSecurity.status.isUnlocked);
-  const [emailEnabled, setEmailEnabled] = useState(false);
-  const [totpEnabled, setTotpEnabled] = useState(false);
-  const [accountMfaOn, setAccountMfaOn] = useState(false);
+  const [twoFactorOn, setTwoFactorOn] = useState(false);
   const [step, setStep] = useState<Step>('manage');
   const [totpSecret, setTotpSecret] = useState('');
   const [totpUri, setTotpUri] = useState('');
@@ -114,24 +150,20 @@ export function TwoFactorPanel({
   const [totpOtp, setTotpOtp] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [storedRecoveryCodes, setStoredRecoveryCodes] = useState<string[] | null>(null);
+  const [codesSavedToVault, setCodesSavedToVault] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const passkeyEnabled = Boolean(accountMfaOn && hasPasskeys && (totpEnabled || emailEnabled));
-  const isTwoFactorOn = Boolean(accountMfaOn && (totpEnabled || emailEnabled));
+  const pendingCodesRef = useRef<string[]>([]);
+  const pendingActionRef = useRef<((password?: string) => Promise<void>) | null>(null);
+
+  const { promptSudo } = useSudo?.() || {};
 
   const refreshFactors = useCallback(async () => {
-    try {
-      const factors = await listCurrentMfaFactors();
-      setEmailEnabled(Boolean(factors.email));
-      setTotpEnabled(Boolean(factors.totp));
-      setAccountMfaOn(Boolean(factors.mfaEnabled));
-      return factors;
-    } catch {
-      setEmailEnabled(false);
-      setTotpEnabled(false);
-      setAccountMfaOn(false);
-      return null;
-    }
+    const factors = await listCurrentMfaFactors();
+    setTwoFactorOn(Boolean(factors.mfaEnabled));
+    return factors;
   }, []);
 
   const notifyChanged = useCallback(() => {
@@ -143,87 +175,80 @@ export function TwoFactorPanel({
     toast.success(message);
   };
 
-  const ensureVaultUnlocked = () => {
-    if (!ecosystemSecurity.status.isUnlocked) {
-      throw new Error('Unlock your vault first so recovery codes can be saved.');
-    }
-  };
+  /**
+   * Runs a password-sensitive 2FA operation. If the server rejects it for a
+   * missing password, surfaces the inline password form and retries on submit.
+   */
+  const runGuarded = useCallback(
+    async (action: (password?: string) => Promise<void>) => {
+      setLoading(true);
+      setError(null);
+      try {
+        await action(password || undefined);
+        setShowPassword(false);
+        setPassword('');
+        pendingActionRef.current = null;
+      } catch (err) {
+        if (isPasswordRequiredError(err)) {
+          pendingActionRef.current = action;
+          setShowPassword(true);
+          setError('Enter your account password to continue.');
+        } else {
+          setError((err as { message?: string })?.message || 'Something went wrong.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [password],
+  );
 
-  const generateAndStoreRecoveryCodes = useCallback(async () => {
-    ensureVaultUnlocked();
-    const codes = await generateMfaRecoveryCodes();
-    if (!codes.length) throw new Error('No recovery codes returned.');
-    await persistMfaRecoveryCodes(userId, codes, {
-      source: 'appwrite-mfa',
-      loginMethod,
-    });
-    setRecoveryCodes(codes);
-    setStoredRecoveryCodes(codes);
-    return codes;
-  }, [loginMethod, userId]);
-
-  const finalizeTwoFactor = useCallback(async () => {
-    const factors = await refreshFactors();
-    if (!isMfaFullyEnabled(factors)) {
-      throw new Error('Turn on email codes and authenticator first.');
-    }
-    await enableAccountMfa();
-    await refreshFactors();
-    notifyChanged();
-    setStep('manage');
-    toast.success('2FA is on.');
-  }, [notifyChanged, refreshFactors]);
-
-  const sendEmailVerification = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const { authClient } = await import('@/lib/auth/better-auth-client');
-      await authClient.twoFactor.sendOtp();
-      toast.success('Verification code sent.');
-    } catch (err: any) {
-      setError(err?.message || 'Could not send verification code.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const startTotpSetup = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      ensureVaultUnlocked();
-      const factors = await refreshFactors();
-      if (factors?.totp) {
-        setStep('manage');
+  const persistCodesBestEffort = useCallback(
+    async (codes: string[]) => {
+      if (!codes.length || !ecosystemSecurity.status.isUnlocked) {
+        setCodesSavedToVault(false);
         return;
       }
-      const { secret, uri, backupCodes } = await createTotpAuthenticator();
-      setTotpSecret(secret);
-      setTotpUri(uri);
-      if (backupCodes && backupCodes.length > 0) {
-        setRecoveryCodes(backupCodes);
-        setStoredRecoveryCodes(backupCodes);
-        void persistMfaRecoveryCodes(userId, backupCodes, {
+      try {
+        await persistMfaRecoveryCodes(userId, codes, {
           source: 'better-auth-mfa',
           loginMethod,
-        }).catch(() => {});
+        });
+        setCodesSavedToVault(true);
+        setStoredRecoveryCodes(codes);
+      } catch {
+        setCodesSavedToVault(false);
       }
+    },
+    [loginMethod, userId],
+  );
+
+  const presentCodes = useCallback(
+    (codes: string[]) => {
+      setRecoveryCodes(codes);
+      void persistCodesBestEffort(codes);
+      setStep('codes');
+    },
+    [persistCodesBestEffort],
+  );
+
+  const startTotpSetup = useCallback(() => {
+    void runGuarded(async (pwd) => {
+      if (twoFactorOn) return;
+      const { secret, uri, backupCodes } = await createTotpAuthenticator(pwd);
+      setTotpSecret(secret);
+      setTotpUri(uri);
+      pendingCodesRef.current = backupCodes || [];
       try {
         const QRCode = (await import('qrcode')).default;
-        const qr = await QRCode.toDataURL(uri, { width: 320, margin: 1 });
-        setTotpQr(qr);
+        setTotpQr(await QRCode.toDataURL(uri, { width: 320, margin: 1 }));
       } catch {
         setTotpQr('');
       }
       setTotpOtp('');
       setStep('totp');
-    } catch (err) {
-      setError((err as { message?: string })?.message || 'Could not start authenticator setup.');
-    } finally {
-      setLoading(false);
-    }
-  }, [finalizeTwoFactor, loginMethod, refreshFactors, userId]);
+    });
+  }, [runGuarded, twoFactorOn]);
 
   const verifyTotpSetup = async () => {
     if (totpOtp.trim().length !== 6) {
@@ -233,19 +258,24 @@ export function TwoFactorPanel({
     setLoading(true);
     setError(null);
     try {
-      ensureVaultUnlocked();
       await verifyTotpAuthenticator(totpOtp.trim());
       const { authClient } = await import('@/lib/auth/better-auth-client');
       await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null);
-      const factors = await refreshFactors();
-      if (isMfaFullyEnabled(factors)) {
-        await enableAccountMfa();
-        toast.success('2FA is on.');
-      } else {
-        toast.success('Authenticator added.');
-      }
+      await refreshFactors();
       notifyChanged();
-      setStep('manage');
+      toast.success('2FA is on.');
+
+      let codes = pendingCodesRef.current;
+      pendingCodesRef.current = [];
+      if (!codes.length) {
+        try {
+          codes = await generateMfaRecoveryCodes(password || undefined);
+        } catch {
+          codes = [];
+        }
+      }
+      if (codes.length) presentCodes(codes);
+      else setStep('manage');
     } catch (err) {
       setError((err as { message?: string })?.message || 'Code did not match.');
     } finally {
@@ -253,11 +283,17 @@ export function TwoFactorPanel({
     }
   };
 
-  const disableTwoFactor = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      await disableAllMfaFactors();
+  const regenerateRecoveryCodes = useCallback(() => {
+    void runGuarded(async (pwd) => {
+      const codes = await generateMfaRecoveryCodes(pwd);
+      notifyChanged();
+      presentCodes(codes);
+    });
+  }, [notifyChanged, presentCodes, runGuarded]);
+
+  const disableTwoFactor = useCallback(() => {
+    void runGuarded(async (pwd) => {
+      await disableAllMfaFactors(pwd);
       const { authClient } = await import('@/lib/auth/better-auth-client');
       await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null);
       setRecoveryCodes([]);
@@ -266,70 +302,8 @@ export function TwoFactorPanel({
       notifyChanged();
       toast.success('2FA turned off.');
       setStep('manage');
-    } catch (err) {
-      setError((err as { message?: string })?.message || 'Could not turn off 2FA.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const removeEmail = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      await removeEmailFactor();
-      const { authClient } = await import('@/lib/auth/better-auth-client');
-      await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null);
-      await refreshFactors();
-      notifyChanged();
-      toast.success('Email codes removed.');
-    } catch (err) {
-      setError((err as { message?: string })?.message || 'Could not remove email codes.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const removeTotp = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      await removeTotpFactor();
-      const { authClient } = await import('@/lib/auth/better-auth-client');
-      await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null);
-      await refreshFactors();
-      notifyChanged();
-      toast.success('Authenticator removed.');
-    } catch (err) {
-      setError((err as { message?: string })?.message || 'Could not remove authenticator.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const beginSetup = async () => {
-    setError(null);
-    setTotpSecret('');
-    setTotpUri('');
-    setTotpQr('');
-    setTotpOtp('');
-    setRecoveryCodes([]);
-    setStep('recovery');
-  };
-
-  const continueFromRecovery = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (!recoveryCodes.length) await generateAndStoreRecoveryCodes();
-      await startTotpSetup();
-    } catch (err) {
-      setError((err as Error).message || 'Could not continue setup.');
-      setLoading(false);
-    }
-  };
-
-  const { promptSudo } = useSudo?.() || {};
+    });
+  }, [notifyChanged, refreshFactors, runGuarded]);
 
   const requestUnlockVault = async () => {
     try {
@@ -351,14 +325,17 @@ export function TwoFactorPanel({
       if (!ecosystemSecurity.status.isUnlocked) {
         const unlocked = await requestUnlockVault();
         if (!unlocked) {
-          setError('Unlock your vault to view recovery codes.');
+          setError('Unlock your vault to view saved recovery codes — or generate new ones.');
           return;
         }
       }
       const codes = await loadMfaRecoveryCodes(userId);
-      if (!codes?.length) throw new Error('No recovery codes saved in your vault.');
+      if (!codes?.length) {
+        regenerateRecoveryCodes();
+        return;
+      }
       setStoredRecoveryCodes(codes);
-      setStep('recovery-view');
+      setStep('codes-view');
     } catch (err) {
       setError((err as { message?: string })?.message || 'Could not load recovery codes.');
     } finally {
@@ -367,18 +344,26 @@ export function TwoFactorPanel({
   };
 
   useEffect(() => {
-    let mounted = true;
     setStep('manage');
     setError(null);
     setVaultUnlocked(ecosystemSecurity.status.isUnlocked);
-    void (async () => {
-      await refreshFactors();
-      if (!mounted) return;
-    })();
-    return () => {
-      mounted = false;
-    };
+    void refreshFactors().catch(() => {});
   }, [refreshFactors]);
+
+  useEffect(() => {
+    // Hydrate the saved-codes state from the vault so the row reflects reality
+    // after a reload (only possible while the vault is unlocked).
+    if (!ecosystemSecurity.status.isUnlocked) return;
+    let cancelled = false;
+    void loadMfaRecoveryCodes(userId)
+      .then((codes) => {
+        if (!cancelled && codes?.length) setStoredRecoveryCodes(codes);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, vaultUnlocked]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -387,19 +372,14 @@ export function TwoFactorPanel({
     return () => window.clearInterval(interval);
   }, []);
 
-  const displayRecoveryCodes = storedRecoveryCodes || recoveryCodes;
   const title =
     step === 'manage'
       ? mode === 'reminder'
         ? 'Set up 2FA'
         : '2FA'
-      : step === 'recovery'
-        ? 'Recovery codes'
-        : step === 'email-verify'
-          ? 'Verify email'
-          : step === 'totp'
-            ? 'Authenticator'
-            : 'Recovery codes';
+      : step === 'totp'
+        ? 'Authenticator'
+        : 'Recovery codes';
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white">
@@ -437,11 +417,41 @@ export function TwoFactorPanel({
           </div>
         ) : null}
 
+        {showPassword ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const action = pendingActionRef.current;
+              if (action) void runGuarded(action);
+            }}
+            className="p-3.5 rounded-[16px] bg-[#0A0908] border border-white/[0.06] space-y-2.5"
+          >
+            <p className="text-[11px] text-white/50 font-satoshi">Confirm with your account password.</p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Account password"
+                autoFocus
+                className="flex-1 bg-[#161412] px-3.5 py-2.5 rounded-xl border border-white/10 text-white text-xs font-semibold focus:outline-none focus:border-[#6366F1]"
+              />
+              <button
+                type="submit"
+                disabled={loading || !password}
+                className="py-2 px-4 rounded-xl bg-[#6366F1] text-white font-bold text-xs cursor-pointer border-none disabled:opacity-50 shrink-0"
+              >
+                {loading ? 'Working…' : 'Confirm'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {step === 'manage' && (
           <div className="space-y-3">
             {!vaultUnlocked ? (
               <div className="p-3.5 rounded-[16px] bg-[#0A0908] border border-amber-500/25 flex items-center justify-between gap-3 text-amber-300 text-xs font-semibold font-satoshi">
-                <span>Unlock your vault to view saved recovery codes or update 2FA.</span>
+                <span>Unlock your vault to keep a protected copy of your recovery codes inside Kylrix.</span>
                 <button
                   type="button"
                   onClick={() => void requestUnlockVault()}
@@ -454,67 +464,52 @@ export function TwoFactorPanel({
             ) : null}
 
             <MethodRow
-              icon={<Fingerprint className="w-4 h-4" />}
-              title="Passkey 2FA"
-              on={passkeyEnabled}
-              actionLabel={!hasPasskeys ? 'Configure' : undefined}
-              disabled={loading}
-              onAction={
-                !hasPasskeys
-                  ? () => {
-                      if (onAddPasskey) onAddPasskey();
-                      else setStep('passkey');
-                    }
-                  : undefined
-              }
-            />
-
-            <MethodRow
               icon={<Smartphone className="w-4 h-4" />}
-              title="TOTP 2FA"
-              on={totpEnabled}
-              actionLabel={totpEnabled ? 'Remove' : 'Add'}
-              danger={totpEnabled}
-              disabled={loading}
-              onAction={() => {
-                if (totpEnabled) void removeTotp();
-                else if (emailEnabled) void startTotpSetup();
-                else void beginSetup();
-              }}
+              title="Authenticator app"
+              meta="Google Authenticator, 1Password, Aegis, Bitwarden, or Authy"
+              on={twoFactorOn}
             />
 
             <MethodRow
               icon={<Mail className="w-4 h-4" />}
-              title="Email 2FA"
-              on={emailEnabled}
-              actionLabel={emailEnabled ? 'Remove' : 'Enable'}
-              danger={emailEnabled}
-              disabled={loading}
-              onAction={() => {
-                if (emailEnabled) void removeEmail();
-                else setStep('email-verify');
-              }}
+              title="Email code"
+              meta="A one-time code emailed to you automatically whenever 2FA is on"
+              on={twoFactorOn}
+              badge={twoFactorOn ? 'Available' : 'Off'}
             />
 
             <MethodRow
               icon={<KeyRound className="w-4 h-4" />}
               title="Recovery codes"
-              on={Boolean(isTwoFactorOn && storedRecoveryCodes?.length)}
-              actionLabel={isTwoFactorOn && storedRecoveryCodes?.length ? 'Show' : undefined}
+              meta="Single-use emergency codes, created when 2FA is turned on"
+              on={Boolean(twoFactorOn && storedRecoveryCodes?.length)}
+              badge={twoFactorOn ? (storedRecoveryCodes?.length ? 'Saved in vault' : 'Not in vault') : 'Off'}
+              actionLabel={twoFactorOn ? 'Show' : undefined}
+              onAction={twoFactorOn ? () => void showStoredRecoveryCodes() : undefined}
+              secondaryActionLabel={twoFactorOn ? 'New codes' : undefined}
+              onSecondaryAction={twoFactorOn ? regenerateRecoveryCodes : undefined}
               disabled={loading}
-              onAction={
-                isTwoFactorOn && storedRecoveryCodes?.length
-                  ? () => void showStoredRecoveryCodes()
-                  : undefined
-              }
             />
 
+            {!hasPasskeys ? (
+              <MethodRow
+                icon={<Fingerprint className="w-4 h-4" />}
+                title="Passkey"
+                meta="Use Touch ID, Face ID, or a security key to sign in faster"
+                actionLabel="Add"
+                disabled={loading}
+                onAction={() => {
+                  if (onAddPasskey) onAddPasskey();
+                }}
+              />
+            ) : null}
+
             <div className="pt-2 space-y-2">
-              {!isTwoFactorOn ? (
+              {!twoFactorOn ? (
                 <button
                   type="button"
-                  onClick={() => void beginSetup()}
-                  disabled={loading || !vaultUnlocked}
+                  onClick={startTotpSetup}
+                  disabled={loading}
                   className="w-full py-3.5 rounded-[14px] bg-[#6366F1] hover:bg-[#4F46E5] text-white font-bold text-sm font-satoshi cursor-pointer border-none disabled:opacity-50"
                 >
                   {loading ? 'Working…' : 'Set up 2FA'}
@@ -522,135 +517,18 @@ export function TwoFactorPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => void disableTwoFactor()}
+                  onClick={disableTwoFactor}
                   disabled={loading}
                   className="w-full py-3.5 rounded-[14px] bg-red-500/15 hover:bg-red-500/25 text-red-400 font-bold text-sm font-satoshi cursor-pointer border-none disabled:opacity-50"
                 >
                   Turn off 2FA
                 </button>
               )}
-            </div>
-          </div>
-        )}
-
-        {step === 'recovery' && (
-          <div className="space-y-3">
-            <div className="rounded-[16px] bg-[#0A0908] border border-white/[0.04] p-4 space-y-3">
-              <p className="text-xs text-white/50 font-satoshi leading-relaxed">{RECOVERY_HINT}</p>
-              {recoveryCodes.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2">
-                  {recoveryCodes.map((code) => (
-                    <div
-                      key={code}
-                      className="p-3 rounded-xl bg-[#161412] border border-white/[0.06] font-mono text-center text-white text-xs select-all"
-                    >
-                      {code}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setLoading(true);
-                    setError(null);
-                    try {
-                      await generateAndStoreRecoveryCodes();
-                      toast.success('Recovery codes saved.');
-                    } catch (err) {
-                      setError((err as Error).message);
-                    } finally {
-                      setLoading(false);
-                    }
-                  }}
-                  disabled={loading || !vaultUnlocked}
-                  className="w-full py-3 rounded-[14px] bg-[#6366F1] text-white font-bold text-xs cursor-pointer border-none disabled:opacity-50"
-                >
-                  Generate codes
-                </button>
-              )}
-            </div>
-            {recoveryCodes.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => void continueFromRecovery()}
-                disabled={loading}
-                className="w-full py-3.5 rounded-[14px] bg-[#6366F1] text-white font-bold text-sm cursor-pointer border-none disabled:opacity-50"
-              >
-                Continue
-              </button>
-            ) : null}
-          </div>
-        )}
-
-        {step === 'email-verify' && (
-          <div className="space-y-3">
-            <div className="rounded-[16px] bg-[#0A0908] border border-white/[0.04] p-4 space-y-3">
-              <p className="text-xs text-white/50 font-satoshi leading-relaxed">
-                Confirm your email, then continue.
-              </p>
-              <button
-                type="button"
-                onClick={() => void sendEmailVerification()}
-                disabled={loading}
-                className="w-full py-3 rounded-[14px] bg-[#6366F1] text-white font-bold text-xs cursor-pointer border-none disabled:opacity-50"
-              >
-                Send verification email
-              </button>
-              <button
-                type="button"
-                onClick={() => void startTotpSetup()}
-                disabled={loading}
-                className="w-full py-3 rounded-[14px] bg-[#161412] border border-white/[0.08] text-white font-bold text-xs cursor-pointer"
-              >
-                I verified — continue
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'passkey' && (
-          <div className="space-y-3">
-            <div className="rounded-[16px] bg-[#0A0908] border border-white/[0.04] p-4 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-[#161412] border border-white/[0.06] text-[#6366F1]">
-                  <Fingerprint className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Hardware Passkey 2FA</h4>
-                  <p className="text-xs text-white/40 font-satoshi">Biometric and Security Key verification</p>
-                </div>
-              </div>
-              <p className="text-xs text-white/50 font-satoshi leading-relaxed">
-                Use your device TouchID, FaceID, Windows Hello, or physical YubiKey as a second factor for two-factor challenges.
-              </p>
-              <div className="p-3 rounded-xl bg-[#161412] border border-white/[0.06] flex items-center justify-between">
-                <span className="text-xs text-white/80 font-bold">Registered on this device:</span>
-                <span className={`text-xs font-black uppercase ${passkeyEnabled ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {passkeyEnabled ? 'Ready' : 'Not Registered'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    setLoading(true);
-                    await enableAccountMfa();
-                    await refreshFactors();
-                    notifyChanged();
-                    toast.success('Passkey 2FA enabled on your account.');
-                    setStep('manage');
-                  } catch (err: any) {
-                    setError(err?.message || 'Could not enable 2FA');
-                  } finally {
-                    setLoading(false);
-                  }
-                }}
-                disabled={loading}
-                className="w-full py-3.5 rounded-[14px] bg-[#6366F1] text-white font-bold text-sm cursor-pointer border-none disabled:opacity-50"
-              >
-                {loading ? 'Activating…' : 'Activate 2FA with Passkey'}
-              </button>
+              {!twoFactorOn ? (
+                <p className="text-[11px] text-white/40 font-satoshi text-center">
+                  Setup takes under a minute: scan a QR code, enter one code, save your recovery codes.
+                </p>
+              ) : null}
             </div>
           </div>
         )}
@@ -689,7 +567,7 @@ export function TwoFactorPanel({
               <button
                 type="button"
                 onClick={() => void verifyTotpSetup()}
-                disabled={loading || totpOtp.trim().length !== 6 || !vaultUnlocked}
+                disabled={loading || totpOtp.trim().length !== 6}
                 className="w-full py-3.5 rounded-[14px] bg-[#6366F1] text-white font-bold text-sm cursor-pointer border-none disabled:opacity-50"
               >
                 Verify
@@ -698,32 +576,65 @@ export function TwoFactorPanel({
           </div>
         )}
 
-        {step === 'recovery-view' && (
+        {step === 'codes' && (
           <div className="space-y-3">
             <div className="rounded-[16px] bg-[#0A0908] border border-white/[0.04] p-4 space-y-3">
-              <p className="text-xs text-white/50 font-satoshi">{RECOVERY_HINT}</p>
-              <div className="grid grid-cols-1 gap-2">
-                {displayRecoveryCodes.map((code) => (
-                  <div
-                    key={code}
-                    className="p-3 rounded-xl bg-[#161412] border border-white/[0.06] font-mono text-center text-white text-xs select-all"
-                  >
-                    {code}
-                  </div>
-                ))}
+              <p className="text-xs text-white/50 font-satoshi leading-relaxed">{RECOVERY_HINT}</p>
+              <CodeGrid codes={recoveryCodes} />
+              <p className="text-[11px] text-white/40 font-satoshi">
+                {codesSavedToVault
+                  ? 'A sealed copy was saved inside your Kylrix vault.'
+                  : 'Unlock your vault to keep a sealed copy inside Kylrix — until then, store these somewhere safe.'}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(recoveryCodes.join('\n'), 'Recovery codes copied.')}
+                  className="flex-1 py-3 rounded-[14px] bg-[#161412] border border-white/[0.08] text-white font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <ContentCopyIcon className="w-3.5 h-3.5" />
+                  Copy all
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('manage');
+                    void refreshFactors();
+                  }}
+                  className="flex-1 py-3 rounded-[14px] bg-[#6366F1] text-white font-bold text-xs cursor-pointer border-none"
+                >
+                  Done
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void copyToClipboard(displayRecoveryCodes.join('\n'), 'Recovery codes copied.')
-                }
-                className="w-full py-3 rounded-[14px] bg-[#161412] border border-white/[0.08] text-white font-bold text-xs cursor-pointer"
-              >
-                Copy all
-              </button>
             </div>
           </div>
         )}
+
+        {step === 'codes-view' && storedRecoveryCodes ? (
+          <div className="space-y-3">
+            <div className="rounded-[16px] bg-[#0A0908] border border-white/[0.04] p-4 space-y-3">
+              <p className="text-xs text-white/50 font-satoshi">{RECOVERY_HINT}</p>
+              <CodeGrid codes={storedRecoveryCodes} />
+              <button
+                type="button"
+                onClick={() => void copyToClipboard(storedRecoveryCodes.join('\n'), 'Recovery codes copied.')}
+                className="w-full py-3 rounded-[14px] bg-[#161412] border border-white/[0.08] text-white font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <ContentCopyIcon className="w-3.5 h-3.5" />
+                Copy all
+              </button>
+              <button
+                type="button"
+                onClick={regenerateRecoveryCodes}
+                disabled={loading}
+                className="w-full py-3 rounded-[14px] bg-[#0A0908] border border-white/[0.08] text-white/70 hover:text-white font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Generate new codes
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

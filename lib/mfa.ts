@@ -58,9 +58,10 @@ export async function listCurrentMfaFactors(): Promise<MfaFactorsLike> {
     const betterSession = await authClient.getSession().catch(() => null);
     const bUser = betterSession?.data?.user as any;
 
+    // Better Auth has ONE switch: user.twoFactorEnabled. TOTP is the configured
+    // factor; the email-code provider (twoFactor.sendOtp/verifyOtp) is available
+    // automatically whenever 2FA is on — it is not separately toggleable.
     const mfaEnabled = Boolean(bUser?.twoFactorEnabled);
-    const totp = mfaEnabled;
-    const email = mfaEnabled;
 
     let passkey = false;
     try {
@@ -71,8 +72,8 @@ export async function listCurrentMfaFactors(): Promise<MfaFactorsLike> {
     } catch {}
 
     return {
-      email,
-      totp,
+      email: mfaEnabled,
+      totp: mfaEnabled,
       phone: false,
       passkey,
       mfaEnabled,
@@ -83,15 +84,15 @@ export async function listCurrentMfaFactors(): Promise<MfaFactorsLike> {
 }
 
 export async function beginMfaChallenge(factor: MfaChallengeFactor): Promise<string> {
-  try {
+  // Only the email factor needs a server round-trip to begin — TOTP codes come
+  // from the user's authenticator app and recovery codes are verified directly.
+  if (factor === 'email') {
     const { authClient } = await import('@/lib/auth/better-auth-client');
-    if (factor === 'email' || factor === 'totp' || (factor as string) === 'otp') {
-      const res = await authClient.twoFactor.sendOtp({ trustDevice: true }).catch(() => null);
-      if (res?.data) {
-        return 'better-auth-otp-challenge';
-      }
+    const res = await authClient.twoFactor.sendOtp({ trustDevice: true });
+    if (res?.error) {
+      throw new Error(res.error.message || 'Could not send the email code.');
     }
-  } catch {}
+  }
 
   return 'better-auth-otp-challenge';
 }
@@ -116,18 +117,33 @@ export async function completeMfaChallenge(
   }
 }
 
+// Better Auth only allows generating backup codes AFTER 2FA is enabled —
+// before that the endpoint fails with TWO_FACTOR_NOT_ENABLED. During setup the
+// codes are the ones returned by twoFactor.enable itself.
 export async function generateMfaRecoveryCodes(password?: string): Promise<string[]> {
-  try {
-    const { authClient } = await import('@/lib/auth/better-auth-client');
-    const res = await authClient.twoFactor.generateBackupCodes({
-      password: password || undefined,
-    });
-    if (res?.data?.backupCodes && Array.isArray(res.data.backupCodes)) {
-      return res.data.backupCodes;
-    }
-  } catch {}
+  const { authClient } = await import('@/lib/auth/better-auth-client');
+  const res = await authClient.twoFactor.generateBackupCodes({
+    password: password || undefined,
+  });
+  if (res?.error) {
+    throw new Error(res.error.message || 'Could not generate recovery codes.');
+  }
+  const codes = (res?.data as any)?.backupCodes;
+  if (!Array.isArray(codes) || codes.length === 0) {
+    throw new Error('No recovery codes returned.');
+  }
+  return codes;
+}
 
-  return [];
+// Accounts that have a password credential must supply it for sensitive 2FA
+// operations (enable/disable/regenerate). The server is configured with
+// allowPasswordless, so passwordless accounts can leave it blank.
+export function isPasswordRequiredError(error: unknown): boolean {
+  const err = error as { code?: string; message?: string } | null;
+  if (!err) return false;
+  if (err.code === 'INVALID_PASSWORD') return true;
+  const message = typeof err.message === 'string' ? err.message : '';
+  return /invalid password|invalid_password/i.test(message);
 }
 
 export async function createTotpAuthenticator(
@@ -154,7 +170,7 @@ export async function createTotpAuthenticator(
   if (res?.error) {
     throw new Error(res.error.message || 'Failed to generate 2FA secret');
   }
-  return { secret: '', uri: '' };
+  throw new Error('Failed to generate 2FA secret');
 }
 
 export async function verifyTotpAuthenticator(otp: string): Promise<void> {
@@ -169,25 +185,16 @@ export async function verifyTotpAuthenticator(otp: string): Promise<void> {
   }
 }
 
-export async function removeTotpFactor(password?: string): Promise<void> {
-  const { authClient } = await import('@/lib/auth/better-auth-client');
-  await authClient.twoFactor.disable({ password: password || undefined }).catch(() => {});
-}
-
-export async function removeEmailFactor(password?: string): Promise<void> {
-  const { authClient } = await import('@/lib/auth/better-auth-client');
-  await authClient.twoFactor.disable({ password: password || undefined }).catch(() => {});
-}
-
-export async function enableAccountMfa(_password?: string): Promise<void> {
-  // Better Auth enables MFA via createTotpAuthenticator/verifyTotpAuthenticator
-}
-
 export function getCurrentLoginMethod(): MfaLoginMethod {
   return 'password';
 }
 
+// Better Auth has no per-factor removal: disabling 2FA turns off everything
+// (TOTP + email codes + backup codes) and deletes the twoFactor row.
 export async function disableAllMfaFactors(password?: string): Promise<void> {
   const { authClient } = await import('@/lib/auth/better-auth-client');
-  await authClient.twoFactor.disable({ password: password || undefined }).catch(() => {});
+  const res = await authClient.twoFactor.disable({ password: password || undefined });
+  if (res?.error) {
+    throw new Error(res.error.message || 'Could not turn off 2FA.');
+  }
 }
