@@ -44,6 +44,20 @@ const NAV_COLORS: Record<NavId, string> = {
 
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { ChevronDown as WorkspaceChevronIcon, Plus as PlusIcon, Check as CheckIcon, Bot as BotIcon } from 'lucide-react';
+import { Sparkles, Briefcase, Home, Heart, Rocket, Code, Leaf, Zap, type LucideIcon } from 'lucide-react';
+import { getWorkspaceTheme } from '@/lib/utils/workspace-theme';
+import { useWorkspacePresence } from '@/hooks/useWorkspacePresence';
+
+const WORKSPACE_ICON_COMPONENTS: Record<string, LucideIcon> = {
+  sparkles: Sparkles,
+  briefcase: Briefcase,
+  home: Home,
+  heart: Heart,
+  rocket: Rocket,
+  code: Code,
+  leaf: Leaf,
+  zap: Zap,
+};
 
 export function UnifiedLeftSidebar() {
   const pathname = usePathname();
@@ -56,6 +70,8 @@ export function UnifiedLeftSidebar() {
   const { isCollapsed } = useSidebar();
   const { user: _user, updatePreferences } = useAuth();
   const { activeWorkspace, workspaces, setActiveWorkspaceId, markWorkspacePublic } = useWorkspace();
+  const workspaceTheme = getWorkspaceTheme(activeWorkspace);
+  const presencePeers = useWorkspacePresence(activeWorkspace?.isPersonal ? null : activeWorkspace?.id);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = React.useState(false);
   const workspaceSectionRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -221,15 +237,21 @@ export function UnifiedLeftSidebar() {
                     width: 28,
                     height: 28,
                     borderRadius: '8px',
-                    bgcolor: activeWorkspace?.isAgentic ? 'rgba(99, 102, 241, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                    color: activeWorkspace?.isAgentic ? '#818CF8' : '#F59E0B',
+                    bgcolor: workspaceTheme.accentColor ? `${workspaceTheme.accentColor}26` : activeWorkspace?.isAgentic ? 'rgba(99, 102, 241, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                    color: workspaceTheme.accentColor || (activeWorkspace?.isAgentic ? '#818CF8' : '#F59E0B'),
                     display: 'grid',
                     placeItems: 'center',
                     fontWeight: 900,
                     fontSize: '0.8rem',
                     flexShrink: 0}}
                 >
-                  {activeWorkspace?.isAgentic ? <BotIcon size={14} color="#818CF8" /> : (activeWorkspace?.title || 'W').charAt(0).toUpperCase()}
+                  {activeWorkspace?.isAgentic ? (
+                    <BotIcon size={14} color="#818CF8" />
+                  ) : workspaceTheme.icon && WORKSPACE_ICON_COMPONENTS[workspaceTheme.icon] ? (
+                    React.createElement(WORKSPACE_ICON_COMPONENTS[workspaceTheme.icon], { size: 14 })
+                  ) : (
+                    (activeWorkspace?.title || 'W').charAt(0).toUpperCase()
+                  )}
                 </Box>
                 {!isCollapsed && (
                   <Box sx={{ minWidth: 0, flex: 1, overflow: 'hidden', textAlign: 'left' }}>
@@ -267,6 +289,61 @@ export function UnifiedLeftSidebar() {
               )}
             </Box>
           </Tooltip>
+
+          {/* Presence — workspace members online right now */}
+          {!isCollapsed && presencePeers.length > 0 && (
+            <Box
+              sx={{
+                mt: 1,
+                px: 0.75,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.75,
+                minWidth: 0,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                {presencePeers.slice(0, 5).map((peer, index) => (
+                  <Box
+                    key={peer.userId}
+                    title={`${peer.name} is online`}
+                    sx={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      bgcolor: workspaceTheme.accentColor || '#6366F1',
+                      color: '#fff',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: '0.62rem',
+                      fontWeight: 900,
+                      border: '2px solid #161412',
+                      ml: index === 0 ? 0 : '-6px',
+                      position: 'relative',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {peer.name.charAt(0).toUpperCase()}
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        bottom: -1,
+                        right: -1,
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        bgcolor: '#10B981',
+                        border: '1.5px solid #161412',
+                      }}
+                    />
+                  </Box>
+                ))}
+              </Box>
+              <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'rgba(255,255,255,0.45)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {presencePeers.length} online
+              </span>
+            </Box>
+          )}
 
           {/* Inline workspaces dropdown list */}
           {workspaceMenuOpen && !isCollapsed && (

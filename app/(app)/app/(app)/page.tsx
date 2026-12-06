@@ -1,15 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Tag, X, ChevronRight, Plus, FileText, FileSpreadsheet } from 'lucide-react';
+import { Tag, X, ChevronRight, Plus, FileText, FileSpreadsheet, Target, CalendarDays, MessageCircle, Clock3 } from 'lucide-react';
 
 import { NoteObjectRow } from '@/components/ui/NoteObjectRow';
 import { useNotes } from '@/context/NotesContext';
+import { useTask } from '@/context/TaskContext';
+import { useEvents } from '@/context/EventsContext';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
 import { PinnedNotesSidebar } from '@/components/ui/PinnedNotesSidebar';
 import { useFAB } from '@/context/FABContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
+import { useQuickCreate } from '@/context/QuickCreateContext';
 import { useWorkspaceFilteredItems } from '@/hooks/useWorkspaceFilteredItems';
+import { useObjectDetailOpener } from '@/hooks/useObjectDetailOpener';
+import { getWorkspaceTheme } from '@/lib/utils/workspace-theme';
+import { formatRelativeTime } from '@/lib/utils/relative-time';
 import Link from 'next/link';
 import { HangoutTabTrigger } from '@/components/hangout/HangoutTabTrigger';
 import { FlowTabTrigger } from '@/components/flows/FlowTabTrigger';
@@ -35,9 +42,15 @@ function getTagColor(tagName: string): string | null {
 
 export default function IdeasPage() {
   const { notes, isLoading: loading, error, removeNote } = useNotes();
+  const { tasks } = useTask();
+  const { events } = useEvents();
+  const { activeWorkspace } = useWorkspace();
+  const workspaceTheme = getWorkspaceTheme(activeWorkspace);
   const { openSidebar } = useDynamicSidebar();
   const { open: openUnified } = useUnifiedDrawer();
+  const { openQuickCreate } = useQuickCreate();
   const { setConfiguration, resetConfiguration } = useFAB();
+  const openObjectDetail = useObjectDetailOpener();
 
   const openCreateNote = useCallback(() => {
     openUnified('note', { isPublic: false, isGuest: false });
@@ -46,17 +59,45 @@ export default function IdeasPage() {
   useEffect(() => {
     setConfiguration({
       isVisible: true,
-      mainColor: '#6366F1',
+      mainColor: workspaceTheme.accentColor || '#6366F1',
       mainIcon: <Plus size={26} strokeWidth={3} />,
       onMainClick: openCreateNote,
       suppressWorkflow: true,
-      actions: [],
+      actions: [
+        { id: 'goal', label: 'New Goal', icon: <Target size={18} />, onClick: () => openQuickCreate('goal') },
+        { id: 'event', label: 'New Event', icon: <CalendarDays size={18} />, onClick: () => openQuickCreate('event') },
+        { id: 'chat', label: 'New Chat', icon: <MessageCircle size={18} />, onClick: () => openQuickCreate('chat') },
+        { id: 'form', label: 'New Form', icon: <FileSpreadsheet size={18} />, href: '/forms' },
+      ],
     });
     return () => resetConfiguration();
-  }, [setConfiguration, resetConfiguration, openCreateNote]);
+  }, [setConfiguration, resetConfiguration, openCreateNote, openQuickCreate, workspaceTheme.accentColor]);
 
   const activeNotes = useMemo(() => (notes || []).filter((n: any) => n && n.isTrash !== true && n.isDeleted !== true), [notes]);
   const { filteredItems: workspaceScopedNotes } = useWorkspaceFilteredItems(activeNotes, 'note');
+  const { filteredItems: workspaceScopedTasks } = useWorkspaceFilteredItems(useMemo(() => tasks || [], [tasks]), 'goal');
+  const { filteredItems: workspaceScopedEvents } = useWorkspaceFilteredItems(useMemo(() => events || [], [events]), 'event');
+
+  const recentItems = useMemo(() => {
+    const items: { kind: string; id: string; title: string; updatedAt: string; raw?: any }[] = [];
+    const push = (kind: string, id: string, title: string, updatedAt: any, raw?: any) => {
+      if (!id) return;
+      const time = updatedAt ? new Date(updatedAt).getTime() : 0;
+      items.push({ kind, id, title: title || 'Untitled', updatedAt: new Date(Number.isNaN(time) ? 0 : time).toISOString(), raw });
+    };
+    for (const n of workspaceScopedNotes) push('note', n.$id, n.title, (n as any).$updatedAt || (n as any).updatedAt, n);
+    for (const t of workspaceScopedTasks as any[]) push('goal', t.id || t.$id, t.title, t.$updatedAt || t.updatedAt, t);
+    for (const e of workspaceScopedEvents as any[]) push('event', (e as any).id || (e as any).$id, (e as any).title, (e as any).$updatedAt || (e as any).updatedAt, e);
+    return items
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      .slice(0, 8);
+  }, [workspaceScopedNotes, workspaceScopedTasks, workspaceScopedEvents]);
+
+  const RECENT_KIND_META: Record<string, { label: string; color: string }> = {
+    note: { label: 'Idea', color: '#6366F1' },
+    goal: { label: 'Goal', color: '#A855F7' },
+    event: { label: 'Event', color: '#F59E0B' },
+  };
 
   const pinnedNotes = useMemo(() => workspaceScopedNotes.filter((n: any) => Boolean(n.isPinned)), [workspaceScopedNotes]);
   const unpinnedNotes = useMemo(() => workspaceScopedNotes.filter((n: any) => !n.isPinned), [workspaceScopedNotes]);
@@ -173,6 +214,38 @@ export default function IdeasPage() {
                   Clear
                 </button>
               )}
+            </div>
+          )}
+
+          {/* Recent rail — latest activity across kinds in this workspace */}
+          {recentItems.length > 1 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 px-1">
+                <Clock3 size={13} className="text-[#6366F1]" />
+                <h2 className="text-[11px] font-mono font-bold text-white uppercase tracking-wider">Recent</h2>
+              </div>
+              <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1 -mx-4 px-4 md:-mx-8 md:px-8">
+                {recentItems.map((item) => {
+                  const meta = RECENT_KIND_META[item.kind] || { label: item.kind, color: '#9B9691' };
+                  return (
+                    <button
+                      key={`${item.kind}-${item.id}`}
+                      type="button"
+                      onClick={() => openObjectDetail(item.kind, item.id, item.raw)}
+                      className="shrink-0 w-44 text-left p-3 rounded-2xl bg-[#000000] border border-white/[0.08] hover:border-white/25 transition-colors cursor-pointer flex flex-col gap-1.5"
+                    >
+                      <span
+                        className="text-[9px] font-mono font-bold uppercase tracking-wider w-fit px-1.5 py-0.5 rounded-md"
+                        style={{ color: meta.color, backgroundColor: `${meta.color}1A` }}
+                      >
+                        {meta.label}
+                      </span>
+                      <span className="text-xs font-bold text-white truncate">{item.title}</span>
+                      <span className="text-[10px] text-white/40 font-semibold">{formatRelativeTime(item.updatedAt)}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 

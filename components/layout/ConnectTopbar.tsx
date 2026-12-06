@@ -253,14 +253,27 @@ export default function ConnectTopbar({
       trash: localTrash,
     });
   }, [debouncedSearchQuery, notes, tasks, projects, localEvents, localForms, localVaultCreds, localVaultTotp, localTags, localTrash]);
+  const [workspaceOnlySearch, setWorkspaceOnlySearch] = useState(false);
+  const scopedGlobalResults = useMemo(() => {
+    if (!workspaceOnlySearch) return globalResults;
+    const wsId = activeWorkspace?.id;
+    const isPersonalScope = !wsId || Boolean((activeWorkspace as any)?.isPersonal);
+    return globalResults.filter((r) => {
+      const raw = r.raw as any;
+      if (!raw) return isPersonalScope;
+      const itemWs = raw.projectId || raw.workspaceId || raw.project_id || raw.workspace_id;
+      if (isPersonalScope) return !itemWs;
+      return itemWs === wsId;
+    });
+  }, [globalResults, workspaceOnlySearch, activeWorkspace]);
   const groupedGlobalResults = useMemo(() => {
     const byKind: Record<string, GlobalResult[]> = {};
-    for (const r of globalResults) {
+    for (const r of scopedGlobalResults) {
       byKind[r.kind] = byKind[r.kind] || [];
       byKind[r.kind].push(r);
     }
     return byKind;
-  }, [globalResults]);
+  }, [scopedGlobalResults]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
 
@@ -1064,6 +1077,47 @@ export default function ConnectTopbar({
 
               {/* Global LocalEngine Results — miniature cards, desktop uses sidebar grid */}
               {globalResults.length > 0 && (
+                <Box
+                  component="button"
+                  onClick={() => setWorkspaceOnlySearch((v) => !v)}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1,
+                    px: 1,
+                    py: 0.5,
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.5)' : 'rgba(255,255,255,0.08)',
+                    bgcolor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
+                    color: workspaceOnlySearch ? '#818CF8' : 'rgba(255,255,255,0.55)',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    width: 'fit-content',
+                  }}
+                >
+                  <Box
+                    sx={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '4px',
+                      border: '1.5px solid',
+                      borderColor: workspaceOnlySearch ? '#6366F1' : 'rgba(255,255,255,0.3)',
+                      bgcolor: workspaceOnlySearch ? '#6366F1' : 'transparent',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: '9px',
+                      color: '#fff',
+                    }}
+                  >
+                    {workspaceOnlySearch ? '✓' : ''}
+                  </Box>
+                  This workspace only
+                </Box>
+              )}
+
+              {globalResults.length > 0 && (
                 <Box sx={{ display: 'grid', gap: 1.25 }}>
                   {Object.entries(groupedGlobalResults).map(([kind, items]) => (
                     <Box key={kind} sx={{ display: 'grid', gap: 0.75 }}>
@@ -1195,7 +1249,7 @@ export default function ConnectTopbar({
                   ))}
                 </Box>
               )}
-              {globalResults.length === 0 && searchQuery.trim().length >= 2 && !searchingPeople && (
+              {scopedGlobalResults.length === 0 && searchQuery.trim().length >= 2 && !searchingPeople && (
                 <Typography sx={{ color: '#fff', fontSize: '0.84rem', px: 0.5, fontWeight: 500 }}>No local matches — try people or check spelling.</Typography>
               )}
 

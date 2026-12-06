@@ -20,8 +20,33 @@ import {
   Check,
   RotateCcw,
   Link2,
-  EyeOff
+  EyeOff,
+  Sparkles,
+  Briefcase,
+  Home,
+  Heart,
+  Rocket,
+  Code,
+  Leaf,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react';
+import {
+  WORKSPACE_ACCENT_PRESETS,
+  WORKSPACE_ICON_PRESETS,
+  getWorkspaceTheme,
+} from '@/lib/utils/workspace-theme';
+
+const WORKSPACE_ICON_COMPONENTS: Record<string, LucideIcon> = {
+  sparkles: Sparkles,
+  briefcase: Briefcase,
+  home: Home,
+  heart: Heart,
+  rocket: Rocket,
+  code: Code,
+  leaf: Leaf,
+  zap: Zap,
+};
 
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { ProjectsService } from '@/lib/data';
@@ -49,6 +74,42 @@ export function WorkspaceTab() {
   const [rotatingInviteCode, setRotatingInviteCode] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(activeWorkspace?.privacyMode || false);
+  const [accentColor, setAccentColor] = useState<string | undefined>(getWorkspaceTheme(activeWorkspace).accentColor);
+  const [workspaceIcon, setWorkspaceIcon] = useState<string | undefined>(getWorkspaceTheme(activeWorkspace).icon);
+  const [savingAppearance, setSavingAppearance] = useState(false);
+
+  useEffect(() => {
+    const theme = getWorkspaceTheme(activeWorkspace);
+    setAccentColor(theme.accentColor);
+    setWorkspaceIcon(theme.icon);
+  }, [activeWorkspace]);
+
+  const saveAppearance = useCallback(
+    async (next: { accentColor?: string; icon?: string }) => {
+      if (!activeWorkspace?.id || activeWorkspace.isPersonal) return;
+      const prevTheme = getWorkspaceTheme(activeWorkspace);
+      const accent = next.accentColor !== undefined ? next.accentColor : prevTheme.accentColor;
+      const icon = next.icon !== undefined ? next.icon || undefined : prevTheme.icon;
+      setAccentColor(accent);
+      setWorkspaceIcon(icon);
+      setSavingAppearance(true);
+      try {
+        let existing: Record<string, any> = {};
+        try {
+          const raw = (activeWorkspace as any)?.metadata;
+          existing = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+        } catch {}
+        const metadata = JSON.stringify({ ...existing, accentColor: accent, icon });
+        await ProjectsService.updateProject(activeWorkspace.id, { metadata });
+        void refreshWorkspaces();
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to save appearance');
+      } finally {
+        setSavingAppearance(false);
+      }
+    },
+    [activeWorkspace, refreshWorkspaces],
+  );
 
   // Global Inbound Invites & Sent Requests across ALL workspaces
   const [globalInvites, setGlobalInvites] = useState<any[]>([]);
@@ -673,6 +734,79 @@ export function WorkspaceTab() {
               </button>
             </div>
           </div>
+
+          {/* Workspace Appearance */}
+          {!activeWorkspace?.isPersonal && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0908] border-2 border-white/15 flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-9 h-9 rounded-xl border grid place-items-center shrink-0"
+                  style={{
+                    backgroundColor: `${accentColor || '#6366F1'}26`,
+                    borderColor: `${accentColor || '#6366F1'}4D`,
+                    color: accentColor || '#818CF8',
+                  }}
+                >
+                  {workspaceIcon && WORKSPACE_ICON_COMPONENTS[workspaceIcon] ? (
+                    React.createElement(WORKSPACE_ICON_COMPONENTS[workspaceIcon], { size: 16 })
+                  ) : (
+                    <Sparkles size={16} />
+                  )}
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-xs font-bold text-white font-clash">Workspace Appearance</span>
+                  <p className="text-[11px] text-white/40 leading-relaxed m-0 max-w-lg">
+                    Tint the sidebar, create button, and presence colors for this workspace.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-mono font-bold text-white/60 uppercase tracking-wider">Accent Color</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {WORKSPACE_ACCENT_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={savingAppearance}
+                      onClick={() => void saveAppearance({ accentColor: preset })}
+                      aria-label={`Accent ${preset}`}
+                      className="w-8 h-8 rounded-full border-2 transition-transform cursor-pointer disabled:opacity-50"
+                      style={{
+                        backgroundColor: preset,
+                        borderColor: accentColor === preset ? '#FFFFFF' : 'transparent',
+                        transform: accentColor === preset ? 'scale(1.12)' : undefined,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-mono font-bold text-white/60 uppercase tracking-wider">Icon</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {WORKSPACE_ICON_PRESETS.map((preset) => {
+                    const IconComp = WORKSPACE_ICON_COMPONENTS[preset];
+                    const selected = workspaceIcon === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={savingAppearance}
+                        onClick={() => void saveAppearance({ icon: selected ? undefined : preset })}
+                        aria-label={`Icon ${preset}`}
+                        className={`w-9 h-9 rounded-xl border grid place-items-center transition-colors cursor-pointer disabled:opacity-50 ${
+                          selected
+                            ? 'bg-white text-black border-white'
+                            : 'bg-white/5 text-white/60 border-white/15 hover:border-white/40'
+                        }`}
+                      >
+                        {IconComp ? <IconComp size={15} /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Workspace Privacy Mode */}
           <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0908] border-2 border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

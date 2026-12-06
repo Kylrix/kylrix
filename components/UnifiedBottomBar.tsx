@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -54,7 +54,18 @@ export function UnifiedBottomBar() {
     openUnified('note', { isPublic: false, isGuest: false });
   }, [pathname, openUnified]);
 
+  const fabActions = config.actions || [];
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  useEffect(() => {
+    setActionsOpen(false);
+  }, [pathname]);
+
   const handleFabClick = useCallback(() => {
+    if (fabActions.length > 0) {
+      setActionsOpen((open) => !open);
+      return;
+    }
     if (config.onMainClick) {
       try {
         config.onMainClick();
@@ -64,7 +75,23 @@ export function UnifiedBottomBar() {
       }
     }
     defaultMainClick();
-  }, [config, defaultMainClick]);
+  }, [config, defaultMainClick, fabActions.length]);
+
+  const runFabAction = useCallback(
+    (onClick?: () => void, href?: string) => {
+      setActionsOpen(false);
+      if (href) {
+        window.location.href = href;
+        return;
+      }
+      try {
+        onClick?.();
+      } catch (e) {
+        console.error('Error invoking FAB action:', e);
+      }
+    },
+    [],
+  );
 
   const leftNavItems = [
     { key: 'note', route: '/app', icon: NotesIcon, label: 'Ideas' },
@@ -206,7 +233,40 @@ export function UnifiedBottomBar() {
           })}
 
           {/* CENTRAL INTEGRATED FAB ITEM */}
-          <div className="flex items-center justify-center px-1">
+          <div className="relative flex items-center justify-center px-1">
+            {actionsOpen && fabActions.length > 0 && (
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-52 rounded-2xl border border-white/10 bg-[#161412] shadow-[0_12px_40px_rgba(0,0,0,0.6)] p-1.5 flex flex-col gap-0.5 z-50">
+                {config.onMainClick && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      try {
+                        config.onMainClick?.();
+                      } catch (e) {
+                        console.error('Error invoking config.onMainClick:', e);
+                      }
+                    }}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-bold text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    style={{ color: primarySurfaceColor }}
+                  >
+                    <Plus size={15} style={{ color: primarySurfaceColor }} />
+                    Quick create
+                  </button>
+                )}
+                {fabActions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={() => runFabAction(action.onClick, action.href)}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-bold text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  >
+                    <span className="text-[#9B9691]">{action.icon}</span>
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={handleFabClick}

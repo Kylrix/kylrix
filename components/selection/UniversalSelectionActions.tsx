@@ -7,6 +7,7 @@ import {
   Pin,
   X,
   Folder,
+  Tag as TagIcon,
 } from 'lucide-react';
 import { useSelection } from '@/context/SelectionContext';
 import { useWorkspace, type WorkspaceItem } from '@/context/WorkspaceContext';
@@ -22,8 +23,8 @@ import toast from 'react-hot-toast';
 export function UniversalSelectionActions() {
   const { isSelectMode, activeKind, selectedIds, exitSelectMode, clearSelection } = useSelection();
   const { workspaces } = useWorkspace();
-  const { removeNote, pinNote, unpinNote, isPinned: checkNotePinned } = useNotes();
-  const { deleteTask, togglePinTask } = useTask();
+  const { notes = [], upsertNote, removeNote, pinNote, unpinNote, isPinned: checkNotePinned } = useNotes();
+  const { tasks = [], deleteTask, togglePinTask, updateTask } = useTask();
   const { removeEvent } = useEvents();
   const { togglePin } = useResourcePins();
   const { user } = useAuth();
@@ -188,6 +189,40 @@ export function UniversalSelectionActions() {
     }
   };
 
+  const handleBulkTag = () => {
+    if (count === 0) return;
+    openUnified('tag-selector', {
+      onSelect: (tagName: string) => {
+        void (async () => {
+          setIsProcessing(true);
+          toast.loading(`Tagging ${count} ${kindLabel}(s)...`, { id: 'bulk-tag' });
+          try {
+            await Promise.all(
+              selectedIds.map(async (id) => {
+                if (activeKind === 'note') {
+                  const note = (notes as any[]).find((n) => n?.$id === id);
+                  if (!note) return;
+                  const tags = Array.from(new Set([...(Array.isArray(note.tags) ? note.tags : []), tagName]));
+                  upsertNote({ ...note, tags });
+                } else if (activeKind === 'goal' || activeKind === 'task') {
+                  const task = (tasks as any[]).find((t) => t?.id === id);
+                  const labels = Array.from(new Set([...(Array.isArray(task?.labels) ? task.labels : []), tagName]));
+                  await updateTask(id, { labels } as any);
+                }
+              })
+            );
+            toast.success(`Tagged ${count} ${kindLabel}(s) with "${tagName}"`, { id: 'bulk-tag' });
+            exitSelectMode();
+          } catch (err: any) {
+            toast.error(`Tagging failed: ${err?.message || err}`, { id: 'bulk-tag' });
+          } finally {
+            setIsProcessing(false);
+          }
+        })();
+      },
+    });
+  };
+
   return (
     <div className="w-full h-full min-h-0 bg-[#161412] text-white p-3.5 sm:p-4 flex flex-col gap-2.5 overflow-y-auto font-satoshi">
       {/* Header */}
@@ -273,6 +308,24 @@ export function UniversalSelectionActions() {
             ))}
           </div>
         )}
+
+        <button
+          type="button"
+          disabled={count === 0 || isProcessing || !['note', 'goal', 'task'].includes(activeKind || '')}
+          onClick={handleBulkTag}
+          className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 text-left border cursor-pointer ${
+            count === 0
+              ? 'opacity-40 bg-[#161412] border-[#1C1A18] text-[#9B9691] cursor-not-allowed'
+              : 'bg-[#161412] border-[#1C1A18] text-[#F5F2ED] hover:border-[#10B981] hover:text-white'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-1.5 rounded-lg bg-[#0A0908] border border-[#1C1A18] text-[#10B981] shrink-0">
+              <TagIcon size={15} />
+            </div>
+            <span className="whitespace-normal leading-snug break-words">Add Tag to Selected</span>
+          </div>
+        </button>
 
         <button
           type="button"

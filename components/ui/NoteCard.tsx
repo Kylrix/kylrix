@@ -15,6 +15,9 @@ import {
   Shield,
   FolderInput,
   Copy,
+  CopyPlus,
+  Send,
+  Repeat,
 } from 'lucide-react';
 
 import { useContextMenu } from './ContextMenuContext';
@@ -24,6 +27,8 @@ import { useNotes } from '@/context/NotesContext';
 import type { Notes } from '@/lib/data';
 import { useSelection } from '@/context/SelectionContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
+import { useQuickCreate } from '@/context/QuickCreateContext';
+import { formatRelativeTime } from '@/lib/utils/relative-time';
 import { useSection } from '@/context/SectionContext';
 import { ShareLockButton } from '../share/ShareLockButton';
 import { useAccessControlMenuItems } from '../share/AccessControlMenuItems';
@@ -74,6 +79,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
   
   // Decouple from frequent state changes in UnifiedDrawerContext
   const unifiedDrawer = useUnifiedDrawer();
+  const { openQuickCreate } = useQuickCreate();
   const openShare = React.useCallback(() => unifiedDrawer.open('share-note', { noteId: note.$id, noteTitle: note.title }), [unifiedDrawer, note.$id, note.title]);
   const openDelete = React.useCallback(() => unifiedDrawer.open('delete-confirm', { 
     title: `Move "${note.title || 'Untitled'}" to Trash?`,
@@ -362,6 +368,48 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
       },
     },
     {
+      label: 'Duplicate',
+      icon: <CopyPlus size={16} className="text-[#3B82F6]" />,
+      onClick: async () => {
+        try {
+          const { createNote } = await import('@/lib/actions/client-ops');
+          await createNote({
+            title: `${cardTitle} (copy)`,
+            content: liveNote.content || '',
+            tags: Array.isArray(liveNote.tags) ? [...(liveNote.tags as string[])] : [],
+            isPublic: false,
+            isGuest: false,
+          });
+          showSuccess('Idea duplicated');
+        } catch (err: any) {
+          showError(err?.message || 'Failed to duplicate idea');
+        }
+      },
+    },
+    {
+      label: 'Convert to Goal',
+      icon: <Repeat size={16} className="text-[#A855F7]" />,
+      onClick: () => openQuickCreate('goal', { title: cardTitle, content: liveNote.content || '' }),
+    },
+    {
+      label: 'Convert to Event',
+      icon: <Repeat size={16} className="text-[#F59E0B]" />,
+      onClick: () => openQuickCreate('event', { title: cardTitle, content: liveNote.content || '' }),
+    },
+    {
+      label: 'Send',
+      icon: <Send size={16} className="text-[#F59E0B]" />,
+      onClick: () => {
+        unifiedDrawer.open('ecosystem-send', {
+          resourceType: 'note',
+          resourceId: note.$id,
+          resourceTitle: cardTitle,
+          kind: 'note',
+          resolveShareUrl: resolveNoteShareUrl,
+        });
+      },
+    },
+    {
       label: 'Select',
       icon: <CheckSquare size={16} className="text-[#10B981]" />,
       onClick: () => {
@@ -440,7 +488,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
       variant: 'destructive' as const,
       onClick: openDelete,
     }
-  ], [pinned, enterSelectMode, accessControlItems, isPro, handlePinToggle, isLocked, handleLockToggle, handleAIAction, handleCreateTodo, openShare, openDelete, liveNote, note, onUpdate, resolveNoteShareUrl, showError, showSuccess, showInfo, activeWorkspace?.id, cardTitle, upsertNote, openSidebar, openOverlay, closeSidebar, closeOverlay]);
+  ], [pinned, enterSelectMode, accessControlItems, isPro, handlePinToggle, isLocked, handleLockToggle, handleAIAction, handleCreateTodo, openShare, openDelete, liveNote, note, onUpdate, resolveNoteShareUrl, showError, showSuccess, showInfo, activeWorkspace?.id, cardTitle, upsertNote, openSidebar, openOverlay, closeSidebar, closeOverlay, openQuickCreate, unifiedDrawer]);
 
   const previewText = React.useMemo(() => {
     if (isEncryptedNote) return isLocked ? 'Locked idea' : 'Encrypted idea';
@@ -560,10 +608,17 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
               </>
             }
             footer={
-              <ObjectCardMeta
-                tags={Array.isArray(note.tags) ? note.tags.filter(Boolean) as string[] : []}
-                attachmentCount={note.attachments?.length || 0}
-              />
+              <div className="flex items-center justify-between gap-2">
+                <ObjectCardMeta
+                  tags={Array.isArray(note.tags) ? note.tags.filter(Boolean) as string[] : []}
+                  attachmentCount={note.attachments?.length || 0}
+                />
+                {formatRelativeTime((liveNote as any).$updatedAt || (liveNote as any).updatedAt) ? (
+                  <span className="text-[10px] font-semibold text-white/35 shrink-0">
+                    {formatRelativeTime((liveNote as any).$updatedAt || (liveNote as any).updatedAt)}
+                  </span>
+                ) : null}
+              </div>
             }
           >
             {customPreviewNode ?? (

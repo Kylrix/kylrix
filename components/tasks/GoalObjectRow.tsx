@@ -16,6 +16,8 @@ import {
   CheckSquare,
   FolderInput,
   Copy,
+  CopyPlus,
+  Send,
 } from 'lucide-react';
 import { useSelection } from '@/context/SelectionContext';
 import { Task } from '@/types';
@@ -44,6 +46,7 @@ import {
   unlockGoal,
 } from '@/lib/data';
 import { toast } from 'react-hot-toast';
+import { formatRelativeTime } from '@/lib/utils/relative-time';
 
 type Props = {
   task: Task;
@@ -256,6 +259,38 @@ export default function GoalObjectRow({ task }: Props) {
         },
       },
       {
+        label: 'Duplicate',
+        icon: <CopyPlus size={16} className="text-[#3B82F6]" />,
+        onClick: async () => {
+          try {
+            const { tasks } = await import('@/lib/kylrixflow');
+            await tasks.create({
+              title: `${task.title || 'Untitled Goal'} (copy)`,
+              description: task.description || '',
+              status: 'todo',
+              priority: task.priority || 'medium',
+              labels: Array.isArray(task.labels) ? [...task.labels] : [],
+            } as any);
+            toast.success('Goal duplicated');
+          } catch (err: any) {
+            toast.error(err?.message || 'Failed to duplicate goal');
+          }
+        },
+      },
+      {
+        label: 'Send',
+        icon: <Send size={16} className="text-[#F59E0B]" />,
+        onClick: () => {
+          openUnified('ecosystem-send', {
+            resourceType: 'goal',
+            resourceId: task.id,
+            resourceTitle: task.title || 'Untitled Goal',
+            kind: 'goal',
+            resolveShareUrl: () => getGoalShareUrlWithDek(task.id, task.dek),
+          });
+        },
+      },
+      {
         label: 'Select',
         icon: <CheckSquare size={16} className="text-[#10B981]" />,
         onClick: () => {
@@ -365,6 +400,9 @@ export default function GoalObjectRow({ task }: Props) {
       task.description,
       task.id,
       task.title,
+      task.labels,
+      task.priority,
+      task.dek,
       activeWorkspace?.id,
     ],
   );
@@ -480,12 +518,19 @@ export default function GoalObjectRow({ task }: Props) {
         </>
       }
       footer={
-        <ObjectCardMeta
-          priority={task.priority || 'medium'}
-          tags={goalTags}
-          tagColors={tagColors}
-          dueLabel={due}
-        />
+        <div className="flex items-center justify-between gap-2">
+          <ObjectCardMeta
+            priority={task.priority || 'medium'}
+            tags={goalTags}
+            tagColors={tagColors}
+            dueLabel={due}
+          />
+          {formatRelativeTime((task as any).$updatedAt || (task as any).updatedAt) ? (
+            <span className="text-[10px] font-semibold text-white/35 shrink-0">
+              {formatRelativeTime((task as any).$updatedAt || (task as any).updatedAt)}
+            </span>
+          ) : null}
+        </div>
       }
     />
   );

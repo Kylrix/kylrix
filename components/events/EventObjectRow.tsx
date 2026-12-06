@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { MapPin, Clock, Pin, Edit, Trash2, Users, Bell, CheckSquare, Sparkles, Wand2, FolderInput, Copy } from 'lucide-react';
+import { MapPin, Clock, Pin, Edit, Trash2, Users, Bell, CheckSquare, Sparkles, Wand2, FolderInput, Copy, CopyPlus, Send } from 'lucide-react';
+import { formatRelativeTime } from '@/lib/utils/relative-time';
 import { useSelection } from '@/context/SelectionContext';
 import type { Event } from '@/types';
 import { formatTime } from '@/lib/time-util';
@@ -127,6 +128,37 @@ export function EventObjectRow({ event, onClick, onDelete }: Props) {
           } catch (err: any) {
             toast.error(err?.message || 'Failed to copy event details');
           }
+        },
+      },
+      {
+        label: 'Duplicate',
+        icon: <CopyPlus size={16} className="text-[#3B82F6]" />,
+        onClick: async () => {
+          try {
+            await eventApi.create({
+              title: `${event.title || 'Untitled Event'} (copy)`,
+              description: event.description || '',
+              startTime: event.startTime,
+              endTime: event.endTime,
+              location: event.location,
+              attendees: Array.isArray(event.attendees) ? [...event.attendees] : [],
+            } as any);
+            toast.success('Event duplicated');
+          } catch (err: any) {
+            toast.error(err?.message || 'Failed to duplicate event');
+          }
+        },
+      },
+      {
+        label: 'Send',
+        icon: <Send size={16} className="text-[#F59E0B]" />,
+        onClick: () => {
+          openUnified('ecosystem-send', {
+            resourceType: 'event',
+            resourceId: event.id,
+            resourceTitle: event.title || 'Untitled Event',
+            kind: 'event',
+          });
         },
       },
       {
@@ -423,6 +455,11 @@ export function EventObjectRow({ event, onClick, onDelete }: Props) {
               <span className="text-xs font-semibold font-satoshi">No attendees</span>
             </div>
           )}
+          {formatRelativeTime((event as any).$updatedAt || (event as any).updatedAt) ? (
+            <span className="text-[10px] font-semibold text-white/35 shrink-0">
+              {formatRelativeTime((event as any).$updatedAt || (event as any).updatedAt)}
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

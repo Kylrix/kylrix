@@ -22,6 +22,7 @@ import { useRightRailOptional } from '@/context/RightRailContext';
 import { NativeSidebarBridge } from '@/components/layout/NativeSidebarBridge';
 import { useAgenticDrawer } from '@/context/AgenticDrawerContext';
 import { FABProvider } from '@/context/FABContext';
+import { QuickCreateProvider } from '@/context/QuickCreateContext';
 
 import { useAppChrome } from '@/components/providers/AppChromeProvider';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
@@ -222,6 +223,7 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
         }}
     >
       <FABProvider>
+      <QuickCreateProvider>
       {/* --- LAYER 0: CONTENT & SIDEBAR FLEX ROW --- */}
       <Box
         sx={{
@@ -306,6 +308,7 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
         <UnifiedBottomBar />
       )}
       
+      </QuickCreateProvider>
       </FABProvider>
 
       <NativeSidebarBridge />
