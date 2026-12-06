@@ -83,6 +83,8 @@ function DashboardPageContent() {
   const [, setSelectedCredential] = useState<Credentials | null>(null);
 
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [isSelectMode, _setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
