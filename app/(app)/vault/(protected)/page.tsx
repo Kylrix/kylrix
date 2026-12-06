@@ -16,7 +16,7 @@ import SudoModal from '@/components/overlays/SudoModal';
 import { useSudo } from '@/context/SudoContext';
 import { MultiSectionContainer, useSection } from '@/context/SectionContext';
 import { useOverlay } from '@/components/ui/OverlayContext';
-import { ArrowLeft, Plus, Eye, EyeOff, ArrowUpDown, RefreshCw, Lock, KeyRound } from 'lucide-react';
+import { ArrowLeft, Plus, Eye, EyeOff, ArrowUpDown, RefreshCw, Lock, KeyRound, ShieldCheck } from 'lucide-react';
 
 import { useFAB } from '@/context/FABContext';
 import { TOTPPageContent } from './totp/TOTPContent';
@@ -27,6 +27,7 @@ import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { HangoutTabTrigger } from '@/components/hangout/HangoutTabTrigger';
 
 import { FlowTabTrigger } from '@/components/flows/FlowTabTrigger';
+import VaultAuditDrawer from '@/components/vault/VaultAuditDrawer';
 import { useOpenEcosystemPorter } from '@/components/porter/useOpenEcosystemPorter';
 
 
@@ -71,6 +72,7 @@ function DashboardPageContent() {
   
   // Master password modal — only auto-open when unlock-on-demand is off
   const [showMasterPassDrawer, setShowMasterPassDrawer] = useState(false);
+  const [showAuditDrawer, setShowAuditDrawer] = useState(false);
   const [activeTab, setActiveTab] = useState<'secrets' | 'totp'>('secrets');
 
   // State for all credentials, fetched once
@@ -579,6 +581,14 @@ function DashboardPageContent() {
                       </button>
 
                       <button
+                        onClick={() => requireUnlock(() => setShowAuditDrawer(true))}
+                        className="p-2 border-2 border-white/20 rounded-xl text-[#10B981] bg-[#000000] hover:border-[#10B981]/50 hover:bg-[#1C1A18] transition-colors"
+                        title="Security Check"
+                      >
+                        <ShieldCheck size={16} />
+                      </button>
+
+                      <button
                         onClick={() => setVaultBlurEnabled(!isVaultBlurEnabled)}
                         className={`p-2 border-2 border-white/20 rounded-xl transition-colors ${
                           isVaultBlurEnabled ? 'text-white/40 bg-[#000000]' : 'text-[#6366F1] bg-[#000000] border-[#6366F1]/50'
@@ -726,6 +736,15 @@ function DashboardPageContent() {
           app="vault"
           onSuccess={handleMasterPassSuccess}
           onCancel={() => { }}
+        />
+      )}
+
+      {showAuditDrawer && (
+        <VaultAuditDrawer
+          open={showAuditDrawer}
+          onClose={() => setShowAuditDrawer(false)}
+          credentials={workspaceScopedCredentials}
+          workspace={activeWorkspace}
         />
       )}
     </div>
