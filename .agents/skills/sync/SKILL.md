@@ -69,3 +69,8 @@ The web client once turned a single note edit into hundreds of server actions an
 - **Soft pulls use the server cache.** `NotesContext` polls every 60s with `fetchBatch(true, false)`; only mount/user change forces `fresh: true` DB reads.
 - **Indexes required**: `workspace_objects(workspace_id, entity_kind)` (`idx_wo_workspace_kind`) plus the existing per-user/workspace indexes.
 - **No second writers on notes**: the experimental `CollaborationService` RxDB replication (`lib/services/collaboration.ts`) was deleted (v0.47). It fed `replicateRxCollection` plain rows without `_rev`/checkpoint metadata — RxDB internals crashed reading `.hash` of undefined and retried every 5s — and it raced `autonomicSyncEngine` as a second writer. If live multi-client note sync is ever rebuilt, it must go through the sync engine, not a parallel RxDB replication.
+
+## 9. Client-side automation rules engine (shipped 2026-12-06)
+
+- `lib/rules/engine.ts` persists rules (plain config, no secrets) in LocalEngine under `automation_rules_${uid}` — safe to `cacheSet`. Evaluation reads ONLY local caches (`f_goals_list_${uid}` → `f_goals_list` → `f_tasks_list`, `f_vault_creds`) on a 60s interval started by `RulesEngineHost` (mounted in `app/(app)/layout.tsx` per signed-in user).
+- Dedupe via `lastFiredKey`: `goal_due_soon` keys are `${goalId}:${yyyy-mm-dd}` (once/day), `goal_overdue` keys are `${goalId}` and re-arm when no goal matches anymore, `vault_idle` keys are `${credId}` (once). The `notify` action reuses `pushLocalSystemNotification` (0 DB, passive pill via `kylrix:local-notifications`); `create_note` follows the offline-engine pattern (optimistic `cacheSet` of `note_${id}` + `f_notes_list_${uid}` prepend + `autonomicSyncEngine.markPending`).
