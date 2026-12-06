@@ -84,6 +84,11 @@ function buildHiddenMarkdownMarks(view: EditorView): DecorationSet {
         if (!MARKDOWN_MARK_NODES.has(node.name)) return;
         if (node.to <= node.from) return;
 
+        // A URL node is only punctuation-like when it is the destination inside
+        // [text](url) (parent = Link). For bare autolinks the URL node IS the
+        // visible text — hiding it makes links invisible / mangles their slashes.
+        if (node.name === 'URL' && node.node.parent?.name !== 'Link') return;
+
         if (editable && isFocused) {
           const parent = node.node.parent;
           const regionFrom = parent ? parent.from : node.from;
