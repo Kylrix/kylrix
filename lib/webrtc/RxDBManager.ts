@@ -1,9 +1,11 @@
-import { addRxPlugin, createRxDatabase, type RxDatabase } from 'rxdb';
+import { addRxPlugin, createRxDatabase, overwritable, type RxDatabase } from 'rxdb';
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie';
 import { RxDBcrdtPlugin, getCRDTSchemaPart } from 'rxdb/plugins/crdt';
 import { RxDBCleanupPlugin } from 'rxdb/plugins/cleanup';
 import { RxDBQueryBuilderPlugin } from 'rxdb/plugins/query-builder';
 import { RxDBLeaderElectionPlugin } from 'rxdb/plugins/leader-election';
+
+const IS_DEV = process.env.NODE_ENV !== 'production';
 
 // Add necessary plugins
 if (typeof window !== 'undefined') {
@@ -11,6 +13,9 @@ if (typeof window !== 'undefined') {
     addRxPlugin(RxDBCleanupPlugin);
     addRxPlugin(RxDBQueryBuilderPlugin);
     addRxPlugin(RxDBLeaderElectionPlugin);
+    // RxDB only permits ignoreDuplicate when dev mode reports true; without this
+    // override every createRxDatabase throws DB9 and all LocalEngine cache I/O dies.
+    if (IS_DEV) overwritable.isDevMode = () => true;
 }
 
 const DB_NAME = 'kylrix_nexus_db_v3';
@@ -147,11 +152,12 @@ export async function getRxDB(): Promise<RxDatabase> {
     dbPromise = (async () => {
         // ignoreDuplicate: dev hot-reload re-executes this module while the rxdb core
         // registry still holds the pre-reload instance; without this flag every
-        // createRxDatabase throws DB8 and the rejected promise poisons all cache I/O.
+        // createRxDatabase throws DB8. The flag is dev-only because RxDB throws DB9
+        // for ignoreDuplicate outside dev mode (see overwritable.isDevMode above).
         const db = await createRxDatabase({
             name: DB_NAME,
             storage: getRxStorageDexie(),
-            ignoreDuplicate: true
+            ignoreDuplicate: IS_DEV
         });
 
         try {
@@ -176,7 +182,7 @@ export async function getRxDB(): Promise<RxDatabase> {
             const freshDb = await createRxDatabase({
                 name: DB_NAME,
                 storage: getRxStorageDexie(),
-                ignoreDuplicate: true
+                ignoreDuplicate: IS_DEV
             });
             try {
                 await freshDb.addCollections({
