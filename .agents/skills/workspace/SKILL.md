@@ -44,3 +44,9 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - `useProjectObjects` and `useSharedWorkspaceEntities` share a module-level in-flight/TTL cache per `(workspace, kind)` (20s warm / 3s empty); do not call the secure action directly from each mounted list.
 - The `projects`/`project_objects`/`Collaborators` realtime subscription debounces `refreshWorkspaces` by 800ms.
 - Index `idx_wo_workspace_kind` on `workspace_objects(workspace_id, entity_kind)` is required for these lookups.
+
+## Workspace Appearance & Presence (v0.47)
+- Accent color + icon live in the existing `workspaces.metadata` JSON column (`{ accentColor, icon }`) — `getWorkspaceTheme()` in `lib/utils/workspace-theme.ts`. Never add dedicated columns for theming; Drizzle `select()` breaks on undeclared/mismatched live columns.
+- Appearance is edited in `components/settings/WorkspaceTab.tsx` (`saveAppearance` merges into existing metadata, never replaces) and applied in `UnifiedLeftSidebar` (avatar tint/icon) and the `/app` FAB `mainColor`.
+- Presence is pure client-side over the existing relay: members heartbeat `{ type: 'presence', userId, name }` to the `presence-<workspaceId>` room every 20s (`realtimeRelay.send`), peers expire after 70s of silence (`useWorkspacePresence`). No server action or new WS host needed — `realtime.kylrix.space` forwards any JSON message to room members.
+- Global quick-create (FAB speed-dial, convert-to-kind) goes through `QuickCreateProvider` (`context/QuickCreateContext.tsx`), the single global host of `ObjectCreateDrawer`; per-page local hosts still exist but cannot be opened cross-page.
