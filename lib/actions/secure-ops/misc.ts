@@ -416,7 +416,10 @@ export async function deleteVaultCredentialSecure(id: string, jwt?: string) {
   }
 
   const { deleteVaultItemTurso } = await import('@/lib/actions/turso-ops');
-  await deleteVaultItemTurso(id);
+  const result = await deleteVaultItemTurso(id);
+  if (result && result.success === false) {
+    throw new Error(result.error || 'Failed to delete credential');
+  }
   return JSON.parse(JSON.stringify({ success: true }));
 }
 

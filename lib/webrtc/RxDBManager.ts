@@ -145,9 +145,13 @@ export async function getRxDB(): Promise<RxDatabase> {
     if (dbPromise) return dbPromise;
 
     dbPromise = (async () => {
+        // ignoreDuplicate: dev hot-reload re-executes this module while the rxdb core
+        // registry still holds the pre-reload instance; without this flag every
+        // createRxDatabase throws DB8 and the rejected promise poisons all cache I/O.
         const db = await createRxDatabase({
             name: DB_NAME,
-            storage: getRxStorageDexie()
+            storage: getRxStorageDexie(),
+            ignoreDuplicate: true
         });
 
         try {
@@ -171,7 +175,8 @@ export async function getRxDB(): Promise<RxDatabase> {
 
             const freshDb = await createRxDatabase({
                 name: DB_NAME,
-                storage: getRxStorageDexie()
+                storage: getRxStorageDexie(),
+                ignoreDuplicate: true
             });
             try {
                 await freshDb.addCollections({
@@ -190,6 +195,12 @@ export async function getRxDB(): Promise<RxDatabase> {
 
         return db;
     })();
+
+    // Self-heal: if creation still fails, drop the rejected promise so the next caller
+    // recreates instead of every LocalEngine cache read failing forever.
+    dbPromise.catch(() => {
+        dbPromise = null;
+    });
 
     return dbPromise;
 }

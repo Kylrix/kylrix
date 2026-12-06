@@ -23,6 +23,7 @@ import { TOTPPageContent } from './totp/TOTPContent';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useProjectObjects } from '@/hooks/useProjectObjects';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
+import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { HangoutTabTrigger } from '@/components/hangout/HangoutTabTrigger';
 
 import { FlowTabTrigger } from '@/components/flows/FlowTabTrigger';
@@ -81,11 +82,7 @@ function DashboardPageContent() {
   const [dialogPrefill, setDialogPrefill] = useState<{ name?: string; url?: string } | undefined>(undefined);
   const [, setSelectedCredential] = useState<Credentials | null>(null);
 
-  // Delete confirmation state
-  const [credentialToDelete, setCredentialToDelete] = useState<Credentials | null>(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
-  // Multi-select state
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isSelectMode, _setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -228,7 +225,9 @@ function DashboardPageContent() {
         if (unique.length !== (Array.isArray(rows) ? rows.length : 0)) {
           void LocalEngine.cacheSet(cacheKey, unique);
         }
-        setAllCredentials(unique);
+        // Never let an empty server response wipe a known-good local list (stale
+        // server caches / transient errors would otherwise blank the vault).
+        setAllCredentials((prev) => (unique.length === 0 && prev.length > 0 ? prev : unique));
         setHasMore(unique.length === 50);
         setNextCursor(unique.length === 50 && unique.length ? (unique[unique.length - 1] as any).$id : null);
       }
@@ -313,29 +312,73 @@ function DashboardPageContent() {
     };
   }, [user?.$id]);
 
-  const openDeleteModal = (cred: Credentials) => {
+  const { open: openUnifiedDrawer } = useUnifiedDrawer();
+
+  const openDeleteDrawer = useCallback((cred: Credentials) => {
     requireUnlock(() => {
-      setCredentialToDelete(cred);
-      setIsDeleteModalOpen(true);
+      const displayName = (() => {
+        try {
+          const { looksEncrypted } = require('@/lib/masterpass-crypto');
+          return looksEncrypted(cred?.name) ? 'Secret' : cred?.name || 'Secret';
+        } catch {
+          return cred?.name || 'Secret';
+        }
+      })();
+      openUnifiedDrawer('delete-confirm', {
+        title: `Move "${displayName}" to Trash?`,
+        resourceName: 'this secret',
+        confirmLabel: 'Move to Trash',
+        onConfirm: async () => {
+          // 1. Instant local removal
+          setAllCredentials((prev) => prev.filter((c) => c.$id !== cred.$id));
+
+          // 2. LocalEngine cache purge + trash cache + event so /trash reflects it instantly
+          try {
+            const uid = user?.$id || user?.id || 'guest';
+            const { LocalEngine } = await import('@/lib/services/LocalEngine');
+            for (const key of [
+              `vault_credentials_${uid}`,
+              `vault_credentials_${uid}_personal`,
+              `vault_credentials_${uid}_${activeWorkspace?.isPersonal ? 'personal' : activeWorkspace?.id || 'personal'}`,
+              'f_vault_creds',
+              `f_vault_creds_${uid}`,
+            ]) {
+              const cached = await LocalEngine.cacheGet<any[]>(key).catch(() => null);
+              if (Array.isArray(cached)) {
+                await LocalEngine.cacheSet(key, cached.filter((r: any) => (r?.$id || r?.id) !== cred.$id));
+              }
+            }
+            const trashCacheKey = `trash_all_${uid}`;
+            const existingTrash = (await LocalEngine.cacheGet<any[]>(trashCacheKey)) || [];
+            const { KYLRIX_CONFIG } = await import('@/lib/data');
+            const newTrashItem = {
+              id: cred.$id,
+              title: displayName,
+              type: 'Secret',
+              deletedAt: new Date().toISOString(),
+              databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+              tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS,
+              projectId: (cred as any).projectId || undefined,
+              isWorkspace: Boolean((cred as any).isWorkspace || (cred as any).projectId),
+            };
+            await LocalEngine.cacheSet(trashCacheKey, [newTrashItem, ...existingTrash.filter((t: any) => t.id !== cred.$id)]);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('kylrix:trash-updated', { detail: { item: newTrashItem } }));
+            }
+          } catch {}
+
+          // 3. Remote trash sync (deleteCredential trashes server-side on first delete)
+          try {
+            await deleteCredential(cred.$id);
+            toast.success('Secret moved to Trash.');
+          } catch (err) {
+            console.error('[Vault] Remote trash sync failed:', err);
+            throw err;
+          }
+        },
+      });
     });
-  };
-
-  const handleDelete = async () => {
-    if (!user?.$id || !credentialToDelete) return;
-
-    try {
-      await deleteCredential(credentialToDelete.$id);
-      setAllCredentials((prev) =>
-        prev.filter((c) => c.$id !== credentialToDelete.$id));
-      toast.success("Secret deleted successfully.");
-    } catch (error: unknown) {
-      toast.error("Failed to delete secret. Please try again.");
-      console.error("Failed to delete credential:", error);
-    } finally {
-      setIsDeleteModalOpen(false);
-      setCredentialToDelete(null);
-    }
-  };
+  }, [requireUnlock, openUnifiedDrawer, user?.$id, user?.id, activeWorkspace?.id, activeWorkspace?.isPersonal]);
 
   const handleTogglePin = async (id: string) => {
     const credential = allCredentials.find((c) => c.$id === id);
@@ -609,7 +652,7 @@ function DashboardPageContent() {
                             credential={cred}
                             onCopy={handleCopy}
                             onEdit={() => handleEdit(cred)}
-                            onDelete={() => openDeleteModal(cred)}
+                            onDelete={() => openDeleteDrawer(cred)}
                             onTogglePin={() => handleTogglePin(cred.$id)}
                             isBlurEnabled={isVaultBlurEnabled}
                             isSelectMode={isSelectMode}
@@ -677,36 +720,6 @@ function DashboardPageContent() {
             refreshCredentials(true);
           }}
         />
-      )}
-
-      {/* Custom Tailwind Delete Modal */}
-      {isDeleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="w-full max-w-md p-6 rounded-[32px] bg-[#161412] border border-[#1C1A18] shadow-[0_40px_80px_rgba(0,0,0,0.6)] animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="text-2xl font-black font-clash text-[#FF453A] mb-4">
-              Delete Secret
-            </h3>
-            <div className="mb-6">
-              <p className="text-[#9B9691] font-medium leading-relaxed">
-                Deleting <strong>{credentialToDelete?.name}</strong> will permanently remove this secret from your vault. This action is irreversible.
-              </p>
-            </div>
-            <div className="flex flex-col gap-3">
-              <button 
-                onClick={() => requestSudo({ onSuccess: () => handleDelete() })}
-                className="w-full py-3.5 px-6 font-black rounded-2xl bg-[#FF453A] text-black hover:bg-[#FF453A]/90 transition-colors"
-              >
-                Confirm Deletion
-              </button>
-              <button 
-                onClick={() => setIsDeleteModalOpen(false)}
-                className="w-full py-3 px-6 font-semibold rounded-2xl text-white/60 hover:text-white transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {showMasterPassDrawer && (

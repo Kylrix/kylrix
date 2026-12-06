@@ -1,14 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { storage } from '@/lib/data';
+import { storage, deleteCredential } from '@/lib/data';
 import ProjectLinker from '@/components/projects/ProjectLinker';
 type Credentials = any;
-const deleteCredential = async (id: string) => {
-  const { ApiResources } = await import('@/lib/api/resources');
-  const actor = { userId: 'guest', scopes: ['vault:write'] } as any;
-  await ApiResources.deleteVaultItem(actor, id);
-};
 import { useSudo } from '@/context/SudoContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import {
@@ -137,7 +132,6 @@ export default function CredentialDetail({
 
     const decryptAllFields = async () => {
       try {
-        const { masterPassCrypto, decryptField } = await import('@/lib/masterpass-crypto');
         const isAgentic = Boolean(activeWorkspace?.isAgentic || (credential as any).isAgentic);
         const isShared = Boolean(
           activeWorkspace && !activeWorkspace.isPersonal && activeWorkspace.isShared,
@@ -148,36 +142,13 @@ export default function CredentialDetail({
           return;
         }
 
+        const { unwrapCredentialDek, decryptCredentialField } = await import('@/lib/vault/credential-decrypt');
         const fieldsToDecrypt = ['name', 'username', 'password', 'url', 'notes', 'customFields'];
         const updated = { ...credential };
         let changed = false;
 
         if (!isAgentic && !isShared) {
-          if (!masterPassCrypto.isVaultUnlocked()) {
-            if (!isCancelled) setLiveCredential(credential);
-            return;
-          }
-
-          let dekKey: CryptoKey | null = null;
-          if (credential.dek && typeof credential.dek === 'string' && credential.dek.trim().length > 0) {
-            try {
-              const dekBase64 = await decryptField(credential.dek);
-              const rawKey = new Uint8Array(
-                atob(dekBase64)
-                  .split('')
-                  .map((c) => c.charCodeAt(0)),
-              );
-              dekKey = await crypto.subtle.importKey(
-                'raw',
-                rawKey,
-                { name: 'AES-GCM', length: 256 },
-                true,
-                ['decrypt'],
-              );
-            } catch (err) {
-              console.warn('[CredentialDetail] Failed to unwrap DEK:', err);
-            }
-          }
+          const dekKey = await unwrapCredentialDek(credential.dek, activeWorkspace);
 
           for (const field of fieldsToDecrypt) {
             const val = (credential as any)[field];
@@ -187,26 +158,7 @@ export default function CredentialDetail({
                 continue;
               }
               try {
-                let plain: string | null = null;
-                if (dekKey) {
-                  try {
-                    const dataBytes = atob(val)
-                      .split('')
-                      .map((c) => c.charCodeAt(0));
-                    const dataIv = new Uint8Array(dataBytes.slice(0, 16));
-                    const dataEncrypted = new Uint8Array(dataBytes.slice(16));
-                    const dec = await crypto.subtle.decrypt(
-                      { name: 'AES-GCM', iv: dataIv },
-                      dekKey,
-                      dataEncrypted,
-                    );
-                    plain = new TextDecoder().decode(dec);
-                  } catch {
-                    plain = await decryptField(val);
-                  }
-                } else {
-                  plain = await decryptField(val);
-                }
+                const plain = await decryptCredentialField(val, dekKey, activeWorkspace);
                 if (plain && plain !== val) {
                   (updated as any)[field] = plain;
                   changed = true;
@@ -222,35 +174,7 @@ export default function CredentialDetail({
           return;
         }
 
-        const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
-        let dekKey: CryptoKey | null = null;
-        if (credential.dek && typeof credential.dek === 'string' && credential.dek.trim().length > 0) {
-          try {
-            let dekBase64: string | null = null;
-            try {
-              dekBase64 = await ecosystemSecurity.decryptWithWorkspace(
-                credential.dek,
-                activeWorkspace,
-              );
-            } catch {
-              dekBase64 = await decryptField(credential.dek);
-            }
-            if (dekBase64) {
-              const rawKey = new Uint8Array(
-                atob(dekBase64)
-                  .split('')
-                  .map((c) => c.charCodeAt(0)),
-              );
-              dekKey = await crypto.subtle.importKey(
-                'raw',
-                rawKey,
-                { name: 'AES-GCM', length: 256 },
-                true,
-                ['decrypt'],
-              );
-            }
-          } catch {}
-        }
+        const dekKey = await unwrapCredentialDek(credential.dek, activeWorkspace);
 
         for (const field of fieldsToDecrypt) {
           const val = (credential as any)[field];
@@ -260,32 +184,7 @@ export default function CredentialDetail({
               continue;
             }
             try {
-              let plain: string | null = null;
-              if (dekKey) {
-                try {
-                  plain = await ecosystemSecurity.decryptWithKey(val, dekKey);
-                } catch {
-                  try {
-                    plain = await ecosystemSecurity.decryptWithWorkspace(
-                      val,
-                      activeWorkspace,
-                      credential.dek,
-                    );
-                  } catch {
-                    plain = await decryptField(val);
-                  }
-                }
-              } else {
-                try {
-                  plain = await ecosystemSecurity.decryptWithWorkspace(
-                    val,
-                    activeWorkspace,
-                    credential.dek,
-                  );
-                } catch {
-                  plain = await decryptField(val);
-                }
-              }
+              const plain = await decryptCredentialField(val, dekKey, activeWorkspace);
               if (plain && plain !== val) {
                 (updated as any)[field] = plain;
                 changed = true;
@@ -569,12 +468,45 @@ export default function CredentialDetail({
             <button
               type="button"
               onClick={() => {
+                const displayName = looksEncrypted(credential.name) ? 'Secret' : credential.name || 'Secret';
                 openUnified('delete-confirm', {
-                  title: 'Delete Vault Secret?',
-                  description: `Permanently delete "${credential.name}"?`,
+                  title: `Move "${displayName}" to Trash?`,
+                  resourceName: 'this secret',
+                  confirmLabel: 'Move to Trash',
                   onConfirm: async () => {
+                    // Instant local removal + cache purge, then remote trash (deleteCredential trashes server-side)
+                    try {
+                      const uid = (credential.userId as string) || 'guest';
+                      const { LocalEngine } = await import('@/lib/services/LocalEngine');
+                      for (const key of [
+                        `vault_credentials_${uid}`,
+                        `vault_credentials_${uid}_personal`,
+                        'f_vault_creds',
+                        `f_vault_creds_${uid}`,
+                      ]) {
+                        const cached = await LocalEngine.cacheGet<any[]>(key).catch(() => null);
+                        if (Array.isArray(cached)) {
+                          await LocalEngine.cacheSet(key, cached.filter((r: any) => (r?.$id || r?.id) !== credential.$id));
+                        }
+                      }
+                      const trashCacheKey = `trash_all_${uid}`;
+                      const existingTrash = (await LocalEngine.cacheGet<any[]>(trashCacheKey)) || [];
+                      const { KYLRIX_CONFIG } = await import('@/lib/data');
+                      const newTrashItem = {
+                        id: credential.$id,
+                        title: displayName,
+                        type: 'Secret',
+                        deletedAt: new Date().toISOString(),
+                        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+                        tableId: KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS,
+                        projectId: (credential as any).projectId || undefined,
+                        isWorkspace: Boolean((credential as any).isWorkspace || (credential as any).projectId),
+                      };
+                      await LocalEngine.cacheSet(trashCacheKey, [newTrashItem, ...existingTrash.filter((t: any) => t.id !== credential.$id)]);
+                      window.dispatchEvent(new CustomEvent('kylrix:trash-updated', { detail: { item: newTrashItem } }));
+                    } catch {}
                     await deleteCredential(credential.$id);
-                    toast.success('Secret deleted.');
+                    toast.success('Secret moved to Trash.');
                     onClose();
                   },
                 });

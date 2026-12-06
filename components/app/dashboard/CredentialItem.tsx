@@ -124,27 +124,13 @@ export default function CredentialItem({
       }
 
       try {
-        const { masterPassCrypto, decryptField } = await import('@/lib/masterpass-crypto');
+        const { unwrapCredentialDek, decryptCredentialField } = await import('@/lib/vault/credential-decrypt');
         const updated: any = { ...credential };
         let changed = false;
 
-        // Personal non-agentic workspace: flat straight decrypt with user MEK
+        // Personal non-agentic workspace: unwrap with the user MEK first, workspace key as fallback.
         if (!isAgentic && !isShared) {
-          if (!masterPassCrypto.isVaultUnlocked()) {
-            if (!cancelled) setDisplayCredential(credential);
-            return;
-          }
-
-          let dekKey: CryptoKey | null = null;
-          if (credential.dek && typeof credential.dek === 'string' && credential.dek.trim().length > 0) {
-            try {
-              const dekBase64 = await decryptField(credential.dek);
-              const rawKey = new Uint8Array(atob(dekBase64).split('').map((c) => c.charCodeAt(0)));
-              dekKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
-            } catch (err) {
-              console.warn('[CredentialItem] Failed to unwrap DEK:', err);
-            }
-          }
+          const dekKey = await unwrapCredentialDek(credential.dek, activeWorkspace);
 
           for (const field of ['name', 'username', 'password', 'url', 'notes', 'customFields'] as const) {
             const val = (credential as any)[field];
@@ -154,20 +140,7 @@ export default function CredentialItem({
                 continue;
               }
               try {
-                let plain: string | null = null;
-                if (dekKey) {
-                  try {
-                    const dataBytes = atob(val).split('').map((c) => c.charCodeAt(0));
-                    const dataIv = new Uint8Array(dataBytes.slice(0, 16));
-                    const dataEncrypted = new Uint8Array(dataBytes.slice(16));
-                    const dec = await crypto.subtle.decrypt({ name: "AES-GCM", iv: dataIv }, dekKey, dataEncrypted);
-                    plain = new TextDecoder().decode(dec);
-                  } catch {
-                    plain = await decryptField(val);
-                  }
-                } else {
-                  plain = await decryptField(val);
-                }
+                const plain = await decryptCredentialField(val, dekKey, activeWorkspace);
                 if (plain && plain !== val) {
                   updated[field] = plain;
                   changed = true;
@@ -183,23 +156,9 @@ export default function CredentialItem({
           return;
         }
 
-        // Agentic / Shared workspace: ecosystemSecurity resolution
-        const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
-        let dekKey: CryptoKey | null = null;
-        if (credential.dek && typeof credential.dek === 'string' && credential.dek.trim().length > 0) {
-          try {
-            let dekBase64: string | null = null;
-            try {
-              dekBase64 = await ecosystemSecurity.decryptWithWorkspace(credential.dek, activeWorkspace);
-            } catch {
-              dekBase64 = await decryptField(credential.dek);
-            }
-            if (dekBase64) {
-              const rawKey = new Uint8Array(atob(dekBase64).split('').map((c) => c.charCodeAt(0)));
-              dekKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
-            }
-          } catch {}
-        }
+        // Agentic / Shared workspace: workspace key first (unwrap helper already tries user MEK too)
+        const { unwrapCredentialDek: unwrapForWorkspace, decryptCredentialField: decryptForWorkspace } = await import('@/lib/vault/credential-decrypt');
+        const dekKey = await unwrapForWorkspace(credential.dek, activeWorkspace);
         for (const field of ['name', 'username', 'password', 'url', 'notes', 'customFields'] as const) {
           const val = (credential as any)[field];
           if (val && typeof val === 'string' && val.trim().length > 0) {
@@ -208,24 +167,7 @@ export default function CredentialItem({
               continue;
             }
             try {
-              let plain: string | null = null;
-              if (dekKey) {
-                try {
-                  plain = await ecosystemSecurity.decryptWithKey(val, dekKey);
-                } catch {
-                  try {
-                    plain = await ecosystemSecurity.decryptWithWorkspace(val, activeWorkspace, credential.dek);
-                  } catch {
-                    plain = await decryptField(val);
-                  }
-                }
-              } else {
-                try {
-                  plain = await ecosystemSecurity.decryptWithWorkspace(val, activeWorkspace, credential.dek);
-                } catch {
-                  plain = await decryptField(val);
-                }
-              }
+              const plain = await decryptForWorkspace(val, dekKey, activeWorkspace);
               if (plain && plain !== val) {
                 updated[field] = plain;
                 changed = true;
