@@ -67,7 +67,7 @@ export function UnifiedLeftSidebar() {
   const { } = useAppChrome();
   const { } = useDrawerState();
   const { isOpen: _isOverlayOpen } = useOverlay();
-  const { isCollapsed } = useSidebar();
+  const { isCollapsed, userCollapsed } = useSidebar();
   const { user: _user, updatePreferences } = useAuth();
   const { activeWorkspace } = useWorkspace();
   const nativeSidebar = useNativeSidebarOptional();
@@ -89,9 +89,12 @@ export function UnifiedLeftSidebar() {
     setWorkspacePanelOpen(false);
   }, [pathname]);
 
+  // Only the user's own collapsed preference should dismiss the panel.
+  // The effective `isCollapsed` is forced true while the right rail pushes
+  // (including by this panel), so reading it here caused an open/close loop.
   React.useEffect(() => {
-    if (isCollapsed) setWorkspacePanelOpen(false);
-  }, [isCollapsed]);
+    if (userCollapsed) setWorkspacePanelOpen(false);
+  }, [userCollapsed]);
 
   const toggleWorkspacePanel = () => {
     setWorkspacePanelOpen((open) => !open);
