@@ -237,7 +237,7 @@ export default function LandingPage() {
               <h1 className="mt-7 font-clash text-[clamp(2.5rem,6.2vw,5.2rem)] font-semibold leading-[0.96] tracking-[-0.03em]">
                 Zero knowledge
                 <br />
-                <span style={outlineStroke('rgba(255,255,255,0.55)')}>secrets.</span>
+                <span style={{ color: ACCENT.indigo }}>secrets.</span>
                 <br />
                 Memory that
                 <br />
@@ -304,7 +304,7 @@ export default function LandingPage() {
               <p className="max-w-[30ch] font-clash text-[clamp(1.5rem,3.2vw,2.6rem)] font-medium leading-[1.1] tracking-[-0.02em]">
                 Agents write the code. They can’t hold a secret — or carry context across tools.
               </p>
-              <p className="mt-4 font-clash text-[clamp(1.5rem,3.2vw,2.6rem)] font-medium leading-[1.1] tracking-[-0.02em]" style={outlineStroke(ACCENT.indigo)}>
+              <p className="mt-4 font-clash text-[clamp(1.5rem,3.2vw,2.6rem)] font-medium leading-[1.1] tracking-[-0.02em]" style={{ color: ACCENT.indigo }}>
                 Until now.
               </p>
             </div>
@@ -417,10 +417,16 @@ export default function LandingPage() {
             {SURFACES.map((surface) => (
               <div
                 key={surface.name}
-                className="flex items-center gap-2.5 bg-black px-5 py-7 transition-colors hover:bg-[#1C1917] sm:px-7"
+                className="group flex items-center gap-2.5 bg-black px-5 py-7 transition-colors hover:bg-[#1C1917] sm:px-7"
               >
-                <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: surface.accent }} />
-                <span className="font-clash text-[17px] font-medium tracking-[-0.01em] sm:text-[19px]">{surface.name}</span>
+                <span
+                  aria-hidden
+                  className="h-1.5 w-1.5 shrink-0 rounded-full transition-transform group-hover:scale-150"
+                  style={{ backgroundColor: surface.accent }}
+                />
+                <span className="font-clash text-[17px] font-medium tracking-[-0.01em] transition-colors group-hover:text-[#6366F1] sm:text-[19px]">
+                  {surface.name}
+                </span>
               </div>
             ))}
             <div className="flex items-center justify-between gap-3 bg-black px-5 py-7 sm:px-7">
