@@ -1,38 +1,21 @@
-'use client';
+import type { Metadata } from 'next';
+import LandingPage from '@/components/landing/LandingPage';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+export const metadata: Metadata = {
+  title: 'Kylrix — Zero knowledge secrets and persistent memory for agents',
+  description:
+    'Install the Kylrix CLI and give Claude Code, Codex, and Cursor a private vault and one shared memory. Your keys unlock only on your machine.',
+  alternates: { canonical: 'https://kylrix.space/' },
+  openGraph: {
+    title: 'Kylrix — Zero knowledge secrets and persistent memory for agents',
+    description:
+      'Install the Kylrix CLI and give Claude Code, Codex, and Cursor a private vault and one shared memory.',
+    url: 'https://kylrix.space/',
+    type: 'website',
+    images: [{ url: '/opengraph-image', width: 1200, height: 630 }],
+  },
+};
 
 export default function RootPage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    let target = '/app';
-    if (typeof document !== 'undefined') {
-      const match = document.cookie.match(/(?:^|; )kylrix_last_route=([^;]*)/);
-      if (match?.[1]) {
-        try {
-          const decoded = decodeURIComponent(match[1]);
-          if (
-            decoded &&
-            decoded !== '/' &&
-            decoded !== '/landing' &&
-            !decoded.startsWith('/login') &&
-            !decoded.startsWith('/connect')
-          ) {
-            target = decoded;
-          }
-        } catch {
-          // fallback to /app
-        }
-      }
-    }
-    router.replace(target);
-  }, [router]);
-
-  return (
-    <div className="min-h-screen bg-[#000000] flex items-center justify-center">
-      <div className="w-8 h-8 rounded-full border-2 border-[#6366F1]/30 border-t-[#6366F1] animate-spin" />
-    </div>
-  );
+  return <LandingPage />;
 }

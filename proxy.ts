@@ -36,7 +36,9 @@ const MAX_REDIRECT_DEPTH = 5;         // Max chained redirects before circuit-br
 
 function _hasAuthSessionHint(request: NextRequest): boolean {
   if (request.cookies.get('kylrix_pulse_v2')) return true;
-  return request.cookies.getAll().some((cookie) => cookie.name.startsWith('a_session_'));
+  return request.cookies.getAll().some(
+    (cookie) => cookie.name.startsWith('a_session_') || cookie.name.startsWith('better-auth'),
+  );
 }
 
 function readResumePathFromCookie(request: NextRequest): string | null {
@@ -177,8 +179,11 @@ export function proxy(request: NextRequest) {
     return response;
   };
 
-  // Handle Root URL ('/') - always redirect directly to /app (or resume path), no landing page
+  // Handle Root URL ('/') - signed-in visitors resume their last route; everyone else gets the landing page
   if (pathname === '/' || pathname === '') {
+    if (!_hasAuthSessionHint(request)) {
+      return attachAttribution(NextResponse.next());
+    }
     const lastRoute = readResumePathFromCookie(request);
     const target = (lastRoute && lastRoute.startsWith('/') && lastRoute !== '/' && lastRoute !== '/landing')
       ? lastRoute
