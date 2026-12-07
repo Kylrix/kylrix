@@ -19,7 +19,7 @@ export default function RightSidebar() {
       case 'notification':
       case 'notifications':
         return (
-          <Box sx={{ p: 2, height: '100%', boxSizing: 'border-box', bgcolor: '#000000' }}>
+          <Box sx={{ height: '100%', boxSizing: 'border-box', bgcolor: '#000000', overflow: 'hidden' }}>
             <NotificationContent onClose={closeSecondarySidebar} isDesktop={true} />
           </Box>
         );

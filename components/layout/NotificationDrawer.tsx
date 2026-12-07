@@ -8,7 +8,6 @@ import {
   Typography,
   IconButton,
   Button,
-  Paper,
   alpha,
   Drawer,
 } from '@/lib/openbricks/primitives';
@@ -503,131 +502,125 @@ export function NotificationContent({
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, width: '100%', maxWidth: '100%', height: '100%', flex: 1, boxSizing: 'border-box', px: 0.5 }}>
-      {/* 1. Header Identity Tile */}
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
+        width: '100%',
+        maxWidth: '100%',
+        height: '100%',
+        flex: 1,
+        boxSizing: 'border-box',
+        bgcolor: '#000000',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Header region — owns its own gutters */}
       <Box
         sx={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1.75,
-          px: 2.25,
-          py: 1.75,
-          borderRadius: '20px',
-          border: '1px solid rgba(255,255,255,0.08)',
-          bgcolor: '#161412',
-          minWidth: 0,
+          px: isDesktop ? 3 : 2.5,
+          pt: isDesktop ? 2.75 : 2,
+          pb: isDesktop ? 2.25 : 2,
+          borderBottom: '1px solid rgba(255,255,255,0.08)',
           flexShrink: 0,
-          boxSizing: 'border-box',
         }}
       >
-        <Box
-          sx={{
-            flexShrink: 0,
-            display: 'grid',
-            placeItems: 'center',
-            width: 44,
-            height: 44,
-            borderRadius: '14px',
-            bgcolor: alpha(appAccent, 0.12),
-            color: appAccent,
-            border: `1px solid ${alpha(appAccent, 0.22)}`,
-          }}
-        >
-          <Bell size={20} strokeWidth={2.5} />
-        </Box>
-
-        <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.4, pr: 0.5 }}>
-          <Typography
-            component="span"
-            sx={{
-              color: 'white',
-              fontWeight: 900,
-              fontSize: '0.98rem',
-              lineHeight: 1.25,
-              fontFamily: 'var(--font-clash)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Activity & Notifications
-          </Typography>
-
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, overflow: 'hidden' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, mb: 1.75 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
             <Box
-              component="span"
               sx={{
-                fontSize: '9px',
-                fontFamily: 'monospace',
-                px: 1.25,
-                py: 0.3,
-                borderRadius: '999px',
-                bgcolor: unreadCounts.all > 0 ? alpha(appAccent, 0.18) : 'rgba(255,255,255,0.08)',
-                color: unreadCounts.all > 0 ? appAccent : 'rgba(255,255,255,0.5)',
-                fontWeight: 900,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
                 flexShrink: 0,
-                lineHeight: 1.2,
+                display: 'grid',
+                placeItems: 'center',
+                width: 34,
+                height: 34,
+                borderRadius: '10px',
+                bgcolor: alpha(appAccent, 0.14),
+                color: appAccent,
+                border: `1px solid ${alpha(appAccent, 0.28)}`,
               }}
             >
-              {unreadCounts.all > 0 ? `${unreadCounts.all} UNREAD` : 'CAUGHT UP'}
+              <Bell size={16} strokeWidth={2.5} />
             </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                noWrap
+                sx={{
+                  fontFamily: 'var(--font-clash)',
+                  fontWeight: 900,
+                  fontSize: '1.05rem',
+                  color: '#fff',
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.15,
+                }}
+              >
+                Notifications
+              </Typography>
+              <Typography
+                noWrap
+                sx={{
+                  color: '#fff',
+                  opacity: 0.42,
+                  fontSize: '0.62rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.14em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {unreadCounts.all > 0 ? `${unreadCounts.all} unread` : 'All caught up'}
+              </Typography>
+            </Box>
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+            <IconButton
+              onClick={() => harvestLiveActivity(true)}
+              disabled={syncing}
+              size="small"
+              title="Sync activity"
+              sx={{
+                width: 32,
+                height: 32,
+                borderRadius: '10px',
+                color: 'rgba(255,255,255,0.65)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#fff' },
+              }}
+            >
+              <RotateCw size={14} className={syncing ? 'animate-spin text-[#F59E0B]' : ''} />
+            </IconButton>
+
+            <IconButton
+              onClick={onClose}
+              size="small"
+              sx={{
+                width: 32,
+                height: 32,
+                borderRadius: '10px',
+                color: 'rgba(255,255,255,0.65)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' },
+              }}
+            >
+              <CloseIcon size={14} />
+            </IconButton>
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
-          <IconButton
-            onClick={() => harvestLiveActivity(true)}
-            disabled={syncing}
-            size="small"
-            title="Sync activity"
-            sx={{
-              width: 32,
-              height: 32,
-              borderRadius: '999px',
-              color: 'rgba(255,255,255,0.6)',
-              bgcolor: 'rgba(255,255,255,0.05)',
-              border: '1px solid rgba(255,255,255,0.06)',
-              '&:hover': { bgcolor: '#1C1917', color: 'white' },
-            }}
-          >
-            <RotateCw size={14} className={syncing ? 'animate-spin text-[#F59E0B]' : ''} />
-          </IconButton>
-
-          <IconButton
-            onClick={onClose}
-            size="small"
-            sx={{
-              width: 32,
-              height: 32,
-              borderRadius: '999px',
-              color: 'rgba(255,255,255,0.4)',
-              bgcolor: 'rgba(255,255,255,0.03)',
-              '&:hover': { bgcolor: '#1C1917', color: 'white' },
-            }}
-          >
-            <CloseIcon size={14} />
-          </IconButton>
-        </Box>
-      </Box>
-
-      {/* 2. Horizontal Filter Pill Tabs */}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          overflowX: 'auto',
-          pb: 0.5,
-          flexShrink: 0,
-          width: '100%',
-          '&::-webkit-scrollbar': { display: 'none' },
-          scrollbarWidth: 'none',
-        }}
-      >
+        {/* Horizontal filter tabs */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            overflowX: 'auto',
+            pb: 0.25,
+            width: '100%',
+            '&::-webkit-scrollbar': { display: 'none' },
+            scrollbarWidth: 'none',
+          }}
+        >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const count = unreadCounts[tab.id];
@@ -641,9 +634,9 @@ export function NotificationContent({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                padding: '7px 13px',
+                padding: '6px 11px',
                 borderRadius: '999px',
-                fontSize: '12px',
+                fontSize: '11.5px',
                 fontWeight: isActive ? 800 : 600,
                 border: isActive
                   ? `1px solid ${appAccent}`
@@ -680,21 +673,22 @@ export function NotificationContent({
             </button>
           );
         })}
+        </Box>
       </Box>
 
-      {/* 3. Notifications List Column */}
+      {/* Notifications list */}
       <Box
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.25,
-          maxHeight: isDesktop ? 'calc(100vh - 270px)' : 'calc(60dvh - 180px)',
-          minHeight: '120px',
+          gap: 1,
+          flex: 1,
+          minHeight: 0,
           overflowY: 'auto',
           overflowX: 'hidden',
           overscrollBehavior: 'contain',
-          px: 0.5,
-          pb: 1,
+          px: isDesktop ? 3 : 2.5,
+          py: isDesktop ? 2.5 : 2,
           width: '100%',
           boxSizing: 'border-box',
           WebkitOverflowScrolling: 'touch',
@@ -709,10 +703,10 @@ export function NotificationContent({
               width: '100%',
               display: 'flex',
               alignItems: 'flex-start',
-              gap: 1.75,
-              px: 2.25,
-              py: 1.75,
-              borderRadius: '18px',
+              gap: 1.25,
+              px: 1.75,
+              py: 1.5,
+              borderRadius: '14px',
               bgcolor: notif.read ? '#161412' : '#1C1917',
               border: '1px solid',
               borderColor: notif.read ? 'rgba(255,255,255,0.08)' : alpha(notif.accent, 0.35),
@@ -733,9 +727,9 @@ export function NotificationContent({
             <Box sx={{ position: 'relative', flexShrink: 0, mt: 0.25 }}>
               <Box
                 sx={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: '13px',
+                  width: 36,
+                  height: 36,
+                  borderRadius: '11px',
                   bgcolor: alpha(notif.accent, 0.14),
                   color: notif.accent,
                   border: `1px solid ${alpha(notif.accent, 0.24)}`,
@@ -945,9 +939,8 @@ export function NotificationContent({
               display: 'grid',
               placeItems: 'center',
               bgcolor: '#161412',
-              borderRadius: '20px',
+              borderRadius: '16px',
               border: '1px solid rgba(255, 255, 255, 0.08)',
-              my: 1,
             }}
           >
             <Box
@@ -982,20 +975,33 @@ export function NotificationContent({
         )}
       </Box>
 
-      {/* 4. Action Controls */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25, minWidth: 0, width: '100%', pt: 0.5 }}>
+      {/* Action controls */}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 1,
+          minWidth: 0,
+          width: '100%',
+          px: isDesktop ? 3 : 2.5,
+          py: isDesktop ? 2.25 : 2,
+          borderTop: '1px solid rgba(255,255,255,0.08)',
+          flexShrink: 0,
+          boxSizing: 'border-box',
+        }}
+      >
         <Button
           onClick={markAllRead}
           disabled={visibleNotifications.length === 0}
           sx={{
-            minHeight: 44,
-            borderRadius: '16px',
+            minHeight: 40,
+            borderRadius: '12px',
             bgcolor: '#161412',
             border: '1px solid rgba(255, 255, 255, 0.12)',
             color: '#FFFFFF',
             px: 2,
-            py: 1.2,
-            fontSize: '0.84rem',
+            py: 1,
+            fontSize: '0.82rem',
             textTransform: 'none',
             fontWeight: 800,
             minWidth: 0,
@@ -1014,14 +1020,14 @@ export function NotificationContent({
           onClick={clearAllNotifications}
           disabled={visibleNotifications.length === 0}
           sx={{
-            minHeight: 44,
-            borderRadius: '16px',
+            minHeight: 40,
+            borderRadius: '12px',
             bgcolor: '#161412',
             color: '#FF4D4D',
             border: '1px solid rgba(255, 77, 77, 0.25)',
             px: 2,
-            py: 1.2,
-            fontSize: '0.84rem',
+            py: 1,
+            fontSize: '0.82rem',
             textTransform: 'none',
             fontWeight: 800,
             minWidth: 0,
@@ -1288,9 +1294,7 @@ export function NotificationDrawer({
           width={440}
           title="Notifications"
         >
-          <Box sx={{ p: 3, overflowX: 'hidden', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', bgcolor: '#000000' }}>
-            <NotificationContent onClose={onClose} appAccent={appAccent} isDesktop={true} />
-          </Box>
+          <NotificationContent onClose={onClose} appAccent={appAccent} isDesktop={true} />
         </NativeSidebarMount>
       );
     }
@@ -1309,25 +1313,12 @@ export function NotificationDrawer({
             width: { xs: '100vw', sm: 440 },
             maxWidth: '100vw',
             borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: '0 12px 48px rgba(0,0,0,0.6)',
             height: '100vh',
-            display: 'flex',
-            flexDirection: 'column',
             boxSizing: 'border-box',
-            overflowX: 'hidden',
-            p: { xs: 2, sm: 3 },
+            overflow: 'hidden',
           },
         }}
       >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, minWidth: 0 }}>
-          <Typography variant="h6" sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#FFFFFF', fontSize: '1.1rem' }}>
-            Notifications
-          </Typography>
-          <IconButton onClick={onClose} sx={{ color: '#FFFFFF', opacity: 0.6, '&:hover': { opacity: 1, color: '#FFFFFF', bgcolor: 'rgba(255,255,255,0.08)' }, width: 32, height: 32 }}>
-            <CloseIcon size={16} />
-          </IconButton>
-        </Box>
-
         <NotificationContent onClose={onClose} appAccent={appAccent} isDesktop={true} />
       </Drawer>
     );
@@ -1340,44 +1331,20 @@ export function NotificationDrawer({
       sx={{
         width: '100%',
         maxWidth: '100vw',
+        height: '64dvh',
+        maxHeight: '64dvh',
+        display: 'flex',
+        flexDirection: 'column',
         boxSizing: 'border-box',
-        borderTop: '1px solid rgba(255,255,255,0.05)',
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
-        borderRadius: '0 0 28px 28px',
+        borderTop: '1px solid rgba(255,255,255,0.12)',
+        borderBottom: '1px solid rgba(255,255,255,0.16)',
+        borderRadius: '0 0 24px 24px',
         bgcolor: '#000000',
         overflow: 'hidden',
-        boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
+        boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
       }}
     >
-      <Box
-        sx={{
-          px: { xs: 1.5, sm: 2.25, md: 4 },
-          py: { xs: 1.5, sm: 2 },
-          maxHeight: '60dvh',
-          display: 'flex',
-          flexDirection: 'column',
-          width: '100%',
-          maxWidth: '100%',
-          boxSizing: 'border-box',
-        }}
-      >
-        <Paper
-          elevation={0}
-          sx={{
-            width: '100%',
-            maxWidth: '100%',
-            borderRadius: '24px',
-            bgcolor: '#000000',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            overflow: 'hidden',
-            boxSizing: 'border-box',
-          }}
-        >
-          <Box sx={{ p: { xs: 1.5, sm: 2.25 }, boxSizing: 'border-box' }}>
-            <NotificationContent onClose={onClose} appAccent={appAccent} isDesktop={false} />
-          </Box>
-        </Paper>
-      </Box>
+      <NotificationContent onClose={onClose} appAccent={appAccent} isDesktop={false} />
     </Box>
   );
 }
