@@ -123,7 +123,7 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className={`group flex w-full items-center justify-between gap-4 border border-white/20 bg-black transition-colors hover:border-[#6366F1] ${
+      className={`group flex w-full items-center justify-between gap-4 rounded-xl border border-white/20 bg-black transition-colors hover:border-[#6366F1] ${
         compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
       }`}
     >
@@ -147,9 +147,7 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
 
 function Terminal() {
   return (
-    <div className="relative border border-white/20 bg-[#161412]">
-      <PlusMark className="-left-[5px] -top-[5px]" />
-      <PlusMark className="-right-[5px] -top-[5px]" />
+    <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-[#161412]">
       <div className="flex items-center justify-between border-b border-white/15 px-4 py-2.5">
         <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white">
           fresh shell
@@ -160,7 +158,7 @@ function Terminal() {
           <span className="h-[6px] w-[6px] rounded-full" style={{ backgroundColor: ACCENT.purple }} />
         </span>
       </div>
-      <div className="m-3 border border-white/10 bg-black px-4 py-5 font-mono text-[11.5px] leading-[1.95] text-white sm:text-[12.5px]">
+      <div className="m-3 rounded-xl border border-white/10 bg-black px-4 py-5 font-mono text-[11.5px] leading-[1.95] text-white sm:text-[12.5px]">
         <p><span className="mr-2 text-[#6366F1]">$</span>npm i -g @kylrix/cli</p>
         <p><span className="mr-2 text-[#6366F1]">$</span>kylrix login</p>
         <p>
@@ -282,7 +280,7 @@ export default function LandingPage() {
                 <span className="text-[#6366F1]" aria-hidden>↓</span>
               </div>
               <Terminal />
-              <div className="mt-3 border border-white/15 bg-[#161412]">
+              <div className="mt-3 overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
                 <SealRow accent={ACCENT.emerald} label="Vault sealed on this device" value="sealed" />
                 <SealRow accent={ACCENT.indigo} label="Memory shared with every agent" value="always" last />
               </div>
@@ -314,31 +312,33 @@ export default function LandingPage() {
 
       {/* PILLARS */}
       <section className="border-b border-white/10">
-        <div className="mx-auto grid max-w-[1200px] divide-y divide-white/10 border-x border-white/10 md:grid-cols-3 md:divide-x md:divide-y-0">
-          {PILLARS.map((pillar) => (
-            <article
-              key={pillar.index}
-              className="relative bg-[#161412] px-5 py-8 sm:px-7"
-              style={{ borderTop: `2px solid ${pillar.accent}` }}
-            >
-              <span
-                className="font-clash text-[42px] font-semibold leading-none"
-                style={outlineStroke(pillar.accent)}
+        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-8 sm:px-8">
+          <div className="grid divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/15 md:grid-cols-3 md:divide-x md:divide-y-0">
+            {PILLARS.map((pillar) => (
+              <article
+                key={pillar.index}
+                className="relative bg-[#161412] px-5 py-8 sm:px-7"
+                style={{ borderTop: `2px solid ${pillar.accent}` }}
               >
-                {pillar.index}
-              </span>
-              <h2 className="mt-5 font-clash text-[19px] font-semibold leading-snug tracking-[-0.01em] sm:text-[21px]">
-                {pillar.title}
-              </h2>
-              <p className="mt-2.5 text-[13px] leading-relaxed">{pillar.body}</p>
-              <p
-                className="mt-6 font-mono text-[9px] font-bold uppercase tracking-[0.2em]"
-                style={{ color: pillar.accent }}
-              >
-                {pillar.tag}
-              </p>
-            </article>
-          ))}
+                <span
+                  className="font-clash text-[42px] font-semibold leading-none"
+                  style={outlineStroke(pillar.accent)}
+                >
+                  {pillar.index}
+                </span>
+                <h2 className="mt-5 font-clash text-[19px] font-semibold leading-snug tracking-[-0.01em] sm:text-[21px]">
+                  {pillar.title}
+                </h2>
+                <p className="mt-2.5 text-[13px] leading-relaxed">{pillar.body}</p>
+                <p
+                  className="mt-6 font-mono text-[9px] font-bold uppercase tracking-[0.2em]"
+                  style={{ color: pillar.accent }}
+                >
+                  {pillar.tag}
+                </p>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -357,7 +357,7 @@ export default function LandingPage() {
                 Pick up the same conversation in every tool. Your transcripts stay on your machine.
               </p>
 
-              <div className="mt-8 grid grid-cols-3 divide-x divide-white/10 border-y border-white/10">
+              <div className="mt-8 grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-xl border border-white/10">
                 {[
                   { value: '1', label: 'memory', accent: ACCENT.emerald },
                   { value: '∞', label: 'threads', accent: ACCENT.indigo },
@@ -378,26 +378,26 @@ export default function LandingPage() {
 
             <div className="flex flex-col justify-center">
               <div className="space-y-3">
-                <div className="ml-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.indigo }}>
+                <div className="ml-auto w-[90%] rounded-2xl border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.indigo }}>
                   <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.indigo }}>
                     You · web app
                   </p>
                   <p className="mt-2 text-[13px] leading-relaxed">We need a passkey fallback before Friday.</p>
                 </div>
-                <div className="mr-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.emerald }}>
+                <div className="mr-auto w-[90%] rounded-2xl border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.emerald }}>
                   <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.emerald }}>
                     Codex · terminal
                   </p>
                   <p className="mt-2 text-[13px] leading-relaxed">Picked it up. Scoped the branch and linked the diff.</p>
                 </div>
-                <div className="ml-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.purple }}>
+                <div className="ml-auto w-[90%] rounded-2xl border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.purple }}>
                   <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.purple }}>
                     Claude Code · terminal
                   </p>
                   <p className="mt-2 text-[13px] leading-relaxed">Tests pass. Rollout notes are in the workspace.</p>
                 </div>
               </div>
-              <div className="mt-4 border border-white/15 border-l-2 bg-black px-4 py-3 font-mono text-[10.5px] leading-relaxed" style={{ borderLeftColor: ACCENT.indigo }}>
+              <div className="mt-4 rounded-xl border border-white/15 border-l-2 bg-black px-4 py-3 font-mono text-[10.5px] leading-relaxed" style={{ borderLeftColor: ACCENT.indigo }}>
                 <p><span className="mr-2 text-[#10B981]">GET</span>/api/v1/agents/sessions?scope=all</p>
                 <p className="mt-1"><span className="mr-2 text-[#F59E0B]">POST</span>/api/v1/agents/sessions/:id/messages</p>
               </div>
@@ -413,29 +413,31 @@ export default function LandingPage() {
             <SectionLabel index="03" accent={ACCENT.purple}>Works with what you use</SectionLabel>
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em]">No extension required</p>
           </div>
-          <div className="grid grid-cols-2 gap-px bg-white/10 sm:grid-cols-3 lg:grid-cols-4">
-            {SURFACES.map((surface) => (
-              <div
-                key={surface.name}
-                className="group flex items-center gap-2.5 bg-black px-5 py-7 transition-colors hover:bg-[#1C1917] sm:px-7"
-              >
-                <span
-                  aria-hidden
-                  className="h-1.5 w-1.5 shrink-0 rounded-full transition-transform group-hover:scale-150"
-                  style={{ backgroundColor: surface.accent }}
-                />
-                <span className="font-clash text-[17px] font-medium tracking-[-0.01em] transition-colors group-hover:text-[#6366F1] sm:text-[19px]">
-                  {surface.name}
+          <div className="px-5 pb-6 sm:px-8">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-3 lg:grid-cols-4">
+              {SURFACES.map((surface) => (
+                <div
+                  key={surface.name}
+                  className="group flex items-center gap-2.5 bg-black px-5 py-7 transition-colors hover:bg-[#1C1917] sm:px-7"
+                >
+                  <span
+                    aria-hidden
+                    className="h-1.5 w-1.5 shrink-0 rounded-full transition-transform group-hover:scale-150"
+                    style={{ backgroundColor: surface.accent }}
+                  />
+                  <span className="font-clash text-[17px] font-medium tracking-[-0.01em] transition-colors group-hover:text-[#6366F1] sm:text-[19px]">
+                    {surface.name}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 bg-black px-5 py-7 sm:px-7">
+                <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+                  Same memory
+                  <br />
+                  everywhere
                 </span>
+                <span className="text-[#6366F1]" aria-hidden>↗</span>
               </div>
-            ))}
-            <div className="flex items-center justify-between gap-3 bg-black px-5 py-7 sm:px-7">
-              <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
-                Same memory
-                <br />
-                everywhere
-              </span>
-              <span className="text-[#6366F1]" aria-hidden>↗</span>
             </div>
           </div>
         </div>
@@ -461,19 +463,21 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          <div className="mt-8 grid gap-px bg-white/10 md:grid-cols-3">
+          <div className="mt-8 grid gap-3 md:grid-cols-3">
             {PLANS.map((plan) => (
               <Link
                 key={plan.name}
                 href="/pricing"
-                className="group relative flex flex-col justify-between bg-[#161412] p-5 transition-colors hover:bg-[#1C1917] sm:p-6"
+                className={`group relative flex flex-col justify-between rounded-2xl border bg-[#161412] p-5 transition-colors hover:bg-[#1C1917] sm:p-6 ${
+                  plan.featured ? 'border-[#6366F1]' : 'border-white/10'
+                }`}
                 style={{ borderTop: `2px solid ${plan.accent}` }}
               >
                 <div>
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em]">{plan.name}</span>
                     <span
-                      className="border px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
+                      className="rounded-full border px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
                       style={{
                         color: plan.featured ? ACCENT.indigo : plan.accent,
                         borderColor: plan.featured ? ACCENT.indigo : 'rgba(255,255,255,0.2)',
