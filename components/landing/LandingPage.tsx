@@ -176,7 +176,7 @@ export default function LandingPage() {
           <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">The gap</p>
             <p className="max-w-[34ch] font-clash text-[clamp(1.7rem,3.4vw,2.9rem)] font-medium leading-[1.12] tracking-[-0.02em]">
-              Agents can write code. They still can’t hold a secret or remember yesterday.
+              Agents can write code. They still can’t hold a secret, or carry context between the tools you use.
             </p>
           </div>
         </div>
