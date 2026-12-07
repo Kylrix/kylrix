@@ -39,7 +39,17 @@ The single source of truth for all Kylrix UI design, styling, and interactivity 
 - **Never Hide Features**: Show available Pro capabilities to free tier users.
 - **On Attempt**: Trigger the upgrade drawer gracefully when clicking/toggling a Pro feature, rather than removing or disabling the button.
 
-## 5. Layout & Glitch Prevention
+## 5. Right Sidebar Stacking (STRICT)
+The right rail is a **stack of surfaces with memory**, not a single replaceable slot. An editor or conversation underneath must survive a detail/history panel opening above it — closing the panel returns to the exact prior surface, scroll position, draft and unsaved state intact.
+
+- **`open` vs `push`**: `open(content, opts)` selects the base surface (replaces the stack below). `push(content, opts)` layers a surface **above** the current one; the surface underneath stays mounted (hidden, never unmounted). `swap` replaces only the top layer.
+- **`back` vs `close` vs `dismiss`**: `back()` pops the top layer and restores the one underneath. `close(key?)` pops the top or removes a keyed layer **and everything above it**. `dismiss()` force-clears the whole stack (the only path that closes sticky surfaces).
+- **Back / Cancel / X inside a stacked panel only pop that panel.** Never wire a child panel's dismiss control to the host's `onClose`/`dismiss` — that is the "Cancel closed everything" bug. The header X of a stacked layer must call its own back handler when a lower layer exists (`canGoBack` / `depth > 1`).
+- **Mount through `NativeSidebarMount` with `stack`** for rail-owned layers and give every layer a **stable unique key** (`agentic-sessions`, `workspace-copilot-<id>`). Keys identify stack entries; reusing a host key for a child layer collapses the stack. Under the hood the provider renders every layer mounted with `display: none` on non-top layers, so drafts, chat state and editors never lose state on push/back.
+- **In-surface views follow the same mental model.** A panel that toggles between chat and session history must keep both views alive and treat its Back/X as "return to the conversation", never "close the drawer".
+- **Nested editor panels** (a selector opened from inside a drawer editor, e.g. the form editor's Ghost Fields) cannot reach the page-level rail because the owner drawer paints above it. Anchor the child panel to the right on desktop (≥768px, ~460px, full height) and as a bottom sheet on mobile, set it above the owner's z-index (child 1400 > editor 1300), keep the owner mounted underneath, and give it its own spaced header / scrollable body / sticky footer. Do not unmount or re-render the owner editor to show the child.
+
+## 6. Layout & Glitch Prevention
 - **Fluid layouts**: Use flexible grid/flex containers that adapt seamlessly without rigid fixed-width columns.
 - **Container queries for rail-hosted content (STRICT)**: The right rail is 420–720px even on a 1440px desktop. Viewport breakpoints (`md:grid-cols-2`, `xl:grid-cols-3`) fire on screen width and crush rail content into unreadable columns — this hid every flow card inside the 560px Flows rail. Any component that can mount both in the rail and fullscreen must use `@container` on its scroll host plus `@*` grid variants (e.g. `grid-cols-1 @4xl:grid-cols-2 @6xl:grid-cols-3`).
 - **Skeleton loading**: Minimal, non-jarring skeletons to prevent layout shift.

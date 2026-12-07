@@ -40,7 +40,6 @@ import {
   Settings,
   Share2,
   Shield,
-  MoreHorizontal,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -89,6 +88,9 @@ import { ContextMenu } from '@/components/ui/ContextMenu';
 import { useHintEngine } from '@/hooks/useHintEngine';
 import { AgenticMessageBody } from '@/components/agentic/AgenticMessageBody';
 import { AgenticMessageActions } from '@/components/agentic/AgenticMessageActions';
+import { AgenticSessionHistoryPanel, type AgenticSessionRow } from '@/components/agentic/AgenticSessionHistoryPanel';
+import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
+import { NATIVE_SIDEBAR_WIDTHS } from '@/context/RightRailContext';
 import {
   parseBlocksFromToolSummary,
   type AgenticMessageBlock} from '@/lib/agentic/message-blocks';
@@ -324,13 +326,10 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
 
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [showSessionActionsDrawer, setShowSessionActionsDrawer] = useState(false);
-  const [selectedSessionActionTarget, setSelectedSessionActionTarget] = useState<any | null>(null);
   const [messageMenuTarget, setMessageMenuTarget] = useState<ChatMessage | null>(null);
   const [composerMenuOpen, setComposerMenuOpen] = useState(false);
   const syncTimeoutRef = useRef<any>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sessionLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composerLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -605,18 +604,6 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
       toast.error('Could not update pin state');
     }
   };
-
-  const openSessionActionsDrawer = useCallback((sess: any) => {
-    setSelectedSessionActionTarget(sess);
-    setShowSessionActionsDrawer(true);
-  }, []);
-
-  const clearSessionLongPress = useCallback(() => {
-    if (sessionLongPressTimerRef.current) {
-      clearTimeout(sessionLongPressTimerRef.current);
-      sessionLongPressTimerRef.current = null;
-    }
-  }, []);
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1569,6 +1556,44 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
     }
   }, [messages, activeSessionId]);
 
+  const handleSelectSessionRow = (session: AgenticSessionRow) => {
+    if (session.targetType && session.targetId) {
+      setShowSessionsDrawer(false);
+      onClose();
+      window.dispatchEvent(
+        new CustomEvent('kylrix:open-sidekick', {
+          detail: { type: session.targetType, id: session.targetId },
+        }),
+      );
+      return;
+    }
+    void handleSelectSession(session.id);
+  };
+
+  const sessionHistoryPanel = (
+    <AgenticSessionHistoryPanel
+      sessions={workspaceFilteredSessions as unknown as AgenticSessionRow[]}
+      loading={loadingSessions}
+      activeSessionId={activeSessionId}
+      accent={accent}
+      workspaceLabel={activeWorkspace?.title || 'This workspace'}
+      onBack={() => setShowSessionsDrawer(false)}
+      onCreate={() => void handleCreateNewSessionFromDrawer()}
+      onSelect={handleSelectSessionRow}
+      onShare={(event, session) =>
+        void handleShareSession(
+          event,
+          session.id,
+          session.isPublic === true || session.isGuest === true,
+        )
+      }
+      onTogglePin={(session) =>
+        void handleToggleSessionPinned(session.id, !(session.isPinned === true))
+      }
+      onDelete={(event, session) => handleDeleteSession(event, session.id)}
+    />
+  );
+
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#161412]">
       {/* Sticky header */}
@@ -1937,242 +1962,25 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         />
       )}
 
-      {/* Sessions Bottom Drawer (Capped at 60% height permanently) */}
-      {showSessionsDrawer && (
-        <div className="absolute inset-0 bg-black/60 z-50 flex flex-col justify-end transition-opacity duration-300">
-          <div className="bg-[#0B0A09] border-t border-white/10 rounded-t-[20px] w-full max-h-[60%] min-h-[40%] flex flex-col overflow-hidden animate-slide-up">
-            {/* Header */}
-            <div className="flex-shrink-0 px-5 py-4 border-b border-white/5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History size={16} style={{ color: accent }} />
-                <h3 className="text-white font-extrabold text-[14px] font-clash tracking-tight">
-                  Agentic sessions
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCreateNewSessionFromDrawer}
-                  title="New Session"
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] border border-white/5"
-                >
-                  <Plus size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSessionsDrawer(false)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-white/45 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] border border-white/5"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            {/* List */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-3">
-              {loadingSessions && workspaceFilteredSessions.length === 0 ? (
-                <div className="flex items-center justify-center py-12 gap-2.5">
-                  <RefreshCw size={15} className="animate-spin text-[#9B9691]" />
-                  <span className="text-[#9B9691] text-xs font-semibold">Loading past chats…</span>
-                </div>
-              ) : workspaceFilteredSessions.length === 0 ? (
-                <div className="text-center py-12 text-[#9B9691] text-xs font-medium flex flex-col items-center gap-2">
-                  <History size={24} className="text-white/20" />
-                  <span>No past sessions in this workspace. Click + above to start a fresh chat.</span>
-                </div>
-              ) : (
-                workspaceFilteredSessions
-                  .filter((sess) => String((sess as any).targetType || '') !== 'momentDoppelganger')
-                  .map((sess) => {
-                  const isObjectSession = Boolean((sess as any).targetType && (sess as any).targetId);
-                  const isSelected = sess.id === activeSessionId;
-                  const objectIcon = (() => {
-                    const t = String((sess as any).targetType || '');
-                    if (t === 'idea' || t === 'note') return '💡';
-                    if (t === 'goal' || t === 'task') return '🎯';
-                    if (t === 'project') return '📦';
-                    if (t === 'form') return '📝';
-                    if (t === 'vault' || t === 'credential') return '🔐';
-                    if (t === 'event') return '📅';
-                    return '🔗';
-                  })();
-                  let previewText = 'Empty conversation';
-                  let titleText = `Chat from ${new Date(sess.createdAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-                  try {
-                    const parsed = JSON.parse(sess.chatHistory || '[]');
-                    const firstUser = parsed.find((m: any) => m.role === 'user');
-                    const lastMsg = parsed[parsed.length - 1];
-                    if (firstUser?.content) {
-                      titleText = visibleChatContent('user', firstUser.content).slice(0, 80) || titleText;
-                    }
-                    if (lastMsg) {
-                      let body = visibleChatContent(lastMsg.role, lastMsg.content);
-                      if (isObjectSession) {
-                        try {
-                          const j = JSON.parse(body);
-                          if (j?.oneLiner) body = j.oneLiner;
-                          else if (j?.response) body = String(j.response).slice(0, 80);
-                          else if (typeof j === 'object') body = j.oneLiner || j.title || 'Sidekick session';
-                        } catch {}
-                      }
-                      body = body.replace(/\s+/g, ' ').trim().slice(0, 110);
-                      previewText = `${lastMsg.role === 'user' ? 'You' : 'Kylie'}: ${body}`;
-                    }
-                  } catch {}
-
-                  return (
-                    <div
-                      key={sess.id}
-                      onClick={() => {
-                        if (isObjectSession) {
-                          const t = (sess as any).targetType as string;
-                          const id = (sess as any).targetId as string;
-                          setShowSessionsDrawer(false);
-                          onClose();
-                          window.dispatchEvent(new CustomEvent('kylrix:open-sidekick', { detail: { type: t, id } }));
-                          return;
-                        }
-                        handleSelectSession(sess.id);
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openSessionActionsDrawer(sess);
-                      }}
-                      onTouchStart={() => {
-                        clearSessionLongPress();
-                        sessionLongPressTimerRef.current = setTimeout(() => {
-                          openSessionActionsDrawer(sess);
-                        }, 450);
-                      }}
-                      onTouchEnd={clearSessionLongPress}
-                      onTouchMove={clearSessionLongPress}
-                      onTouchCancel={clearSessionLongPress}
-                      className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer text-left group select-none ${
-                        isSelected
-                          ? 'bg-white/[0.08] border-[#A855F7]/40 ring-1 ring-[#A855F7]/30'
-                          : isObjectSession
-                          ? 'bg-[#A855F7]/10 border-[#A855F7]/20 hover:bg-[#A855F7]/15 hover:border-[#A855F7]/35'
-                          : 'bg-[#141210] border-white/8 hover:bg-[#1A1816] hover:border-white/15'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {isObjectSession && <span className="shrink-0 text-xs">{objectIcon}</span>}
-                          <span className="text-white text-xs font-bold font-clash leading-tight truncate">
-                            {titleText}
-                          </span>
-                          {isObjectSession && (
-                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#A855F7]/20 text-[#E9D5FF] text-[9px] font-black uppercase tracking-wider font-mono">
-                              {String((sess as any).targetType)}
-                            </span>
-                          )}
-                          {((sess as any).isPublic === true || (sess as any).isGuest === true) && (
-                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-indigo-500/15 text-[#818CF8] text-[9px] font-black border border-indigo-500/20 font-mono">
-                              SHARED
-                            </span>
-                          )}
-                          {sess.isPinned === true && (
-                            <span className="shrink-0 text-[10px] text-[#F59E0B] font-black font-mono">
-                              PINNED
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[#9B9691] text-[11px] font-satoshi leading-relaxed truncate m-0">
-                          {previewText}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-                        <button
-                          type="button"
-                          onClick={(e) => handleShareSession(e, sess.id, sess.isPublic === true || sess.isGuest === true)}
-                          title={sess.isPublic || sess.isGuest ? 'Session is shared' : 'Share session'}
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-colors ${
-                            sess.isPublic || sess.isGuest
-                              ? 'text-[#818CF8] bg-indigo-500/15 border-indigo-500/20'
-                              : 'text-white/40 hover:text-white hover:bg-white/[0.08] border-transparent'
-                          }`}
-                        >
-                          <Share2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openSessionActionsDrawer(sess);
-                          }}
-                          title="More options"
-                          className="w-8 h-8 rounded-xl flex items-center justify-center text-white/40 hover:text-white hover:bg-white/[0.08] border border-transparent transition-colors"
-                        >
-                          <MoreHorizontal size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+      {/* Session history — stacked rail layer on desktop, sheet on mobile */}
+      {isDesktop ? (
+        <NativeSidebarMount
+          active={showSessionsDrawer}
+          stack
+          sidebarKey="agentic-sessions"
+          width={NATIVE_SIDEBAR_WIDTHS.default}
+          title="Session history"
+        >
+          {sessionHistoryPanel}
+        </NativeSidebarMount>
+      ) : showSessionsDrawer ? (
+        <div className="absolute inset-0 z-50 flex flex-col justify-end bg-black/60">
+          <div className="flex h-[86dvh] max-h-[86dvh] flex-col overflow-hidden rounded-t-[24px] border-t border-white/10 bg-[#0B0A09]">
+            <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/15" />
+            <div className="min-h-0 flex-1">{sessionHistoryPanel}</div>
           </div>
         </div>
-      )}
-      {showSessionActionsDrawer && selectedSessionActionTarget && (
-        <div className="absolute inset-0 bg-black/70 z-[60] flex flex-col justify-end">
-          <div className="bg-[#161412] border-t border-white/10 rounded-t-[24px] w-full max-h-[60dvh] px-5 py-4 flex flex-col gap-3 animate-slide-up">
-            <div className="w-10 h-1 rounded-full bg-white/10 mx-auto" />
-            <div className="text-center">
-              <div className="text-white text-sm font-extrabold">Session actions</div>
-              <div className="text-[#9B9691] text-[11px] mt-1 line-clamp-1">
-                {selectedSessionActionTarget.context || 'Manage this chat thread'}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                handleShareSession(
-                  e as any,
-                  selectedSessionActionTarget.id,
-                  selectedSessionActionTarget.isPublic === true || selectedSessionActionTarget.isGuest === true);
-                setShowSessionActionsDrawer(false);
-              }}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/[0.03] border border-white/5 text-white text-sm font-bold"
-            >
-              <Share2 size={16} />
-              <span>{selectedSessionActionTarget.isPublic || selectedSessionActionTarget.isGuest ? 'Copy shared link / make private' : 'Share session'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void handleToggleSessionPinned(
-                  selectedSessionActionTarget.id,
-                  !(selectedSessionActionTarget.isPinned === true));
-                setShowSessionActionsDrawer(false);
-              }}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/[0.03] border border-white/5 text-white text-sm font-bold"
-            >
-              <Flag size={16} />
-              <span>{selectedSessionActionTarget.isPinned === true ? 'Unpin session' : 'Pin session'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                handleDeleteSession(e as any, selectedSessionActionTarget.id);
-                setShowSessionActionsDrawer(false);
-              }}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm font-bold hover:bg-red-500/20 transition-colors"
-            >
-              <Trash2 size={16} />
-              <span>Delete session</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSessionActionsDrawer(false)}
-              className="w-full flex items-center justify-center px-4 py-3 rounded-xl bg-white/[0.02] border border-white/5 text-white/70 text-sm font-bold"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {/* Top z-index Agentic Confirmation Bottom Drawer */}
       {pendingToolAuth && (

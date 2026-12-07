@@ -849,104 +849,132 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
         onApply={handleAssistApply}
       />
 
-      {/* Ghost Fields Builder Drawer */}
+      {/* Ghost Fields — stacked panel above the form editor (never unmounts it) */}
       <Drawer
-        anchor="bottom"
+        anchor={isMobile ? 'bottom' : 'right'}
         open={ghostDrawerOpen}
         onClose={() => setGhostDrawerOpen(false)}
-        ModalProps={{ keepMounted: false, disablePortal: true }}
+        ModalProps={{
+          keepMounted: false,
+          disablePortal: true,
+          sx: { zIndex: 1400 },
+        }}
         PaperProps={{
           sx: {
-            width: '100%',
-            maxWidth: 640,
-            mx: 'auto',
-            borderRadius: '28px 28px 0 0',
+            width: isMobile ? '100vw' : 460,
+            maxWidth: isMobile ? '100vw' : 460,
+            height: isMobile ? 'auto' : '100dvh',
+            maxHeight: isMobile ? '88dvh' : '100dvh',
             bgcolor: '#161412',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRight: '1px solid rgba(255, 255, 255, 0.08)',
             backgroundImage: 'none',
-            p: 5,
-            pb: 6,
+            borderRadius: isMobile ? '24px 24px 0 0' : 0,
+            border: 'none',
+            borderTop: isMobile ? '1px solid rgba(255, 255, 255, 0.1)' : 'none',
+            borderLeft: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
+            boxShadow: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
             zIndex: 1400,
-            maxHeight: '80vh',
-            overflowY: 'auto',
           },
         }}
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-white/5">
-            <div className="flex items-center gap-2">
-              <Ghost size={18} className="text-[#6366F1]" />
-              <h3 className="font-clash font-extrabold text-base text-white">
-                Modular Ghost Fields Telemetry
-              </h3>
+        {/* Header */}
+        <div className="shrink-0 border-b border-white/[0.08] bg-[#161412] px-4 py-3.5">
+          {isMobile && <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15" />}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/15">
+                <Ghost size={17} className="text-[#818CF8]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="truncate font-clash text-sm font-extrabold tracking-tight text-white">
+                  Ghost fields
+                </h3>
+                <p className="mt-0.5 truncate text-[10px] font-mono text-white/40">
+                  {enabledGhostFields.length} of {Object.keys(GHOST_FIELDS_REGISTRY).length} enabled · captured on submit
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setGhostDrawerOpen(false)}
-              aria-label="Close ghost fields drawer"
-              className="p-1.5 rounded-xl bg-white/5 text-white/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+              aria-label="Close ghost fields"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
             >
               <X size={16} />
             </button>
           </div>
+        </div>
 
-          <p className="text-xs text-white/60 leading-relaxed font-satoshi">
-            Ghost fields automatically capture diagnostic account context (such as subscription tier or 2FA status) when a user submits a bug report or form entry. Submitters will see a clear notification with an info drawer on the form link.
+        {/* Body */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <p className="rounded-2xl border border-white/[0.08] bg-[#0A0908] px-4 py-3 text-[11px] leading-relaxed text-white/55">
+            Ghost fields quietly attach context (subscription tier, 2FA status, device) when someone submits this
+            form. Submitters always see a clear note about what was captured.
           </p>
 
-          <div className="space-y-2.5 pt-2">
+          <div className="mt-4 space-y-2">
             {Object.values(GHOST_FIELDS_REGISTRY).map((gf) => {
               const isChecked = enabledGhostFields.includes(gf.id);
               return (
-                <div
+                <button
                   key={gf.id}
-                  onClick={() => {
+                  type="button"
+                  role="switch"
+                  aria-checked={isChecked}
+                  onClick={() =>
                     setEnabledGhostFields((prev) =>
                       prev.includes(gf.id) ? prev.filter((id) => id !== gf.id) : [...prev, gf.id]
-                    );
-                  }}
-                  className={`p-3.5 rounded-2xl border flex items-start justify-between gap-3 cursor-pointer transition-all ${
+                    )
+                  }
+                  className={`flex w-full items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
                     isChecked
-                      ? 'bg-[#6366F1]/10 border-[#6366F1]/40'
-                      : 'bg-[#000000] border-white/5 hover:border-white/10'
+                      ? 'border-[#6366F1]/40 bg-[#6366F1]/10'
+                      : 'border-white/[0.08] bg-black hover:border-white/20'
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-white font-satoshi">{gf.label}</span>
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/5 text-white/50 border border-white/10 font-bold">
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-bold text-white">{gf.label}</span>
+                      <span className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wide text-white/45">
                         {gf.category}
                       </span>
-                    </div>
-                    <span className="block text-[11px] text-white/50 mt-1 leading-relaxed">
+                    </span>
+                    <span className="mt-1 block text-[11px] leading-relaxed text-white/45">
                       {gf.description}
                     </span>
-                  </div>
-
-                  <div
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none shrink-0 mt-0.5 ${
-                      isChecked ? 'bg-[#6366F1]' : 'bg-white/10'
+                  </span>
+                  <span
+                    aria-hidden
+                    className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors ${
+                      isChecked ? 'justify-end bg-[#6366F1]' : 'justify-start bg-white/15'
                     }`}
                   >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-black transition-transform ${
-                        isChecked ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </div>
-                </div>
+                    <span className="h-4 w-4 rounded-full bg-white shadow-sm" />
+                  </span>
+                </button>
               );
             })}
           </div>
+        </div>
 
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.08] bg-[#161412] px-4 py-3.5">
+          <button
+            type="button"
+            onClick={() => setEnabledGhostFields([])}
+            disabled={enabledGhostFields.length === 0}
+            className="rounded-xl px-3 py-2 text-xs font-bold text-white/50 transition-colors hover:text-white disabled:opacity-40 disabled:hover:text-white/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+          >
+            Clear all
+          </button>
           <button
             type="button"
             onClick={() => setGhostDrawerOpen(false)}
-            className="w-full py-2.5 mt-2 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white font-clash font-extrabold text-xs transition-all cursor-pointer"
+            className="rounded-xl bg-[#6366F1] px-4 py-2 font-clash text-xs font-extrabold text-white transition-colors hover:bg-[#5254E8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
           >
-            Apply Ghost Settings
+            Done
           </button>
         </div>
       </Drawer>

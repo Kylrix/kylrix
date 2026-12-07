@@ -478,12 +478,11 @@ export function WorkspaceCopilotDrawer({
     void loadSessions(effectiveScope, { silent: sessions.length > 0 });
   };
 
+  // Always land back on the conversation layer — never dismiss the whole
+  // drawer just because history was open.
   const backToChat = () => {
-    if (activeSessionId) {
-      setView('chat');
-      return;
-    }
-    void resolveWorkspaceSession();
+    setView('chat');
+    if (!activeSessionId) void resolveWorkspaceSession();
   };
 
   const workspaceTargetId = effectiveScope === 'personal' || personalContext ? null : workspaceId;
@@ -906,8 +905,8 @@ export function WorkspaceCopilotDrawer({
         )}
         <button
           type="button"
-          onClick={onClose}
-          aria-label="Close agent sessions"
+          onClick={view === 'sessions' ? backToChat : onClose}
+          aria-label={view === 'sessions' ? 'Close session history' : 'Close agent sessions'}
           className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
         >
           <X size={16} />

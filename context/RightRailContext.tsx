@@ -34,6 +34,15 @@ export type NativeSidebarOpenOptions = {
   title?: string;
 };
 
+type RailLayer = {
+  key: string;
+  content: ReactNode;
+  width: number;
+  title: string | null;
+  sticky: boolean;
+  restore: SidebarRestoreHint | null;
+};
+
 type NativeSidebarContextType = {
   isOpen: boolean;
   width: number;
@@ -41,10 +50,18 @@ type NativeSidebarContextType = {
   activeKey: string | null;
   sticky: boolean;
   title: string | null;
+  /** True when a stacked surface sits above another surface. */
+  canGoBack: boolean;
+  /** Number of mounted rail surfaces (base + stacked). */
+  depth: number;
   open: (content: ReactNode, options?: NativeSidebarOpenOptions) => void;
+  /** Open a surface above the current one; the current one stays mounted underneath. */
+  push: (content: ReactNode, options?: NativeSidebarOpenOptions) => void;
   /** Instant swap — same shell, new body (no unload of host) */
   swap: (content: ReactNode, options?: NativeSidebarOpenOptions) => void;
   close: (key?: string) => void;
+  /** Pop the top stacked surface, restoring the one underneath. */
+  back: () => void;
   /** Force-close even sticky (user X / dismiss) */
   dismiss: () => void;
 };
@@ -52,10 +69,13 @@ type NativeSidebarContextType = {
 /** Stable API only — mounts must not subscribe to `content` or they loop. */
 type NativeSidebarApi = {
   open: NativeSidebarContextType['open'];
+  push: NativeSidebarContextType['push'];
   swap: NativeSidebarContextType['swap'];
   close: NativeSidebarContextType['close'];
+  back: NativeSidebarContextType['back'];
   dismiss: NativeSidebarContextType['dismiss'];
   getActiveKey: () => string | null;
+  getDepth: () => number;
 };
 
 const NativeSidebarContext = createContext<NativeSidebarContextType | undefined>(
@@ -75,27 +95,43 @@ export const NATIVE_SIDEBAR_WIDTHS = {
   compact: 380,
 } as const;
 
+function topOf(stack: RailLayer[]): RailLayer | null {
+  return stack.length ? stack[stack.length - 1] : null;
+}
+
+function layersEqual(a: RailLayer, b: RailLayer): boolean {
+  return (
+    a.key === b.key &&
+    a.content === b.content &&
+    a.width === b.width &&
+    a.sticky === b.sticky &&
+    a.title === b.title &&
+    a.restore === b.restore
+  );
+}
+
 /**
  * Unified native right sidebar — one host, instant content swap.
  * Pushes page content; contracts primary left nav without clobbering user preference.
+ *
+ * The rail is a stack: `open` selects the base surface (replacing anything below),
+ * `push` layers a surface above it (the base stays mounted and hidden), and `back`
+ * pops to the surface underneath. State underneath is never destroyed, so a
+ * history/selector panel can close without losing the editor or chat it came from.
  */
 export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   const { acquireRightRail, releaseRightRail } = useSidebar();
   const { user } = useAuth();
   const pathname = usePathname();
-  const [content, setContent] = useState<ReactNode | null>(null);
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
-  const [sticky, setSticky] = useState(false);
-  const [title, setTitle] = useState<string | null>(null);
-  const keyRef = useRef<string | null>(null);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const stickyRef = useRef(false);
-  const restoreRef = useRef<SidebarRestoreHint | null>(null);
-  const contentRef = useRef<ReactNode | null>(null);
-  const widthRef = useRef<number>(DEFAULT_WIDTH);
-  const titleRef = useRef<string | null>(null);
+  const [layers, setLayers] = useState<RailLayer[]>([]);
+  const layersRef = useRef<RailLayer[]>([]);
   const memoryRef = useRef<SidebarMemoryDoc>(emptySidebarMemory());
   const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setStack = useCallback((next: RailLayer[]) => {
+    layersRef.current = next;
+    setLayers(next);
+  }, []);
 
   const persistMemory = useCallback(
     (doc: SidebarMemoryDoc) => {
@@ -161,6 +197,29 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     [persistMemory],
   );
 
+  const rememberLayer = useCallback(
+    (layer: RailLayer | null) => {
+      writeRouteMemory(
+        layer
+          ? {
+              key: layer.key,
+              width: layer.width,
+              sticky: layer.sticky,
+              restore: layer.restore,
+            }
+          : null,
+      );
+      if (layer && (layer.key === 'agentic' || layer.sticky)) {
+        writeAgenticMemory(
+          true,
+          (layer.restore?.payload?.prompt as string) || null,
+          Boolean(layer.restore?.payload?.autoRun),
+        );
+      }
+    },
+    [writeRouteMemory, writeAgenticMemory],
+  );
+
   // Hydrate from LocalEngine → settings
   useEffect(() => {
     if (!user?.$id) return;
@@ -197,115 +256,184 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     };
   }, [user?.$id]);
 
-  const applyOpen = useCallback(
-    (next: ReactNode, options?: NativeSidebarOpenOptions, mode: 'open' | 'swap' = 'open') => {
-      const nextKey = options?.key ?? 'native';
-      const nextSticky = Boolean(options?.sticky);
-      const nextWidth = options?.width ?? DEFAULT_WIDTH;
-      const nextTitle = options?.title ?? null;
-      // Idempotent guard — prevents Maximum update depth when bridge re-calls open with same key/content
-      // Use refs (not state) so guard is stable across renders and avoids stale closure loops.
-      if (
-        keyRef.current === nextKey &&
-        contentRef.current === next &&
-        stickyRef.current === nextSticky &&
-        widthRef.current === nextWidth &&
-        titleRef.current === nextTitle
-      ) {
-        return;
-      }
-      if (mode === 'open' || keyRef.current !== nextKey) {
-        if (keyRef.current && keyRef.current !== nextKey) {
-          releaseRightRail(keyRef.current);
-        }
-        keyRef.current = nextKey;
-        setActiveKey((prev) => (prev === nextKey ? prev : nextKey));
-        acquireRightRail(nextKey);
-      }
-      stickyRef.current = nextSticky;
-      restoreRef.current = options?.restore ?? null;
-      widthRef.current = nextWidth;
-      titleRef.current = nextTitle;
-      contentRef.current = next;
-      setSticky((prev) => (prev === nextSticky ? prev : nextSticky));
-      setWidth((prev) => (prev === nextWidth ? prev : nextWidth));
-      setTitle((prev) => (prev === nextTitle ? prev : nextTitle));
-      setContent((prev) => (prev === next ? prev : next));
-
-      writeRouteMemory({
-        key: nextKey,
-        width: nextWidth,
-        sticky: nextSticky,
-        restore: options?.restore ?? null,
-      });
-
-      if (nextKey === 'agentic' || nextSticky) {
-        writeAgenticMemory(
-          true,
-          (options?.restore?.payload?.prompt as string) || null,
-          Boolean(options?.restore?.payload?.autoRun),
-        );
-      }
-    },
-    [acquireRightRail, releaseRightRail, writeRouteMemory, writeAgenticMemory],
+  const makeLayer = useCallback(
+    (content: ReactNode, options?: NativeSidebarOpenOptions): RailLayer => ({
+      key: options?.key ?? 'native',
+      content,
+      width: options?.width ?? DEFAULT_WIDTH,
+      title: options?.title ?? null,
+      sticky: Boolean(options?.sticky),
+      restore: options?.restore ?? null,
+    }),
+    [],
   );
 
   const open = useCallback(
     (next: ReactNode, options?: NativeSidebarOpenOptions) => {
-      applyOpen(next, options, 'open');
+      const layer = makeLayer(next, options);
+      const current = layersRef.current;
+      if (current.length === 1 && layersEqual(current[0], layer)) return;
+      for (const entry of current) {
+        if (entry.key !== layer.key) releaseRightRail(entry.key);
+      }
+      acquireRightRail(layer.key);
+      setStack([layer]);
+      rememberLayer(layer);
     },
-    [applyOpen],
+    [acquireRightRail, releaseRightRail, makeLayer, rememberLayer, setStack],
+  );
+
+  const push = useCallback(
+    (next: ReactNode, options?: NativeSidebarOpenOptions) => {
+      const layer = makeLayer(next, options);
+      const current = layersRef.current;
+      const top = topOf(current);
+      if (top?.key === layer.key) {
+        if (layersEqual(top, layer)) return;
+        const nextStack = [...current.slice(0, -1), layer];
+        setStack(nextStack);
+        rememberLayer(layer);
+        return;
+      }
+      if (top && layersEqual(top, layer)) return;
+      acquireRightRail(layer.key);
+      setStack([...current, layer]);
+      rememberLayer(layer);
+    },
+    [acquireRightRail, makeLayer, rememberLayer, setStack],
   );
 
   const swap = useCallback(
     (next: ReactNode, options?: NativeSidebarOpenOptions) => {
-      applyOpen(next, options, 'swap');
+      const layer = makeLayer(next, options);
+      const current = layersRef.current;
+      const top = topOf(current);
+      if (!top) {
+        acquireRightRail(layer.key);
+        setStack([layer]);
+        rememberLayer(layer);
+        return;
+      }
+      if (layersEqual(top, layer)) return;
+      if (top.key !== layer.key) {
+        releaseRightRail(top.key);
+        acquireRightRail(layer.key);
+      }
+      const nextStack = [...current.slice(0, -1), layer];
+      setStack(nextStack);
+      rememberLayer(layer);
     },
-    [applyOpen],
+    [acquireRightRail, releaseRightRail, makeLayer, rememberLayer, setStack],
   );
 
   const dismiss = useCallback(() => {
-    const wasAgentic = keyRef.current === 'agentic' || stickyRef.current;
-    if (keyRef.current) releaseRightRail(keyRef.current);
-    keyRef.current = null;
-    stickyRef.current = false;
-    restoreRef.current = null;
-    contentRef.current = null;
-    widthRef.current = DEFAULT_WIDTH;
-    titleRef.current = null;
-    setActiveKey(null);
-    setSticky(false);
-    setContent(null);
-    setTitle(null);
-    setWidth(DEFAULT_WIDTH);
+    const current = layersRef.current;
+    const top = topOf(current);
+    const wasAgentic = Boolean(top && (top.key === 'agentic' || top.sticky));
+    for (const entry of current) releaseRightRail(entry.key);
+    setStack([]);
     writeRouteMemory(null);
     if (wasAgentic) writeAgenticMemory(false);
-  }, [releaseRightRail, writeRouteMemory, writeAgenticMemory]);
+  }, [releaseRightRail, setStack, writeAgenticMemory, writeRouteMemory]);
+
+  const back = useCallback(() => {
+    const current = layersRef.current;
+    if (current.length <= 1) {
+      dismiss();
+      return;
+    }
+    const top = current[current.length - 1];
+    releaseRightRail(top.key);
+    const next = current.slice(0, -1);
+    setStack(next);
+    rememberLayer(next[next.length - 1] ?? null);
+  }, [dismiss, releaseRightRail, rememberLayer, setStack]);
 
   const close = useCallback(
     (key?: string) => {
-      if (key && keyRef.current && key !== keyRef.current) return;
-      // Soft close (no key) ignored while sticky — use dismiss()
-      if (!key && stickyRef.current) return;
-      dismiss();
+      const current = layersRef.current;
+      if (!current.length) return;
+      if (!key) {
+        // Soft close pops one layer; sticky surfaces ignore it (use dismiss()).
+        if (current[current.length - 1].sticky) return;
+        back();
+        return;
+      }
+      const index = current.findIndex((entry) => entry.key === key);
+      if (index === -1) return;
+      if (index === current.length - 1) {
+        back();
+        return;
+      }
+      // Removing a lower layer also removes everything stacked above it.
+      const removed = current.slice(index);
+      for (const entry of removed) releaseRightRail(entry.key);
+      const next = current.slice(0, index);
+      setStack(next);
+      if (next.length) {
+        rememberLayer(next[next.length - 1]);
+      } else {
+        writeRouteMemory(null);
+        if (removed.some((entry) => entry.key === 'agentic' || entry.sticky)) {
+          writeAgenticMemory(false);
+        }
+      }
     },
-    [dismiss],
+    [
+      back,
+      releaseRightRail,
+      rememberLayer,
+      setStack,
+      writeAgenticMemory,
+      writeRouteMemory,
+    ],
   );
 
   const prevPathRef = useRef(pathname);
   useEffect(() => {
     if (prevPathRef.current === pathname) return;
     prevPathRef.current = pathname;
-    if (stickyRef.current) return;
-    if (keyRef.current) dismiss();
+    if (topOf(layersRef.current)?.sticky) return;
+    if (layersRef.current.length) dismiss();
   }, [pathname, dismiss]);
 
   useEffect(() => {
     return () => {
-      if (keyRef.current) releaseRightRail(keyRef.current);
+      for (const entry of layersRef.current) releaseRightRail(entry.key);
       if (persistTimer.current) clearTimeout(persistTimer.current);
     };
   }, [releaseRightRail]);
+
+  const top = topOf(layers);
+  const activeKey = top?.key ?? null;
+  const width = top?.width ?? DEFAULT_WIDTH;
+  const title = top?.title ?? null;
+  const sticky = top?.sticky ?? false;
+  const canGoBack = layers.length > 1;
+  const depth = layers.length;
+
+  // Render every layer; only the top is visible. Hidden layers stay mounted so
+  // their draft state, editor scroll and chat history survive the stack.
+  const content = useMemo(() => {
+    if (!layers.length) return null;
+    const topIndex = layers.length - 1;
+    return (
+      <div className="relative flex h-full min-h-0 w-full flex-col">
+        {layers.map((layer, index) => (
+          <div
+            key={layer.key}
+            className="h-full min-h-0 w-full flex-1"
+            style={{
+              display: index === topIndex ? 'flex' : 'none',
+              flexDirection: 'column',
+            }}
+          >
+            {layer.content}
+          </div>
+        ))}
+      </div>
+    );
+  }, [layers]);
 
   const value = useMemo(
     () => ({
@@ -315,23 +443,44 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       activeKey,
       sticky,
       title,
+      canGoBack,
+      depth,
       open,
+      push,
       swap,
       close,
+      back,
       dismiss,
     }),
-    [content, width, activeKey, sticky, title, open, swap, close, dismiss],
+    [
+      content,
+      width,
+      activeKey,
+      sticky,
+      title,
+      canGoBack,
+      depth,
+      open,
+      push,
+      swap,
+      close,
+      back,
+      dismiss,
+    ],
   );
 
   const apiValue = useMemo<NativeSidebarApi>(
     () => ({
       open,
+      push,
       swap,
       close,
+      back,
       dismiss,
-      getActiveKey: () => keyRef.current,
+      getActiveKey: () => topOf(layersRef.current)?.key ?? null,
+      getDepth: () => layersRef.current.length,
     }),
-    [open, swap, close, dismiss],
+    [open, push, swap, close, back, dismiss],
   );
 
   return (
@@ -368,7 +517,10 @@ export function useRightRail() {
     width: native.width,
     content: native.content,
     activeKey: native.activeKey,
+    canGoBack: native.canGoBack,
     open: native.open,
+    push: native.push,
+    back: native.back,
     close: native.close,
   };
 }
