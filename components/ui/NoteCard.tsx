@@ -49,7 +49,6 @@ import { ObjectCard } from '@/components/objects/ObjectCard';
 import { ObjectCardMeta } from '@/components/objects/ObjectCardMeta';
 import { noteToCard } from '@/lib/objects/adapters';
 import { sidebarIgnoreProps } from '@/constants/sidebar';
-import { KYLRIX_CONFIG } from '@/lib/data';
 
 interface NoteCardProps {
   note: Notes;

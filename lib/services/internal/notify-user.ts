@@ -1,7 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, count, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { ulid } from '@/lib/utils/ulid';
+import { MONTHLY_INBOX_EMAIL_NOTIFICATION_CAP } from '@/lib/entitlements/limits';
 import { dispatchTelegramNotification } from './telegram-dispatch';
 import { createMessageInternal } from './chat';
 import { escapeTelegramHtml } from '@/lib/email/renderer';
@@ -90,8 +91,30 @@ async function ensureSystemInboxConversation(userId: string): Promise<string> {
   return conversationId;
 }
 
-async function deliverToInbox(input: {
-  userId: string;
+/**
+ * Telegram is never capped. Inbox/email fallbacks are capped for every plan so
+ * user-creatable flows cannot spam a mailbox.
+ */
+async function monthlyInboxEmailCount(userId: string): Promise<number> {
+  try {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const rows = await db
+      .select({ value: count() })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.conversationId, systemInboxConversationId(userId)),
+          eq(schema.messages.senderId, KYLRIX_SENDER_ID),
+          gte(schema.messages.createdAt, since),
+        ),
+      );
+    return Number(rows[0]?.value ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+async function deliverToInbox(input: {  userId: string;
   title: string;
   body: string;
   type: string;
@@ -196,6 +219,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
   const channels = sanitizeChannels(input.channels);
   const attempts: NotifyUserResult['attempts'] = [];
   let conversationId: string | undefined;
+  let monthlyCapChecked: boolean | null = null;
 
   for (const channel of channels) {
     try {
@@ -215,6 +239,17 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
           await recordNotification({ userId, title, body, type, channel, metadata: input.metadata });
           return { delivered: 'telegram', title, body, attempts };
         }
+        continue;
+      }
+
+      // Inbox/email are the costly fallbacks: drop silently once the monthly
+      // user-notification budget is spent. Telegram above never reaches here.
+      if (monthlyCapChecked === null) {
+        monthlyCapChecked =
+          (await monthlyInboxEmailCount(userId)) < MONTHLY_INBOX_EMAIL_NOTIFICATION_CAP;
+      }
+      if (!monthlyCapChecked) {
+        attempts.push({ channel, ok: false, error: 'monthly_notification_cap' });
         continue;
       }
 

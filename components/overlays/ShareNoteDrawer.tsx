@@ -10,7 +10,6 @@ import UserSearch from '@/components/UserSearch';
 import { useAuth } from '@/context/auth/AuthContext';
 import { account } from '@/lib/data';
 import { IdentityAvatar } from '@/components/common/IdentityBadge';
-import { hasPaidKylrixPlan } from '@/lib/utils';
 import { sanitizeClientErrorMessage } from '@/lib/errors/sanitize';
 import toast from 'react-hot-toast';
 
@@ -188,11 +187,6 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
   useEffect(() => {
     setIsDrawerOpen(isOpen);
     if (isOpen) {
-        if (!hasPaidKylrixPlan(user)) {
-          onClose();
-          open('pro-upgrade', { feature: 'Sync & Share' });
-          return;
-        }
         if (activeResourceId) {
           fetchExistingCollaborators();
 

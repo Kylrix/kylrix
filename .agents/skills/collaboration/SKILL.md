@@ -64,3 +64,10 @@ Failures are swallowed with a console warning — sharing must still succeed if 
 - `listSharedWithMe` resolves titles with `inArray(table.id, ids)` per type; unknown types are skipped silently.
 - Inviting an already-accepted collaborator with the same permission does **not** re-notify (`alreadyCollaborator: true` returned).
 - Re-inviting with a different permission resets `status` to `pending` and `accepted` to `false` — access is revoked until they accept again.
+
+## Plan seat caps (2026-12)
+
+- Public share links are **unrestricted on every plan** — never gate `ShareLockButton`, `AccessControlMenuItems`, or the share drawer on `hasPaidKylrixPlan`.
+- Explicit collaborators are capped per resource/workspace in `inviteCollaborator` (`lib/services/resource-collaboration.ts`) using `maxExternalCollaboratorsForTier` from `lib/entitlements/limits.ts`: Free 3 total (owner + 2), Pro 5 total (owner + 4), Teams unlimited. Owner holds one seat.
+- Pending invites hold a seat; `declined` and `revoked` rows do not. Re-inviting the same target is allowed even when full.
+- Seats bill to the **resource owner's** tier (`resolveActorBillingTier(ownerId)`), not the inviter's.

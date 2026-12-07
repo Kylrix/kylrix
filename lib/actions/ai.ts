@@ -68,11 +68,14 @@ export async function generateAIContent(payload: AIRequestPayload): Promise<AIRe
 
   const paidLedger = await userHasPaidAiAccess(actor.$id);
   const meteredTier = paidLedger || hasPaidKylrixPlan(actor) ? 'pro' : 'free';
-  const initialBalance = meteredTier === 'pro' ? 100000 : 10000;
+  const initialBalance = meteredTier === 'pro' ? 100000 : 0;
 
   let balanceRow: any = null;
 
   if (!isBYOK) {
+    if (meteredTier === 'free') {
+      return { success: false, error: "AI runs on Pro compute credits. Bring your own API key in Settings or upgrade to Pro to continue." };
+    }
     try {
       const rows = await db
         .select()
@@ -357,17 +360,17 @@ export async function getComputeBalanceAction(jwt?: string) {
 
     if (res.length === 0) {
       return {
-        balance: isPro ? 100000 : 10000,
-        maxBalance: isPro ? 100000 : 10000,
+        balance: isPro ? 100000 : 0,
+        maxBalance: isPro ? 100000 : 0,
         tier: isPro ? 'pro' : 'free',
-        percent: 100
+        percent: isPro ? 100 : 0
       };
     }
 
     const row = res[0];
-    const maxBalance = row.tier === 'pro' ? 100000 : 10000;
-    const currentBalance = Number(row.balance);
-    const percent = Math.min(100, Math.max(0, (currentBalance / maxBalance) * 100));
+    const maxBalance = row.tier === 'pro' ? 100000 : 0;
+    const currentBalance = maxBalance === 0 ? 0 : Number(row.balance);
+    const percent = maxBalance === 0 ? 0 : Math.min(100, Math.max(0, (currentBalance / maxBalance) * 100));
 
     return {
       balance: currentBalance,

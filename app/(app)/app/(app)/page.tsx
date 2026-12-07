@@ -73,13 +73,13 @@ export default function IdeasPage() {
 
   const recentItems = useMemo(() => {
     const items: { kind: string; id: string; title: string; updatedAt: string; raw?: any }[] = [];
-    const push = (kind: string, id: string, title: string, updatedAt: any, raw?: any) => {
+    const push = (kind: string, id: string, title: string | null | undefined, updatedAt: any, raw?: any) => {
       if (!id) return;
       const time = updatedAt ? new Date(updatedAt).getTime() : 0;
       items.push({ kind, id, title: title || 'Untitled', updatedAt: new Date(Number.isNaN(time) ? 0 : time).toISOString(), raw });
     };
-    for (const n of workspaceScopedNotes) push('note', n.$id, n.title, (n as any).$updatedAt || (n as any).updatedAt, n);
-    for (const t of workspaceScopedTasks as any[]) push('goal', t.id || t.$id, t.title, t.$updatedAt || t.updatedAt, t);
+    for (const n of workspaceScopedNotes) push('note', String(n.$id || ''), n.title, (n as any).$updatedAt || (n as any).updatedAt, n);
+    for (const t of workspaceScopedTasks as any[]) push('goal', String(t.id || t.$id || ''), t.title, t.$updatedAt || t.updatedAt, t);
     for (const e of workspaceScopedEvents as any[]) push('event', (e as any).id || (e as any).$id, (e as any).title, (e as any).$updatedAt || (e as any).updatedAt, e);
     return items
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())

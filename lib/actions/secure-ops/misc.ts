@@ -1055,7 +1055,7 @@ export async function isUsernameAvailableSecure(username: string) {
   }
 }
 
-export async function updateProfileSecure(userId: string, data: Record<string, any>, jwt?: string) {
+export async function updateProfileSecure(userId: string, data: Record<string, any>, jwt?: string): Promise<any> {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
   if (userId !== actor.$id && !isEnvAdminUser(actor)) throw new Error('Forbidden');

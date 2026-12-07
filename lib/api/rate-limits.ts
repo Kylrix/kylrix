@@ -1,7 +1,7 @@
 import { Permission, Query, Role } from '@/lib/data';
 import { systemTables } from '@/lib/data/system-tables';
 import { KYLRIX_CONFIG } from '@/lib/data';
-import { ledgerMeetsFeature } from '@/lib/config/pricing-plans';
+import { PLAN_LIMITS } from '@/lib/entitlements/limits';
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
 import { BillingUiTier } from '@/lib/subscription/tier-resolution';
 
@@ -22,18 +22,18 @@ export type ApiRateLimits = {
 export const TIER_RATE_LIMITS = {
   FREE: {
     windowMs: 60_000,
-    maxRequests: 60,            // 60 req/min
-    dailyToolInvocations: 1_000,
+    maxRequests: PLAN_LIMITS.FREE.apiPerMinute,
+    dailyToolInvocations: PLAN_LIMITS.FREE.apiPerDay,
   },
   PRO: {
     windowMs: 60_000,
-    maxRequests: 600,           // 600 req/min (10x Free)
-    dailyToolInvocations: 50_000,
+    maxRequests: PLAN_LIMITS.PRO.apiPerMinute,
+    dailyToolInvocations: PLAN_LIMITS.PRO.apiPerDay,
   },
   TEAMS: {
     windowMs: 60_000,
-    maxRequests: 3_000,         // 3,000 req/min (50x Free)
-    dailyToolInvocations: 500_000,
+    maxRequests: PLAN_LIMITS.TEAMS.apiPerMinute,
+    dailyToolInvocations: PLAN_LIMITS.TEAMS.apiPerDay,
   },
 } as const;
 
@@ -41,14 +41,14 @@ export async function resolveApiRateLimits(userId: string): Promise<{ tier: Bill
   try {
     const entitlement = await getVerifiedProEntitlementForUser(userId);
     const tier = entitlement.uiTier;
-    if (tier === 'TEAMS' || ledgerMeetsFeature(tier, 'api_limits')) {
+    if (tier === 'TEAMS' || tier === 'ORG' || tier === 'LIFETIME') {
       return {
         tier,
         perMinute: TIER_RATE_LIMITS.TEAMS.maxRequests,
         perDay: TIER_RATE_LIMITS.TEAMS.dailyToolInvocations,
       };
     }
-    if (tier === 'PRO' || tier === 'CONTRIBUTOR' || tier === 'LIFETIME' || tier === 'ORG' || ledgerMeetsFeature(tier, 'ai') || ledgerMeetsFeature(tier, 'sharing')) {
+    if (tier === 'PRO' || tier === 'CONTRIBUTOR') {
       return {
         tier,
         perMinute: TIER_RATE_LIMITS.PRO.maxRequests,

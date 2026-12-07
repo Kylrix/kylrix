@@ -31,7 +31,6 @@ import { formatAgentToken, generateEtkSecret, zeroClearBytes } from '@/lib/secur
 import { buildAetEnvelope, loadPermittedRows } from '@/lib/security/aet-mint';
 import { masterPassCrypto } from '@/lib/masterpass-crypto';
 import { useAuth } from '@/context/auth/AuthContext';
-import { useSubscription } from '@/context/subscription/SubscriptionContext';
 
 type Step = 'name' | 'wizard_step1' | 'wizard_step2' | 'scopes' | 'done';
 
@@ -154,7 +153,7 @@ export function computeAetScopes(
 export function getStepTitle(step: Step, isAetToken: boolean): string {
   switch (step) {
     case 'name':
-      return '1. Token Name';
+      return '1. Agent Key Name';
     case 'wizard_step1':
       return '2. Permitted Items';
     case 'wizard_step2':
@@ -162,7 +161,7 @@ export function getStepTitle(step: Step, isAetToken: boolean): string {
     case 'scopes':
       return isAetToken ? '4. Permissions & Scopes' : '2. Permissions & Scopes';
     case 'done':
-      return isAetToken ? '5. Save Your Agent Key' : '3. Save Your Secret Key';
+      return isAetToken ? '5. Save Your Agent Key' : '3. Save Your Agent Key';
   }
 }
 
@@ -235,7 +234,6 @@ export function CreatePatDrawer({
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const { user } = useAuth();
-  const { currentTier } = useSubscription();
   const [step, setStep] = useState<Step>('name');
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<PatScope[]>(DEFAULT_SCOPES);
@@ -399,19 +397,6 @@ export function CreatePatDrawer({
       return;
     }
     if (isAetToken) {
-      const isPaid = currentTier && currentTier !== 'FREE';
-      if (!isPaid) {
-        try {
-          const { listPats } = await import('@/lib/actions/client-ops');
-          const existing = await listPats({ category: 'agent_enclave_token' });
-          const activeKeys = (existing?.data || []).filter((k: any) => k.status === 'active');
-          if (activeKeys.length >= 1) {
-            toast.error('Free tier includes 1 active Agent Token. Upgrade to Pro for unlimited agent keys.');
-            return;
-          }
-        } catch {}
-      }
-
       const mek = masterPassCrypto.getMasterKey();
       if (!mek || !masterPassCrypto.isVaultUnlocked()) {
         setNeedsUnlock(true);
@@ -512,7 +497,7 @@ export function CreatePatDrawer({
         <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 shrink-0 border-b border-white/[0.06]">
           <div className="min-w-0">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/40">
-              {isAetToken ? 'Agent Key' : isWorkspace ? 'Workspace Key' : 'Personal Access Token'}
+              {isAetToken ? 'Encrypted Agent Key' : isWorkspace ? 'Workspace Agent Key' : 'Agent Key'}
             </p>
             <h2 className="text-lg font-black font-clash text-white tracking-tight truncate">
               {getStepTitle(step, isAetToken)}
@@ -533,7 +518,7 @@ export function CreatePatDrawer({
           {step === 'name' && (
             <div className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-white/80">Token Name / Purpose</label>
+                <label className="text-xs font-bold text-white/80">Agent Key Name / Purpose</label>
                 <input
                   autoFocus
                   value={name}
@@ -547,9 +532,9 @@ export function CreatePatDrawer({
               </div>
 
               <div className="p-3.5 rounded-2xl bg-[#0A0908] border border-white/[0.06] space-y-1 text-xs text-white/50 leading-relaxed">
-                <p className="font-bold text-white/80">About PATs & Keys</p>
+                <p className="font-bold text-white/80">About Agent Keys</p>
                 <p>
-                  Tokens inherit your identity when invoking the REST API or MCP tools. Choose fine-grained scopes on the next screen to adhere to the principle of least privilege.
+                  One agent key works for you or your agent — in the CLI, MCP, and the REST API. Keys inherit your identity when invoking tools. Choose fine-grained scopes on the next screen to adhere to the principle of least privilege.
                 </p>
               </div>
 
@@ -1022,7 +1007,7 @@ export function CreatePatDrawer({
                   className="inline-flex items-center justify-center gap-1.5 py-3 rounded-2xl bg-[#6366F1] hover:bg-[#5558E6] text-white text-sm font-extrabold cursor-pointer disabled:opacity-40 transition-all"
                 >
                   <KeyRound size={16} />
-                  {creating ? 'Creating…' : isAetToken ? 'Mint Agent Key' : `Mint Token (${selected.length})`}
+                  {creating ? 'Creating…' : isAetToken ? 'Mint Agent Key' : `Mint Agent Key (${selected.length})`}
                 </button>
                 )}
               </div>

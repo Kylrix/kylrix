@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
+import { maxExternalCollaboratorsForTier } from '@/lib/entitlements/limits';
 import { ulid } from '@/lib/utils/ulid';
 import {
   createConversationTransactionalInternal,
@@ -209,6 +210,33 @@ export async function inviteCollaborator(input: {
   const selfRow = isOwner ? null : await getCollaboratorRow(resourceId, input.actorId);
   const canManage = isOwner || normalizePermission(selfRow?.permission) === 'admin';
   if (!canManage) return { success: false, error: 'Only the owner or an admin collaborator can invite' };
+
+  // Seats are billed to the resource owner's plan. Pending invites hold a seat
+  // so a full plan cannot be oversubscribed by spamming invites.
+  const seatRows = await db
+    .select({ userId: schema.collaborators.userId, status: schema.collaborators.status })
+    .from(schema.collaborators)
+    .where(
+      and(
+        eq(schema.collaborators.resourceId, resourceId),
+        eq(schema.collaborators.resourceType, resourceType),
+      ),
+    );
+  const activeSeats = seatRows.filter(
+    (row) =>
+      row.userId !== targetUserId &&
+      row.status !== 'revoked' &&
+      row.status !== 'declined',
+  ).length;
+  const { resolveActorBillingTier } = await import('@/lib/tools/gate');
+  const ownerTier = await resolveActorBillingTier(resource.ownerId || input.actorId);
+  const maxExternal = maxExternalCollaboratorsForTier(ownerTier);
+  if (Number.isFinite(maxExternal) && activeSeats >= maxExternal) {
+    return {
+      success: false,
+      error: `This plan allows ${maxExternal} outside collaborators per item (${maxExternal + 1} including you). Upgrade to Pro for more seats or Teams for unlimited.`,
+    };
+  }
 
   const profile = await UsersService.getProfileById(targetUserId).catch(() => null);
   if (!profile) return { success: false, error: 'Recipient not found' };

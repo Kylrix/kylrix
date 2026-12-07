@@ -37,8 +37,9 @@ export function getPublicPricingPlansOrDefault(): PublicPricingPlan[] {
         { id: 'sync', label: 'Universal Cloud Sync across Web, CLI, VS Code, Discord, Telegram' },
         { id: 'vault', label: 'Full Zero-Knowledge Vault' },
         { id: 'workspaces', label: 'Personal workspace only' },
-        { id: 'agent_token', label: '1 Agent Token' },
-        { id: 'tools', label: '1,000 daily AI tool calls' },
+        { id: 'agent_keys', label: 'Unlimited agent keys' },
+        { id: 'tools', label: '5 requests/min · 50 requests/day for API, MCP & agents' },
+        { id: 'sharing', label: 'Unlimited public share links · 2 outside collaborators per item' },
       ],
     },
     {
@@ -54,7 +55,7 @@ export function getPublicPricingPlansOrDefault(): PublicPricingPlan[] {
         { id: 'sudo_window', label: '2-Hour Sudo Window' },
         { id: 'flows', label: 'Background Webhook Flows' },
         { id: 'ai', label: 'Intelligent AI Sidekick & Agents' },
-        { id: 'sharing', label: 'Direct sharing & collaborators on objects' },
+        { id: 'sharing', label: 'More collaborators (5 per item)' },
       ],
     },
     {

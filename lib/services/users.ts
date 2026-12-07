@@ -140,11 +140,11 @@ export const UsersService = {
     return null;
   },
 
-  async createProfile(userId: string, username: string, data: any = {}) {
+  async createProfile(userId: string, username: string, data: any = {}): Promise<any> {
     if (typeof window !== 'undefined') {
       // Browser has no Turso credentials; let the secure action auto-create the row.
       const { updateProfileSecure } = await import('@/lib/actions/secure-ops');
-      const created = await updateProfileSecure(userId, {
+      const created: any = await updateProfileSecure(userId, {
         username: username.replace(/^@/, '').toLowerCase(),
         displayName: data.displayName || username,
         ...data,

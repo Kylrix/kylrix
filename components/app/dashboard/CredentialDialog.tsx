@@ -170,7 +170,6 @@ export default function CredentialDialog({
         setCustomFields([]);
         setIsEnvMode(false);
         setIsNameManuallyEdited(Boolean(prefill?.name));
-        setAttachments([]);
         setEnvHint(null);
         setError(null);
       };
@@ -211,7 +210,6 @@ export default function CredentialDialog({
       setCustomFields(draft.customFields || []);
       setIsEnvMode(Boolean(draft.isEnvMode));
       setIsNameManuallyEdited(Boolean(draft.isNameManuallyEdited));
-      setAttachments([]);
       setEnvHint(null);
       setError(null);
       setDraftReady(true);
@@ -648,7 +646,6 @@ export default function CredentialDialog({
     setCustomFields([]);
     setIsEnvMode(false);
     setIsNameManuallyEdited(false);
-    setAttachments([]);
     setEnvHint(null);
     setError(null);
     if (user?.$id) {

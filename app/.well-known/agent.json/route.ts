@@ -71,9 +71,9 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         base_url: `${siteUrl}/api/v1`,
         docs_url: `${siteUrl}/docs`,
         rate_limits: {
-          free: '12 req/min, 300 req/day',
-          pro: '60 req/min, 2,500 req/day',
-          teams: '120 req/min, 5,000 req/day',
+          free: '5 req/min, 50 req/day',
+          pro: '600 req/min, 50,000 req/day',
+          teams: '3,000 req/min, 500,000 req/day',
         },
       },
       skills_registry: {

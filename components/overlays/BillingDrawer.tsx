@@ -231,7 +231,7 @@ export function BillingContent() {
                     <span className="text-xs font-mono font-bold text-white">$0</span>
                   </div>
                   <p className="text-[11px] text-white/50 leading-relaxed m-0">
-                    Universal Cloud Sync across Web, CLI, VS Code, Discord, Telegram · Zero-Knowledge Vault · Personal workspace only · 1 Agent Token · 1,000 daily AI tool calls
+                    Universal Cloud Sync across Web, CLI, VS Code, Discord, Telegram · Zero-Knowledge Vault · Personal workspace only · Unlimited agent keys · 5 requests/min · 50 requests/day · Unlimited share links · 2 outside collaborators per item
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-3">

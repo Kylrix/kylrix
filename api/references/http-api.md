@@ -69,11 +69,11 @@ Query parameters use **snake_case** (`parent_kind`, `parent_id`, `workspace_id`)
 
 | Tier | Burst (1 min) | Daily ceiling |
 | --- | --- | --- |
-| **Free** | 12 req / min | 300 req / day |
-| **Pro** | 60 req / min | 2,500 req / day |
-| **Teams** | 120 req / min | 5,000 req / day |
+| **Free** | 5 req / min | 50 req / day |
+| **Pro** | 600 req / min | 50,000 req / day |
+| **Teams** | 3,000 req / min | 500,000 req / day |
 
-Teams = exactly **2× Pro** on both windows. The **daily** cap is what blocks long MCP/agent sessions; the **minute** cap protects the server from burst abuse.
+Every window applies to MCP (via any client) and the REST API alike. The **daily** cap is what blocks long MCP/agent sessions; the **minute** cap protects the server from burst abuse.
 
 Request payload constraint: Max ~256 KB per request.
 
@@ -81,7 +81,7 @@ HTTP 429 response structure:
 ```json
 {
   "error": "rate_limit_exceeded",
-  "message": "You have exceeded your rolling 1-minute limit of 12 requests.",
+  "message": "You have exceeded your rolling 1-minute limit of 5 requests.",
   "type": "per_minute",
   "reset_at": 1722676643
 }

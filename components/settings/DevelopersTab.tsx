@@ -225,7 +225,7 @@ export function DevelopersTab() {
       resourceName: pat.name,
       onConfirm: async () => {
         await revokePat(pat.id);
-        toast.success('Token revoked');
+        toast.success('Agent key revoked');
         await refreshPats();
       },
     });
@@ -311,7 +311,7 @@ export function DevelopersTab() {
       </Section>
 
       <Section
-        title="Personal access tokens"
+        title="Agent keys"
         action={
           <button
             type="button"
@@ -319,13 +319,13 @@ export function DevelopersTab() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wider bg-[#6366F1] text-white cursor-pointer"
           >
             <Plus size={12} strokeWidth={3} />
-            Set up
+            Create
           </button>
         }
       >
         <div className="flex items-center justify-between gap-2 px-0.5">
           <p className="text-[11px] text-white/40">
-            For scripts and agents that call the HTTP API
+            One key for you or your agent — CLI, MCP, and the HTTP API. Unlimited on every plan.
           </p>
           <span className="text-[10px] font-extrabold text-white/30 uppercase tracking-wider shrink-0">
             {activePats} active
@@ -354,7 +354,7 @@ export function DevelopersTab() {
                   : 'text-white/40 hover:text-white/70'
               }`}
             >
-              API Keys ({pats.filter((p) => p.category !== 'punch_token' && !p.name.includes('(Punch Grant)') && !p.name.toLowerCase().startsWith('cli')).length})
+              Agent Keys ({pats.filter((p) => p.category !== 'punch_token' && !p.name.includes('(Punch Grant)') && !p.name.toLowerCase().startsWith('cli')).length})
             </button>
             <button
               type="button"
@@ -377,14 +377,14 @@ export function DevelopersTab() {
             <div className="mx-auto w-fit p-3 rounded-2xl bg-[#161412] border border-white/[0.06] text-[#6366F1]">
               <KeyRound size={20} />
             </div>
-            <p className="text-sm font-bold text-white/50">No tokens yet</p>
+            <p className="text-sm font-bold text-white/50">No agent keys yet</p>
             <button
               type="button"
               onClick={() => setPatDrawerOpen(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-[#6366F1] text-white cursor-pointer"
             >
               <Plus size={14} strokeWidth={3} />
-              Set up token
+              Create agent key
             </button>
           </div>
         ) : (
@@ -432,7 +432,7 @@ export function DevelopersTab() {
                               : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
                           }`}
                         >
-                          {isCli ? 'CLI Session' : 'API Key'}
+                          {isCli ? 'CLI Session' : 'Agent Key'}
                         </span>
                       </div>
                       <p className="text-[11px] text-white/40 font-mono truncate">

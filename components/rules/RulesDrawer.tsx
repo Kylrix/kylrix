@@ -244,7 +244,7 @@ export default function RulesDrawer({ open, onClose, userId }: { open: boolean; 
                     </span>
                   </div>
                   {rule.action.type === 'notify' && rule.action.message && (
-                    <div className="text-white/40 text-[0.7rem] font-medium mt-1 italic truncate">"{rule.action.message}"</div>
+                    <div className="text-white/40 text-[0.7rem] font-medium mt-1 italic truncate">&ldquo;{rule.action.message}&rdquo;</div>
                   )}
                 </div>
               </div>

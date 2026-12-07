@@ -9,7 +9,8 @@ import { parseEnvCsv, parseEnvInt } from '@/lib/config/env-flags';
 /** Known gated capabilities (only these can appear in PRICING_PLAN_N_FEATURES). */
 export const FEATURE_CATALOG: Record<string, string> = {
   ai: 'Intelligent AI Sidekick & Agents',
-  sharing: 'Direct sharing & collaborators on objects',
+  sharing: 'More collaborators (5 per item)',
+  unlimited_collaborators: 'Unlimited collaborators',
   pinned_notes: 'Pinned ideas',
   milestones: 'Goal milestones',
   discussions: 'Resource discussions',
@@ -54,7 +55,8 @@ const PRO_VS_FREE = [
 ];
 
 const TEAMS_VS_FREE = [
-  ...PRO_VS_FREE,
+  ...PRO_VS_FREE.filter((feature) => feature !== 'sharing'),
+  'unlimited_collaborators',
   'projects',
   'team_roles',
   'shared_vaults',

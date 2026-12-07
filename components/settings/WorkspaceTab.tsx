@@ -1203,8 +1203,8 @@ export function WorkspaceTab() {
       <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-white/20 shadow-xl space-y-5">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Workspace Keys</h2>
-            <p className="text-xs text-white/40 mt-0.5 m-0">Personal Access Tokens scoped exclusively to this workspace</p>
+            <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Workspace Agent Keys</h2>
+            <p className="text-xs text-white/40 mt-0.5 m-0">Agent keys scoped exclusively to this workspace — for you or your agent</p>
           </div>
           <button
             type="button"

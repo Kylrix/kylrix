@@ -20,6 +20,7 @@ export interface RealtimeMessage {
   id?: string;
   data?: any;
   userId?: string;
+  name?: string;
   projectId?: string;
   timestamp?: number;
 }

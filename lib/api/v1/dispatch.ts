@@ -438,7 +438,7 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
     }
     if (method === 'DELETE') return jsonOk(await ApiResources.deleteAgentSession(actor, c));
   }
-  if (a === S.agents && b === SUB.sessions && c && d === SUB.messages && !e) {
+  if (a === S.agents && b === SUB.sessions && c && d === SUB.messages) {
     if (method === 'GET') {
       const rawLimit = Number(params.get('limit') || 0);
       return jsonOk(
