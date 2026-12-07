@@ -285,7 +285,7 @@ ota up --workflow verify
 
 | Tier | Price | Highlights |
 |---|---|---|
-| **Free** | **$0** | Universal cloud sync, zero-knowledge vault, local MCP server, unlimited ideas, goals & agent sessions |
+| **Free** | **$0** | Universal cloud sync, zero-knowledge vault, local MCP server, personal workspace only, unlimited ideas, goals & agent sessions |
 | **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
 | **Pro** | **$10/mo** | 10× API speed, unlimited workspaces & agent keys, AI Sidekick, 2-hour Sudo window |
 | **Teams** | **$50/mo** | Everything in Pro plus projects, team roles, shared vaults, audit logs, group hangouts, and higher API limits |

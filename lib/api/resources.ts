@@ -2726,19 +2726,7 @@ export const ApiResources = {
     const { getUserSubscriptionTierServer } = await import('@/lib/services/internal/subscription-entitlement');
     const tier = await getUserSubscriptionTierServer(actor.userId);
     if (tier === 'FREE') {
-      const { listWorkspacesTurso } = await import('@/lib/actions/turso-ops');
-      const wsRes = await listWorkspacesTurso(actor.userId);
-      const ownedCustom = (wsRes.rows || []).filter(
-        (w: any) =>
-          (w.creatorId === actor.userId || w.ownerId === actor.userId) &&
-          !w.isPersonal &&
-          w.id !== actor.userId &&
-          w.$id !== actor.userId &&
-          w.id !== 'personal'
-      );
-      if (ownedCustom.length >= 1) {
-        throw new Error('Free tier includes 1 custom workspace. Upgrade to Pro for unlimited workspaces.');
-      }
+      throw new Error('The Free plan includes only your personal workspace. Upgrade to Pro to create custom workspaces.');
     }
     const title = String(body.title || '').trim();
     if (!title) badRequest('title required');

@@ -7,7 +7,6 @@ import {
   ArrowRight,
   X,
   Bot,
-  HardDrive,
   Users,
   Shield,
   Layers,
@@ -23,11 +22,6 @@ import {
 } from '@/lib/config/pricing-plans-client';
 
 const FEATURE_CONTEXT_HIGHLIGHTS: Record<string, { desc: string; fix: string; title?: string }> = {
-  'Voice recording': {
-    title: 'Voice Notes & Audio Attachments',
-    desc: 'Voice notes, transcription, and audio streaming are enabled on paid plans.',
-    fix: 'Pick a plan to capture, attach, and stream voice updates.',
-  },
   'Discussions': {
     title: 'Collaborative Discussions',
     desc: 'Real-time collaborative discussions require a paid workspace.',
@@ -73,16 +67,6 @@ const FEATURE_CONTEXT_HIGHLIGHTS: Record<string, { desc: string; fix: string; ti
     desc: 'Smart drafting and custom agents need a paid plan.',
     fix: 'Upgrade to unlock Kylie assist and agent personas.',
   },
-  'File upload': {
-    title: 'Cloud File & Media Storage',
-    desc: 'Direct file uploads and cloud archives are on paid plans.',
-    fix: 'Upgrade to upload images, PDFs, archives, and files.',
-  },
-  'Form File Uploads': {
-    title: 'Form File Attachment Fields',
-    desc: 'Collecting file submissions on forms requires a paid plan.',
-    fix: 'Upgrade to let respondents attach documents to forms.',
-  },
   'Sign in with Kylrix (OAuth 2.1 Provider)': {
     title: 'OAuth Provider & Developer Tools',
     desc: 'Issuing developer tokens and acting as an identity provider requires a paid plan.',
@@ -98,14 +82,6 @@ const FALLBACK_GROUPS = [
     bg: 'bg-[#6366F1]/10',
     border: 'border-[#6366F1]/20',
     pro: 'Unlimited AI agents (Kylie & custom personas), background tool calling & daily compute',
-  },
-  {
-    title: 'Storage & File Uploads',
-    icon: HardDrive,
-    color: 'text-[#10B981]',
-    bg: 'bg-[#10B981]/10',
-    border: 'border-[#10B981]/20',
-    pro: 'Unlimited images/storage and file uploads, voice notes & attachment archives',
   },
   {
     title: 'Workspaces & Collaboration',

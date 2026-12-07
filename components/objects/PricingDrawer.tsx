@@ -4,9 +4,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import {
   Sparkles,
   X,
-  Folder,
   Share2,
-  Mic,
   Bot,
   ChevronUp,
   ChevronDown,
@@ -50,8 +48,6 @@ const FEATURE_ICONS: Record<string, typeof Sparkles> = {
   shared_vaults: Lock,
   audit_logs: FileText,
   ai: Bot,
-  voice: Mic,
-  file_upload: Folder,
   sharing: Share2,
   projects: Layers,
   api_limits: Sparkles,

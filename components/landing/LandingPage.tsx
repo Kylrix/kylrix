@@ -50,7 +50,7 @@ const PLANS = [
   {
     name: 'Free',
     price: '$0',
-    detail: 'Cloud sync, zero-knowledge vault, MCP, unlimited sessions',
+    detail: 'Cloud sync, vault, MCP, personal workspace only',
     accent: ACCENT.emerald,
     tag: 'start here',
   },

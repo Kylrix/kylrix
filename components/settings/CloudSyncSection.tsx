@@ -520,7 +520,7 @@ export function CloudSyncSection() {
             <label className="flex items-center justify-between p-3.5 rounded-xl bg-[#161412] border-2 border-white/15 hover:border-white/30 cursor-pointer transition-colors">
               <div>
                 <span className="text-xs font-bold text-white block">Sovereign Ideas</span>
-                <span className="text-[10px] text-white/50">Includes tags, encrypted body, and workspace attachments</span>
+                <span className="text-[10px] text-white/50">Includes tags and encrypted body</span>
               </div>
               <input
                 type="checkbox"

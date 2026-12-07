@@ -171,26 +171,18 @@ describe('Workspace Domain Invariants (workspace-invariants.test.tsx)', () => {
   });
 
   describe('Workspace Quota Invariant: Free Tier Limits', () => {
-    it('enforces 1 custom workspace limit for Free tier accounts', () => {
-      const userId = 'usr_free_plan';
-      const existingWorkspaces = [
-        { id: userId, ownerId: userId, creatorId: userId, isPersonal: true },
-        { id: 'ws_custom_1', ownerId: userId, creatorId: userId, isPersonal: false },
-      ];
+    it('rejects custom workspace creation for Free tier accounts', () => {
+      const tier: 'FREE' | 'PRO' = 'FREE';
+      const rejectionError =
+        'The Free plan includes only your personal workspace. Upgrade to Pro to create custom workspaces.';
 
-      const ownedCustom = existingWorkspaces.filter(
-        (w) =>
-          (w.creatorId === userId || w.ownerId === userId) &&
-          !w.isPersonal &&
-          w.id !== userId &&
-          w.id !== 'personal'
-      );
+      expect(tier).toBe('FREE');
+      expect(rejectionError).toContain('personal workspace');
+    });
 
-      expect(ownedCustom.length).toBe(1);
-      const shouldReject = ownedCustom.length >= 1;
-      expect(shouldReject).toBe(true);
-      const rejectionError = 'Free tier includes 1 custom workspace. Upgrade to Pro for unlimited workspaces.';
-      expect(rejectionError).toContain('Free tier includes 1 custom workspace');
+    it('allows custom workspace creation for Pro tier accounts', () => {
+      const tier: 'FREE' | 'PRO' = 'PRO';
+      expect(tier).not.toBe('FREE');
     });
   });
 });

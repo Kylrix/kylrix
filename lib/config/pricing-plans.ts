@@ -9,8 +9,6 @@ import { parseEnvCsv, parseEnvInt } from '@/lib/config/env-flags';
 /** Known gated capabilities (only these can appear in PRICING_PLAN_N_FEATURES). */
 export const FEATURE_CATALOG: Record<string, string> = {
   ai: 'Intelligent AI Sidekick & Agents',
-  voice: 'Audio messages & voice notes',
-  file_upload: 'Cloud file storage & attachments',
   sharing: 'Direct sharing & collaborators on objects',
   pinned_notes: 'Pinned ideas',
   milestones: 'Goal milestones',
@@ -49,8 +47,6 @@ const PRO_VS_FREE = [
   'unlimited_agent_keys',
   'sudo_window',
   'ai',
-  'voice',
-  'file_upload',
   'sharing',
   'pinned_notes',
   'milestones',
