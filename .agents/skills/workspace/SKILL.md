@@ -52,6 +52,7 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - Global quick-create (FAB speed-dial, convert-to-kind) goes through `QuickCreateProvider` (`context/QuickCreateContext.tsx`), the single global host of `ObjectCreateDrawer`; per-page local hosts still exist but cannot be opened cross-page.
 
 ## Workspace Switcher (desktop, v0.48)
-- Desktop `UnifiedLeftSidebar` workspace header toggles the right secondary sidebar (`openSecondarySidebar('workspace', …)` in `LayoutContext`), rendered by `components/workspace/WorkspaceSwitcherPanel.tsx` via `RightSidebar`. There is no inline dropdown anymore — do not reintroduce `workspaceMenuOpen` state in the left rail.
+- Desktop `UnifiedLeftSidebar` workspace header toggles a `NativeSidebarMount` (`sidebarKey: 'workspace-switcher'`, `NATIVE_SIDEBAR_WIDTHS.compact`) rendering `components/workspace/WorkspaceSwitcherPanel.tsx` in the real pushed right rail (below the topbar, `GlobalShell` margins `<main>`). Never route it through `RightSidebar`'s MUI Drawer or the old inline dropdown.
 - The panel owns switch (closes on select), create (`openUnified('new-project')`), share (`executeInstantShare('project', …)` + `openUnified('share-context')`) and settings (`openUnified('workspace-options', { workspace })`). Personal workspaces expose no share/settings actions.
+- Local open state syncs to the shared rail: another surface taking `activeKey`, a route change, or collapsing the left nav closes the panel so the header highlight never lies.
 - Mobile keeps the topbar ecosystem drawer (`ConnectTopbar` workspaceSwitcher path); `UnifiedLeftSidebar` is `display: { xs: 'none', md: 'block' }`.

@@ -19,7 +19,9 @@ import { useDrawerState } from '@/components/ui/DrawerStateContext';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { useSidebar } from '@/components/ui/SidebarContext';
 import { useAuth } from '@/context/auth/AuthContext';
-import { useLayout } from '@/context/LayoutContext';
+import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
+import { NATIVE_SIDEBAR_WIDTHS, useNativeSidebarOptional } from '@/context/RightRailContext';
+import WorkspaceSwitcherPanel from '@/components/workspace/WorkspaceSwitcherPanel';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { useFlowUi } from '@/lib/flows/use-flows';
 
@@ -35,6 +37,8 @@ const NAV_COLORS: Record<NavId, string> = {
   totp: '#6366F1',
   settings: '#6366F1',
 };
+
+const WORKSPACE_SIDEBAR_KEY = 'workspace-switcher';
 
 
 
@@ -66,17 +70,31 @@ export function UnifiedLeftSidebar() {
   const { isCollapsed } = useSidebar();
   const { user: _user, updatePreferences } = useAuth();
   const { activeWorkspace } = useWorkspace();
-  const { secondarySidebar, openSecondarySidebar, closeSecondarySidebar } = useLayout();
+  const nativeSidebar = useNativeSidebarOptional();
   const workspaceTheme = getWorkspaceTheme(activeWorkspace);
   const presencePeers = useWorkspacePresence(activeWorkspace?.isPersonal ? null : activeWorkspace?.id);
-  const workspacePanelOpen = secondarySidebar.isOpen && secondarySidebar.type === 'workspace';
+  const [workspacePanelOpen, setWorkspacePanelOpen] = React.useState(false);
+
+  // The rail is shared with idea details / agentic. If another surface takes it
+  // over, drop our local state so the trigger highlight stays truthful.
+  React.useEffect(() => {
+    if (!workspacePanelOpen) return;
+    const activeKey = nativeSidebar?.activeKey;
+    if (activeKey && activeKey !== WORKSPACE_SIDEBAR_KEY) {
+      setWorkspacePanelOpen(false);
+    }
+  }, [nativeSidebar?.activeKey, workspacePanelOpen]);
+
+  React.useEffect(() => {
+    setWorkspacePanelOpen(false);
+  }, [pathname]);
+
+  React.useEffect(() => {
+    if (isCollapsed) setWorkspacePanelOpen(false);
+  }, [isCollapsed]);
 
   const toggleWorkspacePanel = () => {
-    if (workspacePanelOpen) {
-      closeSecondarySidebar();
-    } else {
-      openSecondarySidebar('workspace', activeWorkspace?.id || '');
-    }
+    setWorkspacePanelOpen((open) => !open);
   };
 
 
@@ -605,6 +623,15 @@ export function UnifiedLeftSidebar() {
           </Tooltip>
         </Box>
       </Paper>
+
+      <NativeSidebarMount
+        active={workspacePanelOpen}
+        sidebarKey={WORKSPACE_SIDEBAR_KEY}
+        width={NATIVE_SIDEBAR_WIDTHS.compact}
+        title="Workspaces"
+      >
+        <WorkspaceSwitcherPanel onClose={() => setWorkspacePanelOpen(false)} />
+      </NativeSidebarMount>
     </Box>
   );
 }

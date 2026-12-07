@@ -5,7 +5,6 @@ import { Drawer, Box } from '@/lib/openbricks/primitives';
 import { useLayout } from '@/context/LayoutContext';
 import TaskDetails from '@/components/tasks/TaskDetails';
 import EventDetails from '@/components/events/EventDetails';
-import WorkspaceSwitcherPanel from '@/components/workspace/WorkspaceSwitcherPanel';
 import { NotificationContent } from '@/components/layout/NotificationDrawer';
 
 export default function RightSidebar() {
@@ -17,8 +16,6 @@ export default function RightSidebar() {
         return <TaskDetails taskId={secondarySidebar.itemId || ''} />;
       case 'event':
         return <EventDetails eventId={secondarySidebar.itemId || ''} initialData={secondarySidebar.data} />;
-      case 'workspace':
-        return <WorkspaceSwitcherPanel onClose={closeSecondarySidebar} />;
       case 'notification':
       case 'notifications':
         return (
