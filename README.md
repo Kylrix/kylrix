@@ -2,15 +2,15 @@
   <img src="public/logo.svg" width="120" alt="Kylrix Logo">
 </p>
 
-<h1 align="center">Zero-knowledge secrets & sovereign memory for AI agents</h1>
+<h1 align="center">Zero Knowledge Secrets and Persistent Memory for Agents</h1>
 
 <p align="center">
-  <strong>Let Claude Code, Cursor, and local agents use credentials and carry context without ever seeing plaintext secrets.</strong><br>
-  <em>Client-side encrypted vault (Argon2id + AES-256-GCM), sovereign SQLite memory, and native MCP bridge.</em>
+  <strong>Give every agent a private vault and a shared memory — without ever handing over your keys or your plaintext.</strong><br>
+  <em>Your secrets unlock only on your machine (Argon2id + AES-256-GCM), and one session memory follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
 </p>
 
 <p align="center">
-  Open source · Self-hostable · Local-first · Zero plaintext exposure
+  Open source · Self-hostable · Local-first · Nothing readable on our servers
 </p>
 
 <p align="center">
@@ -46,10 +46,11 @@ Connect with contributors, get support, and share autonomous agent workflows.
 
 ## 🔐 Zero-Knowledge Secrets & Persistent Agent Memory
 
-Kylrix establishes true zero-knowledge secret access and sovereign memory for autonomous AI agents across CLI, Claude Code, Cursor, VS Code, REST API, and WebMCP:
+Kylrix gives autonomous agents two things they normally lack: scoped access to your secrets and one memory that survives across tools. Both work across CLI, Claude Code, Codex, Cursor, VS Code, REST API, MCP, and WebMCP:
 
 - **Dual-Wrapped AET Enclave Tokens**: Client-side DEK wrapping where the unwrap key stays on your local machine (`kyl_aet_<id>.etk_<secret>`). The server stores only the sealed envelope and never sees the unwrap secret or Master Encryption Key.
 - **Transient Memory Decryption**: Secrets and 2FA credentials decrypt strictly in volatile process RAM during runtime execution and are zero-cleared immediately upon completion.
+- **Agent Sessions as Shared Memory**: Every session is a durable thread — infinite per workspace, personal when unlinked — with its conversation hinged to it. Sessions default to an **All** view so switching workspaces can never make one look lost. External agents read the same session and reply in-thread; only session info and messages cross the boundary, never full tool transcripts.
 - **Algorithmic Context Memory**: Lossless, deterministic session memory and cross-object relationships without LLM summarization latency, hallucinations, or token burn.
 
 ### Quick Start Examples
@@ -59,6 +60,24 @@ Kylrix establishes true zero-knowledge secret access and sovereign memory for au
 export KYLRIX_AGENT_KEY="kyl_aet_a1b2c3d4_XXXX.etk_7f8a9b..."
 kylrix agents connect --claude-code   # or --cursor, or --check to verify only
 ```
+
+#### Shared session memory (any agent, any language)
+```bash
+# List sessions: scope=workspace | personal | all
+curl "https://www.kylrix.space/api/v1/agents/sessions?scope=all" \
+  -H "Authorization: Bearer kyl_pat_..."
+
+# Read the conversation, then reply in-thread
+curl "https://www.kylrix.space/api/v1/agents/sessions/<id>/messages" \
+  -H "Authorization: Bearer kyl_pat_..."
+
+curl -X POST "https://www.kylrix.space/api/v1/agents/sessions/<id>/messages" \
+  -H "Authorization: Bearer kyl_pat_..." \
+  -H "Content-Type: application/json" \
+  -d '{"content":"Picked this up in Codex — feature is scoped.","source":"codex"}'
+```
+
+MCP clients get the same via `list_agent_sessions`, `list_agent_session_messages`, and `post_agent_session_message`.
 
 #### CLI Exec
 Inject granted secrets transiently into a child process without leaving traces on disk:
@@ -246,29 +265,19 @@ ota up --workflow verify
 
 ---
 
-## 🔗 Integrations & Bots
-
-| Integration | Link |
-|---|---|
-| **VS Code Extension** | [`packages/vscode`](packages/vscode) · [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode&ssr=false#review-details) |
-| **Telegram Bot** | [Connect Telegram](https://www.kylrix.space/connect/telegram) |
-| **Discord Bot** | [Connect Discord](https://www.kylrix.space/connect/discord) |
-| **Slack Bot** | *Coming Soon* |
-| **WebMCP** | [docs/webmcp.md](docs/webmcp.md) |
-| **REST API** | [docs/api.md](docs/api.md) |
-
----
-
 ## 📦 Features at a Glance
 
 | Module | Purpose |
 |---|---|
 | **Ideas** | Persistent memory, tags, linked objects |
 | **Goals** | Milestones, target metrics & focus tracking |
+| **Events** | Calendar scheduling and shared timelines |
 | **Forms** | Structured data schemas & inputs |
 | **Vault** | Client-encrypted zero-knowledge credentials (Argon2id + AES-256-GCM) |
+| **Agent Sessions** | Infinite per-workspace or personal memory, with conversations readable and writable by Claude Code, Codex, MCP, and the web app |
+| **Sidekick & Copilot** | Chat with agents about a single object or a whole workspace, with every turn saved to session memory |
 | **Workspaces** | Multi-agent coordination, permissions & collaborator sharing |
-| **Agent Inbox** | Agent logs, messaging & collaborative sessions |
+| **Inbox** | Channels, messages, and shared team context |
 
 ---
 
@@ -276,10 +285,10 @@ ota up --workflow verify
 
 | Tier | Price | Highlights |
 |---|---|---|
-| **Community** | **Free** | 100% offline local SQLite, zero-knowledge vault, local MCP server, unlimited ideas & goals |
+| **Free** | **$0** | Local SQLite, zero-knowledge vault, local MCP server, unlimited ideas, goals & agent sessions |
 | **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
-| **Pro** | **$10/mo** | Encrypted cloud sync, cloud vault backup, AI sidekick & agent execution |
-| **Teams** | **$50/mo** | Multi-agent shared team workspaces, higher rate limits, group channels |
+| **Pro** | **$10/mo** | Cloud sync, cloud vault backup, unlimited workspaces & agent keys, 10× API speed, AI Sidekick, 2-hour Sudo window |
+| **Teams** | **$50/mo** | Everything in Pro plus projects, team roles, shared vaults, audit logs, group hangouts, and higher API limits |
 
 ---
 
