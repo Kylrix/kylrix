@@ -74,7 +74,7 @@ function LandingNav() {
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-black">
       <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 sm:px-8">
-        <Link href="/?landing=1" className="flex items-center gap-3" aria-label="Kylrix home">
+        <Link href="/" className="flex items-center gap-3" aria-label="Kylrix home">
           <img src="/logo.svg" alt="" width={26} height={26} />
           <span className="font-clash text-[17px] font-semibold tracking-tight text-white">Kylrix</span>
         </Link>

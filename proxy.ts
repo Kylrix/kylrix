@@ -1,11 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import {
-  DEFAULT_AUTHENTICATED_ROUTE,
-  isValidAppResumePath,
-  LAST_ROUTE_COOKIE,
-} from '@/lib/ecosystem/resume-route';
-import {
   enforceApiIpShield,
   enforceCrawlerShield,
   isCrawlerOrBot,
@@ -33,24 +28,6 @@ const REDIRECT_DEPTH_PARAM = '_rd';
 const MAX_RAPID_RELOADS = 30;         // Max page loads within the window
 const RELOAD_WINDOW_MS = 5_000;       // 5-second sliding window
 const MAX_REDIRECT_DEPTH = 5;         // Max chained redirects before circuit-breaker fires
-
-function _hasAuthSessionHint(request: NextRequest): boolean {
-  if (request.cookies.get('kylrix_pulse_v2')) return true;
-  return request.cookies.getAll().some(
-    (cookie) => cookie.name.startsWith('a_session_') || cookie.name.includes('better-auth'),
-  );
-}
-
-function readResumePathFromCookie(request: NextRequest): string | null {
-  const raw = request.cookies.get(LAST_ROUTE_COOKIE)?.value;
-  if (!raw) return null;
-  try {
-    const path = decodeURIComponent(raw);
-    return isValidAppResumePath(path) ? path : null;
-  } catch {
-    return null;
-  }
-}
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -179,23 +156,9 @@ export function proxy(request: NextRequest) {
     return response;
   };
 
-  // Handle Root URL ('/') - signed-in visitors resume their last route; everyone else gets the landing page.
-  // ?landing=1 always serves the landing page (preview / signed-in viewing).
+  // Root URL ('/') always renders the landing page — no redirects, signed in or not.
   if (pathname === '/' || pathname === '') {
-    const forceLanding = searchParams.get('landing') === '1';
-    if (forceLanding || !_hasAuthSessionHint(request)) {
-      return attachAttribution(NextResponse.next());
-    }
-    const lastRoute = readResumePathFromCookie(request);
-    const target = (lastRoute && lastRoute.startsWith('/') && lastRoute !== '/' && lastRoute !== '/landing')
-      ? lastRoute
-      : DEFAULT_AUTHENTICATED_ROUTE;
-    const redirectUrl = new URL(target, request.url);
-    // Forward existing search params (e.g. ?auth=..., ?ref=...) to /app
-    request.nextUrl.searchParams.forEach((value, key) => {
-      redirectUrl.searchParams.set(key, value);
-    });
-    return attachAttribution(NextResponse.redirect(redirectUrl));
+    return attachAttribution(NextResponse.next());
   }
 
   // Handle deep link ?ref= query parameter stripping (URL hygiene)
