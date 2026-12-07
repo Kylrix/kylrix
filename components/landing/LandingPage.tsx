@@ -2,8 +2,6 @@
 
 import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
-import { useAuth } from '@/context/auth/AuthContext';
-import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 
 const INSTALL_COMMAND = 'npm i -g @kylrix/cli';
 
@@ -67,50 +65,6 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function LandingNav() {
-  const { user } = useAuth();
-  const { open: openUnified } = useUnifiedDrawer();
-
-  return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-black">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-3" aria-label="Kylrix home">
-          <img src="/logo.svg" alt="" width={26} height={26} />
-          <span className="font-clash text-[17px] font-semibold tracking-tight text-white">Kylrix</span>
-        </Link>
-
-        <nav
-          aria-label="Primary"
-          className="hidden items-center gap-8 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white md:flex"
-        >
-          <a href="#secrets" className="transition-opacity hover:opacity-60">Secrets</a>
-          <a href="#memory" className="transition-opacity hover:opacity-60">Memory</a>
-          <a href="#surfaces" className="transition-opacity hover:opacity-60">Surfaces</a>
-          <Link href="/pricing" className="transition-opacity hover:opacity-60">Pricing</Link>
-        </nav>
-
-        <div className="flex items-center gap-3">
-          {!user && (
-            <button
-              type="button"
-              onClick={() => openUnified('login')}
-              className="hidden font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-60 sm:block"
-            >
-              Sign in
-            </button>
-          )}
-          <Link
-            href="/app"
-            className="inline-flex h-9 items-center justify-center bg-white px-4 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-black transition-colors hover:bg-[#6366F1] hover:text-white"
-          >
-            Open app
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
-
 function Terminal() {
   return (
     <div className="border border-white/15 bg-[#0A0A0A]">
@@ -152,8 +106,6 @@ function Terminal() {
 export default function LandingPage() {
   return (
     <div className="min-h-screen select-text bg-black font-satoshi text-white">
-      <LandingNav />
-
       {/* HERO */}
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 sm:px-8">

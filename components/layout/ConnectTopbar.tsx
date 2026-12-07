@@ -108,6 +108,7 @@ export default function ConnectTopbar({
   const router = useRouter();
   const navPush = useCallback((href: string) => router.push(href), [router]);
   const pathname = usePathname();
+  const isLandingPage = pathname === '/';
   const { setIsCollapsed } = useSidebar();
   const { activeWorkspace, workspaces, setActiveWorkspaceId, markWorkspacePublic, loadingWorkspaces } = useWorkspace();
   const { notes = [] } = useNotes();
@@ -2474,6 +2475,7 @@ export default function ConnectTopbar({
                     openUnified('login');
                     return;
                   }
+                  if (isLandingPage) return;
                   if (typeof window !== 'undefined' && window.innerWidth >= 768) {
                     setIsCollapsed((prev: boolean) => !prev);
                   } else {
@@ -2488,7 +2490,36 @@ export default function ConnectTopbar({
 
             {/* Center: Search — compact, not obstructing; Bell is separate */}
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, minWidth: 0 }}>
-              {user ? (
+              {isLandingPage && !user && (
+                <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 4 }}>
+                  {[
+                    { label: 'Secrets', href: '#secrets' },
+                    { label: 'Memory', href: '#memory' },
+                    { label: 'Surfaces', href: '#surfaces' },
+                    { label: 'Pricing', href: '/pricing' },
+                  ].map((item) => (
+                    <Box
+                      key={item.label}
+                      component="a"
+                      href={item.href}
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        letterSpacing: '0.18em',
+                        textTransform: 'uppercase',
+                        color: '#FFFFFF',
+                        transition: 'opacity 0.15s ease',
+                        '&:hover': { opacity: 0.6 },
+                      }}
+                    >
+                      {item.label}
+                    </Box>
+                  ))}
+                </Box>
+              )}
+
+              {!isLandingPage && (user ? (
                 <AnimatePresence mode="wait">
                   {searchOpen ? (
                     <motion.div 
@@ -2598,10 +2629,10 @@ export default function ConnectTopbar({
                     </div>
                   )}
                 </AnimatePresence>
-              ) : <Box sx={{ height: 44 }} />}
+              ) : <Box sx={{ height: 44 }} />)}
 
               {/* Desktop Flush Passive Notification Pill Trigger */}
-              {passiveNotification && isDesktop && !searchOpen && (
+              {!isLandingPage && passiveNotification && isDesktop && !searchOpen && (
                 <motion.div
                   key="passive-pill-desktop"
                   initial={{ scale: 0.95, opacity: 0, x: 10 }}
@@ -2635,7 +2666,7 @@ export default function ConnectTopbar({
                 </motion.div>
               )}
 
-              {user && (
+              {!isLandingPage && user && (
                 <IconButton
                   onClick={(e: React.MouseEvent) => {
                     e.stopPropagation();
@@ -2665,10 +2696,10 @@ export default function ConnectTopbar({
             {/* Right: Smart Systems & Profile */}
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Stack direction="row" alignItems="center" spacing={1.5} sx={{ flexShrink: 0 }}>
-                <FlowContributionHost slot="topbar" variant="topbar" />
+                {!isLandingPage && <FlowContributionHost slot="topbar" variant="topbar" />}
                 {user ? (
                   <>
-                    {showWebMcpTopbar && isDesktop && (
+                    {!isLandingPage && showWebMcpTopbar && isDesktop && (
                       <Tooltip title="WebMCP Tools (Browser-Native Inspector)">
                         <IconButton
                           onClick={() => {
@@ -2699,6 +2730,7 @@ export default function ConnectTopbar({
                       </Tooltip>
                     )}
 
+                    {!isLandingPage && (
                     <Tooltip title="Workspace Copilot (Central Workspace AI)">
                       <IconButton
                         id="topbar-sidekick-button"
@@ -2730,7 +2762,7 @@ export default function ConnectTopbar({
                         <Bot size={18} />
                       </IconButton>
                     </Tooltip>
-
+                    )}
 
                     <ButtonBase onClick={openProfileMenu} sx={{ borderRadius: '50%', transition: 'all 0.2s', '&:hover': { transform: 'scale(1.05)' } }}>
                       <IdentityAvatar 
@@ -2742,7 +2774,7 @@ export default function ConnectTopbar({
                     </ButtonBase>
                   </>
                 ) : (
-                  <Button onClick={() => openUnified('login')} sx={{ bgcolor: '#6366F1', color: 'white', fontWeight: 900, borderRadius: '12px', px: 2.5, py: 1, '&:hover': { bgcolor: '#5254E8' } }}>{isAuthenticating ? <CircularProgress size={16} color="inherit" /> : (pathname === '/' ? 'Sign in' : 'Sync')}</Button>
+                  <Button onClick={() => openUnified('login')} sx={{ bgcolor: '#6366F1', color: 'white', fontWeight: 900, borderRadius: '12px', px: 2.5, py: 1, '&:hover': { bgcolor: '#5254E8' } }}>{isAuthenticating ? <CircularProgress size={16} color="inherit" /> : 'Sync'}</Button>
                 )}
               </Stack>
             </Box>
