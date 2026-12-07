@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Box, Paper, Tooltip } from '@/lib/openbricks/primitives';
 import {
@@ -11,18 +11,15 @@ import {
   Lock as VaultIcon,
   Shield as TotpIcon,
   Settings as SettingsIcon,
-  Share2 as ShareIcon,
-  MoreVertical as MoreIcon,
   Heart as HeartIcon,
 } from 'lucide-react';
 
-import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useAppChrome } from '@/components/providers/AppChromeProvider';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { useSidebar } from '@/components/ui/SidebarContext';
 import { useAuth } from '@/context/auth/AuthContext';
-import { executeInstantShare } from '@/lib/share/instant-share';
+import { useLayout } from '@/context/LayoutContext';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { useFlowUi } from '@/lib/flows/use-flows';
 
@@ -43,7 +40,7 @@ const NAV_COLORS: Record<NavId, string> = {
 
 
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { ChevronDown as WorkspaceChevronIcon, Plus as PlusIcon, Check as CheckIcon, Bot as BotIcon } from 'lucide-react';
+import { ChevronDown as WorkspaceChevronIcon, Bot as BotIcon } from 'lucide-react';
 import { Sparkles, Briefcase, Home, Heart, Rocket, Code, Leaf, Zap, type LucideIcon } from 'lucide-react';
 import { getWorkspaceTheme } from '@/lib/utils/workspace-theme';
 import { useWorkspacePresence } from '@/hooks/useWorkspacePresence';
@@ -63,60 +60,24 @@ export function UnifiedLeftSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const navPush = useCallback((href: string) => router.push(href), [router]);
-  const { open: openUnified } = useUnifiedDrawer();
   const { } = useAppChrome();
   const { } = useDrawerState();
   const { isOpen: _isOverlayOpen } = useOverlay();
   const { isCollapsed } = useSidebar();
   const { user: _user, updatePreferences } = useAuth();
-  const { activeWorkspace, workspaces, setActiveWorkspaceId, markWorkspacePublic } = useWorkspace();
+  const { activeWorkspace } = useWorkspace();
+  const { secondarySidebar, openSecondarySidebar, closeSecondarySidebar } = useLayout();
   const workspaceTheme = getWorkspaceTheme(activeWorkspace);
   const presencePeers = useWorkspacePresence(activeWorkspace?.isPersonal ? null : activeWorkspace?.id);
-  const [workspaceMenuOpen, setWorkspaceMenuOpen] = React.useState(false);
-  const workspaceSectionRef = React.useRef<HTMLDivElement | null>(null);
+  const workspacePanelOpen = secondarySidebar.isOpen && secondarySidebar.type === 'workspace';
 
-  useEffect(() => {
-    if (isCollapsed) setWorkspaceMenuOpen(false);
-  }, [isCollapsed]);
-
-  const handleShareWorkspace = useCallback(
-    (e: React.MouseEvent, w: (typeof workspaces)[number]) => {
-      e.stopPropagation();
-      setWorkspaceMenuOpen(false);
-      markWorkspacePublic(w.id);
-      void executeInstantShare('project', w.id, {
-        resourceTitle: w.title,
-        isPublic: true,
-        isGuest: true,
-      });
-      openUnified('share-context', {
-        resourceType: 'project',
-        resourceId: w.id,
-        resourceTitle: w.title,
-        isPublic: true,
-        isGuest: true,
-        accentColor: '#10B981',
-      });
-    },
-    [markWorkspacePublic, openUnified]
-  );
-
-  useEffect(() => {
-    if (!workspaceMenuOpen) return;
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const root = workspaceSectionRef.current;
-      const target = event.target as Node | null;
-      if (root && target && !root.contains(target)) {
-        setWorkspaceMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown, true);
-    document.addEventListener('touchstart', onPointerDown, true);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown, true);
-      document.removeEventListener('touchstart', onPointerDown, true);
-    };
-  }, [workspaceMenuOpen]);
+  const toggleWorkspacePanel = () => {
+    if (workspacePanelOpen) {
+      closeSecondarySidebar();
+    } else {
+      openSecondarySidebar('workspace', activeWorkspace?.id || '');
+    }
+  };
 
 
   const getCurrentTab = (): NavId | null => {
@@ -199,7 +160,6 @@ export function UnifiedLeftSidebar() {
       >
         {/* Workspace Switcher Header (Sticky at top) */}
         <Box
-          ref={workspaceSectionRef}
           sx={{
             mb: 1.5,
             px: isCollapsed ? 0 : 0.5,
@@ -211,7 +171,7 @@ export function UnifiedLeftSidebar() {
         >
           <Tooltip title={activeWorkspace?.title || 'Workspace'} placement="right" arrow={isCollapsed}>
             <Box
-              onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
+              onClick={toggleWorkspacePanel}
               sx={{
                 width: '100%',
                 maxWidth: '100%',
@@ -221,8 +181,8 @@ export function UnifiedLeftSidebar() {
                 gap: 1,
                 p: isCollapsed ? 1 : '8px 10px',
                 borderRadius: '12px',
-                bgcolor: workspaceMenuOpen ? '#161412' : 'rgba(255, 255, 255, 0.04)',
-                border: workspaceMenuOpen ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(255, 255, 255, 0.08)',
+                bgcolor: workspacePanelOpen ? '#161412' : 'rgba(255, 255, 255, 0.04)',
+                border: workspacePanelOpen ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(255, 255, 255, 0.08)',
                 cursor: 'pointer',
                 transition: 'all 0.2s ease',
                 minWidth: 0,
@@ -283,7 +243,7 @@ export function UnifiedLeftSidebar() {
                     color: '#FFFFFF',
                     opacity: 0.7,
                     transition: 'transform 0.2s',
-                    transform: workspaceMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transform: workspacePanelOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                     flexShrink: 0}}
                 />
               )}
@@ -345,164 +305,6 @@ export function UnifiedLeftSidebar() {
             </Box>
           )}
 
-          {/* Inline workspaces dropdown list */}
-          {workspaceMenuOpen && !isCollapsed && (
-            <Box
-              sx={{
-                mt: 1,
-                mb: 0.5,
-                p: 1,
-                borderRadius: '14px',
-                bgcolor: '#161412',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 0.5,
-                maxHeight: 'min(240px, 30vh)',
-                overflowY: 'auto',
-                scrollbarWidth: 'thin',
-                '&::-webkit-scrollbar': { width: '4px' },
-                '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(255, 255, 255, 0.15)', borderRadius: '4px' },
-                transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-              }}
-            >
-                <Box sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Workspaces
-                  </span>
-                  <Box
-                    onClick={() => {
-                      setWorkspaceMenuOpen(false);
-                      openUnified('new-project');
-                    }}
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 0.5,
-                      color: '#F59E0B',
-                      fontSize: '0.7rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      '&:hover': { textDecoration: 'underline' }}}
-                  >
-                    <PlusIcon size={12} /> New
-                  </Box>
-                </Box>
-                {workspaces.map((w) => {
-                  const isActive = w.id === activeWorkspace?.id;
-                  const subtitle = w.isPersonal
-                    ? 'Default workspace'
-                    : w.isAgentic
-                      ? 'Agent workspace'
-                      : w.isExternal
-                        ? `External workspace (${w.externalClient || 'CLI'})`
-                        : w.isShared
-                          ? (w.role ? `Shared (${w.role})` : 'Shared with you')
-                          : 'Workspace';
-
-                  return (
-                    <Box
-                      key={w.id}
-                      onClick={() => {
-                        setActiveWorkspaceId(w.id);
-                        setWorkspaceMenuOpen(false);
-                      }}
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 1,
-                        px: 1.25,
-                        py: 0.75,
-                        borderRadius: '8px',
-                        cursor: 'pointer',
-                        minWidth: 0,
-                        bgcolor: isActive ? 'rgba(245, 158, 11, 0.14)' : 'transparent',
-                        color: isActive ? '#F59E0B' : '#FFFFFF',
-                        '&:hover': {
-                          bgcolor: isActive ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                          color: isActive ? '#F59E0B' : '#fff',
-                        },
-                      }}
-                    >
-                      <Box sx={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
-                        <span
-                          style={{
-                            display: 'block',
-                            fontSize: '0.76rem',
-                            fontWeight: isActive ? 800 : 600,
-                            fontFamily: 'var(--font-satoshi)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {w.title}
-                        </span>
-                        <span style={{ display: 'block', fontSize: '0.62rem', color: isActive ? 'rgba(245, 158, 11, 0.8)' : 'rgba(255, 255, 255, 0.4)', fontFamily: 'var(--font-satoshi)' }}>
-                          {subtitle}
-                        </span>
-                      </Box>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                        {!w.isPersonal && (
-                          <>
-                            <Box
-                              component="span"
-                              onClick={(e: React.MouseEvent) => handleShareWorkspace(e, w)}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                p: 0.5,
-                                borderRadius: '6px',
-                                color: w.isPublic ? '#10B981' : 'rgba(255, 255, 255, 0.35)',
-                                bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease',
-                                '&:hover': {
-                                  color: w.isPublic ? '#10B981' : '#F59E0B',
-                                  bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.15)',
-                                  transform: 'scale(1.08)',
-                                },
-                              }}
-                              title={w.isPublic ? 'Public sharing enabled (click to manage)' : 'Share workspace'}
-                            >
-                              <ShareIcon size={12} />
-                            </Box>
-                            <Box
-                              component="span"
-                              onClick={(e: React.MouseEvent) => {
-                                e.stopPropagation();
-                                openUnified('workspace-options', { workspace: w });
-                              }}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                p: 0.5,
-                                borderRadius: '6px',
-                                color: 'rgba(255, 255, 255, 0.35)',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease',
-                                '&:hover': {
-                                  color: '#FFFFFF',
-                                  bgcolor: 'rgba(255, 255, 255, 0.1)',
-                                  transform: 'scale(1.08)',
-                                },
-                              }}
-                              title="Workspace settings"
-                            >
-                              <MoreIcon size={12} />
-                            </Box>
-                          </>
-                        )}
-                        {isActive && <CheckIcon size={13} color="#F59E0B" style={{ flexShrink: 0 }} />}
-                      </Box>
-                    </Box>
-                  );
-                })}
-            </Box>
-          )}
         </Box>
 
         {/* Core Nav Items (Scrollable when height is constrained) */}

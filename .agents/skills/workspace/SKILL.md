@@ -50,3 +50,8 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - Appearance is edited in `components/settings/WorkspaceTab.tsx` (`saveAppearance` merges into existing metadata, never replaces) and applied in `UnifiedLeftSidebar` (avatar tint/icon) and the `/app` FAB `mainColor`.
 - Presence is pure client-side over the existing relay: members heartbeat `{ type: 'presence', userId, name }` to the `presence-<workspaceId>` room every 20s (`realtimeRelay.send`), peers expire after 70s of silence (`useWorkspacePresence`). No server action or new WS host needed — `realtime.kylrix.space` forwards any JSON message to room members.
 - Global quick-create (FAB speed-dial, convert-to-kind) goes through `QuickCreateProvider` (`context/QuickCreateContext.tsx`), the single global host of `ObjectCreateDrawer`; per-page local hosts still exist but cannot be opened cross-page.
+
+## Workspace Switcher (desktop, v0.48)
+- Desktop `UnifiedLeftSidebar` workspace header toggles the right secondary sidebar (`openSecondarySidebar('workspace', …)` in `LayoutContext`), rendered by `components/workspace/WorkspaceSwitcherPanel.tsx` via `RightSidebar`. There is no inline dropdown anymore — do not reintroduce `workspaceMenuOpen` state in the left rail.
+- The panel owns switch (closes on select), create (`openUnified('new-project')`), share (`executeInstantShare('project', …)` + `openUnified('share-context')`) and settings (`openUnified('workspace-options', { workspace })`). Personal workspaces expose no share/settings actions.
+- Mobile keeps the topbar ecosystem drawer (`ConnectTopbar` workspaceSwitcher path); `UnifiedLeftSidebar` is `display: { xs: 'none', md: 'block' }`.

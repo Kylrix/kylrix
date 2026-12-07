@@ -8,7 +8,6 @@ import { ulid } from '@/lib/utils/ulid';
 import { createSystemClient } from '@/lib/data';
 import { createServerClient } from '@/lib/data';
 import { userHasPaidAiAccess } from '@/lib/server/ai-subscription-gate';
-import { AI_REQUIRES_PRO_MESSAGE } from '@/lib/agentic/access';
 import { resolveAgenticError, type AgenticErrorCode } from '@/lib/agentic/errors';
 
 
@@ -26,10 +25,9 @@ async function requireUser(jwt?: string) {
 }
 
 async function checkComputeBalance(userId: string) {
-  const hasAccess = await userHasPaidAiAccess(userId);
-  if (!hasAccess) {
-    throw new Error(AI_REQUIRES_PRO_MESSAGE);
-  }
+  const paidLedger = await userHasPaidAiAccess(userId);
+  const tier = paidLedger ? 'pro' : 'free';
+  const initialBalance = paidLedger ? 100000 : 10000;
 
   const { databases } = createSystemClient();
   const res = await databases.listRows(
@@ -46,8 +44,8 @@ async function checkComputeBalance(userId: string) {
       ulid(),
       {
         userId,
-        tier: 'pro',
-        balance: 100000,
+        tier,
+        balance: initialBalance,
         lastResetAt: new Date().toISOString()
       }
     );

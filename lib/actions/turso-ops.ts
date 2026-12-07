@@ -357,6 +357,12 @@ export async function ensureBetterAuthUserTurso(data: {
 
     if (consolidated) {
       userSyncCache.set(data.id, Date.now());
+      // Give every new account a per-user seal key at birth so agent BYOK keys
+      // and sealed secrets have room by default (no first-use prompt).
+      try {
+        const { getOrCreateUserSealKey } = await import('@/lib/security/seal-keys');
+        await getOrCreateUserSealKey(consolidated.id);
+      } catch {}
       return {
         success: true,
         user: {

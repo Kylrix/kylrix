@@ -1,19 +1,19 @@
 /**
- * Shared Pro/Teams gate for AI + agentic features.
- * Client UI should open upgrade; server must also enforce.
+ * Shared AI + agentic gate.
+ * Ecosystem AI runs on compute credits, so every signed-in plan gets access.
+ * Plans gate scale (workspaces, agent keys), not whether the personal workspace
+ * can do the core job.
  */
-
-import { hasPaidKylrixPlan } from '@/lib/utils';
 
 export const AI_UPGRADE_LABEL = 'AI features';
 export const MILESTONES_UPGRADE_LABEL = 'Milestones';
 export const AI_REQUIRES_PRO_CODE = 'AI_REQUIRES_PRO';
 export const AI_REQUIRES_PRO_MESSAGE =
-  'AI features require Pro or Teams. Upgrade to continue.';
+  'AI features require credits or a Pro plan. Upgrade to continue.';
 
-/** Client-side: true when user may use ecosystem AI / agentic / paid productivity AI. */
+/** Client-side: true when user may use ecosystem AI / agentic features. */
 export function userMayUsePaidAi(user: unknown): boolean {
-  return hasPaidKylrixPlan(user);
+  return Boolean(user);
 }
 
 export function assertClientPaidAiAccess(user: unknown): void {

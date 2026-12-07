@@ -840,6 +840,13 @@ export async function selfHostedSignUpAction(payload: {
       updatedAt: now,
     });
 
+    // Seal keys back agent BYOK keys and other sealed secrets; mint one now so
+    // the account has room by default instead of prompting on first use.
+    try {
+      const { getOrCreateUserSealKey } = await import('@/lib/security/seal-keys');
+      await getOrCreateUserSealKey(userId);
+    } catch {}
+
     return { success: true, userId };
   } catch (error: any) {
     console.error('Self-hosted signup error:', error);
@@ -898,6 +905,12 @@ export async function initializeSelfHostedUserVaultAction(payload: {
         updatedAt: now,
       });
     }
+
+    // Keychain initialization also creates room for agent BYOK keys.
+    try {
+      const { getOrCreateUserSealKey } = await import('@/lib/security/seal-keys');
+      await getOrCreateUserSealKey(userId);
+    } catch {}
 
     return { success: true };
   } catch (error: any) {

@@ -226,6 +226,7 @@ export async function getDecryptedAgentByokKey(userId: string, provider: string)
 import {
   disableManagedKeys,
   ensureSealTables,
+  getOrCreateUserSealKey,
   hasPersonalKeychain,
   isConvenienceEnabled,
   mintManagedKey,
@@ -273,7 +274,10 @@ export async function getManagedConvenienceStatusAction(params?: { jwt?: string 
       enabled,
       managed,
       legacy: legacyRows.length > 0,
-      needsMint: enabled && !managed && personalKeychain,
+      // The MEK is in hand whenever this is consulted after an unlock, so the
+      // managed wrapper can be minted regardless of whether the user also has
+      // a personal keychain (e.g. accounts created before managed keys).
+      needsMint: enabled && !managed,
       personalKeychain,
     };
   } catch {
@@ -292,6 +296,12 @@ export async function ensureManagedConvenienceAction(params: {
 }) {
   const actor = await getActor(params.jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
+
+  // Every account gets a per-user seal key as soon as it touches the vault, so
+  // agent BYOK keys and other sealed secrets have room without a setup prompt.
+  try {
+    await getOrCreateUserSealKey(actor.$id);
+  } catch {}
 
   if (!(await isConvenienceEnabled(actor.$id))) {
     return { success: true, skipped: true };
@@ -359,6 +369,13 @@ export async function ensureVaultProvisionedAction(params?: {
   try {
     const actor = await getActor(params?.jwt);
     if (!actor?.$id) return { active: false };
+
+    // Progressive + retroactive: existing accounts get their seal key the first
+    // time the vault is provisioned, even if a personal keychain blocks the
+    // managed MEK handoff.
+    try {
+      await getOrCreateUserSealKey(actor.$id);
+    } catch {}
 
     const resolved = await provisionManagedVaultForUser(actor.$id, {
       replaceBroken: params?.replaceBroken === true,

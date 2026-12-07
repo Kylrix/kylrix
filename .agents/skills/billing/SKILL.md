@@ -29,3 +29,8 @@ description: BlockBee Pro/Teams crypto checkout, subscription ledgers, discount 
 - **Per-user caches**: entitlement memory cache and in-flight request must be keyed by `userId`, otherwise switching accounts briefly reuses the previous account's tier.
 - **No premature FREE**: surfaces that display the plan (`ConnectTopbar` profile card, `UnifiedProfileView`, `ProfileSidebar`, `TeamsTab`, `BillingDrawer`) must use `useSubscription().isLoading` and render a neutral "Resolving…" placeholder instead of "FREE PLAN" while entitlement resolves.
 - **Contributor activity panel**: `getContributorOverviewAction()` (`lib/actions/contributor-overview.ts`, 5-min cache) resolves the linked GitHub account, returns the latest merged PR (fallback: latest commit) plus grace expiry (`subscription.metadata.expiresAt` or `contributorLastCheckedAt + 30d`). Wording stays gentle ("Refreshes in Nd"), never "you have until…".
+
+## 5. Metered AI vs Plan Gates (v0.48)
+- Ecosystem AI/agentic is available on every plan and metered by `compute_balances`: paid (ledger/staff) seeds `tier='pro'` with 100,000 tokens; free seeds `tier='free'` with 10,000. BYOK calls bypass metering and the plan check entirely.
+- Do NOT reintroduce a hard `AI_REQUIRES_PRO` block in `lib/actions/ai.ts` / `lib/actions/agentic.ts` or a client gate in `lib/agentic/access.ts` — plans gate **scale** (custom workspaces via `createProjectSecure`, agent keys, sharing), not whether the personal workspace can use agents.
+- Unmetered direct-LLM surfaces (`executeSidekickAction`'s `generateLLMCompletion`) stay Pro-gated; only metered paths are open to free accounts.

@@ -5,7 +5,6 @@ import { AIRequestPayload, AIResponse } from "@/lib/ai/types";
 import { getActor } from "@/lib/actions/secure-ops";
 import { hasPaidKylrixPlan } from "@/lib/utils";
 import { userHasPaidAiAccess } from "@/lib/server/ai-subscription-gate";
-import { AI_REQUIRES_PRO_MESSAGE } from "@/lib/agentic/access";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -68,9 +67,8 @@ export async function generateAIContent(payload: AIRequestPayload): Promise<AIRe
   }
 
   const paidLedger = await userHasPaidAiAccess(actor.$id);
-  if (!paidLedger && !hasPaidKylrixPlan(actor)) {
-    return { success: false, error: AI_REQUIRES_PRO_MESSAGE };
-  }
+  const meteredTier = paidLedger || hasPaidKylrixPlan(actor) ? 'pro' : 'free';
+  const initialBalance = meteredTier === 'pro' ? 100000 : 10000;
 
   let balanceRow: any = null;
 
@@ -88,11 +86,11 @@ export async function generateAIContent(payload: AIRequestPayload): Promise<AIRe
         await db.insert(schema.computeBalances).values({
           id: newId,
           userId: actor.$id,
-          tier: 'pro',
-          balance: 100000,
+          tier: meteredTier,
+          balance: initialBalance,
           lastResetAt: now,
         });
-        balanceRow = { id: newId, userId: actor.$id, tier: 'pro', balance: 100000 };
+        balanceRow = { id: newId, userId: actor.$id, tier: meteredTier, balance: initialBalance };
       } else {
         balanceRow = rows[0];
       }
@@ -359,10 +357,10 @@ export async function getComputeBalanceAction(jwt?: string) {
 
     if (res.length === 0) {
       return {
-        balance: isPro ? 100000 : 0,
-        maxBalance: isPro ? 100000 : 0,
+        balance: isPro ? 100000 : 10000,
+        maxBalance: isPro ? 100000 : 10000,
         tier: isPro ? 'pro' : 'free',
-        percent: isPro ? 100 : 0
+        percent: 100
       };
     }
 

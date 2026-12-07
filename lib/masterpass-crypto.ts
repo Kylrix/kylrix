@@ -259,6 +259,9 @@ class MasterPassCrypto {
         );
         await ecosystemSecurity.importMasterKey(raw);
         this.markAsUnlocked();
+        // Legacy convenience rows have no managed wrapper yet: mint it once so
+        // later unlocks and agent keys never prompt again.
+        void this.ensureManagedConvenience(raw);
         await this.syncToServiceWorker();
         return this.isVaultUnlocked();
       } catch {
