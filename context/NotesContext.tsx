@@ -379,8 +379,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const hydrateFromCache = async () => {
       const userId = activeUserId;
       const prevHydratedId = hydratedUserIdRef.current;
-      // A guest paint must not hide the signed-in account's local cache — union them.
-      const bridgedFromGuest = prevHydratedId === 'guest' && userId !== 'guest';
       if (prevHydratedId !== userId) {
         // Guest → signed-in (and snapshot → session) is the same visit, not an account
         // switch. Wiping here produced the one-item flash → clear → reload cascade.
@@ -400,41 +398,53 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       }
 
       // Local copy is only a cushion; a stalled IndexedDB init must never block the live list.
+      const localPromise = loadNotesFromLocalCopy({
+        userId,
+        existingNotes: notesRef.current,
+        getCachedDataSync: (key) => getCachedData(key),
+        getCachedDataAsync: (key) => getCachedDataAsync(key),
+      });
       const local = await Promise.race([
-        loadNotesFromLocalCopy({
-          userId,
-          existingNotes: notesRef.current,
-          getCachedDataSync: (key) => getCachedData(key),
-          getCachedDataAsync: (key) => getCachedDataAsync(key),
-        }),
+        localPromise,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
       ]);
 
       if (cancelled) return;
 
-      if (local?.notes?.length) {
-        // A fuller server-backed list must never be diluted by cached rows; painting is
-        // only taken from local copy when nothing is on screen yet. The guest→signed-in
-        // bridge adds the account cache on top of guest drafts instead of dropping it.
+      const applyLocalNotes = (notesToApply: Notes[]) => {
+        if (!notesToApply.length) return;
+        // Union every source: painted live rows win duplicate ids, but cached rows are
+        // never dropped just because one early row (thread note / delta echo) is on
+        // screen. Discarding them latched the grid at a single idea until a full reload.
         setNotes((prev) => {
           const prevList = Array.isArray(prev) ? prev : [];
-          if (!bridgedFromGuest || !prevList.length) {
-            return prevList.length ? prevList : local.notes;
-          }
           const merged = new Map<string, Notes>();
-          local.notes.forEach((n) => n.$id && merged.set(n.$id, n));
+          notesToApply.forEach((n) => n.$id && merged.set(n.$id, n));
           prevList.forEach((n) => n.$id && merged.set(n.$id, n));
           return Array.from(merged.values());
         });
-        setTotalNotes((prev) => Math.max(prev || 0, local.totalNotes || local.notes.length));
-        setCursor(local.cursor ?? null);
-        setHasMore(local.hasMore ?? true);
-        void warmNotesLocalCopy(userId, local.notes);
+        setTotalNotes((prev) => Math.max(prev || 0, notesToApply.length));
+        void warmNotesLocalCopy(userId, notesToApply);
         // Set baseline for clean hydrated local notes
-        for (const n of local.notes) {
+        for (const n of notesToApply) {
           if (n.$id) LocalEngine.snapshotBaseline(n.$id, n);
         }
+      };
+
+      if (local?.notes?.length) {
+        applyLocalNotes(local.notes);
+        setCursor(local.cursor ?? null);
+        setHasMore(local.hasMore ?? true);
         console.log('[NotesContext] Instant cold start via local copy cascade.');
+      } else {
+        // The 1500ms race only protects first paint. If IndexedDB was slow, still merge
+        // the copy when it finally resolves or a one-row thread echo sticks forever.
+        void localPromise
+          .then((late) => {
+            if (cancelled || !late?.notes?.length) return;
+            applyLocalNotes(late.notes);
+          })
+          .catch(() => {});
       }
       hydratedUserIdRef.current = userId;
       setIsLoading(false);
@@ -567,17 +577,22 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         );
         const withthreads = dedupeNotesById([...threadNotes, ...batch]) as Notes[];
         const serverRowCount = Array.isArray(res?.rows) ? res.rows.length : 0;
-        const completePage =
-          !res?.hasMore && serverRowCount > 0 && serverRowCount >= (notesRef.current?.length || 0);
-        setNotes((prev) =>
-          mergeFetchedNotesWithLocalDrafts(
+        const serverPageComplete = !res?.hasMore && serverRowCount > 0;
+        setNotes((prev) => {
+          const prevList = Array.isArray(prev) ? prev : [];
+          // Decide "complete page" from the live list at update time. A stale ref could
+          // report a one-row list while the rendered list is full, which pruned it back
+          // down to a single idea.
+          const completePage =
+            serverPageComplete && serverRowCount >= prevList.length;
+          return mergeFetchedNotesWithLocalDrafts(
             withthreads,
-            Array.isArray(prev) ? prev : [],
+            prevList,
             liveEditGuardsRef.current,
             deletedIds,
             { completeServerPage: completePage },
-          ),
-        );
+          );
+        });
         setTotalNotes(res?.total || 0);
         setHasMore(!!res?.hasMore);
         setCursor(res?.nextCursor || null);
@@ -609,7 +624,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           if (reset) {
             return mergeFetchedNotesWithLocalDrafts(
               fetchedRows,
-              notesRef.current,
+              safePrev,
               liveEditGuardsRef.current,
               deletedIds,
             );

@@ -160,7 +160,18 @@ export async function warmNotesLocalCopy(userId: string, notes: Notes[]): Promis
   try {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
     // Only write to userId-keyed cache — never write to shared 'f_notes_list' to prevent cross-account bleed
-    await LocalEngine.cacheSet(`f_notes_list_${userId}`, notes);
+    const cacheKey = `f_notes_list_${userId}`;
+    const existing = await LocalEngine.cacheGet<Notes[]>(cacheKey).catch(() => null);
+    let next = notes;
+    // A partial server page must never shrink the local cache; keep the larger union so
+    // a one-row response cannot make the "only one idea" collapse permanent.
+    if (Array.isArray(existing) && existing.length > notes.length) {
+      const byId = new Map<string, Notes>();
+      existing.forEach((note) => note?.$id && byId.set(note.$id, note));
+      notes.forEach((note) => note?.$id && byId.set(note.$id, note));
+      next = Array.from(byId.values());
+    }
+    await LocalEngine.cacheSet(cacheKey, next);
   } catch {
     /* non-fatal */
   }
