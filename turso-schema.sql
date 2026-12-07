@@ -52,6 +52,20 @@ CREATE TABLE agentic_sessions (
   updated_at TEXT
 , agent_id TEXT, agentic_meta TEXT, session_title TEXT, status TEXT, workspace_id TEXT, metadata TEXT);
 
+CREATE TABLE agentic_session_messages (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  source TEXT,
+  author TEXT,
+  metadata TEXT,
+  blocks TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+
 CREATE TABLE agentic_telemetry (
   id TEXT PRIMARY KEY,
   user_id TEXT,
@@ -969,6 +983,10 @@ CREATE TABLE workspaces (
 CREATE INDEX idx_account_user_id ON account(user_id);
 
 CREATE INDEX idx_agentic_sessions_target_created ON agentic_sessions (target_id, created_at DESC);
+
+CREATE INDEX idx_agentic_session_messages_session ON agentic_session_messages (session_id, created_at);
+
+CREATE INDEX idx_agentic_session_messages_user ON agentic_session_messages (user_id, created_at DESC);
 
 CREATE INDEX idx_agents_owner ON agents(owner_id);
 

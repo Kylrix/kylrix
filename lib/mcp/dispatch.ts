@@ -375,10 +375,30 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
       await ApiResources.listAgentSessions(actor, getLimit(args, 25), {
         workspaceId: args.workspaceId,
         harness: args.harness,
+        scope: args.scope as 'workspace' | 'personal' | 'all' | undefined,
       }),
     ),
   get_agent_session: (actor, args) => ApiResources.getAgentSession(actor, String(args.id)),
-  create_agent_session: (actor, args) => ApiResources.createHarnessSession(actor, args),
+  create_agent_session: (actor, args) => ApiResources.createAgentSession(actor, args),
+  update_agent_session: (actor, args) =>
+    ApiResources.updateAgentSession(actor, String(args.id), {
+      title: args.title,
+      isPinned: args.pinned,
+      status: args.status,
+    }),
+  list_agent_session_messages: async (actor, args) =>
+    mcpListResult(
+      await ApiResources.listAgentSessionMessages(actor, String(args.id), getLimit(args, 200), {
+        since: typeof args.since === 'string' ? args.since : null,
+      }),
+    ),
+  post_agent_session_message: (actor, args) =>
+    ApiResources.postAgentSessionMessage(actor, String(args.id), {
+      content: args.content,
+      role: args.role,
+      source: args.source,
+      author: args.author,
+    }),
 
   list_trash: async (actor, args) =>
     mcpListResult(await ApiResources.listTrash(actor, getLimit(args, 50), { kind: args.kind })),

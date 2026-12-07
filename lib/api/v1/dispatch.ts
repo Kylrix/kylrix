@@ -418,16 +418,38 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
   if (a === S.agents && (!b || b === SUB.sessions) && !c && method === 'GET') {
     const harness = params.get('harness');
     const workspaceId = workspaceIdParam(params);
+    const scopeParam = params.get('scope');
+    const scope = scopeParam === 'workspace' || scopeParam === 'personal' || scopeParam === 'all' ? scopeParam : null;
     return jsonOk(
       await ApiResources.listAgentSessions(actor, limit(), {
         harness: harness || null,
         workspaceId: workspaceId || null,
+        scope,
       }),
     );
   }
+  if (a === S.agents && b === SUB.sessions && !c && method === 'POST') {
+    return jsonOk(await ApiResources.createAgentSession(actor, await readBody()));
+  }
   if (a === S.agents && b === SUB.sessions && c && !d) {
     if (method === 'GET') return jsonOk(await ApiResources.getAgentSession(actor, c));
+    if (method === 'PATCH' || method === 'PUT') {
+      return jsonOk(await ApiResources.updateAgentSession(actor, c, await readBody()));
+    }
     if (method === 'DELETE') return jsonOk(await ApiResources.deleteAgentSession(actor, c));
+  }
+  if (a === S.agents && b === SUB.sessions && c && d === SUB.messages && !e) {
+    if (method === 'GET') {
+      const rawLimit = Number(params.get('limit') || 0);
+      return jsonOk(
+        await ApiResources.listAgentSessionMessages(actor, c, rawLimit > 0 ? rawLimit : 200, {
+          since: params.get('since'),
+        }),
+      );
+    }
+    if (method === 'POST') {
+      return jsonOk(await ApiResources.postAgentSessionMessage(actor, c, await readBody()));
+    }
   }
   if (a === S.agents && b === SUB.harness && !c && method === 'POST') {
     return jsonOk(await ApiResources.createHarnessSession(actor, await readBody()));

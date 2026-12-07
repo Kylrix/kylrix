@@ -154,10 +154,13 @@ export async function executeSidekickAction(opts: { target: { type: string; id: 
           isPublic: false,
           isGuest: false,
           isPinned: false,
+          harness: 'kylrix',
+          sessionTitle: `Sidekick · ${(target.title || target.id).slice(0, 70)}`,
+          status: 'active',
           targetType: target.type,
           targetId: target.id,
-          ...(isCustomWs ? { isWorkspace: true } : {}),
-          ...(effectivePid ? { projectId: effectivePid } : {}),
+          ...(isCustomWs || effectivePid ? { isWorkspace: true } : {}),
+          ...(effectivePid ? { projectId: effectivePid, workspaceId: effectivePid } : {}),
         });
         if (effectivePid) {
           try {
@@ -173,6 +176,24 @@ export async function executeSidekickAction(opts: { target: { type: string; id: 
     } catch (e) {
       console.error('summarize persist failed', e);
     }
+
+    try {
+      const { insertSessionMessageRow } = await import('@/lib/agentic/session-messages');
+      await insertSessionMessageRow({
+        sessionId,
+        userId: actor.$id,
+        role: 'user',
+        content: userMsg.content,
+        source: 'kylrix-web',
+      });
+      await insertSessionMessageRow({
+        sessionId,
+        userId: actor.$id,
+        role: 'assistant',
+        content: assistantMsg.content,
+        source: 'kylrix',
+      });
+    } catch {}
 
     return { success: true, result: parsed, sessionId };
   } catch (err: any) {
@@ -240,11 +261,17 @@ export async function executeSidekickChat(opts: { target: { type: string; id: st
     if (!session) {
       const sid = opts.sessionId || (opts.target.id.startsWith('search-') ? opts.target.id : ulid());
       const pid = (opts.target as any).projectId;
+      const targetWorkspaceId =
+        opts.target.type === 'workspace' &&
+        opts.target.id &&
+        !['personal', 'inbox', 'default'].includes(opts.target.id)
+          ? String(opts.target.id)
+          : undefined;
       const isCustomWs = Boolean(
         (opts.target as any).isWorkspace ||
           (pid && pid !== 'inbox' && pid !== 'personal' && pid !== 'default')
       );
-      const effectivePid = isCustomWs && pid ? String(pid) : undefined;
+      const effectivePid = targetWorkspaceId || (isCustomWs && pid ? String(pid) : undefined);
 
       try {
         session = await databases.createRow('passwordManagerDb', 'agentic_sessions', sid, {
@@ -256,10 +283,13 @@ export async function executeSidekickChat(opts: { target: { type: string; id: st
           isPublic: false,
           isGuest: false,
           isPinned: false,
+          harness: 'kylrix',
+          sessionTitle: (opts.target.title || opts.target.id || 'Session').slice(0, 80),
+          status: 'active',
           targetType: opts.target.type,
           targetId: opts.target.id,
-          ...(isCustomWs ? { isWorkspace: true } : {}),
-          ...(effectivePid ? { projectId: effectivePid } : {}),
+          ...(isCustomWs || effectivePid ? { isWorkspace: true } : {}),
+          ...(effectivePid ? { projectId: effectivePid, workspaceId: effectivePid } : {}),
         });
         if (effectivePid) {
           try {
@@ -278,7 +308,21 @@ export async function executeSidekickChat(opts: { target: { type: string; id: st
       }
     }
     if (!session) return { success: false, error: 'Could not resolve sidekick session' };
+    const sessionRowId = String((session as any).$id || (session as any).id || opts.sessionId || '');
     const history: any[] = (() => { try { return JSON.parse((session as any).chatHistory || '[]'); } catch { return []; } })();
+
+    if (sessionRowId) {
+      try {
+        const { recordSessionMessage } = await import('@/lib/agentic/session-messages');
+        await recordSessionMessage({
+          sessionId: sessionRowId,
+          userId: actor.$id,
+          role: 'user',
+          content: opts.message,
+          source: 'kylrix-web',
+        });
+      } catch {}
+    }
 
     // Use sidekick system instruction focused on object itself + chat history
     let systemInstruction = '';
@@ -337,11 +381,21 @@ When taking action (such as creating/updating notes, goals, secrets, forms, even
       prompt,
       systemInstruction,
     });
-    const newHistory = [...history, { role: 'user', content: opts.message, at: new Date().toISOString() }, { role: 'assistant', content: text, at: new Date().toISOString() }].slice(-200);
     try {
-      await databases.updateRow('passwordManagerDb', 'agentic_sessions', (session as any).$id, { chatHistory: JSON.stringify(newHistory), seen: false });
-    } catch {}
-    return { success: true, response: text, sessionId: (session as any).$id };
+      if (sessionRowId) {
+        const { recordSessionMessage } = await import('@/lib/agentic/session-messages');
+        await recordSessionMessage({
+          sessionId: sessionRowId,
+          userId: actor.$id,
+          role: 'assistant',
+          content: text,
+          source: 'kylrix',
+        });
+      }
+    } catch (persistErr) {
+      console.error('sidekick assistant persist failed', persistErr);
+    }
+    return { success: true, response: text, sessionId: sessionRowId || (session as any).$id };
   } catch (err: any) {
     console.error('executeSidekickChat failed:', err);
     return { success: false, error: getAgenticUserMessage(err) };

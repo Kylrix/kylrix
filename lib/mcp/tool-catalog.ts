@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_JSON_SCHEMA,
+  AGENT_SESSION_MESSAGE_SCHEMA,
   CHAT_MESSAGE_JSON_SCHEMA,
   CHAT_RECORD_JSON_SCHEMA,
   EVENT_RECORD_JSON_SCHEMA,
@@ -10,6 +11,10 @@ import {
   MCP_AGENT_SESSION_GET_INPUT,
   MCP_AGENT_SESSION_LIST_INPUT,
   MCP_AGENT_SESSION_LIST_OUTPUT,
+  MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
+  MCP_AGENT_SESSION_MESSAGES_LIST_INPUT,
+  MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT,
+  MCP_AGENT_SESSION_UPDATE_INPUT,
   MCP_CHAT_GET_INPUT,
   MCP_CHAT_LIST_INPUT,
   MCP_CHAT_LIST_OUTPUT,
@@ -547,10 +552,34 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   },
   {
     name: 'create_agent_session',
-    description: 'Start a new autonomous agent execution session.',
+    description:
+      'Create a shared agent session (memory thread) in personal context or a workspace. External agents can then read and post messages into it.',
     inputSchema: MCP_AGENT_SESSION_CREATE_INPUT,
     outputSchema: AGENT_SESSION_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.85 },
+  },
+  {
+    name: 'update_agent_session',
+    description: 'Rename, pin, unpin, or change the status of an agent session.',
+    inputSchema: MCP_AGENT_SESSION_UPDATE_INPUT,
+    outputSchema: AGENT_SESSION_JSON_SCHEMA,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.7 },
+  },
+  {
+    name: 'list_agent_session_messages',
+    description:
+      'Read the conversation attached to an agent session. This is the shared memory thread between the web app, Claude Code, Codex and other agents.',
+    inputSchema: MCP_AGENT_SESSION_MESSAGES_LIST_INPUT,
+    outputSchema: MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.9 },
+  },
+  {
+    name: 'post_agent_session_message',
+    description:
+      'Post a reply or note into an agent session conversation. The user sees it instantly in the Kylrix app.',
+    inputSchema: MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
+    outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },
   },
 
   // ── 13. Trash & Recovery ──

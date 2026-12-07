@@ -301,6 +301,43 @@ export function SidekickDrawer({
 
   useEffect(()=> { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }, [messages, result]);
 
+  // Keep the object thread in sync with the shared session memory. External agents
+  // (Claude Code, Codex, MCP) can post here while the drawer is open.
+  const serverMsgSigRef = useRef('');
+  useEffect(() => {
+    if (!open || !sessionId) return;
+    let cancelled = false;
+    const pull = async () => {
+      if (sending) return;
+      try {
+        const { listAgentSessionMessagesSecure } = await import('@/lib/actions/agent-sessions');
+        const rows = await listAgentSessionMessagesSecure(sessionId);
+        if (cancelled || !Array.isArray(rows) || rows.length === 0) return;
+        const mapped: ChatMsg[] = rows.map((row: any) => ({
+          id: row.id,
+          role: row.role === 'user' ? 'user' : 'assistant',
+          content: row.content,
+          at: row.createdAt || row.at || undefined,
+        }));
+        const signature = `${sessionId}:${mapped.map((m) => `${m.id}:${m.content.length}`).join('|')}`;
+        if (signature === serverMsgSigRef.current) return;
+        serverMsgSigRef.current = signature;
+        setMessages(mapped);
+        if (target) {
+          LocalEngine.cacheSet(`sidekick:chat:${target.type}:${target.id}`, mapped).catch(() => {});
+        }
+      } catch {
+        /* best-effort sync */
+      }
+    };
+    void pull();
+    const timer = window.setInterval(pull, 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, sessionId, sending, target]);
+
   const handleIntelligentAction = useCallback(async (actionType: 'goal' | 'form' | 'note', promptText?: string) => {
     if (!target) return;
     setSending(true);
@@ -543,6 +580,14 @@ export function SidekickDrawer({
             {target && (
               <div className="text-[10px] text-white/40 font-mono uppercase mt-0.5">
                 {target.type} companion
+              </div>
+            )}
+            {target && (
+              <div className="flex items-center gap-1 mt-0.5 text-[10px] font-mono text-white/35">
+                <Bot size={10} className="text-[#A855F7]" />
+                <span>{sessionId ? 'Synced to session memory' : 'Local thread'}</span>
+                <span>•</span>
+                <span>readable by Claude Code & Codex</span>
               </div>
             )}
           </div>

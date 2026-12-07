@@ -19,6 +19,12 @@ import {
 } from '@/lib/data';
 import { WorkflowDbService } from '@/lib/services/workflows';
 import {
+  listSessionMessagesForSession,
+  recordSessionMessage,
+  shapeAgentSessionSummary,
+  type AgentSessionMessageRole,
+} from '@/lib/agentic/session-messages';
+import {
   generateRandomVaultSecret,
   parseMekToBytes,
   sealRowFields,
@@ -1983,15 +1989,20 @@ export const ApiResources = {
       .map((r: any) => shapeFormListItem(r));
   },
 
-  async listAgentSessions(actor: ApiActor, limit = 25, opts?: { harness?: string | null; workspaceId?: string | null }) {
+  async listAgentSessions(
+    actor: ApiActor,
+    limit = 25,
+    opts?: { harness?: string | null; workspaceId?: string | null; scope?: 'workspace' | 'personal' | 'all' | null }
+  ) {
     requireScope(actor, 'agents:read');
+    const requestedScope = opts?.scope || (opts?.workspaceId ? 'workspace' : 'personal');
     const wsId = enforceWorkspaceJailing(actor, opts?.workspaceId);
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Personal workspace access is forbidden for jailed workspace actors');
     }
     const tables = systemTables();
 
-    if (wsId) {
+    if (wsId && requestedScope !== 'all') {
       const sessionIds = await getWorkspaceObjectIds(tables, wsId, 'agent_session');
       const seen = new Set<string>();
       const rows: any[] = [];
@@ -2006,14 +2017,18 @@ export const ApiResources = {
           rows.push(shapeAgentSessionListItem(row));
         }
       }
-      return rows.slice(0, Math.min(100, Math.max(1, limit)));
+      return rows
+        .sort((a: any, b: any) => {
+          if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        })
+        .slice(0, Math.min(100, Math.max(1, limit)));
     }
 
-    const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'agent_session');
     const queries: string[] = [
       Query.equal('userId', actor.userId),
       Query.orderDesc('$updatedAt'),
-      Query.limit(Math.min(100, Math.max(1, limit))),
+      Query.limit(500),
     ];
     if (opts?.harness) {
       requireScope(actor, 'agents:harness');
@@ -2024,10 +2039,155 @@ export const ApiResources = {
       tableId: 'agentic_sessions',
       queries,
     });
+
+    if (requestedScope === 'all') {
+      // Full personal account view: every session this human owns, including
+      // sessions stamped to workspaces they may have switched away from.
+      return res.rows
+        .filter((r: any) => !r.isMemory)
+        .sort((a: any, b: any) => {
+          if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        })
+        .slice(0, Math.min(100, Math.max(1, limit)))
+        .map((r: any) => shapeAgentSessionListItem(r));
+    }
+
+    const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'agent_session');
     return res.rows
-      .filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id))
+      .filter((r: any) => !r.isWorkspace && !r.projectId && !r.workspaceId && !linkedIds.has(r.$id))
       .map((r: any) => shapeAgentSessionListItem(r));
   },
+
+  async createAgentSession(actor: ApiActor, body: Record<string, unknown>) {
+    requireScope(actor, 'agents:write');
+    const requestedWs = body.workspaceId || body.projectId ? String(body.workspaceId || body.projectId) : null;
+    const wsId = requestedWs ? enforceWorkspaceJailing(actor, requestedWs) : null;
+    const title = String(body.title || body.context || 'New session').replace(/\s+/g, ' ').slice(0, 120).trim() || 'New session';
+    const now = new Date().toISOString();
+    const sessionId = ulid();
+    const harness = body.harness ? String(body.harness).slice(0, 64) : 'kylrix';
+    const tables = systemTables();
+    const row = await tables.createRow({
+      databaseId: FLOW_DB,
+      tableId: 'agentic_sessions',
+      rowId: sessionId,
+      data: {
+        userId: actor.userId,
+        harness,
+        context: title,
+        sessionTitle: title,
+        chatHistory: JSON.stringify([]),
+        seen: false,
+        isMemory: false,
+        isPublic: false,
+        isGuest: false,
+        isPinned: false,
+        status: 'active',
+        targetType: body.targetType ? String(body.targetType) : wsId ? 'workspace' : 'personal',
+        targetId: body.targetId ? String(body.targetId) : wsId,
+        ...(wsId ? { isWorkspace: true, projectId: wsId, workspaceId: wsId } : {}),
+        createdAt: now,
+        updatedAt: now,
+      },
+      permissions: [
+        Permission.read(Role.user(actor.userId)),
+        Permission.update(Role.user(actor.userId)),
+      ],
+    });
+    if (wsId) {
+      await linkObjectToWorkspace(tables, wsId, 'agent_session', sessionId, actor.userId, { title });
+    }
+    const seedPrompt = String(body.prompt || body.message || '').trim();
+    if (seedPrompt) {
+      try {
+        await recordSessionMessage({
+          sessionId,
+          userId: actor.userId,
+          role: 'user',
+          content: seedPrompt.slice(0, 20_000),
+          source: String(body.source || 'api').slice(0, 48),
+        });
+      } catch {
+        /* the session still exists even if the seed message fails */
+      }
+    }
+    const finalRow = (await tables
+      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: sessionId })
+      .catch(() => row)) as any;
+    return shapeAgentSessionSummary({ id: sessionId, userId: actor.userId, ...(finalRow || row as any) });
+  },
+
+  async updateAgentSession(actor: ApiActor, id: string, body: Record<string, unknown>) {
+    requireScope(actor, 'agents:write');
+    const tables = systemTables();
+    const existing = (await tables
+      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
+      .catch(() => null)) as any;
+    if (!existing || existing.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(tables, actor, 'agent_session', id, existing);
+
+    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (body.title !== undefined || body.sessionTitle !== undefined) {
+      const title = String(body.title ?? body.sessionTitle ?? '').trim().slice(0, 120);
+      if (title) {
+        patch.sessionTitle = title;
+        patch.context = title;
+      }
+    }
+    if (body.isPinned !== undefined || body.pinned !== undefined) {
+      patch.isPinned = Boolean(body.isPinned ?? body.pinned);
+    }
+    if (body.status !== undefined) patch.status = String(body.status).slice(0, 32);
+    if (typeof body.seen === 'boolean') patch.seen = body.seen;
+
+    const updated = await tables.updateRow({
+      databaseId: FLOW_DB,
+      tableId: 'agentic_sessions',
+      rowId: id,
+      data: patch,
+    });
+    return shapeAgentSessionSummary({ ...existing, ...(updated as any) });
+  },
+
+  async listAgentSessionMessages(actor: ApiActor, id: string, limit = 200, opts?: { since?: string | null }) {
+    requireScope(actor, 'agents:read');
+    const tables = systemTables();
+    const row = (await tables
+      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
+      .catch(() => null)) as any;
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(tables, actor, 'agent_session', id, row);
+    if (row.harness) requireScope(actor, 'agents:harness');
+    return listSessionMessagesForSession(row, { since: opts?.since, limit });
+  },
+
+  async postAgentSessionMessage(actor: ApiActor, id: string, body: Record<string, unknown>) {
+    requireScope(actor, 'agents:write');
+    const tables = systemTables();
+    const row = (await tables
+      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
+      .catch(() => null)) as any;
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(tables, actor, 'agent_session', id, row);
+    if (row.harness) requireScope(actor, 'agents:harness');
+
+    const content = String(body.content ?? body.message ?? body.prompt ?? '').trim();
+    if (!content) badRequest('content required');
+    const role = String(body.role || 'assistant').toLowerCase();
+    const allowedRoles: AgentSessionMessageRole[] = ['user', 'assistant', 'system', 'tool', 'agent'];
+    const message = await recordSessionMessage({
+      sessionId: id,
+      userId: actor.userId,
+      role: (allowedRoles.includes(role as AgentSessionMessageRole) ? role : 'assistant') as AgentSessionMessageRole,
+      content: content.slice(0, 20_000),
+      source: String(body.source || 'api').slice(0, 48),
+      author: body.author ? String(body.author).slice(0, 120) : null,
+      metadata: body.metadata ? JSON.stringify(body.metadata) : null,
+    });
+    return message;
+  },
+
 
   async createHarnessSession(actor: ApiActor, body: Record<string, unknown>) {
     requireScope(actor, 'agents:harness');
@@ -2122,6 +2282,22 @@ export const ApiResources = {
         seen: false,
       },
     });
+    try {
+      const { insertSessionMessageRow } = await import('@/lib/agentic/session-messages');
+      const normalizedRole = ['user', 'assistant', 'system', 'tool', 'agent'].includes(entry.role)
+        ? (entry.role as AgentSessionMessageRole)
+        : 'assistant';
+      await insertSessionMessageRow({
+        sessionId,
+        userId: actor.userId,
+        role: normalizedRole,
+        content: entry.content || JSON.stringify(entry.toolCalls ?? ''),
+        source: `harness:${row.harness}`,
+        author: row.harness,
+      });
+    } catch {
+      /* message mirror is best-effort */
+    }
     return { id: sessionId, appended: true, count: history.length };
   },
 
@@ -4509,6 +4685,16 @@ export const ApiResources = {
     requireScope(actor, 'agents:write');
     await this.getAgentSession(actor, id);
     const tables = systemTables();
+    try {
+      const { ensureAgentSessionSchema } = await import('@/lib/services/internal/agent-session-schema');
+      await ensureAgentSessionSchema();
+      const { db } = await import('@/lib/db');
+      const schemaModule = await import('@/lib/db/schema');
+      const { eq } = await import('drizzle-orm');
+      await db.delete(schemaModule.agenticSessionMessages).where(eq(schemaModule.agenticSessionMessages.sessionId, id));
+    } catch {
+      /* messages table may not exist yet on legacy deployments */
+    }
     await tables.deleteRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id });
     return { id, deleted: true };
   },

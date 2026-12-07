@@ -1,15 +1,24 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  X,
-  Sparkles,
   Bot,
-  Send,
-  CheckCircle2,
-  WifiOff,
+  Check,
+  ChevronLeft,
   Cpu,
+  FolderKanban,
+  MessageSquare,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+  User,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import { Drawer, Box } from '@/lib/openbricks/primitives';
 import { LocalEngine } from '@/lib/services/LocalEngine';
@@ -18,11 +27,20 @@ import { useNotes } from '@/context/NotesContext';
 import { useTask } from '@/context/TaskContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { AgenticMarkdown } from '@/components/agentic/AgenticMarkdown';
+import { formatRelativeTime } from '@/lib/utils/relative-time';
 import {
   executeDualPathAgent,
   WORKSPACE_SLASH_COMMANDS,
   type DualPathExecutionResult,
 } from '@/lib/agentic/offline-engine';
+import {
+  createAgentSessionSecure,
+  deleteAgentSessionSecure,
+  listAgentSessionMessagesSecure,
+  listAgentSessionsSecure,
+  updateAgentSessionSecure,
+  type AgentSessionScope,
+} from '@/lib/actions/agent-sessions';
 
 export interface WorkspaceCopilotDrawerProps {
   workspaceId: string;
@@ -32,17 +50,40 @@ export interface WorkspaceCopilotDrawerProps {
   embedded?: boolean;
 }
 
+type ChatRole = 'user' | 'assistant' | 'system' | 'tool' | 'agent';
+
 type CopilotMessage = {
   id: string;
-  role: 'user' | 'assistant';
+  role: ChatRole;
   content: string;
+  source?: string | null;
+  author?: string | null;
+  at?: string | null;
   mode?: 'online' | 'offline';
   toolCall?: {
     toolKey: string;
     specifier?: string;
     args?: Record<string, unknown>;
   };
-  at?: string;
+};
+
+type CopilotSession = {
+  id: string;
+  $id: string;
+  title: string;
+  preview: string;
+  harness: string | null;
+  status: string;
+  isPinned: boolean;
+  isWorkspace: boolean;
+  workspaceId: string | null;
+  projectId: string | null;
+  targetType: string | null;
+  targetId: string | null;
+  source: string;
+  messageCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 const QUICK_ACTION_PILLS = [
@@ -51,6 +92,42 @@ const QUICK_ACTION_PILLS = [
   { label: 'Export workspace envs', prompt: 'Export workspace envs' },
   { label: 'Provision agent key', prompt: 'Provision agent key' },
 ];
+
+const SOURCE_META: Record<string, { label: string; color: string }> = {
+  'claude-code': { label: 'Claude Code', color: '#D97757' },
+  codex: { label: 'Codex', color: '#10A37F' },
+  cursor: { label: 'Cursor', color: '#7C3AED' },
+  'kylrix-web': { label: 'Kylrix', color: '#6366F1' },
+  kylrix: { label: 'Kylrix', color: '#6366F1' },
+  api: { label: 'API', color: '#F59E0B' },
+  mcp: { label: 'MCP', color: '#38BDF8' },
+  offline: { label: 'Offline', color: '#FBBF24' },
+  history: { label: 'Earlier', color: '#9B9691' },
+};
+
+function sourceMeta(source?: string | null) {
+  if (!source) return null;
+  const key = source.toLowerCase();
+  return SOURCE_META[key] || { label: source, color: '#9B9691' };
+}
+
+function isPersonalContext(workspaceId: string) {
+  return !workspaceId || workspaceId === 'personal';
+}
+
+function defaultScope(_workspaceId: string): AgentSessionScope {
+  // Open on All so a session is never "missing" after a workspace switch. The
+  // tabs still narrow to Workspace or Personal in one tap.
+  return 'all';
+}
+
+function sessionSignature(rows: CopilotSession[]) {
+  return rows.map((row) => `${row.id}:${row.title}:${row.isPinned ? 1 : 0}:${row.updatedAt || ''}`).join('|');
+}
+
+function messageSignature(rows: CopilotMessage[]) {
+  return rows.map((row) => `${row.id}:${row.content.length}`).join('|');
+}
 
 export function WorkspaceCopilotDrawer({
   workspaceId,
@@ -65,18 +142,38 @@ export function WorkspaceCopilotDrawer({
   const { tasks = [] } = useTask();
   const { open: openUnified } = useUnifiedDrawer();
 
-  const [input, setInput] = useState('');
+  const personalContext = isPersonalContext(workspaceId);
+  const [scope, setScope] = useState<AgentSessionScope>(() => defaultScope(workspaceId));
+  const [view, setView] = useState<'sessions' | 'chat'>('sessions');
+  const [sessions, setSessions] = useState<CopilotSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
+  const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const [isOfflineMode, setIsOfflineMode] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // Monitor connectivity
+  const listRef = useRef<HTMLDivElement>(null);
+  const prevCountRef = useRef(0);
+  const sessionSigRef = useRef('');
+  const messageSigRef = useRef('');
+  const sendingRef = useRef(false);
+
   useEffect(() => {
-    const updateOnlineStatus = () => {
-      setIsOfflineMode(!navigator.onLine);
-    };
+    sendingRef.current = sending;
+  }, [sending]);
+
+  const effectiveScope: AgentSessionScope =
+    personalContext && scope === 'workspace' ? 'personal' : scope;
+  const activeSession = sessions.find((row) => row.id === activeSessionId) || null;
+  const tabs: AgentSessionScope[] = personalContext ? ['personal', 'all'] : ['workspace', 'personal', 'all'];
+
+  useEffect(() => {
+    const updateOnlineStatus = () => setIsOfflineMode(!navigator.onLine);
     updateOnlineStatus();
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
@@ -86,7 +183,6 @@ export function WorkspaceCopilotDrawer({
     };
   }, []);
 
-  // Screen size tracking
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
     handleResize();
@@ -94,257 +190,712 @@ export function WorkspaceCopilotDrawer({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Hydrate chat from LocalEngine for instant 0ms launch
-  const chatCacheKey = `workspace_copilot:chat:${workspaceId}`;
-  useEffect(() => {
-    if (!open) return;
-    LocalEngine.cacheGet<CopilotMessage[]>(chatCacheKey)
-      .then((cached) => {
-        if (Array.isArray(cached) && cached.length) {
-          setMessages(cached);
-        } else {
-          // Default welcoming greeting
-          setMessages([
-            {
-              id: `welcome_${workspaceId}`,
-              role: 'assistant',
-              content: `Welcome to **Kylrix Copilot** for **${workspaceTitle}**.\n\nI can autonomously manage ideas, goals, secrets, search ecosystem data, and automate workflows across your entire workspace.\n\nType a command or pick a quick action below.`,
-              mode: 'online',
-              at: new Date().toISOString(),
-            },
-          ]);
+  const loadSessions = useCallback(
+    async (targetScope: AgentSessionScope, opts?: { silent?: boolean }) => {
+      if (!user?.$id) return;
+      const cacheKey = `f_agent_sessions_${user.$id}_${targetScope}_${workspaceId}`;
+      if (!opts?.silent) {
+        setLoadingSessions(true);
+        LocalEngine.cacheGet<CopilotSession[]>(cacheKey)
+          .then((cached) => {
+            if (!Array.isArray(cached) || !cached.length) return;
+            const signature = sessionSignature(cached);
+            if (signature !== sessionSigRef.current) {
+              sessionSigRef.current = signature;
+              setSessions(cached);
+            }
+          })
+          .catch(() => {});
+      }
+      try {
+        const rows = (await listAgentSessionsSecure({
+          scope: targetScope,
+          workspaceId: personalContext ? null : workspaceId,
+        })) as CopilotSession[];
+        const signature = sessionSignature(rows);
+        if (signature !== sessionSigRef.current) {
+          sessionSigRef.current = signature;
+          setSessions(rows);
         }
-      })
-      .catch(() => {});
-  }, [open, workspaceId, workspaceTitle, chatCacheKey]);
+        LocalEngine.cacheSet(cacheKey, rows).catch(() => {});
+      } catch (err: any) {
+        if (!opts?.silent && !sessionSigRef.current) {
+          setError(err?.message || 'Could not load agent sessions.');
+        }
+      } finally {
+        if (!opts?.silent) setLoadingSessions(false);
+      }
+    },
+    [user?.$id, workspaceId, personalContext]
+  );
 
-  // Auto-scroll on new message
+  const loadMessages = useCallback(async (sessionId: string, opts?: { silent?: boolean }) => {
+    const cacheKey = `f_agent_msgs_${sessionId}`;
+    if (!opts?.silent) {
+      LocalEngine.cacheGet<CopilotMessage[]>(cacheKey)
+        .then((cached) => {
+          if (!Array.isArray(cached) || !cached.length) return;
+          const signature = messageSignature(cached);
+          if (signature !== messageSigRef.current) {
+            messageSigRef.current = signature;
+            setMessages(cached);
+          }
+        })
+        .catch(() => {});
+    }
+    try {
+      const rows = (await listAgentSessionMessagesSecure(sessionId)) as any[];
+      const mapped = rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        content: row.content,
+        source: row.source,
+        author: row.author,
+        at: row.at || row.createdAt || null,
+      }));
+      const signature = messageSignature(mapped);
+      if (signature !== messageSigRef.current) {
+        messageSigRef.current = signature;
+        setMessages(mapped);
+      }
+      LocalEngine.cacheSet(cacheKey, mapped).catch(() => {});
+    } catch {
+      /* keep cached thread */
+    }
+  }, []);
+
   useEffect(() => {
-    if (listRef.current) {
+    if (!open || !user?.$id) return;
+    const nextScope = defaultScope(workspaceId);
+    setScope(nextScope);
+    setView('sessions');
+    setActiveSessionId(null);
+    setMessages([]);
+    setError(null);
+    sessionSigRef.current = '';
+    messageSigRef.current = '';
+    void loadSessions(nextScope);
+  }, [open, user?.$id, workspaceId, loadSessions]);
+
+  useEffect(() => {
+    const grew = messages.length > prevCountRef.current;
+    prevCountRef.current = messages.length;
+    if ((grew || sending) && listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, [messages, sending]);
 
+  useEffect(() => {
+    if (!open || view !== 'chat' || !activeSessionId) return;
+    let cancelled = false;
+    const pull = async () => {
+      if (sendingRef.current) return;
+      try {
+        const rows = (await listAgentSessionMessagesSecure(activeSessionId)) as any[];
+        if (cancelled) return;
+        const mapped = rows.map((row) => ({
+          id: row.id,
+          role: row.role,
+          content: row.content,
+          source: row.source,
+          author: row.author,
+          at: row.at || row.createdAt || null,
+        }));
+        const signature = messageSignature(mapped);
+        if (signature !== messageSigRef.current) {
+          messageSigRef.current = signature;
+          setMessages(mapped);
+        }
+      } catch {
+        /* polling is best-effort */
+      }
+    };
+    const timer = window.setInterval(pull, 9000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, view, activeSessionId]);
+
+  const switchScope = (next: AgentSessionScope) => {
+    setScope(next);
+    setView('sessions');
+    setActiveSessionId(null);
+    setMessages([]);
+    sessionSigRef.current = '';
+    messageSigRef.current = '';
+    void loadSessions(next);
+  };
+
+  const openSession = (sessionId: string) => {
+    setActiveSessionId(sessionId);
+    setView('chat');
+    setError(null);
+    messageSigRef.current = '';
+    setMessages([]);
+    void loadMessages(sessionId);
+  };
+
+  const backToSessions = () => {
+    setView('sessions');
+    setActiveSessionId(null);
+    setMessages([]);
+    void loadSessions(effectiveScope, { silent: true });
+  };
+
+  const workspaceTargetId = effectiveScope === 'personal' || personalContext ? null : workspaceId;
+
+  const startNewSession = async () => {
+    if (sending) return;
+    setError(null);
+    try {
+      const row = (await createAgentSessionSecure({
+        title: 'New session',
+        workspaceId: workspaceTargetId,
+        workspaceTitle,
+      })) as CopilotSession;
+      sessionSigRef.current = '';
+      setSessions((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+      openSession(row.id);
+    } catch (err: any) {
+      setError(err?.message || 'Could not create a session.');
+    }
+  };
+
+  const renameSession = async (sessionId: string, title: string) => {
+    const nextTitle = title.replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!nextTitle) return;
+    setRenamingId(null);
+    setSessions((prev) => prev.map((row) => (row.id === sessionId ? { ...row, title: nextTitle } : row)));
+    try {
+      await updateAgentSessionSecure(sessionId, { title: nextTitle });
+      sessionSigRef.current = '';
+    } catch (err: any) {
+      setError(err?.message || 'Could not rename the session.');
+    }
+  };
+
+  const togglePin = async (session: CopilotSession) => {
+    const nextPinned = !session.isPinned;
+    setSessions((prev) => {
+      const next = prev.map((row) => (row.id === session.id ? { ...row, isPinned: nextPinned } : row));
+      return next.sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+        return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+      });
+    });
+    try {
+      await updateAgentSessionSecure(session.id, { isPinned: nextPinned });
+      sessionSigRef.current = '';
+    } catch (err: any) {
+      setError(err?.message || 'Could not update the session.');
+      void loadSessions(effectiveScope, { silent: true });
+    }
+  };
+
+  const removeSession = async (session: CopilotSession) => {
+    if (typeof window !== 'undefined' && !window.confirm(`Delete "${session.title}"? Its messages go with it.`)) {
+      return;
+    }
+    if (activeSessionId === session.id) backToSessions();
+    setSessions((prev) => prev.filter((row) => row.id !== session.id));
+    try {
+      await deleteAgentSessionSecure(session.id);
+      sessionSigRef.current = '';
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete the session.');
+      void loadSessions(effectiveScope, { silent: true });
+    }
+  };
+
   const handleSend = async (overridePrompt?: string) => {
-    const promptToSend = (overridePrompt || input).trim();
-    if (!promptToSend || sending) return;
+    const text = (overridePrompt || input).trim();
+    if (!text || sending) return;
 
     setSending(true);
+    setError(null);
     setInput('');
-
-    const userMsg: CopilotMessage = {
-      id: `u_${Date.now()}`,
-      role: 'user',
-      content: promptToSend,
-      at: new Date().toISOString(),
-    };
-
-    const nextMessages = [...messages, userMsg];
-    setMessages(nextMessages);
-    LocalEngine.cacheSet(chatCacheKey, nextMessages).catch(() => {});
+    const optimisticId = `local_${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: optimisticId, role: 'user', content: text, source: 'kylrix-web', at: new Date().toISOString() },
+    ]);
+    let sessionId = activeSessionId;
+    let createdNew = false;
 
     try {
-      // Setup online executor wrapping executeSidekickChat in workspace mode
-      const onlineExecutor = async (text: string) => {
-        const { account } = await import('@/lib/data');
-        const jwt = await account.createJWT().then((r: any) => r.jwt || '').catch(() => undefined);
-        const { executeSidekickChat } = await import('@/lib/actions/sidekick');
-        const res = await executeSidekickChat({
-          target: {
-            type: 'workspace',
-            id: workspaceId,
-            title: workspaceTitle,
-          },
-          message: text,
-          jwt,
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const executionResult: DualPathExecutionResult = await executeDualPathAgent({
+          prompt: text,
+          workspaceId,
+          workspaceTitle,
+          userId: user?.$id,
+          onlineExecutor: async () => ({ success: false, error: 'offline' }),
         });
-
-        if (res.success && (res.response || (res as any).result)) {
-          const raw = res.response || JSON.stringify((res as any).result);
-          return { success: true, response: raw };
-        }
-        return { success: false, error: res.error || 'Server execution failed' };
-      };
-
-      // Dual-path dispatch
-      const executionResult: DualPathExecutionResult = await executeDualPathAgent({
-        prompt: promptToSend,
-        workspaceId,
-        workspaceTitle,
-        userId: user?.$id,
-        onlineExecutor,
-      });
-
-      const assistantMsg: CopilotMessage = {
-        id: `a_${Date.now()}`,
-        role: 'assistant',
-        content: executionResult.response,
-        mode: executionResult.mode,
-        toolCall: executionResult.toolCall,
-        at: new Date().toISOString(),
-      };
-
-      const updatedHistory = [...nextMessages, assistantMsg];
-      setMessages(updatedHistory);
-      LocalEngine.cacheSet(chatCacheKey, updatedHistory).catch(() => {});
-
-      // If a toolCall was generated, run client side tool execution
-      if (executionResult.toolCall?.toolKey) {
-        try {
-          const { executeAgenticToolCallWithToast } = await import('@/lib/agentic/client-executor');
-          await executeAgenticToolCallWithToast(
-            {
-              toolKey: executionResult.toolCall.toolKey,
-              specifier: executionResult.toolCall.specifier,
-              args: executionResult.toolCall.args || {},
-            },
-            {
-              user: user ? { $id: user.$id } : null,
-              router,
-              notes,
-              tasks,
-              openDrawer: (type: string, payload?: Record<string, unknown>) => {
-                openUnified(type as any, payload);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `offline_${Date.now()}`,
+            role: 'assistant',
+            content: executionResult.response,
+            mode: executionResult.mode,
+            source: 'offline',
+            at: new Date().toISOString(),
+            toolCall: executionResult.toolCall,
+          },
+        ]);
+        if (executionResult.toolCall?.toolKey) {
+          try {
+            const { executeAgenticToolCallWithToast } = await import('@/lib/agentic/client-executor');
+            await executeAgenticToolCallWithToast(
+              {
+                toolKey: executionResult.toolCall.toolKey,
+                specifier: executionResult.toolCall.specifier,
+                args: executionResult.toolCall.args || {},
               },
-            }
-          );
-        } catch (toolErr) {
-          console.warn('[WorkspaceCopilot] Client tool executor warning:', toolErr);
+              {
+                user: user ? { $id: user.$id } : null,
+                router,
+                notes,
+                tasks,
+                openDrawer: (type: string, payload?: Record<string, unknown>) => {
+                  openUnified(type as any, payload);
+                },
+              }
+            );
+          } catch (toolErr) {
+            console.warn('[WorkspaceCopilot] Client tool executor warning:', toolErr);
+          }
         }
+        return;
       }
+
+      if (!sessionId) {
+        const row = (await createAgentSessionSecure({
+          title: 'New session',
+          workspaceId: workspaceTargetId,
+          workspaceTitle,
+        })) as CopilotSession;
+        sessionId = row.id;
+        createdNew = true;
+        sessionSigRef.current = '';
+        setSessions((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+        setActiveSessionId(row.id);
+        setView('chat');
+      }
+
+      const { executeSidekickChat } = await import('@/lib/actions/sidekick');
+      const res = await executeSidekickChat({
+        target: {
+          type: 'workspace',
+          id: workspaceId || 'personal',
+          title: workspaceTitle,
+        },
+        message: text,
+        sessionId,
+      });
+      if (!res.success) {
+        throw new Error(res.error || 'The agent could not answer.');
+      }
+
+      if (createdNew) {
+        void renameSession(sessionId, text.slice(0, 60));
+      }
+      await loadMessages(sessionId);
+      void loadSessions(effectiveScope, { silent: true });
     } catch (err: any) {
       console.error('[WorkspaceCopilot] Execution failure:', err);
-      const errMsg: CopilotMessage = {
-        id: `e_${Date.now()}`,
-        role: 'assistant',
-        content: `Error processing request: ${err?.message || 'Unknown error'}`,
-        at: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, errMsg]);
+      setError(err?.message || 'Something went wrong. Your message was not sent.');
+      if (createdNew && sessionId) {
+        setSessions((prev) => prev.filter((row) => row.id !== sessionId));
+        setActiveSessionId(null);
+        setView('sessions');
+        setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
+        void deleteAgentSessionSecure(sessionId).catch(() => {});
+      }
     } finally {
       setSending(false);
     }
   };
 
-  const content = (
-    <div className="h-full flex flex-col bg-[#0A0908] overflow-hidden text-white font-satoshi">
-      {/* Copilot Header */}
-      <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-[#0A0908]">
-        <div className="flex items-center gap-3 min-w-0">
+  const renderSessionRow = (session: CopilotSession) => {
+    const pinned = session.isPinned;
+    const isRenaming = renamingId === session.id;
+    const meta = session.harness ? sourceMeta(session.harness) : null;
+    return (
+      <div
+        key={session.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          if (!isRenaming) openSession(session.id);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !isRenaming) openSession(session.id);
+        }}
+        className="group w-full text-left rounded-2xl border border-white/[0.07] bg-[#121110] hover:bg-[#181511] hover:border-white/20 transition-colors cursor-pointer px-3.5 py-3 flex items-start gap-3"
+      >
+        <div className="w-8 h-8 rounded-xl bg-[#6366F1]/12 border border-[#6366F1]/25 flex items-center justify-center shrink-0 mt-0.5">
+          <MessageSquare size={14} className="text-[#818CF8]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          {isRenaming ? (
+            <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+              <input
+                autoFocus
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') renameSession(session.id, renameValue);
+                  if (event.key === 'Escape') setRenamingId(null);
+                }}
+                className="flex-1 min-w-0 bg-[#0A0908] border border-[#6366F1]/50 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
+              />
+              <button
+                type="button"
+                aria-label="Save name"
+                onClick={() => renameSession(session.id, renameValue)}
+                className="w-6 h-6 rounded-md bg-[#6366F1]/20 text-[#C7D2FE] flex items-center justify-center"
+              >
+                <Check size={12} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 min-w-0">
+              {pinned && <Pin size={11} className="text-[#F472B6] shrink-0" />}
+              <span className="text-[13px] font-bold text-white truncate">{session.title}</span>
+              {meta && (
+                <span
+                  className="ml-auto shrink-0 text-[9px] font-mono font-bold uppercase tracking-wide px-1.5 py-0.5 rounded"
+                  style={{ color: meta.color, backgroundColor: `${meta.color}1A` }}
+                >
+                  {meta.label}
+                </span>
+              )}
+            </div>
+          )}
+          <p className="text-[11px] text-white/45 truncate mt-0.5">
+            {session.preview || 'No messages yet — start the conversation.'}
+          </p>
+          <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-white/30">
+            <span>{session.updatedAt ? formatRelativeTime(session.updatedAt) : 'new'}</span>
+            <span>•</span>
+            <span>
+              {session.messageCount} {session.messageCount === 1 ? 'message' : 'messages'}
+            </span>
+            {session.isWorkspace && (
+              <>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <FolderKanban size={9} />
+                  workspace
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+          <button
+            type="button"
+            aria-label={pinned ? 'Unpin session' : 'Pin session'}
+            onClick={(event) => {
+              event.stopPropagation();
+              void togglePin(session);
+            }}
+            className="w-7 h-7 rounded-lg hover:bg-white/10 text-white/40 hover:text-[#F472B6] flex items-center justify-center"
+          >
+            {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+          </button>
+          <button
+            type="button"
+            aria-label="Rename session"
+            onClick={(event) => {
+              event.stopPropagation();
+              setRenamingId(session.id);
+              setRenameValue(session.title);
+            }}
+            className="w-7 h-7 rounded-lg hover:bg-white/10 text-white/40 hover:text-white flex items-center justify-center"
+          >
+            <Pencil size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label="Delete session"
+            onClick={(event) => {
+              event.stopPropagation();
+              void removeSession(session);
+            }}
+            className="w-7 h-7 rounded-lg hover:bg-red-500/15 text-white/40 hover:text-red-300 flex items-center justify-center"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const header = (
+    <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-[#0A0908]">
+      <div className="flex items-center gap-3 min-w-0">
+        {view === 'chat' ? (
+          <button
+            type="button"
+            onClick={backToSessions}
+            aria-label="Back to sessions"
+            className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center shrink-0"
+          >
+            <ChevronLeft size={16} />
+          </button>
+        ) : (
           <div className="w-9 h-9 rounded-xl bg-[#6366F1]/15 border border-[#6366F1]/30 flex items-center justify-center shrink-0">
             <Bot size={18} className="text-[#6366F1]" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-clash font-extrabold text-sm text-white tracking-tight truncate">
-                Kylrix Copilot
-              </span>
-              <span className="text-[10px] font-mono text-white/40">•</span>
-              <span className="text-xs font-semibold text-white/70 truncate max-w-[140px]">
-                {workspaceTitle}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                APK Active
-              </span>
-              <span className="text-[10px] text-white/40 font-mono">
-                Tokens: Dynamic
-              </span>
-            </div>
+        )}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-clash font-extrabold text-sm text-white tracking-tight truncate">
+              {view === 'chat' ? activeSession?.title || 'Agent session' : 'Agent sessions'}
+            </span>
+            {view === 'sessions' && <span className="text-[10px] font-mono text-white/40">•</span>}
+            {view === 'sessions' && (
+              <span className="text-xs font-semibold text-white/70 truncate max-w-[140px]">{workspaceTitle}</span>
+            )}
           </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isOfflineMode && (
-            <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
-              <WifiOff size={12} />
-              <span>Offline Engine</span>
-            </div>
-          )}
-          <button
-            onClick={onClose}
-            aria-label="Close Workspace Copilot"
-            className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
+          <p className="text-[10px] text-white/40 font-mono mt-0.5 truncate">
+            {view === 'chat'
+              ? 'Shared memory — Claude Code, Codex and MCP agents can read and reply'
+              : 'One place for every agent conversation in this context'}
+          </p>
         </div>
       </div>
-
-      {/* Quick Action Pills */}
-      <div className="px-4 py-2 border-b border-white/[0.05] bg-[#121110] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-        {QUICK_ACTION_PILLS.map((pill) => (
-          <button
-            key={pill.label}
-            onClick={() => handleSend(pill.prompt)}
-            disabled={sending}
-            className="px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-[#6366F1]/15 border border-white/[0.08] hover:border-[#6366F1]/30 text-[11px] font-medium text-white/80 hover:text-white transition-all whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            {pill.label}
-          </button>
-        ))}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {isOfflineMode && (
+          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+            <WifiOff size={12} />
+            <span className="hidden sm:inline">Offline</span>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close agent sessions"
+          className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <X size={16} />
+        </button>
       </div>
+    </div>
+  );
 
-      {/* Messages Stream */}
-      <div
-        ref={listRef}
-        className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4 min-h-0"
-      >
-        {messages.map((m) => {
-          const isUser = m.role === 'user';
+  const sessionsView = (
+    <>
+      <div className="px-4 pt-3 pb-2 flex items-center gap-1.5 shrink-0">
+        {tabs.map((tab) => {
+          const isActive = effectiveScope === tab;
+          const label = tab === 'workspace' ? 'Workspace' : tab === 'personal' ? 'Personal' : 'All';
+          const Icon = tab === 'workspace' ? FolderKanban : tab === 'personal' ? User : Sparkles;
           return (
-            <div
-              key={m.id}
-              className={`flex flex-col gap-1 max-w-[88%] ${isUser ? 'self-end items-end' : 'self-start items-start'}`}
+            <button
+              key={tab}
+              type="button"
+              onClick={() => switchScope(tab)}
+              aria-pressed={isActive}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                isActive
+                  ? 'bg-[#6366F1]/20 border-[#6366F1]/50 text-white'
+                  : 'bg-white/[0.03] border-white/10 text-white/55 hover:text-white hover:border-white/25'
+              }`}
             >
-              <div
-                className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
-                  isUser
-                    ? 'bg-[#6366F1] text-white shadow-sm font-medium'
-                    : 'bg-[#161412] border border-white/[0.08] text-white/90 shadow-sm'
-                }`}
-              >
-                <AgenticMarkdown content={m.content} />
-
-                {/* Tool Invocation Feedback Card */}
-                {m.toolCall && (
-                  <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center gap-2 text-[11px] font-mono text-[#818CF8]">
-                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                    <span className="font-bold">Tool Executed:</span>
-                    <span className="truncate">{m.toolCall.toolKey}</span>
-                  </div>
-                )}
-              </div>
-
-              {!isUser && m.mode === 'offline' && (
-                <div className="flex items-center gap-1 text-[10px] text-amber-400/80 px-1 font-mono">
-                  <Cpu size={10} />
-                  <span>Executed locally via Offline Engine</span>
-                </div>
-              )}
-            </div>
+              <Icon size={12} />
+              {label}
+            </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => void startNewSession()}
+          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white text-[11px] font-extrabold transition-colors shrink-0"
+        >
+          <Plus size={13} strokeWidth={2.5} />
+          New
+        </button>
+      </div>
 
-        {sending && (
-          <div className="self-start flex items-center gap-2 rounded-2xl bg-[#161412] border border-white/[0.08] px-4 py-3 text-xs text-white/60 animate-pulse">
-            <Sparkles size={14} className="text-[#6366F1] animate-spin" />
-            <span>Kylrix Copilot thinking…</span>
+      <div className="px-4 pb-2 shrink-0">
+        <p className="text-[10px] leading-relaxed text-white/35 font-mono">
+          {effectiveScope === 'workspace'
+            ? 'Sessions here travel with this workspace. Switch workspaces and they stay put.'
+            : effectiveScope === 'personal'
+              ? 'Personal sessions follow you everywhere. Workspace sessions live under their workspace.'
+              : 'Everything you own in one list, so a session never looks lost after a workspace switch.'}
+        </p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 pb-4 flex flex-col gap-2 min-h-0">
+        {loadingSessions && sessions.length === 0 ? (
+          <div className="p-6 text-center text-white/40 text-xs font-semibold">Loading sessions…</div>
+        ) : sessions.length === 0 ? (
+          <div className="mt-6 p-6 rounded-3xl border border-white/[0.07] bg-[#121110] text-center flex flex-col items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#6366F1]/12 border border-[#6366F1]/25 flex items-center justify-center">
+              <MessageSquare size={18} className="text-[#818CF8]" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-white">No sessions here yet</p>
+              <p className="text-[11px] text-white/45 leading-relaxed max-w-[280px] mx-auto">
+                {effectiveScope === 'workspace'
+                  ? 'Start a session for this workspace. Anything you write is available to your external agents too.'
+                  : effectiveScope === 'personal'
+                    ? 'Start a personal session. It stays with you in every workspace.'
+                    : 'Nothing yet. Create a session and it will show up here.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void startNewSession()}
+              className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-extrabold"
+            >
+              <Plus size={14} strokeWidth={2.5} />
+              New session
+            </button>
           </div>
+        ) : (
+          sessions.map(renderSessionRow)
         )}
       </div>
 
-      {/* Slash command helpers */}
+      <div className="p-4 border-t border-white/[0.08] bg-[#0A0908] shrink-0">
+        <div className="flex items-center gap-2">
+          <input
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void handleSend();
+              }
+            }}
+            placeholder="Start a new session — write the first prompt…"
+            className="flex-1 bg-[#161412] border border-white/[0.08] rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-[#6366F1] min-w-0 font-satoshi"
+          />
+          <button
+            type="button"
+            onClick={() => void handleSend()}
+            disabled={sending || !input.trim()}
+            aria-label="Start session"
+            className="px-4 py-3 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] disabled:opacity-40 text-white font-bold flex items-center justify-center shrink-0 cursor-pointer transition-all"
+          >
+            <Send size={16} />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
+  const chatView = (
+    <>
+      {messages.length === 0 ? (
+        <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col items-center justify-center gap-4 min-h-0">
+          <div className="w-12 h-12 rounded-2xl bg-[#6366F1]/12 border border-[#6366F1]/25 flex items-center justify-center">
+            <Sparkles size={20} className="text-[#818CF8]" />
+          </div>
+          <div className="text-center space-y-1.5 max-w-[300px]">
+            <p className="text-sm font-bold text-white">This session is empty</p>
+            <p className="text-[11px] text-white/45 leading-relaxed">
+              Write what you want here — from your phone, desktop, or through Claude Code and Codex. They read this
+              thread and can reply right inside it.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {QUICK_ACTION_PILLS.map((pill) => (
+              <button
+                key={pill.label}
+                type="button"
+                onClick={() => void handleSend(pill.prompt)}
+                disabled={sending}
+                className="px-2.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-[#6366F1]/15 border border-white/[0.08] hover:border-[#6366F1]/30 text-[11px] font-medium text-white/80 hover:text-white transition-all whitespace-nowrap disabled:opacity-50"
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4 min-h-0">
+          {messages.map((message) => {
+            const isUser = message.role === 'user';
+            const isSystem = message.role === 'system' || message.role === 'tool';
+            const meta = sourceMeta(message.source);
+            if (isSystem) {
+              return (
+                <div key={message.id} className="self-center max-w-[88%] text-center">
+                  <p className="text-[10px] font-mono text-white/30 leading-relaxed whitespace-pre-wrap">
+                    {message.content}
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div
+                key={message.id}
+                className={`flex flex-col gap-1 max-w-[88%] ${isUser ? 'self-end items-end' : 'self-start items-start'}`}
+              >
+                {!isUser && meta && (
+                  <span
+                    className="text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                    style={{ color: meta.color, backgroundColor: `${meta.color}1A` }}
+                  >
+                    {meta.label}
+                    {message.author ? ` · ${message.author}` : ''}
+                  </span>
+                )}
+                <div
+                  className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
+                    isUser
+                      ? 'bg-[#6366F1] text-white shadow-sm font-medium'
+                      : 'bg-[#161412] border border-white/[0.08] text-white/90 shadow-sm'
+                  }`}
+                >
+                  <AgenticMarkdown content={message.content} />
+                  {message.toolCall && (
+                    <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center gap-2 text-[11px] font-mono text-[#818CF8]">
+                      <Check size={13} className="text-emerald-400 shrink-0" />
+                      <span className="font-bold">Tool:</span>
+                      <span className="truncate">{message.toolCall.toolKey}</span>
+                    </div>
+                  )}
+                </div>
+                <div className={`flex items-center gap-1.5 text-[10px] text-white/30 px-1 font-mono ${isUser ? 'justify-end' : ''}`}>
+                  {message.at && <span>{formatRelativeTime(message.at)}</span>}
+                  {message.mode === 'offline' && (
+                    <>
+                      <span>•</span>
+                      <span className="flex items-center gap-1 text-amber-400/80">
+                        <Cpu size={9} />
+                        offline engine
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {sending && (
+            <div className="self-start flex items-center gap-2 rounded-2xl bg-[#161412] border border-white/[0.08] px-4 py-3 text-xs text-white/60 animate-pulse">
+              <Sparkles size={14} className="text-[#6366F1] animate-spin" />
+              <span>Kylrix is thinking…</span>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="px-4 py-1.5 bg-[#121110] border-t border-white/[0.05] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-        <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 mr-1">
-          Commands:
-        </span>
+        <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 mr-1">Commands:</span>
         {WORKSPACE_SLASH_COMMANDS.map((chip) => (
           <button
             key={chip.label}
+            type="button"
             onClick={() => setInput(chip.command)}
-            className="px-2 py-0.5 rounded-md bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] text-[10px] font-mono text-white/60 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="px-2 py-0.5 rounded-md bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] text-[10px] font-mono text-white/60 hover:text-white transition-colors whitespace-nowrap"
             title={chip.description}
           >
             {chip.label}
@@ -352,31 +903,46 @@ export function WorkspaceCopilotDrawer({
         ))}
       </div>
 
-      {/* Input Composer */}
       <div className="p-4 border-t border-white/[0.08] bg-[#0A0908] shrink-0">
         <div className="flex items-center gap-2">
           <input
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSend();
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void handleSend();
               }
             }}
-            placeholder={`Ask Copilot across ${workspaceTitle} (or type /idea, /goal)…`}
+            placeholder="Message this session…"
             className="flex-1 bg-[#161412] border border-white/[0.08] rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-[#6366F1] min-w-0 font-satoshi"
           />
           <button
-            onClick={() => handleSend()}
+            type="button"
+            onClick={() => void handleSend()}
             disabled={sending || !input.trim()}
-            aria-label="Send prompt to Workspace Copilot"
+            aria-label="Send message"
             className="px-4 py-3 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] disabled:opacity-40 text-white font-bold flex items-center justify-center shrink-0 cursor-pointer transition-all"
           >
             <Send size={16} />
           </button>
         </div>
+        <p className="mt-1.5 text-[10px] text-white/25 font-mono text-center">
+          Session memory syncs across your devices and agents. External tool transcripts are not uploaded.
+        </p>
       </div>
+    </>
+  );
+
+  const content = (
+    <div className="h-full flex flex-col bg-[#0A0908] overflow-hidden text-white font-satoshi">
+      {header}
+      {error && (
+        <div className="mx-4 mt-2 px-3 py-2 rounded-xl bg-red-950/50 border border-red-500/40 text-red-200 text-[11px] font-semibold">
+          {error}
+        </div>
+      )}
+      {view === 'sessions' ? sessionsView : chatView}
     </div>
   );
 
@@ -390,7 +956,7 @@ export function WorkspaceCopilotDrawer({
         active={open}
         sidebarKey={`workspace-copilot-${workspaceId}`}
         width={520}
-        title="Workspace Copilot"
+        title="Agent Sessions"
       >
         {content}
       </NativeSidebarMount>
@@ -404,8 +970,8 @@ export function WorkspaceCopilotDrawer({
       onClose={onClose}
       PaperProps={{
         sx: {
-          height: '84dvh',
-          maxHeight: '90dvh',
+          height: '88dvh',
+          maxHeight: '92dvh',
           bgcolor: '#0A0908',
           borderTop: '1px solid rgba(255,255,255,0.08)',
           borderTopLeftRadius: '24px',

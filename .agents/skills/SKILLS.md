@@ -91,6 +91,6 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | Skill | Description |
 |---|---|
 | `agents` | Autonomous AI agents, zero-trust provisioning keys, client-side MEK derivation, and sovereign multi-chain identity. |
-| `agentic.runtime` | In-app agent runtime, agent drawers, tools registry, execution sandboxing, and Vercel AI SDK integration. |
+| `agentic.runtime` | In-app agent runtime: agentic sessions + session messages (shared memory for web, Claude Code, Codex, MCP), agent drawers, tools registry, execution sandboxing, and Vercel AI SDK integration. |
 | `ota` | Ota governance framework, contracts (`ota.yaml`), doctor verification, and run workflows. |
 | `vercel` | Safe Vercel CLI workflows, production/preview deployment guidelines, and environment variable rules. |

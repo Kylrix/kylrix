@@ -609,6 +609,23 @@ export const agenticSessions = sqliteTable('agentic_sessions', {
   index('idx_agentic_sessions_target_created').on(table.targetId, table.createdAt),
 ]);
 
+export const agenticSessionMessages = sqliteTable('agentic_session_messages', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull(),
+  userId: text('user_id').notNull(),
+  role: text('role').notNull(),
+  content: text('content').notNull(),
+  source: text('source'),
+  author: text('author'),
+  metadata: text('metadata'),
+  blocks: text('blocks'),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
+}, (table) => [
+  index('idx_agentic_session_messages_session').on(table.sessionId, table.createdAt),
+  index('idx_agentic_session_messages_user').on(table.userId, table.createdAt),
+]);
+
 export const toolCalls = sqliteTable('tool_calls', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
