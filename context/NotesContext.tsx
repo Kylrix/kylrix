@@ -26,7 +26,6 @@ import {
   isEphemeralComposeNoteId,
   markNotePersistedRemote} from '@/lib/notes/compose-draft-registry';
 import {
-  mergeServerPageWithLocalCopy,
   sortPinnedThenCreatedAt} from '@/lib/sync/local-copy-sync';
 import { autonomicSyncEngine } from '@/lib/services/sync-engine';
 import { registerLiveNoteGetter } from '@/lib/sync/pending-sync-bridge';
@@ -43,39 +42,71 @@ type LiveEditGuard = {
   at: number;
 };
 
-function mergeFetchedNotesWithLocalDrafts(
-  serverBatch: Notes[],
-  localNotes: Notes[],
-  guards: Map<string, LiveEditGuard>,
-  deletedIds?: Set<string>,
-  opts?: { completeServerPage?: boolean },
-): Notes[] {
-  // A page may only prune clean local-only rows when it is at least as large as the
-  // live list. A short/partial page (the "only one idea shows" bug) must never wipe
-  // the list; tombstones remain the primary removal path.
-  const localOnlyIsLive = (row: Notes) => {
-    if (!row?.$id) return false;
-    if (isEphemeralComposeNoteId(row.$id)) return true;
-    if (guards.has(row.$id)) return true;
-    if (autonomicSyncEngine.isPending(row.$id)) return true;
-    if (LocalEngine.hasObjectDiff(row.$id, row)) return true;
-    // Unclaimed guest drafts can still be claimed by the signed-in user.
-    return !row.userId || row.userId === 'guest';
-  };
+function noteTimeMs(note: Notes): number {
+  const value = (note as any).$updatedAt || (note as any).updatedAt ||
+    (note as any).$createdAt || (note as any).createdAt;
+  const parsed = value ? new Date(value).getTime() : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
-  return mergeServerPageWithLocalCopy<Notes>({
-    serverBatch,
-    localNotes: opts?.completeServerPage ? localNotes.filter(localOnlyIsLive) : localNotes,
-    guards,
-    deletedIds,
-    normalize: normalizeVisibility,
-    applyGuard: (serverNote, guard) =>
-      mergeServerWithLiveGuard(serverNote, {
-        title: guard.title || '',
-        content: guard.content || '',
-        tags: Array.isArray(guard.tags) ? guard.tags : [],
-        at: guard.at || Date.now()}),
-  });
+/**
+ * Goals-style reconciliation: the server page updates rows it contains, and every
+ * local row the page does not contain is kept. Only tombstones remove ideas.
+ * There is deliberately no "complete page" pruning — a short or partial response
+ * can never collapse the list.
+ */
+function mergeIdeasWithLiveCopy(
+  serverRows: Notes[],
+  liveNotes: Notes[],
+  guards: Map<string, LiveEditGuard>,
+  deletedIds: Set<string>,
+): Notes[] {
+  const byId = new Map<string, Notes>();
+  const liveById = new Map<string, Notes>();
+  for (const note of liveNotes) {
+    if (!note?.$id || deletedIds.has(note.$id)) continue;
+    liveById.set(note.$id, note);
+  }
+
+  for (const serverNote of serverRows) {
+    if (!serverNote?.$id || deletedIds.has(serverNote.$id)) continue;
+    const live = liveById.get(serverNote.$id);
+    const guard = guards.get(serverNote.$id);
+
+    if (guard) {
+      byId.set(serverNote.$id, mergeServerWithLiveGuard(serverNote, guard));
+      continue;
+    }
+
+    const localIsNewer = Boolean(live && noteTimeMs(live) > noteTimeMs(serverNote));
+    const keepLocal = Boolean(
+      live &&
+        (localIsNewer ||
+          isEphemeralComposeNoteId(serverNote.$id) ||
+          autonomicSyncEngine.isPending(serverNote.$id) ||
+          LocalEngine.hasObjectDiff(serverNote.$id, live)),
+    );
+
+    if (live && keepLocal) {
+      byId.set(serverNote.$id, {
+        ...serverNote,
+        ...live,
+        title: resolveNoteCardTitle(live.title, live.content) || serverNote.title || '',
+        isPinned: (serverNote as any).isPinned ?? (live as any).isPinned,
+      });
+    } else {
+      byId.set(serverNote.$id, {
+        ...live,
+        ...serverNote,
+        isPinned: (serverNote as any).isPinned ?? (live as any).isPinned ?? false,
+      });
+    }
+  }
+
+  for (const live of liveById.values()) {
+    if (!byId.has(live.$id)) byId.set(live.$id, live);
+  }
+  return Array.from(byId.values());
 }
 
 function dedupeNotesById(rows: Notes[]): Notes[] {
@@ -313,7 +344,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const [composeSyncEpoch, setComposeSyncEpoch] = useState(0);
   const [unpersistedComposeDraftIds, setUnpersistedComposeDraftIds] = useState<Set<string>>(new Set());
   const [totalNotes, setTotalNotes] = useState<number>(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -353,6 +384,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const liveEditGuardsRef = useRef(new Map<string, LiveEditGuard>());
   const activeComposeNoteIdsRef = useRef(new Set<string>());
   useEffect(() => { notesRef.current = notes; }, [notes]);
+  // One source of truth for the count: whatever the live list shows.
+  useEffect(() => { setTotalNotes(notes.length); }, [notes.length]);
   useEffect(() => { cursorRef.current = cursor; }, [cursor]);
 
   useEffect(() => {
@@ -473,7 +506,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
                 .filter((n) => !LocalEngine.isDeleted(n.$id, activeUserId))
                 .forEach((n) => {
                   const existing = mergedById.get(n.$id);
-                  mergedById.set(n.$id, existing ? { ...existing, ...n } : n);
+                  if (!existing) {
+                    mergedById.set(n.$id, n);
+                    return;
+                  }
+                  // Last-writer-wins like goals: a stale cached copy must not roll back
+                  // a newer live row (title, pin, workspace stamp).
+                  mergedById.set(
+                    n.$id,
+                    noteTimeMs(n) > noteTimeMs(existing) ? { ...existing, ...n } : { ...n, ...existing },
+                  );
                 });
               return Array.from(mergedById.values());
             });
@@ -496,6 +538,37 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const PAGE_SIZE = Number(process.env.NEXT_PUBLIC_NOTES_PAGE_SIZE || 50);
 
+  // Single server read path. Turso is primary and authoritative for a reset; the
+  // paginated API is only a fallback and for load-more.
+  const fetchIdeasPage = useCallback(
+    async (uid: string, reset: boolean, fresh: boolean) => {
+      if (reset) {
+        try {
+          const { listNotesTurso } = await import('@/lib/actions/turso-ops');
+          const tursoRes = await listNotesTurso(uid, { fresh });
+          if (tursoRes?.success && Array.isArray(tursoRes.rows) && tursoRes.rows.length > 0) {
+            return {
+              rows: tursoRes.rows.map((r: any) => ({ ...r, $id: r.id || r.$id })),
+              hasMore: false,
+              nextCursor: null as string | null,
+            };
+          }
+        } catch {}
+      }
+      const page = await listNotesPaginated({
+        limit: PAGE_SIZE,
+        cursor: reset ? null : (cursorRef.current || null),
+        userId: uid,
+      });
+      return {
+        rows: page?.rows || [],
+        hasMore: !!page?.hasMore,
+        nextCursor: page?.nextCursor || null,
+      };
+    },
+    [PAGE_SIZE],
+  );
+
   const fetchBatch = useCallback(async (reset: boolean = false, fresh: boolean = reset) => {
     if (isFetchingRef.current) return;
 
@@ -507,19 +580,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    
+
+    const uid = user?.$id;
+    if (!uid) return;
+
     isFetchingRef.current = true;
+    if (reset && notesRef.current.length === 0) setIsLoading(true);
     // StrictMode double-mounts (and rapid remounts) must not issue duplicate fresh reads.
     const bypassServerCache = fresh && Date.now() - lastFreshFetchAtRef.current > 2_000;
     if (bypassServerCache) lastFreshFetchAtRef.current = Date.now();
-    if (reset) {
-      setError(null);
-    }
+    if (reset) setError(null);
 
     try {
-      // Load thread notes and deleted IDs
-      const historyRaw = typeof window !== 'undefined' ? localStorage.getItem('kylrix_thread_notes_v2') : null;
       const deletedIds = new Set<string>(LocalEngine.getDeletedIds(activeUserId));
+      const historyRaw = typeof window !== 'undefined' ? localStorage.getItem('kylrix_thread_notes_v2') : null;
       if (historyRaw) {
         try {
           const history = JSON.parse(historyRaw);
@@ -527,143 +601,64 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             history.forEach((h: any) => {
               try {
                 const meta = JSON.parse(h.metadata || '{}');
-                if (meta?._deleted === true) {
-                  deletedIds.add(h.id);
-                }
+                if (meta?._deleted === true) deletedIds.add(h.id);
               } catch {}
             });
           }
         } catch {}
       }
-      const threadNotes = await getthreadNotes();
 
-      // Pinned repatriation is secondary — sorted in-memory via sortPinnedThenCreatedAt (like goals), not a separate fetch.
+      const [threadNotes, page] = await Promise.all([
+        getthreadNotes(),
+        fetchIdeasPage(uid, reset, bypassServerCache),
+      ]);
 
-      // On reset always reconcile with the server; local copy already painted instantly.
-      let res: { rows: any[]; total?: number; hasMore?: boolean; nextCursor?: string | null } | undefined;
-      if (reset && INITIAL_NOTES_CACHE_KEY) {
-        const fetcher = async () => {
-          if (user?.$id) {
-            try {
-              const { listNotesTurso } = await import('@/lib/actions/turso-ops');
-              const tursoRes = await listNotesTurso(user.$id, { fresh: bypassServerCache });
-              if (tursoRes?.success && Array.isArray(tursoRes.rows) && tursoRes.rows.length > 0) {
-                return {
-                  rows: tursoRes.rows.map((r: any) => ({ ...r, $id: r.id || r.$id })),
-                  total: tursoRes.rows.length,
-                  hasMore: false,
-                  nextCursor: null,
-                };
-              }
-            } catch {}
-          }
-          return listNotesPaginated({
-            limit: PAGE_SIZE,
-            cursor: null,
-            userId: user?.$id,
-          });
-        };
-        
-        // Always hit the server directly. Local-copy hydration already painted instantly;
-        // routing this through LocalEngine.query returned a stale in-memory page forever.
-        res = await fetcher();
-        
-        // Update other states based on this initial fetch
-        const batch = mergeFetchedNotesWithLocalDrafts(
-          (res?.rows || []).map((note: Notes) => normalizeVisibility(note)).filter((n: any) => !deletedIds.has(n.$id) && !isExcludedNote(n)),
-          notesRef.current,
-          liveEditGuardsRef.current,
-          deletedIds,
+      const serverRows = (page.rows || [])
+        .map((note: Notes) => normalizeVisibility(note))
+        .filter((n: any) =>
+          n && n.$id &&
+          n.isTrash !== true && String(n.isTrash) !== 'true' &&
+          n.isDeleted !== true && String(n.isDeleted) !== 'true' &&
+          !deletedIds.has(n.$id) &&
+          !isExcludedNote(n),
         );
-        const withthreads = dedupeNotesById([...threadNotes, ...batch]) as Notes[];
-        const serverRowCount = Array.isArray(res?.rows) ? res.rows.length : 0;
-        const serverPageComplete = !res?.hasMore && serverRowCount > 0;
-        setNotes((prev) => {
-          const prevList = Array.isArray(prev) ? prev : [];
-          // Decide "complete page" from the live list at update time. A stale ref could
-          // report a one-row list while the rendered list is full, which pruned it back
-          // down to a single idea.
-          const completePage =
-            serverPageComplete && serverRowCount >= prevList.length;
-          return mergeFetchedNotesWithLocalDrafts(
-            withthreads,
-            prevList,
-            liveEditGuardsRef.current,
-            deletedIds,
-            { completeServerPage: completePage },
-          );
+
+      const incoming = dedupeNotesById([...threadNotes, ...serverRows]) as Notes[];
+
+      // Goals-style union: merge what the server returned, keep every local idea it
+      // did not return, and let tombstones be the only removal path.
+      const mergedSnapshot = mergeIdeasWithLiveCopy(
+        incoming,
+        notesRef.current,
+        liveEditGuardsRef.current,
+        deletedIds,
+      );
+      notesRef.current = mergedSnapshot;
+      setNotes((prev) =>
+        mergeIdeasWithLiveCopy(incoming, Array.isArray(prev) ? prev : [], liveEditGuardsRef.current, deletedIds),
+      );
+      setHasMore(page.hasMore);
+      setCursor(page.nextCursor);
+
+      incoming.forEach((note) => {
+        if (!note?.$id) return;
+        setCachedData(`note_${note.$id}`, note);
+        LocalEngine.snapshotBaseline(note.$id, note);
+      });
+      if (reset && INITIAL_NOTES_CACHE_KEY && mergedSnapshot.length > 0) {
+        setCachedData(INITIAL_NOTES_CACHE_KEY, {
+          notes: mergedSnapshot,
+          rows: mergedSnapshot,
+          totalNotes: mergedSnapshot.length,
+          cursor: page.nextCursor,
+          hasMore: page.hasMore,
         });
-        setTotalNotes(res?.total || 0);
-        setHasMore(!!res?.hasMore);
-        setCursor(res?.nextCursor || null);
-
-        // Also cache individual notes for NoteEditorPage
-        withthreads.forEach(note => {
-          if (note?.$id) {
-            setCachedData(`note_${note.$id}`, note);
-            LocalEngine.snapshotBaseline(note.$id, note);
-          }
-        });
-        if (user?.$id) {
-          void warmNotesLocalCopy(user.$id, withthreads);
-          pushNotesBatchTurso(withthreads, user.$id);
-        }
-      } else {
-        // Normal pagination or force refetch
-        res = await listNotesPaginated({
-          limit: PAGE_SIZE,
-          cursor: reset ? null : (cursorRef.current || null),
-          userId: user?.$id});
-
-        const fetchedRows = (res?.rows || [])
-          .map((note: Notes) => normalizeVisibility(note))
-          .filter((n: any) => !deletedIds.has(n.$id) && !isExcludedNote(n));
-
-        setNotes(prev => {
-          const safePrev = Array.isArray(prev) ? prev : [];
-          if (reset) {
-            return mergeFetchedNotesWithLocalDrafts(
-              fetchedRows,
-              safePrev,
-              liveEditGuardsRef.current,
-              deletedIds,
-            );
-          }
-          const existingIds = new Set(safePrev.map(n => n.$id));
-          const newOnes = fetchedRows.filter((n: any) => !existingIds.has(n.$id));
-          return [...safePrev, ...newOnes];
-        });
-
-        setTotalNotes(res?.total || 0);
-        setHasMore(!!res?.hasMore);
-        if (res?.nextCursor) {
-          setCursor(res.nextCursor);
-        } else if (reset) {
-          setCursor(null);
-        }
-
-        // Cache the first page result if it was a reset
-        if (reset && INITIAL_NOTES_CACHE_KEY) {
-            setCachedData(INITIAL_NOTES_CACHE_KEY, {
-                notes: fetchedRows,
-                totalNotes: res?.total || 0,
-                cursor: res?.nextCursor || null,
-                hasMore: !!res?.hasMore
-            });
-            if (user?.$id) void warmNotesLocalCopy(user.$id, fetchedRows);
-        }
-        if (user?.$id && fetchedRows.length > 0) {
-          fetchedRows.forEach(n => { if (n?.$id) LocalEngine.snapshotBaseline(n.$id, n); });
-          pushNotesBatchTurso(fetchedRows, user.$id);
-        }
       }
+      void warmNotesLocalCopy(uid, incoming);
+      pushNotesBatchTurso(incoming, uid);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch notes');
-      // Never wipe a populated live copy on a failed pull.
-      if (reset && notesRef.current.length === 0) {
-        setNotes([]);
-        setTotalNotes(0);
-      }
+      // A failed pull never wipes the live copy.
       setHasMore(false);
     } finally {
       isFetchingRef.current = false;
@@ -671,7 +666,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       lastPullAtRef.current = Date.now();
       autonomicSyncEngine.markPullComplete();
     }
-  }, [isAuthenticated, isAuthLoading, user?.$id, PAGE_SIZE, setCachedData, INITIAL_NOTES_CACHE_KEY]);
+  }, [isAuthenticated, isAuthLoading, user?.$id, activeUserId, fetchIdeasPage, setCachedData, INITIAL_NOTES_CACHE_KEY]);
 
   const loadMore = useCallback(async () => {
     if (!hasMore || isFetchingRef.current) return;

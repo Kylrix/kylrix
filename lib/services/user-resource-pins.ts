@@ -161,16 +161,20 @@ export function resolveEffectivePinned(
   collaboratorPinIds: ReadonlySet<string>,
   resourceType?: PinnableResourceType
 ): boolean {
-  if (!actorId) return false;
-
   if (resourceType === 'message') {
     return collaboratorPinIds.has(resourceId);
   }
 
   if (resourceType === 'conversation') {
     if (collaboratorPinIds.has(resourceId)) return true;
-    if (Array.isArray(rowIsPinned)) return rowIsPinned.includes(actorId);
-    return false;
+    if (!actorId || !Array.isArray(rowIsPinned)) return false;
+    return rowIsPinned.includes(actorId);
+  }
+
+  // Auth may still be resolving (actorId not known yet). The row's own pin flag is
+  // the only available truth then; returning false made pinned sections flicker.
+  if (!actorId) {
+    return rowIsPinned === true || String(rowIsPinned) === 'true';
   }
 
   const owner = ownerId || '';

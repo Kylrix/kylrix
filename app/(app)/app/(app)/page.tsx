@@ -40,7 +40,7 @@ function getTagColor(tagName: string): string | null {
 }
 
 export default function IdeasPage() {
-  const { notes, isLoading: loading, error, removeNote } = useNotes();
+  const { notes, isLoading: loading, error, removeNote, isPinned: isNotePinned } = useNotes();
   const { tasks } = useTask();
   const { events } = useEvents();
   const { activeWorkspace } = useWorkspace();
@@ -92,8 +92,35 @@ export default function IdeasPage() {
     event: { label: 'Event', color: '#F59E0B' },
   };
 
-  const pinnedNotes = useMemo(() => workspaceScopedNotes.filter((n: any) => Boolean(n.isPinned)), [workspaceScopedNotes]);
-  const unpinnedNotes = useMemo(() => workspaceScopedNotes.filter((n: any) => !n.isPinned), [workspaceScopedNotes]);
+  // Pins resolve through the shared pin store (same as goals) so the section never
+  // flaps while a page merge is in flight. Order is pinned-first, then newest first,
+  // with id as a final tiebreaker so the grid can never reshuffle randomly.
+  const pinnedFn = useCallback(
+    (note: any) => {
+      const shared = typeof isNotePinned === 'function' ? isNotePinned(note.$id) : false;
+      return Boolean(shared) || note.isPinned === true;
+    },
+    [isNotePinned],
+  );
+
+  const sortedIdeas = useMemo(() => {
+    const timeOf = (n: any) => {
+      const value = n.$updatedAt || n.updatedAt || n.$createdAt || n.createdAt;
+      const parsed = value ? new Date(value).getTime() : 0;
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    return [...workspaceScopedNotes].sort((a: any, b: any) => {
+      const aPinned = pinnedFn(a);
+      const bPinned = pinnedFn(b);
+      if (aPinned !== bPinned) return aPinned ? -1 : 1;
+      const byTime = timeOf(b) - timeOf(a);
+      if (byTime !== 0) return byTime;
+      return String(a.$id || '').localeCompare(String(b.$id || ''));
+    });
+  }, [workspaceScopedNotes, pinnedFn]);
+
+  const pinnedNotes = useMemo(() => sortedIdeas.filter(pinnedFn), [sortedIdeas, pinnedFn]);
+  const unpinnedNotes = useMemo(() => sortedIdeas.filter((n: any) => !pinnedFn(n)), [sortedIdeas, pinnedFn]);
 
   const tags = useMemo(() => {
     // Bolt: Single-pass Set aggregation with early-exit at 16 unique tags.
@@ -269,7 +296,7 @@ export default function IdeasPage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between px-1">
                     <h2 className="text-[11px] font-mono font-bold text-white uppercase tracking-wider">
-                      Pinned ({Math.min(3, displayPinned.length)})
+                      Pinned ({displayPinned.length})
                     </h2>
                     {displayPinned.length > 3 && (
                       <button
