@@ -41,6 +41,7 @@ import {
   Trash2 as TrashIcon,
   Share2 as ShareIcon,
   MoreVertical as MoreIcon,
+  Menu as MenuIcon,
   Check,
   LogOut,
   Settings,
@@ -135,6 +136,7 @@ export default function ConnectTopbar({
 
   const [profileMenuAnchorEl, setProfileMenuAnchorEl] = useState<null | HTMLElement>(null);
   const [appMenuAnchorEl, setAppMenuAnchorEl] = useState<null | HTMLElement>(null);
+  const [landingMenuOpen, setLandingMenuOpen] = useState(false);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -2518,8 +2520,25 @@ export default function ConnectTopbar({
                   ))}
                 </Box>
               )}
+              {isLandingPage && !user && (
+                <IconButton
+                  aria-label="Landing menu"
+                  onClick={() => setLandingMenuOpen(true)}
+                  sx={{
+                    display: { xs: 'inline-flex', md: 'none' },
+                    width: 40,
+                    height: 40,
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    color: '#FFFFFF',
+                    '&:hover': { bgcolor: '#161412' },
+                  }}
+                >
+                  <MenuIcon size={18} strokeWidth={2.2} />
+                </IconButton>
+              )}
 
-              {!isLandingPage && (user ? (
+              {user ? (
                 <AnimatePresence mode="wait">
                   {searchOpen ? (
                     <motion.div 
@@ -2629,7 +2648,7 @@ export default function ConnectTopbar({
                     </div>
                   )}
                 </AnimatePresence>
-              ) : <Box sx={{ height: 44 }} />)}
+              ) : (!isLandingPage ? <Box sx={{ height: 44 }} /> : null)}
 
               {/* Desktop Flush Passive Notification Pill Trigger */}
               {!isLandingPage && passiveNotification && isDesktop && !searchOpen && (
@@ -2666,7 +2685,7 @@ export default function ConnectTopbar({
                 </motion.div>
               )}
 
-              {!isLandingPage && user && (
+              {user && (
                 <IconButton
                   onClick={(e: React.MouseEvent) => {
                     e.stopPropagation();
@@ -2782,6 +2801,63 @@ export default function ConnectTopbar({
         </Box>
 
       </AppBar>
+      {isLandingPage && !user && landingMenuOpen && (
+        <Drawer
+          anchor="top"
+          open
+          onClose={() => setLandingMenuOpen(false)}
+          keepMounted={false}
+          disablePortal={true}
+          slotProps={{
+            backdrop: {
+              sx: { backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'none', WebkitBackdropFilter: 'none' },
+            },
+          }}
+          PaperProps={{
+            sx: {
+              mt: '88px',
+              bgcolor: '#000000',
+              backgroundImage: 'none',
+              borderBottom: '1px solid rgba(255,255,255,0.15)',
+              borderBottomLeftRadius: '24px',
+              borderBottomRightRadius: '24px',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
+              px: 2.5,
+              pb: 2,
+            },
+          }}
+        >
+          {[
+            { label: 'Secrets', href: '#secrets' },
+            { label: 'Memory', href: '#memory' },
+            { label: 'Surfaces', href: '#surfaces' },
+            { label: 'Pricing', href: '/pricing' },
+          ].map((item, index) => (
+            <Box
+              key={item.label}
+              component="a"
+              href={item.href}
+              onClick={() => setLandingMenuOpen(false)}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                py: 1.9,
+                borderTop: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.1)',
+                fontFamily: 'var(--font-clash)',
+                fontSize: '1.2rem',
+                fontWeight: 600,
+                letterSpacing: '-0.01em',
+                color: '#FFFFFF',
+                '&:active': { opacity: 0.6 },
+              }}
+            >
+              <span>{item.label}</span>
+              <span aria-hidden>→</span>
+            </Box>
+          ))}
+        </Drawer>
+      )}
       {!isDrawerExpanded && (
         <>
           {/* Mobile Topbar Takeover Top Drawer for Passive Notifications */}
