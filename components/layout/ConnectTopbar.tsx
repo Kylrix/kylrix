@@ -2456,7 +2456,7 @@ export default function ConnectTopbar({
           pointerEvents: 'auto',
           height: isDesktop ? '88px' : (activePanel ? 'auto' : '88px')}}
       >
-        <SyncIndicator />
+        {!isLandingPage && <SyncIndicator />}
         <Box sx={{ maxWidth: 1440, mx: 'auto', px: { xs: 2, md: 4 }, width: '100%', height: '88px', display: activePanel ? 'none' : 'flex', alignItems: 'center' }}>
           <Box sx={{ 
             display: 'grid', 

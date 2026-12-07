@@ -109,7 +109,7 @@ export default function LandingPage() {
       {/* HERO */}
       <section className="border-b border-white/10">
         <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 sm:px-8">
-          <div className="grid gap-14 py-16 sm:py-20 lg:grid-cols-[1fr_420px] lg:gap-20 lg:py-28">
+          <div className="grid gap-14 pb-16 pt-8 sm:pb-20 sm:pt-10 lg:grid-cols-[1fr_420px] lg:gap-20 lg:pb-28">
             <div>
               <p className="flex items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden />
