@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { Drawer, Box } from '@/lib/openbricks/primitives';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import {
   UnifiedDrawerBody,
 } from '@/components/overlays/UnifiedDrawerBody';
+
+const LoginDrawer = dynamic(() => import('./LoginDrawer').then((m) => m.LoginDrawer), { ssr: false });
 
 /**
  * Legacy shell — only login (and navbar no-op) still use floating drawers.
@@ -24,6 +27,9 @@ export function UnifiedBottomDrawer() {
   }, []);
 
   if (!activeContent || (activeContent as string) === 'navbar' || (activeContent as string) === 'note') return null;
+  // Login owns its own breakpoint-aware shell (bottom sheet on mobile, right rail on desktop).
+  // Render it bare so the bottom-drawer chrome never stacks under the desktop sidebar.
+  if ((activeContent as string) === 'login') return <LoginDrawer />;
   // Desktop: native right rail only — never render bottom drawer for sidebar surfaces
   if (isDesktop && ([
     'share-context',
