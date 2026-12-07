@@ -5,28 +5,108 @@ import Link from 'next/link';
 
 const INSTALL_COMMAND = 'npm i -g @kylrix/cli';
 
-const SURFACES = ['Claude Code', 'Codex', 'Cursor', 'VS Code', 'MCP', 'REST', 'WebMCP'];
+const ACCENT = {
+  indigo: '#6366F1',
+  emerald: '#10B981',
+  amber: '#F59E0B',
+  purple: '#A855F7',
+};
 
 const PILLARS = [
   {
     index: '01',
-    title: 'Secrets stay on your machine',
-    body: 'Credentials unlock locally, in memory, for the length of one command. The server stores a sealed envelope it cannot open — even if asked to.',
-    accent: '#10B981',
+    title: 'Secrets stay home',
+    body: 'Keys unlock in memory for one command, then vanish.',
+    tag: 'local vault',
+    accent: ACCENT.emerald,
   },
   {
     index: '02',
-    title: 'One memory across every agent',
-    body: 'Sessions live in a workspace or your personal space. Infinite threads, readable and writable by Claude Code, Codex, MCP, and the web app.',
-    accent: '#6366F1',
+    title: 'One memory',
+    body: 'Claude Code, Codex, and Cursor share the same thread.',
+    tag: 'shared session',
+    accent: ACCENT.indigo,
   },
   {
     index: '03',
-    title: 'Yours to run, yours to keep',
-    body: 'Local-first by default, self-hostable end to end, usable offline. No lock-in, no rented intelligence, no data trapped in someone else’s cloud.',
-    accent: '#A855F7',
+    title: 'Yours to keep',
+    body: 'Local-first, self-hostable, and fully offline.',
+    tag: 'no lock-in',
+    accent: ACCENT.purple,
   },
 ];
+
+const SURFACES = [
+  { name: 'Claude Code', accent: ACCENT.emerald },
+  { name: 'Codex', accent: ACCENT.indigo },
+  { name: 'Cursor', accent: ACCENT.purple },
+  { name: 'VS Code', accent: ACCENT.amber },
+  { name: 'MCP', accent: ACCENT.indigo },
+  { name: 'REST', accent: ACCENT.emerald },
+  { name: 'WebMCP', accent: ACCENT.purple },
+];
+
+const PLANS = [
+  {
+    name: 'Free',
+    price: '$0',
+    detail: 'Local vault, MCP, unlimited sessions',
+    accent: ACCENT.emerald,
+    tag: 'start here',
+  },
+  {
+    name: 'Pro',
+    price: '$10',
+    detail: 'Cloud sync, backup, unlimited workspaces',
+    accent: ACCENT.indigo,
+    tag: 'most popular',
+    featured: true,
+  },
+  {
+    name: 'Teams',
+    price: '$50',
+    detail: 'Shared vaults, roles, audit logs',
+    accent: ACCENT.amber,
+    tag: 'for groups',
+  },
+];
+
+function outlineStroke(color: string): React.CSSProperties {
+  return { WebkitTextStroke: `1px ${color}`, color: 'transparent' };
+}
+
+function PlusMark({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      width="9"
+      height="9"
+      viewBox="0 0 9 9"
+      className={`pointer-events-none absolute ${className}`}
+    >
+      <path d="M4.5 0v9M0 4.5h9" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+    </svg>
+  );
+}
+
+function SectionLabel({
+  index,
+  children,
+  accent = ACCENT.indigo,
+}: {
+  index: string;
+  children: React.ReactNode;
+  accent?: string;
+}) {
+  return (
+    <p className="flex items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
+      <span aria-hidden className="inline-block h-2 w-2" style={{ backgroundColor: accent }} />
+      <span>
+        {index} / {children}
+      </span>
+    </p>
+  );
+}
 
 function InstallChip({ compact = false }: { compact?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -43,19 +123,19 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className={`group flex w-full items-center justify-between gap-4 border border-white/15 bg-[#0A0A0A] transition-colors hover:border-white/30 ${
+      className={`group flex w-full items-center justify-between gap-4 border border-white/20 bg-black transition-colors hover:border-[#6366F1] ${
         compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
       }`}
     >
       <code className={`truncate font-mono text-white ${compact ? 'text-[12px]' : 'text-[13px] sm:text-sm'}`}>
-        <span className="mr-2 select-none text-[#818CF8]">$</span>
+        <span className="mr-2 select-none text-[#6366F1]">$</span>
         {INSTALL_COMMAND}
       </code>
       <button
         type="button"
         onClick={copy}
         className={`shrink-0 border-l border-white/15 pl-4 font-mono text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
-          copied ? 'text-[#10B981]' : 'text-white hover:text-[#818CF8]'
+          copied ? 'text-[#10B981]' : 'text-[#6366F1] hover:text-white'
         }`}
         aria-label="Copy install command"
       >
@@ -67,38 +147,73 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
 
 function Terminal() {
   return (
-    <div className="border border-white/15 bg-[#0A0A0A]">
+    <div className="relative border border-white/20 bg-[#161412]">
+      <PlusMark className="-left-[5px] -top-[5px]" />
+      <PlusMark className="-right-[5px] -top-[5px]" />
       <div className="flex items-center justify-between border-b border-white/15 px-4 py-2.5">
         <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white">
           fresh shell
         </span>
         <span className="flex items-center gap-1.5" aria-hidden>
-          <span className="h-[6px] w-[6px] rounded-full bg-[#10B981]" />
-          <span className="h-[6px] w-[6px] rounded-full bg-white/25" />
-          <span className="h-[6px] w-[6px] rounded-full bg-white/25" />
+          <span className="h-[6px] w-[6px] rounded-full" style={{ backgroundColor: ACCENT.emerald }} />
+          <span className="h-[6px] w-[6px] rounded-full" style={{ backgroundColor: ACCENT.indigo }} />
+          <span className="h-[6px] w-[6px] rounded-full" style={{ backgroundColor: ACCENT.purple }} />
         </span>
       </div>
-      <div className="space-y-2.5 px-4 py-5 font-mono text-[11.5px] leading-relaxed text-white sm:text-[12.5px]">
-        <p><span className="mr-2 text-[#818CF8]">$</span>npm i -g @kylrix/cli</p>
-        <p><span className="mr-2 text-[#818CF8]">$</span>kylrix login</p>
+      <div className="m-3 border border-white/10 bg-black px-4 py-5 font-mono text-[11.5px] leading-[1.95] text-white sm:text-[12.5px]">
+        <p><span className="mr-2 text-[#6366F1]">$</span>npm i -g @kylrix/cli</p>
+        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix login</p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          Account connected · vault sealed locally
+          Account connected · vault sealed
         </p>
-        <p><span className="mr-2 text-[#818CF8]">$</span>kylrix agents connect --claude-code</p>
+        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix agents connect --claude-code</p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          4 secrets granted · plaintext never leaves this device
+          4 secrets granted · plaintext stays here
         </p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          Session memory linked · scope: all
+          Session memory linked
         </p>
         <p className="pt-1">
-          <span className="mr-2 text-[#818CF8]">$</span>
+          <span className="mr-2 text-[#6366F1]">$</span>
           <span className="inline-block h-3.5 w-[7px] animate-pulse bg-white align-middle" />
         </p>
       </div>
+      <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+        <span className="text-[#10B981]">local</span>
+        <span aria-hidden>·</span>
+        <span className="text-[#6366F1]">sealed</span>
+        <span aria-hidden>·</span>
+        <span>yours</span>
+      </div>
+    </div>
+  );
+}
+
+function SealRow({
+  accent,
+  label,
+  value,
+  last = false,
+}: {
+  accent: string;
+  label: string;
+  value: string;
+  last?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 px-4 py-3 ${last ? '' : 'border-b border-white/10'}`}
+    >
+      <span className="flex items-center gap-2.5 text-[12.5px] leading-tight">
+        <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: accent }} />
+        {label}
+      </span>
+      <span className="shrink-0 font-mono text-[9px] font-bold uppercase tracking-[0.16em]" style={{ color: accent }}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -108,39 +223,45 @@ export default function LandingPage() {
     <div className="min-h-screen select-text bg-black font-satoshi text-white">
       {/* HERO */}
       <section className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 sm:px-8">
-          <div className="grid gap-14 pb-16 pt-12 sm:pb-20 sm:pt-10 lg:grid-cols-[1fr_420px] lg:gap-20 lg:pb-28">
-            <div>
+        <div aria-hidden className="h-[2px] w-full" style={{ backgroundColor: ACCENT.indigo }} />
+        <div className="relative mx-auto max-w-[1200px] border-x border-white/10">
+          <PlusMark className="-left-[5px] top-0" />
+          <PlusMark className="-right-[5px] top-0" />
+          <div className="grid lg:grid-cols-[1fr_460px] lg:divide-x lg:divide-white/10">
+            <div className="px-5 pb-12 pt-12 sm:px-8 sm:pb-16 sm:pt-14 lg:pr-14">
               <p className="flex items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden />
-                Zero knowledge secrets · persistent memory
+                <span aria-hidden className="h-2 w-2" style={{ backgroundColor: ACCENT.indigo }} />
+                Private keys · shared memory
               </p>
 
-              <h1 className="mt-7 font-clash text-[clamp(2.6rem,6.4vw,5.4rem)] font-semibold leading-[0.98] tracking-[-0.03em]">
+              <h1 className="mt-7 font-clash text-[clamp(2.5rem,6.2vw,5.2rem)] font-semibold leading-[0.96] tracking-[-0.03em]">
                 Zero knowledge
                 <br />
-                secrets.
+                <span style={outlineStroke('rgba(255,255,255,0.55)')}>secrets.</span>
                 <br />
                 Memory that
                 <br />
                 follows agents.
               </h1>
 
-              <p className="mt-8 max-w-[46ch] text-[15px] leading-[1.75] sm:text-base">
-                Give Claude Code, Codex, and Cursor the two things they are missing: keys that never
-                leave your machine, and one session memory that survives every tool you switch to.
+              <p className="mt-7 max-w-[38ch] text-[14.5px] leading-[1.7] sm:text-[15px]">
+                Keys that unlock only on your machine. One memory that follows you into every tool.
               </p>
 
-              <div className="mt-9 max-w-[520px]">
+              <div className="mt-8 max-w-[500px]">
                 <InstallChip />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
-                  <span>npm · node 18+</span>
-                  <span>macOS / Linux / Windows</span>
+                  <span>
+                    <span className="mr-2 text-[#10B981]">·</span>npm · node 18+
+                  </span>
+                  <span>
+                    macOS / Linux / Windows<span className="ml-2 text-[#F59E0B]">·</span>
+                  </span>
                 </div>
               </div>
 
               <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
-                <a href="#memory" className="group inline-flex items-center gap-2 transition-opacity hover:opacity-60">
+                <a href="#memory" className="group inline-flex items-center gap-2 text-[#6366F1] transition-opacity hover:opacity-70">
                   How memory works
                   <span className="transition-transform group-hover:translate-x-1" aria-hidden>→</span>
                 </a>
@@ -155,111 +276,130 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-center">
+            <div className="flex flex-col justify-center px-5 pb-12 sm:px-8 lg:px-10 lg:py-14">
               <div className="mb-3 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-[0.2em]">
                 <span>It works in one take</span>
-                <span aria-hidden>↓</span>
+                <span className="text-[#6366F1]" aria-hidden>↓</span>
               </div>
               <Terminal />
-              <p className="mt-4 max-w-[420px] text-[12px] leading-relaxed">
-                Secrets decrypt in RAM for exactly one command, then are wiped. Your agent never sees a
-                key, and neither do we.
+              <div className="mt-3 border border-white/15 bg-[#161412]">
+                <SealRow accent={ACCENT.emerald} label="Vault sealed on this device" value="sealed" />
+                <SealRow accent={ACCENT.indigo} label="Memory shared with every agent" value="always" last />
+              </div>
+              <p className="mt-4 font-mono text-[10px] font-bold uppercase tracking-[0.14em]">
+                <span className="mr-2 text-[#6366F1]">→</span>
+                Plaintext never leaves the device
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* STATEMENT */}
-      <section className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 sm:px-8 sm:py-24">
-          <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">The gap</p>
-            <p className="max-w-[34ch] font-clash text-[clamp(1.7rem,3.4vw,2.9rem)] font-medium leading-[1.12] tracking-[-0.02em]">
-              Agents can write code. They still can’t hold a secret, or carry context between the tools you use.
-            </p>
+      {/* THE GAP */}
+      <section className="border-b border-white/10 bg-[#161412]">
+        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-12 sm:px-8 sm:py-16">
+          <div className="grid gap-6 lg:grid-cols-[180px_1fr] lg:items-start">
+            <SectionLabel index="01" accent={ACCENT.amber}>The gap</SectionLabel>
+            <div>
+              <p className="max-w-[30ch] font-clash text-[clamp(1.5rem,3.2vw,2.6rem)] font-medium leading-[1.1] tracking-[-0.02em]">
+                Agents write the code. They can’t hold a secret — or carry context across tools.
+              </p>
+              <p className="mt-4 font-clash text-[clamp(1.5rem,3.2vw,2.6rem)] font-medium leading-[1.1] tracking-[-0.02em]" style={outlineStroke(ACCENT.indigo)}>
+                Until now.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
       {/* PILLARS */}
-      <section id="secrets" className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10">
-          <div className="grid divide-y divide-white/10 md:grid-cols-3 md:divide-x md:divide-y-0">
-            {PILLARS.map((pillar) => (
-              <article key={pillar.index} className="px-6 py-10 sm:px-8 sm:py-12">
-                <div className="flex items-center gap-3">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: pillar.accent }} aria-hidden />
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">{pillar.index}</span>
-                </div>
-                <h2 className="mt-6 font-clash text-xl font-semibold leading-snug tracking-[-0.01em] sm:text-[22px]">
-                  {pillar.title}
-                </h2>
-                <p className="mt-3 text-[13.5px] leading-[1.75]">{pillar.body}</p>
-              </article>
-            ))}
-          </div>
+      <section className="border-b border-white/10">
+        <div className="mx-auto grid max-w-[1200px] divide-y divide-white/10 border-x border-white/10 md:grid-cols-3 md:divide-x md:divide-y-0">
+          {PILLARS.map((pillar) => (
+            <article
+              key={pillar.index}
+              className="relative bg-[#161412] px-5 py-8 sm:px-7"
+              style={{ borderTop: `2px solid ${pillar.accent}` }}
+            >
+              <span
+                className="font-clash text-[42px] font-semibold leading-none"
+                style={outlineStroke(pillar.accent)}
+              >
+                {pillar.index}
+              </span>
+              <h2 className="mt-5 font-clash text-[19px] font-semibold leading-snug tracking-[-0.01em] sm:text-[21px]">
+                {pillar.title}
+              </h2>
+              <p className="mt-2.5 text-[13px] leading-relaxed">{pillar.body}</p>
+              <p
+                className="mt-6 font-mono text-[9px] font-bold uppercase tracking-[0.2em]"
+                style={{ color: pillar.accent }}
+              >
+                {pillar.tag}
+              </p>
+            </article>
+          ))}
         </div>
       </section>
 
       {/* MEMORY */}
       <section id="memory" className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 sm:px-8 sm:py-24">
-          <div className="grid gap-14 lg:grid-cols-[1fr_440px] lg:gap-20">
+        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-12 sm:px-8 sm:py-20">
+          <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:gap-16">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">Shared session memory</p>
-              <h2 className="mt-5 max-w-[18ch] font-clash text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.02] tracking-[-0.025em]">
-                Start on your phone. Finish in the terminal.
+              <SectionLabel index="02">Shared memory</SectionLabel>
+              <h2 className="mt-5 max-w-[18ch] font-clash text-[clamp(1.9rem,3.8vw,3.2rem)] font-semibold leading-[1.02] tracking-[-0.025em]">
+                Start on your phone.
+                <br />
+                Finish in the terminal.
               </h2>
-              <p className="mt-6 max-w-[48ch] text-[14.5px] leading-[1.75]">
-                Jot a decision in the web app. Later, your agent opens the same session, reads the
-                conversation, and replies in thread. Context stops dying every time you switch tools.
-              </p>
-              <p className="mt-4 max-w-[48ch] text-[14.5px] leading-[1.75]">
-                Only session info and messages move. Your full transcripts stay exactly where they belong:
-                on your machine.
+              <p className="mt-5 max-w-[42ch] text-[13.5px] leading-[1.75]">
+                Pick up the same conversation in every tool. Your transcripts stay on your machine.
               </p>
 
-              <dl className="mt-9 border-t border-white/10">
+              <div className="mt-8 grid grid-cols-3 divide-x divide-white/10 border-y border-white/10">
                 {[
-                  ['Session', 'One durable thread. Infinite per workspace, personal when unlinked.'],
-                  ['Scope', 'All sessions always visible — switching workspaces can never hide one.'],
-                  ['Access', 'REST and MCP. Any harness can read and reply; no account needed beyond yours.'],
-                ].map(([term, value]) => (
-                  <div key={term} className="grid gap-1 border-b border-white/10 py-3.5 sm:grid-cols-[96px_1fr] sm:gap-6">
-                    <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.18em]">{term}</dt>
-                    <dd className="text-[13px] leading-relaxed">{value}</dd>
+                  { value: '1', label: 'memory', accent: ACCENT.emerald },
+                  { value: '∞', label: 'threads', accent: ACCENT.indigo },
+                  { value: 'REST·MCP', label: 'any harness', accent: ACCENT.purple },
+                ].map((stat, i) => (
+                  <div key={stat.label} className={`py-4 ${i === 0 ? 'pr-3' : 'px-3'} ${i === 2 ? 'pr-0' : ''}`}>
+                    <p
+                      className={`font-clash font-semibold leading-none ${i === 2 ? 'text-[15px]' : 'text-[26px]'}`}
+                      style={{ color: stat.accent }}
+                    >
+                      {stat.value}
+                    </p>
+                    <p className="mt-2 font-mono text-[9px] font-bold uppercase tracking-[0.16em]">{stat.label}</p>
                   </div>
                 ))}
-              </dl>
+              </div>
             </div>
 
             <div className="flex flex-col justify-center">
               <div className="space-y-3">
-                <div className="ml-auto w-[88%] border border-[#6366F1] bg-[#0A0A0A] p-4">
-                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em] text-[#818CF8]">
+                <div className="ml-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.indigo }}>
+                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.indigo }}>
                     You · web app
                   </p>
                   <p className="mt-2 text-[13px] leading-relaxed">We need a passkey fallback before Friday.</p>
                 </div>
-                <div className="mr-auto w-[88%] border border-white/15 bg-[#0A0A0A] p-4">
-                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em] text-[#10B981]">
+                <div className="mr-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.emerald }}>
+                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.emerald }}>
                     Codex · terminal
                   </p>
-                  <p className="mt-2 text-[13px] leading-relaxed">
-                    Picked it up from the session. Scoped the branch and linked the diff.
-                  </p>
+                  <p className="mt-2 text-[13px] leading-relaxed">Picked it up. Scoped the branch and linked the diff.</p>
                 </div>
-                <div className="ml-auto w-[88%] border border-white/15 bg-[#0A0A0A] p-4">
-                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]">Claude Code · terminal</p>
-                  <p className="mt-2 text-[13px] leading-relaxed">
-                    Tests pass. Rollout notes are in the workspace.
+                <div className="ml-auto w-[90%] border border-white/15 border-l-2 bg-[#161412] p-4" style={{ borderLeftColor: ACCENT.purple }}>
+                  <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: ACCENT.purple }}>
+                    Claude Code · terminal
                   </p>
+                  <p className="mt-2 text-[13px] leading-relaxed">Tests pass. Rollout notes are in the workspace.</p>
                 </div>
               </div>
-              <div className="mt-5 border border-white/15 bg-black px-3 py-2.5 font-mono text-[10.5px]">
-                <p>GET /api/v1/agents/sessions?scope=all</p>
-                <p className="mt-1">POST /api/v1/agents/sessions/:id/messages</p>
+              <div className="mt-4 border border-white/15 border-l-2 bg-black px-4 py-3 font-mono text-[10.5px] leading-relaxed" style={{ borderLeftColor: ACCENT.indigo }}>
+                <p><span className="mr-2 text-[#10B981]">GET</span>/api/v1/agents/sessions?scope=all</p>
+                <p className="mt-1"><span className="mr-2 text-[#F59E0B]">POST</span>/api/v1/agents/sessions/:id/messages</p>
               </div>
             </div>
           </div>
@@ -267,20 +407,29 @@ export default function LandingPage() {
       </section>
 
       {/* SURFACES */}
-      <section id="surfaces" className="border-b border-white/10">
+      <section id="surfaces" className="border-b border-white/10 bg-[#161412]">
         <div className="mx-auto max-w-[1200px] border-x border-white/10">
           <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">Works with what you already use</p>
+            <SectionLabel index="03" accent={ACCENT.purple}>Works with what you use</SectionLabel>
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em]">No extension required</p>
           </div>
-          <div className="grid grid-cols-2 divide-x divide-y divide-white/10 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px bg-white/10 sm:grid-cols-3 lg:grid-cols-4">
             {SURFACES.map((surface) => (
-              <div key={surface} className="px-5 py-7 sm:px-8">
-                <span className="font-clash text-lg font-medium tracking-[-0.01em] sm:text-xl">{surface}</span>
+              <div
+                key={surface.name}
+                className="flex items-center gap-2.5 bg-black px-5 py-7 transition-colors hover:bg-[#1C1917] sm:px-7"
+              >
+                <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: surface.accent }} />
+                <span className="font-clash text-[17px] font-medium tracking-[-0.01em] sm:text-[19px]">{surface.name}</span>
               </div>
             ))}
-            <div className="flex items-center px-5 py-7 sm:px-8">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em]">Same memory everywhere</span>
+            <div className="flex items-center justify-between gap-3 bg-black px-5 py-7 sm:px-7">
+              <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+                Same memory
+                <br />
+                everywhere
+              </span>
+              <span className="text-[#6366F1]" aria-hidden>↗</span>
             </div>
           </div>
         </div>
@@ -288,49 +437,78 @@ export default function LandingPage() {
 
       {/* PRICING */}
       <section className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 sm:px-8 sm:py-20">
-          <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-end">
+        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-12 sm:px-8 sm:py-16">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">Pricing</p>
-              <h2 className="mt-5 font-clash text-[clamp(1.9rem,3.4vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.02em]">
-                The CLI is free.
+              <SectionLabel index="04" accent={ACCENT.emerald}>Pricing</SectionLabel>
+              <h2 className="mt-4 font-clash text-[clamp(1.8rem,3.2vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.02em]">
+                Free to start.
                 <br />
-                The cloud is $10.
+                $10 to sync.
               </h2>
             </div>
-            <div className="border-t border-white/10">
-              {[
-                ['Free', '$0', 'Local vault, local MCP, unlimited ideas, goals & sessions'],
-                ['Pro', '$10/mo', 'Cloud sync, vault backup, unlimited workspaces & agent keys'],
-                ['Teams', '$50/mo', 'Shared vaults, team roles, audit logs, higher API limits'],
-              ].map(([name, price, detail]) => (
-                <Link
-                  key={name}
-                  href="/pricing"
-                  className="group flex items-baseline justify-between gap-4 border-b border-white/10 py-4 transition-opacity hover:opacity-60"
-                >
-                  <span className="w-14 shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">{name}</span>
-                  <span className="w-20 shrink-0 font-clash text-lg font-medium">{price}</span>
-                  <span className="hidden flex-1 text-[12.5px] leading-relaxed sm:block">{detail}</span>
-                  <span className="ml-auto transition-transform group-hover:translate-x-1 sm:ml-0" aria-hidden>→</span>
-                </Link>
-              ))}
-            </div>
+            <Link
+              href="/pricing"
+              className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#6366F1] transition-opacity hover:opacity-70"
+            >
+              Compare plans →
+            </Link>
+          </div>
+
+          <div className="mt-8 grid gap-px bg-white/10 md:grid-cols-3">
+            {PLANS.map((plan) => (
+              <Link
+                key={plan.name}
+                href="/pricing"
+                className="group relative flex flex-col justify-between bg-[#161412] p-5 transition-colors hover:bg-[#1C1917] sm:p-6"
+                style={{ borderTop: `2px solid ${plan.accent}` }}
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em]">{plan.name}</span>
+                    <span
+                      className="border px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-[0.14em]"
+                      style={{
+                        color: plan.featured ? ACCENT.indigo : plan.accent,
+                        borderColor: plan.featured ? ACCENT.indigo : 'rgba(255,255,255,0.2)',
+                      }}
+                    >
+                      {plan.tag}
+                    </span>
+                  </div>
+                  <p className="mt-4 font-clash text-[38px] font-semibold leading-none tracking-[-0.03em]">
+                    {plan.price}
+                    {plan.price !== '$0' && (
+                      <span className="ml-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em]">/mo</span>
+                    )}
+                  </p>
+                  <p className="mt-3 text-[12.5px] leading-relaxed">{plan.detail}</p>
+                </div>
+                <p className="mt-8 flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-[0.16em]">
+                  <span style={{ color: plan.accent }}>{plan.name === 'Free' ? 'Get the CLI' : 'Choose plan'}</span>
+                  <span className="transition-transform group-hover:translate-x-1" aria-hidden>→</span>
+                </p>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
 
       {/* CLOSE */}
-      <section className="border-b border-white/10">
-        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-20 text-center sm:px-8 sm:py-28">
-          <h2 className="mx-auto max-w-[22ch] font-clash text-[clamp(2.1rem,5vw,4rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
-            Install once. Every agent remembers.
+      <section className="border-b border-white/10 bg-[#161412]">
+        <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 text-center sm:px-8 sm:py-24">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
+            <span className="mr-2 text-[#6366F1]">+</span>
+            One install
+          </p>
+          <h2 className="mx-auto mt-4 max-w-[22ch] font-clash text-[clamp(2rem,4.6vw,3.8rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
+            Every agent remembers.
           </h2>
-          <div className="mx-auto mt-10 max-w-[460px] text-left">
+          <div className="mx-auto mt-9 max-w-[440px] text-left">
             <InstallChip />
           </div>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
-            <Link href="/app" className="transition-opacity hover:opacity-60">Open the web app →</Link>
+            <Link href="/app" className="text-[#6366F1] transition-opacity hover:opacity-70">Open the web app →</Link>
             <Link href="/pricing" className="transition-opacity hover:opacity-60">Compare plans →</Link>
           </div>
         </div>
@@ -350,7 +528,10 @@ export default function LandingPage() {
             <Link href="/privacy-policy" className="hover:underline">Privacy</Link>
             <Link href="/terms-of-service" className="hover:underline">Terms</Link>
           </nav>
-          <p className="font-mono text-[9.5px] font-bold uppercase tracking-[0.16em]">Built to be self-hosted</p>
+          <p className="flex items-center gap-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.16em]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ACCENT.purple }} />
+            Built to be self-hosted
+          </p>
         </div>
       </footer>
     </div>
