@@ -49,3 +49,24 @@ description: In-app agent runtime, agentic sessions and session messages, extern
 - Sending through `executeSidekickChat` records the user turn **before** the LLM call and the assistant turn after it. Do not also insert messages from the UI, or every turn duplicates.
 - Deleting a session deletes its message rows first, then the session row.
 - Rename inline, pin/unpin optimistic with rollback on error, delete behind a confirm. Title seeding: UI-created sessions start as "New session" and are renamed from the first prompt after a successful reply.
+
+## 7. Kylie Sidebar Session Resolution (Local-First, Do Not Regress)
+- Opening the topbar Kylie panel must land on a **conversation**, never a workspace/session picker. History lives behind the header `History` icon only.
+- Resolution order (`ensureSessionForWorkspace` in `AgenticPanelContent`):
+  1. Last activated session cached for this workspace (`AgenticSessionLocalStore.getActiveSessionId(uid, workspace)`).
+  2. The workspace default session (`workspaceDefaultSessionId(uid, scope)` — deterministic `wsdef_*` id).
+  3. Any cached general session in the workspace.
+  4. `ensureWorkspaceDefaultAgentSessionSecure` (single server call, cold cache only).
+  5. `ensureLocalWorkspaceDefaultSession` offline fallback; materialized on next send.
+- **One workspace default session per workspace**: deterministic id from `lib/agentic/session-scope.ts`, `targetType/targetId` left null so it counts as a general session, `metadata: {"isWorkspaceDefault":true}`, workspace-stamped + `project_objects` join. Unlimited regular sessions still coexist.
+- Active session ids are stored **per workspace** in LocalEngine (`f_agent_active_sessions_<uid>` map, legacy personal key still mirrored). Never write one global active id.
+- Object sidekick sessions always carry `targetType`/`targetId`; they are never auto-adopted by the general sidebar. They still appear in the history drawer and reopen via `kylrix:open-sidekick`.
+- Sending a prompt resolves the session **before** the optimistic write and passes `sessionId` + `workspaceId` into `runInstantAgenticRequest`, so no throwaway `session_<timestamp>` drafts are minted. `TelemetryService.saveSession` accepts a scope so first-turn inserts are workspace-stamped.
+- `TelemetryService.loadSession(uid, explicitId)` never falls back to another session when the explicit id is missing (local defaults are materialized under their own id instead of drifting into someone else's conversation).
+
+## 8. Workspace Copilot Drawer (Topbar Icon) Landing (Do Not Regress)
+- The topbar "Workspace Copilot" icon (`topbar-sidekick-button` → `WorkspaceCopilotDrawer`) opens straight into a **conversation**, never the session list.
+- Landing resolution mirrors the Kylie panel: last activated session for the workspace (LocalEngine map) → any cached chat session in scope → deterministic `wsdef_*` workspace default (`ensureWorkspaceDefaultAgentSessionSecure`, one server call only on cold cache) → offline `ensureLocalWorkspaceDefaultSession`.
+- Conversations paint from LocalEngine (`AgenticSessionLocalStore.getSession` chat history, else the `f_agent_msgs_<id>` cache) and reconcile with the server silently; the 9s external-agent poll refreshes both state and cache.
+- History lives behind the header `History` icon (`Session history` view with Workspace/Personal/All tabs). The `New` action reuses an existing empty chat in scope before creating a row, and new sessions are created with `targetType/targetId = null` so they are general sessions shared with the Kylie sidebar.
+- Opening/deleting a session writes the per-workspace active id (`setActiveSessionId(uid, id, scope)`) and, on delete, resolves the default instead of dumping the user back into the list.

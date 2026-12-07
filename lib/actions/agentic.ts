@@ -103,6 +103,8 @@ export async function executeInstantRequestAction(
   },
   options?: {
     userMessage?: string;
+    sessionId?: string | null;
+    workspaceId?: string | null;
   }): Promise<{
   success: boolean;
   response: string;
@@ -138,6 +140,8 @@ async function executeInstantRequestActionInner(
   },
   options?: {
     userMessage?: string;
+    sessionId?: string | null;
+    workspaceId?: string | null;
   }): Promise<{
   success: boolean;
   response: string;
@@ -164,15 +168,18 @@ async function executeInstantRequestActionInner(
   const { databases } = createSystemClient();
 
   // 1. Fetch preferences to see if chat history is allowed
+  const explicitSessionId = options?.sessionId ? String(options.sessionId) : undefined;
+  const requestWorkspaceId =
+    options?.workspaceId && options.workspaceId !== 'personal' ? String(options.workspaceId) : null;
   let historyEnabled = true;
-  let activeSessionId: string | undefined = undefined;
+  let activeSessionId: string | undefined = explicitSessionId;
   try {
     const { account } = await createServerClient(jwt);
     const appPrefs = await account.getPrefs();
     if ((appPrefs as any)?.smartSystemHistory === false) {
       historyEnabled = false;
     }
-    activeSessionId = (appPrefs as any)?.activeAgentSessionId;
+    if (!activeSessionId) activeSessionId = (appPrefs as any)?.activeAgentSessionId;
   } catch {}
 
   // 2. Load historical compressed session context, recent messages, and lifetime Memory (C0)
@@ -192,7 +199,21 @@ async function executeInstantRequestActionInner(
       activeSessionId = sessionData.rowId;
     }
     if (!activeSessionId) {
-      activeSessionId = await TelemetryService.saveSession(user.$id, '', '[]', false);
+      activeSessionId = await TelemetryService.saveSession(user.$id, '', '[]', false, undefined, {
+        projectId: requestWorkspaceId,
+        isWorkspace: Boolean(requestWorkspaceId)});
+      try {
+        const { account } = await createServerClient(jwt);
+        const prefs = await account.getPrefs().catch(() => ({}));
+        await account.updatePrefs({ ...prefs, activeAgentSessionId: activeSessionId }).catch(() => {});
+      } catch {}
+      sessionData = { context: '', chatHistory: '[]', seen: false, rowId: activeSessionId };
+    } else if (!sessionData?.rowId && !explicitSessionId) {
+      // Stale preference pointing at a deleted session — mint a fresh one instead of
+      // resurrecting the dead id on the next save.
+      activeSessionId = await TelemetryService.saveSession(user.$id, '', '[]', false, undefined, {
+        projectId: requestWorkspaceId,
+        isWorkspace: Boolean(requestWorkspaceId)});
       try {
         const { account } = await createServerClient(jwt);
         const prefs = await account.getPrefs().catch(() => ({}));
@@ -649,7 +670,8 @@ ${lifetimeMemoryContext}
         nextContext,
         JSON.stringify(historyArr),
         false,
-        sessionData?.rowId || activeSessionId);
+        sessionData?.rowId || activeSessionId,
+        { projectId: requestWorkspaceId, isWorkspace: Boolean(requestWorkspaceId) });
 
       // Save high-quality lifetime memory updates if specified
       if (memoryUpdate) {
@@ -802,16 +824,40 @@ OUTPUT: ultra-dense continuity brief only.`;
   return compactRes.trim();
 }
 
-export async function startNewAgentSession(jwt?: string) {
+export async function startNewAgentSession(jwt?: string, workspaceId?: string | null) {
   const user = await requireUser(jwt);
   const { account } = await createServerClient(jwt);
   const prefs = await account.getPrefs().catch(() => ({}));
-  
+  const scopedWorkspaceId =
+    workspaceId && workspaceId !== 'personal' ? String(workspaceId) : null;
+
   const { TelemetryService } = await import('@/lib/services/telemetry');
-  const newSessionId = await TelemetryService.saveSession(user.$id, '', '[]', false);
-  
+  const newSessionId = await TelemetryService.saveSession(
+    user.$id,
+    '',
+    '[]',
+    false,
+    undefined,
+    { projectId: scopedWorkspaceId, isWorkspace: Boolean(scopedWorkspaceId) });
+
+  if (scopedWorkspaceId && newSessionId) {
+    try {
+      const { attachObjectToProject } = await import('@/lib/projects/object-attachment');
+      await attachObjectToProject({
+        projectId: scopedWorkspaceId,
+        entityKind: 'agent_session',
+        entityId: newSessionId});
+    } catch {
+      /* join is best-effort; session row is already workspace-stamped */
+    }
+  }
+
   await account.updatePrefs({ ...prefs, activeAgentSessionId: newSessionId }).catch(() => {});
-  return { success: true, sessionId: newSessionId };
+  return {
+    success: true,
+    sessionId: newSessionId,
+    projectId: scopedWorkspaceId,
+    isWorkspace: Boolean(scopedWorkspaceId)};
 }
 
 /** Fork a fresh session from a prompt card. Optionally seed with compressed prior-session context. */

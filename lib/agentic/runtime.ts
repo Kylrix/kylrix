@@ -19,6 +19,8 @@ export async function runInstantAgenticRequest(params: {
     systemHint: string;
     resourceId?: string;
     userMessage?: string;
+    workspaceId?: string | null;
+    sessionId?: string | null;
   };
   userMessage?: string;
 }): Promise<InstantAgenticResult> {
@@ -26,5 +28,7 @@ export async function runInstantAgenticRequest(params: {
     assertClientPaidAiAccess(params.user);
   }
   return executeInstantRequestAction(params.prompt, params.jwt, params.pageContext, {
-    userMessage: params.userMessage});
+    userMessage: params.userMessage,
+    sessionId: params.pageContext?.sessionId,
+    workspaceId: params.pageContext?.workspaceId});
 }

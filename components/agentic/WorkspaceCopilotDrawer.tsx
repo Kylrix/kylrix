@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   Cpu,
   FolderKanban,
+  History,
   MessageSquare,
   Pencil,
   Pin,
@@ -36,11 +37,13 @@ import {
 import {
   createAgentSessionSecure,
   deleteAgentSessionSecure,
+  ensureWorkspaceDefaultAgentSessionSecure,
   listAgentSessionMessagesSecure,
   listAgentSessionsSecure,
   updateAgentSessionSecure,
   type AgentSessionScope,
 } from '@/lib/actions/agent-sessions';
+import { AgenticSessionLocalStore } from '@/lib/agentic/session-local-store';
 
 export interface WorkspaceCopilotDrawerProps {
   workspaceId: string;
@@ -121,6 +124,44 @@ function defaultScope(_workspaceId: string): AgentSessionScope {
   return 'all';
 }
 
+/** Chats the copilot itself owns. Object sidekicks (targetType note/idea/…) stay out. */
+function isCopilotChatSession(row: { targetType?: string | null }): boolean {
+  return !row.targetType || row.targetType === 'workspace' || row.targetType === 'personal';
+}
+
+function copilotScopeMatches(
+  row: { projectId?: string | null; workspaceId?: string | null },
+  workspaceId: string
+): boolean {
+  const project = row.projectId ?? row.workspaceId ?? null;
+  if (isPersonalContext(workspaceId)) return !project;
+  return project === workspaceId;
+}
+
+function parseLocalHistory(raw: unknown): any[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapLocalMessages(rows: any[], fallbackAt?: string | null): CopilotMessage[] {
+  return (rows || [])
+    .filter((row) => row && typeof row.content === 'string' && row.content.length > 0)
+    .map((row, index) => ({
+      id: row.id || `local_${index}`,
+      role: (row.role || 'assistant') as ChatRole,
+      content: row.content,
+      source: row.source ?? 'kylrix-web',
+      author: row.author ?? null,
+      at: row.at || row.createdAt || fallbackAt || null,
+    }));
+}
+
 function sessionSignature(rows: CopilotSession[]) {
   return rows.map((row) => `${row.id}:${row.title}:${row.isPinned ? 1 : 0}:${row.updatedAt || ''}`).join('|');
 }
@@ -143,10 +184,12 @@ export function WorkspaceCopilotDrawer({
   const { open: openUnified } = useUnifiedDrawer();
 
   const personalContext = isPersonalContext(workspaceId);
+  const localWorkspace = personalContext ? 'personal' : workspaceId;
   const [scope, setScope] = useState<AgentSessionScope>(() => defaultScope(workspaceId));
-  const [view, setView] = useState<'sessions' | 'chat'>('sessions');
+  const [view, setView] = useState<'sessions' | 'chat'>('chat');
   const [sessions, setSessions] = useState<CopilotSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionTitle, setActiveSessionTitle] = useState('');
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -162,10 +205,15 @@ export function WorkspaceCopilotDrawer({
   const sessionSigRef = useRef('');
   const messageSigRef = useRef('');
   const sendingRef = useRef(false);
+  const messagesRef = useRef<CopilotMessage[]>([]);
 
   useEffect(() => {
     sendingRef.current = sending;
   }, [sending]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const effectiveScope: AgentSessionScope =
     personalContext && scope === 'workspace' ? 'personal' : scope;
@@ -264,18 +312,96 @@ export function WorkspaceCopilotDrawer({
     }
   }, []);
 
+  const hydrateLocalSession = useCallback(async (sessionId: string, title?: string | null) => {
+    const local = await AgenticSessionLocalStore.getSession(sessionId);
+    setActiveSessionId(sessionId);
+    setActiveSessionTitle(title || local?.context || 'Agent session');
+    setView('chat');
+    setError(null);
+    messageSigRef.current = '';
+    if (local?.chatHistory?.length) {
+      setMessages(mapLocalMessages(local.chatHistory, local.updatedAt));
+      return;
+    }
+    const cached = await LocalEngine.cacheGet<CopilotMessage[]>(`f_agent_msgs_${sessionId}`);
+    setMessages(Array.isArray(cached) ? cached : []);
+  }, []);
+
+  /**
+   * Landing resolution — open the actual conversation, never a picker.
+   * 1. last activated session cached for this workspace
+   * 2. any cached chat session in the workspace
+   * 3. deterministic workspace default (one per workspace, single server call on cold cache)
+   * 4. offline deterministic default
+   */
+  const resolveWorkspaceSession = useCallback(async (): Promise<string | null> => {
+    const userId = user?.$id;
+    if (!userId) return null;
+    const workspaceRef = personalContext ? 'personal' : workspaceId;
+
+    const adopt = async (sessionId: string, title?: string | null) => {
+      await AgenticSessionLocalStore.setActiveSessionId(userId, sessionId, workspaceRef);
+      await hydrateLocalSession(sessionId, title);
+      void loadMessages(sessionId, { silent: true });
+      return sessionId;
+    };
+
+    const lastActiveId = await AgenticSessionLocalStore.getActiveSessionId(userId, workspaceRef);
+    if (lastActiveId) {
+      const local = await AgenticSessionLocalStore.getSession(lastActiveId);
+      if (local) return adopt(lastActiveId, local.context);
+      const summaries = await AgenticSessionLocalStore.getSessionsList(userId);
+      const summary = summaries.find((row) => row.id === lastActiveId);
+      if (summary) return adopt(lastActiveId, summary.context);
+    }
+
+    const summaries = await AgenticSessionLocalStore.getSessionsList(userId);
+    const cachedChat = summaries.find(
+      (row) => isCopilotChatSession(row) && copilotScopeMatches(row, workspaceId)
+    );
+    if (cachedChat) return adopt(cachedChat.id, cachedChat.context);
+
+    try {
+      const row: any = await ensureWorkspaceDefaultAgentSessionSecure({
+        workspaceId: personalContext ? null : workspaceId,
+      });
+      const context =
+        row.title || row.context || (personalContext ? 'Personal session' : 'Workspace home');
+      await AgenticSessionLocalStore.upsertSession({
+        id: row.id,
+        userId,
+        context,
+        chatHistory: parseLocalHistory(row.chatHistory),
+        projectId: personalContext ? null : workspaceId,
+        isWorkspace: !personalContext,
+        isWorkspaceDefault: true,
+      });
+      return adopt(row.id, context);
+    } catch {
+      /* offline — fall through to the local default */
+    }
+
+    const fallback = await AgenticSessionLocalStore.ensureLocalWorkspaceDefaultSession(
+      userId,
+      workspaceRef
+    );
+    return adopt(fallback.id, fallback.context);
+  }, [user?.$id, personalContext, workspaceId, hydrateLocalSession, loadMessages]);
+
   useEffect(() => {
     if (!open || !user?.$id) return;
     const nextScope = defaultScope(workspaceId);
     setScope(nextScope);
-    setView('sessions');
+    setView('chat');
     setActiveSessionId(null);
+    setActiveSessionTitle('');
     setMessages([]);
     setError(null);
     sessionSigRef.current = '';
     messageSigRef.current = '';
     void loadSessions(nextScope);
-  }, [open, user?.$id, workspaceId, loadSessions]);
+    void resolveWorkspaceSession();
+  }, [open, user?.$id, workspaceId, loadSessions, resolveWorkspaceSession]);
 
   useEffect(() => {
     const grew = messages.length > prevCountRef.current;
@@ -305,6 +431,7 @@ export function WorkspaceCopilotDrawer({
         if (signature !== messageSigRef.current) {
           messageSigRef.current = signature;
           setMessages(mapped);
+          LocalEngine.cacheSet(`f_agent_msgs_${activeSessionId}`, mapped).catch(() => {});
         }
       } catch {
         /* polling is best-effort */
@@ -319,28 +446,44 @@ export function WorkspaceCopilotDrawer({
 
   const switchScope = (next: AgentSessionScope) => {
     setScope(next);
-    setView('sessions');
-    setActiveSessionId(null);
-    setMessages([]);
     sessionSigRef.current = '';
-    messageSigRef.current = '';
     void loadSessions(next);
   };
 
   const openSession = (sessionId: string) => {
+    const summary = sessions.find((row) => row.id === sessionId);
     setActiveSessionId(sessionId);
+    setActiveSessionTitle(summary?.title || 'Agent session');
     setView('chat');
     setError(null);
+    sessionSigRef.current = '';
     messageSigRef.current = '';
     setMessages([]);
-    void loadMessages(sessionId);
+    const userId = user?.$id;
+    if (!userId) {
+      void loadMessages(sessionId);
+      return;
+    }
+    void AgenticSessionLocalStore.setActiveSessionId(userId, sessionId, localWorkspace);
+    void AgenticSessionLocalStore.getSession(sessionId).then((local) => {
+      if (local?.chatHistory?.length) {
+        setMessages(mapLocalMessages(local.chatHistory, local.updatedAt));
+      }
+      void loadMessages(sessionId, { silent: true });
+    });
   };
 
-  const backToSessions = () => {
+  const openHistory = () => {
     setView('sessions');
-    setActiveSessionId(null);
-    setMessages([]);
-    void loadSessions(effectiveScope, { silent: true });
+    void loadSessions(effectiveScope, { silent: sessions.length > 0 });
+  };
+
+  const backToChat = () => {
+    if (activeSessionId) {
+      setView('chat');
+      return;
+    }
+    void resolveWorkspaceSession();
   };
 
   const workspaceTargetId = effectiveScope === 'personal' || personalContext ? null : workspaceId;
@@ -348,14 +491,38 @@ export function WorkspaceCopilotDrawer({
   const startNewSession = async () => {
     if (sending) return;
     setError(null);
+    // Reuse an existing empty chat in this scope instead of spinning a new one.
+    const matchesTarget = (row: CopilotSession) =>
+      workspaceTargetId
+        ? row.workspaceId === workspaceTargetId || row.projectId === workspaceTargetId
+        : !row.workspaceId && !row.projectId;
+    const reusable = sessions.find(
+      (row) => row.messageCount === 0 && row.id !== activeSessionId && matchesTarget(row)
+    );
+    if (reusable) {
+      openSession(reusable.id);
+      return;
+    }
     try {
       const row = (await createAgentSessionSecure({
         title: 'New session',
         workspaceId: workspaceTargetId,
         workspaceTitle,
+        targetType: null,
+        targetId: null,
       })) as CopilotSession;
       sessionSigRef.current = '';
       setSessions((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+      if (user?.$id) {
+        void AgenticSessionLocalStore.upsertSession({
+          id: row.id,
+          userId: user.$id,
+          context: row.title || 'New session',
+          chatHistory: [],
+          projectId: workspaceTargetId,
+          isWorkspace: Boolean(workspaceTargetId),
+        });
+      }
       openSession(row.id);
     } catch (err: any) {
       setError(err?.message || 'Could not create a session.');
@@ -397,8 +564,16 @@ export function WorkspaceCopilotDrawer({
     if (typeof window !== 'undefined' && !window.confirm(`Delete "${session.title}"? Its messages go with it.`)) {
       return;
     }
-    if (activeSessionId === session.id) backToSessions();
+    if (activeSessionId === session.id) {
+      setActiveSessionId(null);
+      setActiveSessionTitle('');
+      setMessages([]);
+      void resolveWorkspaceSession();
+    }
     setSessions((prev) => prev.filter((row) => row.id !== session.id));
+    if (user?.$id) {
+      void AgenticSessionLocalStore.removeSession(session.id, user.$id, localWorkspace);
+    }
     try {
       await deleteAgentSessionSecure(session.id);
       sessionSigRef.current = '';
@@ -416,10 +591,16 @@ export function WorkspaceCopilotDrawer({
     setError(null);
     setInput('');
     const optimisticId = `local_${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: optimisticId, role: 'user', content: text, source: 'kylrix-web', at: new Date().toISOString() },
-    ]);
+    const optimistic: CopilotMessage = {
+      id: optimisticId,
+      role: 'user',
+      content: text,
+      source: 'kylrix-web',
+      at: new Date().toISOString(),
+    };
+    const optimisticThread = [...messagesRef.current, optimistic];
+    messagesRef.current = optimisticThread;
+    setMessages(optimisticThread);
     let sessionId = activeSessionId;
     let createdNew = false;
 
@@ -432,18 +613,21 @@ export function WorkspaceCopilotDrawer({
           userId: user?.$id,
           onlineExecutor: async () => ({ success: false, error: 'offline' }),
         });
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `offline_${Date.now()}`,
-            role: 'assistant',
-            content: executionResult.response,
-            mode: executionResult.mode,
-            source: 'offline',
-            at: new Date().toISOString(),
-            toolCall: executionResult.toolCall,
-          },
-        ]);
+        const offlineReply: CopilotMessage = {
+          id: `offline_${Date.now()}`,
+          role: 'assistant',
+          content: executionResult.response,
+          mode: executionResult.mode,
+          source: 'offline',
+          at: new Date().toISOString(),
+          toolCall: executionResult.toolCall,
+        };
+        const nextThread = [...messagesRef.current, offlineReply];
+        messagesRef.current = nextThread;
+        setMessages(nextThread);
+        if (sessionId) {
+          LocalEngine.cacheSet(`f_agent_msgs_${sessionId}`, nextThread).catch(() => {});
+        }
         if (executionResult.toolCall?.toolKey) {
           try {
             const { executeAgenticToolCallWithToast } = await import('@/lib/agentic/client-executor');
@@ -475,13 +659,30 @@ export function WorkspaceCopilotDrawer({
           title: 'New session',
           workspaceId: workspaceTargetId,
           workspaceTitle,
+          targetType: null,
+          targetId: null,
         })) as CopilotSession;
         sessionId = row.id;
         createdNew = true;
         sessionSigRef.current = '';
         setSessions((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
         setActiveSessionId(row.id);
+        setActiveSessionTitle(row.title || 'Agent session');
         setView('chat');
+        if (user?.$id) {
+          void AgenticSessionLocalStore.upsertSession({
+            id: row.id,
+            userId: user.$id,
+            context: row.title || 'New session',
+            chatHistory: [],
+            projectId: workspaceTargetId,
+            isWorkspace: Boolean(workspaceTargetId),
+          });
+        }
+      }
+
+      if (user?.$id) {
+        void AgenticSessionLocalStore.setActiveSessionId(user.$id, sessionId, localWorkspace);
       }
 
       const { executeSidekickChat } = await import('@/lib/actions/sidekick');
@@ -500,6 +701,7 @@ export function WorkspaceCopilotDrawer({
 
       if (createdNew) {
         void renameSession(sessionId, text.slice(0, 60));
+        setActiveSessionTitle(text.slice(0, 60));
       }
       await loadMessages(sessionId);
       void loadSessions(effectiveScope, { silent: true });
@@ -508,10 +710,14 @@ export function WorkspaceCopilotDrawer({
       setError(err?.message || 'Something went wrong. Your message was not sent.');
       if (createdNew && sessionId) {
         setSessions((prev) => prev.filter((row) => row.id !== sessionId));
+        if (user?.$id) {
+          void AgenticSessionLocalStore.removeSession(sessionId, user.$id, localWorkspace);
+        }
         setActiveSessionId(null);
-        setView('sessions');
-        setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
+        setActiveSessionTitle('');
+        setMessages(messagesRef.current.filter((message) => message.id !== optimisticId));
         void deleteAgentSessionSecure(sessionId).catch(() => {});
+        void resolveWorkspaceSession();
       }
     } finally {
       setSending(false);
@@ -638,23 +844,23 @@ export function WorkspaceCopilotDrawer({
     <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-[#0A0908]">
       <div className="flex items-center gap-3 min-w-0">
         {view === 'chat' ? (
+          <div className="w-9 h-9 rounded-xl bg-[#6366F1]/15 border border-[#6366F1]/30 flex items-center justify-center shrink-0">
+            <Bot size={18} className="text-[#6366F1]" />
+          </div>
+        ) : (
           <button
             type="button"
-            onClick={backToSessions}
-            aria-label="Back to sessions"
+            onClick={backToChat}
+            aria-label="Back to the conversation"
             className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center shrink-0"
           >
             <ChevronLeft size={16} />
           </button>
-        ) : (
-          <div className="w-9 h-9 rounded-xl bg-[#6366F1]/15 border border-[#6366F1]/30 flex items-center justify-center shrink-0">
-            <Bot size={18} className="text-[#6366F1]" />
-          </div>
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-clash font-extrabold text-sm text-white tracking-tight truncate">
-              {view === 'chat' ? activeSession?.title || 'Agent session' : 'Agent sessions'}
+              {view === 'chat' ? activeSessionTitle || activeSession?.title || 'Agent session' : 'Session history'}
             </span>
             {view === 'sessions' && <span className="text-[10px] font-mono text-white/40">•</span>}
             {view === 'sessions' && (
@@ -664,7 +870,7 @@ export function WorkspaceCopilotDrawer({
           <p className="text-[10px] text-white/40 font-mono mt-0.5 truncate">
             {view === 'chat'
               ? 'Shared memory — Claude Code, Codex and MCP agents can read and reply'
-              : 'One place for every agent conversation in this context'}
+              : 'Every conversation in this context, most recent first'}
           </p>
         </div>
       </div>
@@ -674,6 +880,29 @@ export function WorkspaceCopilotDrawer({
             <WifiOff size={12} />
             <span className="hidden sm:inline">Offline</span>
           </div>
+        )}
+        {view === 'chat' && (
+          <>
+            <button
+              type="button"
+              onClick={openHistory}
+              aria-label="Session history"
+              title="Session history"
+              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <History size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void startNewSession()}
+              disabled={sending}
+              aria-label="New session"
+              title="New session"
+              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-40 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Plus size={15} />
+            </button>
+          </>
         )}
         <button
           type="button"

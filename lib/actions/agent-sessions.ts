@@ -11,6 +11,7 @@ import {
   type AgentSessionMessageRole,
 } from '@/lib/agentic/session-messages';
 import { ensureAgentSessionSchema } from '@/lib/services/internal/agent-session-schema';
+import { workspaceDefaultSessionId } from '@/lib/agentic/session-scope';
 import { ulid } from '@/lib/utils/ulid';
 import { IDSchema, JWTSchema } from '@/lib/validations/schemas';
 
@@ -108,8 +109,9 @@ export async function createAgentSessionSecure(opts: {
     projectId: workspaceId,
     workspaceId,
     harness: opts.harness || 'kylrix',
-    targetType: opts.targetType || (workspaceId ? 'workspace' : 'personal'),
-    targetId: opts.targetId || workspaceId,
+    targetType:
+      opts.targetType !== undefined ? opts.targetType : workspaceId ? 'workspace' : 'personal',
+    targetId: opts.targetId !== undefined ? opts.targetId : workspaceId,
     sessionTitle: title,
     status: 'active',
     createdAt: now,
@@ -133,6 +135,75 @@ export async function createAgentSessionSecure(opts: {
   }
 
   return shapeAgentSessionSummary(row);
+}
+
+/**
+ * Exactly one default session per workspace (deterministic id). Opened only as the
+ * fallback when LocalEngine has no last-activated session for the workspace.
+ */
+export async function ensureWorkspaceDefaultAgentSessionSecure(opts: {
+  workspaceId?: string | null;
+  jwt?: string;
+} = {}) {
+  const actor = await requireActor(opts.jwt);
+  await ensureAgentSessionSchema();
+  const workspaceId =
+    opts.workspaceId && opts.workspaceId !== 'personal' ? String(opts.workspaceId) : null;
+  const scope = workspaceId || 'personal';
+  const defaultId = workspaceDefaultSessionId(actor.$id, scope);
+  const now = new Date().toISOString();
+
+  await db
+    .insert(schema.agenticSessions)
+    .values({
+      id: defaultId,
+      userId: actor.$id,
+      context: workspaceId ? 'Workspace home' : 'Personal session',
+      chatHistory: JSON.stringify([]),
+      seen: false,
+      isMemory: false,
+      isPublic: false,
+      isGuest: false,
+      isPinned: false,
+      isWorkspace: Boolean(workspaceId),
+      projectId: workspaceId,
+      workspaceId,
+      harness: 'kylrix',
+      targetType: null,
+      targetId: null,
+      sessionTitle: workspaceId ? 'Workspace home' : 'Personal session',
+      status: 'active',
+      metadata: JSON.stringify({ isWorkspaceDefault: true }),
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing();
+
+  const [stored] = await db
+    .select()
+    .from(schema.agenticSessions)
+    .where(and(eq(schema.agenticSessions.id, defaultId), eq(schema.agenticSessions.userId, actor.$id)))
+    .limit(1);
+  if (!stored) throw new Error('Could not prepare workspace session');
+
+  if (workspaceId) {
+    try {
+      const { attachObjectToProject } = await import('@/lib/projects/object-attachment');
+      await attachObjectToProject({
+        projectId: workspaceId,
+        entityKind: 'agent_session',
+        entityId: defaultId,
+      });
+    } catch {
+      /* join is best-effort; the session row is already workspace-stamped */
+    }
+  }
+
+  return {
+    ...shapeAgentSessionSummary(stored),
+    isWorkspaceDefault: true,
+    chatHistory: stored.chatHistory || '[]',
+  };
 }
 
 export async function updateAgentSessionSecure(

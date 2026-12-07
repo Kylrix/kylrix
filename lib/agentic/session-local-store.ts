@@ -6,6 +6,13 @@
 import type { AgenticMessageBlock } from './message-blocks';
 import type { TypeIntelKind } from '@/lib/agentic/type-intel-kinds';
 import { TYPE_INTEL_KINDS } from '@/lib/agentic/type-intel-kinds';
+import {
+  agentSessionScope,
+  isGeneralAgentSession,
+  sessionMatchesScope,
+  workspaceDefaultSessionId,
+  type SessionScopeWorkspace,
+} from './session-scope';
 
 export type AgenticSyncStatus = 'pending' | 'synced' | 'error';
 
@@ -31,6 +38,9 @@ export interface AgenticLocalSession {
   isPinned?: boolean;
   targetType?: string | null;
   targetId?: string | null;
+  projectId?: string | null;
+  isWorkspace?: boolean;
+  isWorkspaceDefault?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -45,6 +55,9 @@ export interface AgenticSessionListItem {
   isPinned?: boolean;
   targetType?: string | null;
   targetId?: string | null;
+  projectId?: string | null;
+  isWorkspace?: boolean;
+  isWorkspaceDefault?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -86,6 +99,10 @@ function sessionKey(sessionId: string) {
 
 function activeSessionKey(userId: string) {
   return `f_agent_active_session_${userId}`;
+}
+
+function activeSessionsKey(userId: string) {
+  return `f_agent_active_sessions_${userId}`;
 }
 
 /** Deterministic Moments voice-twin session id (instant local fetch). */
@@ -165,8 +182,11 @@ export const AgenticSessionLocalStore = {
       isPublic: session.isPublic,
       isGuest: session.isGuest,
       isPinned: session.isPinned,
-      targetType: (session as any).targetType || null,
-      targetId: (session as any).targetId || null,
+      targetType: session.targetType || null,
+      targetId: session.targetId || null,
+      projectId: session.projectId ?? null,
+      isWorkspace: session.isWorkspace === true,
+      isWorkspaceDefault: session.isWorkspaceDefault === true,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt};
     if (idx >= 0) list[idx] = summary;
@@ -175,25 +195,50 @@ export const AgenticSessionLocalStore = {
     emit();
   },
 
-  async setActiveSessionId(userId: string, sessionId: string | null): Promise<void> {
+  async setActiveSessionId(
+    userId: string,
+    sessionId: string | null,
+    workspace?: SessionScopeWorkspace): Promise<void> {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
-    await LocalEngine.cacheSet(activeSessionKey(userId), sessionId);
+    const scope = agentSessionScope(workspace);
+    const map =
+      (await LocalEngine.cacheGet<Record<string, string | null>>(activeSessionsKey(userId))) || {};
+    map[scope] = sessionId;
+    await LocalEngine.cacheSet(activeSessionsKey(userId), map);
+    if (scope === 'personal') {
+      await LocalEngine.cacheSet(activeSessionKey(userId), sessionId);
+    }
     emit();
   },
 
-  async getActiveSessionId(userId: string): Promise<string | null> {
+  async getActiveSessionId(
+    userId: string,
+    workspace?: SessionScopeWorkspace): Promise<string | null> {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
-    return LocalEngine.cacheGet<string | null>(activeSessionKey(userId));
+    const scope = agentSessionScope(workspace);
+    const map =
+      (await LocalEngine.cacheGet<Record<string, string | null>>(activeSessionsKey(userId))) || {};
+    if (Object.prototype.hasOwnProperty.call(map, scope)) return map[scope] || null;
+    if (scope === 'personal') {
+      return LocalEngine.cacheGet<string | null>(activeSessionKey(userId));
+    }
+    return null;
   },
 
-  async getActiveMessages(userId: string): Promise<AgenticLocalMessage[]> {
-    const sessionId = await this.getActiveSessionId(userId);
+  async getActiveMessages(
+    userId: string,
+    workspace?: SessionScopeWorkspace): Promise<AgenticLocalMessage[]> {
+    const sessionId = await this.getActiveSessionId(userId, workspace);
     if (!sessionId) return [];
     const session = await this.getSession(sessionId);
     return session?.chatHistory || [];
   },
 
-  async setActiveMessages(userId: string, sessionId: string, messages: AgenticLocalMessage[]): Promise<void> {
+  async setActiveMessages(
+    userId: string,
+    sessionId: string,
+    messages: AgenticLocalMessage[],
+    workspace?: SessionScopeWorkspace): Promise<void> {
     const existing = (await this.getSession(sessionId)) || {
       id: sessionId,
       userId,
@@ -203,20 +248,21 @@ export const AgenticSessionLocalStore = {
       id: sessionId,
       userId,
       chatHistory: messages});
-    await this.setActiveSessionId(userId, sessionId);
+    await this.setActiveSessionId(userId, sessionId, workspace);
   },
 
   async appendMessages(
     userId: string,
     sessionId: string,
-    messages: AgenticLocalMessage[]): Promise<void> {
+    messages: AgenticLocalMessage[],
+    workspace?: SessionScopeWorkspace): Promise<void> {
     const existing = (await this.getSession(sessionId)) || {
       id: sessionId,
       userId,
       chatHistory: []};
     const merged = [...(existing.chatHistory || []), ...messages];
     await this.upsertSession({ ...existing, id: sessionId, userId, chatHistory: merged });
-    await this.setActiveSessionId(userId, sessionId);
+    await this.setActiveSessionId(userId, sessionId, workspace);
   },
 
   async patchMessage(
@@ -238,15 +284,18 @@ export const AgenticSessionLocalStore = {
     await this.upsertSession({ ...session, chatHistory: next });
   },
 
-  async removeSession(sessionId: string, userId: string): Promise<void> {
+  async removeSession(
+    sessionId: string,
+    userId: string,
+    workspace?: SessionScopeWorkspace): Promise<void> {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
     await LocalEngine.cacheDelete(sessionKey(sessionId));
     const list = await this.getSessionsList(userId);
     await this.setSessionsList(
       userId,
       list.filter((s) => s.id !== sessionId));
-    const active = await this.getActiveSessionId(userId);
-    if (active === sessionId) await this.setActiveSessionId(userId, null);
+    const active = await this.getActiveSessionId(userId, workspace);
+    if (active === sessionId) await this.setActiveSessionId(userId, null, workspace);
     emit();
   },
 
@@ -456,19 +505,53 @@ export const AgenticSessionLocalStore = {
     return newSession;
   },
 
+  /** Latest general session inside a workspace (the cached fallback before the default). */
+  async findWorkspaceGeneralSession(
+    userId: string,
+    workspace?: SessionScopeWorkspace): Promise<AgenticSessionListItem | null> {
+    const list = await this.getSessionsList(userId);
+    return (
+      list.find(
+        (s) => isGeneralAgentSession(s) && sessionMatchesScope(s, workspace)) || null
+    );
+  },
+
+  /** Deterministic workspace default (created locally if absent; one per workspace). */
+  async ensureLocalWorkspaceDefaultSession(
+    userId: string,
+    workspace?: SessionScopeWorkspace): Promise<AgenticLocalSession> {
+    const scope = agentSessionScope(workspace);
+    const id = workspaceDefaultSessionId(userId, scope);
+    const existing = await this.getSession(id);
+    if (existing) return existing;
+    const isWorkspace = scope !== 'personal';
+    const created: AgenticLocalSession = {
+      id,
+      userId,
+      chatHistory: [],
+      context: isWorkspace ? 'Workspace home' : 'Personal session',
+      projectId: isWorkspace ? scope : null,
+      isWorkspace,
+      isWorkspaceDefault: true};
+    await this.upsertSession(created);
+    return created;
+  },
+
   /**
    * Scans for empty sessions for this user, keeps the active or most recent empty session,
    * and prunes redundant empty duplicates from LocalEngine and lists.
    */
   async findAndPruneEmptySessions(
     userId: string,
-    currentActiveId?: string | null): Promise<{ reusableSessionId?: string; prunedIds: string[] }> {
+    currentActiveId?: string | null,
+    workspace?: SessionScopeWorkspace): Promise<{ reusableSessionId?: string; prunedIds: string[] }> {
     const list = await this.getSessionsList(userId);
     const prunedIds: string[] = [];
     let reusableSessionId: string | undefined;
 
-    // Filter only general sessions (not object-sidekick sessions)
-    const generalSessions = list.filter((s) => !s.targetType && !s.targetId);
+    // Filter only general sessions in the requested workspace (never object sidekicks)
+    const generalSessions = list.filter(
+      (s) => isGeneralAgentSession(s) && sessionMatchesScope(s, workspace));
 
     for (const item of generalSessions) {
       const full = await this.getSession(item.id);

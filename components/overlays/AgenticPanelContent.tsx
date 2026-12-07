@@ -96,6 +96,11 @@ import {
   AgenticSessionLocalStore,
   subscribeAgenticLocalStore,
   type AgenticSyncStatus} from '@/lib/agentic/session-local-store';
+import {
+  agentSessionScope,
+  isGeneralAgentSession,
+  sessionMatchesScope,
+  workspaceDefaultSessionId} from '@/lib/agentic/session-scope';
 
 interface ToolCallDisplay {
   toolKey: string;
@@ -294,33 +299,28 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
       activeWorkspace.role !== 'admin'
   );
 
-  // Eagerly pull custom workspace agent sessions into local state when switching workspaces
+  // Hydrate the session list from LocalEngine only. The history drawer reconciles
+  // with the server lazily when the user actually opens it.
   useEffect(() => {
-    if (!activeWorkspace || activeWorkspace.isPersonal) return;
-    const wsId = activeWorkspace.id;
+    if (!user?.$id) {
+      setSessions([]);
+      return;
+    }
     let cancelled = false;
-
-    void (async () => {
-      try {
-        const { ProjectsService } = await import('@/lib/data');
-        const tagged: any = await ProjectsService.listTaggedResources(wsId).catch(() => null);
-        if (tagged?.sessions && Array.isArray(tagged.sessions) && tagged.sessions.length > 0 && !cancelled) {
-          setSessions((prev) => {
-            const byId = new Map(prev.map((s) => [s.$id || s.id, s]));
-            tagged.sessions.forEach((s: any) => {
-              const id = s.$id || s.id;
-              if (id) byId.set(id, { ...byId.get(id), ...s, id, $id: id, projectId: wsId, isWorkspace: true });
-            });
-            return Array.from(byId.values());
-          });
-        }
-      } catch {}
-    })();
-
+    void AgenticSessionLocalStore.getSessionsList(user.$id).then((local) => {
+      if (cancelled || !local.length) return;
+      setSessions((prev) => {
+        const byId = new Map(prev.map((s) => [s.$id || s.id, s]));
+        local.forEach((s) => {
+          if (s.id) byId.set(s.id, { ...s, $id: s.id });
+        });
+        return Array.from(byId.values());
+      });
+    });
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspace?.id]);
+  }, [user?.$id, activeWorkspace?.id]);
 
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -357,16 +357,20 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
       return;
     }
     try {
+      const customWorkspaceId =
+        activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : null;
+
       if (user?.$id) {
-        // 1. Scan LocalEngine and prune redundant empty sessions
+        // 1. Scan LocalEngine and prune redundant empty sessions in this workspace
         const { reusableSessionId } = await AgenticSessionLocalStore.findAndPruneEmptySessions(
           user.$id,
-          activeSessionId
+          activeSessionId,
+          activeWorkspace
         );
 
         if (reusableSessionId) {
           setActiveSessionId(reusableSessionId);
-          await AgenticSessionLocalStore.setActiveSessionId(user.$id, reusableSessionId);
+          await AgenticSessionLocalStore.setActiveSessionId(user.$id, reusableSessionId, activeWorkspace);
           const local = await AgenticSessionLocalStore.getSession(reusableSessionId);
           setMessages((local?.chatHistory as any) || []);
           try {
@@ -379,18 +383,22 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         }
       }
 
-      // 2. Otherwise request fresh session from server action (which also reuses/prunes empty)
+      // 2. Otherwise request a fresh session (workspace-stamped on the server)
       const { startNewAgentSession } = await import('@/lib/actions/agentic');
       const { account } = await import('@/lib/data');
       const jwt = await account.createJWT().then((res: { jwt?: string }) => res?.jwt || '').catch(() => undefined);
-      const res = await startNewAgentSession(jwt);
+      const res = await startNewAgentSession(jwt, customWorkspaceId);
       if (res?.sessionId) {
         setActiveSessionId(res.sessionId);
         if (user?.$id) {
-          await AgenticSessionLocalStore.setActiveSessionId(user.$id, res.sessionId);
-        }
-        if (activeWorkspace && !activeWorkspace.isPersonal) {
-          void attachEntityToActiveWorkspace('agent_session', res.sessionId);
+          await AgenticSessionLocalStore.upsertSession({
+            id: res.sessionId,
+            userId: user.$id,
+            chatHistory: [],
+            projectId: customWorkspaceId,
+            isWorkspace: Boolean(customWorkspaceId),
+            context: 'New session'});
+          await AgenticSessionLocalStore.setActiveSessionId(user.$id, res.sessionId, activeWorkspace);
         }
       }
       setMessages([]);
@@ -411,7 +419,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
     let hadLocal = false;
     if (user?.$id) {
       // Clean up any empty duplicates before listing
-      await AgenticSessionLocalStore.findAndPruneEmptySessions(user.$id, activeSessionId);
+      await AgenticSessionLocalStore.findAndPruneEmptySessions(user.$id, activeSessionId, activeWorkspace);
       const local = await AgenticSessionLocalStore.getSessionsList(user.$id);
       if (local.length) {
         hadLocal = true;
@@ -440,21 +448,23 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
   const handleSelectSession = async (sessionId: string) => {
     try {
       const local = await AgenticSessionLocalStore.getSession(sessionId);
-      if (local?.chatHistory?.length) {
+      if (local) {
+        // Local-first: one workspace switch costs zero network calls.
         setActiveSessionId(sessionId);
-        if (user?.$id) await AgenticSessionLocalStore.setActiveSessionId(user.$id, sessionId);
+        if (user?.$id) await AgenticSessionLocalStore.setActiveSessionId(user.$id, sessionId, activeWorkspace);
         setMessages(
           local.chatHistory.map((m) => ({
             id: m.id,
             role: m.role,
             content: m.content,
             blocks: m.blocks,
+            tools: m.tools as ToolCallDisplay[] | undefined,
             syncStatus: m.syncStatus || 'synced',
             isPublic: m.isPublic,
             isGuest: m.isGuest,
             nextSteps: m.nextSteps})));
         setShowSessionsDrawer(false);
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        return;
       }
 
       const { selectAgentSession, listAgentToolCallsAction } = await import('@/lib/actions/agentic');
@@ -462,8 +472,10 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
       const jwt = await account.createJWT().then((res: { jwt?: string }) => res?.jwt || '').catch(() => undefined);
       const res = await selectAgentSession(sessionId, jwt);
       if (res.success) {
+        const customWorkspaceId =
+          activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : null;
         setActiveSessionId(sessionId);
-        if (user?.$id) await AgenticSessionLocalStore.setActiveSessionId(user.$id, sessionId);
+        if (user?.$id) await AgenticSessionLocalStore.setActiveSessionId(user.$id, sessionId, activeWorkspace);
         const historyArr = JSON.parse(res.session.chatHistory || '[]');
         const toolCalls = await listAgentToolCallsAction(sessionId, jwt).catch(() => []);
         const formatted = formatHistoryMessages(historyArr, toolCalls);
@@ -477,6 +489,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
               role: m.role,
               content: m.content,
               blocks: m.blocks,
+              tools: m.tools,
               syncStatus: m.syncStatus || 'synced',
               isPublic: m.isPublic,
               isGuest: m.isGuest,
@@ -484,6 +497,8 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
             isPublic: res.session.isPublic,
             isGuest: res.session.isGuest,
             isPinned: res.session.isPinned,
+            projectId: customWorkspaceId,
+            isWorkspace: Boolean(customWorkspaceId),
             createdAt: res.session.createdAt,
             updatedAt: res.session.updatedAt});
         }
@@ -510,7 +525,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
           const { account } = await import('@/lib/data');
           const jwt = await account.createJWT().then((res: { jwt?: string }) => res?.jwt || '').catch(() => undefined);
           await deleteAgentSession(sessionId, jwt);
-          if (user?.$id) await AgenticSessionLocalStore.removeSession(sessionId, user.$id);
+          if (user?.$id) await AgenticSessionLocalStore.removeSession(sessionId, user.$id, activeWorkspace);
           setSessions((prev) => prev.filter((s) => s.id !== sessionId));
           if (activeSessionId === sessionId) {
             setMessages([]);
@@ -606,6 +621,148 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const ensureSessionForWorkspace = useCallback(async (): Promise<string | null> => {
+    if (!user?.$id) return null;
+    const userId = user.$id;
+    const customWsId =
+      activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : null;
+
+    const hydrateLocal = (history: any[]) => {
+      setMessages(
+        (history || []).map((m: any) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          blocks: m.blocks,
+          tools: m.tools,
+          syncStatus: m.syncStatus || 'synced',
+          isPublic: m.isPublic,
+          isGuest: m.isGuest,
+          nextSteps: m.nextSteps})));
+    };
+
+    const adopt = async (
+      id: string,
+      full: any | null,
+      summaryHistory?: string): Promise<string> => {
+      setActiveSessionId(id);
+      if (full) {
+        hydrateLocal(full.chatHistory || []);
+      } else if (summaryHistory) {
+        try {
+          hydrateLocal(JSON.parse(summaryHistory));
+        } catch {
+          setMessages([]);
+        }
+      } else {
+        setMessages([]);
+      }
+      await AgenticSessionLocalStore.setActiveSessionId(userId, id, activeWorkspace);
+      return id;
+    };
+
+    // 1. Last activated session cached in LocalEngine for this workspace.
+    const activeId = await AgenticSessionLocalStore.getActiveSessionId(userId, activeWorkspace);
+    if (activeId) {
+      const full = await AgenticSessionLocalStore.getSession(activeId);
+      if (full && isGeneralAgentSession(full) && sessionMatchesScope(full, activeWorkspace)) {
+        return adopt(activeId, full);
+      }
+      if (!full) {
+        const list = await AgenticSessionLocalStore.getSessionsList(userId);
+        const summary = list.find((s) => s.id === activeId);
+        if (summary && isGeneralAgentSession(summary) && sessionMatchesScope(summary, activeWorkspace)) {
+          return adopt(activeId, null, summary.chatHistory);
+        }
+      }
+    }
+
+    // 2. Workspace default session (one per workspace, deterministic id).
+    const defaultId = workspaceDefaultSessionId(userId, agentSessionScope(activeWorkspace));
+    const localDefault = await AgenticSessionLocalStore.getSession(defaultId);
+    if (
+      localDefault &&
+      isGeneralAgentSession(localDefault) &&
+      sessionMatchesScope(localDefault, activeWorkspace)
+    ) {
+      return adopt(defaultId, localDefault);
+    }
+
+    // 3. Any general session already cached for this workspace.
+    const localGeneral = await AgenticSessionLocalStore.findWorkspaceGeneralSession(
+      userId,
+      activeWorkspace
+    );
+    if (localGeneral) {
+      const full = await AgenticSessionLocalStore.getSession(localGeneral.id);
+      return adopt(localGeneral.id, full, localGeneral.chatHistory);
+    }
+
+    // 4. Cold cache — ensure the single server-side workspace default, then cache it.
+    try {
+      const { account } = await import('@/lib/data');
+      const jwt = await account
+        .createJWT()
+        .then((res: { jwt?: string }) => res?.jwt || '')
+        .catch(() => undefined);
+      const { ensureWorkspaceDefaultAgentSessionSecure } = await import('@/lib/actions/agent-sessions');
+      const { listAgentToolCallsAction } = await import('@/lib/actions/agentic');
+      const res: any = await ensureWorkspaceDefaultAgentSessionSecure({
+        workspaceId: customWsId,
+        jwt});
+      if (res?.id) {
+        let historyArr: any[] = [];
+        try {
+          historyArr = JSON.parse(res.chatHistory || '[]');
+        } catch {}
+        const toolCalls = historyArr.length
+          ? await listAgentToolCallsAction(res.id, jwt).catch(() => [])
+          : [];
+        const formatted = formatHistoryMessages(historyArr, toolCalls);
+        setActiveSessionId(res.id);
+        setMessages(formatted);
+        await AgenticSessionLocalStore.upsertSession({
+          id: res.id,
+          userId,
+          chatHistory: formatted.map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            blocks: m.blocks,
+            tools: m.tools,
+            syncStatus: m.syncStatus || 'synced',
+            isPublic: m.isPublic,
+            isGuest: m.isGuest,
+            nextSteps: m.nextSteps})),
+          isPinned: res.isPinned === true,
+          projectId: customWsId,
+          isWorkspace: Boolean(customWsId),
+          isWorkspaceDefault: true,
+          ...(res.createdAt ? { createdAt: res.createdAt } : {}),
+          ...(res.updatedAt ? { updatedAt: res.updatedAt } : {})});
+        await AgenticSessionLocalStore.setActiveSessionId(userId, res.id, activeWorkspace);
+        return res.id;
+      }
+    } catch (err) {
+      console.error('Failed to prepare workspace session:', err);
+    }
+
+    // 5. Offline fallback — deterministic local default (materialized on next send).
+    const fallback = await AgenticSessionLocalStore.ensureLocalWorkspaceDefaultSession(
+      userId,
+      activeWorkspace
+    );
+    setActiveSessionId(fallback.id);
+    setMessages([]);
+    return fallback.id;
+  }, [user?.$id, activeWorkspace?.id, activeWorkspace?.isPersonal]);
+
+  // Never show the previous workspace's conversation while the next one resolves.
+  useEffect(() => {
+    setActiveSessionId(null);
+    setMessages([]);
+  }, [activeWorkspace?.id]);
+
   useEffect(() => {
     if (!user?.$id) {
       setAgentCount(0);
@@ -614,126 +771,8 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
     void AgenticService.listMyAgents(user.$id)
       .then((rows) => setAgentCount(rows.length))
       .catch(() => setAgentCount(0));
-
-    // Load session chat history on panel open (local copy first, general only — object sidekick sessions not default)
-    const loadSessionHistory = async () => {
-      if (!user?.$id) return;
-      try {
-        const activeId = await AgenticSessionLocalStore.getActiveSessionId(user.$id);
-        if (activeId) {
-          const localSession: any = await AgenticSessionLocalStore.getSession(activeId);
-          const isCustomWs = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
-          const matchesWs = isCustomWs
-            ? (localSession?.projectId === activeWorkspace?.id || localSession?.isWorkspace)
-            : (!localSession?.isWorkspace && (!localSession?.projectId || localSession?.projectId === activeWorkspace?.id));
-
-          if (matchesWs && localSession?.chatHistory?.length && !localSession?.targetType && !localSession?.targetId) {
-            setActiveSessionId(activeId);
-            setMessages(
-              localSession.chatHistory.map((m: any) => ({
-                id: m.id,
-                role: m.role,
-                content: m.content,
-                blocks: m.blocks,
-                syncStatus: m.syncStatus || 'synced',
-                isPublic: m.isPublic,
-                isGuest: m.isGuest,
-                nextSteps: m.nextSteps})));
-          } else if (localSession?.targetType || !matchesWs) {
-            // Active is object sidekick or belongs to another workspace — find latest general session for this workspace instead
-            const list = await AgenticSessionLocalStore.getSessionsList(user.$id);
-            const general = list.find((s: any) => {
-              if (s.targetType || s.targetId) return false;
-              if (isCustomWs) return s.projectId === activeWorkspace?.id || s.isWorkspace;
-              return !s.isWorkspace && (!s.projectId || s.projectId === activeWorkspace?.id);
-            });
-            if (general) {
-              const genSession: any = await AgenticSessionLocalStore.getSession(general.id);
-              if (genSession?.chatHistory?.length) {
-                setActiveSessionId(general.id);
-                setMessages(
-                  genSession.chatHistory.map((m: any) => ({
-                    id: m.id,
-                    role: m.role,
-                    content: m.content,
-                    blocks: m.blocks,
-                    syncStatus: m.syncStatus || 'synced',
-                    isPublic: m.isPublic,
-                    isGuest: m.isGuest,
-                    nextSteps: m.nextSteps})));
-                await AgenticSessionLocalStore.setActiveSessionId(user.$id, general.id);
-                try {
-                  const { account } = await import('@/lib/data');
-                  const prefs = await account.getPrefs().catch(() => ({}));
-                  await account.updatePrefs({ ...prefs, activeAgentSessionId: general.id }).catch(() => {});
-                } catch {}
-              }
-            } else {
-              // No session in this workspace yet — clear active session so user starts fresh
-              setActiveSessionId(null);
-              setMessages([]);
-            }
-          }
-        }
-      } catch {
-        /* non-fatal */
-      }
-      try {
-        const { account } = await import('@/lib/data');
-        const jwt = await account.createJWT().then((res: { jwt?: string }) => res?.jwt || '').catch(() => undefined);
-        const { getAgentSession, listAgentToolCallsAction } = await import('@/lib/actions/agentic');
-        const customWsId = activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : undefined;
-        const session: any = await getAgentSession(jwt, customWsId);
-        // General Kylie sidebar must not auto-adopt object Sidekick session as default
-        if (session?.targetType || session?.targetId) {
-          // skip — keep current general messages, don't overwrite with Sidekick
-          return;
-        }
-
-        const isCustomWs = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
-        const matchesWs = isCustomWs
-          ? (session?.projectId === activeWorkspace?.id || session?.isWorkspace)
-          : (!session?.isWorkspace && (!session?.projectId || session?.projectId === activeWorkspace?.id));
-
-        if (!matchesWs && customWsId) {
-          // Server returned session from another workspace, clear active session
-          setActiveSessionId(null);
-          setMessages([]);
-          return;
-        }
-
-        if (session?.rowId) setActiveSessionId(session.rowId);
-        const historyArr = JSON.parse(session?.chatHistory || '[]');
-        if (Array.isArray(historyArr) && historyArr.length > 0) {
-          const sessionId = session.rowId || '';
-          const toolCalls = sessionId
-            ? await listAgentToolCallsAction(sessionId, jwt).catch(() => [])
-            : [];
-          const formatted = formatHistoryMessages(historyArr, toolCalls);
-          setMessages(formatted);
-          if (user?.$id && session.rowId) {
-            await AgenticSessionLocalStore.upsertSession({
-              id: session.rowId,
-              userId: user.$id,
-              chatHistory: formatted.map((m) => ({
-                id: m.id,
-                role: m.role,
-                content: m.content,
-                blocks: m.blocks,
-                syncStatus: m.syncStatus || 'synced',
-                isPublic: m.isPublic,
-                isGuest: m.isGuest,
-                nextSteps: m.nextSteps})),
-              isPinned: (session as any).isPinned === true});
-            await AgenticSessionLocalStore.setActiveSessionId(user.$id, session.rowId);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to load session history on client:', err);
-      }
-    };
-    void loadSessionHistory();
-  }, [user?.$id, activeWorkspace?.id]);
+    void ensureSessionForWorkspace();
+  }, [user?.$id, activeWorkspace?.id, ensureSessionForWorkspace]);
 
   useEffect(() => {
     if (!showSessionsDrawer || !user?.$id) return;
@@ -817,14 +856,22 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         ? `${trimmed}\n\n[Attached: ${pendingObject.payload.label || 'Object'} (${pendingObject.payload.childKind || 'item'}) - ID: ${pendingObject.payload.childId}]`
         : trimmed;
 
+      // Resolve the workspace session before the first optimistic write so a prompt
+      // can never mint a throwaway draft session.
+      let sessionIdForSend = activeSessionId;
+      if (!sessionIdForSend && user?.$id) {
+        sessionIdForSend = await ensureSessionForWorkspace();
+      }
       const userMsgId = `msg_u_${ulid()}`;
       appendMessage('user', promptWithAttachment, { syncStatus: 'pending', id: userMsgId });
-      const draftSessionId = activeSessionId || `session_${Date.now()}`;
+      const draftSessionId = sessionIdForSend || `session_${Date.now()}`;
       if (user?.$id) {
-        void AgenticSessionLocalStore.appendMessages(user.$id, draftSessionId, [
-          { id: userMsgId, role: 'user', content: promptWithAttachment, syncStatus: 'pending' },
-        ]);
-        void AgenticSessionLocalStore.setActiveSessionId(user.$id, draftSessionId);
+        void AgenticSessionLocalStore.appendMessages(
+          user.$id,
+          draftSessionId,
+          [{ id: userMsgId, role: 'user', content: promptWithAttachment, syncStatus: 'pending' }],
+          activeWorkspace
+        );
         if (!activeSessionId) setActiveSessionId(draftSessionId);
       }
       setChatInput('');
@@ -854,6 +901,9 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
             systemHint: pageContext.systemHint,
             resourceId: pendingObject?.payload?.childId || pageContext.resourceId,
             userMessage: promptWithAttachment,
+            workspaceId:
+              activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : null,
+            sessionId: draftSessionId,
           },
           userMessage: promptWithAttachment,
         });
@@ -862,10 +912,18 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
           if (res.sessionId) {
             setActiveSessionId(res.sessionId);
             if (user?.$id) {
-              void AgenticSessionLocalStore.setActiveSessionId(user.$id, res.sessionId);
-              void import('@/lib/services/LocalEngine').then(({ LocalEngine }) => {
-                void LocalEngine.cacheSet(`f_agent_active_session_${user.$id}`, res.sessionId).catch(() => {});
-              });
+              if (res.sessionId !== draftSessionId) {
+                // Server minted a different id — carry local turns across so nothing strands.
+                const stranded = await AgenticSessionLocalStore.getSession(draftSessionId);
+                if (stranded) {
+                  await AgenticSessionLocalStore.upsertSession({
+                    ...stranded,
+                    id: res.sessionId,
+                    userId: user.$id});
+                  await AgenticSessionLocalStore.removeSession(draftSessionId, user.$id, activeWorkspace);
+                }
+              }
+              void AgenticSessionLocalStore.setActiveSessionId(user.$id, res.sessionId, activeWorkspace);
               void account.getPrefs().then((p: any) => account.updatePrefs({ ...p, activeAgentSessionId: res.sessionId }).catch(() => {})).catch(() => {});
             }
             if (activeWorkspace && !activeWorkspace.isPersonal) {
@@ -1103,10 +1161,13 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
                     role: m.role,
                     content: m.content,
                     blocks: m.blocks,
+                    tools: m.tools,
                     syncStatus: m.syncStatus,
                     isPublic: m.isPublic,
                     isGuest: m.isGuest,
-                    nextSteps: m.nextSteps})));
+                    nextSteps: m.nextSteps})),
+                  activeWorkspace
+                );
                 return synced;
               });
             }
@@ -1121,7 +1182,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         setRunningWorkflowId(null);
       }
     },
-    [appendMessage, isPro, openProUpgrade, pageContext, addTask, updateTask, deleteTask, pushLiveNote, registerComposeSession, unregisterComposeSession, migrateDraftNoteId, removeNote, user, onClose, router, openUnified, setCachedData, tasks, allNotes, activeSessionId, pendingObject]);
+    [appendMessage, isPro, openProUpgrade, pageContext, addTask, updateTask, deleteTask, pushLiveNote, registerComposeSession, unregisterComposeSession, migrateDraftNoteId, removeNote, user, onClose, router, openUnified, setCachedData, tasks, allNotes, activeSessionId, pendingObject, ensureSessionForWorkspace, activeWorkspace]);
 
   useEffect(() => {
     const pending = consumePendingPrompt();

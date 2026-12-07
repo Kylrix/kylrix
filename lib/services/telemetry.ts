@@ -120,6 +120,9 @@ export const TelemetryService = {
             rowId: r.id,
           };
         }
+        // Explicit id that does not exist yet (local-first default): never fall back
+        // to another session, or replies drift into the wrong conversation.
+        return { context: '', chatHistory: '[]', seen: true };
       }
 
       const rows = await db
@@ -143,7 +146,13 @@ export const TelemetryService = {
     return { context: '', chatHistory: '[]', seen: true };
   },
 
-  async saveSession(userId: string, context: string, chatHistory: string, seen = true, sessionId?: string): Promise<string | undefined> {
+  async saveSession(
+    userId: string,
+    context: string,
+    chatHistory: string,
+    seen = true,
+    sessionId?: string,
+    scope?: { projectId?: string | null; isWorkspace?: boolean }): Promise<string | undefined> {
     const targetSessionId = sessionId || ulid();
     const now = new Date().toISOString();
 
@@ -171,6 +180,13 @@ export const TelemetryService = {
           context,
           chatHistory,
           seen,
+          ...(scope
+            ? {
+                projectId: scope.projectId ?? null,
+                workspaceId: scope.projectId ?? null,
+                isWorkspace: scope.isWorkspace === true,
+              }
+            : {}),
           createdAt: now,
           updatedAt: now,
         });
