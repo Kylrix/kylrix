@@ -4,6 +4,8 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { KylrixApp } from '@/sdk/design';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
+import { NATIVE_SIDEBAR_WIDTHS } from '@/context/RightRailContext';
 
 interface ContextMenuItem {
   label: string;
@@ -132,9 +134,34 @@ export function ContextMenuPanel({ onCloseAction, items, title }: { onCloseActio
 }
 
 export function ContextMenu({ x: _x, y: _y, onCloseAction, items, appType, title }: ContextMenuProps) {
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches,
+  );
+
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 768px)');
+    const onChange = () => setIsDesktop(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
   if (typeof window === 'undefined') return null;
 
-  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+  // Desktop: the native right sidebar rail. It starts below the topbar, pushes
+  // <main>, and stacks above any open detail rail. No backdrop, no fixed panel.
+  if (isDesktop) {
+    return (
+      <NativeSidebarMount
+        active
+        sidebarKey="object-context-actions"
+        width={NATIVE_SIDEBAR_WIDTHS.compact}
+        title="Actions"
+        stack
+      >
+        <ContextMenuPanel onCloseAction={onCloseAction} items={items} appType={appType} title={title} />
+      </NativeSidebarMount>
+    );
+  }
 
   return createPortal(
     <>
@@ -146,26 +173,15 @@ export function ContextMenu({ x: _x, y: _y, onCloseAction, items, appType, title
           onCloseAction();
         }}
       />
-      {isDesktop ? (
-        <div
-          data-kylrix-context-menu="true"
-          className="fixed top-0 right-0 bottom-0 h-full w-[360px] sm:w-[380px] bg-[#161412] border-l border-white/10 z-[10100] text-white p-4 flex flex-col gap-2 overflow-y-auto font-satoshi shadow-[-24px_0_48px_rgba(0,0,0,0.8)] animate-in slide-in-from-right duration-200"
-          onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <ContextMenuPanel onCloseAction={onCloseAction} items={items} appType={appType} title={title} />
-        </div>
-      ) : (
-        <div
-          data-kylrix-context-menu="true"
-          className="fixed bottom-0 left-0 right-0 max-h-[60dvh] bg-[#161412] border-t border-white/10 rounded-t-[24px] z-[10100] text-white p-3.5 flex flex-col gap-2 animate-slide-up overflow-y-auto font-satoshi shadow-[0_-24px_48px_rgba(0,0,0,0.8)] max-w-lg mx-auto"
-          onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <div className="w-9 h-1 bg-[#34322F] rounded-full mx-auto shrink-0 mb-0.5" />
-          <ContextMenuPanel onCloseAction={onCloseAction} items={items} appType={appType} title={title} />
-        </div>
-      )}
+      <div
+        data-kylrix-context-menu="true"
+        className="fixed bottom-0 left-0 right-0 max-h-[60dvh] bg-[#161412] border-t border-white/10 rounded-t-[24px] z-[10100] text-white p-3.5 flex flex-col gap-2 animate-slide-up overflow-y-auto font-satoshi shadow-[0_-24px_48px_rgba(0,0,0,0.8)] max-w-lg mx-auto"
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="w-9 h-1 bg-[#34322F] rounded-full mx-auto shrink-0 mb-0.5" />
+        <ContextMenuPanel onCloseAction={onCloseAction} items={items} appType={appType} title={title} />
+      </div>
     </>,
     document.body
   );
