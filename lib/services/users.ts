@@ -141,6 +141,17 @@ export const UsersService = {
   },
 
   async createProfile(userId: string, username: string, data: any = {}) {
+    if (typeof window !== 'undefined') {
+      // Browser has no Turso credentials; let the secure action auto-create the row.
+      const { updateProfileSecure } = await import('@/lib/actions/secure-ops');
+      const created = await updateProfileSecure(userId, {
+        username: username.replace(/^@/, '').toLowerCase(),
+        displayName: data.displayName || username,
+        ...data,
+      });
+      if (created) rememberProfileRow(created, userId);
+      return created;
+    }
     const id = `p-${userId}`;
     const now = new Date().toISOString();
     const row = {
