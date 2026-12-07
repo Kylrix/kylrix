@@ -254,7 +254,7 @@ export class PaymentRequiredError extends Error {
     super(params?.message || 'Payment required to access this resource or feature.');
     this.planId = params?.planId || 'PRO_MONTH';
     this.priceUsd = params?.priceUsd || 10.0;
-    this.checkoutUrl = params?.checkoutUrl || 'https://www.kylrix.space/pricing';
+    this.checkoutUrl = params?.checkoutUrl || 'https://kylrix.space/pricing';
     this.apiEndpoint = '/api/v1/billing/checkout';
     Object.setPrototypeOf(this, PaymentRequiredError.prototype);
   }
@@ -278,7 +278,7 @@ export function jsonErr(err: unknown) {
         type: e?.type || 'per_minute',
         tier,
         reset_at: e?.resetAt || Math.floor((Date.now() + 60000) / 1000),
-        upgrade_url: 'https://www.kylrix.space/pricing',
+        upgrade_url: 'https://kylrix.space/pricing',
       },
       { status: 429, headers }
     );
@@ -315,7 +315,7 @@ export function jsonErr(err: unknown) {
           message: e?.message || 'Payment required to access this feature.',
           plan: e?.planId || 'PRO_MONTH',
           priceUsd: e?.priceUsd ?? 10.0,
-          checkoutUrl: e?.checkoutUrl || 'https://www.kylrix.space/pricing',
+          checkoutUrl: e?.checkoutUrl || 'https://kylrix.space/pricing',
           apiCheckoutEndpoint: '/api/v1/billing/checkout',
           hint: 'Call POST /api/v1/billing/checkout with your desired plan to generate a payment session or direct crypto address.',
         },

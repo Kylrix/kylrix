@@ -1,8 +1,8 @@
 # Smithery Configuration for Kylrix MCP Server
 displayName: "Kylrix"
 description: "Model Context Protocol (MCP) server for Kylrix — the sovereign, local-first agentic workspace. Access workspaces, notes, goals, calendar events, forms, flows, chats, and vault objects with full parity."
-homepage: "https://www.kylrix.space"
-iconUrl: "https://www.kylrix.space/apple-touch-icon.png"
+homepage: "https://kylrix.space"
+iconUrl: "https://kylrix.space/apple-touch-icon.png"
 repository: "https://github.com/Kylrix/kylrix"
 categories:
   - "productivity"
@@ -13,7 +13,7 @@ categories:
 
 startCommand:
   type: "http"
-  url: "https://www.kylrix.space/api/v1/mcp"
+  url: "https://kylrix.space/api/v1/mcp"
 
 configSchema:
   type: "object"
@@ -26,6 +26,6 @@ configSchema:
     baseUrl:
       type: "string"
       description: "Base URL of the Kylrix deployment instance"
-      default: "https://www.kylrix.space"
+      default: "https://kylrix.space"
       title: "Instance URL"
   required: []

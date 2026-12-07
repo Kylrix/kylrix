@@ -110,7 +110,7 @@ function ensureServerActions(): void {
       label: 'Latest idea and goal',
       surfaces: ['web', 'mcp', 'api'],
       handler: async (_params, scope) => {
-        const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+        const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space').replace(/\/+$/, '');
         const [ideas, goals] = await Promise.all([
           db
             .select({ id: schema.ideas.id, title: schema.ideas.title, isTrashed: schema.ideas.isTrashed })

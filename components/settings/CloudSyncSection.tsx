@@ -379,11 +379,11 @@ export function CloudSyncSection() {
               type="text"
               value={endpointInput}
               onChange={(e) => setEndpointInput(e.target.value)}
-              placeholder="https://www.kylrix.space/api/v1"
+              placeholder="https://kylrix.space/api/v1"
               className="w-full bg-[#161412] border-2 border-white/20 focus:border-[#6366F1] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none transition-colors"
             />
             <p className="text-[10px] text-white/40 mt-1">
-              Default is official Kylrix Cloud (<code>https://www.kylrix.space/api/v1</code>), or any remote Kylrix node.
+              Default is official Kylrix Cloud (<code>https://kylrix.space/api/v1</code>), or any remote Kylrix node.
             </p>
           </div>
 

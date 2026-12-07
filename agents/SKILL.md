@@ -14,7 +14,7 @@ description: >-
 ```bash
 npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
 export KYLRIX_AGENT_KEY='kyl_pat_…'
-export BASE="${KYLRIX_API_BASE:-https://www.kylrix.space/api/v1}"
+export BASE="${KYLRIX_API_BASE:-https://kylrix.space/api/v1}"
 ```
 
 ## Two-Tier Key & Secret Architecture

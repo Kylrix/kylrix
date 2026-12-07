@@ -323,7 +323,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
       title: subject,
       body,
       ctaText: String(params.ctaText || 'Open Kylrix'),
-      ctaUrl: String(params.ctaUrl || 'https://www.kylrix.space/accounts'),
+      ctaUrl: String(params.ctaUrl || 'https://kylrix.space/accounts'),
     });
     const sent = await sendMailerooEmail({ to: recipient.email, subject, html });
     if (!sent.success) throw new Error(sent.error || 'Email send failed.');

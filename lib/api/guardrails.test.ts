@@ -80,6 +80,6 @@ describe('Paid Guardrails & Public Pull Access Unit Tests', () => {
     expect(res.headers.get('X-RateLimit-Tier')).toBe('FREE');
     const body = await res.json();
     expect(body.tier).toBe('FREE');
-    expect(body.upgrade_url).toBe('https://www.kylrix.space/pricing');
+    expect(body.upgrade_url).toBe('https://kylrix.space/pricing');
   });
 });

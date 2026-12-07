@@ -567,7 +567,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
         throw new Error('Session share did not persist on the server yet.');
       }
       if (!currentlyShared && didPublish) {
-        const url = (shareRes as any)?.publicUrl || `https://www.kylrix.space/agents/session/${sessionId}`;
+        const url = (shareRes as any)?.publicUrl || `https://kylrix.space/agents/session/${sessionId}`;
         try {
           await navigator.clipboard.writeText(url);
           toast.success('Session link copied');

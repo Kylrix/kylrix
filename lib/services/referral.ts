@@ -28,7 +28,7 @@ export const ReferralService = {
    * Generates the canonical, RFC-compliant referral URL.
    */
   buildReferralLink(identifier: string, src = 'user', origin?: string, isUserId?: boolean): string {
-    const base = typeof window !== 'undefined' ? window.location.origin : 'https://www.kylrix.space';
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://kylrix.space';
     const cleanId = String(identifier || '').replace(/^@+/, '').trim();
     let refParam = cleanId;
 

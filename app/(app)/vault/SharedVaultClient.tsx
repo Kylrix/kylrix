@@ -548,7 +548,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
         {/* Footer */}
         <div className="svc-footer">
           <span>Secured by</span>
-          <a href="https://www.kylrix.space" target="_blank" rel="noopener noreferrer" className="svc-brand">
+          <a href="https://kylrix.space" target="_blank" rel="noopener noreferrer" className="svc-brand">
             Kylrix Vault
           </a>
         </div>

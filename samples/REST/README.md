@@ -11,10 +11,10 @@ Every script reads credentials from the `KYLRIX_TOKEN` environment variable:
 export KYLRIX_TOKEN="kyl_pat_your_token_here"
 
 # (Optional) Target local dev or self-hosted instance
-export KYLRIX_URL="https://www.kylrix.space"  # or http://localhost:3005
+export KYLRIX_URL="https://kylrix.space"  # or http://localhost:3005
 ```
 
-Tokens can be minted instantly in the UI under **[Settings → Developers](https://www.kylrix.space/settings?tab=developers)**.
+Tokens can be minted instantly in the UI under **[Settings → Developers](https://kylrix.space/settings?tab=developers)**.
 
 ---
 

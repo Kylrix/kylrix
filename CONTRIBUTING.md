@@ -12,7 +12,7 @@ Welcome to the Kylrix engineering community! We believe the developers who build
 ### ⚡ 100% Automated Verification (No Manual Steps)
 
 You never need to sign contributor license agreements (CLAs), fill out paperwork, or ask an admin for review:
-1. Connect or sign in with your **GitHub account** on [kylrix.space](https://www.kylrix.space) (or in **Settings → Accounts**).
+1. Connect or sign in with your **GitHub account** on [kylrix.space](https://kylrix.space) (or in **Settings → Accounts**).
 2. The verification engine automatically inspects GitHub for merged pull requests authored by you on [`Kylrix/kylrix`](https://github.com/Kylrix/kylrix) within the last 30 days:
    ```text
    repo:Kylrix/kylrix is:pr is:merged author:{your-github-username} merged:>={now-30d}
@@ -22,7 +22,7 @@ You never need to sign contributor license agreements (CLAs), fill out paperwork
 
 ### 🌟 Contributor Perks
 - **Free Pro Forever**: Complete access to Pro features with zero cost as long as your rolling 30-day activity remains active.
-- **Priority Feature Requests & Direct Escalation**: When you submit feature requests or bug reports via **Settings → General → Feature Request & Bug Report** (or the [Kylrix Feedback Portal](https://www.kylrix.space/form/6aae3dab003a7247b90a)), our ghost telemetry automatically detects your active Contributor status, tags your submission as **High Priority**, and routes it directly for consideration into [**`TODO.md`**](TODO.md) and [**`ROADMAP.md`**](ROADMAP.md).
+- **Priority Feature Requests & Direct Escalation**: When you submit feature requests or bug reports via **Settings → General → Feature Request & Bug Report** (or the [Kylrix Feedback Portal](https://kylrix.space/form/6aae3dab003a7247b90a)), our ghost telemetry automatically detects your active Contributor status, tags your submission as **High Priority**, and routes it directly for consideration into [**`TODO.md`**](TODO.md) and [**`ROADMAP.md`**](ROADMAP.md).
 - **Public Profile Contributor Crown**: Display the verified emerald Contributor Crown badge on your public `/u/username` profile and billing status.
 
 ---

@@ -1,6 +1,6 @@
 import { PublicResourceType, PublicUrlOptions } from './resource-types';
 
-const CANONICAL_SHARE_BASE_URL = 'https://www.kylrix.space';
+const CANONICAL_SHARE_BASE_URL = 'https://kylrix.space';
 
 /**
  * Share-link base URL.

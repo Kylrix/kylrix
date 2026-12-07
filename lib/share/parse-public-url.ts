@@ -34,7 +34,7 @@ export function parseKylrixPublicUrl(raw: string): ParsedPublicResource | null {
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
-        : 'https://www.kylrix.space';
+        : 'https://kylrix.space';
     href = `${origin}${href}`;
   } else if (!/^https?:\/\//i.test(href) && /kylrix\.(space|com|app)/i.test(href)) {
     href = `https://${href}`;

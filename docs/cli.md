@@ -200,7 +200,7 @@ Bridge your sovereign Kylrix workspace into Cursor, Windsurf, or Claude Code:
 import { createKylrixClient } from '@kylrix/cli';
 
 const client = createKylrixClient({
-  baseUrl: 'https://www.kylrix.space',
+  baseUrl: 'https://kylrix.space',
   token: 'pat_...',
 });
 

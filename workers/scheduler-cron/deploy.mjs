@@ -38,7 +38,7 @@ const env = { ...fileEnv, ...process.env };
 const token = env.CLOUDFLARE_API || env.CLOUDFLARE_API_TOKEN;
 const accountId = env.CLOUDFLARE_ACCOUNT_ID;
 const jobsSecret = env.KYLRIX_INTERNAL_JOBS_SECRET;
-const appUrl = (env.KYLRIX_SCHEDULER_APP_URL || env.BETTER_AUTH_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+const appUrl = (env.KYLRIX_SCHEDULER_APP_URL || env.BETTER_AUTH_URL || 'https://kylrix.space').replace(/\/+$/, '');
 const workerName = env.KYLRIX_SCHEDULER_WORKER || 'kylrix-scheduler';
 const cron = env.KYLRIX_SCHEDULER_CRON || '* * * * *';
 

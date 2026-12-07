@@ -1,9 +1,9 @@
 {
   "name": "@kylrix/cli",
-  "version": "1.0.30",
+  "version": "1.0.31",
   "mcpName": "io.github.kylrix/cli",
   "description": "Zero-leak vault, local ideas, and native MCP bridge for Cursor and Claude Code.",
-  "homepage": "https://www.kylrix.space",
+  "homepage": "https://kylrix.space",
   "repository": {
     "type": "git",
     "url": "https://github.com/Kylrix/kylrix"

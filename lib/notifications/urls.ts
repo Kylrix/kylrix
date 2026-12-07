@@ -7,7 +7,7 @@ export function notificationAppBaseUrl(): string {
     process.env.KYLRIX_NOTIFICATION_APP_URL,
     process.env.BETTER_AUTH_URL,
     process.env.NEXT_PUBLIC_APP_URL,
-    'https://www.kylrix.space',
+    'https://kylrix.space',
   ];
 
   for (const value of candidates) {
@@ -22,5 +22,5 @@ export function notificationAppBaseUrl(): string {
     } catch {}
   }
 
-  return 'https://www.kylrix.space';
+  return 'https://kylrix.space';
 }

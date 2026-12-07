@@ -17,7 +17,7 @@ npx skills add kylrix/kylrix --skill mcp
 
 ## Endpoint
 
-**Production:** `https://www.kylrix.space/api/v1/mcp`
+**Production:** `https://kylrix.space/api/v1/mcp`
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md).
 
@@ -29,7 +29,7 @@ and a `401` + `WWW-Authenticate` challenge. PATs still work for clients without 
 
 ### Smithery (recommended)
 
-Mint a PAT at [Settings → Developers](https://www.kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
+Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
 
 ```bash
 npx -y @smithery/cli install kylrix/kylrix --client cursor
@@ -43,7 +43,7 @@ Smithery wires the official endpoint. Add your PAT when prompted.
 
 ### Claude Code (manual)
 ```bash
-claude mcp add --transport http kylrix https://www.kylrix.space/api/v1/mcp \
+claude mcp add --transport http kylrix https://kylrix.space/api/v1/mcp \
   --header "Authorization: Bearer <YOUR_PAT_TOKEN>"
 ```
 
@@ -55,7 +55,7 @@ Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.
   "mcpServers": {
     "kylrix": {
       "type": "http",
-      "url": "https://www.kylrix.space/api/v1/mcp",
+      "url": "https://kylrix.space/api/v1/mcp",
       "headers": {
         "Authorization": "Bearer <YOUR_PAT_TOKEN>"
       }
@@ -64,7 +64,7 @@ Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.
 }
 ```
 
-Mint PAT: **Settings → Developers** on [kylrix.space](https://www.kylrix.space). Reload IDE after saving.
+Mint PAT: **Settings → Developers** on [kylrix.space](https://kylrix.space). Reload IDE after saving.
 
 ## Available MCP Tools
 

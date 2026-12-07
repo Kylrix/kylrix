@@ -16,19 +16,19 @@
 <p align="center">
   <a href="LICENSE">AGPL-3.0-or-later</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="https://www.kylrix.space">kylrix.space</a> ·
+  <a href="https://kylrix.space">kylrix.space</a> ·
   <a href="docs/api.md">API Docs</a>
 </p>
 
 <!-- Instant Action Banners -->
 <p align="center">
-  <a href="https://www.kylrix.space" target="_blank"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App" /></a>
+  <a href="https://kylrix.space" target="_blank"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App" /></a>
   <a href="#-cli--local-agent-bridge-kylrixcli"><img src="https://img.shields.io/badge/CLI-Install_&_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI" /></a>
   <a href="#-mcp-server"><img src="https://img.shields.io/badge/MCP_Server-Connect-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white" alt="MCP" /></a>
   <a href="docs/api.md"><img src="https://img.shields.io/badge/REST_API-Docs-10B981?style=for-the-badge&logo=fastapi&logoColor=white" alt="REST API" /></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode&ssr=false#review-details" target="_blank"><img src="https://img.shields.io/badge/VS_Code_Extension-Install-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
-  <a href="https://www.kylrix.space/connect/discord" target="_blank"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot" /></a>
-  <a href="https://www.kylrix.space/connect/telegram" target="_blank"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot" /></a>
+  <a href="https://kylrix.space/connect/discord" target="_blank"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot" /></a>
+  <a href="https://kylrix.space/connect/telegram" target="_blank"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot" /></a>
   <img src="https://img.shields.io/badge/Slack_Bot-Coming_Soon-4A154B?style=for-the-badge&logo=slack&logoColor=white" alt="Slack Bot" />
   <a href="#in-browser-agent-bridge-webmcp"><img src="https://img.shields.io/badge/WebMCP-Browser_Bridge-F59E0B?style=for-the-badge&logo=w3c&logoColor=white" alt="WebMCP" /></a>
 </p>
@@ -41,6 +41,9 @@
 [![Join Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/YjF5yCBCmx)
 
 Connect with contributors, get support, and share autonomous agent workflows.
+
+### ❤️ Sponsor
+Keep Kylrix independent — [sponsor the project](https://kylrix.space/sponsor) to fund hosting, security work, and new releases.
 
 ---
 
@@ -64,14 +67,14 @@ kylrix agents connect --claude-code   # or --cursor, or --check to verify only
 #### Shared session memory (any agent, any language)
 ```bash
 # List sessions: scope=workspace | personal | all
-curl "https://www.kylrix.space/api/v1/agents/sessions?scope=all" \
+curl "https://kylrix.space/api/v1/agents/sessions?scope=all" \
   -H "Authorization: Bearer kyl_pat_..."
 
 # Read the conversation, then reply in-thread
-curl "https://www.kylrix.space/api/v1/agents/sessions/<id>/messages" \
+curl "https://kylrix.space/api/v1/agents/sessions/<id>/messages" \
   -H "Authorization: Bearer kyl_pat_..."
 
-curl -X POST "https://www.kylrix.space/api/v1/agents/sessions/<id>/messages" \
+curl -X POST "https://kylrix.space/api/v1/agents/sessions/<id>/messages" \
   -H "Authorization: Bearer kyl_pat_..." \
   -H "Content-Type: application/json" \
   -d '{"content":"Picked this up in Codex — feature is scoped.","source":"codex"}'
@@ -87,7 +90,7 @@ kylrix exec --token kyl_aet_... -- "npm start"   # a specific item: kylrix exec 
 
 #### WebMCP & REST API
 ```bash
-curl -X GET "https://www.kylrix.space/api/v1/vault/secret-id" \
+curl -X GET "https://kylrix.space/api/v1/vault/secret-id" \
   -H "X-Kylrix-Agent-Token: kyl_aet_..."
 ```
 
@@ -97,14 +100,14 @@ curl -X GET "https://www.kylrix.space/api/v1/vault/secret-id" \
 
 | Surface | Action / Command |
 |---|---|
-| **🌐 Web App** | [Launch kylrix.space](https://www.kylrix.space) |
+| **🌐 Web App** | [Launch kylrix.space](https://kylrix.space) |
 | **💻 CLI Tool** | `npm i -g @kylrix/cli` |
 | **🔌 MCP Server** | `npx -y @smithery/cli install kylrix/kylrix` |
 | **⚡ Local MCP** | `kylrix mcp` |
 | **📡 REST API** | [API Reference (`docs/api.md`)](docs/api.md) |
 | **🧩 VS Code Extension** | [Install VS Code Extension](https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode&ssr=false#review-details) |
-| **👾 Discord Bot** | [Connect Discord](https://www.kylrix.space/connect/discord) |
-| **✈️ Telegram Bot** | [Connect Telegram](https://www.kylrix.space/connect/telegram) |
+| **👾 Discord Bot** | [Connect Discord](https://kylrix.space/connect/discord) |
+| **✈️ Telegram Bot** | [Connect Telegram](https://kylrix.space/connect/telegram) |
 | **💬 Slack Bot** | *Coming Soon* |
 | **🌐 WebMCP** | [WebMCP Documentation](docs/webmcp.md) |
 | **🐳 Docker** | `docker run -d -p 5003:3000 --name kylrix ghcr.io/kylrix/kylrix:latest` |
@@ -292,12 +295,4 @@ ota up --workflow verify
 
 ---
 
-## ❤️ Sponsor & Security
-
-<p align="center">
-  <a href="https://www.kylrix.space/sponsor" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.shields.io/badge/Sponsor_Kylrix-%E2%9D%A4-EC4899?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor Kylrix" />
-  </a>
-</p>
-
-[Bug Reports](https://www.kylrix.space/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
+[Bug Reports](https://kylrix.space/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)

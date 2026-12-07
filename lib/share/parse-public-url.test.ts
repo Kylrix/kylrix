@@ -17,7 +17,7 @@ describe('share/parse-public-url', () => {
     });
 
     it('parses absolute domain URL for vault credential', () => {
-      const parsed = parseKylrixPublicUrl('https://www.kylrix.space/vault/cred_456');
+      const parsed = parseKylrixPublicUrl('https://kylrix.space/vault/cred_456');
       expect(parsed).not.toBeNull();
       expect(parsed?.resourceType).toBe('credential');
       expect(parsed?.id).toBe('cred_456');
@@ -50,10 +50,10 @@ describe('share/parse-public-url', () => {
 
   describe('extractUrlsFromText', () => {
     it('extracts embedded kylrix path URLs and web URLs from string', () => {
-      const text = 'Check out /idea/note_123 and also https://www.kylrix.space/goal/g_1 for updates.';
+      const text = 'Check out /idea/note_123 and also https://kylrix.space/goal/g_1 for updates.';
       const urls = extractUrlsFromText(text);
       expect(urls).toContain('/idea/note_123');
-      expect(urls).toContain('https://www.kylrix.space/goal/g_1');
+      expect(urls).toContain('https://kylrix.space/goal/g_1');
     });
 
     it('handles trailing punctuation correctly', () => {
@@ -77,8 +77,8 @@ describe('share/parse-public-url', () => {
 
   describe('buildPublicResourceUrl', () => {
     it('builds canonical share URLs with provided base URL', () => {
-      const url = buildPublicResourceUrl('note', 'note_777', {}, 'https://www.kylrix.space');
-      expect(url).toBe('https://www.kylrix.space/idea/note_777');
+      const url = buildPublicResourceUrl('note', 'note_777', {}, 'https://kylrix.space');
+      expect(url).toBe('https://kylrix.space/idea/note_777');
     });
 
     it('builds workspace share URL when projectId option is provided', () => {
@@ -86,9 +86,9 @@ describe('share/parse-public-url', () => {
         'note',
         'note_777',
         { projectId: 'ws_team' },
-        'https://www.kylrix.space',
+        'https://kylrix.space',
       );
-      expect(url).toBe('https://www.kylrix.space/workspace/ws_team');
+      expect(url).toBe('https://kylrix.space/workspace/ws_team');
     });
   });
 });

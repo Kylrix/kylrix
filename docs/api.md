@@ -8,13 +8,13 @@ External agents, mobile apps, CLI tools, and integrations use Personal Access To
 
 ## Base URI
 
-**Production:** `https://www.kylrix.space/api/v1`
+**Production:** `https://kylrix.space/api/v1`
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md).
 
 ```bash
 export KYLRIX_PAT='kyl_pat_…'
-export KYLRIX_API_BASE='https://www.kylrix.space/api/v1'
+export KYLRIX_API_BASE='https://kylrix.space/api/v1'
 ```
 
 ---
@@ -22,10 +22,10 @@ export KYLRIX_API_BASE='https://www.kylrix.space/api/v1'
 ## Authentication
 
 ```bash
-curl -H "Authorization: Bearer $KYLRIX_PAT" https://www.kylrix.space/api/v1/me
+curl -H "Authorization: Bearer $KYLRIX_PAT" https://kylrix.space/api/v1/me
 ```
 
-Mint tokens: **Settings → Developers** on [kylrix.space](https://www.kylrix.space).
+Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space).
 
 ---
 

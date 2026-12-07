@@ -7,7 +7,7 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 - Build only the subpackage: `pnpm --filter @kylrix/cli build` (tsup emits `dist/index.js`).
 - On any CLI change bump the patch in **both** `packages/cli/package.json` and `packages/cli/src/updater/index.ts`, rebuild, commit `dist/`, and push. Never run `npm/pnpm publish` (human WebAuthn 2FA).
 - Dogfood the freshly built binary directly: `node packages/cli/dist/index.js ...` against the human account. The agent's home workspace is **kylrix** (`ws switch kylrix`).
-- Writes go to `https://www.kylrix.space` (deployed); local code changes to routes/dispatch are not live until deployed. "Not found" from a brand-new route on the remote API usually means the route is not deployed yet, not a CLI bug.
+- Writes go to `https://kylrix.space` (deployed); local code changes to routes/dispatch are not live until deployed. "Not found" from a brand-new route on the remote API usually means the route is not deployed yet, not a CLI bug.
 
 ## Local-first invariants
 

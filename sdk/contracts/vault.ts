@@ -240,7 +240,7 @@ export const MCP_VAULT_GET_INPUT = {
 export const MCP_VAULT_RESOLVE_PUBLIC_INPUT = {
   type: 'object',
   properties: {
-    idOrShareUrl: { type: 'string', description: 'Secret ID or full public share URL (e.g. https://www.kylrix.space/vault/id/key or id#key)' },
+    idOrShareUrl: { type: 'string', description: 'Secret ID or full public share URL (e.g. https://kylrix.space/vault/id/key or id#key)' },
     shareKey: { type: 'string', description: 'Optional share key / DEK if not included in URL' },
     format: { type: 'string', enum: ['json', 'env', 'dotenv'], description: 'Output format' },
     pure: { type: 'boolean', description: 'Pure env output without metadata' },

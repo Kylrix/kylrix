@@ -9,7 +9,7 @@
 import { LocalEngine } from '@/lib/services/LocalEngine';
 
 export const CLOUD_SYNC_CONFIG_KEY = 'kylrix_cloud_sync_config_v1';
-export const DEFAULT_CLOUD_API_ENDPOINT = 'https://www.kylrix.space/api/v1';
+export const DEFAULT_CLOUD_API_ENDPOINT = 'https://kylrix.space/api/v1';
 
 export type SyncDirection = 'bidirectional' | 'push_only' | 'pull_only';
 

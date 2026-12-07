@@ -62,8 +62,8 @@ The **Kylrix Pairing Protocol** is an RFC 8628-inspired device authorization and
       "id": "req_...",
       "deviceCode": "dev_...",
       "userCode": "7K9M-4W2P",
-      "verificationUri": "https://www.kylrix.space/pair",
-      "verificationUriComplete": "https://www.kylrix.space/pair?code=7K9M-4W2P",
+      "verificationUri": "https://kylrix.space/pair",
+      "verificationUriComplete": "https://kylrix.space/pair?code=7K9M-4W2P",
       "expiresIn": 900,
       "interval": 5,
       "clientName": "CLI Terminal (macOS)",
@@ -157,7 +157,7 @@ They are fully recognized by the API Gateway (`withApiGuard`), have sliding refr
 import { PairingClient } from '@/sdk';
 
 // 1. Initiate pairing
-const pairing = new PairingClient('https://www.kylrix.space/api/v1');
+const pairing = new PairingClient('https://kylrix.space/api/v1');
 const session = await pairing.requestPairing({
   clientName: 'My CLI Tool',
   clientType: 'cli',

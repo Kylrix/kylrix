@@ -11,9 +11,9 @@ description: >-
 
 Kylrix is an **OAuth 2.1 / OpenID Connect provider**. Third-party apps register as clients, send users through consent on Kylrix, and receive tokens issued by Appwrite.
 
-In-app docs: https://www.kylrix.space/docs/oauth2  
-Register apps: https://www.kylrix.space/settings?tab=developers  
-Consent screen: https://www.kylrix.space/oauth/consent
+In-app docs: https://kylrix.space/docs/oauth2  
+Register apps: https://kylrix.space/settings?tab=developers  
+Consent screen: https://kylrix.space/oauth/consent
 
 ## Install
 
@@ -35,7 +35,7 @@ OIDC libraries need this once — app developers registering on Kylrix do **not*
 https://fra.cloud.appwrite.io/v1/oauth2/67fe9627001d97e37ef3/.well-known/openid-configuration
 ```
 
-Docs: https://www.kylrix.space/docs/oauth2
+Docs: https://kylrix.space/docs/oauth2
 
 ## Register a client
 
@@ -66,7 +66,7 @@ Request only what you need. Call Kylrix APIs with:
 Authorization: Bearer <access_token>
 ```
 
-against `https://www.kylrix.space/api/v1/...` — same routes as the PAT skill; scopes on the token are enforced.
+against `https://kylrix.space/api/v1/...` — same routes as the PAT skill; scopes on the token are enforced.
 
 ## Tokens
 

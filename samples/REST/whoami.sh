@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-KYLRIX_URL="${KYLRIX_URL:-https://www.kylrix.space}"
+KYLRIX_URL="${KYLRIX_URL:-https://kylrix.space}"
 KYLRIX_TOKEN="${KYLRIX_TOKEN:-}"
 
 if [ -z "$KYLRIX_TOKEN" ]; then

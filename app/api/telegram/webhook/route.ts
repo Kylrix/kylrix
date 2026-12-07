@@ -363,7 +363,7 @@ async function renderWorkspacesMenu(actor: ApiActor, chatId?: string | number) {
     ]);
 
     inline_keyboard.push([
-      { text: '🌐 Web App', url: 'https://www.kylrix.space/app' },
+      { text: '🌐 Web App', url: 'https://kylrix.space/app' },
       { text: '🔄 Refresh', callback_data: 'menu_workspaces' },
     ]);
     inline_keyboard.push([{ text: '🏠 Main Menu', callback_data: 'menu_main' }]);
@@ -399,7 +399,7 @@ async function renderSettingsMenu(actor: ApiActor) {
       'All actions from Telegram sync instantly to your cloud and offline-first caches.';
 
     const inline_keyboard = [
-      [{ text: '🌐 Open Web Dashboard', url: 'https://www.kylrix.space/app' }],
+      [{ text: '🌐 Open Web Dashboard', url: 'https://kylrix.space/app' }],
       [{ text: '🏠 Main Menu', callback_data: 'menu_main' }],
     ];
 
@@ -576,7 +576,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (!userId) {
         await sendTelegramMessage(
           chatId,
-          '⚠️ <b>Account Not Connected</b>\n\nPlease pair your Telegram in <a href="https://www.kylrix.space/app">Kylrix Settings</a>.'
+          '⚠️ <b>Account Not Connected</b>\n\nPlease pair your Telegram in <a href="https://kylrix.space/app">Kylrix Settings</a>.'
         );
         return { success: true };
       }
@@ -883,7 +883,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
         chatId,
         '👋 <b>Welcome to Kylrix Bot!</b>\n\n' +
           'To connect your account and enable two-way CRUD for ideas, tasks, and goals:\n' +
-          '1. Open Kylrix at <a href="https://www.kylrix.space/app">www.kylrix.space</a>\n' +
+          '1. Open Kylrix at <a href="https://kylrix.space/app">kylrix.space</a>\n' +
           '2. Go to <b>Settings > Connect > Telegram</b>\n' +
           '3. Tap the pairing link to connect instantly.'
       );

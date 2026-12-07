@@ -247,7 +247,7 @@ var init_pairing_client = __esm({
     "use strict";
     PairingClient = class {
       endpoint;
-      constructor(endpoint = "https://www.kylrix.space/api/v1") {
+      constructor(endpoint = "https://kylrix.space/api/v1") {
         this.endpoint = endpoint.replace(/\/+$/, "");
       }
       /**
@@ -358,7 +358,7 @@ var init_client = __esm({
       activeWorkspaceId;
       pairing;
       constructor(options = {}) {
-        let base = options.baseUrl || process.env.KYLRIX_API_URL || "https://www.kylrix.space";
+        let base = options.baseUrl || process.env.KYLRIX_API_URL || "https://kylrix.space";
         base = base.replace(/\/+$/, "");
         if (!base.endsWith("/api/v1")) {
           base = `${base}/api/v1`;
@@ -1327,7 +1327,7 @@ var init_config = __esm({
   "src/config.ts"() {
     "use strict";
     init_zero_knowledge();
-    DEFAULT_API_URL = "https://www.kylrix.space";
+    DEFAULT_API_URL = "https://kylrix.space";
     DEFAULT_OFFLINE_ACCOUNT = "default";
     CONFIG_DIR = path.join(os.homedir(), ".kylrix");
     CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
@@ -8401,7 +8401,7 @@ import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc28 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.30";
+var CURRENT_VERSION = "1.0.31";
 var CACHE_DIR = path9.join(os5.homedir(), ".kylrix");
 var CACHE_FILE = path9.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -29361,8 +29361,13 @@ var AGENT_SESSION_LIST_ITEM_SCHEMA = {
   properties: {
     id: { type: "string" },
     title: { type: "string" },
+    preview: { type: "string", nullable: true },
+    messageCount: { type: "number" },
     harness: { type: "string", nullable: true },
-    status: { type: "string", nullable: true }
+    status: { type: "string", nullable: true },
+    isPinned: { type: "boolean" },
+    isWorkspace: { type: "boolean" },
+    workspaceId: { type: "string", nullable: true }
   }
 };
 var AGENT_SESSION_JSON_SCHEMA = {
@@ -29379,6 +29384,11 @@ var MCP_AGENT_SESSION_LIST_INPUT = {
   properties: {
     workspaceId: { type: "string", description: "Optional workspace ID filter" },
     harness: { type: "string", description: "Optional harness type filter" },
+    scope: {
+      type: "string",
+      enum: ["workspace", "personal", "all"],
+      description: "workspace = this workspace only, personal = sessions outside workspaces, all = every session you own"
+    },
     limit: { type: "number", description: "Max sessions to return (default: 25)" }
   }
 };
@@ -29389,10 +29399,57 @@ var MCP_AGENT_SESSION_CREATE_INPUT = {
   properties: {
     title: { type: "string", description: "Session goal or title" },
     prompt: { type: "string", description: "Initial instructions for the agent" },
-    harness: { type: "string", description: "Target harness runner" },
-    workspaceId: { type: "string", description: "Optional workspace ID" }
+    harness: { type: "string", description: "Target harness runner (claude-code, codex, kylrix...)" },
+    workspaceId: { type: "string", description: "Optional workspace ID; omit for personal context" }
   },
   required: ["title"]
+};
+var MCP_AGENT_SESSION_UPDATE_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" },
+    title: { type: "string", description: "Rename the session" },
+    pinned: { type: "boolean", description: "Pin or unpin the session" },
+    status: { type: "string", description: "active, archived, etc." }
+  },
+  required: ["id"]
+};
+var AGENT_SESSION_MESSAGE_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    sessionId: { type: "string" },
+    role: { type: "string" },
+    content: { type: "string" },
+    source: { type: "string", nullable: true },
+    author: { type: "string", nullable: true },
+    createdAt: { type: "string", nullable: true }
+  }
+};
+var MCP_AGENT_SESSION_MESSAGES_LIST_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" },
+    since: { type: "string", description: "Only messages created after this ISO timestamp" },
+    limit: { type: "number", description: "Max messages to return (default: 200)" }
+  },
+  required: ["id"]
+};
+var MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT = mcpItemsOutput(AGENT_SESSION_MESSAGE_SCHEMA);
+var MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" },
+    content: { type: "string", description: "Message body (your reply or note)" },
+    role: {
+      type: "string",
+      enum: ["user", "assistant", "system", "tool", "agent"],
+      description: "Message role. External agents typically post as assistant or agent."
+    },
+    source: { type: "string", description: "Who produced it (claude-code, codex, web, api...)" },
+    author: { type: "string", description: "Optional display name for the author" }
+  },
+  required: ["id", "content"]
 };
 
 // ../../sdk/contracts/trash.ts
@@ -29486,7 +29543,7 @@ var MCP_VAULT_GET_INPUT = {
 var MCP_VAULT_RESOLVE_PUBLIC_INPUT = {
   type: "object",
   properties: {
-    idOrShareUrl: { type: "string", description: "Secret ID or full public share URL (e.g. https://www.kylrix.space/vault/id/key or id#key)" },
+    idOrShareUrl: { type: "string", description: "Secret ID or full public share URL (e.g. https://kylrix.space/vault/id/key or id#key)" },
     shareKey: { type: "string", description: "Optional share key / DEK if not included in URL" },
     format: { type: "string", enum: ["json", "env", "dotenv"], description: "Output format" },
     pure: { type: "boolean", description: "Pure env output without metadata" }
@@ -30077,10 +30134,31 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "create_agent_session",
-    description: "Start a new autonomous agent execution session.",
+    description: "Create a shared agent session (memory thread) in personal context or a workspace. External agents can then read and post messages into it.",
     inputSchema: MCP_AGENT_SESSION_CREATE_INPUT,
     outputSchema: AGENT_SESSION_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.85 }
+  },
+  {
+    name: "update_agent_session",
+    description: "Rename, pin, unpin, or change the status of an agent session.",
+    inputSchema: MCP_AGENT_SESSION_UPDATE_INPUT,
+    outputSchema: AGENT_SESSION_JSON_SCHEMA,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.7 }
+  },
+  {
+    name: "list_agent_session_messages",
+    description: "Read the conversation attached to an agent session. This is the shared memory thread between the web app, Claude Code, Codex and other agents.",
+    inputSchema: MCP_AGENT_SESSION_MESSAGES_LIST_INPUT,
+    outputSchema: MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.9 }
+  },
+  {
+    name: "post_agent_session_message",
+    description: "Post a reply or note into an agent session conversation. The user sees it instantly in the Kylrix app.",
+    inputSchema: MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
+    outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.9 }
   },
   // ── 13. Trash & Recovery ──
   {
@@ -30389,7 +30467,7 @@ process.emit = function(name, data, ...args) {
 scheduleBackgroundUpdateCheck();
 var program = new Command();
 program.name("kylrix").description("Official CLI, Model Context Protocol (MCP) bridge, and sovereign client for Kylrix").version(CURRENT_VERSION);
-program.option("-u, --url <url>", "Kylrix API base URL (default: https://www.kylrix.space)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Active workspace ID filter").option("--no-auto-update", "Disable automatic update detection and relaunch").option("--json", "Output raw JSON for machine parsing");
+program.option("-u, --url <url>", "Kylrix API base URL (default: https://kylrix.space)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Active workspace ID filter").option("--no-auto-update", "Disable automatic update detection and relaunch").option("--json", "Output raw JSON for machine parsing");
 program.hook("preAction", (_thisCommand, actionCommand) => {
   if (actionCommand.name() === "mcp" || program.opts().json) return;
   try {

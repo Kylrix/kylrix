@@ -4,7 +4,7 @@
   "title": "Kylrix Sovereign Workspace",
   "description": "Official CLI and MCP bridge for Kylrix sovereign agentic workspaces",
   "version": "1.0.10",
-  "websiteUrl": "https://www.kylrix.space",
+  "websiteUrl": "https://kylrix.space",
   "repository": {
     "url": "https://github.com/kylrix/kylrix",
     "source": "github",
@@ -13,7 +13,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://www.kylrix.space/api/v1/mcp",
+      "url": "https://kylrix.space/api/v1/mcp",
       "headers": [
         {
           "name": "Authorization",
@@ -50,7 +50,7 @@
         },
         {
           "name": "KYLRIX_BASE_URL",
-          "description": "Kylrix API base URL (defaults to https://www.kylrix.space/api/v1)",
+          "description": "Kylrix API base URL (defaults to https://kylrix.space/api/v1)",
           "isSecret": false
         }
       ]

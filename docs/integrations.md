@@ -39,13 +39,13 @@ npx skills add kylrix/kylrix --skill '*' -y
 
 Copy-paste prompt for your coding agent:
 
-> Install Kylrix skills: `npx skills add kylrix/kylrix --skill mcp --skill api --skill agents`. Mint a PAT at **Settings → Developers** (`kyl_pat_…`). Connect MCP via Smithery or `.cursor/mcp.json`. Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://www.kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
+> Install Kylrix skills: `npx skills add kylrix/kylrix --skill mcp --skill api --skill agents`. Mint a PAT at **Settings → Developers** (`kyl_pat_…`). Connect MCP via Smithery or `.cursor/mcp.json`. Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
 
 ---
 
 ## Mint a token
 
-**[kylrix.space](https://www.kylrix.space)** → **Settings → Developers** → Create PAT.
+**[kylrix.space](https://kylrix.space)** → **Settings → Developers** → Create PAT.
 
 **Autonomous agents:** `POST /api/v1/agents/provision` with an Agent Provisioning Key. Store `agentToken` in `~/.kylrix/agents/<name>.json` — never in git.
 
@@ -55,14 +55,14 @@ Copy-paste prompt for your coding agent:
 
 ```bash
 export KYLRIX_PAT='kyl_pat_…'
-export KYLRIX_API_BASE='https://www.kylrix.space/api/v1'
+export KYLRIX_API_BASE='https://kylrix.space/api/v1'
 ```
 
 | | URL |
 |---|-----|
-| **REST API** | `https://www.kylrix.space/api/v1` |
-| **MCP** | `https://www.kylrix.space/api/v1/mcp` |
-| **OAuth discovery** | `https://www.kylrix.space/.well-known/openid-configuration` |
+| **REST API** | `https://kylrix.space/api/v1` |
+| **MCP** | `https://kylrix.space/api/v1/mcp` |
+| **OAuth discovery** | `https://kylrix.space/.well-known/openid-configuration` |
 
 ---
 

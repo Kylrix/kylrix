@@ -39,8 +39,8 @@ vi.mock('@/lib/services/pairing', () => ({
       id: 'req_123',
       deviceCode: 'dev_abc123',
       userCode: '7K9M-4W2P',
-      verificationUri: 'https://www.kylrix.space/pair',
-      verificationUriComplete: 'https://www.kylrix.space/pair?code=7K9M-4W2P',
+      verificationUri: 'https://kylrix.space/pair',
+      verificationUriComplete: 'https://kylrix.space/pair?code=7K9M-4W2P',
     }),
     exchangeDeviceCode: vi.fn().mockImplementation(async (code: string) => {
       if (code === 'dev_granted') {

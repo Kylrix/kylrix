@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-knowledge';
 
-export const DEFAULT_API_URL = 'https://www.kylrix.space';
+export const DEFAULT_API_URL = 'https://kylrix.space';
 
 export interface CliAccountRecord {
   userId: string;
@@ -494,7 +494,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
 
   // Multi-source token fallback if not found under active server
   if (!token && config.servers) {
-    // Check other registered servers (e.g. https://www.kylrix.space vs https://kylrix.space)
+    // Check other registered servers (e.g. https://kylrix.space vs https://kylrix.space)
     for (const s of Object.values(config.servers)) {
       if (s.activeAccountId && s.accounts[s.activeAccountId]?.token) {
         token = s.accounts[s.activeAccountId].token;

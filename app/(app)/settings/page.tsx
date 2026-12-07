@@ -397,7 +397,7 @@ function SettingsPageInner() {
     const handleCopyReferral = async () => {
         if (!user?.$id) return;
         const refParam = effUsername ? `u_${effUsername}` : `id_${user.$id}`;
-        const baseUri = typeof window !== 'undefined' ? window.location.origin : 'https://www.kylrix.space';
+        const baseUri = typeof window !== 'undefined' ? window.location.origin : 'https://kylrix.space';
         const link = `${baseUri}/?ref=${refParam}`;
         try {
             await navigator.clipboard.writeText(link);

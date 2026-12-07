@@ -57,9 +57,9 @@ Optional OAuth integrators: add `--skill oauth2` or use `--skill '*' -y` for eve
 
 ## Production Endpoints
 
-- **Web app**: [https://www.kylrix.space](https://www.kylrix.space)
-- **REST API**: `https://www.kylrix.space/api/v1`
-- **MCP**: `https://www.kylrix.space/api/v1/mcp`
-- **OAuth discovery**: `https://www.kylrix.space/.well-known/openid-configuration`
+- **Web app**: [https://kylrix.space](https://kylrix.space)
+- **REST API**: `https://kylrix.space/api/v1`
+- **MCP**: `https://kylrix.space/api/v1/mcp`
+- **OAuth discovery**: `https://kylrix.space/.well-known/openid-configuration`
 
 Self-hosted deployments: substitute your own host — see [SELFHOST.md](../SELFHOST.md).

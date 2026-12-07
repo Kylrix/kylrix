@@ -102,7 +102,7 @@ export class KylrixClient {
   public pairing: PairingClient;
 
   constructor(options: KylrixClientOptions = {}) {
-    let base = options.baseUrl || process.env.KYLRIX_API_URL || 'https://www.kylrix.space';
+    let base = options.baseUrl || process.env.KYLRIX_API_URL || 'https://kylrix.space';
     base = base.replace(/\/+$/, '');
     if (!base.endsWith('/api/v1')) {
       base = `${base}/api/v1`;

@@ -788,7 +788,7 @@ export async function searchAndRankWorkspaceItems(
   exact?: WorkspaceItemMatch;
   topMatches: WorkspaceItemMatch[];
 }> {
-  const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space';
+  const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space';
   const q = queryOrId.trim();
   if (!q) return { topMatches: [] };
 
@@ -1150,7 +1150,7 @@ function buildDiscordButtonRow(isLinked = false) {
       { type: 2, style: 1, label: 'Workspaces', custom_id: 'btn_workspaces', emoji: { name: '📂' } },
       { type: 2, style: 2, label: 'Settings', custom_id: 'btn_settings', emoji: { name: '⚙️' } },
       isLinked
-        ? { type: 2, style: 5, label: 'Open App', url: 'https://www.kylrix.space/app' }
+        ? { type: 2, style: 5, label: 'Open App', url: 'https://kylrix.space/app' }
         : { type: 2, style: 1, label: 'Pair Account', custom_id: 'btn_pair', emoji: { name: '🔗' } },
     ],
   };
@@ -1231,7 +1231,7 @@ function buildIdeasEmbed(notes: any[], isLinked = true) {
     components: [
       { type: 2, style: 1, label: 'Refresh', custom_id: 'btn_ideas', emoji: { name: '🔄' } },
       { type: 2, style: 2, label: 'Home', custom_id: 'btn_main', emoji: { name: '🏠' } },
-      { type: 2, style: 5, label: 'Open in App', url: 'https://www.kylrix.space/idea' },
+      { type: 2, style: 5, label: 'Open in App', url: 'https://kylrix.space/idea' },
     ],
   });
 
@@ -1308,7 +1308,7 @@ function buildGoalsEmbed(goals: any[], isLinked = true) {
     components: [
       { type: 2, style: 1, label: 'Refresh', custom_id: 'btn_goals', emoji: { name: '🔄' } },
       { type: 2, style: 2, label: 'Home', custom_id: 'btn_main', emoji: { name: '🏠' } },
-      { type: 2, style: 5, label: 'Open in App', url: 'https://www.kylrix.space/goals' },
+      { type: 2, style: 5, label: 'Open in App', url: 'https://kylrix.space/goals' },
     ],
   });
 
@@ -1389,7 +1389,7 @@ function buildWorkspacesEmbed(workspaces: any[], activeWsId?: string | null) {
         components: [
           { type: 2, style: 1, label: 'Refresh', custom_id: 'btn_workspaces', emoji: { name: '🔄' } },
           { type: 2, style: 2, label: 'Main Menu', custom_id: 'btn_main', emoji: { name: '🏠' } },
-          { type: 2, style: 5, label: 'Open App', url: 'https://www.kylrix.space/app' },
+          { type: 2, style: 5, label: 'Open App', url: 'https://kylrix.space/app' },
         ],
       },
     ],
@@ -1421,7 +1421,7 @@ function buildSettingsEmbed(profile: any, billing: any, callerName: string, isLi
             ? { type: 2, style: 4, label: 'Disconnect', custom_id: 'btn_unlink', emoji: { name: '🔌' } }
             : { type: 2, style: 1, label: 'Connect', custom_id: 'btn_pair', emoji: { name: '🔗' } },
           { type: 2, style: 2, label: 'Home', custom_id: 'btn_main', emoji: { name: '🏠' } },
-          { type: 2, style: 5, label: 'Open App', url: 'https://www.kylrix.space/app' },
+          { type: 2, style: 5, label: 'Open App', url: 'https://kylrix.space/app' },
         ],
       },
     ],
@@ -1567,7 +1567,7 @@ export async function POST(req: NextRequest) {
               },
             ],
             footer: {
-              text: 'Kylrix Autonomous Agent System • www.kylrix.space',
+              text: 'Kylrix Autonomous Agent System • kylrix.space',
             },
           },
         ];
@@ -1895,7 +1895,7 @@ export async function POST(req: NextRequest) {
                 {
                   type: 1,
                   components: [
-                    { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/idea/${note.id}` },
+                    { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/idea/${note.id}` },
                     { type: 2, style: 1, label: 'Share Link', custom_id: `share_pick:idea:${note.id}`, emoji: { name: '🔗' } },
                     { type: 2, style: 4, label: 'Delete Idea', custom_id: `del_idea:${note.id}`, emoji: { name: '🗑️' } },
                     { type: 2, style: 2, label: 'Main Menu', custom_id: 'btn_main', emoji: { name: '🏠' } },
@@ -1937,7 +1937,7 @@ export async function POST(req: NextRequest) {
                     !isDone
                       ? { type: 2, style: 3, label: 'Mark Done', custom_id: `done_goal:${goal.id}`, emoji: { name: '✅' } }
                       : { type: 2, style: 1, label: 'All Goals', custom_id: 'btn_goals', emoji: { name: '🎯' } },
-                    { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/goal/${goal.id}` },
+                    { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/goal/${goal.id}` },
                     { type: 2, style: 4, label: 'Delete Goal', custom_id: `del_goal:${goal.id}`, emoji: { name: '🗑️' } },
                     { type: 2, style: 2, label: 'Main Menu', custom_id: 'btn_main', emoji: { name: '🏠' } },
                   ],
@@ -2049,7 +2049,7 @@ export async function POST(req: NextRequest) {
       const parts = customId.split(':');
       const pickKind = parts[1] || 'idea';
       const pickId = parts[2] || '';
-      const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space';
+      const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space';
       let sharePath = `/idea/${encodeURIComponent(pickId)}`;
       let kindTitle = 'Idea';
 
@@ -2126,7 +2126,7 @@ export async function POST(req: NextRequest) {
           content: rawContent,
           ...(activeWs ? { projectId: activeWs.id, isWorkspace: true } : {}),
         });
-        const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space';
+        const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space';
         const shareUrl = `${domainUrl}/idea/${encodeURIComponent(newNote.id)}`;
 
         return NextResponse.json({
@@ -2216,7 +2216,7 @@ export async function POST(req: NextRequest) {
                 {
                   type: 1,
                   components: [
-                    { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/idea/${newNote.id}` },
+                    { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/idea/${newNote.id}` },
                     { type: 2, style: 1, label: 'Share Link', custom_id: `share_pick:idea:${newNote.id}`, emoji: { name: '🔗' } },
                     { type: 2, style: 2, label: 'All Ideas', custom_id: 'btn_ideas', emoji: { name: '💡' } },
                   ],
@@ -2274,7 +2274,7 @@ export async function POST(req: NextRequest) {
                 {
                   type: 1,
                   components: [
-                    { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/idea/${newNote.id}` },
+                    { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/idea/${newNote.id}` },
                     { type: 2, style: 1, label: 'Share Link', custom_id: `share_pick:idea:${newNote.id}`, emoji: { name: '🔗' } },
                     { type: 2, style: 2, label: 'All Ideas', custom_id: 'btn_ideas', emoji: { name: '💡' } },
                   ],
@@ -2317,7 +2317,7 @@ export async function POST(req: NextRequest) {
                   {
                     type: 1,
                     components: [
-                      { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/idea/${note.id}` },
+                      { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/idea/${note.id}` },
                       { type: 2, style: 1, label: 'Share Link', custom_id: `share_pick:idea:${note.id}`, emoji: { name: '🔗' } },
                       { type: 2, style: 4, label: 'Delete Idea', custom_id: `del_idea:${note.id}`, emoji: { name: '🗑️' } },
                       { type: 2, style: 2, label: 'All Ideas', custom_id: 'btn_ideas', emoji: { name: '💡' } },
@@ -2512,7 +2512,7 @@ export async function POST(req: NextRequest) {
                   type: 1,
                   components: [
                     { type: 2, style: 3, label: 'Mark Done', custom_id: `done_goal:${newGoal.id}`, emoji: { name: '✅' } },
-                    { type: 2, style: 5, label: 'Open in Web', url: `https://www.kylrix.space/goal/${newGoal.id}` },
+                    { type: 2, style: 5, label: 'Open in Web', url: `https://kylrix.space/goal/${newGoal.id}` },
                     { type: 2, style: 1, label: 'View All Goals', custom_id: 'btn_goals', emoji: { name: '🎯' } },
                   ],
                 },
@@ -2892,7 +2892,7 @@ export async function POST(req: NextRequest) {
               data: {
                 content:
                   '❌ Invalid or expired token.\n' +
-                  'Generate a Personal Access Token in **Settings > Developer Tokens** at https://www.kylrix.space/app, then try `/link <token>`.',
+                  'Generate a Personal Access Token in **Settings > Developer Tokens** at https://kylrix.space/app, then try `/link <token>`.',
               },
             });
           }
@@ -3043,7 +3043,7 @@ export async function POST(req: NextRequest) {
                   components: [
                     { type: 2, style: 2, label: '💡 View Ideas', custom_id: 'btn_notes', emoji: { name: '💡' } },
                     { type: 2, style: 2, label: '🎯 View Goals', custom_id: 'btn_goals', emoji: { name: '🎯' } },
-                    { type: 2, style: 5, label: '🌐 Open App', url: 'https://www.kylrix.space/app' },
+                    { type: 2, style: 5, label: '🌐 Open App', url: 'https://kylrix.space/app' },
                   ],
                 },
               ],
@@ -3120,7 +3120,7 @@ export async function POST(req: NextRequest) {
                     type: 1,
                     components: [
                       { type: 2, style: 2, label: 'Main Menu', custom_id: 'btn_main', emoji: { name: '🏠' } },
-                      { type: 2, style: 5, label: 'Search in App', url: `https://www.kylrix.space/idea?search=${encodeURIComponent(query)}` },
+                      { type: 2, style: 5, label: 'Search in App', url: `https://kylrix.space/idea?search=${encodeURIComponent(query)}` },
                     ],
                   },
                 ],
@@ -3189,7 +3189,7 @@ export async function POST(req: NextRequest) {
             type: 1,
             components: [
               { type: 2, style: 2, label: 'Main Menu', custom_id: 'btn_main', emoji: { name: '🏠' } },
-              { type: 2, style: 5, label: 'Open in App', url: 'https://www.kylrix.space/app' },
+              { type: 2, style: 5, label: 'Open in App', url: 'https://kylrix.space/app' },
             ],
           });
 
@@ -3218,7 +3218,7 @@ export async function POST(req: NextRequest) {
       case 'share': {
         const kind = String(getOption('kind') || '').trim().toLowerCase();
         const rawTarget = String(getOption('item') || getOption('id') || getOption('query') || '').trim();
-        const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space';
+        const domainUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space';
 
         // A. If no item argument was provided, resolve tagged or previous channel message, save it as an idea, and print out share URI!
         if (!rawTarget) {

@@ -26,5 +26,5 @@ export function isPricingTiersEnabled(): boolean {
 export function getProductSiteUrl(): string {
   const url = process.env.APP_URL?.trim();
   if (url) return url.replace(/\/$/, '');
-  return 'https://www.kylrix.space';
+  return 'https://kylrix.space';
 }

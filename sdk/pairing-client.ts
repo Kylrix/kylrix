@@ -9,7 +9,7 @@ import type { PairingSessionRecord, PairingRequestInput } from '@/sdk/contracts/
 export class PairingClient {
   private endpoint: string;
 
-  constructor(endpoint = 'https://www.kylrix.space/api/v1') {
+  constructor(endpoint = 'https://kylrix.space/api/v1') {
     this.endpoint = endpoint.replace(/\/+$/, '');
   }
 

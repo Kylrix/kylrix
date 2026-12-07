@@ -46,7 +46,7 @@ export function WorkspaceOptionsDrawer({
       });
     }
 
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.kylrix.space';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kylrix.space';
     const inviteUrl = `${origin}/workspace/${wsId}/${code}`;
 
     try {

@@ -157,7 +157,7 @@ function parseMeta(record: MemoryPairingRecord): Record<string, any> {
 export const PairingService = {
   async requestPairing(
     input: any,
-    baseUrl = 'https://www.kylrix.space'
+    baseUrl = 'https://kylrix.space'
   ) {
     const requestId = ulid();
     const deviceCode = `dev_${randomBytes(24).toString('base64url')}`;

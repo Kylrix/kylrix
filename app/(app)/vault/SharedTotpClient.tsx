@@ -435,7 +435,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
         {/* Footer */}
         <div className="stc-footer">
           <span>Secured by</span>
-          <a href="https://www.kylrix.space" target="_blank" rel="noopener noreferrer" className="stc-brand">
+          <a href="https://kylrix.space" target="_blank" rel="noopener noreferrer" className="stc-brand">
             Kylrix Vault
           </a>
         </div>

@@ -128,7 +128,7 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
     const planDuration = `${record.months} month${record.months > 1 ? 's' : ''}`;
 
     // 1. Dispatch Telegram notification if linked & verified
-    const tgMessage = `✨ <b>Finish upgrading your Kylrix workspace</b>\n\nYou started an upgrade to <b>${escapeTelegramHtml(tierName)}</b> (${escapeTelegramHtml(planDuration)}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${escapeTelegramHtml(record.checkoutUrl || 'https://www.kylrix.space')}">Complete Checkout →</a>`;
+    const tgMessage = `✨ <b>Finish upgrading your Kylrix workspace</b>\n\nYou started an upgrade to <b>${escapeTelegramHtml(tierName)}</b> (${escapeTelegramHtml(planDuration)}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${escapeTelegramHtml(record.checkoutUrl || 'https://kylrix.space')}">Complete Checkout →</a>`;
 
     const tgSent = await dispatchTelegramNotification(actor.$id, tgMessage, {
       title: 'Upgrade Reminder',
@@ -144,7 +144,7 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
           currentPeriodEnd: 'Pending Checkout',
           sourceLabel: 'Kylrix Billing',
           bodyCopy: `You recently started an upgrade to ${tierName} (${planDuration}). You can resume anytime to unlock full workspace power and AI agents.`,
-          ctaUrl: record.checkoutUrl || 'https://www.kylrix.space',
+          ctaUrl: record.checkoutUrl || 'https://kylrix.space',
         });
 
         const result = await sendMailerooEmail({

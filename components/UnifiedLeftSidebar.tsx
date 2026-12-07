@@ -20,6 +20,7 @@ import { useOverlay } from '@/components/ui/OverlayContext';
 import { useSidebar } from '@/components/ui/SidebarContext';
 import { useAuth } from '@/context/auth/AuthContext';
 import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
+import { SponsorSidebar } from '@/components/sponsor/SponsorSidebar';
 import { NATIVE_SIDEBAR_WIDTHS, useNativeSidebarOptional } from '@/context/RightRailContext';
 import WorkspaceSwitcherPanel from '@/components/workspace/WorkspaceSwitcherPanel';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
@@ -39,6 +40,7 @@ const NAV_COLORS: Record<NavId, string> = {
 };
 
 const WORKSPACE_SIDEBAR_KEY = 'workspace-switcher';
+const SPONSOR_SIDEBAR_KEY = 'sponsor';
 
 
 
@@ -74,6 +76,7 @@ export function UnifiedLeftSidebar() {
   const workspaceTheme = getWorkspaceTheme(activeWorkspace);
   const presencePeers = useWorkspacePresence(activeWorkspace?.isPersonal ? null : activeWorkspace?.id);
   const [workspacePanelOpen, setWorkspacePanelOpen] = React.useState(false);
+  const [sponsorOpen, setSponsorOpen] = React.useState(false);
 
   // The rail is shared with idea details / agentic. If another surface takes it
   // over, drop our local state so the trigger highlight stays truthful.
@@ -86,7 +89,16 @@ export function UnifiedLeftSidebar() {
   }, [nativeSidebar?.activeKey, workspacePanelOpen]);
 
   React.useEffect(() => {
+    if (!sponsorOpen) return;
+    const activeKey = nativeSidebar?.activeKey;
+    if (activeKey && activeKey !== SPONSOR_SIDEBAR_KEY) {
+      setSponsorOpen(false);
+    }
+  }, [nativeSidebar?.activeKey, sponsorOpen]);
+
+  React.useEffect(() => {
     setWorkspacePanelOpen(false);
+    setSponsorOpen(false);
   }, [pathname]);
 
   // Only the user's own collapsed preference should dismiss the panel.
@@ -458,8 +470,10 @@ export function UnifiedLeftSidebar() {
         >
           {/* Sponsor CTA */}
           <Tooltip title="Sponsor Kylrix" placement="right" arrow={isCollapsed}>
-            <a
-              href="/sponsor"
+            <button
+              type="button"
+              aria-label="Sponsor Kylrix"
+              onClick={() => setSponsorOpen(true)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -478,6 +492,9 @@ export function UnifiedLeftSidebar() {
                 paddingLeft: isCollapsed ? '0px' : '10px',
                 paddingRight: isCollapsed ? '0px' : '10px',
                 margin: isCollapsed ? '0 auto' : '0',
+                font: 'inherit',
+                textAlign: 'left',
+                appearance: 'none',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#818CF8';
@@ -503,7 +520,7 @@ export function UnifiedLeftSidebar() {
                   Sponsor
                 </span>
               )}
-            </a>
+            </button>
           </Tooltip>
 
           {/* GitHub CTA */}
@@ -635,6 +652,8 @@ export function UnifiedLeftSidebar() {
       >
         <WorkspaceSwitcherPanel onClose={() => setWorkspacePanelOpen(false)} />
       </NativeSidebarMount>
+
+      <SponsorSidebar open={sponsorOpen} onClose={() => setSponsorOpen(false)} />
     </Box>
   );
 }

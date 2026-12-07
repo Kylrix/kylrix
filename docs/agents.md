@@ -28,7 +28,7 @@ Autonomous agents **do not have personal (virtual) workspaces**.
 Autonomous agents invoke the provision endpoint to initialize their sovereign profile, mint an agent session PAT, and register cryptographic identities:
 
 ```bash
-curl -X POST https://www.kylrix.space/api/v1/agents/provision \
+curl -X POST https://kylrix.space/api/v1/agents/provision \
   -H "Authorization: Bearer kyl_pat_agent_prov_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -59,4 +59,4 @@ When autonomous AI agents work within the Kylrix repository, they follow a stric
 
 ## Autonomous Agent Dogfooding
 
-Agents building **on** Kylrix (the repo) use `http://localhost:3005/api/v1` — see `AGENTS.md`. **Integrators** on production use `https://www.kylrix.space/api/v1` and MCP at `/api/v1/mcp`.
+Agents building **on** Kylrix (the repo) use `http://localhost:3005/api/v1` — see `AGENTS.md`. **Integrators** on production use `https://kylrix.space/api/v1` and MCP at `/api/v1/mcp`.

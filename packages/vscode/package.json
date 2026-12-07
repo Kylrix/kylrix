@@ -4,7 +4,7 @@
   "description": "Zero-leak vault, sovereign local ideas, 2FA authenticator, and AI context sidebar for VS Code",
   "version": "1.0.3",
   "publisher": "nathfavour",
-  "homepage": "https://www.kylrix.space",
+  "homepage": "https://kylrix.space",
   "repository": {
     "type": "git",
     "url": "https://github.com/Kylrix/kylrix"
@@ -598,7 +598,7 @@
       "properties": {
         "kylrix.apiUrl": {
           "type": "string",
-          "default": "https://www.kylrix.space",
+          "default": "https://kylrix.space",
           "description": "Kylrix server URL. API requests use its /api/v1 endpoint."
         },
         "kylrix.autoSync": {

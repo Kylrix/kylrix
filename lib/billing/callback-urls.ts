@@ -2,7 +2,7 @@
  * Billing callback URLs — provider-agnostic names with BlockBee legacy aliases.
  */
 
-const CANONICAL_ORIGIN = 'https://www.kylrix.space';
+const CANONICAL_ORIGIN = 'https://kylrix.space';
 
 function resolveBillingBaseUrl(): string {
   const explicit =

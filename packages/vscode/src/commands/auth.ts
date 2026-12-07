@@ -46,7 +46,7 @@ export async function loginWithApiKey(refreshCb?: () => void) {
 
   if (!token) return;
 
-  const apiUrl = vscode.workspace.getConfiguration('kylrix').get<string>('apiUrl') || 'https://www.kylrix.space';
+  const apiUrl = vscode.workspace.getConfiguration('kylrix').get<string>('apiUrl') || 'https://kylrix.space';
   const client = getClient({ url: apiUrl, token });
   const profile = await client.auth.me();
 
@@ -64,7 +64,7 @@ export async function loginWithApiKey(refreshCb?: () => void) {
 }
 
 export async function loginWithBrowser(refreshCb?: () => void) {
-  const apiUrl = vscode.workspace.getConfiguration('kylrix').get<string>('apiUrl') || 'https://www.kylrix.space';
+  const apiUrl = vscode.workspace.getConfiguration('kylrix').get<string>('apiUrl') || 'https://kylrix.space';
   const client = getClient({ url: apiUrl });
   const session = await client.pairing.requestPairing({
     clientName: 'Kylrix VS Code',

@@ -10,7 +10,7 @@ Connect Cursor, Claude Desktop, Claude Code, and autonomous agents to your Kylri
 
 ## Endpoint
 
-**Production:** `https://www.kylrix.space/api/v1/mcp`
+**Production:** `https://kylrix.space/api/v1/mcp`
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md) for your instance URL.
 
@@ -20,7 +20,7 @@ Self-hosted? See [SELFHOST.md](../SELFHOST.md) for your instance URL.
 
 ### Smithery (recommended)
 
-Mint a PAT at [Settings → Developers](https://www.kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
+Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
 
 ```bash
 npx -y @smithery/cli install kylrix/kylrix --client cursor
@@ -32,7 +32,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 
 ### Claude Code (manual)
 ```bash
-claude mcp add --transport http kylrix https://www.kylrix.space/api/v1/mcp \
+claude mcp add --transport http kylrix https://kylrix.space/api/v1/mcp \
   --header "Authorization: Bearer <YOUR_PAT_TOKEN>"
 ```
 
@@ -45,7 +45,7 @@ Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.
   "mcpServers": {
     "kylrix": {
       "type": "http",
-      "url": "https://www.kylrix.space/api/v1/mcp",
+      "url": "https://kylrix.space/api/v1/mcp",
       "headers": {
         "Authorization": "Bearer <YOUR_PAT_TOKEN>"
       }
@@ -54,7 +54,7 @@ Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.
 }
 ```
 
-Mint PAT: **Settings → Developers** on [kylrix.space](https://www.kylrix.space).
+Mint PAT: **Settings → Developers** on [kylrix.space](https://kylrix.space).
 
 ---
 
@@ -84,9 +84,9 @@ Mint PAT: **Settings → Developers** on [kylrix.space](https://www.kylrix.space
 
 MCP clients that implement the MCP authorization spec can connect with just the endpoint URL:
 
-- Resource metadata: `https://www.kylrix.space/.well-known/oauth-protected-resource/api/v1/mcp`
-- Authorization server metadata: `https://www.kylrix.space/.well-known/oauth-authorization-server`
-- Dynamic client registration: `POST https://www.kylrix.space/api/auth/oauth2/register` (PKCE required)
+- Resource metadata: `https://kylrix.space/.well-known/oauth-protected-resource/api/v1/mcp`
+- Authorization server metadata: `https://kylrix.space/.well-known/oauth-authorization-server`
+- Dynamic client registration: `POST https://kylrix.space/api/auth/oauth2/register` (PKCE required)
 
 On first connect the client opens the Kylrix consent screen and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated requests return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
 

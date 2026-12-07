@@ -89,7 +89,7 @@ import {
 } from './connect-topbar-utils';
 import { SyncIndicator } from './SyncIndicator';
 import { NotificationDrawer, CompactNotificationPill, type KylrixNotification } from './NotificationDrawer';
-import { useLayout } from '@/context/LayoutContext';
+import { SponsorSidebar } from '@/components/sponsor/SponsorSidebar';
 import { executeNotificationAction } from '@/lib/notifications/resolve-notification-action';
 
 
@@ -169,10 +169,10 @@ export default function ConnectTopbar({
     };
   }, []);
 
-  const { secondarySidebar, openSecondarySidebar, closeSecondarySidebar } = useLayout();
   const [copyState, setCopyState] = useState<'idle' | 'copied-userid' | 'copied-username' | 'copied-referral'>('idle');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [sponsorOpen, setSponsorOpen] = useState(false);
   const [passiveNotification, setPassiveNotification] = useState<KylrixNotification | null>(null);
   const [notifHint, setNotifHint] = useState<{ id: string; title: string; description: string; accent: string } | null>(null);
   const [dismissedHintId, setDismissedHintId] = useState<string | null>(null);
@@ -357,13 +357,13 @@ export default function ConnectTopbar({
       const detail = (e as CustomEvent).detail as { userId?: string; notification?: KylrixNotification } | undefined;
       if (detail?.userId && user?.$id && detail.userId !== user.$id) return;
       const row = detail?.notification;
-      if (row && !notificationsOpen && (!secondarySidebar.isOpen || (secondarySidebar.type !== 'notification' && secondarySidebar.type !== 'notifications'))) {
+      if (row && !notificationsOpen) {
         setPassiveNotification(row);
       }
     };
     window.addEventListener('kylrix:local-notifications', onLocal as EventListener);
     return () => window.removeEventListener('kylrix:local-notifications', onLocal as EventListener);
-  }, [user?.$id, notificationsOpen, secondarySidebar]);
+  }, [user?.$id, notificationsOpen]);
 
   // Watch for new intelligence pulses (suggestions).
   // We intentionally do NOT include passiveNotification in the dep array here —
@@ -483,8 +483,7 @@ export default function ConnectTopbar({
     }, 10);
   }, []);
 
-  const isNotificationOpenOnDesktop = isDesktop && secondarySidebar.isOpen && (secondarySidebar.type === 'notification' || secondarySidebar.type === 'notifications');
-  const isNotificationOpenActive = isDesktop ? isNotificationOpenOnDesktop : notificationsOpen;
+  const isNotificationOpenActive = notificationsOpen;
 
   const handleCloseAll = useCallback(() => {
     setProfileMenuAnchorEl(null);
@@ -492,12 +491,10 @@ export default function ConnectTopbar({
     setSearchOpen(false);
     setSearchShortcutsView(false);
     setNotificationsOpen(false);
+    setSponsorOpen(false);
     setNotifHint(null);
     setPassiveNotification(null);
-    if (secondarySidebar.type === 'notification' || secondarySidebar.type === 'notifications') {
-      closeSecondarySidebar();
-    }
-  }, [secondarySidebar, closeSecondarySidebar]);
+  }, []);
 
   const handleNotificationClick = useCallback((notif: KylrixNotification) => {
     // Record dismissed ID before clearing, so the suggestions effect
@@ -551,24 +548,15 @@ export default function ConnectTopbar({
   }, []);
 
   const toggleNotifications = useCallback(() => {
-    if (isDesktop) {
-      if (secondarySidebar.isOpen && (secondarySidebar.type === 'notification' || secondarySidebar.type === 'notifications')) {
-        closeSecondarySidebar();
-      } else {
-        handleCloseAll();
-        openSecondarySidebar('notification', 'notifications');
-      }
+    if (!notificationsOpen) {
+      handleCloseAll();
+      setNotificationsOpen(true);
     } else {
-      if (!notificationsOpen) {
-        handleCloseAll();
-        setNotificationsOpen(true);
-      } else {
-        setNotificationsOpen(false);
-      }
+      setNotificationsOpen(false);
     }
     setNotifHint(null);
     setPassiveNotification(null);
-  }, [isDesktop, secondarySidebar, openSecondarySidebar, closeSecondarySidebar, notificationsOpen, handleCloseAll]);
+  }, [notificationsOpen, handleCloseAll]);
 
   const openAppMenu = useCallback((event: MouseEvent<HTMLElement>) => {
     setAppMenuAnchorEl(event.currentTarget);
@@ -881,13 +869,13 @@ export default function ConnectTopbar({
   }, [handleCloseAll, openSearch, router]);
 
   const renderNotificationDrawer = () => {
-    if (isDesktop) return null;
     return (
       <NotificationDrawer
         isOpen={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         appAccent={appAccent}
-        isDesktop={false}
+        isDesktop={isDesktop}
+        nativeSidebar={isDesktop}
       />
     );
   };
@@ -2543,30 +2531,50 @@ export default function ConnectTopbar({
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, minWidth: 0 }}>
               {isLandingPage && !user && (
                 <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 4 }}>
-                  {[
+                  {([
                     { label: 'Secrets', href: '#secrets' },
                     { label: 'Memory', href: '#memory' },
-                    { label: 'Surfaces', href: '#surfaces' },
+                    { label: 'Sponsor', action: 'sponsor' as const },
                     { label: 'Pricing', href: '/pricing' },
-                  ].map((item) => (
-                    <Box
-                      key={item.label}
-                      component="a"
-                      href={item.href}
-                      sx={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        letterSpacing: '0.18em',
-                        textTransform: 'uppercase',
-                        color: '#FFFFFF',
-                        transition: 'opacity 0.15s ease',
-                        '&:hover': { opacity: 0.6 },
-                      }}
-                    >
-                      {item.label}
-                    </Box>
-                  ))}
+                  ] as Array<{ label: string; href?: string; action?: 'sponsor' }>).map((item) => {
+                    const itemSx = {
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      letterSpacing: '0.18em',
+                      textTransform: 'uppercase' as const,
+                      color: '#FFFFFF',
+                      transition: 'opacity 0.15s ease',
+                      '&:hover': { opacity: 0.6 },
+                    };
+                    if (item.action === 'sponsor') {
+                      return (
+                        <Box
+                          key={item.label}
+                          component="button"
+                          type="button"
+                          onClick={() => {
+                            handleCloseAll();
+                            setSponsorOpen(true);
+                          }}
+                          sx={{
+                            ...itemSx,
+                            background: 'none',
+                            border: 'none',
+                            p: 0,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {item.label}
+                        </Box>
+                      );
+                    }
+                    return (
+                      <Box key={item.label} component="a" href={item.href} sx={itemSx}>
+                        {item.label}
+                      </Box>
+                    );
+                  })}
                 </Box>
               )}
               {isLandingPage && !user && (
@@ -2718,7 +2726,7 @@ export default function ConnectTopbar({
                       }
                       setPassiveNotification(null);
                       handleCloseAll();
-                      openSecondarySidebar('notification', 'notifications');
+                      setNotificationsOpen(true);
                     }}
                     onDismiss={() => {
                       if (passiveNotification?.source === 'system') {
@@ -2876,35 +2884,60 @@ export default function ConnectTopbar({
             },
           }}
         >
-          {[
+          {([
             { label: 'Secrets', href: '#secrets' },
             { label: 'Memory', href: '#memory' },
-            { label: 'Surfaces', href: '#surfaces' },
+            { label: 'Sponsor', action: 'sponsor' as const },
             { label: 'Pricing', href: '/pricing' },
-          ].map((item, index) => (
-            <Box
-              key={item.label}
-              component="a"
-              href={item.href}
-              onClick={() => setLandingMenuOpen(false)}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                py: 1.9,
-                borderTop: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.1)',
-                fontFamily: 'var(--font-clash)',
-                fontSize: '1.2rem',
-                fontWeight: 600,
-                letterSpacing: '-0.01em',
-                color: '#FFFFFF',
-                '&:active': { opacity: 0.6 },
-              }}
-            >
-              <span>{item.label}</span>
-              <span aria-hidden>→</span>
-            </Box>
-          ))}
+          ] as Array<{ label: string; href?: string; action?: 'sponsor' }>).map((item, index) => {
+            const rowSx = {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              py: 1.9,
+              background: 'none',
+              border: 'none',
+              borderTop: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.1)',
+              fontFamily: 'var(--font-clash)',
+              fontSize: '1.2rem',
+              fontWeight: 600,
+              letterSpacing: '-0.01em',
+              color: '#FFFFFF',
+              cursor: 'pointer',
+              '&:active': { opacity: 0.6 },
+            } as const;
+            if (item.action === 'sponsor') {
+              return (
+                <Box
+                  key={item.label}
+                  component="button"
+                  type="button"
+                  onClick={() => {
+                    setLandingMenuOpen(false);
+                    handleCloseAll();
+                    setSponsorOpen(true);
+                  }}
+                  sx={rowSx}
+                >
+                  <span>{item.label}</span>
+                  <span aria-hidden>❤</span>
+                </Box>
+              );
+            }
+            return (
+              <Box
+                key={item.label}
+                component="a"
+                href={item.href}
+                onClick={() => setLandingMenuOpen(false)}
+                sx={rowSx}
+              >
+                <span>{item.label}</span>
+                <span aria-hidden>→</span>
+              </Box>
+            );
+          })}
         </Drawer>
       )}
       {!isDrawerExpanded && (
@@ -3060,6 +3093,7 @@ export default function ConnectTopbar({
 
           {renderSearchPanel()}
           {renderNotificationDrawer()}
+          <SponsorSidebar open={sponsorOpen} onClose={() => setSponsorOpen(false)} />
           {renderAppPanel()}
           {renderProfilePanel()}
         </>

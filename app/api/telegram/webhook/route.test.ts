@@ -243,19 +243,19 @@ describe('Telegram Webhook Route Handler - Interactive Menus & 1:1 Parity', () =
 
   it('isValidTelegramWebhookUrl blocks SSRF, credentials, non-standard ports, and non-webhook paths', () => {
     // Valid public HTTPS endpoints
-    assert.equal(isValidTelegramWebhookUrl('https://www.kylrix.space/api/telegram/webhook'), true);
+    assert.equal(isValidTelegramWebhookUrl('https://kylrix.space/api/telegram/webhook'), true);
     assert.equal(isValidTelegramWebhookUrl('https://sub.domain.org/api/telegram/webhook/'), true);
 
     // Insecure protocols
-    assert.equal(isValidTelegramWebhookUrl('http://www.kylrix.space/api/telegram/webhook'), false);
-    assert.equal(isValidTelegramWebhookUrl('ftp://www.kylrix.space/api/telegram/webhook'), false);
+    assert.equal(isValidTelegramWebhookUrl('http://kylrix.space/api/telegram/webhook'), false);
+    assert.equal(isValidTelegramWebhookUrl('ftp://kylrix.space/api/telegram/webhook'), false);
 
     // Credential smuggling
-    assert.equal(isValidTelegramWebhookUrl('https://admin:pass@www.kylrix.space/api/telegram/webhook'), false);
+    assert.equal(isValidTelegramWebhookUrl('https://admin:pass@kylrix.space/api/telegram/webhook'), false);
 
     // Non-standard ports
-    assert.equal(isValidTelegramWebhookUrl('https://www.kylrix.space:8443/api/telegram/webhook'), false);
-    assert.equal(isValidTelegramWebhookUrl('https://www.kylrix.space:443/api/telegram/webhook'), true);
+    assert.equal(isValidTelegramWebhookUrl('https://kylrix.space:8443/api/telegram/webhook'), false);
+    assert.equal(isValidTelegramWebhookUrl('https://kylrix.space:443/api/telegram/webhook'), true);
 
     // Localhost, local, and internal hosts
     assert.equal(isValidTelegramWebhookUrl('https://localhost/api/telegram/webhook'), false);
@@ -272,7 +272,7 @@ describe('Telegram Webhook Route Handler - Interactive Menus & 1:1 Parity', () =
     assert.equal(isValidTelegramWebhookUrl('https://[::1]/api/telegram/webhook'), false);
 
     // Non-webhook path
-    assert.equal(isValidTelegramWebhookUrl('https://www.kylrix.space/api/v1/bad-path'), false);
+    assert.equal(isValidTelegramWebhookUrl('https://kylrix.space/api/v1/bad-path'), false);
     assert.equal(isValidTelegramWebhookUrl(''), false);
     assert.equal(isValidTelegramWebhookUrl(null), false);
   });
@@ -284,11 +284,11 @@ describe('Telegram Webhook Route Handler - Interactive Menus & 1:1 Parity', () =
       json: async () => ({ ok: true, result: true }),
     });
 
-    const res = await syncTelegramBot('https://www.kylrix.space');
+    const res = await syncTelegramBot('https://kylrix.space');
     assert.equal(res.success, true);
     assert.equal(res.commandsSynced, true);
     assert.equal(res.webhook.configured, true);
-    assert.equal(res.webhook.url, 'https://www.kylrix.space/api/telegram/webhook');
+    assert.equal(res.webhook.url, 'https://kylrix.space/api/telegram/webhook');
 
     // Verify calls to setMyCommands and setWebhook
     const fetchCalls = (global.fetch as any).mock.calls;
@@ -327,7 +327,7 @@ describe('Telegram Webhook Route Handler - Interactive Menus & 1:1 Parity', () =
       }
       return Promise.resolve({
         ok: true,
-        json: async () => ({ ok: true, result: { url: 'https://www.kylrix.space/api/telegram/webhook' } }),
+        json: async () => ({ ok: true, result: { url: 'https://kylrix.space/api/telegram/webhook' } }),
       });
     });
 

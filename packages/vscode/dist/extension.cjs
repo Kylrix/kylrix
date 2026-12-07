@@ -184,7 +184,7 @@ function zeroClearBytes(bytes) {
 }
 
 // ../cli/src/config.ts
-var DEFAULT_API_URL = "https://www.kylrix.space";
+var DEFAULT_API_URL = "https://kylrix.space";
 var DEFAULT_OFFLINE_ACCOUNT = "default";
 var CONFIG_DIR = path.join(os.homedir(), ".kylrix");
 var CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
@@ -588,7 +588,7 @@ function resolveEnvironment(cliOptions = {}) {
 // ../../sdk/pairing-client.ts
 var PairingClient = class {
   endpoint;
-  constructor(endpoint = "https://www.kylrix.space/api/v1") {
+  constructor(endpoint = "https://kylrix.space/api/v1") {
     this.endpoint = endpoint.replace(/\/+$/, "");
   }
   /**
@@ -691,7 +691,7 @@ var KylrixClient = class {
   activeWorkspaceId;
   pairing;
   constructor(options = {}) {
-    let base = options.baseUrl || process.env.KYLRIX_API_URL || "https://www.kylrix.space";
+    let base = options.baseUrl || process.env.KYLRIX_API_URL || "https://kylrix.space";
     base = base.replace(/\/+$/, "");
     if (!base.endsWith("/api/v1")) {
       base = `${base}/api/v1`;
@@ -3964,7 +3964,7 @@ async function loginWithApiKey(refreshCb) {
     ignoreFocusOut: true
   });
   if (!token) return;
-  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
+  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://kylrix.space";
   const client = getClient({ url: apiUrl, token });
   const profile = await client.auth.me();
   saveConfig({
@@ -3979,7 +3979,7 @@ async function loginWithApiKey(refreshCb) {
   refreshCb?.();
 }
 async function loginWithBrowser(refreshCb) {
-  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://www.kylrix.space";
+  const apiUrl = vscode12.workspace.getConfiguration("kylrix").get("apiUrl") || "https://kylrix.space";
   const client = getClient({ url: apiUrl });
   const session = await client.pairing.requestPairing({
     clientName: "Kylrix VS Code",

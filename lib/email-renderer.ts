@@ -51,7 +51,7 @@ function buildFallbackHtml(meta: NonNullable<ReturnType<typeof getEmailTemplateM
     title: meta.name,
     body: details.length > 0 ? `${bodyCopy}\n\n${details.join('\n')}` : bodyCopy,
     ctaText: String(vars.ctaText || 'Open Kylrix'),
-    ctaUrl: String(vars.ctaUrl || 'https://www.kylrix.space/accounts'),
+    ctaUrl: String(vars.ctaUrl || 'https://kylrix.space/accounts'),
     footerLabel: meta.name,
   });
 }

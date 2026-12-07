@@ -10,7 +10,7 @@ Failure to adhere will result in immediate revocation of OAuth2 client IDs and s
 
 ## Notice to Users
 The **only** official clients provided and maintained by the Kylrix team are:
-- The web app: [kylrix.space](https://www.kylrix.space)
+- The web app: [kylrix.space](https://kylrix.space)
 - The official CLI: [`@kylrix/cli`](https://www.npmjs.com/package/@kylrix/cli)
 
 Consciously using unofficial third-party clients that mimic the Kylrix brand risks credential theft, data tampering, and account suspension.

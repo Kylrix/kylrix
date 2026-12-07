@@ -26,7 +26,7 @@ graph LR
 1. Open Chrome Canary or Dev.
 2. Navigate to: `chrome://flags/#enable-webmcp-testing`
 3. Set the flag to **Enabled** and restart Chrome.
-4. Open [kylrix.space](https://www.kylrix.space) — tools are immediately discoverable by Chrome's built-in AI.
+4. Open [kylrix.space](https://kylrix.space) — tools are immediately discoverable by Chrome's built-in AI.
 
 ### 2. In ChatGPT In-App Browser
 Open Kylrix in ChatGPT's browsing environment. ChatGPT queries `navigator.modelContext.listTools()` automatically to discover and invoke tools with your active session permissions.

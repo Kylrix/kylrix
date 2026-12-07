@@ -8,11 +8,11 @@ Integrate third-party applications and services with Kylrix using the OpenID Con
 
 | Resource | URI |
 |---|---|
-| **OIDC Discovery URL** | `https://www.kylrix.space/.well-known/openid-configuration` |
-| **Authorization Endpoint** | `https://www.kylrix.space/oauth/authorize` |
-| **Token Endpoint** | `https://www.kylrix.space/api/v1/oauth/token` |
-| **JWKS Keyset** | `https://www.kylrix.space/.well-known/jwks.json` |
-| **Userinfo Endpoint** | `https://www.kylrix.space/api/v1/oauth/userinfo` |
+| **OIDC Discovery URL** | `https://kylrix.space/.well-known/openid-configuration` |
+| **Authorization Endpoint** | `https://kylrix.space/oauth/authorize` |
+| **Token Endpoint** | `https://kylrix.space/api/v1/oauth/token` |
+| **JWKS Keyset** | `https://kylrix.space/.well-known/jwks.json` |
+| **Userinfo Endpoint** | `https://kylrix.space/api/v1/oauth/userinfo` |
 
 ---
 
@@ -25,7 +25,7 @@ Integrate third-party applications and services with Kylrix using the OpenID Con
 
 2. **Redirect User to Authorization Screen**:
    ```
-   https://www.kylrix.space/oauth/authorize?
+   https://kylrix.space/oauth/authorize?
      response_type=code
      &client_id=YOUR_CLIENT_ID
      &redirect_uri=https://your-app.com/callback
@@ -37,7 +37,7 @@ Integrate third-party applications and services with Kylrix using the OpenID Con
 
 3. **Exchange Code for Scoped Access Token**:
    ```bash
-   curl -X POST https://www.kylrix.space/api/v1/oauth/token \
+   curl -X POST https://kylrix.space/api/v1/oauth/token \
      -H "Content-Type: application/x-www-form-urlencoded" \
      -d "grant_type=authorization_code" \
      -d "client_id=YOUR_CLIENT_ID" \

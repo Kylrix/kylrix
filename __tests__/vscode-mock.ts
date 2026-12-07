@@ -57,7 +57,7 @@ export const window = {
 
 export const workspace = {
   getConfiguration: () => ({
-    get: (_key: string) => 'https://www.kylrix.space',
+    get: (_key: string) => 'https://kylrix.space',
   }),
   workspaceFolders: [{ uri: { fsPath: '/mock/workspace' } }],
   openTextDocument: async () => ({}),

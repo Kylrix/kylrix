@@ -42,7 +42,7 @@ async function sendTemplatedEmail(
   const recipient = users[0];
   const rendered = await renderEmailTemplate(templateId, {
     recipientName: recipient.name || recipient.email.split('@')[0],
-    ctaUrl: 'https://www.kylrix.space/accounts',
+    ctaUrl: 'https://kylrix.space/accounts',
     ...vars});
 
   const result = await sendMailerooEmail({
@@ -78,7 +78,7 @@ export async function notifySubscriptionActivated(input: {
     bodyCopy:
       input.bodyCopy ||
       `Your ${formatDurationLabel(input.months)} access is live. You can now use Pro across the ecosystem immediately.`,
-    ctaUrl: input.ctaUrl || 'https://www.kylrix.space/accounts'});
+    ctaUrl: input.ctaUrl || 'https://kylrix.space/accounts'});
 }
 
 export async function notifyGiftSubscriptionActivated(input: {
@@ -97,6 +97,6 @@ export async function notifyGiftSubscriptionActivated(input: {
     bodyCopy:
       input.giftMessage ||
       `${input.giverName} just gifted you ${formatDurationLabel(input.months)} of Kylrix Pro! Your Pro privileges are active on your account immediately.`,
-    ctaUrl: 'https://www.kylrix.space/accounts',
+    ctaUrl: 'https://kylrix.space/accounts',
   });
 }

@@ -18,7 +18,7 @@ description: Core architectural guardrails, routing policies, shipping velocity,
 - **Workflow Engine**: Located at \`/flows\` (never \`/flow\`).
 - **Workspaces**: Main UI is \`/app\` with sharing at \`/workspace/[id]\`. Never use \`/workspaces\` routes.
 - **Same-Tab Navigation**: All intra-app routing uses standard Next.js \`<Link>\` or \`router.push\` within the same tab. Avoid unexpected window/tab popping.
-- **Canonical Domain**: Enforce \`https://www.kylrix.space\` for outbound share links, emails, and OAuth redirects.
+- **Canonical Domain**: Enforce \`https://kylrix.space\` for outbound share links, emails, and OAuth redirects.
 
 ## 3. Shipping & Development Discipline
 - **Surgical Execution**: Prioritize direct, high-precision code modifications. Skip build/lint/test cycles unless explicitly instructed.
