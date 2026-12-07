@@ -50,14 +50,14 @@ const PLANS = [
   {
     name: 'Free',
     price: '$0',
-    detail: 'Local vault, MCP, unlimited sessions',
+    detail: 'Cloud sync, zero-knowledge vault, MCP, unlimited sessions',
     accent: ACCENT.emerald,
     tag: 'start here',
   },
   {
     name: 'Pro',
     price: '$10',
-    detail: 'Cloud sync, backup, unlimited workspaces',
+    detail: '10× API speed, unlimited workspaces & agent keys',
     accent: ACCENT.indigo,
     tag: 'most popular',
     featured: true,
@@ -65,7 +65,7 @@ const PLANS = [
   {
     name: 'Teams',
     price: '$50',
-    detail: 'Shared vaults, roles, audit logs',
+    detail: '3,000 RPM, team roles, shared vaults, audit logs',
     accent: ACCENT.amber,
     tag: 'for groups',
   },
@@ -450,9 +450,9 @@ export default function LandingPage() {
             <div>
               <SectionLabel index="04" accent={ACCENT.emerald}>Pricing</SectionLabel>
               <h2 className="mt-4 font-clash text-[clamp(1.8rem,3.2vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.02em]">
-                Free to start.
+                Sync is free.
                 <br />
-                $10 to sync.
+                Pro is $10.
               </h2>
             </div>
             <Link
