@@ -1,15 +1,37 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { SidekickDrawer, type SidekickTarget } from './SidekickDrawer';
+import {
+  VaultSidekickDrawer,
+  type VaultSidekickTarget,
+} from '@/components/vault/VaultSidekickDrawer';
+
+// Vault secrets and one-time codes get the insulated, on-device Vault Sidekick
+// instead of the networked companion.
+const VAULT_SIDEKICK_TYPES = new Set(['credential', 'secret', 'totp']);
 
 export function SidekickHistoryBridge() {
   const [target, setTarget] = useState<SidekickTarget | null>(null);
   const [open, setOpen] = useState(false);
+  const [vaultTarget, setVaultTarget] = useState<VaultSidekickTarget | null>(null);
 
   useEffect(() => {
     const handler = async (e: Event) => {
-      const detail = (e as CustomEvent).detail as { type: string; id: string; title?: string };
+      const detail = (e as CustomEvent).detail as { type: string; id: string; title?: string; content?: string };
       if (!detail?.type || !detail?.id) return;
+
+      if (VAULT_SIDEKICK_TYPES.has(detail.type)) {
+        // Close the default companion first so only one rail owns the screen.
+        setOpen(false);
+        setVaultTarget({
+          type: detail.type,
+          id: detail.id,
+          title: detail.title,
+          content: detail.content,
+        });
+        return;
+      }
+
       // Try to hydrate title/content from local copy (LocalEngine / Notes) before opening
       let title: string | undefined = detail.title;
       let content: string | undefined;
@@ -47,15 +69,9 @@ export function SidekickHistoryBridge() {
             title = title || form.title;
             content = content || form.description;
           }
-        } else if (detail.type === 'credential' || detail.type === 'secret') {
-          const cred = await LocalEngine.cacheGet<any>(`credential_${detail.id}`).catch(() => null);
-          if (cred) {
-            title = title || cred.name;
-            content = content || cred.notes;
-            tags = tags || cred.tags;
-          }
         }
       } catch {}
+      setVaultTarget(null);
       setTarget({ type: detail.type, id: detail.id, title, content, tags, metadata });
       setOpen(true);
     };
@@ -63,5 +79,14 @@ export function SidekickHistoryBridge() {
     return () => window.removeEventListener('kylrix:open-sidekick' as any, handler);
   }, []);
 
-  return <SidekickDrawer open={open} target={target} onClose={() => setOpen(false)} />;
+  return (
+    <>
+      <SidekickDrawer open={open} target={target} onClose={() => setOpen(false)} />
+      <VaultSidekickDrawer
+        open={!!vaultTarget}
+        target={vaultTarget}
+        onClose={() => setVaultTarget(null)}
+      />
+    </>
+  );
 }
