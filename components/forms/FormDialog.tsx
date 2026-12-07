@@ -483,91 +483,104 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
     setFields(newFields);
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!user) {
       console.error('Unauthorized: No user found');
       return;
     }
 
-    setLoading(true);
+    let existingSettings: any = {};
     try {
-      let existingSettings: any = {};
+      existingSettings = JSON.parse(form?.settings || '{}');
+    } catch (_e) {}
+
+    const mergedSettings = {
+      ...existingSettings,
+      ghostFields: enabledGhostFields,
+    };
+
+    const formDataPayload = {
+      title: title || 'Untitled Form',
+      description,
+      status: status as FormsStatus,
+      schema: JSON.stringify(fields),
+      settings: JSON.stringify(mergedSettings),
+      isMultiple,
+    };
+
+    const targetId = form?.$id || initialDraft?.id || `form_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const iso = new Date().toISOString();
+    const isCustomWorkspace = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
+
+    // UI is separate from persistence: close instantly and keep the edit locally.
+    // The network write happens in the background and reconciles the list when done.
+    setHasUnsavedChanges(false);
+    setLoading(false);
+    onClose();
+
+    void (async () => {
       try {
-        existingSettings = JSON.parse(form?.settings || '{}');
-      } catch (_e) {}
-
-      const mergedSettings = {
-        ...existingSettings,
-        ghostFields: enabledGhostFields,
-      };
-
-      const formDataPayload = {
-        title: title || 'Untitled Form',
-        description,
-        status: status as FormsStatus,
-        schema: JSON.stringify(fields),
-        settings: JSON.stringify(mergedSettings),
-        isMultiple,
-      };
-
-      const formId = form?.$id || (initialDraft ? initialDraft.id : 'new');
-
-      if (form) {
-        await FormsService.updateForm(form.$id, formDataPayload);
-        autonomicSyncEngine.ack(form.$id);
-        if (user) invalidate(`f_user_forms_${user.$id}`);
-        invalidate(`f_form_schema_${form.$id}`);
-      } else {
-        const isCustomWorkspace = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
-        const newForm = await FormsService.createForm(user.$id, {
+        const optimistic = {
+          ...(form || {}),
           ...formDataPayload,
-          isWorkspace: isCustomWorkspace,
-          projectId: isCustomWorkspace ? activeWorkspace!.id : undefined,
-        } as any);
-        if (isCustomWorkspace && newForm?.$id) {
-          void attachEntityToActiveWorkspace('form', newForm.$id);
+          $id: targetId,
+          id: targetId,
+          userId: user.$id,
+          updatedAt: iso,
+        };
+
+        try {
+          const { LocalEngine } = await import('@/lib/services/LocalEngine');
+          const cacheKeys = [
+            `f_forms_list_${user.$id}`,
+            `f_forms_${user.$id}`,
+            'f_forms_list',
+            ...(isCustomWorkspace && activeWorkspace?.id
+              ? [`f_forms_list_${user.$id}_${activeWorkspace.id}`]
+              : []),
+          ];
+          await Promise.all(
+            cacheKeys.map(async (key) => {
+              const existing = (await LocalEngine.cacheGet<any[]>(key).catch(() => null)) || [];
+              const next = [
+                optimistic,
+                ...existing.filter((f: any) => (f.$id || f.id) !== targetId),
+              ];
+              await LocalEngine.cacheSet(key, next);
+            }),
+          );
+          await LocalEngine.cacheSet(`f_form_schema_${targetId}`, optimistic);
+        } catch {}
+
+        if (form) {
+          await FormsService.updateForm(form.$id, formDataPayload);
+          autonomicSyncEngine.ack(form.$id);
+          invalidate(`f_form_schema_${form.$id}`);
+        } else {
+          const newForm = await FormsService.createForm(user.$id, {
+            ...formDataPayload,
+            $id: targetId,
+            isWorkspace: isCustomWorkspace,
+            projectId: isCustomWorkspace ? activeWorkspace!.id : undefined,
+          } as any);
+          if (isCustomWorkspace && newForm?.$id) {
+            void attachEntityToActiveWorkspace('form', newForm.$id);
+          }
+          autonomicSyncEngine.ack(newForm?.$id || targetId);
         }
-        if (newForm?.$id) {
-          try {
-            const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
-            const db = await getRxDB();
-            if (db?.forms) {
-              await db.forms.upsert({
-                id: newForm.$id,
-                title: newForm.title || title || 'Untitled Form',
-                description: newForm.description || description || '',
-                schema: newForm.schema || JSON.stringify(fields),
-                settings: newForm.settings || JSON.stringify(mergedSettings),
-                status: newForm.status || status,
-                isMultiple,
-                userId: user.$id,
-                projectId: isCustomWorkspace ? activeWorkspace!.id : null,
-                isWorkspace: isCustomWorkspace,
-                updatedAt: new Date().toISOString(),
-              }).catch(() => {});
-            }
-          } catch {}
-        }
-        autonomicSyncEngine.ack(newForm?.$id || 'new');
-        if (user) invalidate(`f_user_forms_${user.$id}`);
+
+        invalidate(`f_user_forms_${user.$id}`);
+        onSaved();
+
+        const draftId = form?.$id || (initialDraft ? initialDraft.id : 'new');
+        void DraftsService.clearDraft(draftId);
+        if (initialDraft?.id) void DraftsService.clearDraft(initialDraft.id);
+        void DraftsService.clearDraft('new');
+      } catch (error) {
+        console.error('Failed to save form', error);
+        invalidate(`f_user_forms_${user.$id}`);
       }
-
-      // Clear local drafts after successful creation / update
-      await DraftsService.clearDraft(formId);
-      if (initialDraft?.id) {
-        await DraftsService.clearDraft(initialDraft.id);
-      }
-      await DraftsService.clearDraft('new');
-
-      setHasUnsavedChanges(false);
-
-      onSaved();
-      onClose();
-    } catch (error) {
-      console.error('Failed to save form', error);
-    } finally {
-      setLoading(false);
-    }
+    })();
   };
 
   const isChoiceType = (type: string) => ['select', 'radio', 'checkbox'].includes(type);

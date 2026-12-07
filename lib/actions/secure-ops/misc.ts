@@ -588,9 +588,11 @@ export async function toggleResourcePublicGuestSecure(params: {
       if (!rows[0] || owner !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.forms).set({
         isPublic,
+        isPublished: isPublic,
+        status: isPublic ? 'published' : 'draft',
         updatedAt: now,
       }).where(eq(schema.forms.id, resourceId));
-      payloadPatch = { isPublic, isGuest, isPublished: isPublic, updatedAt: now };
+      payloadPatch = { isPublic, isGuest, isPublished: isPublic, status: isPublic ? 'published' : 'draft', updatedAt: now };
       cachePrefix = 'forms';
       cacheUserId = actor.$id;
     } else if (kind === 'event') {

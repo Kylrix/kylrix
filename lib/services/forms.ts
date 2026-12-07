@@ -8,20 +8,12 @@ import { eq, and } from 'drizzle-orm';
 export const FormsService = {
   async createForm(userId: string, data: any) {
     let createdForm: any = null;
-    try {
-      const { unifiedCreate } = await import('@/lib/services/unified-object-service');
-      const row = await unifiedCreate('form', data as Record<string, any>, { ownerId: userId });
-      if ((row as any)?.$id || (row as any)?.id) createdForm = row;
-    } catch {}
-
-    if (!createdForm) {
-      if (typeof window !== 'undefined') {
-        const { createForm } = await import('@/lib/actions/client-ops');
-        createdForm = await createForm(data);
-      } else {
-        const { createFormSecure } = await import('@/lib/actions/secure-ops');
-        createdForm = await createFormSecure(data);
-      }
+    if (typeof window !== 'undefined') {
+      const { createForm } = await import('@/lib/actions/client-ops');
+      createdForm = await createForm(data);
+    } else {
+      const { createFormSecure } = await import('@/lib/actions/secure-ops');
+      createdForm = await createFormSecure(data);
     }
 
     if (typeof window !== 'undefined' && (createdForm?.$id || createdForm?.id)) {
@@ -66,10 +58,15 @@ export const FormsService = {
       const { getPublicFormData } = await import('@/lib/actions/client-ops');
       const doc = await getPublicFormData(formId).catch(() => null);
       if (doc) return doc as any;
-    } else {
-      const { getPublicFormDataSecure } = await import('@/lib/actions/secure-ops');
-      const doc = await getPublicFormDataSecure(formId).catch(() => null);
-      if (doc) return doc as any;
+      // Never touch the server db client from the browser (no credentials → hang).
+      try {
+        const { LocalEngine } = await import('@/lib/services/LocalEngine');
+        const { getCurrentUserSnapshot } = await import('@/lib/data');
+        const cached = (await LocalEngine.cacheGet<any>(`f_form_schema_${formId}`).catch(() => null))
+          || (await LocalEngine.cacheGet<any>(`f_form_${formId}_${getCurrentUserSnapshot()?.$id || 'guest'}`).catch(() => null));
+        if (cached && !cached.isTrash) return cached;
+      } catch {}
+      throw new Error(`Form [${formId}] not found or inaccessible.`);
     }
 
     try {

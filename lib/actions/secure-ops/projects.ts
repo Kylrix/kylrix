@@ -44,7 +44,7 @@ async function assertWorkspaceOwner(workspaceId: string, userId: string) {
   }
 }
 
-export async function getPublicFormDataSecure(formId: string) {
+export async function getPublicFormDataSecure(formId: string, jwt?: string) {
   let row: any = null;
 
   const isDefaultFeedbackForm = formId === DEFAULT_FEEDBACK_FORM_ID || (process.env.NEXT_PUBLIC_FEEDBACK_FORM_ID && formId === process.env.NEXT_PUBLIC_FEEDBACK_FORM_ID);
@@ -62,17 +62,26 @@ export async function getPublicFormDataSecure(formId: string) {
 
     if (tursoRows.length > 0) {
       const tr = tursoRows[0];
+      const published = Boolean(tr.isPublic || tr.isPublished || tr.status === 'published');
+      // Anonymous readers only ever see live forms; the owner may preview a draft.
+      if (!published) {
+        const actor = await getActor(jwt).catch(() => null);
+        const isOwner = Boolean(actor?.$id && (actor.$id === tr.userId || actor.$id === tr.creatorId));
+        if (!isOwner) return null;
+      }
       row = {
         $id: tr.id,
         id: tr.id,
         userId: tr.userId,
-        status: tr.status || 'published',
+        creatorId: tr.creatorId,
+        status: tr.status || (published ? 'published' : 'draft'),
         title: tr.title,
         description: tr.description,
         schema: tr.schema,
         settings: tr.settings,
-        isPublic: Boolean(tr.isPublic),
-        isGuest: Boolean(tr.isPublic),
+        isPublic: published,
+        isPublished: published,
+        isGuest: published,
         $createdAt: tr.createdAt,
         $updatedAt: tr.updatedAt,
       };
@@ -85,12 +94,14 @@ export async function getPublicFormDataSecure(formId: string) {
     $id: row.$id,
     id: row.$id,
     userId: row.userId,
+    creatorId: row.creatorId,
     status: row.status,
     title: row.title,
     description: row.description,
     schema: row.schema,
     settings: typeof row.settings === 'string' ? row.settings : JSON.stringify(row.settings || {}),
     isPublic: row.isPublic,
+    isPublished: row.isPublished,
     isGuest: row.isGuest,
     $createdAt: row.$createdAt,
     $updatedAt: row.$updatedAt,

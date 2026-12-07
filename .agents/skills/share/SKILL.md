@@ -13,7 +13,7 @@ on every Turso table (`turso-schema.sql`). Persistence lives in
 | goal / task | `goals.metadata` JSON (`isPublic`, `isGuest`) — no dedicated columns |
 | credential / secret | `vault_items.metadata` JSON (`isPublic`, `isGuest`, `isShared`) |
 | totp | `totp_secrets.metadata` JSON (same keys) |
-| form | `forms.is_public` |
+| form | `forms.is_public` **and** `forms.is_published` (+ `forms.status`) |
 | event | `events.is_public` |
 | workflow / flow | `workflows.is_public`, `workflows.is_guest` |
 
@@ -50,3 +50,20 @@ already-synced object costs exactly one DB update. The stamped note payload must
   `isPublic && isGuest`; otherwise every drawer open becomes an update + cache invalidation +
   realtime broadcast.
 - A 1.5s success memo dedupes `ShareLockButton` and the drawer confirming the same share.
+
+## Forms: never report "published" while unreachable
+
+Forms are readable by id through `getPublicFormDataSecure` (used by `/form/[id]`). Three rules keep
+a shared link from saying "inaccessible":
+
+1. **Publish writes all three columns.** `toggleResourcePublicGuestSecure` and the form settings
+   dialog must set `is_public`, `is_published`, and `status: 'published'` together. Writing only
+   `is_public` let a later save/flag reset make the row look private.
+2. **Reads are inclusive.** `getPublicFormDataSecure` treats the form as live when
+   `isPublic || isPublished || status === 'published'`; the client `isAccessibleRemote` gate accepts
+   the same aliases. Anonymous readers get `null` for a genuinely private/draft form; the owner may
+   preview with a JWT.
+3. **Server-render like ideas.** `app/(app)/form/[id]/page.tsx` is a server component that awaits
+   `getPublicFormDataSecure(id)` and passes `initialForm` to `PublicFormClient` (the idea
+   `SharedNoteClient` pattern). Do not revert to a client-only page that races auth + local cache
+   before showing content.

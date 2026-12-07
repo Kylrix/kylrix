@@ -31,7 +31,7 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
   const { openProUpgrade } = useProUpgrade();
   const isPaidUser = hasPaidKylrixPlan(user);
 
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('draft');
   const [allowAnonymousView, setAllowAnonymousView] = useState(false);
   const [allowAnonymousFill, setAllowAnonymousFill] = useState(false);
@@ -42,7 +42,8 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
 
   useEffect(() => {
     if (form && open) {
-      setStatus(form.status as any);
+      const live = Boolean(form.isPublic || (form as any).isPublished || form.status === 'published');
+      setStatus(live ? 'published' : ((form.status as any) || 'draft'));
       let settings: any = {};
       try {
         settings = JSON.parse(form.settings || '{}');
@@ -66,39 +67,42 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
     );
   };
 
-  const handleSave = async () => {
-    setLoading(true);
+  const handleSave = () => {
+    let existingSettings: any = {};
     try {
-      let existingSettings: any = {};
+      existingSettings = JSON.parse(form.settings || '{}');
+    } catch (_e) {}
+
+    const settings = {
+      ...existingSettings,
+      allowAnonymousView,
+      allowAnonymousFill,
+      autoGoalAction,
+      aiTriageEnabled: isPaidUser ? aiTriageEnabled : false,
+      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      ghostFields: enabledGhostFields,
+    };
+
+    const patch = {
+      status: status as FormsStatus,
+      settings: JSON.stringify(settings),
+      isPublic: status === 'published',
+      isPublished: status === 'published',
+      isGuest: allowAnonymousFill,
+    };
+
+    // Close instantly; persist behind the scenes.
+    onClose();
+    showSuccess('Saved', 'Portal settings updated.');
+
+    void (async () => {
       try {
-        existingSettings = JSON.parse(form.settings || '{}');
-      } catch (_e) {}
-
-      const settings = {
-        ...existingSettings,
-        allowAnonymousView,
-        allowAnonymousFill,
-        autoGoalAction,
-        aiTriageEnabled: isPaidUser ? aiTriageEnabled : false,
-        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
-        ghostFields: enabledGhostFields,
-      };
-
-      await FormsService.updateForm(form.$id, {
-        status: status as FormsStatus,
-        settings: JSON.stringify(settings),
-        isPublic: status === 'published',
-        isGuest: allowAnonymousFill,
-      } as any);
-      
-      onSaved();
-      onClose();
-      showSuccess('Saved', 'Portal settings updated.');
-    } catch (error) {
-      console.error('Failed to update form settings', error);
-    } finally {
-      setLoading(false);
-    }
+        await FormsService.updateForm(form.$id, patch as any);
+        onSaved();
+      } catch (error) {
+        console.error('Failed to update form settings', error);
+      }
+    })();
   };
 
   const copyPublicLink = () => {

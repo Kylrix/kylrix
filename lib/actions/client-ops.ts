@@ -261,8 +261,9 @@ export async function getSharedGoalData(goalId: string) {
 }
 
 export async function getPublicFormData(formId: string) {
+  const jwt = await getJwt();
   const { getPublicFormDataSecure } = await import('./secure-ops');
-  return getPublicFormDataSecure(formId);
+  return getPublicFormDataSecure(formId, jwt);
 }
 
 export async function submitPublicFormData(input: {
@@ -307,11 +308,6 @@ export async function createProject(data: any) {
 }
 
 export async function updateProject(projectId: string, data: any, permissions?: string[]) {
-  if (!permissions) {
-    const { tryOwnerDirectUpdateProject } = await import('@/lib/data');
-    const direct = await tryOwnerDirectUpdateProject(projectId, data).catch(() => null);
-    if (direct) return direct;
-  }
   const jwt = await getJwt();
   return updateProjectSecure(projectId, data, permissions, jwt);
 }
@@ -387,9 +383,6 @@ export async function updateForm(formId: string, data: any, opts?: { skipPending
       autonomicSyncEngine.markPending(`form:${formId}`, new Date().toISOString(), payload);
     } catch {}
   }
-  const { tryOwnerDirectUpdateForm } = await import('@/lib/data');
-  const direct = await tryOwnerDirectUpdateForm(formId, payload).catch(() => null);
-  if (direct) return direct;
   const jwt = await getJwt();
   return updateFormSecure(formId, payload, jwt);
 }
@@ -438,9 +431,6 @@ export async function updateEvent(eventId: string, data: any, opts?: { skipPendi
       autonomicSyncEngine.markPending(`event:${eventId}`, new Date().toISOString(), payload);
     } catch {}
   }
-  const { tryOwnerDirectUpdateEvent } = await import('@/lib/data');
-  const direct = await tryOwnerDirectUpdateEvent(eventId, payload).catch(() => null);
-  if (direct) return direct;
   const jwt = await getJwt();
   return updateEventSecure(eventId, payload, jwt);
 }

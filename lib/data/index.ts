@@ -457,50 +457,6 @@ export function createAdminClient() {
   return createSystemClient();
 }
 
-export async function tryOwnerDirectUpdateNote(id: string, data: any): Promise<any> {
-  return updateNote(id, data);
-}
-
-export async function tryOwnerDirectUpdateGoal(id: string, data: any): Promise<any> {
-  const { systemTables } = await import('./system-tables');
-  return systemTables().updateRow({
-    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
-    tableId: KYLRIX_CONFIG.TABLES.FLOW.TASKS,
-    rowId: id,
-    data,
-  });
-}
-
-export async function tryOwnerDirectUpdateProject(id: string, data: any): Promise<any> {
-  const { systemTables } = await import('./system-tables');
-  return systemTables().updateRow({
-    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
-    tableId: KYLRIX_CONFIG.TABLES.FLOW.OBJECTS,
-    rowId: id,
-    data,
-  });
-}
-
-export async function tryOwnerDirectUpdateForm(id: string, data: any): Promise<any> {
-  const { systemTables } = await import('./system-tables');
-  return systemTables().updateRow({
-    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
-    tableId: KYLRIX_CONFIG.TABLES.FLOW.FORMS,
-    rowId: id,
-    data,
-  });
-}
-
-export async function tryOwnerDirectUpdateEvent(id: string, data: any): Promise<any> {
-  const { systemTables } = await import('./system-tables');
-  return systemTables().updateRow({
-    databaseId: KYLRIX_CONFIG.DATABASES.FLOW,
-    tableId: KYLRIX_CONFIG.TABLES.FLOW.EVENTS,
-    rowId: id,
-    data,
-  });
-}
-
 export async function getSettings(id?: string): Promise<any> {
   if (!id) return null;
   try {
