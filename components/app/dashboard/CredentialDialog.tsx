@@ -32,7 +32,9 @@ import {
   X,
   CreditCard,
 } from 'lucide-react';
-import { useSection } from '@/context/SectionContext';
+import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
+import { useOverlay } from '@/components/ui/OverlayContext';
+import CredentialDetail from '@/components/app/dashboard/CredentialDetail';
 import { useSudo } from '@/context/SudoContext';
 import { masterPassCrypto } from '@/lib/masterpass-crypto';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
@@ -87,7 +89,8 @@ export default function CredentialDialog({
   const { user } = useAppwriteVault();
   const { activeWorkspace, attachEntityToActiveWorkspace } = useWorkspace();
   const { setIsDrawerOpen } = useDrawerState();
-  const { setActiveDetail } = useSection();
+  const { openSidebar, closeSidebar } = useDynamicSidebar();
+  const { openOverlay, closeOverlay } = useOverlay();
   const { requestSudo } = useSudo();
   const [isExpanded, setIsExpanded] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -642,7 +645,17 @@ export default function CredentialDialog({
       }
       onSaved();
       if (saved && (saved.$id || saved.id)) {
-        setActiveDetail({ type: 'secret', id: saved.$id || saved.id, data: saved });
+        const id = saved.$id || saved.id;
+        const isWide = typeof window !== 'undefined' && window.innerWidth >= 768;
+        if (isWide) {
+          openSidebar(
+            <CredentialDetail credential={saved} onClose={closeSidebar} isMobile={false} inline />,
+            id,
+            { hideHeader: true },
+          );
+        } else {
+          openOverlay(<CredentialDetail credential={saved} onClose={closeOverlay} isMobile />);
+        }
       }
       handleClose();
       setLoading(false);

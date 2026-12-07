@@ -14,8 +14,9 @@ import CredentialDetail from '@/components/app/dashboard/CredentialDetail';
 import CredentialDialog from '@/components/app/dashboard/CredentialDialog';
 import SudoModal from '@/components/overlays/SudoModal';
 import { useSudo } from '@/context/SudoContext';
-import { MultiSectionContainer, useSection } from '@/context/SectionContext';
+import { MultiSectionContainer } from '@/context/SectionContext';
 import { useOverlay } from '@/components/ui/OverlayContext';
+import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
 import { ArrowLeft, Plus, Eye, EyeOff, ArrowUpDown, RefreshCw, Lock, KeyRound, ShieldCheck } from 'lucide-react';
 
 import { useFAB } from '@/context/FABContext';
@@ -31,21 +32,6 @@ import VaultAuditDrawer from '@/components/vault/VaultAuditDrawer';
 import { useOpenEcosystemPorter } from '@/components/porter/useOpenEcosystemPorter';
 
 
-
-function useIsDesktop() {
-  const [isDesktop, setIsDesktop] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const media = window.matchMedia('(min-width: 768px)');
-    const sync = () => setIsDesktop(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  return isDesktop;
-}
 
 /** Collapse twin list entries (stale LocalEngine cache / optimistic+realtime races). */
 function dedupeCredentialsById(rows: Credentials[]): Credentials[] {
@@ -66,8 +52,7 @@ function DashboardPageContent() {
   const { requestSudo } = useSudo();
   const router = useRouter();
   const { openOverlay, closeOverlay } = useOverlay();
-  const isDesktop = useIsDesktop();
-  const { setActiveDetail } = useSection();
+  const { openSidebar, closeSidebar } = useDynamicSidebar();
   const { setConfiguration, resetConfiguration } = useFAB();
   
   // Master password modal — only auto-open when unlock-on-demand is off
@@ -142,8 +127,22 @@ function DashboardPageContent() {
     (cred: Credentials) => {
       const open = () => {
         setSelectedCredential(cred);
-        if (isDesktop) {
-          setActiveDetail({ type: 'secret', id: cred.$id, data: cred });
+        // Same canonical surface as ideas/goals: native right rail on desktop,
+        // fullscreen overlay on mobile. The legacy SectionContext grid track
+        // squeezed this into a ~310px column beside empty panel tracks.
+        // 768px matches NativeSidebarBridge/GlobalShell's desktop shell cutoff.
+        const isWide = typeof window !== 'undefined' && window.innerWidth >= 768;
+        if (isWide) {
+          openSidebar(
+            <CredentialDetail
+              credential={cred}
+              onClose={() => closeSidebar()}
+              isMobile={false}
+              inline
+            />,
+            cred.$id,
+            { hideHeader: true },
+          );
         } else {
           openOverlay(
             <CredentialDetail
@@ -156,7 +155,7 @@ function DashboardPageContent() {
       };
       requireUnlock(open);
     },
-    [isDesktop, setActiveDetail, openOverlay, closeOverlay, requireUnlock],
+    [openSidebar, closeSidebar, openOverlay, closeOverlay, requireUnlock],
   );
 
   const handleEdit = (cred: Credentials) => {

@@ -10,7 +10,6 @@ import { NoteDetailSidebar } from '@/components/ui/NoteDetailSidebar';
 import { GoalObjectDetail } from '@/components/objects/GoalObjectDetail';
 import EventDetails from '@/components/events/EventDetails';
 import { FormDetail } from '@/components/forms/FormDetail';
-import CredentialDetail from '@/components/app/dashboard/CredentialDetail';
 import { TagNotesListSidebar } from '@/components/ui/TagNotesListSidebar';
 import { ChatWindow } from '@/components/chat/ChatWindow';
 
@@ -123,10 +122,14 @@ export function SectionProvider({ children }: { children: React.ReactNode }) {
         if (row && row.settings) {
           const config = JSON.parse(row.settings);
           if (config.pageState) {
+            // Secret details live in the canonical right rail now; never restore a
+            // stale 'secret' detail into the legacy grid track.
+            const staleSecret = config.pageState.activeDetail?.type === 'secret';
             setPageState(prev => {
               const merged = {
                 ...prev,
                 ...config.pageState,
+                ...(staleSecret ? { activeDetail: null } : {}),
                 scrollPositions: { ...prev.scrollPositions, ...config.pageState.scrollPositions },
                 activeDrawers: { ...prev.activeDrawers, ...config.pageState.activeDrawers },
                 routePaths: { ...prev.routePaths, ...config.pageState.routePaths },
@@ -134,7 +137,7 @@ export function SectionProvider({ children }: { children: React.ReactNode }) {
               };
               return merged;
             });
-            if (config.pageState.activeDetail) {
+            if (config.pageState.activeDetail && !staleSecret) {
               setActiveDetail(config.pageState.activeDetail);
             }
           }
@@ -450,8 +453,6 @@ function DetailSectionWrapper({ detail, onClose }: { detail: ActiveDetail; onClo
       return <EventDetails eventId={detail.id} initialData={detail.data} onBack={onClose} />;
     case 'form':
       return <FormDetail formId={detail.id} onClose={onClose} />;
-    case 'secret':
-      return <CredentialDetail credential={detail.data} onClose={onClose} isMobile={false} inline={true} />;
     case 'tag':
       return (
         <TagNotesListSidebar
