@@ -29,6 +29,7 @@ The single source of truth for all Kylrix UI design, styling, and interactivity 
 - **Mobile**: Top/bottom sheets and drawers for actions. Object details use full-screen (\`100dvh\`) drawers.
 - **Desktop**: Native **right sidebar** for details, actions, and secondary workflows. Never full-screen modals for details on desktop.
 - **Global Unmount Policy**: Always conditionally render overlays (\`{isOpen && <Drawer />}\`). Set \`keepMounted: false\` and \`disablePortal: true\` on drawers to avoid stacking context traps and DOM click-blocking.
+- **Never stack a host shell under a self-shelled surface**: \`LoginDrawer\` renders its own backdrop and switches bottom sheet ↔ right rail via \`matchMedia('(min-width: 768px)')\`. Hosts must return it bare (\`if (activeContent === 'login') return <LoginDrawer />;\` in \`UnifiedBottomDrawer\`) — wrapping it in a bottom \`Drawer\` made desktop show both a bottom sheet and a sidebar. \`NativeSidebarBridge\` already skips login via \`isUnifiedOverlayOnly\`. Apply the same rule to any future breakpoint-aware surface: exactly one owner of the shell.
 
 ## 4. Plan Upgrade Patterns (Anti-SaaS)
 - **Never Hide Features**: Show available Pro capabilities to free tier users.
