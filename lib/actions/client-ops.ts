@@ -461,10 +461,6 @@ export async function removeEventManager(eventId: string, userId: string) {
   return removeEventManagerSecure(eventId, userId, jwt);
 }
 
-export async function secureUploadFile(_formData: FormData): Promise<{ $id: string }> {
-  throw new Error('File storage has been removed. secureUploadFile is not supported.');
-}
-
 export async function createthreadNote(data: any) {
   return createthreadNoteSecure(data);
 }

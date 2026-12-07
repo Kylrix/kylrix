@@ -54,7 +54,6 @@ function ComposeProviders({ providers, children }: ComposeProvidersProps) {
 }
 
 import { SecurityProvider } from '@/context/SecurityContext';
-import { UnifiedFileDrawerProvider } from '@/context/UnifiedFileDrawerContext';
 import { EventsProvider } from '@/context/EventsContext';
 
 /**
@@ -78,7 +77,6 @@ const rootProvidersList: Array<React.ComponentType<{ children: ReactNode }>> = [
   SecurityProvider,
   ChatNotificationProvider,
   UnifiedMediaProvider,
-  UnifiedFileDrawerProvider,
   DrawerStateProvider,
   VaultProvider,
   LocalContextProvider,

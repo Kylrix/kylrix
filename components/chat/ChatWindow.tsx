@@ -9,7 +9,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { realtime } from '@/lib/data';
 import { KYLRIX_CONFIG } from '@/lib/data';
 import { formatTime } from '@/lib/time-util';
-import { useProUpgrade } from '@/context/ProUpgradeContext';
 import {
     Box,
     Typography,
@@ -28,7 +27,6 @@ import {
 import { ChatSettingsPanel } from '@/components/chat/ChatSettingsPanel';
 import {
     ChevronLeft,
-    File as FileIcon,
     MoreVertical,
     Trash2,
     FileText,
@@ -61,7 +59,6 @@ import SudoModal from '../overlays/SudoModal';
 import { usePresence } from '../providers/PresenceProvider';
 import type { AttachmentMetadata } from '@/types/p2p';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { useUnifiedFileDrawer } from '@/context/UnifiedFileDrawerContext';
 import { toast } from 'react-hot-toast';
 
 import { fetchProfilePreview } from '@/lib/profile-preview';
@@ -72,8 +69,6 @@ import { useChatNotifications } from '../providers/ChatNotificationProvider';
 import MuralPattern from './MuralPattern';
 import { IdentityAvatar, IdentityName } from '../common/IdentityBadge';
 import { buildNoteAttachmentMetadata } from '@/sdk';
-import { hasPaidKylrixPlan } from '@/lib/utils';
-import { showUpgradeIsland } from '@/lib/upgrade-island';
 import { useSudo } from '@/context/SudoContext';
 import { PresenceService } from '@/lib/services/presence';
 
@@ -103,7 +98,6 @@ import {
 import { ChatDraftInput } from './ChatDraftInput';
 import {
   composeChatMessageText,
-  parseChatAttachFile,
   type ChatPendingObject,
 } from '@/lib/chat/pending-object';
 import { ChatMessageContent } from './ChatMessageContent';
@@ -159,7 +153,6 @@ export const ChatWindow = ({
     seedTitle?: string;
 }) => {
     const { user } = useAuth();
-    const { openProUpgrade } = useProUpgrade();
     const { markConversationRead: markConversationReadInContext } = useChatNotifications();
     const { globalPresence} = usePresence();
     // Typing/online via Appwrite presence (ephemeral) — mutual prefs from profile.preferences (privacy tab)
@@ -212,13 +205,10 @@ export const ChatWindow = ({
     channelScopeRef.current = isChannelInbox ? (activeChannelId ?? 'general') : null;
     const isChannelInboxRef = useRef(false);
     isChannelInboxRef.current = isChannelInbox;
-    const [attachment, setAttachment] = useState<File | null>(null);
     const [pendingObject, setPendingObject] = useState<ChatPendingObject | null>(null);
-    const [isRecording, setIsRecording] = useState(false);
-    const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const [attachAnchorEl, setAttachAnchorEl] = useState<null | HTMLElement>(null);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    void anchorEl; void attachAnchorEl;
+    void attachAnchorEl;
     const [noteModalOpen, setNoteModalOpen] = useState(false);
     const [secretModalOpen, setSecretModalOpen] = useState(false);
     const [unlockModalOpen, setUnlockModalOpen] = useState(false);
@@ -244,11 +234,9 @@ export const ChatWindow = ({
     const initialLoadRef = useRef<string | null>(null);
     const channelLoadRef = useRef<string | null>(null);
     const messageLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const { openFileDrawer } = useUnifiedFileDrawer();
     const { openSidebar, closeSidebar } = useDynamicSidebar();
     const { openOverlay, closeOverlay } = useOverlay();
     const [_isPending, startTransition] = useTransition();
-    const isProPlan = hasPaidKylrixPlan(user);
     const _searchParams = useSearchParams();
 
     const partnerId = useMemo(() => {
@@ -260,10 +248,6 @@ export const ChatWindow = ({
     }, [conversation, user?.$id]);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-    const recordingTimerRef = useRef<any>(null);
-    const audioChunksRef = useRef<Blob[]>([]);
     const router = useRouter();
     const clientReadSegments = React.useMemo(
         () => getClientReadSegments(visibleMessages, user?.$id, conversation?.type === 'direct', conversationReadAt),
@@ -1262,19 +1246,6 @@ export const ChatWindow = ({
     }, [conversationId, user?.$id, startTransition, applyDisplayName, loadReactions]);
 
     useEffect(() => {
-        return () => {
-            if (recordingTimerRef.current) {
-                clearTimeout(recordingTimerRef.current);
-            }
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-                try {
-                    mediaRecorderRef.current.stop();
-                } catch (_) {}
-            }
-        };
-    }, []);
-
-    useEffect(() => {
         if (conversation?.isEncrypted && !isUnlocked && !unlockModalOpen) {
             setUnlockModalOpen(true);
         }
@@ -1357,7 +1328,6 @@ export const ChatWindow = ({
         const currentUserId = user?.$id;
         if (!currentUserId) return;
         setClearOptionsOpen(false);
-        setAnchorEl(null);
 
         const confirmData = {
             me: {
@@ -1444,7 +1414,6 @@ export const ChatWindow = ({
         a.href = url;
         a.download = `chat_export_${conversationId}.json`;
         a.click();
-        setAnchorEl(null);
     };
 
     const _handleDeleteMessage = async (messageId: string, _everyone: boolean) => {
@@ -1543,7 +1512,7 @@ export const ChatWindow = ({
     };
 
     const handleSend = async (text: string) => {
-        if ((!text.trim() && !attachment && !pendingObject) || !user || sending) return false;
+        if ((!text.trim() && !pendingObject) || !user || sending) return false;
 
         // Ensure vault is unlocked before sending in an encrypted conversation
         if (conversation?.isEncrypted && !isUnlocked) {
@@ -1551,25 +1520,17 @@ export const ChatWindow = ({
             return false;
         }
 
-        const file = attachment;
         const objectAttach = pendingObject;
         const finalText = composeChatMessageText(text, objectAttach);
         const replyToId = replyingTo?.$id;
         const previousReplyingTo = replyingTo;
 
-        setAttachment(null);
         setPendingObject(null);
         setReplyingTo(null);
         setSending(true);
 
-        let type: any = MessagesType.TEXT;
+        const type: any = MessagesType.TEXT;
         const initialAttachments: string[] = [];
-        if (file) {
-            if (file.type.startsWith('image/')) type = MessagesType.IMAGE;
-            else if (file.type.startsWith('video/')) type = MessagesType.VIDEO;
-            else if (file.type.startsWith('audio/')) type = MessagesType.AUDIO;
-            else type = MessagesType.FILE;
-        }
 
         // Optimistic UI Update: Add the plaintext message to the local state immediately
         const optimisticId = `optimistic-${Date.now()}`;
@@ -1598,8 +1559,7 @@ export const ChatWindow = ({
                 // Thread/discussion hangout — NOT conversations/messages table.
                 // Underlying substrate is notes/idea → threads/thread_messages (canonical) with legacy comments fallback.
                 // Mirrors project discussion: ensure thread then post (bottom-up: thread_messages, not conversations).
-                let actualAttachments = initialAttachments;
-                // File attachments are not supported
+                const actualAttachments = initialAttachments;
                 const { getOrCreateThread, postThreadMessage } = await import('@/lib/actions/client-ops');
                 let threadId = conversationId;
                 try {
@@ -1647,8 +1607,7 @@ export const ChatWindow = ({
                 return true;
             }
 
-            let actualAttachments = initialAttachments;
-            // File attachments are not supported
+            const actualAttachments = initialAttachments;
 
             const sentMessage = await ChatService.sendMessage(
                 conversationId,
@@ -1705,7 +1664,6 @@ export const ChatWindow = ({
             startTransition(() => {
                 setMessages(prev => prev.map(m => m.$id === optimisticId ? ({ ...m, status: 'error' } as any) : m));
             });
-            setAttachment(file);
             setPendingObject(objectAttach);
             setReplyingTo(previousReplyingTo);
             const errMsg = error instanceof Error ? error.message : 'Failed to send';
@@ -1716,100 +1674,6 @@ export const ChatWindow = ({
         }
 
         return true;
-    };
-
-    const _handleAttachClick = (event: React.MouseEvent<HTMLElement>) => {
-        setAnchorEl(event.currentTarget);
-    };
-
-    const handleAttachClose = () => {
-        setAnchorEl(null);
-    };
-
-    const handleFileSelect = (type: string) => {
-        if (fileInputRef.current) {
-            fileInputRef.current.accept = type;
-            fileInputRef.current.click();
-        }
-        handleAttachClose();
-    };
-
-    const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            setAttachment(e.target.files[0]);
-        }
-    };
-
-    const toggleRecording = async () => {
-        if (isRecording) {
-            // Stop recording
-            if (recordingTimerRef.current) {
-                clearTimeout(recordingTimerRef.current);
-                recordingTimerRef.current = null;
-            }
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-                mediaRecorderRef.current.stop();
-            }
-            setIsRecording(false);
-        } else {
-            // Start recording
-            if (!hasPaidKylrixPlan(user)) {
-                openProUpgrade('Voice recording');
-                return;
-            }
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                
-                // Heavily compress voice note on client side (16kbps bitrate & Opus format)
-                let options = { audioBitsPerSecond: 16000 };
-                if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-                    (options as any).mimeType = 'audio/webm;codecs=opus';
-                } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
-                    (options as any).mimeType = 'audio/ogg;codecs=opus';
-                }
-                
-                const mediaRecorder = new MediaRecorder(stream, options);
-                mediaRecorderRef.current = mediaRecorder;
-                audioChunksRef.current = [];
-
-                mediaRecorder.ondataavailable = (e) => {
-                    if (e.data.size > 0) {
-                        audioChunksRef.current.push(e.data);
-                    }
-                };
-
-                mediaRecorder.onstop = async () => {
-                    if (recordingTimerRef.current) {
-                        clearTimeout(recordingTimerRef.current);
-                        recordingTimerRef.current = null;
-                    }
-                    const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-                    const _audioFile = new File([audioBlob], `voice_note_${Date.now()}.webm`, { type: 'audio/webm' });
-                    
-                    // Stop all tracks to release microphone
-                    stream.getTracks().forEach(track => track.stop());
-
-                    // Voice note upload is not supported (file storage removed)
-                    setSending(true);
-                    try {
-                        toast.error('Voice note upload is not supported.');
-                    } catch (error) {
-                        console.error('Failed to send voice note:', error);
-                    } finally {
-                        setSending(false);
-                    }
-                };
-
-                mediaRecorder.start();
-                setIsRecording(true);
-
-                // Audio length limit removed for Pro/Teams users.
-
-            } catch (err) {
-                console.error("Failed to start recording:", err);
-                alert("Microphone access is required for voice notes.");
-            }
-        }
     };
 
     const handleNoteSelect = async (note: any) => {
@@ -2575,8 +2439,6 @@ export const ChatWindow = ({
                     </div>
                 )}
                 <div className="relative z-[2]">
-                    <input type="file" hidden ref={fileInputRef} onChange={onFileChange} />
-
                     <Menu
                         anchorEl={attachAnchorEl}
                         open={Boolean(attachAnchorEl)}
@@ -2594,9 +2456,6 @@ export const ChatWindow = ({
                                 boxShadow: '0 12px 32px rgba(0,0,0,0.5)'}
                         }}
                     >
-                        <MenuItem onClick={() => { handleFileSelect('*'); setAttachAnchorEl(null); }} sx={{ gap: 1.5, py: 1.5, px: 2, fontWeight: 700, fontSize: '0.85rem', '&:hover': { bgcolor: '#252321' } }}>
-                            <FileIcon size={18} strokeWidth={2} color="#9B9691" /> Upload File
-                        </MenuItem>
                         <MenuItem onClick={() => { setNoteModalOpen(true); setAttachAnchorEl(null); }} sx={{ gap: 1.5, py: 1.5, px: 2, fontWeight: 700, fontSize: '0.85rem', '&:hover': { bgcolor: '#252321' } }}>
                             <FileText size={18} strokeWidth={2} color="#9B9691" /> Attach Idea
                         </MenuItem>
@@ -2607,29 +2466,15 @@ export const ChatWindow = ({
 
                     <ChatDraftInput
                         key={conversationId}
-                        attachment={attachment}
                         pendingObject={pendingObject}
                         sending={sending}
-                        isRecording={isRecording}
-                        attachmentDisabled={!isProPlan}
                         enableMentions={conversation?.type === 'group'}
                         mentionTargets={groupMentionTargets}
                         canBroadcastTyping={conversation?.type === 'direct' && ownTypingEnabled && partnerTypingEnabled}
                         isDirect={conversation?.type === 'direct'}
-                        onAttach={() => {
-                            openFileDrawer({
-                                title: 'Attach to chat',
-                                onSelectFile: (file: any) => {
-                                    const parsed = parseChatAttachFile(file);
-                                    if (parsed) setPendingObject(parsed);
-                                },
-                            });
-                        }}
-                        onClearAttachment={() => setAttachment(null)}
+                        onAttach={(event) => setAttachAnchorEl(event.currentTarget)}
                         onClearPendingObject={() => setPendingObject(null)}
-                        onUpgradeRequested={() => showUpgradeIsland('attach files/images/videos')}
                         onSend={handleSend}
-                        onToggleRecording={toggleRecording}
                         typingUsers={typingUsers}
                         conversationId={conversationId}
                         typingTimeoutRef={typingTimeoutRef}

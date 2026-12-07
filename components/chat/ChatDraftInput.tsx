@@ -2,25 +2,19 @@
 import { ulid } from '@/lib/utils/ulid';
 
 import React, { useState, useRef, useCallback } from 'react';
-import { Paperclip, Mic, Square, Send, Loader2, X } from 'lucide-react';
+import { Paperclip, Send, Loader2 } from 'lucide-react';
 import { PresenceService } from '@/lib/services/presence';
 import { toast } from 'react-hot-toast';
 import type { ChatPendingObject } from '@/lib/chat/pending-object';
 import { ChatObjectPreview } from '@/components/chat/ChatObjectPreview';
 
 type Props = {
-  attachment: File | null;
   pendingObject?: ChatPendingObject | null;
   sending: boolean;
-  isRecording: boolean;
   enableMentions?: boolean;
   mentionTargets?: Array<{ id: string; label: string; token: string }>;
   onAttach: (event: React.MouseEvent<HTMLElement>) => void;
-  attachmentDisabled?: boolean;
-  onUpgradeRequested: () => void;
   onSend: (text: string) => Promise<boolean>;
-  onToggleRecording: () => void;
-  onClearAttachment?: () => void;
   onClearPendingObject?: () => void;
   typingUsers: string[];
   conversationId: string;
@@ -34,16 +28,10 @@ type Props = {
  * Icons sit inside one surface; no boxy chrome buttons.
  */
 export const ChatDraftInput = React.memo(function ChatDraftInput({
-  attachment,
   pendingObject = null,
   sending,
-  isRecording,
   onAttach,
-  attachmentDisabled = false,
-  onUpgradeRequested,
   onSend,
-  onToggleRecording,
-  onClearAttachment,
   onClearPendingObject,
   typingUsers,
   conversationId,
@@ -54,13 +42,13 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
   const [draft, setDraft] = useState('');
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const canSend = Boolean(draft.trim() || attachment || pendingObject) && !sending;
+  const canSend = Boolean(draft.trim() || pendingObject) && !sending;
 
   const submitDraft = useCallback(async () => {
-    if (!canSend && !isRecording) return;
+    if (!canSend) return;
     const didSend = await onSend(draft);
     if (didSend) setDraft('');
-  }, [canSend, isRecording, draft, onSend]);
+  }, [canSend, draft, onSend]);
 
   const resize = useCallback(() => {
     const el = textRef.current;
@@ -170,39 +158,13 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
         <ChatObjectPreview payload={pendingObject.payload} onRemove={onClearPendingObject} />
       ) : null}
 
-      {attachment ? (
-        <div className="mx-1 flex items-center gap-2 rounded-xl bg-[#0A0908] border border-white/[0.06] px-3 py-2">
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-white/80 font-satoshi">
-            {attachment.name}
-          </span>
-          {onClearAttachment ? (
-            <button
-              type="button"
-              onClick={onClearAttachment}
-              className="shrink-0 p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/[0.06]"
-              aria-label="Remove attachment"
-            >
-              <X size={14} />
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div
-        className={`flex items-end gap-0.5 rounded-[22px] bg-[#161412] border border-white/[0.06] pl-1.5 pr-1.5 py-1.5 transition-[border-color] focus-within:border-[#F59E0B]/45 ${
-          isRecording ? 'border-[#EF4444]/50' : ''
-        }`}
-      >
+      <div className="flex items-end gap-0.5 rounded-[22px] bg-[#161412] border border-white/[0.06] pl-1.5 pr-1.5 py-1.5 transition-[border-color] focus-within:border-[#F59E0B]/45">
         <button
           type="button"
-          onClick={attachmentDisabled ? onUpgradeRequested : onAttach}
-          aria-label="Attach"
-          title={attachmentDisabled ? 'Upgrade to attach' : 'Attach'}
-          className={`shrink-0 w-9 h-9 mb-0.5 rounded-full inline-flex items-center justify-center transition-colors ${
-            attachmentDisabled
-              ? 'text-white/20 cursor-not-allowed'
-              : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
-          }`}
+          onClick={onAttach}
+          aria-label="Attach object"
+          title="Attach object"
+          className="shrink-0 w-9 h-9 mb-0.5 rounded-full inline-flex items-center justify-center transition-colors text-white/45 hover:text-white hover:bg-white/[0.06]"
         >
           <Paperclip size={18} strokeWidth={2} />
         </button>
@@ -213,24 +175,10 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
           value={draft}
           onChange={onChange}
           onKeyDown={onKeyDown}
-          placeholder={isRecording ? 'Recording…' : 'Message'}
-          disabled={isRecording}
+          placeholder="Message"
           className="flex-1 min-w-0 max-h-[120px] resize-none bg-transparent border-0 outline-none shadow-none ring-0 focus:ring-0 focus:outline-none text-[0.9375rem] leading-[1.45] text-white font-satoshi font-medium placeholder:text-white/30 py-2 px-1.5 disabled:opacity-50"
           style={{ height: 'auto' }}
         />
-
-        <button
-          type="button"
-          onClick={onToggleRecording}
-          aria-label={isRecording ? 'Stop recording' : 'Voice note'}
-          className={`shrink-0 w-9 h-9 mb-0.5 rounded-full inline-flex items-center justify-center transition-colors ${
-            isRecording
-              ? 'text-[#EF4444] bg-[#EF4444]/15 hover:bg-[#EF4444]/25'
-              : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
-          }`}
-        >
-          {isRecording ? <Square size={14} fill="currentColor" /> : <Mic size={18} strokeWidth={2} />}
-        </button>
 
         <button
           type="button"

@@ -26,7 +26,6 @@ import { QuickCreateProvider } from '@/context/QuickCreateContext';
 
 import { useAppChrome } from '@/components/providers/AppChromeProvider';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
-import { useUnifiedFileDrawer } from '@/context/UnifiedFileDrawerContext';
 import { useServiceWorker } from '@/hooks/useServiceWorker';
 import { isSharedResourcePath } from '@/lib/routing/app-paths';
 
@@ -49,7 +48,6 @@ const TaskDialog = dynamic(() => import('@/components/tasks/TaskDialog'), { ssr:
 const NoteDrawer = dynamic(() => import('@/components/overlays/NoteDrawer').then(m => m.NoteDrawer), { ssr: false });
 const RightSidebar = dynamic(() => import('./layout/RightSidebar'), { ssr: false });
 const AccountHealthDrawers = dynamic(() => import('./onboarding/AccountHealthDrawers').then(m => m.AccountHealthDrawers), { ssr: false });
-const UnifiedFileAttachmentDrawer = dynamic(() => import('./overlays/UnifiedFileAttachmentDrawer').then(m => m.UnifiedFileAttachmentDrawer), { ssr: false });
 const Overlay = dynamic(() => import('@/components/ui/Overlay'), { ssr: false });
 const AppDynamicSidebarPortal = dynamic(
   () => import('@/components/ui/AppDynamicSidebarPortal').then((m) => m.AppDynamicSidebarPortal),
@@ -123,7 +121,6 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
   const rightRail = useRightRailOptional();
   const { } = useAppChrome();
   const { isDrawerOpen, setIsDrawerOpen } = useDrawerState();
-  const { isOpen: isUnifiedFileDrawerOpen } = useUnifiedFileDrawer();
 
   // Smart responsive Left Sidebar visibility
   const isNoteFullPageDetail = useMemo(
@@ -343,7 +340,6 @@ export default function GlobalShell({ children }: { children: ReactNode }) {
       {unifiedDrawerActive === 'note' && <NoteDrawer />}
       {secondarySidebar.isOpen && <RightSidebar />}
       <AccountHealthDrawers />
-      {isUnifiedFileDrawerOpen && <UnifiedFileAttachmentDrawer />}
     </Box>
     );
     };

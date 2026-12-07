@@ -20,17 +20,14 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Drawer, Box, Typography } from '@/lib/openbricks/primitives';
-import { StorageService } from '@/lib/services/storage';
 import { buildAutoTitleFromContent, resolveNoteCardTitle } from '@/constants/noteTitle';
 import { CONTENT_LIMITS } from '@/lib/limits/content-limits';
 import { pickNoteAutosavePayload } from '@/lib/data';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { useToast } from '@/components/ui/Toast';
-import { useUnifiedFileDrawer } from '@/context/UnifiedFileDrawerContext';
 import { getNote, getNotePublicState, toggleNoteVisibility } from '@/lib/data';
-import { createNote, updateNote, attachObject } from '@/lib/actions/client-ops';
+import { createNote, updateNote } from '@/lib/actions/client-ops';
 import type { Notes } from '@/lib/data';
-import { KYLRIX_CONFIG } from '@/lib/data';
 import { serializeObjectBlock } from '@/lib/note-object-secondary';
 import type { ParsedObjectBlock } from '@/lib/note-object-secondary';
 import { useNotes } from '@/context/NotesContext';
@@ -96,7 +93,6 @@ export default function CreateNoteForm({
   const { user } = useAuth();
   const { activeWorkspace, attachEntityToActiveWorkspace } = useWorkspace();
   const { openProUpgrade } = useProUpgrade();
-  const { openFileDrawer } = useUnifiedFileDrawer();
   const isPro = hasPaidKylrixPlan(user);
   const { enabled: createWithAgent, persist: persistAgent } = useTypeIntelEnabled('note');
   const openPro = useCallback(() => openProUpgrade('Kylie Assist'), [openProUpgrade]);
@@ -155,10 +151,7 @@ export default function CreateNoteForm({
   const isExpanded = controlledIsExpanded !== undefined ? controlledIsExpanded : localIsExpanded;
   const toggleExpand = onToggleExpand || (() => setLocalIsExpanded(prev => !prev));
   const [isAttachDrawerOpen, setIsAttachDrawerOpen] = useState(false);
-  const [_isAttachingFile, setIsAttachingFile] = useState(false);
-  const [_isCheckingUrl, setIsCheckingUrl] = useState(false);
   const [pendingBlockDelete, setPendingBlockDelete] = useState<ParsedObjectBlock | null>(null);
-  const fileUploadRef = useRef<HTMLInputElement | null>(null);
   // Debounced live-copy sync (mirrors CreateGoalComposer.scheduleLiveGoalSync — 250ms)
   // Keeps typing snappy: React state updates instantly, RxDB/DataNexus/NotesContext fanout debounced.
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,86 +197,6 @@ export default function CreateNoteForm({
       }, 50);
     }
   }, [content]);
-
-  // Upload file → objects table → insert block
-  const onPickFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const noteId = ensureLiveDraftId();
-    if (!noteId) return;
-    setIsAttachingFile(true);
-    try {
-      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
-      const uploaded = await StorageService.uploadFile(file, bucketId);
-      const childKind = file.type.startsWith('image/') ? 'image' : 'file';
-      const relation = await attachObject({
-        parentId: noteId,
-        parentKind: 'note',
-        childId: uploaded.$id,
-        childKind,
-        metadata: { bucketId, fileName: file.name, mimeType: file.type, size: file.size },
-      });
-      insertObjectBlock(serializeObjectBlock({
-        objectId: (relation as any)?.$id || (relation as any)?.id,
-        childId: uploaded.$id,
-        childKind,
-        bucketId,
-        label: file.name,
-        appTheme: 'idea',
-        metadata: { mimeType: file.type, fileName: file.name },
-      }));
-      showSuccess('File attached', file.name);
-    } catch (err: any) {
-      showError('Attach failed', err?.message || 'Could not upload file.');
-    } finally {
-      setIsAttachingFile(false);
-    }
-  }, [ensureLiveDraftId, insertObjectBlock, showSuccess, showError]);
-
-  // Paste URL → HEAD-check → objects table → insert block
-  const _attachUrl = useCallback(async () => {
-    const href = window.prompt('Paste a URL to attach:');
-    if (!href || !href.trim()) return;
-    const url = href.trim();
-    const noteId = ensureLiveDraftId();
-    if (!noteId) return;
-    setIsCheckingUrl(true);
-    try {
-      // Best-effort HEAD check (may be blocked by CORS — still insert if it fails)
-      let resolves = true;
-      try {
-        const res = await fetch(url, { method: 'HEAD', mode: 'no-cors' });
-        resolves = res.type === 'opaque' || res.ok;
-      } catch {
-        resolves = false;
-      }
-      if (!resolves) {
-        const proceed = window.confirm(`The URL could not be verified:\n${url}\n\nAttach anyway?`);
-        if (!proceed) return;
-      }
-      await attachObject({
-        parentId: noteId,
-        parentKind: 'note',
-        childId: url,
-        childKind: 'link',
-        metadata: { href: url },
-      });
-      insertObjectBlock(serializeObjectBlock({
-        childId: url,
-        childKind: 'link',
-        href: url,
-        label: url,
-        appTheme: 'idea',
-      }));
-      showSuccess('Link attached');
-    } catch (err: any) {
-      showError('Attach failed', err?.message || 'Unable to attach link.');
-    } finally {
-      setIsCheckingUrl(false);
-      setIsContextDrawerOpen(false);
-    }
-  }, [ensureLiveDraftId, insertObjectBlock, showSuccess, showError]);
 
   // Debounced live-copy flush (segregated manifest pattern: lightweight UI state immediate, heavy RxDB/DataNexus debounced)
   const flushLiveNote = useCallback(() => {
@@ -1357,7 +1270,7 @@ export default function CreateNoteForm({
 
         {/* Bottom Toolbar */}
         <div className="px-2.5 py-1.5 border-t border-white/5 bg-[#161412] flex flex-col gap-2.5 shrink-0">
-          {/* Visibility and Voice controls */}
+          {/* Visibility controls */}
           <div className="flex items-center justify-between pb-2 border-b border-white/5">
             {/* Public vs Private toggle */}
             <div className="flex items-center gap-1 bg-black/40 border border-white/5 rounded-xl p-0.5 text-xs font-mono">
@@ -1562,22 +1475,7 @@ export default function CreateNoteForm({
                 onClick={() => {
                   setIsContextDrawerOpen(false);
                   ensureLiveDraftId();
-                  openFileDrawer({
-                    title: 'Attach Object or Media',
-                    onSelectFile: (file) => {
-                      const block = file.fileUrl?.startsWith('[[kylrix-object:')
-                        ? file.fileUrl
-                        : serializeObjectBlock({
-                            childId: file.$id,
-                            childKind: file.mimeType?.startsWith('image/') ? 'image' : 'file',
-                            bucketId: file.bucketId,
-                            label: file.name,
-                            appTheme: 'idea',
-                            metadata: { mimeType: file.mimeType, fileName: file.name, fileUrl: file.fileUrl },
-                          });
-                      insertObjectBlock(block);
-                    },
-                  });
+                  setIsAttachDrawerOpen(true);
                 }}
                 className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/[0.02] border border-pink-500/40 text-sm font-bold text-pink-300 hover:bg-pink-500/10 transition-all text-left cursor-pointer"
               >
@@ -1660,15 +1558,6 @@ export default function CreateNoteForm({
             </div>
           </Drawer>
         )}
-
-        {/* Hidden file input for upload */}
-        <input
-          ref={fileUploadRef}
-          type="file"
-          accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
-          className="hidden"
-          onChange={onPickFile}
-        />
       </div>
   );
 }

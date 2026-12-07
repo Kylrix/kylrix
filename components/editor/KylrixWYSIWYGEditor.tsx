@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import {
   EditorView,
   keymap,
@@ -16,14 +16,8 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { parseObjectBlocks, serializeObjectBlock, type SecondaryObjectPayload } from '@/lib/note-object-secondary';
-import { Paperclip, Loader2 } from 'lucide-react';
-import { StorageService } from '@/lib/services/storage';
-import { attachObject, detachObjectByRelation } from '@/lib/actions/client-ops';
-import { KYLRIX_CONFIG } from '@/lib/data';
-import { useAuth } from '@/context/auth/AuthContext';
-import { useProUpgrade } from '@/context/ProUpgradeContext';
-import { hasPaidKylrixPlan } from '@/lib/utils';
+import { parseObjectBlocks, type SecondaryObjectPayload } from '@/lib/note-object-secondary';
+import { detachObjectByRelation } from '@/lib/actions/client-ops';
 import toast from 'react-hot-toast';
 
 /** Markdown punctuation nodes to hide unless the caret is inside that construct. */
@@ -137,7 +131,6 @@ interface KylrixWYSIWYGEditorProps {
   className?: string;
   onKeyDown?: (event: KeyboardEvent) => void;
   autoFocus?: boolean;
-  showToolbar?: boolean;
 }
 
 class ObjectBlockWidget extends WidgetType {
@@ -155,129 +148,59 @@ class ObjectBlockWidget extends WidgetType {
     container.className = 'kylrix-object-widget my-2.5 rounded-2xl bg-[#0A0908] border border-white/8 p-3 flex flex-col gap-2 select-none';
     container.contentEditable = 'false';
 
-    const kind = this.payload.childKind;
+    // Compact header for every linked object block
+    const header = document.createElement('div');
+    header.className = 'flex items-center justify-between gap-2 border-b border-white/4 pb-2';
 
-    // For non-image blocks (voice, file, etc.), show a compact header
-    if (kind !== 'image') {
-      const header = document.createElement('div');
-      header.className = 'flex items-center justify-between gap-2 border-b border-white/4 pb-2';
+    const left = document.createElement('div');
+    left.className = 'flex items-center gap-2 min-w-0';
 
-      const left = document.createElement('div');
-      left.className = 'flex items-center gap-2 min-w-0';
+    const badge = document.createElement('span');
+    badge.className = 'px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold uppercase tracking-wider bg-white/6 text-white/70';
+    badge.textContent = this.payload.childKind || 'attached object';
+    left.appendChild(badge);
 
-      const badge = document.createElement('span');
-      badge.className = 'px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold uppercase tracking-wider bg-white/6 text-white/70';
-      badge.textContent = this.payload.childKind || 'attached object';
-      left.appendChild(badge);
-
-      if (this.payload.label) {
-        const label = document.createElement('span');
-        label.className = 'text-xs font-bold text-white/90 font-satoshi truncate';
-        label.textContent = this.payload.label;
-        left.appendChild(label);
-      }
-
-      header.appendChild(left);
-
-      if (!this.readOnly && this.onRemove) {
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'w-6 h-6 rounded-lg bg-white/4 hover:bg-rose-500/20 text-white/40 hover:text-rose-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer';
-        removeBtn.title = 'Remove attached object';
-        removeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
-        removeBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.onRemove?.(this.payload, this.raw);
-        };
-        header.appendChild(removeBtn);
-      }
-
-      container.appendChild(header);
+    if (this.payload.label) {
+      const label = document.createElement('span');
+      label.className = 'text-xs font-bold text-white/90 font-satoshi truncate';
+      label.textContent = this.payload.label;
+      left.appendChild(label);
     }
+
+    header.appendChild(left);
+
+    if (!this.readOnly && this.onRemove) {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'w-6 h-6 rounded-lg bg-white/4 hover:bg-rose-500/20 text-white/40 hover:text-rose-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer';
+      removeBtn.title = 'Remove attached object';
+      removeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+      removeBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onRemove?.(this.payload, this.raw);
+      };
+      header.appendChild(removeBtn);
+    }
+
+    container.appendChild(header);
 
     // Body content renderer
     const body = document.createElement('div');
     body.className = 'pt-0.5';
 
-    const bucket = this.payload.bucketId || (kind === 'voice' ? KYLRIX_CONFIG.BUCKETS.VOICE : KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE);
-
-    if (kind === 'voice' || (kind === 'file' && this.payload.metadata?.mimeType?.toString().startsWith('audio/'))) {
-      const audioWrapper = document.createElement('div');
-      audioWrapper.className = 'w-full py-1';
-      const audio = document.createElement('audio');
-      audio.controls = true;
-      audio.preload = 'metadata';
-      audio.className = 'w-full h-9 rounded-xl accent-[#6366F1]';
-      audio.src = StorageService.getFileView(this.payload.childId, bucket).toString();
-      audioWrapper.appendChild(audio);
-      body.appendChild(audioWrapper);
-    } else if (kind === 'image') {
-      const imgWrapper = document.createElement('div');
-      imgWrapper.className = 'relative group w-full flex items-center justify-center';
-
-      const imgSrc = StorageService.getFileView(this.payload.childId, bucket).toString();
-      const img = document.createElement('img');
-      img.src = imgSrc;
-      img.alt = this.payload.label || 'Attached image';
-      img.className = 'w-full max-h-[75vh] object-contain rounded-2xl bg-black/30 border border-white/6 cursor-pointer hover:opacity-95 transition-opacity';
-      img.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.dispatchEvent(new CustomEvent('kylrix:open-unified-media', {
-          detail: {
-            src: imgSrc,
-            type: 'image',
-            title: this.payload.label || 'Image preview',
-            fileId: this.payload.childId,
-            bucketId: bucket,
-          }
-        }));
-      };
-      imgWrapper.appendChild(img);
-
-      if (!this.readOnly && this.onRemove) {
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'absolute top-3 right-3 w-7 h-7 rounded-xl bg-black/70 hover:bg-rose-500 text-white/80 hover:text-white flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 cursor-pointer shadow-lg backdrop-blur-md';
-        removeBtn.title = 'Remove attached image';
-        removeBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
-        removeBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.onRemove?.(this.payload, this.raw);
-        };
-        imgWrapper.appendChild(removeBtn);
-      }
-
-      body.appendChild(imgWrapper);
-    } else {
-      const fileUrl = this.payload.href || StorageService.getFileView(this.payload.childId, bucket).toString();
+    if (this.payload.href) {
+      const fileUrl = this.payload.href;
       const link = document.createElement('a');
       link.href = fileUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.className = 'inline-flex items-center gap-2 text-xs font-bold text-[#6366F1] hover:underline cursor-pointer';
-      link.textContent = `Open ${this.payload.label || 'attachment'} ↗`;
-      link.onclick = (e) => {
-        const isPdf = Boolean(this.payload.metadata?.mimeType?.toString().includes('pdf') || this.payload.label?.toLowerCase().endsWith('.pdf'));
-        if (isPdf) {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent('kylrix:open-unified-media', {
-            detail: {
-              src: fileUrl,
-              type: 'pdf',
-              title: this.payload.label || 'Document preview',
-              fileId: this.payload.childId,
-              bucketId: bucket,
-            }
-          }));
-        }
-      };
+      link.textContent = `Open ${this.payload.label || 'link'} ↗`;
       body.appendChild(link);
     }
 
-    container.appendChild(body);
+    if (body.childNodes.length) container.appendChild(body);
     return container;
   }
 
@@ -290,25 +213,18 @@ export function KylrixWYSIWYGEditor({
   value,
   onChange,
   parentId,
-  parentKind = 'note',
   placeholder = 'Write in markdown…',
   readOnly = false,
   minHeight = '240px',
   className = '',
   onKeyDown,
   autoFocus = false,
-  showToolbar = true,
 }: KylrixWYSIWYGEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const lastEmittedValueRef = useRef(value);
   const isExternalSyncRef = useRef(false);
   const lastEditAtRef = useRef(0);
-
-  const { user } = useAuth();
-  const { openProUpgrade } = useProUpgrade();
-
-  const [isUploading, setIsUploading] = useState(false);
 
   const handleRemoveObject = useCallback(
     async (payload: SecondaryObjectPayload, rawBlock: string) => {
@@ -488,96 +404,8 @@ export function KylrixWYSIWYGEditor({
     }
   }, [value]);
 
-  const insertTextAtCursor = useCallback((textToInsert: string) => {
-    if (!viewRef.current) return;
-    const { from, to } = viewRef.current.state.selection.main;
-    viewRef.current.dispatch({
-      changes: { from, to, insert: textToInsert },
-      selection: { anchor: from + textToInsert.length },
-    });
-    viewRef.current.focus();
-  }, []);
-
-
-
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    event.target.value = '';
-
-    if (!hasPaidKylrixPlan(user)) {
-      openProUpgrade('File upload');
-      return;
-    }
-
-    try {
-      setIsUploading(true);
-      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
-      const uploaded = await StorageService.uploadFile(file, bucketId);
-      const childKind = file.type.startsWith('image/') ? 'image' : 'file';
-
-      let objectId: string | undefined;
-      if (parentId) {
-        try {
-          const relation = await attachObject({
-            parentId,
-            parentKind,
-            childId: uploaded.$id,
-            childKind,
-            metadata: {
-              isSecondary: true,
-              bucketId,
-              fileName: file.name,
-              mimeType: file.type,
-              size: file.size,
-            },
-          });
-          objectId = (relation as any)?.$id || (relation as any)?.id;
-        } catch {}
-      }
-
-      const block = serializeObjectBlock({
-        objectId,
-        childId: uploaded.$id,
-        childKind: childKind as any,
-        bucketId,
-        label: file.name,
-        isSecondary: true,
-        metadata: { mimeType: file.type, fileName: file.name },
-      });
-
-      insertTextAtCursor(`\n\n${block}\n\n`);
-      toast.success('File attached');
-    } catch (err: any) {
-      console.error('Upload failed:', err);
-      toast.error('Failed to attach file');
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   return (
     <div className={`kylrix-wysiwyg-wrapper flex flex-col w-full ${className}`}>
-      {showToolbar && !readOnly && (
-        <div className="flex items-center justify-between gap-2 px-1 py-1.5 border-b border-white/6 mb-2">
-          <div className="flex items-center gap-1">
-
-            <label className="px-2.5 py-1.5 rounded-xl text-xs font-bold font-satoshi flex items-center gap-1.5 bg-white/4 hover:bg-white/8 text-white/70 hover:text-white border border-white/4 transition-all cursor-pointer">
-              <Paperclip size={14} className="text-white/50" />
-              <span>Attach File</span>
-              <input type="file" onChange={handleFileUpload} className="hidden" />
-            </label>
-
-            {isUploading && (
-              <div className="flex items-center gap-1 text-[11px] text-white/40 pl-2">
-                <Loader2 size={12} className="animate-spin text-[#6366F1]" />
-                <span>Uploading…</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       <div
         ref={containerRef}
         style={{ minHeight }}

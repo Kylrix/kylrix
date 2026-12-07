@@ -43,6 +43,7 @@ import {
   MoreVertical as MoreIcon,
   Menu as MenuIcon,
   Check,
+  ChevronRight,
   LogOut,
   Settings,
   Users,
@@ -909,11 +910,11 @@ export default function ConnectTopbar({
         }}
         sx={{
           width: '100%',
-          px: isDesktop ? 0 : { xs: 1, sm: 2 },
-          py: isDesktop ? 1 : 1.25,
-          flex: isDesktop ? 'none' : 1,
+          px: isDesktop ? 3 : 2.5,
+          py: isDesktop ? 2.5 : 2,
+          flex: 1,
           minHeight: 0,
-          maxHeight: isDesktop ? 'none' : 'calc(60dvh - 120px)',
+          maxHeight: 'none',
           overflowY: 'auto',
           boxSizing: 'border-box',
         }}
@@ -957,7 +958,7 @@ export default function ConnectTopbar({
             <>
               {/* Keyboard shortcuts — top so keys are easy to find */}
               <Box sx={{ display: 'grid', gap: 1 }}>
-                <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                   Keyboard shortcuts
                 </Typography>
                 <Box
@@ -996,7 +997,7 @@ export default function ConnectTopbar({
 
               {/* Applications section */}
               <Box sx={{ display: 'grid', gap: 1 }}>
-                <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                   Apps
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
@@ -1049,7 +1050,7 @@ export default function ConnectTopbar({
 
               {/* Quick Actions */}
               <Box sx={{ display: 'grid', gap: 1 }}>
-                <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                   Quick Actions
                 </Typography>
                 <Box sx={{ display: 'grid', gap: 0.75 }}>
@@ -1156,17 +1157,19 @@ export default function ConnectTopbar({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1,
-                    px: 1,
-                    py: 0.5,
-                    borderRadius: '8px',
+                    px: 1.25,
+                    py: 0.75,
+                    borderRadius: '10px',
                     border: '1px solid',
-                    borderColor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.5)' : 'rgba(255,255,255,0.08)',
-                    bgcolor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
-                    color: workspaceOnlySearch ? '#818CF8' : 'rgba(255,255,255,0.55)',
+                    borderColor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.5)' : 'rgba(255,255,255,0.1)',
+                    bgcolor: workspaceOnlySearch ? 'rgba(99, 102, 241, 0.12)' : 'rgba(255,255,255,0.03)',
+                    color: workspaceOnlySearch ? '#C7D2FE' : 'rgba(255,255,255,0.6)',
                     fontSize: '0.7rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                     width: 'fit-content',
+                    transition: 'all 0.15s ease',
+                    '&:hover': { borderColor: 'rgba(99,102,241,0.5)' },
                   }}
                 >
                   <Box
@@ -1193,9 +1196,8 @@ export default function ConnectTopbar({
                 <Box sx={{ display: 'grid', gap: 1.25 }}>
                   {Object.entries(groupedGlobalResults).map(([kind, items]) => (
                     <Box key={kind} sx={{ display: 'grid', gap: 0.75 }}>
-                      <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
-                        {kind} · {items.length}
-                      </Typography>
+                      <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
+                        {kind} · {items.length}                      </Typography>
                       <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: isDesktop ? '1fr 1fr' : '1fr' }}>
                         {items.slice(0, isDesktop ? 6 : 4).map((r) => (
                           <Box
@@ -1286,34 +1288,38 @@ export default function ConnectTopbar({
                               display: 'flex',
                               alignItems: 'center',
                               gap: 1.25,
-                              px: 2,
-                              py: 1.25,
+                              px: 1.75,
+                              py: 1.4,
                               borderRadius: '16px',
                               bgcolor: '#161412',
-                              border: '1px solid rgba(255, 255, 255, 0.12)',
+                              border: '1px solid rgba(255, 255, 255, 0.08)',
                               color: '#fff',
                               textAlign: 'left',
                               cursor: 'pointer',
-                              '&:hover': { bgcolor: '#1C1917', borderColor: alpha(r.accent, 0.4) },
+                              transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
+                              '&:hover': { bgcolor: '#1C1917', borderColor: alpha(r.accent, 0.45), transform: 'translateY(-1px)' },
                             }}
                           >
-                            {r.kind === 'note' ? <FileText size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'goal' ? <Target size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'secret' || r.kind === 'totp' ? <Lock size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'flow' ? <GitFork size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'event' ? <Sparkles size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'form' ? <FileText size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'tag' ? <TagIcon size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             r.kind === 'trash' ? <TrashIcon size={18} style={{ color: r.accent, flexShrink: 0 }} /> :
-                             <MessageCircle size={18} style={{ color: r.accent, flexShrink: 0 }} />}
+                            <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                              {r.kind === 'note' ? <FileText size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'goal' ? <Target size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'secret' || r.kind === 'totp' ? <Lock size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'flow' ? <GitFork size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'event' ? <Sparkles size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'form' ? <FileText size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'tag' ? <TagIcon size={17} style={{ color: r.accent }} /> :
+                               r.kind === 'trash' ? <TrashIcon size={17} style={{ color: r.accent }} /> :
+                               <MessageCircle size={17} style={{ color: r.accent }} />}
+                            </Box>
                             <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.15 }}>
                               <Typography component="span" sx={{ color: '#fff', fontWeight: 800, fontSize: '0.84rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {r.title}
                               </Typography>
-                              <Typography component="span" sx={{ color: '#fff', fontWeight: 500, fontSize: '0.72rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <Typography component="span" sx={{ color: '#fff', opacity: 0.5, fontWeight: 500, fontSize: '0.72rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {r.subtitle || r.kind}
                               </Typography>
                             </Box>
+                            <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
                           </Box>
                         ))}
                       </Box>
@@ -1322,13 +1328,36 @@ export default function ConnectTopbar({
                 </Box>
               )}
               {scopedGlobalResults.length === 0 && searchQuery.trim().length >= 2 && !searchingPeople && (
-                <Typography sx={{ color: '#fff', fontSize: '0.84rem', px: 0.5, fontWeight: 500 }}>No local matches — try people or check spelling.</Typography>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.25,
+                    px: 1.75,
+                    py: 1.5,
+                    borderRadius: '16px',
+                    border: '1px dashed rgba(255,255,255,0.12)',
+                    bgcolor: 'rgba(255,255,255,0.02)',
+                  }}
+                >
+                  <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <Search size={17} style={{ color: '#fff', opacity: 0.5 }} />
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '0.84rem', lineHeight: 1.25 }}>
+                      No matches yet
+                    </Typography>
+                    <Typography sx={{ color: '#fff', opacity: 0.45, fontWeight: 500, fontSize: '0.72rem', lineHeight: 1.3 }}>
+                      Try a different word or check the spelling.
+                    </Typography>
+                  </Box>
+                </Box>
               )}
 
               {/* On-Page Results Matches */}
               {onPageResults.length > 0 && (
                 <Box sx={{ display: 'grid', gap: 0.75 }}>
-                  <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                  <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                     On-Page Matches ({onPageResults.length})
                   </Typography>
                   <Box sx={{ display: 'grid', gap: 0.75 }}>
@@ -1345,26 +1374,30 @@ export default function ConnectTopbar({
                           display: 'flex',
                           alignItems: 'center',
                           gap: 1.25,
-                          px: 2,
-                          py: 1.25,
+                          px: 1.75,
+                          py: 1.4,
                           borderRadius: '16px',
                           bgcolor: '#161412',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          border: '1px solid rgba(255, 255, 255, 0.08)',
                           color: '#fff',
                           textAlign: 'left',
                           cursor: 'pointer',
-                          '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255, 255, 255, 0.3)' }
+                          transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
+                          '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255,255,255,0.24)', transform: 'translateY(-1px)' }
                         }}
                       >
-                        <Search size={18} style={{ color: '#fff', flexShrink: 0 }} />
+                        <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                          <Search size={17} style={{ color: '#fff' }} />
+                        </Box>
                         <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                           <Typography component="span" sx={{ color: '#fff', fontWeight: 800, fontSize: '0.86rem', lineHeight: 1.2 }} noWrap>
                             {match.text}
                           </Typography>
-                          <Typography component="span" sx={{ color: '#fff', fontWeight: 500, fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                          <Typography component="span" sx={{ color: '#fff', opacity: 0.45, fontWeight: 500, fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                             element: &lt;{match.tag}&gt;
                           </Typography>
                         </Box>
+                        <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
                       </Box>
                     ))}
                   </Box>
@@ -1374,7 +1407,7 @@ export default function ConnectTopbar({
               {/* People Search Results */}
               {(searchingPeople || peopleResults.length > 0) && (
                 <Box sx={{ display: 'grid', gap: 0.75 }}>
-                  <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                  <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                     People
                   </Typography>
                   {searchingPeople ? (
@@ -1400,15 +1433,16 @@ export default function ConnectTopbar({
                             display: 'flex',
                             alignItems: 'center',
                             gap: 1.25,
-                            px: 2,
-                            py: 1.25,
+                            px: 1.75,
+                            py: 1.4,
                             borderRadius: '16px',
                             bgcolor: '#161412',
-                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            border: '1px solid rgba(255, 255, 255, 0.08)',
                             color: '#fff',
                             textAlign: 'left',
                             cursor: 'pointer',
-                            '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255, 255, 255, 0.3)' }
+                            transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
+                            '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255,255,255,0.24)', transform: 'translateY(-1px)' }
                           }}
                         >
                           <IdentityAvatar
@@ -1434,7 +1468,7 @@ export default function ConnectTopbar({
 
               {/* Fallback Search Targets */}
               <Box sx={{ display: 'grid', gap: 0.75 }}>
-                <Typography sx={{ color: '#fff', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', px: 0.5 }}>
+                <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
                   Ecosystem Search
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: isDesktop ? '1fr' : { xs: '1fr', sm: '1fr 1fr' }, gap: 0.75 }}>
@@ -1451,26 +1485,30 @@ export default function ConnectTopbar({
                         display: 'flex',
                         alignItems: 'center',
                         gap: 1.25,
-                        px: 2,
-                        py: 1.25,
+                        px: 1.75,
+                        py: 1.4,
                         borderRadius: '16px',
                         bgcolor: '#161412',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
                         color: '#fff',
                         textAlign: 'left',
                         cursor: 'pointer',
-                        '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255, 255, 255, 0.3)' }
+                        transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
+                        '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255,255,255,0.24)', transform: 'translateY(-1px)' }
                       }}
                     >
-                      <Logo app={action.kind as any} size={18} variant="icon" />
+                      <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                        <Logo app={action.kind as any} size={18} variant="icon" />
+                      </Box>
                       <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                         <Typography component="span" sx={{ color: '#fff', fontWeight: 800, fontSize: '0.86rem', lineHeight: 1.2 }} noWrap>
                           {action.title}
                         </Typography>
-                        <Typography component="span" sx={{ color: '#fff', fontWeight: 500, fontSize: '0.72rem', lineHeight: 1.3 }} noWrap>
+                        <Typography component="span" sx={{ color: '#fff', opacity: 0.5, fontWeight: 500, fontSize: '0.72rem', lineHeight: 1.3 }} noWrap>
                           {action.description}
                         </Typography>
                       </Box>
+                      <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
                     </Box>
                   ))}
                 </Box>
@@ -1481,7 +1519,212 @@ export default function ConnectTopbar({
       </Box>
     );
 
+    const openSearchSidekick = () => {
+      const searchId = activeWorkspace?.id ? `search-${activeWorkspace.id}` : `search-${user?.$id || 'personal'}`;
+      window.dispatchEvent(
+        new CustomEvent('kylrix:open-sidekick', {
+          detail: {
+            type: 'search',
+            id: searchId,
+            title: 'Search Assistant',
+            content: searchQuery ? `Query: ${searchQuery}` : 'Search surface query context',
+          },
+        })
+      );
+    };
+
+    const searchHeader = (
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, mb: 1.75 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+          <Logo app={activeApp} size={20} variant="icon" />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              noWrap
+              sx={{
+                fontFamily: 'var(--font-clash)',
+                fontWeight: 900,
+                fontSize: '1.05rem',
+                color: '#fff',
+                letterSpacing: '-0.02em',
+                lineHeight: 1.15,
+              }}
+            >
+              {searchQuery.trim() ? 'Search results' : 'Find anything'}
+            </Typography>
+            <Typography
+              noWrap
+              sx={{
+                color: '#fff',
+                opacity: 0.42,
+                fontSize: '0.62rem',
+                fontWeight: 800,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+              }}
+            >
+              {activeWorkspace?.title || 'All workspaces'}
+            </Typography>
+          </Box>
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+          <ButtonBase
+            onClick={openSearchSidekick}
+            title="Open Search Sidekick"
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.75,
+              height: 32,
+              px: isDesktop ? 1.5 : 1.1,
+              borderRadius: '999px',
+              border: '1px solid rgba(99,102,241,0.4)',
+              bgcolor: 'rgba(99,102,241,0.12)',
+              color: '#C7D2FE',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              transition: 'all 0.15s ease',
+              '&:hover': {
+                bgcolor: 'rgba(99,102,241,0.2)',
+                borderColor: 'rgba(99,102,241,0.65)',
+              },
+            }}
+          >
+            <Sparkles size={13} />
+            {isDesktop ? <Box component="span">Sidekick</Box> : null}
+          </ButtonBase>
+          <IconButton
+            onClick={handleCloseAll}
+            size="small"
+            sx={{
+              width: 32,
+              height: 32,
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.1)',
+              color: 'rgba(255,255,255,0.75)',
+              '&:hover': {
+                color: '#fff',
+                bgcolor: 'rgba(255,255,255,0.06)',
+                borderColor: 'rgba(255,255,255,0.22)',
+              },
+            }}
+          >
+            <CloseIcon size={14} />
+          </IconButton>
+        </Box>
+      </Box>
+    );
+
+    const searchField = (
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          height: 46,
+          bgcolor: '#161412',
+          border: '1px solid rgba(255,255,255,0.12)',
+          borderRadius: '14px',
+          px: 1.75,
+          transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+          '&:focus-within': {
+            borderColor: 'rgba(99,102,241,0.8)',
+            boxShadow: '0 0 0 3px rgba(99,102,241,0.14)',
+          },
+        }}
+      >
+        <Search size={17} style={{ color: '#fff', opacity: 0.5, flexShrink: 0 }} />
+        <InputBase
+          id="topbar-search-field"
+          inputRef={searchInputRef}
+          value={searchQuery}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(event.target.value)}
+          placeholder="Search ideas, goals, vault, people..."
+          fullWidth
+          autoFocus
+          sx={{
+            color: '#fff',
+            fontFamily: 'var(--font-satoshi)',
+            fontWeight: 600,
+            fontSize: '0.88rem',
+            '& input::placeholder': { color: '#fff', opacity: 0.35 },
+          }}
+          onKeyDown={(event: React.KeyboardEvent) => {
+            if (event.key === 'Escape') {
+              handleCloseAll();
+              return;
+            }
+            if (!isDesktop || event.key !== 'Enter' || !searchQuery.trim()) return;
+            const query = searchQuery.trim();
+            if (typeof window !== 'undefined') {
+              const words = query.toLowerCase().match(/\b[a-z0-9]{3,}\b/g) || [];
+              if (words.length) {
+                void import('@/lib/connect/feed-settings').then(({ recordFeedInteraction }) => {
+                  recordFeedInteraction({ topics: words, searchWeight: 3 });
+                });
+              }
+              window.dispatchEvent(new CustomEvent('kylrix:feed-search-submit', { detail: { query } }));
+            }
+            handleCloseAll();
+          }}
+        />
+        {searchQuery ? (
+          <IconButton
+            size="small"
+            onClick={() => setSearchQuery('')}
+            sx={{ color: 'rgba(255,255,255,0.55)', p: 0.25, '&:hover': { color: '#fff' } }}
+          >
+            <CloseIcon size={13} />
+          </IconButton>
+        ) : (
+          <Box
+            component="span"
+            sx={{
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              height: 20,
+              px: 0.75,
+              borderRadius: '6px',
+              border: '1px solid rgba(255,255,255,0.12)',
+              color: 'rgba(255,255,255,0.38)',
+              fontSize: '0.58rem',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+            }}
+          >
+            ESC
+          </Box>
+        )}
+      </Box>
+    );
+
     if (isDesktop) {
+      const desktopPanel = (
+        <Box
+          sx={{
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            bgcolor: '#000000',
+            boxSizing: 'border-box',
+          }}
+        >
+          <Box
+            sx={{
+              px: 3,
+              pt: 2.75,
+              pb: 2.25,
+              borderBottom: '1px solid rgba(255,255,255,0.08)',
+              flexShrink: 0,
+            }}
+          >
+            {searchHeader}
+            {searchField}
+          </Box>
+          {searchContent}
+        </Box>
+      );
+
       if (nativeSidebar) {
         return (
           <NativeSidebarMount
@@ -1490,79 +1733,7 @@ export default function ConnectTopbar({
             width={560}
             title="Search"
           >
-            <Box sx={{ p: 3, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#000000', boxSizing: 'border-box' }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-                <Typography variant="h6" sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#fff', fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
-                        Search & Sidekick
-                </Typography>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <IconButton
-                          onClick={() => {
-                            const searchId = activeWorkspace?.id ? `search-${activeWorkspace.id}` : `search-${user?.$id || 'personal'}`;
-                            window.dispatchEvent(
-                              new CustomEvent('kylrix:open-sidekick', {
-                                detail: {
-                                  type: 'search',
-                                  id: searchId,
-                                  title: 'Search Assistant',
-                                  content: searchQuery ? `Query: ${searchQuery}` : 'Search surface query context',
-                                },
-                              })
-                            );
-                          }}
-                          sx={{ color: '#6366F1', '&:hover': { bgcolor: 'rgba(99,102,241,0.15)' }, width: 30, height: 30 }}
-                          title="Open Search Sidekick"
-                        >
-                          <Sparkles size={15} />
-                        </IconButton>
-                        <IconButton onClick={handleCloseAll} sx={{ color: '#fff', '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' }, width: 30, height: 30 }}>
-                          <CloseIcon size={15} />
-                        </IconButton>
-                      </Box>
-              </Box>
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  bgcolor: '#161412',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: '16px',
-                  px: 2,
-                  py: 1.25,
-                  mb: 2.5,
-                  transition: 'all 0.15s ease',
-                  '&:focus-within': {
-                    borderColor: '#6366F1',
-                    boxShadow: '0 0 0 1px #6366F1',
-                  }
-                }}
-              >
-                <Search size={16} style={{ color: '#fff', marginRight: 10, flexShrink: 0 }} />
-                <InputBase
-                  inputRef={searchInputRef}
-                  value={searchQuery}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(event.target.value)}
-                  placeholder="Search globally..."
-                  fullWidth
-                  autoFocus
-                  sx={{
-                    color: '#fff',
-                    fontFamily: 'var(--font-satoshi)',
-                    fontWeight: 600,
-                    fontSize: '0.88rem',
-                    '& input::placeholder': { color: '#fff', opacity: 0.4 }}}
-                  onKeyDown={(event: React.KeyboardEvent) => {
-                    if (event.key === 'Escape') handleCloseAll();
-                  }}
-                />
-                {searchQuery && (
-                  <IconButton size="small" onClick={() => setSearchQuery('')} sx={{ color: '#fff', ml: 0.5, p: 0.25 }}>
-                    <CloseIcon size={13} />
-                  </IconButton>
-                )}
-              </Box>
-              <Box sx={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>{searchContent}</Box>
-            </Box>
+            {desktopPanel}
           </NativeSidebarMount>
         );
       }
@@ -1577,86 +1748,14 @@ export default function ConnectTopbar({
           PaperProps={{
             sx: {
               bgcolor: '#000000',
-              width: 480,
+              width: 560,
               height: '100vh',
               borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
-              p: 3,
-              display: 'flex',
-              flexDirection: 'column',
-              boxSizing: 'border-box'}
+              boxSizing: 'border-box',
+            },
           }}
         >
-          {/* Header */}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-            <Typography variant="h6" sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#fff', fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
-              Search
-            </Typography>
-            <IconButton onClick={handleCloseAll} sx={{ color: '#fff', '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' }, width: 30, height: 30 }}>
-              <CloseIcon size={15} />
-            </IconButton>
-          </Box>
-          
-          {/* Search Input for Desktop */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              bgcolor: '#161412',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              borderRadius: '16px',
-              px: 2,
-              py: 1.25,
-              mb: 2.5,
-              transition: 'all 0.15s ease',
-              '&:focus-within': {
-                borderColor: '#6366F1',
-                boxShadow: '0 0 0 1px #6366F1',
-              }
-            }}
-          >
-            <Search size={16} style={{ color: '#fff', marginRight: 10, flexShrink: 0 }} />
-            <InputBase
-              inputRef={searchInputRef}
-              value={searchQuery}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(event.target.value)}
-              placeholder="Search globally..."
-              fullWidth
-              autoFocus
-              sx={{
-                color: '#fff',
-                fontFamily: 'var(--font-satoshi)',
-                fontWeight: 600,
-                fontSize: '0.88rem',
-                '& input::placeholder': { color: '#fff', opacity: 0.4 }}}
-              onKeyDown={(event: React.KeyboardEvent) => {
-                if (event.key === 'Escape') {
-                  handleCloseAll();
-                } else if (event.key === 'Enter' && searchQuery.trim()) {
-                  const query = searchQuery.trim();
-                  // In feed search mode or in connect routes: apply filter directly to live feed and close search drawer instantly
-                  if (typeof window !== 'undefined') {
-                    const words = query.toLowerCase().match(/\b[a-z0-9]{3,}\b/g) || [];
-                    if (words.length) {
-                      void import('@/lib/connect/feed-settings').then(({ recordFeedInteraction }) => {
-                        recordFeedInteraction({ topics: words, searchWeight: 3 });
-                      });
-                    }
-                    window.dispatchEvent(new CustomEvent('kylrix:feed-search-submit', { detail: { query } }));
-                  }
-                  handleCloseAll();
-                }
-              }}
-            />
-            {searchQuery && (
-              <IconButton size="small" onClick={() => setSearchQuery('')} sx={{ color: '#fff', ml: 0.5, p: 0.25 }}>
-                <CloseIcon size={13} />
-              </IconButton>
-            )}
-          </Box>
-          
-          <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            {searchContent}
-          </Box>
+          {desktopPanel}
         </Drawer>
       );
     }
@@ -1668,80 +1767,30 @@ export default function ConnectTopbar({
         sx={{
           width: '100%',
           maxWidth: '100vw',
-          height: '60dvh',
-          maxHeight: '60dvh',
+          height: '64dvh',
+          maxHeight: '64dvh',
           display: 'flex',
           flexDirection: 'column',
-          borderTop: '1px solid rgba(255,255,255,0.15)',
-          borderBottom: '1px solid rgba(255,255,255,0.2)',
-          borderRadius: '0 0 28px 28px',
+          borderTop: '1px solid rgba(255,255,255,0.12)',
+          borderBottom: '1px solid rgba(255,255,255,0.16)',
+          borderRadius: '0 0 24px 24px',
           bgcolor: '#000000',
           overflow: 'hidden',
-          boxShadow: '0 16px 42px rgba(0,0,0,0.6)',
-          p: { xs: 2, sm: 2.5 },
+          boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
           boxSizing: 'border-box',
         }}
       >
-        {/* Mobile Search Header & Input */}
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 1.5, px: { xs: 0.5, sm: 1 }, shrink: 0 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1, borderBottom: '1px solid rgba(255, 255, 255, 0.15)' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-              <Logo app={activeApp} size={18} variant="icon" />
-              <Typography sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#fff', fontSize: '0.95rem' }}>
-                Search
-              </Typography>
-            </Box>
-            <IconButton onClick={handleCloseAll} sx={{ color: 'rgba(255,255,255,0.6)', '&:hover': { color: 'white' }, width: 28, height: 28 }}>
-              <CloseIcon size={14} />
-            </IconButton>
-          </Box>
-
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              bgcolor: '#161412',
-              border: '2px solid rgba(255, 255, 255, 0.22)',
-              borderRadius: '16px',
-              px: 2.5,
-              py: 1.25,
-              mx: { xs: 0.5, sm: 1 },
-              boxSizing: 'border-box',
-              transition: 'all 0.15s ease',
-              '&:focus-within': {
-                borderColor: '#6366F1',
-                boxShadow: '0 0 0 1px #6366F1',
-              }
-            }}
-          >
-            <Search size={16} style={{ color: '#fff', opacity: 0.8, marginRight: 10, flexShrink: 0 }} />
-            <InputBase
-              id="topbar-search-field"
-              inputRef={searchInputRef}
-              value={searchQuery}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(event.target.value)}
-              placeholder="Search globally..."
-              fullWidth
-              autoFocus
-              sx={{
-                color: '#fff',
-                fontFamily: 'var(--font-satoshi)',
-                fontWeight: 600,
-                fontSize: '0.88rem',
-                '& input': { px: 0.5, py: 0.25 },
-                '& input::placeholder': { color: '#fff', opacity: 0.45 }}}
-              onKeyDown={(event: React.KeyboardEvent) => {
-                if (event.key === 'Escape') {
-                  handleCloseAll();
-                }
-              }}
-            />
-            {searchQuery && (
-              <IconButton size="small" onClick={() => setSearchQuery('')} sx={{ color: 'rgba(255,255,255,0.6)', ml: 0.5, p: 0.25 }}>
-                <CloseIcon size={13} />
-              </IconButton>
-            )}
-          </Box>
+        <Box
+          sx={{
+            px: 2.5,
+            pt: 2,
+            pb: 2,
+            borderBottom: '1px solid rgba(255,255,255,0.08)',
+            flexShrink: 0,
+          }}
+        >
+          {searchHeader}
+          {searchField}
         </Box>
         {searchContent}
       </Box>

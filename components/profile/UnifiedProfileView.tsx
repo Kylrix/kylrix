@@ -486,14 +486,6 @@ export function UnifiedProfileView({
           return;
         }
       }
-
-      try {
-        const { StorageService } = await import('@/lib/services/storage');
-        const viewUrl = StorageService.getFileView(raw);
-        if (!cancelled && viewUrl) {
-          setResolvedAvatarUrl(viewUrl);
-        }
-      } catch {}
     };
     void resolveAvatar();
     return () => { cancelled = true; };

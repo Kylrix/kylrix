@@ -193,9 +193,6 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
         if (payload.childKind === 'image' || payload.type === 'image') {
           const url = payload.metadata?.fileUrl || payload.src || payload.url;
           if (url) return url;
-          if (payload.childId && payload.bucketId) {
-            return `${KYLRIX_CONFIG.ENDPOINT}/storage/buckets/${payload.bucketId}/files/${payload.childId}/view?project=${KYLRIX_CONFIG.PROJECT_ID}`;
-          }
         }
       } catch {}
     }
@@ -207,9 +204,6 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
           const parsed = typeof att === 'string' ? JSON.parse(att) : att;
           if (parsed?.mimeType?.startsWith('image/') || parsed?.name?.match(/\.(jpeg|jpg|gif|png|webp|svg)$/i)) {
             if (parsed.fileUrl) return parsed.fileUrl;
-            if (parsed.$id && parsed.bucketId) {
-              return `${KYLRIX_CONFIG.ENDPOINT}/storage/buckets/${parsed.bucketId}/files/${parsed.$id}/view?project=${KYLRIX_CONFIG.PROJECT_ID}`;
-            }
           }
         } catch {}
       }

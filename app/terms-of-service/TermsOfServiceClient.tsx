@@ -337,7 +337,7 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              <strong>Hosted cloud:</strong> We may offer accounts, sync, storage, and optional paid features. Anonymized stability and diagnostic signals are required on our hosted platform so we can detect crashes and keep the service running. See our Privacy Policy for details.
+              <strong>Hosted cloud:</strong> We may offer accounts, sync, workspaces, and optional paid features. Anonymized stability and diagnostic signals are required on our hosted platform so we can detect crashes and keep the service running. See our Privacy Policy for details.
               <br /><br />
               <strong>Self-hosted:</strong> You may run an isolated copy, disable telemetry, and control your own data boundary. We do not operate, monitor, or guarantee self-hosted instances unless we have a separate written agreement with you.
               <br /><br />

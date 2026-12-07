@@ -19,7 +19,6 @@ import {
   ListFilter,
   CheckCircle2,
   List,
-  UploadCloud,
   Ghost,
 } from 'lucide-react';
 import { GHOST_FIELDS_REGISTRY, getEnabledGhostFields } from '@/lib/forms/ghost-fields';
@@ -32,8 +31,6 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { useDataNexus } from '@/context/DataNexusContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { autonomicSyncEngine } from '@/lib/services/sync-engine';
-import { hasPaidKylrixPlan } from '@/lib/utils';
-import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
 import { ObjectAssistDrawer } from '@/components/agentic/ObjectAssistDrawer';
 
@@ -72,7 +69,6 @@ const FIELD_TYPES = [
   { value: 'select', label: 'Dropdown Menu', icon: <ListFilter size={14} /> },
   { value: 'radio', label: 'Single Choice (Radio)', icon: <CheckCircle2 size={14} /> },
   { value: 'checkbox', label: 'Multiple Choice (Checkbox)', icon: <List size={14} /> },
-  { value: 'file', label: 'File Upload (Pro)', icon: <UploadCloud size={14} /> },
 ];
 
 function SortableField({
@@ -84,8 +80,6 @@ function SortableField({
   updateOption,
   removeOption,
   isChoiceType,
-  user,
-  openProUpgrade,
   openSettingsDrawer,
 }: any) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -148,12 +142,7 @@ function SortableField({
               value={field.type}
               aria-label="Question type"
               onChange={(e) => {
-                const val = e.target.value;
-                if (val === 'file' && !hasPaidKylrixPlan(user)) {
-                  openProUpgrade('Form File Uploads');
-                  return;
-                }
-                updateField(fIdx, { type: val });
+                updateField(fIdx, { type: e.target.value });
               }}
               className="bg-[#161412] border border-white/10 hover:border-white/20 text-white font-satoshi text-xs font-bold rounded-xl px-3 py-2 pr-8 outline-none appearance-none cursor-pointer transition-all focus-visible:ring-2 focus-visible:ring-[#6366F1]"
             >
@@ -240,8 +229,6 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
   const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
-  const { openProUpgrade } = useProUpgrade();
-  const _isPro = hasPaidKylrixPlan(user);
   const { invalidate } = useDataNexus();
   const { activeWorkspace, attachEntityToActiveWorkspace } = useWorkspace();
   const { setIsDrawerOpen } = useDrawerState();
@@ -815,8 +802,6 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
                       updateOption={updateOption}
                       removeOption={removeOption}
                       isChoiceType={isChoiceType}
-                      user={user}
-                      openProUpgrade={openProUpgrade}
                       openSettingsDrawer={openSettingsDrawer}
                     />
                   ))}

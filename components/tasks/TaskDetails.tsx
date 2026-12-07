@@ -870,7 +870,7 @@ export default function TaskDetails({ taskId, onBack }: TaskDetailsProps) {
               }}
               parentId={task.id}
               parentKind="task"
-              placeholder="Provide detailed parameters, voice notes, or attached objects for this goal..."
+              placeholder="Provide detailed parameters or linked objects for this goal..."
               minHeight="120px"
               className="w-full"
             />

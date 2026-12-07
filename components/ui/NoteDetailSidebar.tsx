@@ -22,7 +22,6 @@ import {
   Clipboard,
   MoreVertical,
 } from 'lucide-react';
-import { useUnifiedFileDrawer } from '@/context/UnifiedFileDrawerContext';
 import { autonomicSyncEngine } from '@/lib/services/sync-engine';
 
 import { 
@@ -69,7 +68,6 @@ import {
 } from '@/lib/data';
 import { convertNoteToGoalAgentic } from '@/lib/ai-actions';
 import { KYLRIX_CONFIG } from '@/lib/data';
-import { StorageService } from '@/lib/services/storage';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { ObjectFlowMenu } from '@/components/flows/ObjectFlowMenu';
@@ -83,7 +81,6 @@ import {
   getRemovedObjectBlocks,
   serializeObjectBlock,
   type ParsedObjectBlock} from '@/lib/note-object-secondary';
-import { storage } from '@/lib/data';
 import CommentsSection from '@/app/(app)/app/(app)/notes/Comments';
 
 export type NoteAccessRole = 'owner' | 'write-collab' | 'read-collab' | 'guest' | 'public';
@@ -309,8 +306,6 @@ export function NoteDetailSidebar({
   useEffect(() => {
     return ecosystemSecurity.onStatusChange((s) => setVaultUnlocked(s.isUnlocked));
   }, []);
-
-  const { openFileDrawer } = useUnifiedFileDrawer();
 
   const liveNoteRef = useRef(liveNote);
   liveNoteRef.current = liveNote;
@@ -731,8 +726,6 @@ export function NoteDetailSidebar({
   const [isAttachObjectPickerOpen, setIsAttachObjectPickerOpen] = useState(false);
   const [isObjectPermissionInfoOpen, setIsObjectPermissionInfoOpen] = useState(false);
   const [pendingBlockDelete, setPendingBlockDelete] = useState<ParsedObjectBlock | null>(null);
-  const [_isAttachingObject, setIsAttachingObject] = useState(false);
-  const objectUploadInputRef = useRef<HTMLInputElement | null>(null);
   // Allow attachment when: not readOnly AND (no role set = own-notes drawer context, OR explicitly owner/write-collab).
   // accessRole is only set by IdeaPageClient for shared/public note views — undefined means user is in their own notes.
   const canAttachSecondaryObject = !readOnly && (!accessRole || accessRole === 'owner' || accessRole === 'write-collab');
@@ -843,28 +836,13 @@ export function NoteDetailSidebar({
           </div>
         </button>
 
-        {/* Attach Object or Media */}
+        {/* Attach Object */}
         {canAttachSecondaryObject && (
           <button
             type="button"
             onClick={() => {
               closeContextActions();
-              openFileDrawer({
-                title: 'Attach Object or Media',
-                onSelectFile: (file) => {
-                  const block = file.fileUrl?.startsWith('[[kylrix-object:')
-                    ? file.fileUrl
-                    : serializeObjectBlock({
-                        childId: file.$id,
-                        childKind: file.mimeType?.startsWith('image/') ? 'image' : 'file',
-                        bucketId: file.bucketId,
-                        label: file.name,
-                        appTheme: 'idea',
-                        metadata: { mimeType: file.mimeType, fileName: file.name, fileUrl: file.fileUrl },
-                      });
-                  insertObjectBlockAtCursor(block);
-                },
-              });
+              setIsAttachObjectPickerOpen(true);
             }}
             className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#0A0908] border border-[#6366F1]/20 hover:border-[#6366F1]/40 hover:bg-[#6366F1]/5 transition-all text-left cursor-pointer group"
           >
@@ -873,7 +851,7 @@ export function NoteDetailSidebar({
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-sm font-bold text-white group-hover:text-[#6366F1] transition-colors">Attach Object</span>
-              <span className="text-[11px] font-semibold text-[#9B9691]">Link media, files, or ecosystem items</span>
+              <span className="text-[11px] font-semibold text-[#9B9691]">Link ecosystem items to this idea</span>
             </div>
           </button>
         )}
@@ -930,7 +908,7 @@ export function NoteDetailSidebar({
         </button>
       </div>
     </div>
-  ), [content, liveNote, note, canAttachSecondaryObject, openFileDrawer, openUnified, showSuccess, showError, closeContextActions]);
+  ), [content, liveNote, note, canAttachSecondaryObject, openUnified, showSuccess, showError, closeContextActions]);
 
   useEffect(() => {
     // Mobile bottom drawer only — desktop opens native right rail directly from the More button.
@@ -1006,45 +984,6 @@ export function NoteDetailSidebar({
     { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
   }, [canAttachSecondaryObject, showError, liveNote.$id, getCursorLineNumber, insertObjectBlockAtCursor]);
 
-  const onPickExternalFile = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    event.target.value = '';
-    if (!canAttachSecondaryObject) {
-      showError('No access', 'Only owners and write collaborators can attach objects.');
-      return;
-    }
-    setIsAttachingObject(true);
-    try {
-      const bucketId = KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
-      const uploaded = await StorageService.uploadFile(file, bucketId);
-      const childKind = file.type.startsWith('image/') ? 'image' : 'file';
-      const relation = await attachObject({
-        parentId: liveNote.$id,
-        parentKind: 'note',
-        childId: uploaded.$id,
-        childKind,
-        metadata: { bucketId, fileName: file.name, mimeType: file.type, size: file.size, insertLine: getCursorLineNumber() }});
-      await insertObjectBlockAtCursor(serializeObjectBlock({
-        objectId: (relation as any)?.$id || (relation as any)?.id,
-        childId: uploaded.$id,
-        childKind,
-        bucketId,
-        label: file.name,
-        line: getCursorLineNumber(),
-        appTheme: 'idea',
-        metadata: { mimeType: file.type, fileName: file.name }}));
-      const { getObjectsByParent } = await import('@/lib/actions/client-ops');
-      { const rows: any = await getObjectsByParent(liveNote.$id, 'note'); setAttachedObjects(Array.isArray(rows) ? rows : rows?.rows || []); }
-      showSuccess('Attachment added');
-    } catch (err: any) {
-      showError('Attach failed', err?.message || 'Unable to upload and attach file.');
-    } finally {
-      setIsAttachingObject(false);
-      closeContextActions();
-    }
-  }, [canAttachSecondaryObject, showError, liveNote.$id, getCursorLineNumber, insertObjectBlockAtCursor, showSuccess, closeContextActions]);
-
   useEffect(() => {
     const previous = previousContentRef.current;
     if (previous === content) return;
@@ -1061,14 +1000,6 @@ export function NoteDetailSidebar({
               parentId: liveNote.$id,
               childId: block.payload.childId,
             });
-            if (block.payload.childKind === 'file' || block.payload.childKind === 'image') {
-              const bucketId = block.payload.bucketId || KYLRIX_CONFIG.BUCKETS.GENERAL_STORAGE;
-              try {
-                await storage.deleteFile(bucketId, block.payload.childId);
-              } catch {
-                // Ignore delete races; relation cleanup is authoritative.
-              }
-            }
           })
         );
         const { getObjectsByParent } = await import('@/lib/actions/client-ops');
@@ -1391,7 +1322,7 @@ export function NoteDetailSidebar({
                 parentId={liveNote.$id}
                 parentKind="note"
                 readOnly={readOnly || shouldMaskEncrypted}
-                placeholder="Write in markdown — headings, lists, links, voice memos, and attachments are rendered live."
+                placeholder="Write in markdown — headings, lists, links, and linked objects are rendered live."
                 minHeight="280px"
               />
             )}
@@ -1858,13 +1789,6 @@ export function NoteDetailSidebar({
           </div>
         </Drawer>
       )}
-
-      <input
-        ref={objectUploadInputRef}
-        type="file"
-        className="hidden"
-        onChange={onPickExternalFile}
-      />
 
     </div>
   );

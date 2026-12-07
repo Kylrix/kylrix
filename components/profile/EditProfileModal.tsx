@@ -6,7 +6,6 @@ import {
   X, 
   CheckCircle2, 
   AlertCircle, 
-  Camera, 
   Trash2, 
   Maximize2, 
   Minimize2, 
@@ -26,61 +25,6 @@ import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { hasPaidKylrixPlan, getEffectiveUsername } from '@/lib/utils';
 import { toast } from 'react-hot-toast';
-
-const compressImage = (file: File, maxWidth = 512, maxHeight = 512, quality = 0.7): Promise<File> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Failed to get canvas context'));
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error('Canvas compression failed'));
-              return;
-            }
-            const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpg", {
-              type: 'image/jpeg',
-              lastModified: Date.now()
-            });
-            resolve(compressedFile);
-          },
-          'image/jpeg',
-          quality
-        );
-      };
-      img.onerror = () => reject(new Error('Failed to load image for compression'));
-      img.src = event.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.readAsDataURL(file);
-  });
-};
 
 export type ProfileDrawerMode = 'full' | 'username_only' | 'avatar_only' | 'privacy_only';
 
@@ -134,11 +78,6 @@ export function EditProfileModal({
   const { openProUpgrade } = useProUpgrade();
   const isPro = hasPaidKylrixPlan(user);
 
-  // Profile picture local state
-  const [_profilePic, setProfilePic] = useState<File | null>(null);
-  const [profilePicUrl, setProfilePicUrl] = useState<string | null>(null);
-  const [_removePicRequested, setRemovePicRequested] = useState(false);
-
   // Sync mode from initialMode
   useEffect(() => {
     setActiveMode(initialMode);
@@ -176,9 +115,6 @@ export function EditProfileModal({
       setIsGuest(profile.isGuest ?? true);
       setIsAvatar(profile.isAvatar ?? true);
       setIsContact(profile.isContact ?? true);
-      setProfilePic(null);
-      setProfilePicUrl(null);
-      setRemovePicRequested(false);
       
       // Parse preferences JSON
       try {
@@ -196,9 +132,6 @@ export function EditProfileModal({
         setLocation('');
         setHideSensitiveInfo(false);
       }
-
-      // Profile pictures are not supported (storage removed)
-      setProfilePicUrl(null);
     }
   }, [profile, open]);
 
@@ -230,41 +163,6 @@ export function EditProfileModal({
     const timer = setTimeout(checkUsername, 400);
     return () => clearTimeout(timer);
   }, [username, profile?.username]);
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      if (!file.type.startsWith('image/')) {
-        setError('Only image files are allowed.');
-        return;
-      }
-      setError('');
-      try {
-        const compressed = await compressImage(file, 512, 512, 0.7);
-        if (compressed.size > 1024 * 1024) {
-          setError('Maximum file size of 1MB exceeded after compression.');
-          return;
-        }
-        setProfilePic(compressed);
-        setProfilePicUrl(URL.createObjectURL(compressed));
-        setRemovePicRequested(false);
-      } catch (_err) {
-        if (file.size > 1024 * 1024) {
-          setError('Maximum file size of 1MB exceeded.');
-          return;
-        }
-        setProfilePic(file);
-        setProfilePicUrl(URL.createObjectURL(file));
-        setRemovePicRequested(false);
-      }
-    }
-  };
-
-  const handleRemovePic = () => {
-    setProfilePic(null);
-    setProfilePicUrl(null);
-    setRemovePicRequested(true);
-  };
 
   const handleAddLink = () => {
     if (links.length >= 5) return;
@@ -316,7 +214,7 @@ export function EditProfileModal({
     try {
       // 1. Profile picture upload/delete not supported (storage removed)
       // avatarVal stays as-is from the profile record
-      let avatarVal = profile?.avatar;
+      const avatarVal = profile?.avatar;
 
       // 2. Setup public key E2E identity if unlocked
       let publicKey: string | undefined;
@@ -518,27 +416,10 @@ export function EditProfileModal({
               <div className="p-4 rounded-2xl bg-[#0A0908] border border-white/[0.06] flex items-center gap-4">
                 <div className="relative shrink-0">
                   <div className="w-16 h-16 rounded-2xl overflow-hidden border border-white/10 bg-[#161412] flex items-center justify-center">
-                    {profilePicUrl ? (
-                      <img 
-                        src={profilePicUrl} 
-                        alt="Avatar" 
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-xl font-black font-clash text-white/40">
-                        {(displayName || username || 'U').slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
+                    <span className="text-xl font-black font-clash text-white/40">
+                      {(displayName || username || 'U').slice(0, 1).toUpperCase()}
+                    </span>
                   </div>
-                  <label className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-lg bg-[#6366F1] hover:bg-[#5254E8] text-white flex items-center justify-center cursor-pointer shadow-lg transition-all">
-                    <Camera size={13} />
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      onChange={handleFileChange} 
-                      className="hidden" 
-                    />
-                  </label>
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
@@ -548,16 +429,6 @@ export function EditProfileModal({
                   <p className="text-xs font-mono text-[#818cf8] truncate m-0">
                     @{username || 'handle'}
                   </p>
-                  {profilePicUrl && (
-                    <button
-                      type="button"
-                      onClick={handleRemovePic}
-                      className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300 font-bold transition-colors cursor-pointer pt-0.5"
-                    >
-                      <Trash2 size={11} />
-                      <span>Remove Photo</span>
-                    </button>
-                  )}
                 </div>
               </div>
 

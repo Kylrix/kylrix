@@ -90,7 +90,6 @@ export function DeleteAccountFlow({ onClose }: { onClose?: () => void }) {
                 <li>Vault secrets, TOTP, keychain identities, encrypted rows</li>
                 <li>Ideas, goals, tasks, projects, events, forms, threads, comments</li>
                 <li>Agent Inbox — messages, reactions, epochs, call links, app_activity</li>
-                <li>Storage files — attachments, voice notes, avatars (all buckets)</li>
                 <li>Profiles, preferences, sessions, security logs</li>
                 <li><b className="text-white">Auth account deleted last</b> — if purge halts, you can still retry (no half-deleted lockout).</li>
               </ul>
@@ -111,7 +110,7 @@ export function DeleteAccountFlow({ onClose }: { onClose?: () => void }) {
             </label>
             <label className="flex gap-3 rounded-xl border border-white/[0.06] bg-[#161412] p-3 cursor-pointer">
               <input type="checkbox" checked={acks.infiniteData} onChange={e => setAcks(s => ({...s, infiniteData: e.target.checked}))} className="mt-0.5 accent-red-500" />
-              <span className="text-xs text-white/80"><b>Infinite scope:</b> purge sweeps every database/table/storage bucket linked to you — there is an infinite amount of rows.</span>
+              <span className="text-xs text-white/80"><b>Infinite scope:</b> purge sweeps every database/table linked to you — there is an infinite amount of rows.</span>
             </label>
             <label className="flex gap-3 rounded-xl border border-white/[0.06] bg-[#161412] p-3 cursor-pointer">
               <input type="checkbox" checked={acks.instant} onChange={e => setAcks(s => ({...s, instant: e.target.checked}))} className="mt-0.5 accent-red-500" />
@@ -179,7 +178,7 @@ export function DeleteAccountFlow({ onClose }: { onClose?: () => void }) {
               <button type="button" onClick={() => setStep(4)} className="flex-1 h-10 rounded-xl border border-white/10 text-white text-xs font-bold">Back</button>
               <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl bg-white/5 text-white/60 text-xs font-bold">Cancel</button>
             </div>
-            <p className="text-[10px] text-white/30 font-mono text-center">Next.js server purges all rows + storage first; background system function sweeps leftovers instantly.</p>
+            <p className="text-[10px] text-white/30 font-mono text-center">Next.js server purges all rows first; background system function sweeps leftovers instantly.</p>
           </div>
         )}
       </div>

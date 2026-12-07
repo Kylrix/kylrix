@@ -143,7 +143,7 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
           durationLabel: planDuration,
           currentPeriodEnd: 'Pending Checkout',
           sourceLabel: 'Kylrix Billing',
-          bodyCopy: `You recently started an upgrade to ${tierName} (${planDuration}). You can resume anytime to unlock full workspace power, AI agents, and file storage.`,
+          bodyCopy: `You recently started an upgrade to ${tierName} (${planDuration}). You can resume anytime to unlock full workspace power and AI agents.`,
           ctaUrl: record.checkoutUrl || 'https://www.kylrix.space',
         });
 
