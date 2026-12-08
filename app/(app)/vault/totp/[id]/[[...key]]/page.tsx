@@ -7,7 +7,7 @@ async function validatePublicTotpAccess(id: string) {
 import SharedTotpClient from '../../../SharedTotpClient';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { buildOgMetadata } from '@/lib/og/share-card';
+import { buildShareOgMetadata } from '@/lib/og/resolve-card';
 
 /**
  * Shared TOTP page.
@@ -19,29 +19,12 @@ import { buildOgMetadata } from '@/lib/og/share-card';
  */
 
 export async function generateMetadata({
-  params}: {
+  params,
+}: {
   params: Promise<{ id: string; key?: string[] }>;
 }): Promise<Metadata> {
-  try {
-    const { id, key } = await params;
-    const isTemp = key?.[0] === 'temp';
-    const previewImage = `/vault/totp/${id}/opengraph-image${isTemp ? '?temp=1' : ''}`;
-
-    const displayTitle = isTemp
-      ? 'Temporary TOTP Code · Kylrix'
-      : 'Shared TOTP Secret · Kylrix';
-    const displayDesc = isTemp
-      ? 'A one-time time-based code was shared with you via Kylrix Vault. It expires soon.'
-      : 'Someone shared a TOTP authenticator secret with you via Kylrix Vault.';
-
-    return buildOgMetadata({ title: displayTitle, description: displayDesc, imageUrl: previewImage });
-  } catch {
-    return buildOgMetadata({
-      title: 'Shared TOTP · Kylrix',
-      description: 'View a shared TOTP authenticator code securely.',
-      imageUrl: '/opengraph-image',
-    });
-  }
+  const { id, key } = await params;
+  return buildShareOgMetadata('totp', id, { temp: key?.[0] === 'temp' });
 }
 
 export const dynamic = 'force-dynamic';

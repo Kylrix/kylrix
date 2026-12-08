@@ -67,3 +67,36 @@ a shared link from saying "inaccessible":
    `getPublicFormDataSecure(id)` and passes `initialForm` to `PublicFormClient` (the idea
    `SharedNoteClient` pattern). Do not revert to a client-only page that races auth + local cache
    before showing content.
+
+## Social previews (OG) for every shared kind
+
+Sharing a link must never fall back to the site-wide `/opengraph-image` card. The fix is one
+resolver, not per-route ad-hoc reads:
+
+- **Resolver**: `lib/og/resolve-card.ts` → `resolveOgCard(kind, id)` returns the card data
+  (title, description, chips, accent, icon, owner). Share state is checked per kind using the
+  exact storage from the table above (note `is_public || is_published`; goal/vault/totp `metadata`
+  flags; form `is_public || is_published || status`; event `is_public || visibility`; workspace
+  `is_public || visibility`; flow/agent session `is_public || is_guest`). Anything unshared,
+  trashed, deleted, expired, or missing returns `fallbackOgCard()` — a branded "private link" card
+  that leaks nothing.
+- **Metadata**: `buildShareOgMetadata(kind, id)` sets explicit `openGraph.images` and
+  `twitter.images` to `/og/<kind>/<id>?v=<updatedAt>`. Per Next's documented precedence an
+  explicit page/layout `images` config overrides a colocated `opengraph-image` file, so this is the
+  reliable path. (A *layout*'s images can still be replaced by a colocated file in the page
+  segment — that is why the legacy files were converted to thin wrappers, see below.)
+- **Image route**: `app/og/[kind]/[id]/route.tsx` renders `ImageResponse` via
+  `lib/og/render-card.ts`. `/og/*` must never collide with a catch-all; there is no
+  `app/[alias]` route, so it is safe. Image caching is long (versioned URL); legacy
+  `/…/opengraph-image` wrappers use a 60s cache because they carry no version token.
+- **Shared kinds wired**: idea, goal, form, event, vault, totp, flow, workspace, coupon,
+  agent session, agent chat, profile. `/flow/[id]`, `/workspace/[id]` and
+  `/billing/coupon/[id]` are client pages, so their metadata lives in a sibling server `layout.tsx`.
+- **Never decrypt for OG**: vault cards show the credential *type* only (plus "end-to-end
+  encrypted"); TOTP shows the issuer when the share metadata already exposes it. Never put
+  ciphertext, plaintext passwords, account names, or coupon `targetUserId` on a card.
+- **Flow cache-busting**: `toggleResourcePublicGuestSecure` does not bump `workflows.updated_at`,
+  so `resolveFlow` includes the share flags in the version token. Keep that when editing.
+- **Event OG scope bug** (historical): the old event image referenced `event` outside its `try`
+  block. The resolver wrapper removes the whole hand-rolled file, so do not reintroduce ad-hoc
+  per-kind fetches in `opengraph-image.tsx`.

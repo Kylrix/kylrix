@@ -7,38 +7,15 @@ async function validatePublicVaultAccess(id: string) {
 import SharedVaultClient from '../../SharedVaultClient';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { buildOgMetadata } from '@/lib/og/share-card';
+import { buildShareOgMetadata } from '@/lib/og/resolve-card';
 
 export async function generateMetadata({
-  params}: {
+  params,
+}: {
   params: Promise<{ id: string; key?: string[] }>;
 }): Promise<Metadata> {
-  try {
-    const { id } = await params;
-    const credential = await validatePublicVaultAccess(id);
-    const previewImage = `/vault/${id}/opengraph-image`;
-
-    if (!credential) {
-      return buildOgMetadata({
-        title: 'Shared Secret · Kylrix',
-        description: 'View this shared credential securely.',
-        imageUrl: previewImage,
-      });
-    }
-
-    // name is encrypted, so we show a generic preview (safe: no secret data in OG)
-    const displayTitle = 'Shared Password · Kylrix';
-    const displayDesc =
-      'Someone shared a password with you via Kylrix Vault. Open this link to view the credential.';
-
-    return buildOgMetadata({ title: displayTitle, description: displayDesc, imageUrl: previewImage });
-  } catch {
-    return buildOgMetadata({
-      title: 'Shared Secret · Kylrix',
-      description: 'View shared credentials securely.',
-      imageUrl: '/opengraph-image',
-    });
-  }
+  const { id } = await params;
+  return buildShareOgMetadata('vault', id);
 }
 
 export const dynamic = 'force-dynamic';

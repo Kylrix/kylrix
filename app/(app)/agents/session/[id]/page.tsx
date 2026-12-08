@@ -3,33 +3,17 @@ import { getPublicAgentSessionSecure } from '@/lib/actions/agentic';
 import {
   PublicAgentSessionView,
   PublicAgentUnavailable} from '@/components/agentic/PublicAgentShareViews';
-import { buildOgMetadata } from '@/lib/og/share-card';
+import { buildShareOgMetadata } from '@/lib/og/resolve-card';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
-  params}: {
+  params,
+}: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const session = await getPublicAgentSessionSecure(id).catch(() => null);
-  // Relative — lets Next inject the hashed opengraph-image-* URL (absolute
-  // `/opengraph-image` is stolen by app/[alias]/[[...slug]] on this host).
-  const previewImage = `/agents/session/${id}/opengraph-image?v=${encodeURIComponent(
-    session?.updatedAt || id
-  )}`;
-
-  if (!session) {
-    return buildOgMetadata({
-      title: 'Shared chat · Kylrix',
-      description: 'This shared chat is not available.',
-      imageUrl: previewImage});
-  }
-
-  return buildOgMetadata({
-    title: `${session.title} · Shared chat`,
-    description: 'A shared conversation with Kylie on Kylrix.',
-    imageUrl: previewImage});
+  return buildShareOgMetadata('agent-session', id);
 }
 
 export default async function PublicAgentSessionPage({

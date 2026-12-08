@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import React from 'react';
 
-type OgAccent = 'indigo' | 'violet' | 'amber' | 'emerald' | 'rose';
+export type OgAccent = 'indigo' | 'violet' | 'amber' | 'emerald' | 'rose';
 
 export type ObjectIconType =
   | 'idea'
@@ -16,6 +16,9 @@ export type ObjectIconType =
   | 'secret'
   | 'credential'
   | 'totp'
+  | 'flow'
+  | 'workspace'
+  | 'coupon'
   | 'logo';
 
 export type ShareCardProps = {
@@ -235,6 +238,9 @@ const OBJECT_DEFAULTS: Record<string, { color: string; icon: ObjectIconType }> =
   secret: { color: '#6366F1', icon: 'vault' },
   credential: { color: '#6366F1', icon: 'vault' },
   totp: { color: '#6366F1', icon: 'totp' },
+  flow: { color: '#6366F1', icon: 'flow' },
+  workspace: { color: '#818CF8', icon: 'workspace' },
+  coupon: { color: '#34D399', icon: 'coupon' },
   logo: { color: '#6366F1', icon: 'logo' },
 };
 
@@ -387,6 +393,64 @@ function ObjectIconComponent({
           <path d="m9 12 2 2 4-4" />
         </svg>
       );
+    case 'flow':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          width={size}
+          height={size}
+          fill="none"
+          stroke={color}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ display: 'flex' }}
+        >
+          <rect x="3" y="3" width="6" height="6" rx="1.5" />
+          <rect x="15" y="15" width="6" height="6" rx="1.5" />
+          <rect x="3" y="15" width="6" height="6" rx="1.5" />
+          <path d="M9 6h4a2 2 0 0 1 2 2v7" />
+          <path d="M6 9v6" />
+        </svg>
+      );
+    case 'workspace':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          width={size}
+          height={size}
+          fill="none"
+          stroke={color}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ display: 'flex' }}
+        >
+          <rect width="7" height="7" x="3" y="3" rx="1.5" />
+          <rect width="7" height="7" x="14" y="3" rx="1.5" />
+          <rect width="7" height="7" x="3" y="14" rx="1.5" />
+          <rect width="7" height="7" x="14" y="14" rx="1.5" />
+        </svg>
+      );
+    case 'coupon':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          width={size}
+          height={size}
+          fill="none"
+          stroke={color}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ display: 'flex' }}
+        >
+          <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z" />
+          <path d="M13 5v2" />
+          <path d="M13 17v2" />
+          <path d="M13 11v2" />
+        </svg>
+      );
     default:
       return <KylrixLogo size={size} />;
   }
@@ -425,11 +489,11 @@ export function renderKylrixShareCard({
   mediaDataUrl,
 }: ShareCardProps) {
   const palette = ACCENTS[accent];
-  const compactChips = chips.filter(Boolean).slice(0, 3);
+  const compactChips = chips.filter(Boolean).slice(0, 4);
   const targetMedia = mediaDataUrl || previewImageDataUrl || null;
   const isProfile = cardType === 'profile';
   const isObject = cardType === 'object' || Boolean(objectIcon);
-  const shortDesc = clampText(description, 90);
+  const shortDesc = clampText(description, 110);
   const displayOwner = ownerName || productLabel;
   const initial = displayOwner.replace(/^@/, '').slice(0, 1).toUpperCase() || 'K';
 
@@ -502,6 +566,7 @@ export function renderKylrixShareCard({
           borderRadius: '52px',
           background: `${iconColor}15`,
           border: `1.5px solid ${iconColor}40`,
+          boxShadow: `0 24px 90px ${palette.glow}`,
         }}
       >
         <ObjectIconComponent icon={config.icon} color={iconColor} size={124} />
@@ -547,6 +612,26 @@ export function renderKylrixShareCard({
           position: 'absolute',
           inset: 0,
           background: `radial-gradient(circle at 92% 48%, ${palette.glow} 0%, rgba(10,9,8,0) 40%)`,
+        }}
+      />
+
+      {/* Accent rail + inner frame for a finished, public-facing card. */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: '7px',
+          background: `linear-gradient(180deg, ${palette.solid} 0%, ${palette.solid}00 78%)`,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: '14px',
+          border: '1px solid rgba(255,255,255,0.06)',
+          borderRadius: '30px',
         }}
       />
 
