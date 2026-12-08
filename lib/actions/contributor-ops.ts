@@ -91,7 +91,7 @@ export async function verifyAndApplyContributorStatus(userId: string): Promise<C
     // Resolve GitHub username
     try {
       if (githubAccount.accessToken) {
-        const userRes = await fetch('https://api.github.com/user', { headers });
+        const userRes = await fetch('https://api.github.com/user', { headers, signal: AbortSignal.timeout(4_000) });
         if (userRes.ok) {
           const userData = await userRes.json();
           githubUsername = userData.login || null;
@@ -102,7 +102,7 @@ export async function verifyAndApplyContributorStatus(userId: string): Promise<C
     if (!githubUsername) {
       // Fallback: lookup by account ID if possible or public user endpoint
       try {
-        const uRes = await fetch(`https://api.github.com/user/${githubAccount.accountId}`, { headers });
+        const uRes = await fetch(`https://api.github.com/user/${githubAccount.accountId}`, { headers, signal: AbortSignal.timeout(4_000) });
         if (uRes.ok) {
           const uData = await uRes.json();
           githubUsername = uData.login || null;
@@ -124,7 +124,7 @@ export async function verifyAndApplyContributorStatus(userId: string): Promise<C
     const query = encodeURIComponent(`repo:Kylrix/kylrix is:pr is:merged author:${githubUsername} merged:>=${thirtyDaysAgo}`);
     const searchUrl = `https://api.github.com/search/issues?q=${query}`;
 
-    const searchRes = await fetch(searchUrl, { headers });
+    const searchRes = await fetch(searchUrl, { headers, signal: AbortSignal.timeout(4_000) });
     if (!searchRes.ok) {
       // Rate limit or transient error: never demote an existing grant here.
       return {

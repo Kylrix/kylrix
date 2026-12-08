@@ -345,7 +345,17 @@ export default function PublicFormClient({
             // Clear local draft from RxDB
             await LocalEngine.cacheDelete(`form_draft_${formId}`);
         } catch (err: any) {
-            setError(err.message || 'Failed to submit form. Please try again.');
+            const message = String(err?.message || '');
+            // Dev-only drift: the page kept server-action ids from before an HMR
+            // rebuild, so the server cannot resolve them (`undefined.apply`). The
+            // draft is already mirrored into LocalEngine, so a reload restores it
+            // and rebinds fresh action ids.
+            if (message.includes("reading 'apply'")) {
+                setError('Your saved draft is being restored after a dev-server update…');
+                setTimeout(() => window.location.reload(), 700);
+                return;
+            }
+            setError(message || 'Failed to submit form. Please try again.');
         } finally {
             setSubmitting(false);
         }

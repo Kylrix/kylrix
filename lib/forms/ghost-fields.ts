@@ -163,6 +163,13 @@ export function getEnabledGhostFields(formSettings: string | Record<string, any>
   return Array.isArray(parsed.ghostFields) ? parsed.ghostFields.filter((id) => typeof id === 'string' && id in GHOST_FIELDS_REGISTRY) : [];
 }
 
+// Telemetry is a nice-to-have; a submission must never wait on a slow GitHub
+// lookup. Each field gets a hard cap and an in-session cache so the mount-time
+// contributor check is not repeated on submit.
+const GHOST_RESOLVE_TIMEOUT_MS = 2_500;
+const GHOST_CACHE_TTL_MS = 10 * 60 * 1000;
+const ghostValueCache = new Map<string, { value: any; at: number }>();
+
 /**
  * Resolve telemetry data for enabled ghost fields during form submission.
  */
@@ -171,16 +178,33 @@ export async function resolveGhostFields(
   user: any
 ): Promise<Record<string, any>> {
   const result: Record<string, any> = {};
-  for (const key of enabledKeys) {
-    const fieldDef = GHOST_FIELDS_REGISTRY[key];
-    if (fieldDef) {
+  const uid = user?.$id || user?.id || 'anon';
+
+  await Promise.all(
+    enabledKeys.map(async (key) => {
+      const fieldDef = GHOST_FIELDS_REGISTRY[key];
+      if (!fieldDef) return;
+
+      const cacheKey = `${uid}:${key}`;
+      const cached = ghostValueCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < GHOST_CACHE_TTL_MS) {
+        result[key] = cached.value;
+        return;
+      }
+
       try {
-        result[key] = await fieldDef.resolve(user);
+        const value = await Promise.race([
+          Promise.resolve(fieldDef.resolve(user)),
+          new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), GHOST_RESOLVE_TIMEOUT_MS)),
+        ]);
+        if (value === undefined) return;
+        ghostValueCache.set(cacheKey, { value, at: Date.now() });
+        result[key] = value;
       } catch (err) {
         console.warn(`[GhostFields] Failed to resolve telemetry for ${key}:`, err);
         result[key] = 'Error resolving telemetry';
       }
-    }
-  }
+    })
+  );
   return result;
 }
