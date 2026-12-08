@@ -81,8 +81,12 @@ export function syncInstalledFlowsFromRemote(remoteFlowIds: string[], userId?: s
   // Authoritative active installs for this specific user account
   const authoritative = [...new Set(remoteFlowIds)];
   const targetUid = userId || currentFlowsUserId;
+  const previous = inMemoryInstalledIds;
+  const unchanged =
+    previous.length === authoritative.length && authoritative.every((id) => previous.includes(id));
   write(authoritative, targetUid);
-  if (typeof window !== 'undefined') {
+  // Only announce real changes; a no-op sync event re-triggers every listener.
+  if (!unchanged && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('kylrix:flows-changed', { detail: { action: 'sync', userId: targetUid } }));
   }
   return authoritative;

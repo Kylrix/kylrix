@@ -50,13 +50,21 @@ export function FlowRuntimeProvider({ children }: { children: ReactNode }) {
       });
     };
 
-    window.addEventListener('kylrix:flows-changed', refresh);
+    const onFlowsChanged = (event: Event) => {
+      // 'sync' is emitted by the runtime itself after hydrate/pull; re-hydrating
+      // on it creates an endless hydrate -> dispatch -> hydrate loop.
+      const action = (event as CustomEvent)?.detail?.action;
+      if (action === 'sync') return;
+      refresh();
+    };
+
+    window.addEventListener('kylrix:flows-changed', onFlowsChanged);
     window.addEventListener('kylrix:flow-navigate', onNavigate);
     window.addEventListener('kylrix:flow-mode', onMode);
     window.addEventListener('kylrix:flow-object-event', onObjectEvent);
     return () => {
       if (timer) clearTimeout(timer);
-      window.removeEventListener('kylrix:flows-changed', refresh);
+      window.removeEventListener('kylrix:flows-changed', onFlowsChanged);
       window.removeEventListener('kylrix:flow-navigate', onNavigate);
       window.removeEventListener('kylrix:flow-mode', onMode);
       window.removeEventListener('kylrix:flow-object-event', onObjectEvent);

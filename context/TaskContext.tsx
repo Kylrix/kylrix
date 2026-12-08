@@ -207,15 +207,29 @@ export const mapAppwriteTaskToTask = (doc: AppwriteTask): Task => {
       : {};
   } catch {}
   const metaArr = (key: string) => (Array.isArray(meta[key]) ? meta[key] : []);
+  // Turso rows store tags as a JSON string; older rows may be comma strings.
+  const normalizeTags = (value: any): string[] => {
+    if (Array.isArray(value)) return value.map((t) => String(t));
+    if (typeof value === 'string' && value.trim()) {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed.map((t) => String(t));
+      } catch {}
+      return value.split(',').map((t) => t.trim()).filter(Boolean);
+    }
+    return [];
+  };
+  const tags: string[] = raw.tags
+    ? normalizeTags(raw.tags)
+    : normalizeTags(Array.isArray(raw.labels) && raw.labels.length ? raw.labels : metaArr('labels'));
+  const sourceNoteIds = parseSourceNoteIdsFromTags(tags);
   // Extract project ID from tags if present (format: "project:ID")
-  const projectTag = raw.tags?.find((t: string) => String(t).startsWith('project:'));
+  const projectTag = tags.find((t) => t.startsWith('project:'));
   const rawProjectId = projectTag ? projectTag.split(':')[1] : (raw.projectId || raw.project_id || raw.workspaceId || 'inbox');
-  const userLabels = raw.tags
-    ? raw.tags.filter((t: string) => !String(t).startsWith('project:') && !String(t).startsWith('source:'))
-    : (Array.isArray(raw.labels) ? raw.labels : metaArr('labels'));
-  const linkedNotes = parseSourceNoteIdsFromTags(raw.tags || []).length
-    ? parseSourceNoteIdsFromTags(raw.tags || [])
-    : metaArr('linkedNotes');
+  const userLabels = tags.filter(
+    (t) => !t.startsWith('project:') && !t.startsWith('source:')
+  );
+  const linkedNotes = sourceNoteIds.length ? sourceNoteIds : metaArr('linkedNotes');
   const comments = Array.isArray(raw.comments)
     ? raw.comments.map((entry: any) => parseCommentEntry(entry))
     : metaArr('comments').map((entry: any) => parseCommentEntry(entry));
