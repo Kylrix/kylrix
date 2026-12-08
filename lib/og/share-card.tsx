@@ -641,7 +641,6 @@ export function renderKylrixShareCard({
           flexDirection: 'column',
           justifyContent: 'space-between',
           flex: 1,
-          zIndex: 1,
           minWidth: 0,
           paddingRight: '20px',
         }}
@@ -794,7 +793,6 @@ export function renderKylrixShareCard({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 1,
         }}
       >
         {rightGraphic}
