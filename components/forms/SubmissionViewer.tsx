@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { 
   Download, 
   Code, 
@@ -138,6 +138,17 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<ResponseSortOption>('newest');
   const [aiTriageActive, setAiTriageActive] = useState(false);
+  const mountedRef = useRef(true);
+  const submissionsRef = useRef<FormSubmissions[]>([]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    submissionsRef.current = submissions;
+  }, [submissions]);
 
   // Map of field IDs to labels
   const schemaMap = useMemo(() => {
@@ -153,8 +164,9 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
     }
   }, [formSchema]);
 
-  const fetchSubmissions = async () => {
-    setLoading(true);
+  const fetchSubmissions = async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) setLoading(true);
     setLoadError(null);
     try {
       const res = await FormsService.listSubmissions(formId);
@@ -167,9 +179,19 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
           return true;
         }
       });
+      if (!mountedRef.current) return;
       setSubmissions(nonDrafts);
+      submissionsRef.current = nonDrafts;
+      void FormsService.cacheSubmissions(formId, nonDrafts);
       setLoading(false);
     } catch (_e: any) {
+      if (!mountedRef.current) return;
+      if (silent) {
+        // Local copy stays on screen; the next open retries quietly.
+        console.warn('Failed to refresh responses; showing local copy', _e?.message || _e);
+        setLoading(false);
+        return;
+      }
       console.error('Failed to fetch submissions', _e);
       setLoadError(_e?.message || 'Could not load responses.');
       setLoading(false);
@@ -177,7 +199,22 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
   };
 
   useEffect(() => {
-    fetchSubmissions();
+    let cancelled = false;
+    const load = async () => {
+      // Local-first: paint the cached rows immediately, then revalidate only
+      // when the local copy is older than a minute.
+      const cached = await FormsService.getCachedSubmissions(formId).catch(() => null);
+      if (cancelled) return;
+      if (cached) {
+        setSubmissions(cached.rows);
+        submissionsRef.current = cached.rows;
+        setLoading(false);
+        if (cached.fresh) return;
+      }
+      await fetchSubmissions({ silent: Boolean(cached) });
+    };
+    void load();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formId]);
 
@@ -185,7 +222,11 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
     try {
       const status = read ? 'read' : 'unread';
       await FormsService.updateSubmission(id, { status } as any);
-      setSubmissions(prev => prev.map(s => s.$id === id ? { ...s, status } as any : s));
+      if (!mountedRef.current) return;
+      const next = submissionsRef.current.map(s => s.$id === id ? { ...s, status } as any : s);
+      submissionsRef.current = next;
+      setSubmissions(next);
+      void FormsService.cacheSubmissions(formId, next);
     } catch (_e) {
       console.error("Failed to update read status", _e);
     }
@@ -195,7 +236,11 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
     try {
       const status = flagged ? 'flagged' : 'unread';
       await FormsService.updateSubmission(id, { status } as any);
-      setSubmissions(prev => prev.map(s => s.$id === id ? { ...s, status } as any : s));
+      if (!mountedRef.current) return;
+      const next = submissionsRef.current.map(s => s.$id === id ? { ...s, status } as any : s);
+      submissionsRef.current = next;
+      setSubmissions(next);
+      void FormsService.cacheSubmissions(formId, next);
     } catch (_e) {
       console.error("Failed to update flagged status", _e);
     }

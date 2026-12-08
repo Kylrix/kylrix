@@ -245,6 +245,36 @@ export const FormsService = {
     };
   },
 
+  /** Local-first Responses cache: render instantly, revalidate in the background. */
+  async getCachedSubmissions(formId: string): Promise<{ rows: any[]; fresh: boolean } | null> {
+    if (typeof window === 'undefined') return null;
+    try {
+      const { LocalEngine } = await import('@/lib/services/LocalEngine');
+      const { getCurrentUserSnapshot } = await import('@/lib/data');
+      const snap = getCurrentUserSnapshot();
+      const uid = snap?.$id || snap?.id || 'guest';
+      const key = `f_form_submissions_${uid}_${formId}`;
+      const rows = await LocalEngine.cacheGet<any[]>(key);
+      if (!Array.isArray(rows)) return null;
+      // Within a minute the local copy is current; skip the database entirely.
+      const freshRows = await LocalEngine.cacheGet<any[]>(key, 60_000);
+      return { rows, fresh: Array.isArray(freshRows) };
+    } catch {
+      return null;
+    }
+  },
+
+  async cacheSubmissions(formId: string, rows: any[]) {
+    if (typeof window === 'undefined') return;
+    try {
+      const { LocalEngine } = await import('@/lib/services/LocalEngine');
+      const { getCurrentUserSnapshot } = await import('@/lib/data');
+      const snap = getCurrentUserSnapshot();
+      const uid = snap?.$id || snap?.id || 'guest';
+      await LocalEngine.cacheSet(`f_form_submissions_${uid}_${formId}`, rows);
+    } catch {}
+  },
+
   async updateSubmission(submissionId: string, data: any) {
     if (typeof window !== 'undefined') {
       const { updateFormSubmissionSecure } = await import('@/lib/actions/secure-ops/projects');

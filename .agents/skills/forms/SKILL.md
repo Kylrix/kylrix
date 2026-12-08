@@ -18,6 +18,10 @@
    `form_submissions` read, `LIMIT 1000`). `FormsService.listSubmissions` calls it
    with `AbortSignal.timeout(45s)` and `SubmissionViewer` surfaces the error with a
    Retry button — never an unbounded spinner.
+
+   The read is also **cache-first** (see §6): a cached copy renders immediately and
+   the network call is skipped entirely while the local copy is under 60s old.
+
    This is a scoped exception to the "no new `app/api` product endpoints" guardrail:
    the action path is the broken surface; keep the route thin and never grow it into
    a REST surface (use Server Actions for writes).
@@ -50,3 +54,22 @@
 `payload` is a JSON string keyed by field id; array answers (checkbox) are arrays.
 `submitterName` is derived server-side (`submitter_id` or `Anonymous`) and is not a
 column. CSV/JSON export is client-side from the already-loaded rows.
+
+## 6. Local-first responses cache (do not regress into DB-per-open)
+
+`FormsService.getCachedSubmissions` / `cacheSubmissions` store the non-draft rows in
+LocalEngine under `f_form_submissions_<uid>_<formId>` (user-scoped so accounts never
+see each other's cache).
+
+`SubmissionViewer` mounts cache-first:
+
+1. Read LocalEngine and paint the rows immediately (`loading = false`).
+2. If the local copy is newer than 60s, **return without touching the network** —
+   tab switches and drawer re-opens must not hammer Turso.
+3. Otherwise revalidate silently via the GET route; on success replace state and the
+   cache. A silent failure keeps the cached rows on screen (offline-tolerant); only
+   a cold, cache-less failure shows the error + Retry UI.
+4. Read/flag toggles update state, `submissionsRef`, and the cache together.
+
+Never gate the tab on a network read when a cache entry exists, and never write an
+empty array over a good cache on a transient failure.

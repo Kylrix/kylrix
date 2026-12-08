@@ -14,6 +14,8 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - **Soft Merge**: When remote data arrives, reconcile with pending local modifications to avoid overwriting uncommitted edits.
 - **Detail Views Must Not Auto-Save Blindly**: Edit forms hold draft state in memory or dedicated draft stores until user save/commit, preventing mid-typing remote overwrite clobbers.
 - **Read-Through TablesDB Row Cache**: Server and client data layers utilize row caching with coalesced inflight queries to eliminate thundering herd requests.
+- **Never call a server action on drawer/detail open**: if the list row or a LocalEngine entry exists, render from it. In dev every action invocation re-renders the page RSC, so open-path actions stall the whole drawer; see `forms` SKILL for the canonical fix.
+- **Reads are cache-first and bounded**: hydrate from LocalEngine immediately, skip the network while the cache is younger than ~60s, otherwise revalidate silently and replace the cache. Never clear a good cache on a transient failure. Bound every read with `AbortSignal.timeout(...)` and surface an explicit error + Retry state instead of an endless spinner.
 
 ## 3. Cascading-on-Demand (CoD) & Client-Side Filtering
 - Prefer fetching clean baseline entity sets and applying fast client-side filtering/sorting for pinned and shared views rather than complex, brittle multi-compound database queries.
