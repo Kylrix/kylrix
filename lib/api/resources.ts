@@ -363,6 +363,7 @@ async function linkObjectToWorkspace(
         projectId,
         entityKind,
         entityId,
+        userId,
         role: 'member',
         metadata: metadata ? (typeof metadata === 'string' ? metadata : JSON.stringify(metadata)) : null,
         createdAt: now,
