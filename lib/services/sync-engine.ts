@@ -231,7 +231,16 @@ function goalRevisionOf(task: any): string {
   const u = task.updatedAt;
   if (!u) return '';
   try {
-    if (typeof u === 'string') return u.trim();
+    // markPending stores revisions as ISO strings (`Date#toISOString`), but live
+    // goal payloads carry Date objects. String(date) never equals the queued
+    // ISO revision, so ack() refused every flush and runCycle re-upserted the
+    // same rows forever. Normalize dates/epochs to ISO; leave opaque revision
+    // tokens untouched.
+    if (u instanceof Date) return Number.isNaN(u.getTime()) ? '' : u.toISOString();
+    if (typeof u === 'number') {
+      const d = new Date(u);
+      return Number.isNaN(d.getTime()) ? String(u) : d.toISOString();
+    }
     return String(u ?? '').trim();
   } catch {
     return '';

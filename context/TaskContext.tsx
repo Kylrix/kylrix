@@ -1571,8 +1571,9 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       }
       void persistGoalsLocalCopy(state.userId, updatedList);
 
-      // Primary write to Turso substrate
-      if (ownerId && ownerId !== 'guest') {
+      // Primary write to Turso substrate. `pending: false` means the payload
+      // came from a remote refresh/confirm — never write it back.
+      if (isPending && ownerId && ownerId !== 'guest') {
         void import('@/lib/actions/turso-ops').then(({ upsertGoalTurso }) => {
           upsertGoalTurso({
             id: mergedGoal.id,

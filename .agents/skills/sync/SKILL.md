@@ -94,3 +94,12 @@ Shared pages (`/idea/[id]`, `/form/[id]`, `/goal/[id]`, `/vault/<id>`) are serve
 
 - `lib/data/config.ts` still exposes Appwrite collection IDs (`PASSWORD_MANAGER.IDENTITIES = 'identities'`). Any such ID must exist in `TABLE_MAP` (`lib/db/repository.ts`) **and** as a live Turso table, or `createRowSecure` throws `Table not mapped: "<id>"` (500) while reads quietly fall back to local.
 - `identities` (E2E identity blobs: `user_id`, `identity_type`, `label`, `public_key`, `passkey_blob`) is now mapped and live. `solve` = add Drizzle block → `TABLE_MAP` alias → `turso-schema.sql` DDL → apply additively to Turso with `CREATE TABLE IF NOT EXISTS`.
+
+## 11. Queue ack revisions must be byte-identical (infinite upsert storm)
+
+`markPending(key, revision, payload)` stores `String(revision)`, and `ack(key, flushedRevision)` refuses to clear the item unless the strings match exactly (that guard exists so a flush never drops a newer edit queued mid-flight). The goal flush path derived its ack revision from the live payload (`goalRevisionOf(payload)`), but live goals carry `updatedAt` as a `Date`; `String(date)` ("Wed Dec 08 2026 ...") never equals the queued ISO revision. Every flush succeeded server-side yet never acked, so `runCycle`/watchdog re-upserted the same rows forever — the "I didn't touch my goals but everything is being upserted every second" storm.
+
+- `goalRevisionOf` MUST normalize `Date`/epoch values with `toISOString()`; opaque non-date revision strings pass through verbatim.
+- Never derive an ack revision from a payload field that is also stored as an object; always mirror the exact value handed to `markPending`.
+- The other flush paths (`note`, `cred`, `totp`, `form`, `event`) ack with `queuedRevision` and are not affected — keep it that way.
+- `pushLiveGoal(..., { pending: false })` means the payload came from a remote refresh/confirm, not a user edit: it may mirror locally and `markConfirmed`, but must NOT call `upsertGoalTurso` again.
