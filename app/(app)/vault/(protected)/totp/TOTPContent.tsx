@@ -583,7 +583,14 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
   }, [user?.id, user?.$id, activeWorkspace?.id, activeWorkspace?.isPersonal]);
 
   useEffect(() => {
-    const activeUserId = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || 'guest';
+    const authUid = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || '';
+    // Auth not resolved yet: the guest pass paints an empty list, then refetches
+    // when the real user lands. Keep the skeleton instead.
+    if (!authUid) {
+      setLoading(true);
+      return undefined;
+    }
+    const activeUserId = authUid;
     const currentWsId = activeWorkspace?.isPersonal ? 'personal' : activeWorkspace?.id || 'personal';
     const targetWsId = activeWorkspace?.isPersonal ? undefined : activeWorkspace?.id;
     let isCancelled = false;
@@ -601,44 +608,33 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
           setTotpCodes(cached as any);
           setLoading(false);
         }
+
+        // Local-first: a copy younger than a minute is authoritative — no DB read.
+        const fresh = await LocalEngine.cacheGet<any[]>(cacheKey, 60_000);
+        if (Array.isArray(fresh) && !isCancelled) {
+          if (fresh.length > 0) setTotpCodes(fresh as any);
+          setLoading(false);
+          return;
+        }
       } catch {}
 
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        let rows: any[] = [];
-        if (activeUserId !== 'guest') {
-          rows = await LocalEngine.query<any[]>(
-            cacheKey,
-            async () => {
-              const { listVaultTotps } = await import('@/lib/actions/client-ops');
-              const res = await listVaultTotps(activeUserId, targetWsId);
-              return (res.rows || []).map((row: any) => ({ ...row, $id: row.$id || row.id }));
-            },
-            {
-              ttl: 1000 * 60 * 5,
-            }
-          );
-        } else {
-          rows = (await LocalEngine.cacheGet<any[]>(guestFallbackKey)) || (await LocalEngine.cacheGet<any[]>('f_totp_list_guest')) || [];
-        }
+        const rows: any[] = await LocalEngine.query<any[]>(
+          cacheKey,
+          async () => {
+            const { listVaultTotps } = await import('@/lib/actions/client-ops');
+            const res = await listVaultTotps(activeUserId, targetWsId);
+            return (res.rows || []).map((row: any) => ({ ...row, $id: row.$id || row.id }));
+          },
+          {
+            ttl: 60_000,
+          }
+        );
 
         if (!isCancelled) {
-          setTotpCodes(rows as any);
-        }
-
-        // Break stale cache lock: background fetch from Turso
-        if (activeUserId !== 'guest') {
-          void (async () => {
-            try {
-              const { listVaultTotps } = await import('@/lib/actions/client-ops');
-              const res = await listVaultTotps(activeUserId, targetWsId);
-              if (res?.rows && !isCancelled) {
-                const refreshed = (res.rows || []).map((row: any) => ({ ...row, $id: row.$id || row.id }));
-                setTotpCodes(refreshed as any);
-                void LocalEngine.cacheSet(cacheKey, refreshed);
-              }
-            } catch {}
-          })();
+          // Never let an empty response wipe a known-good local list.
+          setTotpCodes((prev) => (rows.length === 0 && prev.length > 0 ? prev : (rows as any)));
         }
       } catch (err: any) {
         console.error('[TOTP] Failed to load direct TOTP secrets:', err);

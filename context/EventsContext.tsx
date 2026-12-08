@@ -74,7 +74,8 @@ import { registerLiveEventGetter } from '@/lib/sync/pending-sync-bridge';
 
 export function EventsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const userId = (user as any)?.id || user?.$id || 'guest';
+  const authUserId = (user as any)?.id || user?.$id || null;
+  const userId = authUserId || 'guest';
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -98,31 +99,45 @@ export function EventsProvider({ children }: { children: ReactNode }) {
   }, [events]);
 
   const loadEvents = useCallback(async () => {
+    // Auth not resolved yet: running with the guest uid paints an empty list,
+    // then refetches when the real user lands. Keep the skeleton instead.
+    if (!authUserId) return;
     try {
-      // 1. Instant 0ms local copy hydration
+      // 1. Instant local copy hydration — LocalEngine cache first (memory-hot),
+      // then the RxDB events store only if the cache has nothing.
+      const cacheKey = `f_events_list_${userId}`;
       let localItems: any[] = [];
       try {
-        const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
-        const db = await getRxDB();
-        const selector = userId !== 'guest' ? { selector: { userId: { $eq: userId } } } : undefined;
-        localItems = (await db.events.find(selector).exec()).map((d: any) => d.toJSON());
-      } catch {
-        localItems = [];
-      }
-
-      const cacheKey = `f_events_list_${userId}`;
-      if (localItems.length === 0) {
         const [userList, unPrefixedList, guestList] = await Promise.all([
           LocalEngine.cacheGet<any[]>(cacheKey).catch(() => null),
           LocalEngine.cacheGet<any[]>('f_events_list').catch(() => null),
           LocalEngine.cacheGet<any[]>('f_events_list_guest').catch(() => null),
         ]);
         localItems = (userList?.length ? userList : (unPrefixedList?.length ? unPrefixedList : guestList)) || [];
+      } catch {}
+
+      if (localItems.length === 0) {
+        try {
+          const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
+          const db = await getRxDB();
+          const selector = userId !== 'guest' ? { selector: { userId: { $eq: userId } } } : undefined;
+          localItems = (await db.events.find(selector).exec()).map((d: any) => d.toJSON());
+        } catch {
+          localItems = [];
+        }
       }
 
       if (localItems.length > 0) {
         setEvents(localItems.map(mapRemoteEvent));
         setIsLoading(false);
+      }
+
+      // Local-first: a copy younger than a minute is authoritative — no DB read.
+      const fresh = await LocalEngine.cacheGet<any[]>(cacheKey, 60_000).catch(() => null);
+      if (Array.isArray(fresh)) {
+        if (fresh.length > 0) setEvents(fresh.map(mapRemoteEvent));
+        setIsLoading(false);
+        return;
       }
 
       // 2. Fetch remote and merge using timestamp comparison & pending guards
@@ -155,7 +170,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [userId]);
+  }, [authUserId, userId]);
 
   useEffect(() => {
     void loadEvents();

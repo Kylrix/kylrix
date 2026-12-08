@@ -166,7 +166,13 @@ function DashboardPageContent() {
   };
 
   const loadAllCredentials = useCallback(async (background = false, cursorToUse: string | null = null, force = false) => {
-    const activeUserId = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || 'guest';
+    const authUid = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || '';
+    // Auth not resolved yet: painting an empty vault here is the empty-flash bug.
+    if (!authUid) {
+      setLoading(true);
+      return;
+    }
+    const activeUserId = authUid;
     if (!background && !cursorToUse) setLoading(true);
     if (cursorToUse) setLoadingMore(true);
 
@@ -191,6 +197,15 @@ function DashboardPageContent() {
           }
           setLoading(false);
         }
+
+        // Local-first: a copy younger than a minute is authoritative — no DB read.
+        const fresh = await LocalEngine.cacheGet<any[]>(cacheKey, 60_000);
+        if (Array.isArray(fresh) && fresh.length > 0) {
+          setHasMore(fresh.length === 50);
+          setNextCursor(fresh.length === 50 ? (fresh[fresh.length - 1] as any).$id : null);
+          setLoading(false);
+          return;
+        }
       } catch {}
     }
 
@@ -212,7 +227,7 @@ function DashboardPageContent() {
               })) as Credentials[]);
             },
             {
-              ttl: 1000 * 60 * 5,
+              ttl: 60_000,
               force,
             }
           );
@@ -251,9 +266,10 @@ function DashboardPageContent() {
   }, [loadingMore, hasMore, nextCursor, loadAllCredentials]);
 
   const hydrateVaultData = useCallback(async () => {
+    // Cache-first: loadAllCredentials hydrates from LocalEngine and only hits the
+    // network when the local copy is stale. Forcing a second read here made every
+    // visit refetch from Turso.
     await loadAllCredentials(false, null, false);
-    // Break stale cache lock: background revalidation from Turso
-    void loadAllCredentials(true, null, true);
   }, [loadAllCredentials]);
 
   useEffect(() => {

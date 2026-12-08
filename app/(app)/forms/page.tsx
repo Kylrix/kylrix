@@ -146,7 +146,11 @@ export default function FormsDashboard() {
     }, [isResourcePinned]);
 
     const fetchForms = useCallback(async (showLoading = true) => {
-        const userId = (user as any)?.id || user?.$id || 'guest';
+        // Auth not resolved yet: the guest pass would paint an empty grid, then
+        // refetch when the real user lands. Keep the skeleton instead.
+        const authId = (user as any)?.id || user?.$id;
+        if (!authId) return;
+        const userId = authId;
         const isStateEmpty = formsRef.current.length === 0;
         if (showLoading && isStateEmpty) setLoading(true);
 
@@ -184,15 +188,23 @@ export default function FormsDashboard() {
                 setOfflineDrafts([]);
             }
 
-            if (userId === 'guest') return;
+            // Local-first: a copy younger than a minute is authoritative — no DB read.
+            const freshKey = workspaceKey || `f_forms_list_${userId}`;
+            const fresh = await LocalEngine.cacheGet<any[]>(freshKey, 60_000).catch(() => null);
+            if (Array.isArray(fresh) && fresh.length > 0) return;
 
             const res = await FormsService.listUserForms(userId);
             const remoteRows = Array.isArray(res) ? res : (res?.rows || []);
 
             if (Array.isArray(remoteRows)) {
                 const activeRemote = remoteRows.filter(isFormActive);
-                const currentFormsMap = new Map(formsRef.current.map((f) => [f.$id || (f as any).id, f]));
                 const activeLocal = items.filter(isFormActive);
+                // Never let an empty server response wipe a known-good local grid.
+                if (activeRemote.length === 0 && activeLocal.length > 0) {
+                    setForms(sortForms(activeLocal as unknown as Forms[]));
+                    return;
+                }
+                const currentFormsMap = new Map(formsRef.current.map((f) => [f.$id || (f as any).id, f]));
                 const localItemsMap = new Map(activeLocal.map((f) => [f.$id || (f as any).id, f]));
 
                 const mergedMap = new Map<string, Forms>();
