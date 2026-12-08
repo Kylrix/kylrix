@@ -5,6 +5,7 @@ import { runWithSurfaceContext } from '@/lib/runtime/surface-context';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'lhr1';
 
 async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
   const { path: rawPath = [] } = await ctx.params;

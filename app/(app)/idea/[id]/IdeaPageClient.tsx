@@ -203,7 +203,13 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
             if (role !== 'none') {
               setAccess({ role: role as any, note: decrypted });
             }
-          } catch {}
+          } catch {
+            // Encrypted without a usable key: still show the locked shell instead of spinning.
+            const role = computeRole(cachedRaw, user?.$id);
+            if (role !== 'none') {
+              setAccess({ role: role as any, note: cachedRaw });
+            }
+          }
         },
         fetchRemote: async () => {
           const { getSharedNoteData } = await import('@/lib/actions/client-ops');

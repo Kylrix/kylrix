@@ -65,6 +65,10 @@ export const metadata: Metadata = {
     'ory-verify': 'orynth-9809db1def8b427d8c82b09db6ae2bac',
   }};
 
+// Turso lives in aws-eu-west-1; run data-heavy server code beside it so DB
+// roundtrips are intra-region instead of crossing the Atlantic on every query.
+export const preferredRegion = 'lhr1';
+
 export const viewport: Viewport = {
   themeColor: '#161412',
   width: 'device-width',

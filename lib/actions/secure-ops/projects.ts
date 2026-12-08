@@ -1,9 +1,12 @@
 'use server';
 
+import { after } from 'next/server';
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
+import { getEcosystemUrl } from '@/lib/constants';
+import { dispatchEmail } from '@/lib/services/internal/emailDispatch';
 import {
   ProjectSchema
 } from '@/lib/validations/schemas';
@@ -118,6 +121,26 @@ export async function submitPublicFormDataSecure(input: {
   const formId = String(input?.formId || '').trim();
   if (!formId) throw new Error('formId is required');
 
+  // Validate liveness and resolve the owner in one read. Submissions used to be
+  // accepted blindly and the owner notification ran through an authenticated
+  // server action that failure for anonymous submitters.
+  const formRows = await db
+    .select({
+      userId: schema.forms.userId,
+      creatorId: schema.forms.creatorId,
+      title: schema.forms.title,
+      isPublic: schema.forms.isPublic,
+      isPublished: schema.forms.isPublished,
+      status: schema.forms.status,
+    })
+    .from(schema.forms)
+    .where(eq(schema.forms.id, formId))
+    .limit(1);
+  const form = formRows[0];
+  if (!form) throw new Error('Form not found');
+  const live = Boolean(form.isPublic || form.isPublished || form.status === 'published');
+  if (!live) throw new Error('This form is not accepting submissions.');
+
   const submissionId = `sub_${ulid()}`;
   const nowIso = new Date().toISOString();
 
@@ -141,6 +164,29 @@ export async function submitPublicFormDataSecure(input: {
     isTrash: false,
     createdAt: nowIso,
   }).onConflictDoNothing();
+
+  const ownerId = form.userId || form.creatorId || null;
+  if (ownerId) {
+    // Dispatch after the response so the submitter never waits on email delivery.
+    try {
+      after(() =>
+        dispatchEmail({
+          eventType: 'form_response_submitted',
+          sourceApp: 'flow',
+          actorName: input.submitterId || 'Anonymous',
+          actorId: input.submitterId || null,
+          recipientIds: [ownerId],
+          resourceId: formId,
+          resourceTitle: form.title || 'Form',
+          resourceType: 'form',
+          templateKey: 'flow:form-response-submitted',
+          ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${submissionId}`,
+          ctaText: 'View submission detail',
+          metadata: { submissionId },
+        }).catch(() => {}),
+      );
+    } catch {}
+  }
 
   return {
     $id: submissionId,

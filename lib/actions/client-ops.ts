@@ -248,22 +248,23 @@ export async function listTags(userId?: string) {
   return listTagsSecure(userId, jwt);
 }
 
+// Public reads resolve the caller from cookies inside the action (`getActor`
+// reads headers), so asking the browser for a fresh JWT first only added a
+// full createJWT roundtrip to every shared view. Server-rendered data and the
+// action's own session lookup are authoritative.
 export async function getSharedNoteData(noteId: string) {
-  const jwt = await getJwt();
   const { getSharedNoteDataSecure } = await import('./secure-ops');
-  return getSharedNoteDataSecure(noteId, jwt);
+  return getSharedNoteDataSecure(noteId);
 }
 
 export async function getSharedGoalData(goalId: string) {
-  const jwt = await getJwt();
   const { getPublicGoalDataSecure } = await import('./secure-ops');
-  return getPublicGoalDataSecure(goalId, jwt);
+  return getPublicGoalDataSecure(goalId);
 }
 
 export async function getPublicFormData(formId: string) {
-  const jwt = await getJwt();
   const { getPublicFormDataSecure } = await import('./secure-ops');
-  return getPublicFormDataSecure(formId, jwt);
+  return getPublicFormDataSecure(formId);
 }
 
 export async function submitPublicFormData(input: {

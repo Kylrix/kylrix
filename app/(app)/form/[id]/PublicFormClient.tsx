@@ -104,9 +104,10 @@ export default function PublicFormClient({
                         setLoading(false);
                     },
                     fetchRemote: async () => {
+                        // One action, no second lookup. The public read already
+                        // resolves owner previews from the session cookie.
                         const publicForm = await getPublicFormData(formId).catch(() => null);
-                        if (publicForm) return publicForm as unknown as Forms;
-                        return await FormsService.getForm(formId);
+                        return (publicForm as unknown as Forms) || null;
                     },
                     isAccessibleRemote: (data, uid) => {
                         let settings: any = {};

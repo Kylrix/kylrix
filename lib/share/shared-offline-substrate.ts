@@ -213,7 +213,29 @@ export const SharedOfflineSubstrate = {
       return;
     }
 
-    // 1. Instant 0ms Offline Pass / Initial Data Reconciliation
+    // 0. Server-rendered snapshot wins. It was fetched moments ago on the
+    // server, so re-hitting a server action here only added latency. This is
+    // the difference between an instant shared page and a multi-second one.
+    if (
+      options.initialData &&
+      (options.initialData as any).isTrash !== true &&
+      (options.initialData as any).isDeleted !== true
+    ) {
+      const accessible = options.isAccessibleRemote
+        ? options.isAccessibleRemote(options.initialData, currentUserId)
+        : true;
+      if (accessible) {
+        try {
+          await this.saveShared<T>(kind, id, options.initialData);
+        } catch {}
+        const ownerId = resolveResourceOwnerId(options.initialData as Record<string, unknown>);
+        const isOwner = Boolean(currentUserId && ownerId && currentUserId === ownerId);
+        onLocalHit?.(options.initialData, isOwner);
+        return;
+      }
+    }
+
+    // 1. Instant 0ms Offline Pass
     let hadLocalHit = false;
 
     try {
@@ -221,13 +243,6 @@ export const SharedOfflineSubstrate = {
       if (offlineHit && offlineHit.data) {
         hadLocalHit = true;
         onLocalHit?.(offlineHit.data, offlineHit.isOwner);
-      } else if (options.initialData) {
-        // No local cache hit, but server-rendered initialData exists
-        hadLocalHit = true;
-        await this.saveShared<T>(kind, id, options.initialData);
-        const ownerId = resolveResourceOwnerId(options.initialData as Record<string, unknown>);
-        const isOwner = Boolean(currentUserId && ownerId && currentUserId === ownerId);
-        onLocalHit?.(options.initialData, isOwner);
       }
     } catch {}
 

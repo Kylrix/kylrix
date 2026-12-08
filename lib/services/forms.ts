@@ -62,7 +62,8 @@ export const FormsService = {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
         const { getCurrentUserSnapshot } = await import('@/lib/data');
-        const cached = (await LocalEngine.cacheGet<any>(`f_form_schema_${formId}`).catch(() => null))
+        const cached = (await LocalEngine.cacheGet<any>(`shared_resource:form:${formId}`).catch(() => null))
+          || (await LocalEngine.cacheGet<any>(`f_form_schema_${formId}`).catch(() => null))
           || (await LocalEngine.cacheGet<any>(`f_form_${formId}_${getCurrentUserSnapshot()?.$id || 'guest'}`).catch(() => null));
         if (cached && !cached.isTrash) return cached;
       } catch {}
@@ -153,45 +154,26 @@ export const FormsService = {
   },
 
   async submitForm(formId: string, payload: string, userId?: string) {
-    const form = await FormsService.getForm(formId);
+    if (typeof window !== 'undefined') {
+      // One roundtrip, full stop. The secure action validates the form is live
+      // and schedules the owner notification after responding, so the submit
+      // button resolves as soon as the row is written.
+      const { submitPublicFormData } = await import('@/lib/actions/client-ops');
+      return await submitPublicFormData({
+        formId,
+        payload,
+        submitterId: userId || null,
+        status: 'unread',
+      });
+    }
 
+    const form = await FormsService.getForm(formId);
     if (form.status !== 'published' && !form.isPublic && !form.isGuest) {
       throw new Error('This form is not accepting submissions.');
     }
 
     const submissionId = ulid();
     const nowIso = new Date().toISOString();
-
-    if (typeof window !== 'undefined') {
-      // Browser callers must go through the server action; the local db client has no credentials.
-      const { submitPublicFormData } = await import('@/lib/actions/client-ops');
-      const created = await submitPublicFormData({
-        formId,
-        payload,
-        submitterId: userId || null,
-        status: 'unread',
-      });
-      if (form.userId) {
-        try {
-          await sendKylrixEmailNotification({
-            eventType: 'form_response_submitted',
-            sourceApp: 'flow',
-            actorName: userId || 'Anonymous',
-            recipientIds: [form.userId],
-            resourceId: formId,
-            resourceTitle: form.title || 'Form',
-            resourceType: 'form',
-            templateKey: 'flow:form-response-submitted',
-            ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${created?.$id || created?.id || submissionId}`,
-            ctaText: 'View submission detail',
-            metadata: { submissionId: created?.$id || created?.id || submissionId },
-          });
-        } catch (e) {
-          console.error('[Forms] Failed to queue submission email', e);
-        }
-      }
-      return created;
-    }
 
     await db.insert(schema.formSubmissions).values({
       id: submissionId,
@@ -206,25 +188,21 @@ export const FormsService = {
     });
 
     if (form.userId) {
-      try {
-        await sendKylrixEmailNotification({
-          eventType: 'form_response_submitted',
-          sourceApp: 'flow',
-          actorName: userId || 'Anonymous',
-          recipientIds: [form.userId],
-          resourceId: formId,
-          resourceTitle: form.title || 'Form',
-          resourceType: 'form',
-          templateKey: 'flow:form-response-submitted',
-          ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${submissionId}`,
-          ctaText: 'View submission detail',
-          metadata: {
-            submissionId,
-          },
-        });
-      } catch (e) {
-        console.error('[Forms] Failed to queue submission email', e);
-      }
+      void sendKylrixEmailNotification({
+        eventType: 'form_response_submitted',
+        sourceApp: 'flow',
+        actorName: userId || 'Anonymous',
+        recipientIds: [form.userId],
+        resourceId: formId,
+        resourceTitle: form.title || 'Form',
+        resourceType: 'form',
+        templateKey: 'flow:form-response-submitted',
+        ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${submissionId}`,
+        ctaText: 'View submission detail',
+        metadata: {
+          submissionId,
+        },
+      }).catch((e) => console.error('[Forms] Failed to queue submission email', e));
     }
 
     return { $id: submissionId, id: submissionId, formId, submitterId: userId || null, payload };

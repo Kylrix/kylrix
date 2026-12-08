@@ -6,8 +6,12 @@ export async function sendKylrixEmailNotification(payload: Record<string, unknow
     let jwt: string | undefined;
     if (typeof window !== 'undefined') {
       try {
-        const res = await account.createJWT();
-        jwt = res.jwt;
+        // Never let auth token minting block a user-facing write.
+        const res = await Promise.race([
+          account.createJWT().catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+        jwt = res?.jwt;
       } catch (e) {
         console.warn('[email-notifications] Failed to generate JWT:', e);
       }

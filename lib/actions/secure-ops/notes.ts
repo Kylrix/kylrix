@@ -12,36 +12,62 @@ import { ulid } from '@/lib/utils/ulid';
 
 const { getActor, verifyNotePermission } = shared;
 
-async function hydrateSharedNoteRow(noteId: string) {
+function shapeSharedNoteRow(r: any) {
+  let tags: string[] = [];
+  try {
+    tags = typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags || []);
+  } catch {
+    tags = [];
+  }
+  return {
+    $id: r.id,
+    id: r.id,
+    title: r.title,
+    content: r.content,
+    userId: r.userId,
+    isPublic: Boolean(r.isPublished || r.isPublic),
+    isGuest: Boolean(r.isGuest ?? true),
+    isWorkspace: Boolean(r.isWorkspace),
+    dek: r.dek || null,
+    metadata: r.metadata || null,
+    tags,
+    attachments: [],
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export async function getSharedNoteDataSecure(noteId: string, jwt?: string) {
+  const validatedJwt = JWTSchema.parse(jwt);
+  const actor = await getActor(validatedJwt).catch(() => null);
+
+  // Single row read: the same read used to run twice (permission check + hydrate).
+  let row: any = null;
   try {
     const { getNoteTurso } = await import('@/lib/actions/turso-ops');
     const tursoRes = await getNoteTurso(noteId);
     if (tursoRes.success && tursoRes.row && !tursoRes.row.isTrashed) {
-      const r = tursoRes.row as any;
-      let tags: string[] = [];
-      try {
-        tags = typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags || []);
-      } catch {
-        tags = [];
-      }
-      return {
-        $id: r.id,
-        id: r.id,
-        title: r.title,
-        content: r.content,
-        userId: r.userId,
-        isPublic: Boolean(r.isPublished || r.isPublic),
-        isGuest: Boolean(r.isGuest ?? true),
-        isWorkspace: Boolean(r.isWorkspace),
-        dek: r.dek || null,
-        metadata: r.metadata || null,
-        tags,
-        attachments: [],
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      };
+      row = tursoRes.row;
     }
   } catch {}
+
+  if (row) {
+    const readable =
+      Boolean(row.isPublished || row.isPublic || row.isGuest) ||
+      Boolean(actor?.$id && row.userId === actor.$id);
+    if (readable) return shapeSharedNoteRow(row);
+  }
+
+  if (actor?.$id) {
+    const allowed = await verifyNotePermission(noteId, actor.$id, 'viewer').catch(() => false);
+    if (allowed) {
+      const { getNoteTurso } = await import('@/lib/actions/turso-ops');
+      const fresh = await getNoteTurso(noteId).catch(() => null);
+      const freshRow = fresh?.success ? (fresh.row as any) : null;
+      if (freshRow && !freshRow.isTrashed) return shapeSharedNoteRow(freshRow);
+    }
+  }
+
   return null;
 }
 
@@ -56,20 +82,9 @@ async function canReadSharedNoteSecure(noteId: string, actorId?: string | null) 
   } catch {}
 
   if (actorId) {
-    const allowed = await verifyNotePermission(noteId, actorId, 'viewer');
-    if (allowed) return true;
+    return await verifyNotePermission(noteId, actorId, 'viewer').catch(() => false);
   }
   return false;
-}
-
-export async function getSharedNoteDataSecure(noteId: string, jwt?: string) {
-  const validatedJwt = JWTSchema.parse(jwt);
-  const actor = await getActor(validatedJwt).catch(() => null);
-
-  const canRead = await canReadSharedNoteSecure(noteId, actor?.$id);
-  if (!canRead) return null;
-
-  return await hydrateSharedNoteRow(noteId);
 }
 
 export async function getNoteSecondaryObjectPreviewSecure(

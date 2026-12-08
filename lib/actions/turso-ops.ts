@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
-import { invalidateRowCache } from '@/lib/actions/secure-ops/shared';
+import { invalidateRowCache, getActor } from '@/lib/actions/secure-ops/shared';
 import { CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
 import { createReadCache } from '@/lib/server/read-cache';
 import { verifyInternalWriteCapability } from '@/lib/security/internal-capabilities';
@@ -660,18 +660,24 @@ export const resolveAllUserIds = cache(async function resolveAllUserIds(userId: 
  * Server-internal callers (webhooks, cron jobs, API routes) carry no action header and
  * get `undefined`, so they keep working unchanged.
  */
-async function directActionCallerId(): Promise<string | null | undefined> {
+async function directActionCallerIdUncached(): Promise<string | null | undefined> {
   try {
     const { headers } = await import('next/headers');
     const hdrs = await headers();
     if (!hdrs.get('next-action')) return undefined;
-    const { auth } = await import('@/lib/auth/better-auth');
-    const session = await auth.api.getSession({ headers: hdrs }).catch(() => null);
-    return session?.user?.id || null;
+    // Reuse the request-scoped actor lookup from secure-ops instead of a second
+    // Better Auth session query per row read. Pass `undefined` explicitly so the
+    // React cache key matches secure-ops' `getActor(jwt)` calls.
+    const actor = await getActor(undefined);
+    return actor?.$id || null;
   } catch {
     return undefined;
   }
 }
+
+// Dedupe the Better Auth session lookup within one request/action; callers such as
+// getNoteTurso previously triggered it twice per read.
+const directActionCallerId = cache(directActionCallerIdUncached);
 
 async function enforceDirectActionScope(userId?: string | null): Promise<void> {
   if (!userId || userId === 'guest' || userId === 'thread') return;

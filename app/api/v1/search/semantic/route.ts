@@ -4,6 +4,7 @@ import { resolveApiActor, requireScope } from '@/lib/api/guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const preferredRegion = 'lhr1';
 
 // Vector ids are namespaced per user so a shared index can never mix tenants.
 function scopedVectorId(userId: string, id: string): string {

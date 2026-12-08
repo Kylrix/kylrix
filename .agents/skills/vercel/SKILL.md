@@ -21,3 +21,7 @@ description: Safe Vercel CLI workflows, production and preview deployment guidel
   `printf '%s' "$VALUE" | vercel env add NAME production --force`
 - `master` is the Production Branch, so preview adds targeting it fail (`--git-branch master` → "Cannot set Production Branch ... for a Preview Environment Variable"). Add production vars only.
 - `KYLRIX_INTERNAL_JOBS_SECRET` (64 chars, same as `.env.local`) is set in production — the internal jobs route returns 503 without it.
+
+## 3. Function Region Must Match the Database (CRITICAL)
+- Turso/libSQL lives in `aws-eu-west-1` (Ireland). Vercel functions default to `iad1` (US East), so every DB query paid a transatlantic roundtrip; pages with several server actions stacked to many seconds.
+- `app/layout.tsx` exports `export const preferredRegion = 'lhr1'` (applies to the whole route tree), and each `app/api/**/route.ts` that touches the DB exports it too. Keep new data-heavy route handlers aligned; do not remove this from the root layout.
