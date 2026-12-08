@@ -87,3 +87,8 @@ Shared pages (`/idea/[id]`, `/form/[id]`, `/goal/[id]`, `/vault/<id>`) are serve
 - **Session lookups are request-cached.** `getActor` (React `cache`) is the single source of the acting user. `directActionCallerId` in `turso-ops.ts` reuses it instead of calling `auth.api.getSession` a second time per action.
 - **Form submit is one action, server-validated.** `FormsService.submitForm` (browser) must NOT pre-read the form from cache (the old cache-key mismatch is what produced "form not found"). `submitPublicFormDataSecure` validates liveness + resolves the owner in a single `forms` read, inserts the submission, and dispatches the owner email via `after()` so the button resolves on the insert. Never await email/JWT minting inside the submit path.
 - **Region alignment**: Turso is `aws-eu-west-1`, so `app/layout.tsx` and the API route handlers export `preferredRegion = 'lhr1'`. Keep this when adding data-heavy routes; `iad1` functions paid a transatlantic roundtrip per query.
+
+## Appwrite-era table IDs that still surface at runtime
+
+- `lib/data/config.ts` still exposes Appwrite collection IDs (`PASSWORD_MANAGER.IDENTITIES = 'identities'`). Any such ID must exist in `TABLE_MAP` (`lib/db/repository.ts`) **and** as a live Turso table, or `createRowSecure` throws `Table not mapped: "<id>"` (500) while reads quietly fall back to local.
+- `identities` (E2E identity blobs: `user_id`, `identity_type`, `label`, `public_key`, `passkey_blob`) is now mapped and live. `solve` = add Drizzle block → `TABLE_MAP` alias → `turso-schema.sql` DDL → apply additively to Turso with `CREATE TABLE IF NOT EXISTS`.

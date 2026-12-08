@@ -1085,6 +1085,19 @@ export const securityLogs = sqliteTable('security_logs', {
   createdAt: text('created_at').notNull(),
 });
 
+export const identities = sqliteTable('identities', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  identityType: text('identity_type').notNull().default('e2e_connect'),
+  label: text('label'),
+  publicKey: text('public_key'),
+  passkeyBlob: text('passkey_blob'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const keyMapping = sqliteTable('key_mapping', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),

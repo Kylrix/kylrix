@@ -357,6 +357,8 @@ const TABLE_MAP: Record<string, any> = {
   'security_logs': schema.securityLogs,
   'keymapping': schema.keyMapping,
   'key_mapping': schema.keyMapping,
+  'identities': schema.identities,
+  'identity': schema.identities,
   'userresourcepins': schema.userResourcePins,
   'user_resource_pins': schema.userResourcePins,
   'extensions': schema.extensions,

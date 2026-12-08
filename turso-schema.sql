@@ -451,6 +451,19 @@ CREATE TABLE key_mapping (
       created_at TEXT
     , resource_id TEXT, resource_type TEXT, grantee TEXT, wrapped_key TEXT, is_public INTEGER DEFAULT 0, is_guest INTEGER DEFAULT 0, is_shared INTEGER DEFAULT 0, encrypted_key TEXT, key_hash TEXT);
 
+CREATE TABLE IF NOT EXISTS identities (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    identity_type TEXT NOT NULL DEFAULT 'e2e_connect',
+    label TEXT,
+    public_key TEXT,
+    passkey_blob TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_identities_user_type ON identities(user_id, identity_type);
+
 CREATE TABLE keychain (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
