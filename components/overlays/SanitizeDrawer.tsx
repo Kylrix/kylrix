@@ -64,13 +64,14 @@ export function SanitizeDrawer({
         await LocalEngine.cacheSet(cacheKey, responses);
       }
 
-      setTotalScanned(responses.length);
+      const responseRows = responses || [];
+      setTotalScanned(responseRows.length);
 
       // 3. Local Sanitization Engine: Detect spam, duplicates, junk
       const detected: DetectedIssue[] = [];
       const seenPayloads = new Map<string, string>(); // normalized payload -> first submissionId
 
-      for (const res of responses) {
+      for (const res of responseRows) {
         let parsedPayload: Record<string, any> = {};
         try {
           parsedPayload = JSON.parse(res.payload || '{}');

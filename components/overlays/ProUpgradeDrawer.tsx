@@ -267,7 +267,7 @@ export function ProUpgradeDrawer() {
             </span>
           </div>
 
-          {/* Payment Method Step: Crypto (BlockBee) vs Card (Bachs) */}
+          {/* Payment Method Step: Crypto (BlockBee) vs Card (Kelviq) */}
           <div className="space-y-2">
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-white block px-1">
               Payment Method
@@ -315,7 +315,7 @@ export function ProUpgradeDrawer() {
                   )}
                 </div>
                 <p className="text-[10px] text-white/50 m-0 leading-tight font-sans">
-                  Debit / credit card
+                  Debit / credit card via Kelviq
                 </p>
               </button>
             </div>

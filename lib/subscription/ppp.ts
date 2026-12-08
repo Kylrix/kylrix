@@ -45,6 +45,17 @@ export function getYearlyDiscountedPrice(tier: SubscriptionTier | string): numbe
   return getTierMonthlyPrice(tier) * 10;
 }
 
+/**
+ * Kelviq's production yearly plans are $105/$525 — 12.5% off, i.e. 10.5
+ * monthly units. Keep this aligned with the Kelviq plan prices; card totals
+ * must match what the hosted checkout actually charges.
+ */
+const CARD_YEARLY_MONTHS_CHARGED = 10.5;
+
+export function getCardYearlyDiscountedPrice(tier: SubscriptionTier | string): number {
+  return Math.round(getTierMonthlyPrice(tier) * CARD_YEARLY_MONTHS_CHARGED * 100) / 100;
+}
+
 /** Free months bundled in for each full 12-month block (2 per year). */
 export function getBundledFreeMonths(months: number): number {
   if (months < 12) return 0;
@@ -63,7 +74,8 @@ export function calculateTotalSubscriptionPrice(
   if (months >= 12) {
     const years = Math.floor(months / 12);
     const remainingMonths = months % 12;
-    const total = years * 10 * unitPrice + remainingMonths * unitPrice;
+    const yearlyUnits = method === 'CARD' ? CARD_YEARLY_MONTHS_CHARGED : 10;
+    const total = years * yearlyUnits * unitPrice + remainingMonths * unitPrice;
     return Math.round(total * 100) / 100;
   }
 

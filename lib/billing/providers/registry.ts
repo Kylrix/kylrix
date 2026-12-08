@@ -3,6 +3,8 @@
  *
  * Upstream ships only:
  *   - blockbee  (hosted crypto checkout via fetch — no npm package)
+ *   - kelviq    (hosted card subscriptions for Pro/Teams)
+ *   - bachs     (legacy hosted card checkout, kept as a fallback)
  *   - stub      (no processor; for AGPL self-host / local dev)
  *
  * Forks that need another processor (Stripe, BTCPay, etc.) must:
@@ -16,11 +18,13 @@ import { parseEnvCsv } from '@/lib/config/env-flags';
 import type { BillingProviderAdapter } from '@/lib/billing/providers/types';
 import { BlockBeeBillingAdapter } from '@/lib/billing/providers/blockbee';
 import { BachsBillingAdapter } from '@/lib/billing/providers/bachs';
+import { KelviqBillingAdapter } from '@/lib/billing/providers/kelviq';
 import { StubBillingAdapter } from '@/lib/billing/providers/stub';
 import { PaymentMethod } from '@/lib/billing/types';
 
 const BUILTIN_ADAPTERS: BillingProviderAdapter[] = [
   new BlockBeeBillingAdapter(),
+  new KelviqBillingAdapter(),
   new BachsBillingAdapter(),
   new StubBillingAdapter(),
 ];
@@ -85,6 +89,9 @@ export function resolveCardBillingAdapter(): BillingProviderAdapter {
     }
     return adapter;
   }
+
+  const kelviq = getBillingAdapter('kelviq');
+  if (kelviq && kelviq.isConfigured()) return kelviq;
 
   const bachs = getBillingAdapter('bachs');
   if (bachs && bachs.isConfigured()) return bachs;

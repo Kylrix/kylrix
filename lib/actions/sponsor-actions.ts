@@ -40,15 +40,14 @@ export async function createSponsorshipCheckoutAction(input: {
   const user = await getAuthenticatedUserForBillingAction({ jwt }).catch(() => null);
   const userId = user?.$id || 'guest_sponsor';
 
-  const paymentMethod = String(method).toUpperCase() === PaymentMethod.CRYPTO
-    ? PaymentMethod.CRYPTO
-    : PaymentMethod.CARD;
+  if (String(method).toUpperCase() === PaymentMethod.CARD) {
+    throw new Error('Crypto is the only supported payment method for sponsorships.');
+  }
+  const paymentMethod = PaymentMethod.CRYPTO;
   const adapter = resolveBillingAdapterForMethod(paymentMethod);
   if (adapter.id === 'stub' || !adapter.isConfigured()) {
     throw new Error(
-      paymentMethod === PaymentMethod.CARD
-        ? 'Card sponsorship checkout is not configured for this deployment. Choose crypto instead.'
-        : 'Crypto sponsorship checkout requires a configured crypto billing provider (e.g. blockbee).',
+      'Crypto sponsorship checkout requires a configured crypto billing provider (e.g. blockbee).',
     );
   }
 

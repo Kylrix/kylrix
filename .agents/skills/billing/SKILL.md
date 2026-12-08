@@ -1,6 +1,6 @@
 ---
 name: billing
-description: BlockBee Pro/Teams crypto checkout, subscription ledgers, discount coupons, and $KYLRIX token minting ledger.
+description: BlockBee crypto checkout, Kelviq card subscriptions for Pro/Teams, subscription ledgers, discount coupons, and $KYLRIX token minting ledger.
 ---
 
 # Billing, Subscriptions & Token Ledger
@@ -34,3 +34,15 @@ description: BlockBee Pro/Teams crypto checkout, subscription ledgers, discount 
 - Ecosystem AI/agentic is available on every plan and metered by `compute_balances`: paid (ledger/staff) seeds `tier='pro'` with 100,000 tokens; free seeds `tier='free'` with 10,000. BYOK calls bypass metering and the plan check entirely.
 - Do NOT reintroduce a hard `AI_REQUIRES_PRO` block in `lib/actions/ai.ts` / `lib/actions/agentic.ts` or a client gate in `lib/agentic/access.ts` — plans gate **scale** (custom workspaces via `createProjectSecure`, agent keys, sharing), not whether the personal workspace can use agents.
 - Unmetered direct-LLM surfaces (`executeSidekickAction`'s `generateLLMCompletion`) stay Pro-gated; only metered paths are open to free accounts.
+
+## 6. Kelviq Card Subscriptions (Pro/Teams)
+- Provider: `@kelviq/node-sdk`, server client in `lib/billing/kelviq/client.ts` (`KELVIQ_SERVER_API_KEY` + `environmentFromEnv(KELVIQ_ENV)`). `KELVIQ_CLIENT_API_KEY` is public checkout config only.
+- Adapter: `lib/billing/providers/kelviq.ts` (method `CARD`). Registry prefers Kelviq over Bachs whenever `KELVIQ_SERVER_API_KEY` is set. Bachs remains a fallback.
+- Plan mapping (`lib/billing/kelviq/plans.ts`): app `PRO_MONTH|PRO_YEAR|TEAMS_MONTH|TEAMS_YEAR` → Kelviq `pro|teams` + `MONTHLY|YEARLY`. Kelviq has no 2–11 month periods; card checkouts clamp to 1 or 12 months. Crypto keeps arbitrary prepaid months.
+- `customerId` is always the signed-in user id read server-side. Never accept it from a request body. Gift fulfilment keeps the payer on the checkout but writes the subscription row to `metadata.giftRecipientId`.
+- Webhook route is `app/api/webhooks/kelviq/route.ts` (the path configured in `KELVIQ_WEBHOOK_URL`). It must read `await request.text()` raw, call `validateEvent(rawBody, headers, KELVIQ_WEBHOOK_SECRET)`, return **403** on `WebhookVerificationError`, and dedupe by event id in `billing_webhook_logs` (provider `kelviq`).
+- Fulfilment: `checkout.completed` writes/extends the `subscriptions` row, syncs prefs/profiles, invalidates the entitlement cache, marks the pending `billing_transactions` row completed, and notifies. `subscription.created/updated/plan_changed` sync status/period; `subscription.cancelled` expires at `end_date`. `invoice.payment_failed` only logs — keep access while Kelviq retries.
+- Periods come from Kelviq `billing_period_start_time` / `billing_period_end_time` (snake_case in webhooks, camelCase in SDK models). Both aliases are read; a missing end date must never create a non-expiring row.
+- Customer portal: `GET /api/kelviq/portal` → `portal.createSession({customerId})`, redirect to `${customerPortalUrl}?token=...`. A 400 means the customer record has no email: create it once with `customers.create` and retry.
+- Sponsorships stay crypto-only. `SponsorPanel` renders the Card tile disabled with "Crypto is the only supported method for sponsors", and `createSponsorshipCheckoutAction` rejects `CARD` server-side even if a client sends it.
+- Entitlement helper `kelviqHasFeature(customerId, featureId)` fails closed. Published `pro`/`teams` plans declare no feature flags today, so it returns false until features are added in Kelviq.

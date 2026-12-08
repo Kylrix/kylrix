@@ -38,6 +38,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@google/generative-ai": "^0.24.1",
+    "@kelviq/node-sdk": "3.0.0-beta.1",
     "@lezer/highlight": "^1.2.5",
     "@libsql/client": "^0.18.0",
     "@noble/ed25519": "^3.2.0",

@@ -80,7 +80,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `inbox` | Inboxes (conversations) + channels: implicit `general` (NULL `channel_id`), per-channel local caching, workspace inbox `ws-<workspaceId>`, membership, and realtime fan-out. |
 | `workspace` | Workspaces UI over `projects` table, `project_objects` join mapping, workspace filtering, and workflow engine. |
 | `flows` | Live flow/plugin system: manifests, triggers, action registry, scoped bindings, client + server runtimes, UI slots, marketplace, and MCP management tools. |
-| `billing` | BlockBee Pro/Teams crypto checkout, subscription ledger, coupons, and $KYLRIX token ledger minting. |
+| `billing` | BlockBee crypto checkout, Kelviq card subscriptions for Pro/Teams, subscription ledger, coupons, and $KYLRIX token ledger minting. |
 | `notifications` | Email + Telegram delivery pipeline, Maileroo sending-key vs account-key trap, queue semantics, and inline-send debugging. |
 | `collaboration` | Universal resource sharing (notes, goals, events, forms, vault, flows, workspaces) via the polymorphic `collaborators` table; invite/accept/remove pipeline, inbox notifications, REST + MCP surfaces. |
 | `forms` | Form detail drawer + responses + live preview: no server actions on the open path, authenticated submissions GET, `status`-only read/flag state, inline `PublicFormClient preview` rendering, and preview submit guards. |

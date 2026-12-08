@@ -26,7 +26,7 @@ import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { account } from '@/lib/data';
 import { createBillingCheckoutSessionAction } from '@/lib/actions/billing/billing';
 import { recordPaymentIntentAction } from '@/lib/actions/billing/payment-intent';
-import { calculateTotalSubscriptionPrice, getBundledFreeMonths, getYearlyDiscountedPrice, getYearlyListPrice } from '@/lib/subscription/ppp';
+import { calculateTotalSubscriptionPrice, getBundledFreeMonths, getCardYearlyDiscountedPrice, getYearlyDiscountedPrice, getYearlyListPrice } from '@/lib/subscription/ppp';
 import { getPublicProductName } from '@/lib/config/product-client';
 import { getPublicPricingPlansOrDefault, type PublicPricingPlan } from '@/lib/config/pricing-plans-client';
 
@@ -112,21 +112,32 @@ export function PricingDrawer({
     [selectedPlan, defaultLedger],
   );
   const yearlyDiscountedPrice = useMemo(
-    () => getYearlyDiscountedPrice(selectedPlan?.ledgerKey || defaultLedger),
-    [selectedPlan, defaultLedger],
+    () => (paymentMethod === 'CARD'
+      ? getCardYearlyDiscountedPrice(selectedPlan?.ledgerKey || defaultLedger)
+      : getYearlyDiscountedPrice(selectedPlan?.ledgerKey || defaultLedger)),
+    [selectedPlan, defaultLedger, paymentMethod],
   );
-  const freeMonthsIncluded = useMemo(() => getBundledFreeMonths(months), [months]);
-  const isYearly = months >= 12;
+  // Kelviq card subscriptions only bill MONTHLY or YEARLY.
+  const cardBilledMonths = months >= 12 ? 12 : 1;
+  const billedMonths = paymentMethod === 'CARD' ? cardBilledMonths : months;
+  const freeMonthsIncluded = useMemo(() => getBundledFreeMonths(billedMonths), [billedMonths]);
+  const isYearly = billedMonths >= 12;
 
   const totalPrice = useMemo(() => {
-    return calculateTotalSubscriptionPrice(selectedPlan?.ledgerKey || defaultLedger, months, paymentMethod);
-  }, [months, selectedPlan, defaultLedger, paymentMethod]);
+    return calculateTotalSubscriptionPrice(selectedPlan?.ledgerKey || defaultLedger, billedMonths, paymentMethod);
+  }, [billedMonths, selectedPlan, defaultLedger, paymentMethod]);
 
   const updateMonths = useCallback((newMonths: number) => {
     const clamped = Math.max(1, Math.min(24, newMonths));
     setMonths(clamped);
     setMonthsInput(String(clamped));
   }, []);
+
+  useEffect(() => {
+    if (paymentMethod === 'CARD' && months !== 1 && months !== 12) {
+      updateMonths(months >= 12 ? 12 : 1);
+    }
+  }, [paymentMethod, months, updateMonths]);
 
   const handleMonthsInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -149,6 +160,9 @@ export function PricingDrawer({
   };
 
   const proceedToCheckout = useCallback(async (planId: string, checkoutMonths: number, countryCode: string) => {
+    const effectiveMonths = paymentMethod === 'CARD'
+      ? (checkoutMonths >= 12 ? 12 : 1)
+      : checkoutMonths;
     setCheckoutLoading(true);
     try {
       const jwt = await account.createJWT().then((res: any) => res?.jwt || '').catch(() => undefined);
@@ -156,7 +170,7 @@ export function PricingDrawer({
         planId,
         method: paymentMethod,
         countryCode,
-        months: checkoutMonths,
+        months: effectiveMonths,
         giftRecipientId: giftRecipientId || undefined,
         giftRecipientName: giftRecipientName || undefined,
         jwt,
@@ -168,7 +182,7 @@ export function PricingDrawer({
         // Record intent for smart reminder
         await recordPaymentIntentAction({
           tier: selectedPlan?.ledgerKey || defaultLedger,
-          months: checkoutMonths,
+          months: effectiveMonths,
           planId,
           checkoutUrl: session.url,
           jwt,
@@ -197,6 +211,7 @@ export function PricingDrawer({
     try {
       const intent = JSON.parse(raw) as PendingCheckout;
       resumeAttemptedRef.current = true;
+      if (intent.paymentMethod) setPaymentMethod(intent.paymentMethod);
       if (intent.months) updateMonths(intent.months);
       if (intent.ledgerKey) setSelectedLedger(intent.ledgerKey);
       void proceedToCheckout(intent.planId, intent.months, intent.countryCode || 'US');
@@ -207,21 +222,22 @@ export function PricingDrawer({
 
   const handleSubscribe = () => {
     const ledger = selectedPlan?.ledgerKey || defaultLedger;
-    const planId = months >= 12 ? `${ledger}_YEAR` : `${ledger}_MONTH`;
+    const planId = billedMonths >= 12 ? `${ledger}_YEAR` : `${ledger}_MONTH`;
 
     if (!isAuthenticated) {
       const intent: PendingCheckout = {
         planId,
-        months,
+        months: billedMonths,
         countryCode: 'US',
         ledgerKey: ledger,
+        paymentMethod,
       };
       sessionStorage.setItem(CHECKOUT_CACHE_KEY, JSON.stringify(intent));
       openUnified('login');
       return;
     }
 
-    void proceedToCheckout(planId, months, 'US');
+    void proceedToCheckout(planId, billedMonths, 'US');
   };
 
   const productName = getPublicProductName();
@@ -356,56 +372,86 @@ export function PricingDrawer({
           )}
         </div>
 
-        {/* Duration Slider & Custom Number Stepper Well */}
+        {/* Duration: card is monthly/yearly via Kelviq, crypto supports prepaid months */}
         <div className="bg-[#0A0908] border border-white/6 rounded-2xl p-4 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[10px] text-white/55 font-bold uppercase tracking-wider">
-              Plan Duration (Months)
+              {paymentMethod === 'CARD' ? 'Billing Period' : 'Plan Duration (Months)'}
             </span>
 
-            {/* Custom Input Stepper with UP/DOWN Controls */}
-            <div className="flex items-center gap-1.5 bg-[#161412] border border-white/8 rounded-xl p-1">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={monthsInput}
-                onChange={handleMonthsInputChange}
-                onBlur={handleMonthsInputBlur}
-                className="w-8 text-center bg-transparent font-mono font-black text-sm text-white focus:outline-none"
-              />
-              <div className="flex flex-col gap-0.5 border-l border-white/8 pl-1">
-                <button
-                  type="button"
-                  onClick={() => updateMonths(months + 1)}
-                  disabled={months >= 24}
-                  className="w-4 h-3 flex items-center justify-center text-white/40 hover:text-white disabled:opacity-20 transition-colors cursor-pointer"
-                >
-                  <ChevronUp size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateMonths(months - 1)}
-                  disabled={months <= 1}
-                  className="w-4 h-3 flex items-center justify-center text-white/40 hover:text-white disabled:opacity-20 transition-colors cursor-pointer"
-                >
-                  <ChevronDown size={12} />
-                </button>
+            {paymentMethod === 'CRYPTO' && (
+              <div className="flex items-center gap-1.5 bg-[#161412] border border-white/8 rounded-xl p-1">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={monthsInput}
+                  onChange={handleMonthsInputChange}
+                  onBlur={handleMonthsInputBlur}
+                  className="w-8 text-center bg-transparent font-mono font-black text-sm text-white focus:outline-none"
+                />
+                <div className="flex flex-col gap-0.5 border-l border-white/8 pl-1">
+                  <button
+                    type="button"
+                    onClick={() => updateMonths(months + 1)}
+                    disabled={months >= 24}
+                    className="w-4 h-3 flex items-center justify-center text-white/40 hover:text-white disabled:opacity-20 transition-colors cursor-pointer"
+                  >
+                    <ChevronUp size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateMonths(months - 1)}
+                    disabled={months <= 1}
+                    className="w-4 h-3 flex items-center justify-center text-white/40 hover:text-white disabled:opacity-20 transition-colors cursor-pointer"
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          <input
-            type="range"
-            min={1}
-            max={24}
-            value={months}
-            onChange={(e) => updateMonths(Number(e.target.value))}
-            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#6366F1] focus:outline-none"
-          />
+          {paymentMethod === 'CARD' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => updateMonths(1)}
+                className={`py-2.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                  billedMonths === 1
+                    ? 'bg-[#161412] border-[#6366F1] ring-1 ring-[#6366F1] text-white'
+                    : 'bg-[#161412]/50 border-white/6 text-white/60 hover:border-white/20'
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => updateMonths(12)}
+                className={`py-2.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                  billedMonths === 12
+                    ? 'bg-[#161412] border-[#6366F1] ring-1 ring-[#6366F1] text-white'
+                    : 'bg-[#161412]/50 border-white/6 text-white/60 hover:border-white/20'
+                }`}
+              >
+                Yearly
+              </button>
+            </div>
+          ) : (
+            <input
+              type="range"
+              min={1}
+              max={24}
+              value={months}
+              onChange={(e) => updateMonths(Number(e.target.value))}
+              className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#6366F1] focus:outline-none"
+            />
+          )}
 
           {isYearly && (
             <p className="text-xs font-bold text-emerald-400">
-              {freeMonthsIncluded} {freeMonthsIncluded === 1 ? 'month' : 'months'} free included
+              {paymentMethod === 'CARD'
+                ? `Save $${(yearlyListPrice - yearlyDiscountedPrice).toFixed(2)}/year with Kelviq`
+                : `${freeMonthsIncluded} ${freeMonthsIncluded === 1 ? 'month' : 'months'} free included`}
             </p>
           )}
         </div>
@@ -414,7 +460,7 @@ export function PricingDrawer({
         <div className="p-5 rounded-2xl bg-[#0A0908] border border-white/6 text-center space-y-3">
           <div>
             <span className="text-white/40 text-[11px] font-bold block mb-1">
-              Total for {months} {months === 1 ? 'month' : 'months'}
+              Total for {billedMonths} {billedMonths === 1 ? 'month' : 'months'}
             </span>
             <span className="text-3xl md:text-4xl font-black text-white font-mono leading-none tracking-tight">
               ${totalPrice.toFixed(2)}
@@ -426,7 +472,9 @@ export function PricingDrawer({
             <span className="text-white/70 font-mono">${yearlyDiscountedPrice}</span>
             <span className="text-white/40">/year</span>
             <span className="text-white/20">·</span>
-            <span className="text-emerald-400">2 months free</span>
+            <span className="text-emerald-400">
+              {paymentMethod === 'CARD' ? 'Card yearly price' : '2 months free'}
+            </span>
           </div>
 
           <button

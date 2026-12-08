@@ -68,7 +68,7 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
   const [sponsorName, setSponsorName] = useState<string>('');
   const [sponsorUrl, setSponsorUrl] = useState<string>('');
   const [sponsorMessage, setSponsorMessage] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'CARD' | 'CRYPTO'>('CARD');
+  const [paymentMethod, setPaymentMethod] = useState<'CARD' | 'CRYPTO'>('CRYPTO');
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
 
@@ -292,27 +292,30 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('CARD')}
-                    className={`p-4 rounded-xl border text-left transition-all ${
-                      paymentMethod === 'CARD'
-                        ? 'bg-[#0A0908] border-[#6366F1] ring-1 ring-[#6366F1]'
-                        : 'bg-[#0A0908] border-white/[0.06] hover:border-white/20'
-                    }`}
+                    aria-disabled="true"
+                    onClick={() =>
+                      toast.error('Crypto is the only supported payment method for sponsorships.')
+                    }
+                    className="p-4 rounded-xl border border-white/[0.04] bg-[#0A0908]/60 text-left opacity-55 cursor-not-allowed relative"
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-2">
-                        <CreditCard className={`w-4 h-4 ${paymentMethod === 'CARD' ? 'text-[#818CF8]' : 'text-white/50'}`} />
-                        <span className="text-xs font-semibold text-white">Card</span>
+                        <CreditCard className="w-4 h-4 text-white/30" />
+                        <span className="text-xs font-semibold text-white/50">Card</span>
                       </div>
-                      {paymentMethod === 'CARD' && <span className="w-2 h-2 rounded-full bg-[#6366F1]" />}
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-white/35">
+                        Unavailable
+                      </span>
                     </div>
-                    <div className="text-[11px] text-white/50 leading-snug">Visa, Mastercard</div>
+                    <div className="text-[11px] text-white/35 leading-snug">
+                      Crypto is the only supported method for sponsors
+                    </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('CRYPTO')}
-                    className={`p-4 rounded-xl border text-left transition-all ${
+                    className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                       paymentMethod === 'CRYPTO'
                         ? 'bg-[#0A0908] border-[#6366F1] ring-1 ring-[#6366F1]'
                         : 'bg-[#0A0908] border-white/[0.06] hover:border-white/20'
@@ -329,9 +332,7 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
                   </button>
                 </div>
                 <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
-                  Card payments are processed by <span className="text-white/60">Kelviq</span> as merchant of record.
-                  See <a href="/terms-of-service" className="text-[#818CF8] hover:underline">Terms</a> and{' '}
-                  <a href="/refund-policy" className="text-[#818CF8] hover:underline">Refund Policy</a>.
+                  Sponsorships are crypto-only. Card payments are reserved for Pro and Teams subscriptions.
                 </p>
               </div>
 
@@ -456,9 +457,7 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
               {/* Submit Button */}
               <div className="pt-4 border-t border-white/[0.04] flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="text-[11px] text-white/50">
-                  {paymentMethod === 'CARD'
-                    ? 'Secure card checkout. Kelviq is the merchant of record.'
-                    : 'Processed via multi-chain BlockBee checkout (BTC, ETH, SOL, LTC, USDT, USDC).'}
+                  Processed via multi-chain BlockBee checkout (BTC, ETH, SOL, LTC, USDT, USDC). Crypto is the only supported sponsorship method.
                 </div>
                 <button
                   type="submit"
@@ -472,7 +471,7 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
                     </>
                   ) : (
                     <>
-                      <span>Proceed to {paymentMethod === 'CARD' ? 'Card' : 'Crypto'} Checkout (${currentAmount})</span>
+                      <span>Proceed to Crypto Checkout (${currentAmount})</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </>
                   )}

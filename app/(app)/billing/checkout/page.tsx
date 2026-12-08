@@ -33,9 +33,11 @@ function CheckoutContent() {
   const [initializing, setInitializing] = useState(false);
 
   const planId = searchParams.get('planId') || 'PRO_MONTH';
-  const months = parseInt(searchParams.get('months') || '1');
+  const rawMonths = parseInt(searchParams.get('months') || '1');
   const methodParam = (searchParams.get('method') || searchParams.get('paymentMethod') || 'CRYPTO').toUpperCase();
   const paymentMethod = (methodParam === 'CARD' ? 'CARD' : 'CRYPTO') as 'CARD' | 'CRYPTO';
+  // Kelviq card subscriptions bill monthly or yearly only.
+  const months = paymentMethod === 'CARD' ? (rawMonths >= 12 ? 12 : 1) : rawMonths;
   const giftRecipientId = searchParams.get('giftRecipientId') || '';
   const giftRecipientName = searchParams.get('giftRecipientName') || '';
   const giftMessage = searchParams.get('giftMessage') || '';
