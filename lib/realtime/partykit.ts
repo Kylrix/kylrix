@@ -24,6 +24,12 @@ interface ChannelSubscription {
 
 const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space';
 
+// When the relay is unreachable every mutation used to eat the full 1.5s abort
+// timeout (goals broadcast twice, so 3s per row). Trip a short cooldown on
+// network failure so writes stay fast and a dead relay stops being pounded.
+const RELAY_COOLDOWN_MS = 30_000;
+let relayCooldownUntil = 0;
+
 export function getRealtimeHost(): string {
   if (typeof process !== 'undefined') {
     const raw =
@@ -248,6 +254,8 @@ export async function broadcastRealtimeEvent(params: {
   payload: any;
   userId?: string | null;
 }): Promise<void> {
+  if (Date.now() < relayCooldownUntil) return;
+
   const host = getRealtimeHost();
   const dbId = params.databaseId || 'passwordManagerDb';
   const tableId = params.tableId;
@@ -296,5 +304,8 @@ export async function broadcastRealtimeEvent(params: {
       body,
       signal: AbortSignal.timeout(1500),
     });
-  } catch {}
+    relayCooldownUntil = 0;
+  } catch {
+    relayCooldownUntil = Date.now() + RELAY_COOLDOWN_MS;
+  }
 }

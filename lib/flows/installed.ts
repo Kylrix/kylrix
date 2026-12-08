@@ -98,51 +98,79 @@ export function clearInstalledFlowsMemory(): void {
   isHydrated = false;
 }
 
+// Every flows surface (context engine, drawer, flow page, runtime) mounts and
+// asks for installs. Without coalescing they each fire a server action per
+// mount/navigation. Share the in-flight pull and keep a short TTL so a single
+// mount storm costs one round trip.
+const PULL_COALESCE_MS = 60_000;
+let activePull: Promise<string[]> | null = null;
+let lastPullUserId: string | null = null;
+let lastPullAt = 0;
+
 export async function pullAndSyncUserFlowInstalls(targetUserId?: string | null): Promise<string[]> {
-  try {
-    let jwt: string | undefined;
-    let userId = targetUserId;
-    if (typeof window !== 'undefined') {
-      try {
-        const { account } = await import('@/lib/data');
-        const u = await account.get().catch(() => null);
-        if (u?.$id) userId = u.$id;
-        const tokenRes = await account.createJWT().catch(() => null);
-        jwt = tokenRes?.jwt;
-      } catch {}
-    }
+  if (activePull) return activePull;
 
-    if (!userId) {
-      clearInstalledFlowsMemory();
-      return [];
-    }
-
-    // Account switch: wipe stale previous account flows from RAM
-    if (currentFlowsUserId && currentFlowsUserId !== userId) {
-      inMemoryInstalledIds = [];
-      isHydrated = false;
-    }
-    currentFlowsUserId = userId;
-
-    // 1. Initial hydration from user-scoped RxDB / LocalEngine cache
-    if (!isHydrated) {
-      const cached = await LocalEngine.cacheGet<string[]>(getInstalledFlowsKey(userId));
-      if (Array.isArray(cached) && cached.length > 0) {
-        inMemoryInstalledIds = [...new Set(cached)];
-        isHydrated = true;
-      }
-    }
-
-    // 2. Fetch authoritative active installs from Server Action with client JWT
-    const res = await listMyFlowInstallsSecure(jwt);
-    if (res.success && Array.isArray(res.data)) {
-      const activeIds = res.data
-        .filter((row: any) => row.status === 'active')
-        .map((row: any) => String(row.flowId));
-      return syncInstalledFlowsFromRemote(activeIds, userId);
-    }
-  } catch {
-    // quiet fallback
+  const knownUid = targetUserId || currentFlowsUserId;
+  if (knownUid && knownUid === lastPullUserId && Date.now() - lastPullAt < PULL_COALESCE_MS) {
+    return inMemoryInstalledIds;
   }
-  return inMemoryInstalledIds;
+
+  const pull = (async () => {
+    try {
+      let jwt: string | undefined;
+      let userId = targetUserId;
+      if (typeof window !== 'undefined') {
+        try {
+          const { account } = await import('@/lib/data');
+          const u = await account.get().catch(() => null);
+          if (u?.$id) userId = u.$id;
+          const tokenRes = await account.createJWT().catch(() => null);
+          jwt = tokenRes?.jwt;
+        } catch {}
+      }
+
+      if (!userId) {
+        clearInstalledFlowsMemory();
+        return [];
+      }
+
+      // Account switch: wipe stale previous account flows from RAM
+      if (currentFlowsUserId && currentFlowsUserId !== userId) {
+        inMemoryInstalledIds = [];
+        isHydrated = false;
+      }
+      currentFlowsUserId = userId;
+
+      // 1. Initial hydration from user-scoped RxDB / LocalEngine cache
+      if (!isHydrated) {
+        const cached = await LocalEngine.cacheGet<string[]>(getInstalledFlowsKey(userId));
+        if (Array.isArray(cached) && cached.length > 0) {
+          inMemoryInstalledIds = [...new Set(cached)];
+          isHydrated = true;
+        }
+      }
+
+      // 2. Fetch authoritative active installs from Server Action with client JWT
+      const res = await listMyFlowInstallsSecure(jwt);
+      if (res.success && Array.isArray(res.data)) {
+        const activeIds = res.data
+          .filter((row: any) => row.status === 'active')
+          .map((row: any) => String(row.flowId));
+        return syncInstalledFlowsFromRemote(activeIds, userId);
+      }
+    } catch {
+      // quiet fallback
+    } finally {
+      lastPullUserId = currentFlowsUserId;
+      lastPullAt = Date.now();
+    }
+    return inMemoryInstalledIds;
+  })();
+
+  activePull = pull;
+  try {
+    return await pull;
+  } finally {
+    activePull = null;
+  }
 }

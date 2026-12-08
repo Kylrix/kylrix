@@ -1893,6 +1893,7 @@ export async function upsertGoalTurso(
         .select({
           userId: schema.goals.userId,
           title: schema.goals.title,
+          description: schema.goals.description,
           dueDate: schema.goals.dueDate,
           status: schema.goals.status,
           completedAt: schema.goals.completedAt,
@@ -1907,15 +1908,9 @@ export async function upsertGoalTurso(
     if (data.description !== undefined) {
       const incomingLength = textLength(data.description);
       if (incomingLength > CONTENT_LIMITS.goalDescription) {
-        let existingLength = 0;
-        try {
-          const rows = await db
-            .select({ description: schema.goals.description })
-            .from(schema.goals)
-            .where(eq(schema.goals.id, data.id))
-            .limit(1);
-          existingLength = textLength(rows[0]?.description);
-        } catch {}
+        // Reuse the row we already fetched; a second select here doubled the
+        // per-save round trips for long descriptions during backlog flushes.
+        const existingLength = textLength(existingGoal?.description);
         if (existingLength <= CONTENT_LIMITS.goalDescription) {
           return { success: false, error: tooLong(incomingLength, CONTENT_LIMITS.goalDescription, 'Goal description') };
         }
