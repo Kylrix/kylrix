@@ -1,5 +1,5 @@
 import React from 'react';
-import { getPublicFormDataSecure } from '@/lib/actions/secure-ops';
+import { getPublicFormDataSecure } from '@/lib/actions/secure-ops/projects';
 import PublicFormClient from './PublicFormClient';
 
 /**

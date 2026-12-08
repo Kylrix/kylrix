@@ -1630,30 +1630,51 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
     }
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
 
-    await db.transaction(async (tx) => {
-      for (const raw of items) {
-        if (!raw || !raw.id) continue;
-        const nowIso = new Date().toISOString();
-        const { insertPayload, updatePayload } = noteUpsertParts(raw as any, nowIso);
-        if (!insertPayload.id || !insertPayload.userId) continue;
+    // Same libSQL-over-HTTP rule as upsertGoalsBatchTurso: an interactive
+    // transaction that hits a constraint failure auto-rolls back server-side, the
+    // client's ROLLBACK then errors and the shared connection is poisoned. Write
+    // row-by-row so a single bad note cannot wedge auth/session reads or stall
+    // other writes for minutes.
+    const nowIso = new Date().toISOString();
+    const written: Array<{ insertPayload: any; updatePayload: any }> = [];
+    const failures: Array<{ id: string; error: string }> = [];
 
-        await tx.insert(schema.notes).values(insertPayload as any).onConflictDoUpdate({
+    for (const raw of items) {
+      if (!raw || !raw.id) continue;
+      const { insertPayload, updatePayload } = noteUpsertParts(raw as any, nowIso);
+      if (!insertPayload.id || !insertPayload.userId) continue;
+
+      try {
+        await db.insert(schema.notes).values(insertPayload as any).onConflictDoUpdate({
           target: schema.notes.id,
           set: updatePayload as any,
         });
-
-        await broadcastRealtimeEvent({
-          databaseId: 'turso',
-          tableId: 'ideas',
-          rowId: String(insertPayload.id),
-          action: 'update',
-          payload: { $id: insertPayload.id, ...insertPayload, ...updatePayload },
-          userId: String(insertPayload.userId),
-        }).catch(() => {});
+        written.push({ insertPayload, updatePayload });
+      } catch (rowErr: any) {
+        failures.push({ id: String(insertPayload.id), error: rowErr?.message || String(rowErr) });
       }
-    });
+    }
 
-    return { success: true, count: items.length };
+    for (const { insertPayload, updatePayload } of written) {
+      await broadcastRealtimeEvent({
+        databaseId: 'turso',
+        tableId: 'ideas',
+        rowId: String(insertPayload.id),
+        action: 'update',
+        payload: { $id: insertPayload.id, ...insertPayload, ...updatePayload },
+        userId: String(insertPayload.userId),
+      }).catch(() => {});
+    }
+
+    if (failures.length > 0) {
+      console.error('[turso-ops] upsertNotesBatchTurso row failures:', failures);
+    }
+
+    return {
+      success: failures.length === 0,
+      count: written.length,
+      ...(failures.length > 0 ? { failures } : {}),
+    };
   } catch (err: any) {
     console.error('[turso-ops] upsertNotesBatchTurso failed:', err);
     return { success: false, error: err.message };
@@ -1855,27 +1876,49 @@ export async function upsertGoalsBatchTurso(
     if (items[0]?.userId) invalidateResourceCache('goals', items[0].userId);
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
 
-    await db.transaction(async (tx) => {
-      for (const data of items) {
-        if (!data || !data.id) continue;
-        const { insertPayload, updatePayload } = goalUpsertParts(data as any, new Date().toISOString());
+    // libSQL over HTTP has no durable interactive transaction: if one row violates
+    // a constraint the server auto-rolls back, the follow-up ROLLBACK fails with
+    // "cannot rollback - no transaction is active", and the shared client is left
+    // wedged so even Better Auth session reads start failing — which surfaced as a
+    // multi-minute retry storm that stalled unrelated writes (form submits). Write
+    // row-by-row so one poisoned row can neither wedge the client nor block the batch.
+    const now = new Date().toISOString();
+    const written: Array<{ data: any; insertPayload: any; updatePayload: any }> = [];
+    const failures: Array<{ id: string; error: string }> = [];
 
-        await tx.insert(schema.goals).values(insertPayload as any).onConflictDoUpdate({
+    for (const data of items) {
+      if (!data || !data.id) continue;
+      try {
+        const { insertPayload, updatePayload } = goalUpsertParts(data as any, now);
+        await db.insert(schema.goals).values(insertPayload as any).onConflictDoUpdate({
           target: schema.goals.id,
           set: updatePayload as any,
         });
-
-        await broadcastRealtimeEvent({
-          tableId: 'tasks',
-          rowId: data.id,
-          action: 'update',
-          payload: { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId },
-          userId: data.userId,
-        }).catch(() => {});
+        written.push({ data, insertPayload, updatePayload });
+      } catch (rowErr: any) {
+        failures.push({ id: data.id, error: rowErr?.message || String(rowErr) });
       }
-    });
+    }
 
-    return { success: true, count: items.length };
+    for (const { data, insertPayload, updatePayload } of written) {
+      await broadcastRealtimeEvent({
+        tableId: 'tasks',
+        rowId: data.id,
+        action: 'update',
+        payload: { $id: data.id, ...insertPayload, ...updatePayload, userId: data.userId },
+        userId: data.userId,
+      }).catch(() => {});
+    }
+
+    if (failures.length > 0) {
+      console.error('[turso-ops] upsertGoalsBatchTurso row failures:', failures);
+    }
+
+    return {
+      success: failures.length === 0,
+      count: written.length,
+      ...(failures.length > 0 ? { failures } : {}),
+    };
   } catch (err: any) {
     console.error('[turso-ops] upsertGoalsBatchTurso failed:', err);
     return { success: false, error: err.message };

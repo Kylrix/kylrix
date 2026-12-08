@@ -55,8 +55,8 @@ export const FormsService = {
     }
 
     if (typeof window !== 'undefined') {
-      const { getPublicFormData } = await import('@/lib/actions/client-ops');
-      const doc = await getPublicFormData(formId).catch(() => null);
+      const { getPublicFormDataSecure } = await import('@/lib/actions/secure-ops/projects');
+      const doc = await getPublicFormDataSecure(formId).catch(() => null);
       if (doc) return doc as any;
       // Never touch the server db client from the browser (no credentials → hang).
       try {
@@ -158,8 +158,8 @@ export const FormsService = {
       // One roundtrip, full stop. The secure action validates the form is live
       // and schedules the owner notification after responding, so the submit
       // button resolves as soon as the row is written.
-      const { submitPublicFormData } = await import('@/lib/actions/client-ops');
-      return await submitPublicFormData({
+      const { submitPublicFormDataSecure } = await import('@/lib/actions/secure-ops/projects');
+      return await submitPublicFormDataSecure({
         formId,
         payload,
         submitterId: userId || null,

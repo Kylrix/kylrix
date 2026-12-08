@@ -2,20 +2,25 @@
 
 import React, { useEffect, useState } from 'react';
 import { Send, CheckCircle2, ArrowLeft, Crown } from 'lucide-react';
-import { FormsService } from '@/lib/services/forms';
-import { Forms } from '@/lib/data';
+import type { Forms } from '@/lib/data';
 import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fields';
 import { GhostFieldsNotice } from '@/components/forms/GhostFieldsNotice';
-import { createthreadNoteChat } from '@/lib/actions/client-ops';
-import { exportToMarkdown, exportToPDF } from '@/lib/utils/export';
-import UserSearch from '@/components/UserSearch';
-import { UsersService } from '@/lib/services/users';
-import { ChatService } from '@/lib/services/chat';
-import { createComment, getNote } from '@/lib/data';
-import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
 import toast from 'react-hot-toast';
+
+// Everything below is imported lazily on demand. The public form page must not
+// pull `client-ops`/`services` barrels into its module graph — importing them
+// registered ~480 server actions for this route, so the first submit paid for
+// compiling the entire backend surface.
+type SendSelectorProps = {
+    label: string;
+    placeholder: string;
+    selectedUsers: any[];
+    inlineResults: boolean;
+    onSelect: (user: any) => void | Promise<void>;
+    onRemove: () => void;
+};
 
 export default function PublicFormClient({
     formId,
@@ -34,6 +39,14 @@ export default function PublicFormClient({
     const [showSendSelector, setShowSendSelector] = useState(false);
     const [isSendingResponse, setIsSendingResponse] = useState(false);
     const [isContributor, setIsContributor] = useState(false);
+    const [SendSelector, setSendSelector] = useState<React.ComponentType<SendSelectorProps> | null>(null);
+
+    useEffect(() => {
+        if (!showSendSelector || SendSelector) return;
+        void import('@/components/UserSearch')
+            .then((m) => setSendSelector(() => m.default as unknown as React.ComponentType<SendSelectorProps>))
+            .catch(() => {});
+    }, [showSendSelector, SendSelector]);
 
     const isFeatureRequestForm = formId === '6aae3dab003a7247b90a' || formId === process.env.NEXT_PUBLIC_FEEDBACK_FORM_ID;
 
@@ -92,7 +105,7 @@ export default function PublicFormClient({
                 }
 
                 const { SharedOfflineSubstrate } = await import('@/lib/share/shared-offline-substrate');
-                const { getPublicFormData } = await import('@/lib/actions/client-ops');
+                const { getPublicFormDataSecure } = await import('@/lib/actions/secure-ops/projects');
 
                 await SharedOfflineSubstrate.syncSharedRoute<Forms>({
                     kind: 'form',
@@ -106,7 +119,7 @@ export default function PublicFormClient({
                     fetchRemote: async () => {
                         // One action, no second lookup. The public read already
                         // resolves owner previews from the session cookie.
-                        const publicForm = await getPublicFormData(formId).catch(() => null);
+                        const publicForm = await getPublicFormDataSecure(formId).catch(() => null);
                         return (publicForm as unknown as Forms) || null;
                     },
                     isAccessibleRemote: (data, uid) => {
@@ -184,8 +197,8 @@ export default function PublicFormClient({
                     }
 
                     try {
-                        const { getPublicFormData } = await import('@/lib/actions/client-ops');
-                        const publicForm = await getPublicFormData(formId).catch(() => null);
+                        const { getPublicFormDataSecure } = await import('@/lib/actions/secure-ops/projects');
+                        const publicForm = await getPublicFormDataSecure(formId).catch(() => null);
                         const source = publicForm || response.payload;
                         if (source) {
                             if (source.isPublic === false && source.isGuest === false && source.isPublished !== true && source.status !== 'published') {
@@ -340,7 +353,15 @@ export default function PublicFormClient({
                 submissionPayload._ghost = ghostData;
             }
 
-            await FormsService.submitForm(formId, JSON.stringify(submissionPayload));
+            // Submit through the single small action module, not the app-wide
+            // client-ops barrel: one insert, no extra service layer in between.
+            const { submitPublicFormDataSecure } = await import('@/lib/actions/secure-ops/projects');
+            await submitPublicFormDataSecure({
+                formId,
+                payload: JSON.stringify(submissionPayload),
+                submitterId: null,
+                status: 'unread',
+            });
             setSubmitted(true);
             // Clear local draft from RxDB
             await LocalEngine.cacheDelete(`form_draft_${formId}`);
@@ -358,6 +379,70 @@ export default function PublicFormClient({
             setError(message || 'Failed to submit form. Please try again.');
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    const handleSendResponse = async (targetUser: any) => {
+        setIsSendingResponse(true);
+        try {
+            const responseMarkdown = formatResponseMarkdown();
+            const [
+                { UsersService },
+                { ecosystemSecurity },
+                { ChatService },
+                { getNote, createComment },
+                { createthreadNoteChat },
+            ] = await Promise.all([
+                import('@/lib/services/users'),
+                import('@/lib/ecosystem/security'),
+                import('@/lib/services/chat'),
+                import('@/lib/data'),
+                import('@/lib/actions/client-ops'),
+            ]);
+
+            const targetProfile = await UsersService.getProfileById(targetUser.id).catch(() => null);
+
+            if (targetProfile) {
+                const hasLocalKeys = ecosystemSecurity.status.hasIdentity && ecosystemSecurity.status.isUnlocked;
+                const targetHasPublicKey = !!targetProfile.publicKey;
+
+                if (hasLocalKeys && targetHasPublicKey) {
+                    const conv = await ChatService.createConversation([currentUser.$id, targetProfile.$id]);
+                    if (conv) {
+                        await ChatService.sendMessage(conv.$id || conv.id, currentUser.$id, responseMarkdown, 'text');
+                        toast.success(`Response sent to @${targetProfile.username}'s chat!`);
+                        setShowSendSelector(false);
+                        return;
+                    }
+                }
+            }
+
+            // Discussion thread fallback
+            const sorted = [currentUser.$id, targetUser.id].sort();
+            const deterministicId = `gchat-${sorted[0].slice(0, 14)}-${sorted[1].slice(0, 14)}`;
+
+            let threadExists = false;
+            try {
+                await getNote(deterministicId);
+                threadExists = true;
+            } catch {}
+
+            if (!threadExists) {
+                await createthreadNoteChat(
+                    `@${targetUser.title || 'user'}'s Discussion`,
+                    [currentUser.$id, targetUser.id],
+                    deterministicId
+                );
+            }
+
+            await createComment(deterministicId, responseMarkdown);
+            toast.success(`Response added to @${targetUser.title || 'user'}'s discussion.`);
+            setShowSendSelector(false);
+        } catch (err: any) {
+            console.error('Send failed:', err);
+            toast.error(err.message || 'Could not send the response.');
+        } finally {
+            setIsSendingResponse(false);
         }
     };
 
@@ -547,9 +632,9 @@ export default function PublicFormClient({
                         <div className="w-16 h-16 rounded-full bg-[#6366F1]/10 border border-[#6366F1]/20 flex items-center justify-center mb-6">
                             <CheckCircle2 className="w-8 h-8 text-[#6366F1]" />
                         </div>
-                        <h2 className="text-2xl md:text-3xl font-bold font-clash text-white mb-3">Transmission Complete</h2>
+                        <h2 className="text-2xl md:text-3xl font-bold font-clash text-white mb-3">Thanks — you&apos;re all set</h2>
                         <p className="text-[#9B9691] mb-8 font-medium font-satoshi text-sm md:text-base">
-                            Your data has been securely injected into the Kylrix Flow nexus.
+                            Your response was submitted.
                         </p>
                         
                         <div className="flex flex-col sm:flex-row gap-3 w-full justify-center mb-6">
@@ -562,7 +647,8 @@ export default function PublicFormClient({
                             </button>
                             <button 
                                 type="button" 
-                                onClick={() => {
+                                onClick={async () => {
+                                    const { exportToMarkdown } = await import('@/lib/utils/export');
                                     exportToMarkdown(form?.title || 'Form Response', formatResponseMarkdown());
                                 }}
                                 className="px-5 py-2.5 rounded-xl border border-white/5 bg-white/[0.02] text-zinc-300 font-bold hover:bg-white/5 transition-all font-satoshi text-xs"
@@ -571,7 +657,8 @@ export default function PublicFormClient({
                             </button>
                             <button 
                                 type="button" 
-                                onClick={() => {
+                                onClick={async () => {
+                                    const { exportToPDF } = await import('@/lib/utils/export');
                                     exportToPDF(form?.title || 'Form Response', formatResponseMarkdown());
                                 }}
                                 className="px-5 py-2.5 rounded-xl border border-white/5 bg-white/[0.02] text-zinc-300 font-bold hover:bg-white/5 transition-all font-satoshi text-xs"
@@ -594,66 +681,21 @@ export default function PublicFormClient({
                                 {isSendingResponse ? (
                                     <div className="flex items-center justify-center py-6 gap-2 text-zinc-400 font-satoshi text-xs">
                                         <div className="animate-spin rounded-full h-4 w-4 border-2 border-indigo-400 border-t-transparent" />
-                                        <span>Injecting response into recipient stream...</span>
+                                        <span>Sending…</span>
                                     </div>
-                                ) : (
-                                    <UserSearch
+                                ) : SendSelector ? (
+                                    <SendSelector
                                         label="SEND TO KYLRIX USER"
                                         placeholder="Type @username to search..."
                                         selectedUsers={[]}
                                         inlineResults={true}
-                                        onSelect={async (targetUser) => {
-                                            setIsSendingResponse(true);
-                                            try {
-                                                const responseMarkdown = formatResponseMarkdown();
-                                                const targetProfile = await UsersService.getProfileById(targetUser.id).catch(() => null);
-                                                
-                                                if (targetProfile) {
-                                                    const hasLocalKeys = ecosystemSecurity.status.hasIdentity && ecosystemSecurity.status.isUnlocked;
-                                                    const targetHasPublicKey = !!targetProfile.publicKey;
-
-                                                    if (hasLocalKeys && targetHasPublicKey) {
-                                                        // E2EE Chat
-                                                        const conv = await ChatService.createConversation([currentUser.$id, targetProfile.$id]);
-                                                        if (conv) {
-                                                            await ChatService.sendMessage(conv.$id || conv.id, currentUser.$id, responseMarkdown, 'text');
-                                                            toast.success(`Response transmitted to @${targetProfile.username}'s secure chat!`);
-                                                            setShowSendSelector(false);
-                                                            return;
-                                                        }
-                                                    }
-                                                }
-
-                                                // Discussion thread fallback
-                                                const sorted = [currentUser.$id, targetUser.id].sort();
-                                                const deterministicId = `gchat-${sorted[0].slice(0, 14)}-${sorted[1].slice(0, 14)}`;
-
-                                                let threadExists = false;
-                                                try {
-                                                    await getNote(deterministicId);
-                                                    threadExists = true;
-                                                } catch {}
-
-                                                if (!threadExists) {
-                                                    await createthreadNoteChat(
-                                                        `@${targetUser.title || 'user'}'s Discussion`,
-                                                        [currentUser.$id, targetUser.id],
-                                                        deterministicId
-                                                    );
-                                                }
-
-                                                await createComment(deterministicId, responseMarkdown);
-                                                toast.success(`Response injected into @${targetUser.title || 'user'}'s discussion thread!`);
-                                                setShowSendSelector(false);
-                                            } catch (err: any) {
-                                                console.error('Send failed:', err);
-                                                toast.error(err.message || 'Transmission failed.');
-                                            } finally {
-                                                setIsSendingResponse(false);
-                                            }
-                                        }}
+                                        onSelect={handleSendResponse}
                                         onRemove={() => {}}
                                     />
+                                ) : (
+                                    <div className="flex items-center justify-center py-6 text-zinc-500 font-satoshi text-xs">
+                                        Loading user search…
+                                    </div>
                                 )}
                             </div>
                         )}
@@ -742,7 +784,7 @@ export default function PublicFormClient({
             {/* Bottom Footer Info */}
             <div className="w-full py-8 text-center shrink-0">
                 <span className="text-[10px] md:text-xs font-mono font-bold tracking-[0.3em] text-[#9B9691] opacity-25">
-                    Secured by Kylrix Neural Flow
+                    Powered by Kylrix
                 </span>
             </div>
         </div>

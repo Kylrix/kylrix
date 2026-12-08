@@ -443,9 +443,9 @@ export function UnifiedFormContent({ formId, onClose }: UnifiedFormContentProps)
                         <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-4 text-emerald-400">
                             <CheckCircle2 className="w-7 h-7" />
                         </div>
-                        <h4 className="text-lg font-black font-clash text-white mb-2">Transmission Complete</h4>
+                        <h4 className="text-lg font-black font-clash text-white mb-2">Thanks — you&apos;re all set</h4>
                         <p className="text-zinc-400 text-xs font-satoshi mb-6 max-w-xs leading-relaxed">
-                            Your response has been securely transmitted.
+                            Your response was submitted.
                         </p>
 
                         <div className="flex flex-wrap gap-2 w-full justify-center mb-4">

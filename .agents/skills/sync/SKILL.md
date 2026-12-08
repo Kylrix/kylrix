@@ -105,3 +105,11 @@ Shared pages (`/idea/[id]`, `/form/[id]`, `/goal/[id]`, `/vault/<id>`) are serve
 - Never derive an ack revision from a payload field that is also stored as an object; always mirror the exact value handed to `markPending`.
 - The other flush paths (`note`, `cred`, `totp`, `form`, `event`) ack with `queuedRevision` and are not affected — keep it that way.
 - `pushLiveGoal(..., { pending: false })` means the payload came from a remote refresh/confirm, not a user edit: it may mirror locally and `markConfirmed`, but must NOT call `upsertGoalTurso` again.
+
+## 12. Never wrap Turso batch upserts in an interactive transaction (2026-12)
+
+Turso is reached over `libsql://` HTTPS with a single shared client (`lib/db/index.ts`). Interactive transactions (`db.transaction`) are not durable across that transport: when one row violates a constraint (e.g. `goals.workspace_id` → `workspaces(id)` FK for a stale workspace id in the dirty batch), the server auto-rolls back, the driver's follow-up `ROLLBACK` errors with `SQLITE_UNKNOWN: cannot rollback - no transaction is active`, and the shared client is left wedged. Every later authenticated query on that dev process then fails — including Better Auth `select ... from "session"` — which surfaced as `Unauthorized` at `enforceDirectActionScope` and a retry storm that stalled unrelated writes (form submits sat for minutes).
+
+- `upsertGoalsBatchTurso` and `upsertNotesBatchTurso` now upsert **row-by-row** (single-statement `insert … onConflictDoUpdate`) with a per-row `try/catch`; failures are collected and logged as `row failures`, and realtime broadcasts run only after the loop. One bad row can no longer poison the connection or block its batch siblings.
+- Do not reintroduce `db.transaction` for autosave batches. If true atomicity is ever needed, validate FKs up front in the same statement set instead.
+- Symptom signature to watch for in dev logs: `upsert*BatchTurso failed` followed by `cannot rollback - no transaction is active` and repeated `[Better Auth]: INTERNAL_SERVER_ERROR ... "session"` — that combination means a poisoned client, not an auth bug.
