@@ -41,15 +41,18 @@ export type CliConfig = Partial<CliMasterConfig>;
 
 export const DEFAULT_OFFLINE_ACCOUNT = 'default';
 
-const CONFIG_DIR = path.join(os.homedir(), '.kylrix');
-const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
-
+/**
+ * Root data directory. Resolved per call so tests can sandbox it via
+ * KYLRIX_HOME instead of touching the user's real ~/.kylrix.
+ */
 export function getConfigDir(): string {
-  return CONFIG_DIR;
+  const override = process.env.KYLRIX_HOME?.trim();
+  if (override) return path.resolve(override);
+  return path.join(os.homedir(), '.kylrix');
 }
 
 export function getConfigFileLocation(): string {
-  return CONFIG_FILE;
+  return path.join(getConfigDir(), 'config.json');
 }
 
 /**
@@ -94,8 +97,8 @@ export function getBaseUriPartitionKey(rawUrl?: string): string {
 export function getAccountSlug(userId?: string): string {
   if (!userId || typeof userId !== 'string') {
     try {
-      if (fs.existsSync(CONFIG_FILE)) {
-        const raw = fs.readFileSync(CONFIG_FILE, 'utf-8');
+      if (fs.existsSync(getConfigFileLocation())) {
+        const raw = fs.readFileSync(getConfigFileLocation(), 'utf-8');
         const parsed = JSON.parse(raw);
         if (parsed?.defaultSyncSource) return String(parsed.defaultSyncSource).replace(/[^a-zA-Z0-9_-]/g, '_');
       }
@@ -111,7 +114,7 @@ export function getAccountSlug(userId?: string): string {
 export function getSiloDir(baseUrl?: string, userId?: string): string {
   const partition = getBaseUriPartitionKey(baseUrl);
   const accountSlug = getAccountSlug(userId);
-  const dir = path.join(CONFIG_DIR, 'silos', partition, accountSlug);
+  const dir = path.join(getConfigDir(), 'silos', partition, accountSlug);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -125,7 +128,7 @@ export function getSiloDir(baseUrl?: string, userId?: string): string {
 export function getSiloDbPath(baseUrl?: string, userId?: string): string {
   const dir = getSiloDir(baseUrl, userId);
   const siloDb = path.join(dir, 'local.db');
-  const legacyDb = path.join(CONFIG_DIR, 'local.db');
+  const legacyDb = path.join(getConfigDir(), 'local.db');
   const partitionKey = getBaseUriPartitionKey(baseUrl);
 
   if (!fs.existsSync(siloDb) && fs.existsSync(legacyDb) && partitionKey === 'default') {
@@ -135,7 +138,7 @@ export function getSiloDbPath(baseUrl?: string, userId?: string): string {
   }
 
   // Also bridge legacy anonymous silo to default container if present
-  const anonDb = path.join(CONFIG_DIR, 'silos', partitionKey, 'anonymous', 'local.db');
+  const anonDb = path.join(getConfigDir(), 'silos', partitionKey, 'anonymous', 'local.db');
   if (!fs.existsSync(siloDb) && fs.existsSync(anonDb) && getAccountSlug(userId) === DEFAULT_OFFLINE_ACCOUNT) {
     try {
       fs.copyFileSync(anonDb, siloDb);
@@ -151,7 +154,7 @@ export function getSiloDbPath(baseUrl?: string, userId?: string): string {
 export function getSiloFallbackPath(baseUrl?: string, userId?: string): string {
   const dir = getSiloDir(baseUrl, userId);
   const siloJson = path.join(dir, 'local-store.json');
-  const legacyJson = path.join(CONFIG_DIR, 'local-store.json');
+  const legacyJson = path.join(getConfigDir(), 'local-store.json');
   const partitionKey = getBaseUriPartitionKey(baseUrl);
 
   if (!fs.existsSync(siloJson) && fs.existsSync(legacyJson) && partitionKey === 'default') {
@@ -160,7 +163,7 @@ export function getSiloFallbackPath(baseUrl?: string, userId?: string): string {
     } catch {}
   }
 
-  const anonJson = path.join(CONFIG_DIR, 'silos', partitionKey, 'anonymous', 'local-store.json');
+  const anonJson = path.join(getConfigDir(), 'silos', partitionKey, 'anonymous', 'local-store.json');
   if (!fs.existsSync(siloJson) && fs.existsSync(anonJson) && getAccountSlug(userId) === DEFAULT_OFFLINE_ACCOUNT) {
     try {
       fs.copyFileSync(anonJson, siloJson);
@@ -233,10 +236,10 @@ function migrateConfigIfNeeded(parsed: any): CliMasterConfig {
 
 export function loadConfig(): CliMasterConfig {
   try {
-    if (!fs.existsSync(CONFIG_FILE)) {
+    if (!fs.existsSync(getConfigFileLocation())) {
       return createEmptyConfig();
     }
-    const raw = fs.readFileSync(CONFIG_FILE, 'utf-8');
+    const raw = fs.readFileSync(getConfigFileLocation(), 'utf-8');
     const parsed = JSON.parse(raw);
     return migrateConfigIfNeeded(parsed);
   } catch {
@@ -246,12 +249,12 @@ export function loadConfig(): CliMasterConfig {
 
 export function saveMasterConfig(config: CliMasterConfig): void {
   try {
-    if (!fs.existsSync(CONFIG_DIR)) {
-      fs.mkdirSync(CONFIG_DIR, { recursive: true });
+    if (!fs.existsSync(getConfigDir())) {
+      fs.mkdirSync(getConfigDir(), { recursive: true });
     }
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.writeFileSync(getConfigFileLocation(), JSON.stringify(config, null, 2), { encoding: 'utf-8', mode: 0o600 });
   } catch (err: any) {
-    throw new Error(`Failed to save config to ${CONFIG_FILE}: ${err.message}`);
+    throw new Error(`Failed to save config to ${getConfigFileLocation()}: ${err.message}`);
   }
 }
 
@@ -461,8 +464,8 @@ export function removeServer(serverUrl: string): boolean {
 
 export function clearConfig(): void {
   try {
-    if (fs.existsSync(CONFIG_FILE)) {
-      fs.unlinkSync(CONFIG_FILE);
+    if (fs.existsSync(getConfigFileLocation())) {
+      fs.unlinkSync(getConfigFileLocation());
     }
   } catch {}
 }
@@ -513,7 +516,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
   // Check sovereign credentials files
   if (!token) {
     try {
-      const userKeyPath = path.join(CONFIG_DIR, 'credentials', 'user.key');
+      const userKeyPath = path.join(getConfigDir(), 'credentials', 'user.key');
       if (fs.existsSync(userKeyPath)) {
         const val = fs.readFileSync(userKeyPath, 'utf-8').trim();
         if (val) token = val;
@@ -522,7 +525,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
   }
   if (!token) {
     try {
-      const patKeyPath = path.join(CONFIG_DIR, 'credentials', 'pat.key');
+      const patKeyPath = path.join(getConfigDir(), 'credentials', 'pat.key');
       if (fs.existsSync(patKeyPath)) {
         const val = fs.readFileSync(patKeyPath, 'utf-8').trim();
         if (val) token = val;
@@ -531,7 +534,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
   }
   if (!token) {
     try {
-      const wsKeyPath = path.join(CONFIG_DIR, 'credentials', 'workspace.key');
+      const wsKeyPath = path.join(getConfigDir(), 'credentials', 'workspace.key');
       if (fs.existsSync(wsKeyPath)) {
         const val = fs.readFileSync(wsKeyPath, 'utf-8').trim();
         if (val) token = val;
@@ -540,7 +543,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
   }
   if (!token) {
     try {
-      const agentsDir = path.join(CONFIG_DIR, 'agents');
+      const agentsDir = path.join(getConfigDir(), 'agents');
       if (fs.existsSync(agentsDir)) {
         const files = fs.readdirSync(agentsDir);
         for (const f of files) {
@@ -566,7 +569,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
 
   if (!workspaceId) {
     try {
-      const agentsDir = path.join(CONFIG_DIR, 'agents');
+      const agentsDir = path.join(getConfigDir(), 'agents');
       if (fs.existsSync(agentsDir)) {
         const files = fs.readdirSync(agentsDir);
         for (const f of files) {

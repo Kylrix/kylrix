@@ -288,18 +288,18 @@ var init_pairing_client = __esm({
             };
           }
           if (res.status === 428 || json2?.error?.code === "authorization_pending") {
-            await new Promise((resolve5) => setTimeout(resolve5, interval));
+            await new Promise((resolve6) => setTimeout(resolve6, interval));
             continue;
           }
           if (res.status === 429 || json2?.error?.code === "slow_down" || json2?.error === "edge_rate_limited" || json2?.error === "rate_limit_exceeded") {
             const retryHeader = res.headers?.get?.("retry-after");
             const retrySec = Number(retryHeader || json2?.retry_after || 5);
             const delay = Math.max(retrySec * 1e3, interval + 2e3);
-            await new Promise((resolve5) => setTimeout(resolve5, delay));
+            await new Promise((resolve6) => setTimeout(resolve6, delay));
             continue;
           }
           if (res.status >= 500 && res.status < 600) {
-            await new Promise((resolve5) => setTimeout(resolve5, interval));
+            await new Promise((resolve6) => setTimeout(resolve6, interval));
             continue;
           }
           throw new Error(json2?.error?.message || `Pairing rejected or failed: HTTP ${res.status}`);
@@ -867,10 +867,12 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 function getConfigDir() {
-  return CONFIG_DIR;
+  const override = process.env.KYLRIX_HOME?.trim();
+  if (override) return path.resolve(override);
+  return path.join(os.homedir(), ".kylrix");
 }
 function getConfigFileLocation() {
-  return CONFIG_FILE;
+  return path.join(getConfigDir(), "config.json");
 }
 function normalizeBaseUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return DEFAULT_API_URL;
@@ -900,8 +902,8 @@ function getBaseUriPartitionKey(rawUrl) {
 function getAccountSlug(userId) {
   if (!userId || typeof userId !== "string") {
     try {
-      if (fs.existsSync(CONFIG_FILE)) {
-        const raw = fs.readFileSync(CONFIG_FILE, "utf-8");
+      if (fs.existsSync(getConfigFileLocation())) {
+        const raw = fs.readFileSync(getConfigFileLocation(), "utf-8");
         const parsed = JSON.parse(raw);
         if (parsed?.defaultSyncSource) return String(parsed.defaultSyncSource).replace(/[^a-zA-Z0-9_-]/g, "_");
       }
@@ -914,7 +916,7 @@ function getAccountSlug(userId) {
 function getSiloDir(baseUrl, userId) {
   const partition = getBaseUriPartitionKey(baseUrl);
   const accountSlug = getAccountSlug(userId);
-  const dir = path.join(CONFIG_DIR, "silos", partition, accountSlug);
+  const dir = path.join(getConfigDir(), "silos", partition, accountSlug);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -923,7 +925,7 @@ function getSiloDir(baseUrl, userId) {
 function getSiloDbPath(baseUrl, userId) {
   const dir = getSiloDir(baseUrl, userId);
   const siloDb = path.join(dir, "local.db");
-  const legacyDb = path.join(CONFIG_DIR, "local.db");
+  const legacyDb = path.join(getConfigDir(), "local.db");
   const partitionKey = getBaseUriPartitionKey(baseUrl);
   if (!fs.existsSync(siloDb) && fs.existsSync(legacyDb) && partitionKey === "default") {
     try {
@@ -931,7 +933,7 @@ function getSiloDbPath(baseUrl, userId) {
     } catch {
     }
   }
-  const anonDb = path.join(CONFIG_DIR, "silos", partitionKey, "anonymous", "local.db");
+  const anonDb = path.join(getConfigDir(), "silos", partitionKey, "anonymous", "local.db");
   if (!fs.existsSync(siloDb) && fs.existsSync(anonDb) && getAccountSlug(userId) === DEFAULT_OFFLINE_ACCOUNT) {
     try {
       fs.copyFileSync(anonDb, siloDb);
@@ -943,7 +945,7 @@ function getSiloDbPath(baseUrl, userId) {
 function getSiloFallbackPath(baseUrl, userId) {
   const dir = getSiloDir(baseUrl, userId);
   const siloJson = path.join(dir, "local-store.json");
-  const legacyJson = path.join(CONFIG_DIR, "local-store.json");
+  const legacyJson = path.join(getConfigDir(), "local-store.json");
   const partitionKey = getBaseUriPartitionKey(baseUrl);
   if (!fs.existsSync(siloJson) && fs.existsSync(legacyJson) && partitionKey === "default") {
     try {
@@ -951,7 +953,7 @@ function getSiloFallbackPath(baseUrl, userId) {
     } catch {
     }
   }
-  const anonJson = path.join(CONFIG_DIR, "silos", partitionKey, "anonymous", "local-store.json");
+  const anonJson = path.join(getConfigDir(), "silos", partitionKey, "anonymous", "local-store.json");
   if (!fs.existsSync(siloJson) && fs.existsSync(anonJson) && getAccountSlug(userId) === DEFAULT_OFFLINE_ACCOUNT) {
     try {
       fs.copyFileSync(anonJson, siloJson);
@@ -1014,10 +1016,10 @@ function migrateConfigIfNeeded(parsed) {
 }
 function loadConfig() {
   try {
-    if (!fs.existsSync(CONFIG_FILE)) {
+    if (!fs.existsSync(getConfigFileLocation())) {
       return createEmptyConfig();
     }
-    const raw = fs.readFileSync(CONFIG_FILE, "utf-8");
+    const raw = fs.readFileSync(getConfigFileLocation(), "utf-8");
     const parsed = JSON.parse(raw);
     return migrateConfigIfNeeded(parsed);
   } catch {
@@ -1026,12 +1028,12 @@ function loadConfig() {
 }
 function saveMasterConfig2(config2) {
   try {
-    if (!fs.existsSync(CONFIG_DIR)) {
-      fs.mkdirSync(CONFIG_DIR, { recursive: true });
+    if (!fs.existsSync(getConfigDir())) {
+      fs.mkdirSync(getConfigDir(), { recursive: true });
     }
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(config2, null, 2), { encoding: "utf-8", mode: 384 });
+    fs.writeFileSync(getConfigFileLocation(), JSON.stringify(config2, null, 2), { encoding: "utf-8", mode: 384 });
   } catch (err) {
-    throw new Error(`Failed to save config to ${CONFIG_FILE}: ${err.message}`);
+    throw new Error(`Failed to save config to ${getConfigFileLocation()}: ${err.message}`);
   }
 }
 function saveConfig(updates, targetServerUrl) {
@@ -1203,8 +1205,8 @@ function removeServer(serverUrl) {
 }
 function clearConfig() {
   try {
-    if (fs.existsSync(CONFIG_FILE)) {
-      fs.unlinkSync(CONFIG_FILE);
+    if (fs.existsSync(getConfigFileLocation())) {
+      fs.unlinkSync(getConfigFileLocation());
     }
   } catch {
   }
@@ -1234,7 +1236,7 @@ function resolveEnvironment(cliOptions = {}) {
   }
   if (!token) {
     try {
-      const userKeyPath = path.join(CONFIG_DIR, "credentials", "user.key");
+      const userKeyPath = path.join(getConfigDir(), "credentials", "user.key");
       if (fs.existsSync(userKeyPath)) {
         const val = fs.readFileSync(userKeyPath, "utf-8").trim();
         if (val) token = val;
@@ -1244,7 +1246,7 @@ function resolveEnvironment(cliOptions = {}) {
   }
   if (!token) {
     try {
-      const patKeyPath = path.join(CONFIG_DIR, "credentials", "pat.key");
+      const patKeyPath = path.join(getConfigDir(), "credentials", "pat.key");
       if (fs.existsSync(patKeyPath)) {
         const val = fs.readFileSync(patKeyPath, "utf-8").trim();
         if (val) token = val;
@@ -1254,7 +1256,7 @@ function resolveEnvironment(cliOptions = {}) {
   }
   if (!token) {
     try {
-      const wsKeyPath = path.join(CONFIG_DIR, "credentials", "workspace.key");
+      const wsKeyPath = path.join(getConfigDir(), "credentials", "workspace.key");
       if (fs.existsSync(wsKeyPath)) {
         const val = fs.readFileSync(wsKeyPath, "utf-8").trim();
         if (val) token = val;
@@ -1264,7 +1266,7 @@ function resolveEnvironment(cliOptions = {}) {
   }
   if (!token) {
     try {
-      const agentsDir = path.join(CONFIG_DIR, "agents");
+      const agentsDir = path.join(getConfigDir(), "agents");
       if (fs.existsSync(agentsDir)) {
         const files = fs.readdirSync(agentsDir);
         for (const f2 of files) {
@@ -1284,7 +1286,7 @@ function resolveEnvironment(cliOptions = {}) {
   let workspaceId = cliOptions.workspace || process.env.KYLRIX_WORKSPACE_ID || process.env.KYLRIX_PROJECT_ID || account?.workspaceId || config2.workspaceId;
   if (!workspaceId) {
     try {
-      const agentsDir = path.join(CONFIG_DIR, "agents");
+      const agentsDir = path.join(getConfigDir(), "agents");
       if (fs.existsSync(agentsDir)) {
         const files = fs.readdirSync(agentsDir);
         for (const f2 of files) {
@@ -1322,15 +1324,13 @@ function resolveEnvironment(cliOptions = {}) {
     siloFallbackPath
   };
 }
-var DEFAULT_API_URL, DEFAULT_OFFLINE_ACCOUNT, CONFIG_DIR, CONFIG_FILE;
+var DEFAULT_API_URL, DEFAULT_OFFLINE_ACCOUNT;
 var init_config = __esm({
   "src/config.ts"() {
     "use strict";
     init_zero_knowledge();
     DEFAULT_API_URL = "https://kylrix.space";
     DEFAULT_OFFLINE_ACCOUNT = "default";
-    CONFIG_DIR = path.join(os.homedir(), ".kylrix");
-    CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
   }
 });
 
@@ -3129,7 +3129,7 @@ function countLocalContainerItems(dbPath, fallbackPath) {
       const parsed = JSON.parse(fs4.readFileSync(fallbackPath, "utf-8"));
       for (const k2 of Object.keys(parsed)) {
         if (Array.isArray(parsed[k2])) {
-          count += parsed[k2].length;
+          count += parsed[k2].filter((item) => item?.syncStatus !== "migrated").length;
         }
       }
     } catch {
@@ -3256,11 +3256,13 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM ideas").all();
           for (const r2 of rows) {
-            targetDb.prepare(
+            const res = targetDb.prepare(
               "INSERT OR IGNORE INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
             ).run(r2.id, r2.title, r2.content, r2.category, r2.tags, r2.cloud_id || null, r2.created_at, r2.updated_at);
-            ideas2++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              ideas2++;
+              total++;
+            }
           }
           try {
             sourceDb.prepare("UPDATE ideas SET sync_status = 'migrated'").run();
@@ -3271,11 +3273,13 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM goals").all();
           for (const r2 of rows) {
-            targetDb.prepare(
+            const res = targetDb.prepare(
               "INSERT OR IGNORE INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
             ).run(r2.id, r2.title, r2.description, r2.target_value, r2.current_value, r2.unit, r2.status, r2.cloud_id || null, r2.created_at, r2.updated_at);
-            goals2++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              goals2++;
+              total++;
+            }
           }
           try {
             sourceDb.prepare("UPDATE goals SET sync_status = 'migrated'").run();
@@ -3286,9 +3290,11 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM events").all();
           for (const r2 of rows) {
-            targetDb.prepare("INSERT OR IGNORE INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.start_time, r2.end_time, r2.description, r2.cloud_id || null, r2.created_at);
-            events2++;
-            total++;
+            const res = targetDb.prepare("INSERT OR IGNORE INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.start_time, r2.end_time, r2.description, r2.cloud_id || null, r2.created_at);
+            if (Number(res?.changes || 0) > 0) {
+              events2++;
+              total++;
+            }
           }
           try {
             sourceDb.prepare("UPDATE events SET sync_status = 'migrated'").run();
@@ -3299,9 +3305,11 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM forms").all();
           for (const r2 of rows) {
-            targetDb.prepare("INSERT OR IGNORE INTO forms (id, title, description, schema, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.description, r2.schema, r2.cloud_id || null, r2.created_at);
-            forms2++;
-            total++;
+            const res = targetDb.prepare("INSERT OR IGNORE INTO forms (id, title, description, schema, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.description, r2.schema, r2.cloud_id || null, r2.created_at);
+            if (Number(res?.changes || 0) > 0) {
+              forms2++;
+              total++;
+            }
           }
           try {
             sourceDb.prepare("UPDATE forms SET sync_status = 'migrated'").run();
@@ -3312,9 +3320,11 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM flows").all();
           for (const r2 of rows) {
-            targetDb.prepare("INSERT OR IGNORE INTO flows (id, title, description, status, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.description, r2.status, r2.cloud_id || null, r2.created_at);
-            flows2++;
-            total++;
+            const res = targetDb.prepare("INSERT OR IGNORE INTO flows (id, title, description, status, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.title, r2.description, r2.status, r2.cloud_id || null, r2.created_at);
+            if (Number(res?.changes || 0) > 0) {
+              flows2++;
+              total++;
+            }
           }
           try {
             sourceDb.prepare("UPDATE flows SET sync_status = 'migrated'").run();
@@ -3325,10 +3335,10 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM vault").all();
           for (const r2 of rows) {
-            targetDb.prepare(
+            const res = targetDb.prepare(
               "INSERT OR IGNORE INTO vault (id, name, username, password, url, notes, is_env, custom_fields, item_type, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
             ).run(r2.id, r2.name, r2.username, r2.password, r2.url, r2.notes, r2.is_env, r2.custom_fields, r2.item_type, r2.cloud_id || null, r2.created_at, r2.updated_at);
-            total++;
+            if (Number(res?.changes || 0) > 0) total++;
           }
           try {
             sourceDb.prepare("UPDATE vault SET sync_status = 'migrated'").run();
@@ -3339,11 +3349,25 @@ function migrateOfflineData(sourceContainer, targetUserId, partitionKey = "defau
         try {
           const rows = sourceDb.prepare("SELECT * FROM totp").all();
           for (const r2 of rows) {
-            targetDb.prepare("INSERT OR IGNORE INTO totp (id, name, secret, issuer, account, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.name, r2.secret, r2.issuer, r2.account, r2.cloud_id || null, r2.created_at);
-            total++;
+            const res = targetDb.prepare("INSERT OR IGNORE INTO totp (id, name, secret, issuer, account, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)").run(r2.id, r2.name, r2.secret, r2.issuer, r2.account, r2.cloud_id || null, r2.created_at);
+            if (Number(res?.changes || 0) > 0) total++;
           }
           try {
             sourceDb.prepare("UPDATE totp SET sync_status = 'migrated'").run();
+          } catch {
+          }
+        } catch {
+        }
+        try {
+          const rows = sourceDb.prepare("SELECT * FROM external_contexts").all();
+          for (const r2 of rows) {
+            const res = targetDb.prepare(
+              "INSERT OR IGNORE INTO external_contexts (id, client, directory, workspace_id, title, summary, payload, status, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
+            ).run(r2.id, r2.client, r2.directory, r2.workspace_id, r2.title, r2.summary, r2.payload, r2.status, r2.cloud_id || null, r2.created_at, r2.updated_at);
+            if (Number(res?.changes || 0) > 0) total++;
+          }
+          try {
+            sourceDb.prepare("UPDATE external_contexts SET sync_status = 'migrated'").run();
           } catch {
           }
         } catch {
@@ -3408,7 +3432,7 @@ async function pushLocalItemsToCloud(opts = {}) {
   let pushedFlows = 0;
   if (db) {
     try {
-      const ideas2 = db.prepare("SELECT * FROM ideas WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))").all();
+      const ideas2 = db.prepare("SELECT * FROM ideas WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')").all();
       for (const item of ideas2) {
         try {
           const rawTags = item.tags ? typeof item.tags === "string" ? JSON.parse(item.tags) : item.tags : [];
@@ -3432,7 +3456,7 @@ async function pushLocalItemsToCloud(opts = {}) {
     } catch {
     }
     try {
-      const goals2 = db.prepare("SELECT * FROM goals WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))").all();
+      const goals2 = db.prepare("SELECT * FROM goals WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')").all();
       for (const item of goals2) {
         try {
           const created = await client.goals.create({
@@ -3450,7 +3474,7 @@ async function pushLocalItemsToCloud(opts = {}) {
     } catch {
     }
     try {
-      const events2 = db.prepare("SELECT * FROM events WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))").all();
+      const events2 = db.prepare("SELECT * FROM events WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')").all();
       for (const item of events2) {
         try {
           const created = await client.events.create({
@@ -3469,7 +3493,7 @@ async function pushLocalItemsToCloud(opts = {}) {
     } catch {
     }
     try {
-      const forms2 = db.prepare("SELECT * FROM forms WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))").all();
+      const forms2 = db.prepare("SELECT * FROM forms WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')").all();
       for (const item of forms2) {
         try {
           let schemaObj = [];
@@ -3492,7 +3516,7 @@ async function pushLocalItemsToCloud(opts = {}) {
     } catch {
     }
     try {
-      const flows2 = db.prepare("SELECT * FROM flows WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))").all();
+      const flows2 = db.prepare("SELECT * FROM flows WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')").all();
       for (const item of flows2) {
         try {
           const created = await client.flows.create({
@@ -3516,7 +3540,7 @@ async function pushLocalItemsToCloud(opts = {}) {
         let changed = false;
         if (Array.isArray(store.ideas)) {
           for (const item of store.ideas) {
-            if (item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus && !item.cloudId) {
+            if ((item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.ideas.create({
                   title: item.title,
@@ -3537,7 +3561,7 @@ async function pushLocalItemsToCloud(opts = {}) {
         }
         if (Array.isArray(store.goals)) {
           for (const item of store.goals) {
-            if (item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus && !item.cloudId) {
+            if ((item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.goals.create({
                   title: item.title,
@@ -3557,7 +3581,7 @@ async function pushLocalItemsToCloud(opts = {}) {
         }
         if (Array.isArray(store.events)) {
           for (const item of store.events) {
-            if (item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus && !item.cloudId) {
+            if ((item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.events.create({
                   title: item.title,
@@ -3578,7 +3602,7 @@ async function pushLocalItemsToCloud(opts = {}) {
         }
         if (Array.isArray(store.forms)) {
           for (const item of store.forms) {
-            if (item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus && !item.cloudId) {
+            if ((item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.forms.create({
                   title: item.title,
@@ -3598,7 +3622,7 @@ async function pushLocalItemsToCloud(opts = {}) {
         }
         if (Array.isArray(store.flows)) {
           for (const item of store.flows) {
-            if (item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus && !item.cloudId) {
+            if ((item.syncStatus === "unsynced" || item.syncStatus === "local" || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.flows.create({
                   title: item.title,
@@ -8342,7 +8366,7 @@ async function purgeTrashCommand(kind, id, opts) {
 init_client2();
 init_formatter();
 import { writeFileSync as writeFileSync7 } from "fs";
-import { resolve as resolve4 } from "path";
+import { resolve as resolve5 } from "path";
 import pc27 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
@@ -8378,7 +8402,7 @@ async function exportDataCommand(opts) {
     }
     const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const fileName = opts.out || `kylrix_export_${date5}.json`;
-    const filePath = resolve4(process.cwd(), fileName);
+    const filePath = resolve5(process.cwd(), fileName);
     writeFileSync7(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
     printSuccess(`Exported ${categories.length} categories to ${pc27.bold(filePath)}`);
@@ -8401,7 +8425,7 @@ import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc28 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.31";
+var CURRENT_VERSION = "1.0.32";
 var CACHE_DIR = path9.join(os5.homedir(), ".kylrix");
 var CACHE_FILE = path9.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
@@ -8475,12 +8499,12 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     bun: ["add", "-g", `${PACKAGE_NAME}@${targetVersion}`]
   };
   const args = installArgs[pm] || installArgs.npm;
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     const child = spawn4(pm, args, { stdio: opts.silent ? "ignore" : "inherit" });
     child.on("close", (code) => {
       if (code === 0) {
         writeCachedUpdate(targetVersion === "latest" ? CURRENT_VERSION : targetVersion);
-        resolve5();
+        resolve6();
       } else {
         reject(new Error(`Command "${pm} ${args.join(" ")}" exited with code ${code}`));
       }
@@ -13874,7 +13898,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve5) {
+function isRecursive(inst, stack, resolve6) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -13884,7 +13908,7 @@ function isRecursive(inst, stack, resolve5) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve5);
+      const answer = isRecursive(child, stack, resolve6);
       if (answer > result)
         result = answer;
     }
@@ -13895,7 +13919,7 @@ function isRecursive(inst, stack, resolve5) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve5) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -13959,7 +13983,7 @@ function isRecursive(inst, stack, resolve5) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve5 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }

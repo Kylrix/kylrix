@@ -69,7 +69,7 @@ export function countLocalContainerItems(dbPath: string, fallbackPath: string): 
       const parsed = JSON.parse(fs.readFileSync(fallbackPath, 'utf-8'));
       for (const k of Object.keys(parsed)) {
         if (Array.isArray(parsed[k])) {
-          count += parsed[k].length;
+          count += parsed[k].filter((item: any) => item?.syncStatus !== 'migrated').length;
         }
       }
     } catch {}
@@ -244,13 +244,15 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM ideas').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare(
                 "INSERT OR IGNORE INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
               )
               .run(r.id, r.title, r.content, r.category, r.tags, r.cloud_id || null, r.created_at, r.updated_at);
-            ideas++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              ideas++;
+              total++;
+            }
           }
           try { sourceDb.prepare("UPDATE ideas SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -259,13 +261,15 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM goals').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare(
                 "INSERT OR IGNORE INTO goals (id, title, description, target_value, current_value, unit, status, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
               )
               .run(r.id, r.title, r.description, r.target_value, r.current_value, r.unit, r.status, r.cloud_id || null, r.created_at, r.updated_at);
-            goals++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              goals++;
+              total++;
+            }
           }
           try { sourceDb.prepare("UPDATE goals SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -274,11 +278,13 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM events').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare("INSERT OR IGNORE INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)")
               .run(r.id, r.title, r.start_time, r.end_time, r.description, r.cloud_id || null, r.created_at);
-            events++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              events++;
+              total++;
+            }
           }
           try { sourceDb.prepare("UPDATE events SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -287,11 +293,13 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM forms').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare("INSERT OR IGNORE INTO forms (id, title, description, schema, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)")
               .run(r.id, r.title, r.description, r.schema, r.cloud_id || null, r.created_at);
-            forms++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              forms++;
+              total++;
+            }
           }
           try { sourceDb.prepare("UPDATE forms SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -300,11 +308,13 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM flows').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare("INSERT OR IGNORE INTO flows (id, title, description, status, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, 1, 'unsynced', ?, ?)")
               .run(r.id, r.title, r.description, r.status, r.cloud_id || null, r.created_at);
-            flows++;
-            total++;
+            if (Number(res?.changes || 0) > 0) {
+              flows++;
+              total++;
+            }
           }
           try { sourceDb.prepare("UPDATE flows SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -313,12 +323,12 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM vault').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare(
                 "INSERT OR IGNORE INTO vault (id, name, username, password, url, notes, is_env, custom_fields, item_type, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
               )
               .run(r.id, r.name, r.username, r.password, r.url, r.notes, r.is_env, r.custom_fields, r.item_type, r.cloud_id || null, r.created_at, r.updated_at);
-            total++;
+            if (Number(res?.changes || 0) > 0) total++;
           }
           try { sourceDb.prepare("UPDATE vault SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
@@ -327,12 +337,27 @@ export function migrateOfflineData(
         try {
           const rows = sourceDb.prepare('SELECT * FROM totp').all() as any[];
           for (const r of rows) {
-            targetDb
+            const res = targetDb
               .prepare("INSERT OR IGNORE INTO totp (id, name, secret, issuer, account, is_local, sync_status, cloud_id, created_at) VALUES (?, ?, ?, ?, ?, 1, 'unsynced', ?, ?)")
               .run(r.id, r.name, r.secret, r.issuer, r.account, r.cloud_id || null, r.created_at);
-            total++;
+            if (Number(res?.changes || 0) > 0) total++;
           }
           try { sourceDb.prepare("UPDATE totp SET sync_status = 'migrated'").run(); } catch {}
+        } catch {}
+
+        // External tool contexts (counted by the auto-sync probe, so migrate
+        // and mark them instead of leaving the container permanently "dirty").
+        try {
+          const rows = sourceDb.prepare('SELECT * FROM external_contexts').all() as any[];
+          for (const r of rows) {
+            const res = targetDb
+              .prepare(
+                "INSERT OR IGNORE INTO external_contexts (id, client, directory, workspace_id, title, summary, payload, status, is_local, sync_status, cloud_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'unsynced', ?, ?, ?)"
+              )
+              .run(r.id, r.client, r.directory, r.workspace_id, r.title, r.summary, r.payload, r.status, r.cloud_id || null, r.created_at, r.updated_at);
+            if (Number(res?.changes || 0) > 0) total++;
+          }
+          try { sourceDb.prepare("UPDATE external_contexts SET sync_status = 'migrated'").run(); } catch {}
         } catch {}
       }
 
@@ -408,7 +433,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
     // Push ideas where sync_status = 'unsynced' or 'local'
     try {
       const ideas = db
-        .prepare("SELECT * FROM ideas WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))")
+        .prepare("SELECT * FROM ideas WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')")
         .all() as any[];
       for (const item of ideas) {
         try {
@@ -435,7 +460,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
     // Push goals where sync_status = 'unsynced' or 'local'
     try {
       const goals = db
-        .prepare("SELECT * FROM goals WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))")
+        .prepare("SELECT * FROM goals WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')")
         .all() as any[];
       for (const item of goals) {
         try {
@@ -456,7 +481,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
     // Push events where sync_status = 'unsynced' or 'local'
     try {
       const events = db
-        .prepare("SELECT * FROM events WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))")
+        .prepare("SELECT * FROM events WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')")
         .all() as any[];
       for (const item of events) {
         try {
@@ -478,7 +503,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
     // Push forms where sync_status = 'unsynced' or 'local'
     try {
       const forms = db
-        .prepare("SELECT * FROM forms WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))")
+        .prepare("SELECT * FROM forms WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')")
         .all() as any[];
       for (const item of forms) {
         try {
@@ -503,7 +528,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
     // Push flows where sync_status = 'unsynced' or 'local'
     try {
       const flows = db
-        .prepare("SELECT * FROM flows WHERE sync_status IN ('unsynced', 'local') OR (sync_status IS NULL AND (cloud_id IS NULL OR cloud_id = ''))")
+        .prepare("SELECT * FROM flows WHERE (sync_status IN ('unsynced', 'local') OR sync_status IS NULL) AND (cloud_id IS NULL OR cloud_id = '')")
         .all() as any[];
       for (const item of flows) {
         try {
@@ -528,7 +553,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
         let changed = false;
         if (Array.isArray(store.ideas)) {
           for (const item of store.ideas) {
-            if (item.syncStatus === 'unsynced' || item.syncStatus === 'local' || (!item.syncStatus && !item.cloudId)) {
+            if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.ideas.create({
                   title: item.title,
@@ -549,7 +574,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
         }
         if (Array.isArray(store.goals)) {
           for (const item of store.goals) {
-            if (item.syncStatus === 'unsynced' || item.syncStatus === 'local' || (!item.syncStatus && !item.cloudId)) {
+            if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.goals.create({
                   title: item.title,
@@ -569,7 +594,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
         }
         if (Array.isArray(store.events)) {
           for (const item of store.events) {
-            if (item.syncStatus === 'unsynced' || item.syncStatus === 'local' || (!item.syncStatus && !item.cloudId)) {
+            if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.events.create({
                   title: item.title,
@@ -590,7 +615,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
         }
         if (Array.isArray(store.forms)) {
           for (const item of store.forms) {
-            if (item.syncStatus === 'unsynced' || item.syncStatus === 'local' || (!item.syncStatus && !item.cloudId)) {
+            if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.forms.create({
                   title: item.title,
@@ -610,7 +635,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
         }
         if (Array.isArray(store.flows)) {
           for (const item of store.flows) {
-            if (item.syncStatus === 'unsynced' || item.syncStatus === 'local' || (!item.syncStatus && !item.cloudId)) {
+            if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.flows.create({
                   title: item.title,

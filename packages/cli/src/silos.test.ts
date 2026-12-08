@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   normalizeBaseUrl,
@@ -22,6 +23,19 @@ import {
 import { evaluateOfflineAutoSync, listOfflineContainers, extractItems } from './local/sync-resolver';
 import { LocalStore } from './local/store';
 import { toListResult } from '@/sdk/api/client';
+
+// These tests call clearConfig(), which unlinks the config file. Sandbox the
+// path so that can never reach the developer's real ~/.kylrix login.
+let ownsSandbox = false;
+if (!process.env.KYLRIX_HOME) {
+  process.env.KYLRIX_HOME = `${process.env.TMPDIR || '/tmp'}/kylrix-cli-tests-${process.pid}`;
+  ownsSandbox = true;
+}
+afterAll(() => {
+  if (ownsSandbox) {
+    fs.rmSync(process.env.KYLRIX_HOME as string, { recursive: true, force: true });
+  }
+});
 
 describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
   beforeEach(() => {

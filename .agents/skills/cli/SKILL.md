@@ -27,3 +27,9 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 
 - `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`.
 - API parity source of truth: `sdk/contracts/*` and `sdk/api/client.ts`. When exposing a route, update contracts → client → CLI command → `packages/cli/src/index.ts` registration.
+
+## Test isolation & login safety (hard-won)
+
+- **Never let tests touch the real `~/.kylrix`.** `getConfigDir()` resolves `KYLRIX_HOME` first; `__tests__/setup.ts` points every Vitest worker at a `mkdtemp` sandbox, and `silos.test.ts` also self-sandboxes so a direct run cannot reach the developer's real config. `clearConfig()` is a real `logout --purge` (unlinks `config.json`) — using it in tests without the sandbox silently logs the developer out.
+- **Post-login auto-sync must be idempotent.** `countLocalContainerItems` only counts rows whose `sync_status != 'migrated'` (fallback JSON items with `syncStatus: 'migrated'` are skipped too), and `migrateOfflineData` marks every supported table (`ideas`, `goals`, `events`, `forms`, `flows`, `vault`, `totp`, `external_contexts`) migrated while counting only rows actually inserted (`run().changes`).
+- **Never re-push rows that already have a cloud id.** `pushLocalItemsToCloud` selects only `sync_status IN ('unsynced','local') OR sync_status IS NULL` **and** `cloud_id IS NULL/''`; the JSON fallback path likewise skips any item with `cloudId`. Otherwise every login re-creates duplicates in the cloud.
