@@ -1,9 +1,5 @@
 import { ulid } from '@/lib/utils/ulid';
 import { getEcosystemUrl } from '../constants';
-import { sendKylrixEmailNotification } from '../email-notifications';
-import { db } from '@/lib/db';
-import * as schema from '@/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
 
 export const FormsService = {
   async createForm(userId: string, data: any) {
@@ -71,6 +67,9 @@ export const FormsService = {
     }
 
     try {
+      const { db } = await import('@/lib/db');
+      const schema = await import('@/lib/db/schema');
+      const { eq } = await import('drizzle-orm');
       const rows = await db.select().from(schema.forms).where(eq(schema.forms.id, formId)).limit(1);
       if (rows.length > 0) return { ...rows[0], $id: rows[0].id };
     } catch {}
@@ -175,6 +174,8 @@ export const FormsService = {
     const submissionId = ulid();
     const nowIso = new Date().toISOString();
 
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
     await db.insert(schema.formSubmissions).values({
       id: submissionId,
       formId,
@@ -188,6 +189,7 @@ export const FormsService = {
     });
 
     if (form.userId) {
+      const { sendKylrixEmailNotification } = await import('../email-notifications');
       void sendKylrixEmailNotification({
         eventType: 'form_response_submitted',
         sourceApp: 'flow',
@@ -210,10 +212,16 @@ export const FormsService = {
 
   async listSubmissions(formId: string) {
     if (typeof window !== 'undefined') {
-      const { listFormSubmissions } = await import('@/lib/actions/client-ops');
-      return await listFormSubmissions(formId);
+      // Import the small action module, not the app-wide client-ops barrel:
+      // pulling that barrel compiled/registered the entire backend action graph
+      // just to open the Responses tab, which stalled for minutes in dev.
+      const { listFormSubmissionsSecure } = await import('@/lib/actions/secure-ops/projects');
+      return await listFormSubmissionsSecure(formId);
     }
 
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq, and } = await import('drizzle-orm');
     const rows = await db
       .select()
       .from(schema.formSubmissions)
@@ -231,9 +239,12 @@ export const FormsService = {
 
   async updateSubmission(submissionId: string, data: any) {
     if (typeof window !== 'undefined') {
-      const { updateFormSubmission } = await import('@/lib/actions/client-ops');
-      return await updateFormSubmission(submissionId, data);
+      const { updateFormSubmissionSecure } = await import('@/lib/actions/secure-ops/projects');
+      return await updateFormSubmissionSecure(submissionId, data);
     }
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
     await db
       .update(schema.formSubmissions)
       .set(data)
@@ -243,9 +254,12 @@ export const FormsService = {
 
   async deleteSubmission(submissionId: string) {
     if (typeof window !== 'undefined') {
-      const { deleteFormSubmission } = await import('@/lib/actions/client-ops');
-      return await deleteFormSubmission(submissionId);
+      const { deleteFormSubmissionSecure } = await import('@/lib/actions/secure-ops/projects');
+      return await deleteFormSubmissionSecure(submissionId);
     }
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
     await db.delete(schema.formSubmissions).where(eq(schema.formSubmissions.id, submissionId));
     return { success: true };
   },
@@ -257,10 +271,6 @@ export const FormsService = {
 
   async batchTrashSubmissions(formId: string, submissionIds: string[]) {
     if (!submissionIds.length) return { success: true, count: 0 };
-    if (typeof window !== 'undefined') {
-      const { batchTrashFormSubmissions } = await import('@/lib/actions/client-ops');
-      return await batchTrashFormSubmissions(formId, submissionIds);
-    }
     const { batchTrashFormSubmissionsSecure } = await import('@/lib/actions/secure-ops/misc');
     return await batchTrashFormSubmissionsSecure(formId, submissionIds);
   },

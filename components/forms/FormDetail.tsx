@@ -378,37 +378,7 @@ export function FormDetail({
         )}
 
         {activeTab === 'preview' && (
-          <div className="space-y-4">
-            <div className="p-5 bg-[#000000] border-2 border-white/20 rounded-2xl space-y-4">
-              <div>
-                <h3 className="font-clash font-bold text-lg text-white mb-1">{form.title}</h3>
-                <p className="text-xs font-satoshi text-white opacity-70">{form.description}</p>
-              </div>
-
-              <div className="space-y-3 pt-2">
-                {fields.map((f: any, idx: number) => (
-                  <div key={f.id || idx} className="space-y-1.5">
-                    <label className="text-xs font-satoshi font-bold text-white block">
-                      {f.label} {f.required && <span className="text-red-400">*</span>}
-                    </label>
-                    <input
-                      disabled
-                      placeholder={f.placeholder || `Enter ${f.label}...`}
-                      className="w-full bg-[#161412] border-2 border-white/20 rounded-xl px-3 py-2 text-xs text-white placeholder-white/40 cursor-not-allowed"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <button
-                disabled
-                type="button"
-                className="w-full py-2.5 rounded-xl bg-[#6366F1]/50 text-white font-satoshi font-bold text-xs cursor-not-allowed text-center"
-              >
-                Submit Response (Preview Mode)
-              </button>
-            </div>
-          </div>
+          <FormLivePreview formId={form.$id} title={form.title} />
         )}
       </div>
 
@@ -422,6 +392,51 @@ export function FormDetail({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Renders the real public form page in an isolated frame at desktop size and
+ * scales it to fit the drawer, so navigation (Back/Next, validation, step
+ * counter) behaves exactly like the live form instead of a hand-built mock.
+ */
+function FormLivePreview({ formId, title }: { formId: string; title?: string | null }) {
+  const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = React.useState(0.5);
+  const DESIGN_WIDTH = 1280;
+  const DESIGN_HEIGHT = 800;
+
+  React.useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (!width || !height) return;
+      setScale(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={wrapRef}
+      className="relative w-full h-[65vh] min-h-[380px] overflow-hidden rounded-2xl border-2 border-white/20 bg-[#050505]"
+    >
+      <iframe
+        src={`/form/${formId}`}
+        title={`Live preview of ${title || 'form'}`}
+        className="absolute top-0 left-0 border-0 bg-[#050505]"
+        style={{
+          width: DESIGN_WIDTH,
+          height: DESIGN_HEIGHT,
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+        }}
+      />
     </div>
   );
 }

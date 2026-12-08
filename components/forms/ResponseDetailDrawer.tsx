@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { GHOST_FIELDS_REGISTRY } from '@/lib/forms/ghost-fields';
 import { useToast } from '@/components/ui/Toast';
-import { convertResponseToGoal } from '@/lib/actions/client-ops';
 import { useAuth } from '@/lib/auth';
 import { hasPaidKylrixPlan } from '@/lib/utils';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
@@ -51,7 +50,8 @@ export function ResponseDetailDrawer({ isOpen, onClose, submission, schemaMap }:
 
     setConvertingGoal(true);
     try {
-      await convertResponseToGoal(submission.$id);
+      const { convertResponseToGoalSecure } = await import('@/lib/actions/secure-ops/projects');
+      await convertResponseToGoalSecure(submission.$id);
       showSuccess('Created Execution Goal instantly in workspace!');
       onClose();
     } catch (err: any) {

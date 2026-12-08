@@ -113,3 +113,12 @@ Turso is reached over `libsql://` HTTPS with a single shared client (`lib/db/ind
 - `upsertGoalsBatchTurso` and `upsertNotesBatchTurso` now upsert **row-by-row** (single-statement `insert … onConflictDoUpdate`) with a per-row `try/catch`; failures are collected and logged as `row failures`, and realtime broadcasts run only after the loop. One bad row can no longer poison the connection or block its batch siblings.
 - Do not reintroduce `db.transaction` for autosave batches. If true atomicity is ever needed, validate FKs up front in the same statement set instead.
 - Symptom signature to watch for in dev logs: `upsert*BatchTurso failed` followed by `cannot rollback - no transaction is active` and repeated `[Better Auth]: INTERNAL_SERVER_ERROR ... "session"` — that combination means a poisoned client, not an auth bug.
+
+## 13. Client components must never statically import the action barrels (2026-12)
+
+`lib/actions/client-ops.ts` statically imports ~60 functions from the `lib/actions/secure-ops` barrel. Any client module that imports it (even a single helper) makes Turbopack resolve and register the entire app-wide server-action graph for that route — in dev this showed up as a Responses tab that spun for ten minutes; the same class of bloat had already been removed from the public form page.
+
+- The forms graph is now clean: `SubmissionViewer`/`ResponseDetailDrawer` lazily import `convertResponseToGoalSecure` from `@/lib/actions/secure-ops/projects`, `FormsService` calls the `*Secure` actions from the small modules directly, and `lib/email-notifications.ts` lazily imports `dispatchEmailSecure` from `secure-ops/misc` instead of the barrel.
+- `lib/services/forms.ts` no longer imports `@/lib/db`, drizzle, or `email-notifications` at module scope (they are dynamic imports inside the server-only branches), so shared services can be imported by client components without dragging the libSQL stack into the browser graph.
+- Rule of thumb: client/shared modules may import `'use server'` functions only from narrow leaf modules (`secure-ops/projects`, `secure-ops/misc`) and only via `await import(...)`; never from `secure-ops.ts` or `client-ops.ts`.
+- `listFormSubmissionsSecure` now orders newest-first and caps at 1000 rows so a runaway auto-submit loop cannot turn the Responses tab into an unbounded payload.

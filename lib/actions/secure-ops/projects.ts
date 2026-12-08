@@ -235,11 +235,13 @@ export async function listFormSubmissionsSecure(formId: string, jwt?: string) {
   if (!actor?.$id) throw new Error('Unauthorized');
   await assertFormSubmissionAccess(formId, actor.$id);
 
-  const { and } = await import('drizzle-orm');
+  const { and, desc } = await import('drizzle-orm');
   const rows = await db
     .select()
     .from(schema.formSubmissions)
-    .where(and(eq(schema.formSubmissions.formId, formId), eq(schema.formSubmissions.isTrash, false)));
+    .where(and(eq(schema.formSubmissions.formId, formId), eq(schema.formSubmissions.isTrash, false)))
+    .orderBy(desc(schema.formSubmissions.createdAt))
+    .limit(1000);
 
   return {
     success: true,

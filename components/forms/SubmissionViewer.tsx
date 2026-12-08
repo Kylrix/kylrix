@@ -19,7 +19,6 @@ import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useAuth } from '@/lib/auth';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
-import { convertResponseToGoal } from '@/lib/actions/client-ops';
 import { useToast } from '@/components/ui/Toast';
 
 export type ResponseSortOption = 'newest' | 'oldest' | 'submitter' | 'unread' | 'flagged' | 'ai_rank';
@@ -200,7 +199,9 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
 
   const handleConvertToGoal = async (submissionId: string) => {
     try {
-      await convertResponseToGoal(submissionId);
+      // Lazy small module so opening the Responses tab never pulls the client-ops barrel.
+      const { convertResponseToGoalSecure } = await import('@/lib/actions/secure-ops/projects');
+      await convertResponseToGoalSecure(submissionId);
       showSuccess('Converted to Goal in Workspace!');
     } catch (err: any) {
       showError('Failed to convert', err?.message || 'Error converting response to goal');
