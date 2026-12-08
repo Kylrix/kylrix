@@ -212,11 +212,19 @@ export const FormsService = {
 
   async listSubmissions(formId: string) {
     if (typeof window !== 'undefined') {
-      // Import the small action module, not the app-wide client-ops barrel:
-      // pulling that barrel compiled/registered the entire backend action graph
-      // just to open the Responses tab, which stalled for minutes in dev.
-      const { listFormSubmissionsSecure } = await import('@/lib/actions/secure-ops/projects');
-      return await listFormSubmissionsSecure(formId);
+      // Plain authenticated GET instead of a server action: this tab previously
+      // hung forever when action wiring drifted. The timeout guarantees the UI
+      // can show an error + retry instead of an endless spinner.
+      const res = await fetch(`/api/forms/${encodeURIComponent(formId)}/submissions`, {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Failed to load responses (${res.status})`);
+      }
+      return await res.json();
     }
 
     const { db } = await import('@/lib/db');

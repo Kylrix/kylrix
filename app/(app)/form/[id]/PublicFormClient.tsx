@@ -25,9 +25,11 @@ type SendSelectorProps = {
 export default function PublicFormClient({
     formId,
     initialForm,
+    preview = false,
 }: {
     formId: string;
     initialForm?: any;
+    preview?: boolean;
 }) {
     const [form, setForm] = useState<Forms | null>((initialForm as Forms) || null);
     const [loading, setLoading] = useState(!initialForm);
@@ -53,6 +55,7 @@ export default function PublicFormClient({
     useEffect(() => {
         let cancelled = false;
         const checkContrib = async () => {
+            if (preview) return;
             if (!currentUser) return;
             const prefs = currentUser.prefs || {};
             if (prefs.currentTier === 'CONTRIBUTOR' || prefs.tier === 'CONTRIBUTOR' || currentUser.isContributor) {
@@ -85,6 +88,12 @@ export default function PublicFormClient({
 
     useEffect(() => {
         const fetchForm = async () => {
+            // Preview mode renders the supplied form verbatim: no revalidation,
+            // no contributor GitHub lookups, 1:1 layout without any network wait.
+            if (preview && initialForm) {
+                setLoading(false);
+                return;
+            }
             try {
                 if (!formId) {
                     setError('Invalid form reference.');
@@ -164,11 +173,11 @@ export default function PublicFormClient({
             }
         };
         fetchForm();
-    }, [formId]);
+    }, [formId, preview, initialForm]);
 
     // Live realtime subscription for recipient of shared form
     useEffect(() => {
-        if (!formId) return;
+        if (!formId || preview) return;
         let unsub: any;
         void (async () => {
             try {
@@ -329,6 +338,12 @@ export default function PublicFormClient({
     };
 
     const triggerSubmit = async () => {
+        // Preview is a rendering surface, not a submission path: never write a
+        // real response row from the detail drawer.
+        if (preview) {
+            setSubmitted(true);
+            return;
+        }
         setSubmitting(true);
         setError(null);
 
@@ -446,8 +461,9 @@ export default function PublicFormClient({
         }
     };
 
-    // Keyboard navigation (Enter key)
+    // Keyboard navigation (Enter key) — never hijack keys when embedded as a preview.
     useEffect(() => {
+        if (preview) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 if (activeField && activeField.type !== 'textarea') {
@@ -458,11 +474,11 @@ export default function PublicFormClient({
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentStep, formData, visibleFields, activeField]);
+    }, [currentStep, formData, visibleFields, activeField, preview]);
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center h-screen bg-[#050505]">
+            <div className={preview ? 'flex justify-center items-center h-full min-h-[300px] bg-[#050505]' : 'flex justify-center items-center h-screen bg-[#050505]'}>
                 <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#6366F1] border-t-transparent" />
             </div>
         );
@@ -583,11 +599,13 @@ export default function PublicFormClient({
 
     return (
         <div 
-            className="min-h-screen bg-[#000000] text-white flex flex-col items-center justify-between"
+            className={preview
+                ? 'relative min-h-full bg-[#000000] text-white flex flex-col items-center justify-between'
+                : 'min-h-screen bg-[#000000] text-white flex flex-col items-center justify-between'}
             style={{ backgroundImage: 'radial-gradient(circle at 50% -20%, rgba(99, 102, 241, 0.08) 0%, transparent 60%)' }}
         >
-            {/* Top Progress Bar */}
-            <div className="w-full h-1.5 bg-white/5 fixed top-0 left-0 z-50">
+            {/* Top Progress Bar (absolute inside the preview panel) */}
+            <div className={preview ? 'absolute top-0 left-0 z-50 w-full h-1.5 bg-white/5' : 'w-full h-1.5 bg-white/5 fixed top-0 left-0 z-50'}>
                 <div 
                     className="h-full bg-[#6366F1] shadow-[0_0_12px_rgba(99,102,241,0.5)] transition-all duration-300 ease-out"
                     style={{ width: `${completionProgress}%` }}

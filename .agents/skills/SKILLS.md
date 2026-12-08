@@ -83,6 +83,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `billing` | BlockBee Pro/Teams crypto checkout, subscription ledger, coupons, and $KYLRIX token ledger minting. |
 | `notifications` | Email + Telegram delivery pipeline, Maileroo sending-key vs account-key trap, queue semantics, and inline-send debugging. |
 | `collaboration` | Universal resource sharing (notes, goals, events, forms, vault, flows, workspaces) via the polymorphic `collaborators` table; invite/accept/remove pipeline, inbox notifications, REST + MCP surfaces. |
+| `forms` | Form detail drawer + responses + live preview: no server actions on the open path, authenticated submissions GET, `status`-only read/flag state, inline `PublicFormClient preview` rendering, and preview submit guards. |
 
 ---
 

@@ -18,6 +18,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import FormSettingsDialog from './FormSettingsDialog';
 import SubmissionViewer from './SubmissionViewer';
+import PublicFormClient from '@/app/(app)/form/[id]/PublicFormClient';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
 
 interface FormDetailProps {
@@ -62,8 +63,10 @@ export function FormDetail({
   }, [formId, initialForm, showError]);
 
   useEffect(() => {
-    void loadForm();
-  }, [loadForm]);
+    // The list already hands us the full row. A redundant server-action read
+    // here only stalls the drawer while dev compiles the action graph.
+    if (!initialForm) void loadForm();
+  }, [initialForm, loadForm]);
 
   const fields = React.useMemo(() => {
     if (!form?.schema) return [];
@@ -378,7 +381,11 @@ export function FormDetail({
         )}
 
         {activeTab === 'preview' && (
-          <FormLivePreview formId={form.$id} title={form.title} />
+          <div className="h-[70vh] min-h-[420px] rounded-2xl border-2 border-white/20 overflow-hidden bg-[#050505]">
+            <div className="h-full overflow-y-auto">
+              <PublicFormClient formId={form.$id} initialForm={form} preview />
+            </div>
+          </div>
         )}
       </div>
 
@@ -392,51 +399,6 @@ export function FormDetail({
           }}
         />
       )}
-    </div>
-  );
-}
-
-/**
- * Renders the real public form page in an isolated frame at desktop size and
- * scales it to fit the drawer, so navigation (Back/Next, validation, step
- * counter) behaves exactly like the live form instead of a hand-built mock.
- */
-function FormLivePreview({ formId, title }: { formId: string; title?: string | null }) {
-  const wrapRef = React.useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = React.useState(0.5);
-  const DESIGN_WIDTH = 1280;
-  const DESIGN_HEIGHT = 800;
-
-  React.useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const update = () => {
-      const { width, height } = el.getBoundingClientRect();
-      if (!width || !height) return;
-      setScale(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT));
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={wrapRef}
-      className="relative w-full h-[65vh] min-h-[380px] overflow-hidden rounded-2xl border-2 border-white/20 bg-[#050505]"
-    >
-      <iframe
-        src={`/form/${formId}`}
-        title={`Live preview of ${title || 'form'}`}
-        className="absolute top-0 left-0 border-0 bg-[#050505]"
-        style={{
-          width: DESIGN_WIDTH,
-          height: DESIGN_HEIGHT,
-          transform: `scale(${scale})`,
-          transformOrigin: 'top left',
-        }}
-      />
     </div>
   );
 }

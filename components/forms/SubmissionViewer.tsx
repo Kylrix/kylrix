@@ -134,6 +134,7 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
 
   const [submissions, setSubmissions] = useState<FormSubmissions[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<ResponseSortOption>('newest');
   const [aiTriageActive, setAiTriageActive] = useState(false);
@@ -153,10 +154,12 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
   }, [formSchema]);
 
   const fetchSubmissions = async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const res = await FormsService.listSubmissions(formId);
       // Filter out drafts (work-in-progress)
-      const nonDrafts = res.rows.filter(s => {
+      const nonDrafts = (res.rows || []).filter((s: any) => {
         try {
           const meta = JSON.parse(s.metadata || '{}');
           return !meta.isDraft;
@@ -165,9 +168,10 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
         }
       });
       setSubmissions(nonDrafts);
-    } catch (_e) {
+      setLoading(false);
+    } catch (_e: any) {
       console.error('Failed to fetch submissions', _e);
-    } finally {
+      setLoadError(_e?.message || 'Could not load responses.');
       setLoading(false);
     }
   };
@@ -287,8 +291,24 @@ export default function SubmissionViewer({ formId, formSchema }: { formId: strin
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center py-10">
+      <div className="flex flex-col justify-center items-center py-10 gap-2">
         <div className="w-6 h-6 border-2 border-[#6366F1] border-t-transparent rounded-full animate-spin" />
+        <span className="text-[11px] font-mono text-white/40 uppercase tracking-wider">Loading responses…</span>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="text-center py-10 px-4 bg-[#161412] border border-white/10 rounded-[24px] space-y-3">
+        <span className="text-sm font-bold text-rose-400 block">{loadError}</span>
+        <button
+          type="button"
+          onClick={() => { void fetchSubmissions(); }}
+          className="px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold transition-colors cursor-pointer"
+        >
+          Try again
+        </button>
       </div>
     );
   }
