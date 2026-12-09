@@ -2530,7 +2530,7 @@ export default function ConnectTopbar({
             {/* Center: Search — compact, not obstructing; Bell is separate */}
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, minWidth: 0 }}>
               {isLandingPage && !user && (
-                <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 4 }}>
+                <Box className="hidden md:flex" sx={{ alignItems: 'center', gap: 4 }}>
                   {([
                     { label: 'Secrets', href: '#secrets' },
                     { label: 'Memory', href: '#memory' },
@@ -2577,24 +2577,6 @@ export default function ConnectTopbar({
                   })}
                 </Box>
               )}
-              {isLandingPage && !user && (
-                <IconButton
-                  aria-label="Landing menu"
-                  onClick={() => setLandingMenuOpen(true)}
-                  sx={{
-                    display: { xs: 'inline-flex', md: 'none' },
-                    width: 40,
-                    height: 40,
-                    borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.15)',
-                    color: '#FFFFFF',
-                    '&:hover': { bgcolor: '#161412' },
-                  }}
-                >
-                  <MenuIcon size={18} strokeWidth={2.2} />
-                </IconButton>
-              )}
-
               {user ? (
                 <AnimatePresence mode="wait">
                   {searchOpen ? (
@@ -2773,6 +2755,24 @@ export default function ConnectTopbar({
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Stack direction="row" alignItems="center" spacing={1.5} sx={{ flexShrink: 0 }}>
                 {!isLandingPage && <FlowContributionHost slot="topbar" variant="topbar" />}
+                {isLandingPage && !user && (
+                  <IconButton
+                    aria-label="Landing menu"
+                    aria-expanded={landingMenuOpen}
+                    onClick={() => setLandingMenuOpen((open) => !open)}
+                    className="md:hidden"
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      color: '#FFFFFF',
+                      '&:hover': { bgcolor: '#161412' },
+                    }}
+                  >
+                    <MenuIcon size={18} strokeWidth={2.2} />
+                  </IconButton>
+                )}
                 {user ? (
                   <>
                     {!isLandingPage && showWebMcpTopbar && isDesktop && (
@@ -2859,86 +2859,74 @@ export default function ConnectTopbar({
 
       </AppBar>
       {isLandingPage && !user && landingMenuOpen && (
-        <Drawer
-          anchor="top"
-          open
-          onClose={() => setLandingMenuOpen(false)}
-          keepMounted={false}
-          disablePortal={true}
-          slotProps={{
-            backdrop: {
-              sx: { backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'none', WebkitBackdropFilter: 'none' },
-            },
-          }}
-          PaperProps={{
-            sx: {
-              mt: '88px',
-              bgcolor: '#000000',
-              backgroundImage: 'none',
-              borderBottom: '1px solid rgba(255,255,255,0.15)',
-              borderBottomLeftRadius: '24px',
-              borderBottomRightRadius: '24px',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
-              px: 2.5,
-              pb: 2,
-            },
-          }}
-        >
-          {([
-            { label: 'Secrets', href: '#secrets' },
-            { label: 'Memory', href: '#memory' },
-            { label: 'Sponsor', action: 'sponsor' as const },
-            { label: 'Pricing', href: '/pricing' },
-          ] as Array<{ label: string; href?: string; action?: 'sponsor' }>).map((item, index) => {
-            const rowSx = {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              py: 1.9,
-              background: 'none',
-              border: 'none',
-              borderTop: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.1)',
-              fontFamily: 'var(--font-clash)',
-              fontSize: '1.2rem',
-              fontWeight: 600,
-              letterSpacing: '-0.01em',
-              color: '#FFFFFF',
-              cursor: 'pointer',
-              '&:active': { opacity: 0.6 },
-            } as const;
-            if (item.action === 'sponsor') {
+        <>
+          <div
+            className="fixed inset-x-0 bottom-0 top-[88px] z-[1500] bg-black/50"
+            onClick={() => setLandingMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <motion.div
+            initial={{ y: -16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+            className="fixed inset-x-0 top-[88px] z-[1501] rounded-b-3xl border-b border-white/15 bg-black px-5 pb-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+          >
+            {([
+              { label: 'Secrets', href: '#secrets' },
+              { label: 'Memory', href: '#memory' },
+              { label: 'Sponsor', action: 'sponsor' as const },
+              { label: 'Pricing', href: '/pricing' },
+            ] as Array<{ label: string; href?: string; action?: 'sponsor' }>).map((item, index) => {
+              const rowSx = {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                width: '100%',
+                py: 1.9,
+                background: 'none',
+                border: 'none',
+                borderTop: index === 0 ? 'none' : '1px solid rgba(255,255,255,0.1)',
+                fontFamily: 'var(--font-clash)',
+                fontSize: '1.2rem',
+                fontWeight: 600,
+                letterSpacing: '-0.01em',
+                color: '#FFFFFF',
+                cursor: 'pointer',
+                '&:active': { opacity: 0.6 },
+              } as const;
+              if (item.action === 'sponsor') {
+                return (
+                  <Box
+                    key={item.label}
+                    component="button"
+                    type="button"
+                    onClick={() => {
+                      setLandingMenuOpen(false);
+                      handleCloseAll();
+                      setSponsorOpen(true);
+                    }}
+                    sx={rowSx}
+                  >
+                    <span>{item.label}</span>
+                    <span aria-hidden>❤</span>
+                  </Box>
+                );
+              }
               return (
                 <Box
                   key={item.label}
-                  component="button"
-                  type="button"
-                  onClick={() => {
-                    setLandingMenuOpen(false);
-                    handleCloseAll();
-                    setSponsorOpen(true);
-                  }}
+                  component="a"
+                  href={item.href}
+                  onClick={() => setLandingMenuOpen(false)}
                   sx={rowSx}
                 >
                   <span>{item.label}</span>
-                  <span aria-hidden>❤</span>
+                  <span aria-hidden>→</span>
                 </Box>
               );
-            }
-            return (
-              <Box
-                key={item.label}
-                component="a"
-                href={item.href}
-                onClick={() => setLandingMenuOpen(false)}
-                sx={rowSx}
-              >
-                <span>{item.label}</span>
-                <span aria-hidden>→</span>
-              </Box>
-            );
-          })}
-        </Drawer>
+            })}
+          </motion.div>
+        </>
       )}
       {!isDrawerExpanded && (
         <>
