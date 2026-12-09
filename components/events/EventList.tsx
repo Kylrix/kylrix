@@ -85,6 +85,11 @@ export default function EventList() {
     return () => resetConfiguration();
   }, [setConfiguration, resetConfiguration]);
 
+  // Live composer draft: this one *is* a user edit, so it stays pending for the engine.
+  const upsertLocal = useCallback((event: Event) => {
+    pushLiveEvent(event);
+  }, [pushLiveEvent]);
+
   const handleCommitEvent = useCallback(
     async (eventData: Event & { visibility?: string; autoCreateCall?: boolean }) => {
       if (committedIdsRef.current.has(eventData.id)) return;
