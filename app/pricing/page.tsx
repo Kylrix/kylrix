@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getPublicPricingPlansOrDefault } from '@/lib/config/pricing-plans-client';
+import { PricingPlanCta } from '@/components/pricing/PricingPlanCta';
 
 export const metadata: Metadata = {
   title: 'Plans & Pricing · Kylrix',
@@ -75,16 +76,16 @@ export default function PricingPage() {
                   ))}
                 </ul>
 
-                <Link
-                  href="/app"
+                <PricingPlanCta
+                  ledgerKey={plan.ledgerKey}
+                  name={plan.name}
+                  isPaid={isPaid}
                   className={`mt-6 inline-flex h-10 items-center justify-center rounded-xl text-xs font-bold transition-colors ${
                     plan.ledgerKey === 'PRO'
                       ? 'bg-[#6366F1] text-white hover:bg-[#5254E8]'
                       : 'border border-white/15 text-white hover:bg-white/5'
                   }`}
-                >
-                  {isPaid ? `Choose ${plan.name}` : 'Start free'}
-                </Link>
+                />
               </article>
             );
           })}
@@ -119,7 +120,7 @@ export default function PricingPage() {
           <h2 className="font-clash text-base font-semibold text-white mb-2">Sponsorships</h2>
           <p className="text-xs leading-relaxed text-white/60">
             Kylrix is open source. Optional one-time sponsorships help fund ongoing development and are separate
-            from paid plans. Sponsorships can be paid by card or crypto and are recognised with profile badges.
+            from paid plans. Sponsorships are crypto-only and are recognised with profile badges.
           </p>
         </section>
 
