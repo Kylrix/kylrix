@@ -64,4 +64,25 @@ describe('autonomicSyncEngine', () => {
     expect(autonomicSyncEngine.isPending('goal_999')).toBe(false);
     expect(autonomicSyncEngine.isPending('event_999')).toBe(false);
   });
+
+  it('clears a goal whose payload timestamp differs from the queued revision', async () => {
+    const mockGoal = {
+      id: 'goal_ack_1',
+      title: 'Ack Goal',
+      status: 'todo',
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    };
+    registerLiveGoalGetter((id) => (id === 'goal_ack_1' ? (mockGoal as any) : null));
+
+    // Queue under a different revision than the payload's updatedAt.
+    autonomicSyncEngine.markPending('goal:goal_ack_1', 'queued_revision', mockGoal);
+
+    await autonomicSyncEngine.runCycle();
+    expect(tursoMocks.upsertGoalTurso).toHaveBeenCalledTimes(1);
+    expect(autonomicSyncEngine.isPending('goal_ack_1')).toBe(false);
+
+    // A second cycle must not re-flush the unchanged goal.
+    await autonomicSyncEngine.runCycle();
+    expect(tursoMocks.upsertGoalTurso).toHaveBeenCalledTimes(1);
+  });
 });

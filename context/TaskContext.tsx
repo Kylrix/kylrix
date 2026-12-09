@@ -1056,8 +1056,14 @@ export function TaskProvider({ children }: { children: ReactNode }) {
 
     const tRows = (tList as any)?.rows || (Array.isArray(tList) ? tList : []);
 
-    // Opportunistic Turso migration: persist fetched goals to Turso so Turso becomes permanent primary
-    if (tursoGoals.length === 0 && Array.isArray(tRows) && tRows.length > 0 && uid && uid !== 'guest') {
+    // Opportunistic Turso migration: persist fetched goals to Turso so Turso becomes permanent primary.
+    // Attempt at most once per browser session — a transient empty Turso read must not
+    // trigger a full-account re-upsert every time a page mounts.
+    const migrationMarker = typeof window !== 'undefined'
+      ? sessionStorage.getItem(`kylrix:goals-turso-migration:${uid}`)
+      : null;
+    if (tursoGoals.length === 0 && Array.isArray(tRows) && tRows.length > 0 && uid && uid !== 'guest' && !migrationMarker) {
+      sessionStorage.setItem(`kylrix:goals-turso-migration:${uid}`, '1');
       void import('@/lib/actions/turso-ops').then(({ upsertGoalsBatchTurso }) => {
         const batchPayloads = tRows.map((row: any) => {
           const m = mapAppwriteTaskToTask(row);

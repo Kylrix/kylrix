@@ -226,27 +226,6 @@ function disarmWatchdogIfIdle() {
   }
 }
 
-function goalRevisionOf(task: any): string {
-  if (!task) return '';
-  const u = task.updatedAt;
-  if (!u) return '';
-  try {
-    // markPending stores revisions as ISO strings (`Date#toISOString`), but live
-    // goal payloads carry Date objects. String(date) never equals the queued
-    // ISO revision, so ack() refused every flush and runCycle re-upserted the
-    // same rows forever. Normalize dates/epochs to ISO; leave opaque revision
-    // tokens untouched.
-    if (u instanceof Date) return Number.isNaN(u.getTime()) ? '' : u.toISOString();
-    if (typeof u === 'number') {
-      const d = new Date(u);
-      return Number.isNaN(d.getTime()) ? String(u) : d.toISOString();
-    }
-    return String(u ?? '').trim();
-  } catch {
-    return '';
-  }
-}
-
 function getRelatedKeys(rawId: string): string[] {
   const clean = String(rawId || '').trim();
   if (!clean) return [];
@@ -478,7 +457,11 @@ async function flushGoalPending(
     dataPayload.title = String(dataPayload.description || '').trim().slice(0, 32) || 'Untitled Goal';
   }
 
-  const flushRevision = goalRevisionOf(payload) || queuedRevision;
+  // Ack with the revision that was queued when this cycle started, not the
+  // payload's own timestamp. Hydrated live copies can carry a newer/frozen
+  // updatedAt than the queued revision; comparing against it made ack() a no-op
+  // and re-flushed the same unchanged goal forever.
+  const flushRevision = queuedRevision;
 
   try {
     const res = await upsertGoalTurso({ ...(dataPayload as any), id: goalId, userId: activeUserId, title: dataPayload.title });
