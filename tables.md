@@ -216,7 +216,7 @@ The following 10 Turso tables exist in [`lib/db/schema.ts`](file:///home/user/ky
 ## Migration Strategy & Execution Plan
 
 1. **Phase 1: Seed Missing Core Tables into Turso**
-   - For Appwrite tables with direct equivalents, use the existing bulk migration procedures in [`lib/actions/turso-ops.ts`](file:///home/user/kylrix/lib/actions/turso-ops.ts) (`syncTier1FromAppwriteTurso` and `syncTier2FromAppwriteTurso`).
+   - Appwrite is gone; the old `syncTier1FromAppwriteTurso` / `syncTier2FromAppwriteTurso` shims have been deleted. Do not reintroduce an Appwrite → Turso data mover on a timer.
    - For unmatched tables containing user data (e.g., `folders`, `moments`), either create lightweight SQLite schemas in `lib/db/schema.ts` or transform and consolidate them (e.g., convert `folders` into workspace tags).
 
 2. **Phase 2: Eliminate Appwrite Network Negotiation**

@@ -234,62 +234,6 @@ function normalizeVisibility(note: Notes, existingNote?: Notes): Notes {
   } as Notes;
 }
 
-export function pushNotesBatchTurso(notes: Notes[], userId: string, opts?: { force?: boolean }) {
-  if (!userId || userId === 'guest' || !Array.isArray(notes) || notes.length === 0) return;
-
-  // Filter notes that are pending mutation or modified relative to baseline unless force is true
-  const dirtyNotes = opts?.force
-    ? notes
-    : notes.filter((n) => {
-        const id = n.$id || (n as any).id;
-        if (!id) return false;
-        return autonomicSyncEngine.isPending(id) || LocalEngine.hasObjectDiff(id, n);
-      });
-
-  if (dirtyNotes.length === 0) return;
-
-  void import('@/lib/actions/turso-ops').then(({ upsertNotesBatchTurso }) => {
-    const batchPayloads = dirtyNotes.map((n) => {
-      const nId = n.$id || (n as any).id;
-      const nowIso = new Date().toISOString();
-      return {
-        id: nId,
-        userId,
-        title: n.title || '',
-        content: n.content || '',
-        summary: (n as any).summary || null,
-        isLocked: Boolean((n as any).isLocked),
-        isPublished: Boolean((n as any).isPublished),
-        isPinned: Boolean((n as any).isPinned),
-        isTrashed: Boolean((n as any).isTrash || (n as any).isTrashed),
-        isPublic: Boolean((n as any).isPublic),
-        isEncrypted: Boolean((n as any).isEncrypted),
-        isAgentic: Boolean((n as any).isAgentic),
-        isWorkspace: Boolean((n as any).isWorkspace),
-        projectId: (n as any).projectId || (n as any).workspaceId || null,
-        workspaceId: (n as any).workspaceId || (n as any).projectId || null,
-        category: (n as any).category || null,
-        tags: Array.isArray(n.tags) ? JSON.stringify(n.tags) : ((n.tags as any) || null),
-        metadata: (n as any).metadata ?? null,
-        format: (n as any).format ?? null,
-        dek: (n as any).dek ?? null,
-        article: (n as any).article ?? null,
-        crdt: (n as any).crdt ?? null,
-        attachments: (n as any).attachments ?? null,
-        parentNoteId: (n as any).parentNoteId || null,
-        status: (n as any).status ?? null,
-        createdAt: n.createdAt || n.$createdAt || nowIso,
-        updatedAt: n.updatedAt || n.$updatedAt || nowIso,
-      };
-    });
-
-    upsertNotesBatchTurso(batchPayloads).catch((err) => {
-      console.warn('[NotesContext] Turso upsertNotesBatchTurso failed:', err);
-    });
-  }).catch(() => {});
-}
-
-
 async function getthreadNotes(): Promise<Notes[]> {
   if (typeof window === 'undefined') return [];
   const historyRaw = localStorage.getItem('kylrix_thread_notes_v2');
@@ -655,7 +599,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         });
       }
       void warmNotesLocalCopy(uid, incoming);
-      pushNotesBatchTurso(incoming, uid);
+      // Server rows are read-only here. Re-uploading them was the abandoned
+      // Appwrite->Turso migration path and re-wrote every idea on each poll.
     } catch (err: any) {
       setError(err.message || 'Failed to fetch notes');
       // A failed pull never wipes the live copy.

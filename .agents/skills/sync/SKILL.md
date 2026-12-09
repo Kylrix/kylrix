@@ -30,10 +30,10 @@ description: Canonical offline-first local-first sync engine, RxDB / IndexedDB s
 - **Coalesce flow-install pulls**: `pullAndSyncUserFlowInstalls` shares one in-flight promise and holds a 60–120s TTL per user. `ContextEngine`, `FlowsDrawer`, `/flow/[id]`, and `FlowRuntimeProvider` all mount and ask for installs; without coalescing each surface fired `listMyFlowInstallsSecure` on every mount/navigation. Never call it in a `kylrix:flows-changed` handler without the TTL.
 - `LocalEngine` volatile cache entries carry timestamps; `cacheGet(maxAgeMs)` must evict stale entries and `invalidate()` must clear memory + snapshots + inflight + RxDB.
 - SQLite UPSERT still enforces NOT NULL on the attempted insert row: partial note patches must include `created_at`/`user_id` in the insert payload (`noteUpsertParts`), while update payloads omit a synthesized `created_at`.
-- Never push server-fetched pages back to Turso. `pushNotesBatchTurso` only flushes pending/dirty rows (baseline snapshot first).
+- Never push server-fetched pages back to Turso. There is no fetch-time batch push anymore: `fetchBatch`, `persistGoalsLocalCopy`, and the workspace eager pulls only warm the local copy. Hydration paths that reuse a live mutator must pass `{ pending: false }` (goals, events) so they mirror locally and call `markConfirmed` instead of re-queueing a write. The old `pushNotesBatchTurso` helper was deleted; do not resurrect a "flush everything we just read" path.
 
 ## 5. Partial-Update Survival Rules (web CRUD foundation)
-- **One writer per entity**: Ideas persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso, and `upsertNote` must never call `pushNotesBatchTurso` — doing so re-amplified writes on every keystroke and raced the coalesced idle flush.
+- **One writer per entity**: Ideas persist exclusively through `autonomicSyncEngine` flush. `pushLiveNote` must never call Turso directly, and single-row CRUD actions must never fan back out into a batch upsert — doing so re-amplified writes on every keystroke and raced the coalesced idle flush.
 - **Patch-aware upserts, not defaults**: A generic `onConflictDoUpdate({ set: payload })` built with `x || fallback` silently clobbers rows on partial patches. Every entity needs insert/update parts:
   - `noteUpsertParts`, `goalUpsertParts`, `eventUpsertParts`, `formUpsertParts` in `lib/actions/turso-ops.ts` supply NOT NULL insert columns but only patch caller-provided update columns.
   - Vault and TOTP upserts are inherently partial (pin, folder, tags): `upsertVaultItemTurso` / `upsertTotpSecretTurso` must patch only sent columns, never rewrite ciphertext/IV/metadata from `|| ''` defaults.
@@ -116,6 +116,7 @@ Turso is reached over `libsql://` HTTPS with a single shared client (`lib/db/ind
 
 - `upsertGoalsBatchTurso` and `upsertNotesBatchTurso` now upsert **row-by-row** (single-statement `insert … onConflictDoUpdate`) with a per-row `try/catch`; failures are collected and logged as `row failures`, and realtime broadcasts run only after the loop. One bad row can no longer poison the connection or block its batch siblings.
 - Do not reintroduce `db.transaction` for autosave batches. If true atomicity is ever needed, validate FKs up front in the same statement set instead.
+- Batch upserts carry a hard `MAX_BULK_UPSERT_ROWS = 25` cap and return `{ success: false }` above it. They exist for explicit multi-row edits only; a caller handing over a page of unchanged rows is a runaway sync loop, not a feature.
 - Symptom signature to watch for in dev logs: `upsert*BatchTurso failed` followed by `cannot rollback - no transaction is active` and repeated `[Better Auth]: INTERNAL_SERVER_ERROR ... "session"` — that combination means a poisoned client, not an auth bug.
 
 ## 13. Client components must never statically import the action barrels (2026-12)

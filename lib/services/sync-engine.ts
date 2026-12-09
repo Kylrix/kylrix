@@ -16,9 +16,6 @@ import {
 } from '@/lib/actions/turso-ops';
 
 
-const PENDING_QUEUE_KEY = 'kylrix:sync:pending-queue';
-const PENDING_PAYLOADS_KEY = 'kylrix:sync:pending-payloads';
-
 const pendingById = new Map<string, string>();
 const pendingPayloads = new Map<string, any>();
 const freshnessChecks = new Map<string, number>();
@@ -33,7 +30,6 @@ let retryTimeout: NodeJS.Timeout | null = null;
 let isSyncing = false;
 let isAuthPaused = false;
 let flushQueuedDuringSync = false;
-let persistWriteChain: Promise<void> = Promise.resolve();
 let firstPendingTimestamp: number | null = null;
 let cycleWaiters: Array<() => void> = [];
 let watchdogTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -103,44 +99,6 @@ const activityListeners = new Set<(intensity: number) => void>();
 
 function notifyStatusListeners() {
   statusListeners.forEach((l) => l());
-}
-
-function queueSnapshot(): Record<string, string> {
-  const obj: Record<string, string> = {};
-  pendingById.forEach((rev, id) => {
-    obj[id] = rev;
-  });
-  return obj;
-}
-
-function payloadsSnapshot(): Record<string, any> {
-  const obj: Record<string, any> = {};
-  pendingPayloads.forEach((payload, id) => {
-    if (payload) obj[id] = payload;
-  });
-  return obj;
-}
-
-function writePersistedQueue() {
-  if (typeof window === 'undefined') return;
-  persistWriteChain = persistWriteChain.then(async () => {
-    const snapshot = queueSnapshot();
-    const payloads = payloadsSnapshot();
-    try {
-      const { getRxDB } = await import('@/lib/webrtc/RxDBManager');
-      const db = await getRxDB();
-      await db.cache.upsert({
-        id: PENDING_QUEUE_KEY,
-        data: snapshot,
-        timestamp: Date.now(),
-      });
-      await db.cache.upsert({
-        id: PENDING_PAYLOADS_KEY,
-        data: payloads,
-        timestamp: Date.now(),
-      });
-    } catch {}
-  });
 }
 
 function maxFailedAttempts(): number {
@@ -667,11 +625,6 @@ export const autonomicSyncEngine = {
   },
 
   flushImmediately() {
-    if (typeof window !== 'undefined') {
-      try {
-        writePersistedQueue();
-      } catch {}
-    }
     scheduleDemandFlush({ immediate: true });
   },
 
@@ -791,7 +744,6 @@ export const autonomicSyncEngine = {
     if (!parseGoalPendingKey(id) && !id.includes(':')) {
       markComposeDraft(id);
     }
-    writePersistedQueue();
     notifyStatusListeners();
     armWatchdog();
 
@@ -863,7 +815,6 @@ export const autonomicSyncEngine = {
       firstPendingTimestamp = null;
     }
     disarmWatchdogIfIdle();
-    writePersistedQueue();
     notifyStatusListeners();
   },
 
@@ -892,7 +843,6 @@ export const autonomicSyncEngine = {
       firstPendingTimestamp = null;
     }
     disarmWatchdogIfIdle();
-    writePersistedQueue();
     notifyStatusListeners();
   },
 

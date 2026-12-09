@@ -162,37 +162,9 @@ async function persistGoalsLocalCopy(userId: string | null | undefined, tasks: T
         ),
       );
     }
-    if (userId && userId !== 'guest' && list.length > 0) {
-      // Snapshot baseline for hydrated local goals
-      for (const t of list) {
-        if (t.id) LocalEngine.snapshotBaseline(t.id, t);
-      }
-      // Filter goals that have actual unsynced changes
-      const dirtyList = list.filter((t) => t.id && (autonomicSyncEngine.isPending(t.id) || LocalEngine.hasObjectDiff(t.id, t)));
-      if (dirtyList.length > 0) {
-        void import('@/lib/actions/turso-ops').then(({ upsertGoalsBatchTurso }) => {
-          const batchPayloads = dirtyList.map((t) => ({
-            id: t.id,
-            userId,
-            title: t.title || 'Untitled Goal',
-            description: t.description || '',
-            status: t.status || 'todo',
-            priority: t.priority || 'medium',
-            dueDate: t.dueDate instanceof Date ? t.dueDate.toISOString() : (t.dueDate || null),
-            completedAt: t.completedAt instanceof Date ? t.completedAt.toISOString() : (t.completedAt || null),
-            isWorkspace: Boolean(t.isWorkspace),
-            projectId: t.projectId || null,
-            workspaceId: t.projectId || null,
-            tags: Array.isArray(t.labels) ? JSON.stringify(t.labels) : null,
-            createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : (t.createdAt || new Date().toISOString()),
-            updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : (t.updatedAt || new Date().toISOString()),
-          }));
-          upsertGoalsBatchTurso(batchPayloads).catch((err) => {
-            console.warn('[TaskContext] Turso upsertGoalsBatchTurso failed:', err);
-          });
-        }).catch(() => {});
-      }
-    }
+    // Remote writes belong to the sync engine only (one coalesced flush per edit).
+    // Hydration must never re-upload server rows; this used to batch-upsert hundreds
+    // of unchanged goals on every soft pull and exhaust Turso row-write limits.
   } catch (err) {
     console.warn('[TaskContext] Failed to persist goals local copy:', err);
   }
@@ -1056,63 +1028,6 @@ export function TaskProvider({ children }: { children: ReactNode }) {
 
     const tRows = (tList as any)?.rows || (Array.isArray(tList) ? tList : []);
 
-    // Opportunistic Turso migration: persist fetched goals to Turso so Turso becomes permanent primary.
-    // Attempt at most once per browser session — a transient empty Turso read must not
-    // trigger a full-account re-upsert every time a page mounts.
-    const migrationMarker = typeof window !== 'undefined'
-      ? sessionStorage.getItem(`kylrix:goals-turso-migration:${uid}`)
-      : null;
-    if (tursoGoals.length === 0 && Array.isArray(tRows) && tRows.length > 0 && uid && uid !== 'guest' && !migrationMarker) {
-      sessionStorage.setItem(`kylrix:goals-turso-migration:${uid}`, '1');
-      void import('@/lib/actions/turso-ops').then(({ upsertGoalsBatchTurso }) => {
-        const batchPayloads = tRows.map((row: any) => {
-          const m = mapAppwriteTaskToTask(row);
-          if (m.id) LocalEngine.snapshotBaseline(m.id, m);
-          return {
-            id: m.id,
-            userId: uid,
-            title: m.title || 'Untitled Goal',
-            description: m.description || '',
-            status: m.status || 'todo',
-            priority: m.priority || 'medium',
-            dueDate: m.dueDate ? m.dueDate.toISOString() : null,
-            completedAt: m.completedAt ? m.completedAt.toISOString() : null,
-            isWorkspace: Boolean(m.isWorkspace),
-            projectId: m.projectId || null,
-            workspaceId: m.projectId || null,
-            tags: Array.isArray(m.labels) ? JSON.stringify(m.labels) : null,
-            metadata: JSON.stringify({
-              parentTaskId: m.parentTaskId ?? null,
-              position: m.position ?? 0,
-              isArchived: !!m.isArchived,
-              isPinned: !!m.isPinned,
-              isPublic: !!m.isPublic,
-              isGuest: !!m.isGuest,
-              discussionId: m.discussionId ?? null,
-              scheduled: !!m.scheduled,
-              isAgentic: !!m.isAgentic,
-              dek: m.dek ?? null,
-              linkedNotes: m.linkedNotes || [],
-              subtasks: m.subtasks || [],
-              comments: m.comments || [],
-              attachments: m.attachments || [],
-              reminders: m.reminders || [],
-              timeEntries: m.timeEntries || [],
-              assigneeIds: m.assigneeIds || [],
-            }),
-            createdAt: m.createdAt ? m.createdAt.toISOString() : new Date().toISOString(),
-            updatedAt: m.updatedAt ? m.updatedAt.toISOString() : new Date().toISOString(),
-          };
-        }).filter((p: any) => Boolean(p.id));
-
-        if (batchPayloads.length > 0) {
-          upsertGoalsBatchTurso(batchPayloads).catch((err) => {
-            console.warn('[TaskContext] Turso batch migration failed:', err);
-          });
-        }
-      }).catch(() => {});
-    }
-
     const appwriteTasks = (tRows || []).map(mapAppwriteTaskToTask);
     const taskMap = new Map<string, Task>();
     appwriteTasks.forEach((t: Task) => taskMap.set(t.id, t));
@@ -1577,29 +1492,9 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       }
       void persistGoalsLocalCopy(state.userId, updatedList);
 
-      // Primary write to Turso substrate. `pending: false` means the payload
-      // came from a remote refresh/confirm — never write it back.
-      if (isPending && ownerId && ownerId !== 'guest') {
-        void import('@/lib/actions/turso-ops').then(({ upsertGoalTurso }) => {
-          upsertGoalTurso({
-            id: mergedGoal.id,
-            userId: ownerId,
-            title: mergedGoal.title || 'Untitled Goal',
-            description: mergedGoal.description || '',
-            status: mergedGoal.status || 'todo',
-            priority: mergedGoal.priority || 'medium',
-            dueDate: mergedGoal.dueDate ? mergedGoal.dueDate.toISOString() : null,
-            completedAt: mergedGoal.completedAt ? mergedGoal.completedAt.toISOString() : null,
-            isWorkspace: Boolean(mergedGoal.isWorkspace),
-            projectId: mergedGoal.projectId || null,
-            workspaceId: mergedGoal.projectId || null,
-            tags: Array.isArray(mergedGoal.labels) ? JSON.stringify(mergedGoal.labels) : null,
-            createdAt: mergedGoal.createdAt ? mergedGoal.createdAt.toISOString() : new Date().toISOString(),
-            updatedAt: mergedGoal.updatedAt ? mergedGoal.updatedAt.toISOString() : new Date().toISOString(),
-          }).catch((err) => console.warn('[TaskContext] Turso upsertGoalTurso failed:', err));
-        }).catch(() => {});
-      }
-
+      // Remote persistence is exclusively the sync engine's job: it coalesces
+      // queued revisions and acks them. Writing Turso here duplicated every edit
+      // (direct write + engine flush), so each goal was uploaded twice.
       if (isPending) {
         // markPending schedules demand flush; nudge(true) forces microtask discrete flush
         autonomicSyncEngine.markPending(goalPendingKey(mergedGoal.id), mergedGoal.updatedAt.toISOString(), mergedGoal);
@@ -1692,7 +1587,12 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         if (tagged?.tasks && Array.isArray(tagged.tasks) && tagged.tasks.length > 0 && !cancelled) {
           tagged.tasks.forEach((t: any) => {
             const coerced = coerceCachedTask({ ...t, projectId: wsId, isWorkspace: true });
-            if (coerced) pushLiveGoal(coerced);
+            if (!coerced) return;
+            // Hydration is not an edit: mirror locally and confirm, never re-queue.
+            // A pending queue entry means the user actually changed this goal, so
+            // leave it untouched for the engine to flush.
+            if (autonomicSyncEngine.isPending(goalPendingKey(coerced.id))) return;
+            pushLiveGoal(coerced, { pending: false });
           });
         }
       } catch {}

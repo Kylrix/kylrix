@@ -29,6 +29,10 @@ const resolvedUserIdsCache = new Map<string, CacheEntry<string[]>>();
 // Hard safety caps: every list read must be bounded so a runaway row count can never
 // amplify reads/writes or payload sizes on the free Turso tier.
 const LIST_SAFETY_LIMIT = 500;
+// Batch upserts are for explicit multi-row edits, never for re-uploading a page of
+// server rows. Anything larger is a runaway sync loop, so reject it outright instead
+// of burning row-write quota.
+const MAX_BULK_UPSERT_ROWS = 25;
 
 function stripUndefined<T extends Record<string, any>>(value: T): T {
   const out: Record<string, any> = {};
@@ -393,26 +397,6 @@ export async function getUserSyncStatusTurso(userId: string) {
     console.warn('[turso-ops] getUserSyncStatusTurso error:', err);
     return null;
   }
-}
-
-export async function resolveUserAppwriteMigrationGate(_userIdentifier: {
-  userId?: string;
-  email?: string;
-}): Promise<{
-  shouldSkipAppwrite: boolean;
-  hasAppwriteAccount: boolean;
-  appwriteAccountId: string | null;
-  appwriteFullySynced: boolean;
-}> {
-  return { shouldSkipAppwrite: true, hasAppwriteAccount: false, appwriteAccountId: null, appwriteFullySynced: true };
-}
-
-export async function syncTier1FromAppwriteTurso(_userId: string, _force = false, _jwt?: string) {
-  return { success: true, alreadySynced: true, skipped: true };
-}
-
-export async function syncTier2FromAppwriteTurso(_userId: string, _force = false) {
-  return { success: true, alreadySynced: true, skipped: true };
 }
 
 export async function checkAndSyncAppwritePasswordToBetterAuth(_params: {
@@ -1620,6 +1604,10 @@ export async function upsertNotesBatchTurso(items: (typeof schema.notes.$inferIn
   if (!Array.isArray(items) || items.length === 0) {
     return { success: true, count: 0 };
   }
+  if (items.length > MAX_BULK_UPSERT_ROWS) {
+    console.error('[turso-ops] upsertNotesBatchTurso blocked oversized batch:', items.length);
+    return { success: false, count: 0, error: `Bulk note sync blocked: ${items.length} rows exceeds ${MAX_BULK_UPSERT_ROWS}` };
+  }
 
   try {
     const ownerIds = Array.from(new Set(items.map((i) => (i as any)?.userId).filter(Boolean))) as string[];
@@ -1868,6 +1856,10 @@ export async function upsertGoalsBatchTurso(
 ) {
   if (!Array.isArray(items) || items.length === 0) {
     return { success: true, count: 0 };
+  }
+  if (items.length > MAX_BULK_UPSERT_ROWS) {
+    console.error('[turso-ops] upsertGoalsBatchTurso blocked oversized batch:', items.length);
+    return { success: false, count: 0, error: `Bulk goal sync blocked: ${items.length} rows exceeds ${MAX_BULK_UPSERT_ROWS}` };
   }
 
   try {

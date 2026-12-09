@@ -21,11 +21,11 @@ The `autonomicSyncEngine` manages background bidirectional synchronization betwe
 |         Keys: `note:<id>`, `goal:<id>`, `cred:<id>`, `totp:<id>`, etc.             |
 +-----------------------------------------------------------------------------------+
                                          |
-                     Debounce Check: 150ms typing / 500ms max
+         Debounce: 600ms typing / 250ms discrete / 4s hard ceiling
                                          v
 +-----------------------------------------------------------------------------------+
-|                        TRANSACTIONAL BATCH FLUSH                                  |
-|            (Server Actions: `upsertNotesBatchTurso`, `{ skipPending: true }`)     |
+|                     SINGLE-WRITER FLUSH (sync engine only)                        |
+|        (Server Actions: per-entity `upsert*Turso`, one queued revision)           |
 +-----------------------------------------------------------------------------------+
                                          |
                           Success: Clear Queue & Acknowledge
@@ -42,8 +42,9 @@ The `autonomicSyncEngine` manages background bidirectional synchronization betwe
 
 To balance near-instantaneous sync responsiveness with server request efficiency during active typing:
 
-- **Typing Debounce (`FLUSH_TYPING_DEBOUNCE_MS`):** `300ms`.
-- **Hard Ceiling (`FLUSH_DISCRETE_MS`):** `300ms`. Ensures queued edits are force-flushed to the server within 300ms of the last edit.
+- **Typing Debounce (`FLUSH_TYPING_DEBOUNCE_MS`):** `600ms`.
+- **Discrete Debounce (`FLUSH_DISCRETE_MS`):** `250ms` (toggles, pins, deletes).
+- **Hard Ceiling (`HARD_CEILING_MS`):** `4_000ms`. Safety flush for long uninterrupted typing, at most once per ceiling.
 - **Single Writer Rule:** `pushLiveNote` never calls Turso directly. It updates the live copy and enqueues the sync engine; the engine is the only remote writer. Direct writes made every keystroke a network round-trip and raced the coalesced flush.
 - **Freshness Cache Threshold:** `requestObjectFreshness` skips remote document fetches if a local baseline exists in `LocalEngine` and was verified within 30,000ms (30 seconds).
 
@@ -51,13 +52,13 @@ To balance near-instantaneous sync responsiveness with server request efficiency
 
 ## 🔀 Queue Prefixes & Flush Handlers
 
-Queue item keys in `PENDING_QUEUE_KEY` map directly to entity flush handlers:
+Queue item keys in the in-memory `autonomicSyncEngine` map map directly to entity flush handlers (the queue is intentionally not persisted; a page reload drops unflushed items rather than replaying them in a loop):
 
 | Key Prefix | Entity Type | Flush Handler | Target Action / Service |
 |---|---|---|---|
 | `note:<id>` | Notes | `flushNotePending` | `updateNote` / `createNote` |
-| `goal:<id>` | Goals | `flushGoalPending` | `upsertGoalsBatchTurso` |
-| `event:<id>` | Events | `flushEventPending` | `upsertEventsBatchTurso` |
+| `goal:<id>` | Goals | `flushGoalPending` | `upsertGoalTurso` |
+| `event:<id>` | Events | `flushEventPending` | `upsertEventTurso` |
 | `cred:<id>` | Credentials | `flushCredentialPending` | `upsertVaultItemTurso` |
 | `totp:<id>` | TOTP Secrets | `flushTotpPending` | `upsertTotpSecretTurso` |
 | `form:<id>` | Forms | `flushFormPending` | `upsertFormTurso` |

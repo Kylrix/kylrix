@@ -33,5 +33,5 @@ description: Ideas architecture (notes table), decoupled SDK, private/shared/pub
 
 ## 5. Physical Column Coverage (Do Not Regress)
 - The live `ideas` table has `metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status` (see `turso-schema.sql:420`). `lib/db/schema.ts` must declare every one of them or Drizzle silently drops writes and never returns them on select — this made web public-share toggles, metadata and encrypted-note fields invisible while the API kept writing them.
-- `shapeNoteWrite` / `createNote` / `updateNote` / `createNoteSecure` / `updateNoteSecure` / `pushNotesBatchTurso` must forward those columns (patch-only on update). `isPublic` is a separate physical column from `isPublished`; never conflate them.
+- `shapeNoteWrite` / `createNote` / `updateNote` / `createNoteSecure` / `updateNoteSecure` must forward those columns (patch-only on update). `isPublic` is a separate physical column from `isPublished`; never conflate them. Remote note persistence is exclusively the sync engine's job; never re-upload fetched rows in a batch.
 - `projectId` ⇄ `workspaceId` are aliases: always write both (`shapeNoteWrite` + `resolveNoteWorkspaceId`), and never send a title-only patch that touches workspace columns.

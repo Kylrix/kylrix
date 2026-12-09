@@ -56,8 +56,8 @@ Kylrix operates on a **Local-First, Remote-Synchronized** paradigm:
 
 2. **Background Autonomic Sync (`autonomicSyncEngine`):**
    - Mutations are queued with key prefixes (`note:`, `goal:`, `cred:`, `totp:`, `event:`, `form:`).
-   - Writes are debounced dynamically (`150ms` typing debounce, `500ms` hard ceiling).
-   - Sync flushes execute via atomic server actions (`upsertNotesBatchTurso`, `upsertGoalsBatchTurso`, etc.) passing `{ skipPending: true }` to avoid re-queuing loops.
+   - Writes are debounced (`600ms` typing, `250ms` discrete) with a `4s` safety ceiling.
+   - The engine is the single remote writer: each queued entity flush calls its per-entity server action (`upsertNoteTurso`, `upsertGoalTurso`, `upsertEventTurso`, …). Hydration never re-uploads fetched rows; `upsert*BatchTurso` are capped at 25 rows and reserved for explicit multi-row edits.
 
 3. **Real-Time WebSocket Invalidation (PartyKit):**
    - Server writes broadcast lightweight WebSocket events to PartyKit channel subscribers.

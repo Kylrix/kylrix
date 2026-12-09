@@ -17,6 +17,7 @@ import { useFAB } from '@/context/FABContext';
 import EventDetails from './EventDetails';
 import { useWorkspaceFilteredItems } from '@/hooks/useWorkspaceFilteredItems';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { autonomicSyncEngine } from '@/lib/services/sync-engine';
 
 function mapRemoteEvent(doc: any): Event {
   const startRaw = doc.startTime || doc.start_time;
@@ -84,10 +85,6 @@ export default function EventList() {
     return () => resetConfiguration();
   }, [setConfiguration, resetConfiguration]);
 
-  const upsertLocal = useCallback((event: Event) => {
-    pushLiveEvent(event);
-  }, [pushLiveEvent]);
-
   const handleCommitEvent = useCallback(
     async (eventData: Event & { visibility?: string; autoCreateCall?: boolean }) => {
       if (committedIdsRef.current.has(eventData.id)) return;
@@ -154,7 +151,11 @@ export default function EventList() {
         if (tagged?.events && Array.isArray(tagged.events) && tagged.events.length > 0 && !cancelled) {
           tagged.events.forEach((e: any) => {
             const mapped = mapRemoteEvent({ ...e, projectId: wsId, isWorkspace: true });
-            pushLiveEvent(mapped);
+            const eventId = mapped.id || (mapped as any).$id;
+            // Hydration is not an edit: mirror locally and confirm. Queuing it
+            // re-uploaded every tagged event on each workspace switch.
+            if (eventId && autonomicSyncEngine.isPending(`event:${eventId}`)) return;
+            pushLiveEvent(mapped, { pending: false });
           });
         }
       } catch {}
