@@ -23,9 +23,6 @@ import toast from 'react-hot-toast';
 
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { account } from '@/lib/data';
-import { createBillingCheckoutSessionAction } from '@/lib/actions/billing/billing';
-import { recordPaymentIntentAction } from '@/lib/actions/billing/payment-intent';
 import { calculateTotalSubscriptionPrice, getBundledFreeMonths, getCardYearlyDiscountedPrice, getYearlyDiscountedPrice, getYearlyListPrice } from '@/lib/subscription/ppp';
 import { getPublicProductName } from '@/lib/config/product-client';
 import { getPublicPricingPlansOrDefault, type PublicPricingPlan } from '@/lib/config/pricing-plans-client';
@@ -159,48 +156,41 @@ export function PricingDrawer({
     }
   };
 
-  const proceedToCheckout = useCallback(async (planId: string, checkoutMonths: number, countryCode: string) => {
-    const effectiveMonths = paymentMethod === 'CARD'
+  const proceedToCheckout = useCallback(async (planId: string, checkoutMonths: number, countryCode: string, methodOverride?: 'CRYPTO' | 'CARD') => {
+    const method = methodOverride || paymentMethod;
+    const effectiveMonths = method === 'CARD'
       ? (checkoutMonths >= 12 ? 12 : 1)
       : checkoutMonths;
     setCheckoutLoading(true);
     try {
-      const jwt = await account.createJWT().then((res: any) => res?.jwt || '').catch(() => undefined);
-      const session = await createBillingCheckoutSessionAction({
-        planId,
-        method: paymentMethod,
-        countryCode,
-        months: effectiveMonths,
-        giftRecipientId: giftRecipientId || undefined,
-        giftRecipientName: giftRecipientName || undefined,
-        jwt,
-      });
-
-      if (session?.url) {
-        sessionStorage.removeItem(CHECKOUT_CACHE_KEY);
-
-        // Record intent for smart reminder
-        await recordPaymentIntentAction({
-          tier: selectedPlan?.ledgerKey || defaultLedger,
-          months: effectiveMonths,
+      const response = await fetch('/billing/checkout/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           planId,
-          checkoutUrl: session.url,
-          jwt,
-        }).catch(() => {});
-
-        // Redirect in current tab to prevent popup blocking
-        window.location.href = session.url;
+          method,
+          countryCode,
+          months: effectiveMonths,
+          giftRecipientId: giftRecipientId || undefined,
+          giftRecipientName: giftRecipientName || undefined,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.url) {
+        toast.error(payload?.error || 'Failed to start checkout');
         return;
       }
 
-      const sessionError = 'error' in session ? session.error : undefined;
-      toast.error(typeof sessionError === 'string' ? sessionError : 'Failed to start checkout');
+      sessionStorage.removeItem(CHECKOUT_CACHE_KEY);
+      window.location.assign(payload.url);
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to connect to the payment provider');
+      const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      toast.error(timedOut ? 'The payment provider took too long. Please try again.' : (err?.message || 'Failed to connect to the payment provider'));
     } finally {
       setCheckoutLoading(false);
     }
-  }, [selectedPlan, defaultLedger, giftRecipientId, giftRecipientName, paymentMethod]);
+  }, [giftRecipientId, giftRecipientName, paymentMethod]);
 
   useEffect(() => {
     if (!user || resumeAttemptedRef.current) return;
@@ -214,7 +204,7 @@ export function PricingDrawer({
       if (intent.paymentMethod) setPaymentMethod(intent.paymentMethod);
       if (intent.months) updateMonths(intent.months);
       if (intent.ledgerKey) setSelectedLedger(intent.ledgerKey);
-      void proceedToCheckout(intent.planId, intent.months, intent.countryCode || 'US');
+      void proceedToCheckout(intent.planId, intent.months, intent.countryCode || 'US', intent.paymentMethod);
     } catch {
       sessionStorage.removeItem(CHECKOUT_CACHE_KEY);
     }

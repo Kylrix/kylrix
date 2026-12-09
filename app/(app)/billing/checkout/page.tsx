@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, Suspense, useMemo } from 'react';
+import React, { useEffect, useState, Suspense, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Rocket, Heart, Globe, Clock, ShieldCheck, ArrowRight } from 'lucide-react';
 import { calculateTotalSubscriptionPrice } from '@/lib/subscription/ppp';
-import { createBillingCheckoutSessionAction } from '@/lib/actions/billing/billing';
-import { account } from '@/lib/data';
 
 function LoadingSpinner({ size = 28 }: { size?: number }) {
   return (
@@ -25,12 +23,11 @@ function LoadingSpinner({ size = 28 }: { size?: number }) {
 }
 
 function CheckoutContent() {
-  const router = useRouter();
   const { open: openDrawer } = useUnifiedDrawer();
   const { user, isLoading: authLoading } = useAuth();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
-  const [initializing, setInitializing] = useState(false);
+  const startedRef = useRef(false);
 
   const planId = searchParams.get('planId') || 'PRO_MONTH';
   const rawMonths = parseInt(searchParams.get('months') || '1');
@@ -59,39 +56,41 @@ function CheckoutContent() {
 
   useEffect(() => {
     const startCheckout = async () => {
-      if (authLoading || !user || initializing) return;
-      
-      setInitializing(true);
-      try {
-        const jwt = await account.createJWT().then((res: any) => res?.jwt || '').catch(() => '');
-        const session = await createBillingCheckoutSessionAction({
-          planId,
-          method: paymentMethod,
-          countryCode,
-          months,
-          giftRecipientId: giftRecipientId || undefined,
-          giftRecipientName: giftRecipientName || undefined,
-          giftMessage: giftMessage || undefined,
-          couponId: couponId || undefined,
-          jwt: jwt || undefined});
+      if (authLoading || !user || startedRef.current) return;
 
-        if (session.url) {
+      startedRef.current = true;
+      try {
+        const response = await fetch('/billing/checkout/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            planId,
+            method: paymentMethod,
+            countryCode,
+            months,
+            giftRecipientId: giftRecipientId || undefined,
+            giftRecipientName: giftRecipientName || undefined,
+            giftMessage: giftMessage || undefined,
+            couponId: couponId || undefined,
+          }),
+        });
+        const data = await response.json().catch(() => null);
+
+        if (response.ok && data?.url) {
           markBillingSyncPending(user.$id);
-          router.push(session.url);
-        } else {
-          const sessionError = 'error' in session ? session.error : undefined;
-          setError(typeof sessionError === 'string' ? sessionError : 'Failed to create checkout session');
-          setInitializing(false);
+          window.location.assign(data.url);
+          return;
         }
+
+        setError(data?.error || 'Failed to create checkout session');
       } catch (err) {
         setError('An unexpected error occurred. Please try again.');
         console.error('Checkout error:', err);
-        setInitializing(false);
       }
     };
 
     startCheckout();
-  }, [user, authLoading, initializing, planId, countryCode, months, giftMessage, giftRecipientId, giftRecipientName, couponId, router]);
+  }, [user, authLoading, planId, paymentMethod, countryCode, months, giftMessage, giftRecipientId, giftRecipientName, couponId]);
 
   useEffect(() => {
     if (!authLoading && !user) {
