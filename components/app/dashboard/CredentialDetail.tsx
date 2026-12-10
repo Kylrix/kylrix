@@ -24,8 +24,7 @@ import {
   FileCode2,
   Sparkles,
 } from 'lucide-react';
-import { buildPublicResourceUrl } from '@/lib/share/public-url';
-import { encodeDekFragment } from '@/lib/share/dek-fragment';
+import { buildCredentialShareUrl } from '@/lib/share/vault-share';
 import { toggleResourcePublicGuest } from '@/lib/actions/client-ops';
 import { SyncStatusDot, SyncStatusLabel } from '@/components/ui/SyncStatusDot';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -223,61 +222,11 @@ export default function CredentialDetail({
         if (credential) credential.isPublic = true;
       }
 
-      let currentDek = credential.dek;
-      if (!currentDek) {
-        const { masterPassCrypto, decryptField } = await import('@/lib/masterpass-crypto');
-        const { ApiResources } = await import('@/lib/api/resources');
-
-        const rawMek = await masterPassCrypto.exportKey();
-        if (!rawMek) throw new Error('Unlock your vault to create a share link');
-        const mek = btoa(String.fromCharCode(...new Uint8Array(rawMek)));
-
-        const toPlain = async (value: any): Promise<any> => {
-          if (typeof value !== 'string' || !looksEncrypted(value)) return value;
-          try {
-            return await decryptField(value);
-          } catch {
-            // Locked vault, or the base64 heuristic misread plaintext.
-            if (!masterPassCrypto.isVaultUnlocked()) {
-              throw new Error('Unlock your vault to create a share link');
-            }
-            return value;
-          }
-        };
-
-        // The server seals these plaintext fields with a wrapped DEK and returns it.
-        // Re-seal every encrypted field so a DEK refresh cannot leave stale ones.
-        const payload: Record<string, any> = {};
-        for (const field of [
-          'name', 'url', 'username', 'password', 'notes', 'customFields',
-          'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN',
-        ]) {
-          const val = (liveCredential as any)[field] ?? (credential as any)[field];
-          if (val === undefined || val === null || val === '') continue;
-          payload[field] = await toPlain(val);
-        }
-
-        const actor = { userId: credential.userId || 'guest', scopes: ['vault:write'] } as any;
-        const updated = await ApiResources.updateVaultItem(actor, credential.$id, payload, { mek });
-        currentDek = (updated as any)?.dek || null;
-        if (!currentDek) throw new Error('Could not prepare this credential for sharing');
-        credential.dek = currentDek;
-      }
-
-      let keyFragment = '';
-      if (currentDek) {
-        const { decryptField } = await import('@/lib/masterpass-crypto');
-        let dekBase64: string;
-        try {
-          dekBase64 = await decryptField(currentDek);
-        } catch {
-          throw new Error('Unlock your vault to copy this share link');
-        }
-        keyFragment = `/${encodeDekFragment(dekBase64)}`;
-      }
-
-      const baseUrl = buildPublicResourceUrl('credential', credential.$id);
-      const fullUrl = keyFragment ? `${baseUrl}${keyFragment}` : baseUrl;
+      const fullUrl = await buildCredentialShareUrl({
+        ...(credential as any),
+        ...(liveCredential as any),
+        dek: (credential as any).dek,
+      });
       await navigator.clipboard.writeText(fullUrl);
       toast.success('Public sharing link copied.');
     } catch (err: any) {

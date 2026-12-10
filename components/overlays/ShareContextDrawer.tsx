@@ -15,6 +15,7 @@ import {
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useAuth } from '@/context/auth/AuthContext';
 import { executeInstantShare, buildInstantShareUrl, ensureSharePublished } from '@/lib/share/instant-share';
+import { isSecureVaultShareType } from '@/lib/share/vault-share';
 import { PublicResourceType } from '@/lib/share/resource-types';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { account } from '@/lib/data';
@@ -259,7 +260,7 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
 
   const [resolvedUrl, setResolvedUrl] = useState<string>(() => {
     if (instantUrl && String(instantUrl).trim()) return String(instantUrl).trim();
-    if (resourceId) {
+    if (resourceId && !isSecureVaultShareType(resourceType)) {
       return buildInstantShareUrl(resourceType, resourceId, { projectId });
     }
     return '';
@@ -278,10 +279,12 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
         void updateLocalShareCache(resourceType, resourceId);
       }
 
-      // 2. Compute public URL synchronously
+      // 2. Compute public URL synchronously (vault types stay empty until a DEK URL arrives)
       const quick =
         (instantUrl && String(instantUrl).trim()) ||
-        (resourceId ? buildInstantShareUrl(resourceType, resourceId, { projectId }) : '');
+        (!isSecureVaultShareType(resourceType) && resourceId
+          ? buildInstantShareUrl(resourceType, resourceId, { projectId })
+          : '');
       if (active && quick) setResolvedUrl(quick);
 
       // If DEK present, append fragment
@@ -319,7 +322,7 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
 
       // 3. Confirm share publication with server
       try {
-        const res = await executeInstantShare(resourceType, resourceId, {
+        await executeInstantShare(resourceType, resourceId, {
           dek,
           isPublic: true,
           isGuest: true,
@@ -328,7 +331,7 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
           deferPublish: true,
           openLoginDrawer: (ctx) => open('login', ctx),
           openMasterpassPrompt: () => open('masterpass'),
-          onPublishSettled: (settled) => {
+          onPublishSettled: () => {
             if (active) {
               setIsConfirming(false);
               setShareLive(true);

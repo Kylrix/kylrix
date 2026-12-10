@@ -41,6 +41,10 @@ export function useAccessControlMenuItems({
       await navigator.clipboard.writeText(url);
       return;
     }
+    const { isSecureVaultShareType } = await import('@/lib/share/vault-share');
+    if (isSecureVaultShareType(resourceType)) {
+      throw new Error('Unlock your vault to copy a secure share link');
+    }
     const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
     const publicUrl = buildPublicResourceUrl(resourceType, resourceId, { projectId });
     await navigator.clipboard.writeText(publicUrl);
@@ -95,6 +99,7 @@ export function useAccessControlMenuItems({
                 isGuest,
                 resourceTitle: resourceTitle || 'Item',
                 projectId,
+                resolveShareUrl,
                 onUpdate
               });
             }

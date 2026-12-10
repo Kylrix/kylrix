@@ -135,6 +135,11 @@ export function EcosystemSendDrawer({
         }
       }
       if (!shareUrl) {
+        const { isSecureVaultShareType } = await import('@/lib/share/vault-share');
+        if (isSecureVaultShareType(resourceType)) {
+          toast.error('Unlock your vault to send a secure share link.');
+          return;
+        }
         try {
           shareUrl = buildPublicResourceUrl(resourceType, resourceId, { projectId });
         } catch {

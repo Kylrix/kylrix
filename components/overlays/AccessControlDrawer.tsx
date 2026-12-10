@@ -16,6 +16,8 @@ interface AccessControlDrawerProps {
   isGuest: boolean;
   resourceTitle: string;
   projectId?: string;
+  /** Vault/locked rows must resolve a DEK-bearing URL, never a bare id link. */
+  resolveShareUrl?: () => Promise<string>;
   onUpdate?: (updatedFields?: { isPublic: boolean; isGuest: boolean }) => void;
 }
 
@@ -28,6 +30,7 @@ export function AccessControlDrawer({
   isGuest: initialIsGuest,
   resourceTitle,
   projectId,
+  resolveShareUrl,
   onUpdate
 }: AccessControlDrawerProps) {
   const { setIsDrawerOpen } = useDrawerState();
@@ -50,13 +53,22 @@ export function AccessControlDrawer({
 
   const handleCopyLink = async () => {
     try {
-      const publicUrl = buildPublicResourceUrl(resourceType, resourceId, { projectId });
+      let publicUrl: string;
+      if (resolveShareUrl) {
+        publicUrl = await resolveShareUrl();
+      } else {
+        const { isSecureVaultShareType } = await import('@/lib/share/vault-share');
+        if (isSecureVaultShareType(resourceType)) {
+          throw new Error('Unlock your vault to copy a secure share link');
+        }
+        publicUrl = buildPublicResourceUrl(resourceType, resourceId, { projectId });
+      }
       await navigator.clipboard.writeText(publicUrl);
       setCopied(true);
       showSuccess('Link copied');
       setTimeout(() => setCopied(false), 2000);
-    } catch (_err: unknown) {
-      showError('Could not copy link');
+    } catch (err: any) {
+      showError(err?.message || 'Could not copy link');
     }
   };
 

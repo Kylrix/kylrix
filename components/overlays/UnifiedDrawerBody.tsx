@@ -428,6 +428,7 @@ export function UnifiedDrawerBody({ activeContent, drawerData, onClose }: Props)
           isGuest={drawerData?.isGuest}
           resourceTitle={drawerData?.resourceTitle}
           projectId={drawerData?.projectId}
+          resolveShareUrl={drawerData?.resolveShareUrl}
           onUpdate={drawerData?.onUpdate}
         />
       );

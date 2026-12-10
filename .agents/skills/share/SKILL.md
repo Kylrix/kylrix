@@ -131,3 +131,19 @@ resolver, not per-route ad-hoc reads:
 - **Event OG scope bug** (historical): the old event image referenced `event` outside its `try`
   block. The resolver wrapper removes the whole hand-rolled file, so do not reintroduce ad-hoc
   per-kind fetches in `opengraph-image.tsx`.
+
+## Vault share links must carry the DEK
+
+`/vault/<id>` and `/vault/totp/<id>` cannot decrypt anything. Every credential/TOTP share URL
+must be `/vault/<id>/<encodedDek>` (plus `/temp/<params>` for the 60s TOTP link). The only
+builders are `buildCredentialShareUrl` / `buildTotpShareUrl` / `buildVaultShareUrl` in
+`lib/share/vault-share.ts`; they reseal legacy rows with the unlocked MEK when no wrapped DEK
+exists and always append `encodeDekFragment`.
+
+Never fall back to `buildPublicResourceUrl` for these types. All copy/send surfaces enforce it:
+- `ShareLockButton` refuses to open without `getCustomShareUrl` or a `dek` for vault types.
+- `ShareContextDrawer` leaves `resolvedUrl` empty instead of synthesizing a bare vault URL.
+- `useAccessControlMenuItems` / `AccessControlDrawer` receive `resolveShareUrl` from the row and
+  throw a friendly "unlock your vault" error when it is missing.
+- `TaggedResourcesTabs` passes `getShareUrl` built from the full credential/TOTP row.
+- `EcosystemSendDrawer` aborts instead of messaging a bare vault link.

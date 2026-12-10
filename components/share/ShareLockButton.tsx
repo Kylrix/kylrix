@@ -6,6 +6,7 @@ import { PublicResourceType } from '@/lib/share/resource-types';
 import { useToast } from '@/hooks/useToast';
 import { IconButton } from '@/lib/openbricks/primitives';
 import { buildInstantShareUrl, ensureSharePublished } from '@/lib/share/instant-share';
+import { isSecureVaultShareType } from '@/lib/share/vault-share';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useAuth } from '@/context/auth/AuthContext';
 
@@ -96,7 +97,8 @@ export function ShareLockButton({
     }
 
     // Encrypted vault items need DEK in the URI (/vault/[id]/[dek]) — never ship bare public id.
-    let instantUrl = buildInstantShareUrl(resourceType, resourceId, { projectId });
+    const secureVault = isSecureVaultShareType(resourceType);
+    let instantUrl = secureVault ? '' : buildInstantShareUrl(resourceType, resourceId, { projectId });
     try {
       if (getCustomShareUrl) {
         instantUrl = await getCustomShareUrl();
@@ -109,6 +111,9 @@ export function ShareLockButton({
         });
         if (withDek.requiresMasterpass) return;
         instantUrl = withDek.url;
+      } else if (secureVault) {
+        showError('Unlock your vault to create a secure share link.');
+        return;
       }
     } catch (err: any) {
       showError(err?.message || 'Could not build share link');

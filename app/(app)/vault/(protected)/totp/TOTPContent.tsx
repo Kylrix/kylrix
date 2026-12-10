@@ -28,50 +28,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useProjectObjects } from '@/hooks/useProjectObjects';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
-
-
-/**
- * Build (persisting if needed) the public seed share URL for a TOTP row.
- *
- * Seed links need a wrapped DEK: existing rows reuse theirs; legacy rows without
- * one are sealed server-side using the unlocked user MEK. The DEK path segment
- * is always URL-safe base64 (no `+`, `/`, `=`).
- */
-async function buildTotpSeedShareUrl(totp: any): Promise<string> {
-  const { masterPassCrypto, decryptField, looksEncrypted: isEnc } = await import('@/lib/masterpass-crypto');
-  const { ApiResources } = await import('@/lib/api/resources');
-  const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
-
-  let currentDek: string | null = (totp as any).dek || null;
-  if (!currentDek) {
-    if (!totp.secretKey || isEnc(totp.secretKey)) {
-      throw new Error('Unlock your vault to create a share link');
-    }
-    const rawMek = await masterPassCrypto.exportKey();
-    if (!rawMek) throw new Error('Unlock your vault to create a share link');
-    const mek = btoa(String.fromCharCode(...new Uint8Array(rawMek)));
-
-    const payload: Record<string, any> = { secretKey: String(totp.secretKey) };
-    if (totp.issuer && !isEnc(totp.issuer)) payload.issuer = String(totp.issuer);
-    if (totp.accountName && !isEnc(totp.accountName)) payload.accountName = String(totp.accountName);
-    if (totp.url && !isEnc(totp.url)) payload.url = String(totp.url);
-
-    const actor = { userId: (totp as any).userId || 'guest', scopes: ['vault:write'] } as any;
-    const updated = await ApiResources.updateTotpSecret(actor, totp.$id, payload, { mek });
-    currentDek = (updated as any)?.dek || null;
-    if (!currentDek) throw new Error('Could not prepare this code for sharing');
-    (totp as any).dek = currentDek;
-  }
-
-  let dekBase64: string;
-  try {
-    dekBase64 = await decryptField(currentDek);
-  } catch {
-    throw new Error('Unlock your vault to copy this share link');
-  }
-  const baseUrl = buildPublicResourceUrl('totp', totp.$id);
-  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
-}
+import { buildTotpShareUrl as buildTotpSeedShareUrl } from '@/lib/share/vault-share';
 
 // Stable TOTPCard - defined outside parent to prevent remount on every currentTime tick (1s).
 // Previously defined inside TOTPPageContent, its function identity changed each second, causing

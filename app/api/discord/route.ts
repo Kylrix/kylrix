@@ -398,7 +398,7 @@ export const DISCORD_SLASH_COMMANDS = [
           { name: 'Idea', value: 'idea' },
           { name: 'Goal', value: 'goal' },
           { name: 'Workspace', value: 'workspace' },
-          { name: 'Vault Secret (Link)', value: 'vault' },
+          { name: 'Vault Secret (open app)', value: 'vault' },
         ],
       },
     ],
@@ -855,7 +855,8 @@ export async function searchAndRankWorkspaceItems(
           kindKey: 'vault',
           emoji: { name: '🔐' },
           emojiChar: '🔐',
-          shareUrl: `${domainUrl}/vault/${encodeURIComponent(q)}`,
+          // Vault links need the DEK fragment, which only the unlocked app can build.
+          shareUrl: '',
           score: 1000,
         },
         topMatches: [],
@@ -2056,15 +2057,23 @@ export async function POST(req: NextRequest) {
       let sharePath = `/idea/${encodeURIComponent(pickId)}`;
       let kindTitle = 'Idea';
 
+      if (pickKind === 'vault') {
+        return NextResponse.json({
+          type: 4, // CHANNEL_MESSAGE_WITH_SOURCE (ephemeral)
+          data: {
+            content:
+              '🔐 Vault links must be copied from the vault in the Kylrix app so the decryption key is included. ' +
+              'Open **Vault**, tap the item, then use **Copy Public Link**.',
+          },
+        });
+      }
+
       if (pickKind === 'goal') {
         sharePath = `/goal/${encodeURIComponent(pickId)}`;
         kindTitle = 'Goal';
       } else if (pickKind === 'workspace') {
         sharePath = `/workspace/${encodeURIComponent(pickId)}`;
         kindTitle = 'Workspace';
-      } else if (pickKind === 'vault') {
-        sharePath = `/vault/${encodeURIComponent(pickId)}`;
-        kindTitle = 'Vault Secret';
       }
 
       const shareUrl = `${domainUrl}${sharePath}`;
@@ -3285,6 +3294,16 @@ export async function POST(req: NextRequest) {
           const resolved = await searchAndRankWorkspaceItems(actor, rawTarget, kind);
 
           if (resolved.exact) {
+            if (resolved.exact.kind === 'vault') {
+              return NextResponse.json({
+                type: 4,
+                data: {
+                  content:
+                    '🔐 Vault links must be copied from the vault in the Kylrix app so the decryption key is included. ' +
+                    'Open **Vault**, tap the item, then use **Copy Public Link**.',
+                },
+              });
+            }
             const { title, shareUrl } = resolved.exact;
             return NextResponse.json({
               type: 4,

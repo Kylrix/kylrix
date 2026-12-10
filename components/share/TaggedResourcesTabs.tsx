@@ -9,6 +9,7 @@ import { NoteDetailSidebar } from '@/components/ui/NoteDetailSidebar';
 import CredentialDialog from '@/components/app/dashboard/CredentialDialog';
 import NewTotpDialog from '@/components/app/totp/new';
 import FormDialog from '@/components/forms/FormDialog';
+import { buildVaultShareUrl } from '@/lib/share/vault-share';
 
 export function ResourceItem({ 
     id,
@@ -21,7 +22,8 @@ export function ResourceItem({
     onToggleKeepPermission,
     projectId,
     isPublic,
-    isGuest
+    isGuest,
+    getShareUrl
 }: { 
     id: string,
     title: string, 
@@ -34,7 +36,9 @@ export function ResourceItem({
     onToggleKeepPermission?: (checked: boolean) => void,
     projectId?: string,
     isPublic?: boolean,
-    isGuest?: boolean
+    isGuest?: boolean,
+    /** Vault rows must return a DEK-bearing URL; never ship a bare link. */
+    getShareUrl?: () => Promise<string>
 }) {
     const [menuAnchor, setMenuAnchor] = useState<{ x: number, y: number } | null>(null);
     const longPressTimerRef = useRef<any>(null);
@@ -174,6 +178,7 @@ export function ResourceItem({
                             isGuest={Boolean(isGuest ?? isPublic)}
                             accentColor={accent}
                             projectId={projectId}
+                            getCustomShareUrl={getShareUrl}
                             onPublished={() => {}}
                         />
                     </div>
@@ -355,6 +360,7 @@ export function TaggedResourcesTabs({
                 isPublic={Boolean(cred.isPublic || cred.isShared)}
                 isGuest={Boolean(cred.isGuest ?? cred.isPublic ?? cred.isShared)}
                 metadata={cred.username || 'Shared secret'}
+                getShareUrl={async () => await buildVaultShareUrl('credential', cred)}
                 onOpen={() => openOverlay(
                   <CredentialDialog 
                     open={true} 
@@ -378,6 +384,7 @@ export function TaggedResourcesTabs({
                 isPublic={Boolean(totp.isPublic || totp.isShared)}
                 isGuest={Boolean(totp.isGuest ?? totp.isPublic ?? totp.isShared)}
                 metadata={totp.accountName || 'TOTP secret'}
+                getShareUrl={async () => await buildVaultShareUrl('totp', totp)}
                 onOpen={() => openOverlay(
                   <NewTotpDialog 
                     open={true} 

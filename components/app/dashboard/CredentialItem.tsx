@@ -12,66 +12,8 @@ import { looksEncrypted } from '@/lib/masterpass-crypto';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
+import { buildCredentialShareUrl } from '@/lib/share/vault-share';
 import toast from 'react-hot-toast';
-
-/**
- * Build (persisting if needed) the public share URL for a credential.
- *
- * Rows without a wrapped DEK are sealed server-side with the unlocked user MEK,
- * then the returned wrapped DEK is decrypted locally for the URL fragment. The
- * fragment is always URL-safe base64 so it survives path routing.
- */
-async function buildCredentialShareUrl(credential: any): Promise<string> {
-  const { masterPassCrypto, decryptField } = await import('@/lib/masterpass-crypto');
-  const { ApiResources } = await import('@/lib/api/resources');
-  const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
-  const { encodeDekFragment } = await import('@/lib/share/dek-fragment');
-
-  let currentDek: string | null = credential.dek || null;
-  if (!currentDek) {
-    const rawMek = await masterPassCrypto.exportKey();
-    if (!rawMek) throw new Error('Unlock your vault to create a share link');
-    const mek = btoa(String.fromCharCode(...new Uint8Array(rawMek)));
-
-    const payload: Record<string, any> = {};
-    // Re-seal every encrypted field so a DEK refresh cannot leave stale fields.
-    for (const field of [
-      'name', 'url', 'username', 'password', 'notes', 'customFields',
-      'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN',
-    ]) {
-      const val = credential[field];
-      if (val === undefined || val === null || val === '') continue;
-      if (typeof val === 'string' && looksEncrypted(val)) {
-        try {
-          payload[field] = await decryptField(val);
-        } catch {
-          if (!masterPassCrypto.isVaultUnlocked()) {
-            throw new Error('Unlock your vault to create a share link');
-          }
-          payload[field] = val;
-        }
-      } else {
-        payload[field] = val;
-      }
-    }
-
-    const actor = { userId: credential.userId || 'guest', scopes: ['vault:write'] } as any;
-    const updated = await ApiResources.updateVaultItem(actor, credential.$id, payload, { mek });
-    currentDek = (updated as any)?.dek || null;
-    if (!currentDek) throw new Error('Could not prepare this credential for sharing');
-    credential.dek = currentDek;
-  }
-
-  let dekBase64: string;
-  try {
-    dekBase64 = await decryptField(currentDek);
-  } catch {
-    throw new Error('Unlock your vault to copy this share link');
-  }
-
-  const baseUrl = buildPublicResourceUrl('credential', credential.$id);
-  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
-}
 
 export default function CredentialItem({
   credential,
@@ -267,6 +209,7 @@ export default function CredentialItem({
     isPublic: localIsPublic,
     isGuest: localIsGuest,
     resourceTitle: credential.name,
+    resolveShareUrl: async () => await buildCredentialShareUrl({ ...credential, ...displayCredential }),
     onUpdate: (updatedFields?: { isPublic: boolean; isGuest: boolean }) => {
       if (updatedFields) {
         setLocalIsPublic(updatedFields.isPublic);
