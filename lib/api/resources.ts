@@ -2807,6 +2807,10 @@ export const ApiResources = {
       rowId: ulid(),
       data: {
         title: title.slice(0, 255),
+        // The physical workspaces table predates the owner/title aliases and
+        // still requires a non-null creator and name on every insert.
+        name: title.slice(0, 255),
+        creatorId: actor.userId,
         summary: body.summary != null ? String(body.summary) : '',
         ownerId: actor.userId,
         visibility,
