@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import Image from 'next/image';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 import { getEnabledOAuthProvidersAction } from '@/lib/actions/auth-actions';
+import { markAccountTransitionPending } from '@/lib/services/account-sandbox';
 
 interface OAuthButtonsProps {
   disabled?: boolean;
@@ -64,6 +65,10 @@ function getTargetRoute() {
 }
 
 async function startSocialSignIn(provider: 'google' | 'github' | 'agentid') {
+  // If an account is already active, this OAuth round-trip may replace it.
+  // Mark the transition before the redirect so the next document purges the
+  // previous account's caches before any provider renders them.
+  markAccountTransitionPending();
   const { authClient } = await import('@/lib/auth/better-auth-client');
   const targetRoute = getTargetRoute();
   const res = await authClient.signIn.social({

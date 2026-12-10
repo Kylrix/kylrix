@@ -28,11 +28,24 @@ using the same HMAC-SHA256/base64 signature and cookie attributes as the active 
 
 ## State reset rules
 
-The app is user-scoped. Switching or adding an account must not keep the previous user's in-memory providers:
+The app is user-scoped. Switching or adding an account must not keep the previous user's in-memory providers or cached data:
 
-- `AuthContext.switchAccount` reloads the document after `setActive` so Workspace/Vault/Subscription/Profile providers re-hydrate.
-- `LoginDrawer.navigateToAppAfterAuth` does a full `window.location.assign(target)` when `isAddAccountMode` (email/OTP/passkey in-app login). OAuth already performs a full-page redirect.
+- `lib/services/account-sandbox.ts` owns the transition purge.
+  - `kylrix_active_account_id` records the account whose caches are live.
+  - `markAccountTransitionPending()` writes `kylrix_account_transition_from` before a sign-in that may replace the active account (OAuth redirect, email OTP verify, account switch).
+  - `ensureAccountSandboxBoot()` runs before `AuthProvider` renders children. When the transition marker exists it synchronously removes every localStorage/sessionStorage key except device UI prefs (theme, language, dev mode, shortcuts) and `kylrix_known_accounts`, then purges RxDB in the background.
+  - `AuthContext.refreshUser` compares the previous account id with the session user. On a mismatch it awaits `purgeAccountScopedState()`, stamps the new active id, clears the marker, and reloads the document. It never calls `setUser` first, so providers cannot merge the two accounts.
+- `AuthContext.switchAccount` marks the transition before `multiSession.setActive`; the refresh path performs the purge/reload. Do not reintroduce the old `setTimeout(reload)` merge path.
+- `LoginDrawer.navigateToAppAfterAuth` still does a full `window.location.assign(target)` when `isAddAccountMode` (email/OTP/passkey in-app login). OAuth already performs a full-page redirect.
+- Logout keeps `kylrix_active_account_id` (so a later different-account login is detected) but deletes `kylrix_known_accounts` and the transition marker. `purgeAllClientStorageOnLogout` delegates to `purgeAccountScopedState`.
 - Active workspace is stored in user prefs and validated against the new user's workspace list, so it falls back to the personal workspace after reload.
+
+## Cache isolation invariants
+
+- Never read or write the old global list keys `f_projects_list`, `kylrix_workspaces`, `kylrix_all_cached_workspaces`, or `f_events_list`. Workspace and event caches are keyed by user id (`f_projects_list_${uid}`, `kylrix_workspaces_${uid}`, `f_events_list_${uid}`).
+- `WorkspaceContext` must never merge `prev` state into the list on a user change or on a refresh. Refreshes are guarded by the current user id so a slow response from the previous account is discarded.
+- `EventsContext` resets its list on user change and guards async loads with the current user id.
+- `persistWorkspacesOfflineStore` writes only `kylrix_workspaces_${uid}`.
 
 ## `/login` guard
 

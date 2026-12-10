@@ -95,12 +95,11 @@ export async function warmProjectsList(deps: NexusDeps): Promise<Projects[]> {
 
   // Fallback to local cache directly — also try kylrix_workspaces (switcher cache)
   try {
-    const [userCached, globalCached, switcherCached] = await Promise.all([
+    const [userCached, switcherCached] = await Promise.all([
       LocalEngine.cacheGet<any[]>(cacheKey).catch(() => null),
-      LocalEngine.cacheGet<any[]>('f_projects_list').catch(() => null),
       LocalEngine.cacheGet<any[]>(`kylrix_workspaces_${deps.userId}`).catch(() => null),
     ]);
-    const candidates = [userCached, globalCached, switcherCached].filter(
+    const candidates = [userCached, switcherCached].filter(
       (c): c is any[] => Array.isArray(c) && c.length > 0
     );
     for (const cached of candidates) {

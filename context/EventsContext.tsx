@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { Event } from '@/types';
 import { subscribeToTable } from '@/lib/kylrixflow';
 import { LocalEngine } from '@/lib/services/LocalEngine';
@@ -78,6 +78,15 @@ export function EventsProvider({ children }: { children: ReactNode }) {
   const userId = authUserId || 'guest';
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Guards every async event load against a user change mid-flight.
+  const activeUserIdRef = useRef(userId);
+  activeUserIdRef.current = userId;
+
+  useEffect(() => {
+    // A genuine user change must never carry the previous account's list.
+    setEvents([]);
+    if (authUserId) setIsLoading(true);
+  }, [authUserId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -108,12 +117,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       const cacheKey = `f_events_list_${userId}`;
       let localItems: any[] = [];
       try {
-        const [userList, unPrefixedList, guestList] = await Promise.all([
-          LocalEngine.cacheGet<any[]>(cacheKey).catch(() => null),
-          LocalEngine.cacheGet<any[]>('f_events_list').catch(() => null),
-          LocalEngine.cacheGet<any[]>('f_events_list_guest').catch(() => null),
-        ]);
-        localItems = (userList?.length ? userList : (unPrefixedList?.length ? unPrefixedList : guestList)) || [];
+        localItems = (await LocalEngine.cacheGet<any[]>(cacheKey).catch(() => null)) || [];
       } catch {}
 
       if (localItems.length === 0) {
@@ -127,6 +131,8 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      if (activeUserIdRef.current !== userId) return;
+
       if (localItems.length > 0) {
         setEvents(localItems.map(mapRemoteEvent));
         setIsLoading(false);
@@ -134,6 +140,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
 
       // Local-first: a copy younger than a minute is authoritative — no DB read.
       const fresh = await LocalEngine.cacheGet<any[]>(cacheKey, 60_000).catch(() => null);
+      if (activeUserIdRef.current !== userId) return;
       if (Array.isArray(fresh)) {
         if (fresh.length > 0) setEvents(fresh.map(mapRemoteEvent));
         setIsLoading(false);
@@ -150,6 +157,8 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         /* keep local */
       }
 
+      if (activeUserIdRef.current !== userId) return;
+
       const mappedLocal = localItems.map(mapRemoteEvent);
       if (remoteItems.length > 0) {
         const mappedRemote = remoteItems.map(mapRemoteEvent);
@@ -159,11 +168,9 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         });
         setEvents(merged);
         void LocalEngine.cacheSet(cacheKey, merged);
-        void LocalEngine.cacheSet('f_events_list', merged);
       } else if (localItems.length > 0) {
         setEvents(mappedLocal);
         void LocalEngine.cacheSet(cacheKey, localItems);
-        void LocalEngine.cacheSet('f_events_list', localItems);
       }
     } catch (err) {
       console.error('Failed to load events in EventsProvider:', err);
@@ -179,6 +186,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     try {
       unsub = subscribeToTable<any>('events', ({ type, payload }) => {
         if (!payload?.$id) return;
+        if (activeUserIdRef.current !== userId) return;
         const normalized = mapRemoteEvent(payload);
 
         if (type === 'create') {
@@ -190,7 +198,6 @@ export function EventsProvider({ children }: { children: ReactNode }) {
             const filtered = prev.filter((e) => (e.id || (e as any).$id) !== payload.$id);
             const nextList = [normalized, ...filtered];
             void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-            void LocalEngine.cacheSet('f_events_list', nextList);
             return nextList;
           });
         } else if (type === 'update') {
@@ -201,14 +208,12 @@ export function EventsProvider({ children }: { children: ReactNode }) {
           setEvents((prev) => {
             const nextList = prev.map((e) => ((e.id || (e as any).$id) === payload.$id ? normalized : e));
             void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-            void LocalEngine.cacheSet('f_events_list', nextList);
             return nextList;
           });
         } else if (type === 'delete') {
           setEvents((prev) => {
             const nextList = prev.filter((e) => (e.id || (e as any).$id) !== payload.$id);
             void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-            void LocalEngine.cacheSet('f_events_list', nextList);
             return nextList;
           });
         }
@@ -238,7 +243,6 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       });
       const nextList = [normalized, ...filtered];
       void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-      void LocalEngine.cacheSet('f_events_list', nextList);
       return nextList;
     });
 
@@ -271,7 +275,6 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       });
       const nextList = [normalized, ...filtered];
       void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-      void LocalEngine.cacheSet('f_events_list', nextList);
       return nextList;
     });
 
@@ -289,7 +292,6 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     setEvents((prev) => {
       const nextList = prev.filter((e) => (e.id || (e as any).$id) !== eventId);
       void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
-      void LocalEngine.cacheSet('f_events_list', nextList);
       return nextList;
     });
     if (typeof window !== 'undefined') {

@@ -645,8 +645,6 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
       const cached =
         readLocalStorageJson<any[]>(`kylrix_workspaces_${uid}`, []) ||
         readLocalStorageJson<any[]>(`f_projects_list_${uid}`, []) ||
-        readLocalStorageJson<any[]>('kylrix_all_cached_workspaces', []) ||
-        (await LocalEngine.cacheGet<any[]>('kylrix_workspaces')) ||
         [];
 
       let rawWorkspaces = Array.isArray(cached) ? cached : [];
@@ -732,9 +730,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
           const userProjects = (await LocalEngine.cacheGet<any[]>(`f_projects_list_${uid}`)) || [];
           const updated = [normalizedWs, ...userProjects.filter((p: any) => (p.$id || p.id) !== id)];
           await LocalEngine.cacheSet(`f_projects_list_${uid}`, updated);
-          await LocalEngine.cacheSet('f_projects_list', updated);
           localStorage.setItem(`kylrix_workspaces_${uid}`, JSON.stringify(updated));
-          localStorage.setItem('kylrix_all_cached_workspaces', JSON.stringify(updated));
           window.dispatchEvent(new CustomEvent('kylrix:workspace-changed', { detail: { workspaceId: id } }));
         } catch {}
       }

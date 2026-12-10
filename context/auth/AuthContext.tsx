@@ -6,6 +6,16 @@ import { useRouter, usePathname } from 'next/navigation';
 import { authClient } from '@/lib/auth/better-auth-client';
 import { setCurrentUserSnapshot, invalidateCurrentUserCache } from '@/lib/data';
 import { getEcosystemUrl } from '@/lib/ecosystem';
+import {
+  clearAccountScopedClientStateSync,
+  clearAccountTransitionMarker,
+  ensureAccountSandboxBoot,
+  getPendingAccountTransitionFrom,
+  getStoredActiveAccountId,
+  markAccountTransitionPending,
+  purgeAccountScopedState,
+  setStoredActiveAccountId,
+} from '@/lib/services/account-sandbox';
 import { toast } from 'react-hot-toast';
 
 interface User {
@@ -41,6 +51,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  // Deliberate render-time guard: it must run before child providers render so
+  // the previous account's caches cannot hydrate under the new session.
+  ensureAccountSandboxBoot();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
@@ -80,6 +93,35 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const betterSession = await authClient.getSession().catch(() => null);
       if (betterSession?.data?.user) {
         const bUser = betterSession.data.user;
+        const previousAccountId =
+          getPendingAccountTransitionFrom() || getStoredActiveAccountId();
+
+        if (
+          typeof window !== 'undefined' &&
+          previousAccountId &&
+          previousAccountId !== bUser.id
+        ) {
+          // Never let the new session hydrate any of the previous account's
+          // local caches; wipe first, then reload into a clean provider tree.
+          await purgeAccountScopedState();
+          // A late request from the previous account may have written a cache
+          // while the async purge was running; clear synchronously once more
+          // right before the reload window.
+          clearAccountScopedClientStateSync();
+          rememberAccount({
+            id: bUser.id,
+            email: bUser.email,
+            name: bUser.name || bUser.email.split('@')[0],
+            image: bUser.image,
+          });
+          setStoredActiveAccountId(bUser.id);
+          clearAccountTransitionMarker();
+          window.location.replace(window.location.href);
+          return null;
+        }
+
+        clearAccountTransitionMarker();
+        setStoredActiveAccountId(bUser.id);
         const userObj: User = {
           $id: bUser.id,
           id: bUser.id,
@@ -253,12 +295,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const verifyEmailOTP = useCallback(async (email: string, _userId: string, secret: string): Promise<void> => {
+    markAccountTransitionPending(user?.$id);
     const res = await authClient.signIn.emailOtp({ email, otp: secret });
     if (res?.error) {
       throw new Error(res.error.message || 'OTP verification failed');
     }
     await refreshUser(true);
-  }, [refreshUser]);
+  }, [refreshUser, user?.$id]);
 
   const verifyMFA = useCallback(async (_challengeId: string, otp: string) => {
     const res = await (authClient as any).twoFactor.verifyOtp({ code: otp });
@@ -290,6 +333,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const switchAccount = useCallback(async (sessionToken: string): Promise<boolean> => {
     try {
       setIsLoading(true);
+      markAccountTransitionPending(user?.$id);
       const res = await (authClient as any).multiSession.setActive({ sessionToken });
       if (res?.error) {
         toast.error(res.error.message || 'Failed to switch account');
@@ -297,23 +341,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       lastSeenUserIdRef.current = null;
       const newUser = await refreshUser(true);
-      if (newUser) {
-        rememberAccount({
-          id: newUser.$id,
-          email: newUser.email,
-          name: newUser.name,
-          image: newUser.image,
-        });
+      if (!newUser) {
+        // refreshUser already started the sandbox reload; force one if the
+        // session resolved without a user so the old tree cannot linger.
+        if (typeof window !== 'undefined') window.location.reload();
+        return true;
       }
+      rememberAccount({
+        id: newUser.$id,
+        email: newUser.email,
+        name: newUser.name,
+        image: newUser.image,
+      });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('kylrix:auth:account-switched', { detail: { user: newUser } }));
       }
       toast.success(`Switched account to ${newUser?.email || newUser?.name || 'account'}`);
-      // The whole app tree is user-scoped; reload so every provider hydrates
-      // against the newly active session instead of leaking prior-account state.
-      if (typeof window !== 'undefined') {
-        window.setTimeout(() => window.location.reload(), 300);
-      }
       return true;
     } catch (err: any) {
       toast.error(err.message || 'Failed to switch account');
@@ -321,7 +364,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } finally {
       setIsLoading(false);
     }
-  }, [refreshUser, rememberAccount]);
+  }, [refreshUser, rememberAccount, user?.$id]);
 
   const listDeviceSessions = useCallback(async (): Promise<any[]> => {
     try {

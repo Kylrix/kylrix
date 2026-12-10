@@ -85,6 +85,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const lastSetIdRef = useRef<string | null>(null);
   const pendingPrefSyncRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUserIdRef = useRef<string | null>(userId);
+  // Guards every async workspace refresh against a user change mid-flight.
+  const activeUserIdRef = useRef(userId);
+  activeUserIdRef.current = userId;
   const pendingProjectObjectsRef = useRef<Map<string, Set<string>>>(new Map());
   // Dedupes server-side join writes: autosave calls this repeatedly per entity.
   const attachedEntityKeysRef = useRef<Set<string>>(new Set());
@@ -109,10 +112,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     try {
       const keys = [
         `kylrix_workspaces_${uid}`,
-        'kylrix_workspaces',
         `f_projects_list_${uid}`,
-        'f_projects_list',
-        'kylrix_all_cached_workspaces',
       ];
       for (const k of keys) {
         const raw = localStorage.getItem(k);
@@ -146,6 +146,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshWorkspaces = useCallback(async () => {
+    const requestUserId = userId;
     setLoadingWorkspaces(true);
     try {
       const { clearSessionProjectsList } = await import('@/lib/projects/projects-cache');
@@ -153,7 +154,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const { LocalEngine } = await import('@/lib/services/LocalEngine');
       const { listWorkspacesTurso } = await import('@/lib/actions/turso-ops');
 
-      const [tursoRes, rowsInitial, localShared, directUserProjects, globalProjects, customCached] = await Promise.all([
+      const [tursoRes, rowsInitial, localShared, directUserProjects, customCached] = await Promise.all([
         listWorkspacesTurso(userId || 'guest').catch(() => ({ success: false, rows: [] })),
         warmProjectsList({
           userId: userId || 'guest',
@@ -162,7 +163,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => []),
         LocalEngine.cacheGet<WorkspaceItem[]>(`visited_shared_workspaces_${userId}`).catch(() => []),
         LocalEngine.cacheGet<any[]>(`f_projects_list_${userId}`).catch(() => []),
-        LocalEngine.cacheGet<any[]>('f_projects_list').catch(() => []),
         LocalEngine.cacheGet<any[]>(`kylrix_workspaces_${userId}`).catch(() => []),
       ]);
 
@@ -184,7 +184,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ...(Array.isArray(tursoRows) ? tursoRows : []),
         ...(Array.isArray(rows) ? rows : []),
         ...(Array.isArray(directUserProjects) ? directUserProjects : []),
-        ...(Array.isArray(globalProjects) ? globalProjects : []),
         ...(Array.isArray(customCached) ? customCached : []),
       ];
 
@@ -209,29 +208,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (!byId.has(w.id)) byId.set(w.id, { ...w, isShared: true, isPersonal: false });
       }
 
-      setWorkspaces((prev) => {
-        const personalItem = byId.get(personalWorkspace.id) || personalWorkspace;
-        // If current refresh produced no non-personal workspaces, but previously existing non-personal workspaces were cached in state,
-        // preserve the existing ones to avoid cache poisoning/loss during transient network failures.
-        const prevNonPersonal = prev.filter((w) => !w.isPersonal && w.id !== personalWorkspace.id);
-        const newNonPersonal = Array.from(byId.values()).filter((w) => !w.isPersonal && w.id !== personalWorkspace.id);
+      if (activeUserIdRef.current !== requestUserId) return;
 
-        if (newNonPersonal.length === 0 && prevNonPersonal.length > 0) {
-          for (const existing of prevNonPersonal) {
-            byId.set(existing.id, existing);
-          }
-        } else {
-          for (const existing of prev) {
-            if (existing.id && existing.id !== personalWorkspace.id && !byId.has(existing.id)) {
-              byId.set(existing.id, existing);
-            }
-          }
-        }
-
-        const finalWorkspaces = [personalItem, ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id)];
-        persistWorkspacesOffline(finalWorkspaces, userId);
-        return finalWorkspaces;
-      });
+      const personalItem = byId.get(personalWorkspace.id) || personalWorkspace;
+      const finalWorkspaces = [
+        personalItem,
+        ...Array.from(byId.values()).filter((w) => w.id !== personalWorkspace.id),
+      ];
+      persistWorkspacesOffline(finalWorkspaces, requestUserId);
+      setWorkspaces(finalWorkspaces);
     } catch (err) {
       console.warn('[WorkspaceContext] Failed to load workspaces:', err);
     } finally {
@@ -412,21 +397,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       });
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const [userProjects, globalProjects] = await Promise.all([
-          LocalEngine.cacheGet<any[]>(`f_projects_list_${userId}`),
-          LocalEngine.cacheGet<any[]>('f_projects_list'),
-        ]);
+        const userProjects = await LocalEngine.cacheGet<any[]>(`f_projects_list_${userId}`);
         if (Array.isArray(userProjects)) {
           const updated = userProjects.map((p) =>
             (p.$id === workspaceId || p.id === workspaceId) ? { ...p, isPublic: true, isGuest: true } : p
           );
           await LocalEngine.cacheSet(`f_projects_list_${userId}`, updated);
-        }
-        if (Array.isArray(globalProjects)) {
-          const updated = globalProjects.map((p) =>
-            (p.$id === workspaceId || p.id === workspaceId) ? { ...p, isPublic: true, isGuest: true } : p
-          );
-          await LocalEngine.cacheSet('f_projects_list', updated);
         }
       } catch {}
     },
@@ -441,7 +417,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       lastUserIdRef.current = null;
       setActiveWorkspaceIdState('personal');
       setWorkspaces([personalWorkspace]);
-      persistWorkspacesOffline([personalWorkspace], userId, true);
       try {
         const { clearSessionProjectsList } = require('@/lib/projects/projects-cache');
         clearSessionProjectsList();
@@ -449,7 +424,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('kylrix:auth:logout', handleLogout);
     return () => window.removeEventListener('kylrix:auth:logout', handleLogout);
-  }, [personalWorkspace.id, userId, persistWorkspacesOffline]);
+  }, [personalWorkspace.id, userId]);
 
   const refreshWorkspacesRef = useRef(refreshWorkspaces);
   useEffect(() => {
@@ -468,19 +443,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       lastSetIdRef.current = userId;
       lastUserIdRef.current = userId;
       setActiveWorkspaceIdState(userId);
-      // Synchronously load offline cached workspaces on user transition
+      // Synchronously load only this user's offline-cached workspaces. Never
+      // carry over in-memory state from the previous account.
       const cached = getSynchronousOfflineWorkspaces(userId);
-      setWorkspaces((prev) => {
-        const byId = new Map<string, WorkspaceItem>();
-        byId.set(pw.id, pw);
-        for (const w of cached) byId.set(w.id, w);
-        for (const w of prev) {
-          if (w.id && w.id !== pw.id && !byId.has(w.id)) {
-            byId.set(w.id, w);
-          }
-        }
-        return [byId.get(pw.id) || pw, ...Array.from(byId.values()).filter((w) => w.id !== pw.id)];
-      });
+      const byId = new Map<string, WorkspaceItem>();
+      byId.set(pw.id, pw);
+      for (const w of cached) byId.set(w.id, w);
+      setWorkspaces(Array.from(byId.values()));
       try {
         const { clearSessionProjectsList } = require('@/lib/projects/projects-cache');
         clearSessionProjectsList();
@@ -505,6 +474,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           ? localShared.filter((s) => s.id && s.id !== personalWorkspace.id)
           : [];
         if (!mapped.length && !mappedLocal.length) return;
+        if (activeUserIdRef.current !== userId) return;
         setWorkspaces((prev) => {
           const byId = new Map(prev.map((w) => [w.id, w]));
           const personalItem = byId.get(personalWorkspace.id) || personalWorkspace;
@@ -864,7 +834,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ];
 
         await LocalEngine.cacheSet(cacheKey, updatedProjects);
-        await LocalEngine.cacheSet('f_projects_list', updatedProjects);
         await LocalEngine.cacheSet(ACTIVE_WORKSPACE_CACHE_KEY, id);
         setSessionProjectsList(updatedSession, userId);
       } catch (e) {
@@ -1133,50 +1102,17 @@ export function persistWorkspacesOfflineStore(
   uid: string,
   allowSinglePersonal = false,
 ): boolean {
-  if (items.length <= 1 && !allowSinglePersonal) {
-    if (typeof window !== 'undefined') {
-      const existingKeys = [`kylrix_workspaces_${uid}`, 'kylrix_all_cached_workspaces'];
-      for (const k of existingKeys) {
-        const existing = localStorage.getItem(k);
-        if (existing) {
-          try {
-            const parsed = JSON.parse(existing);
-            const list = Array.isArray(parsed) ? parsed : (parsed?.rows || parsed?.workspaces || []);
-            if (Array.isArray(list) && list.length >= 2) {
-              return false;
-            }
-          } catch {}
-        }
-      }
-    }
-  }
+  if (items.length <= 1 && !allowSinglePersonal) return false;
 
   const nonPersonalItems = items.filter((w) => !w.isPersonal && w.id !== uid);
-  if (nonPersonalItems.length === 0 && !allowSinglePersonal) {
-    if (typeof window !== 'undefined') {
-      const existingKeys = [`kylrix_workspaces_${uid}`, 'kylrix_all_cached_workspaces'];
-      for (const k of existingKeys) {
-        const existing = localStorage.getItem(k);
-        if (existing) {
-          try {
-            const parsed = JSON.parse(existing);
-            if (Array.isArray(parsed) && parsed.filter((w: any) => !w.isPersonal && w.id !== uid).length > 0) {
-              return false;
-            }
-          } catch {}
-        }
-      }
-    }
-  }
+  if (nonPersonalItems.length === 0 && !allowSinglePersonal) return false;
 
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(`kylrix_workspaces_${uid}`, JSON.stringify(items));
-      localStorage.setItem('kylrix_all_cached_workspaces', JSON.stringify(items));
     }
     import('@/lib/services/LocalEngine').then(({ LocalEngine }) => {
       LocalEngine.cacheSet(`kylrix_workspaces_${uid}`, items).catch(() => {});
-      LocalEngine.cacheSet('kylrix_all_cached_workspaces', items).catch(() => {});
     }).catch(() => {});
     return true;
   } catch {
