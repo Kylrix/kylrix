@@ -1,23 +1,37 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 
+const InlineLogin = dynamic(
+  () =>
+    import('@/components/overlays/LoginDrawer').then((mod) => {
+      function InlineLoginPanel() {
+        return <mod.LoginDrawer inline />;
+      }
+      return InlineLoginPanel;
+    }),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full max-w-[480px] mx-auto rounded-[24px] border border-white/10 bg-[#161412] p-8">
+        <div className="h-6 w-40 rounded bg-white/10 animate-pulse mx-auto" />
+      </div>
+    ),
+  },
+);
+
 export default function LoginPageClient() {
-  const { user, isLoading } = useAuth();
-  const { open } = useUnifiedDrawer();
-  const router = useRouter();
+  const { close } = useUnifiedDrawer();
 
   useEffect(() => {
-    if (isLoading) return;
-    if (user?.$id) {
-      router.replace('/app');
-      return;
-    }
-    open('login', { mode: 'sign-in' });
-  }, [isLoading, user, open, router]);
+    close();
+  }, [close]);
 
-  return <div aria-hidden className="min-h-[60vh]" />;
+  return (
+    <div className="flex justify-center px-4 pt-2 pb-16">
+      <InlineLogin />
+    </div>
+  );
 }

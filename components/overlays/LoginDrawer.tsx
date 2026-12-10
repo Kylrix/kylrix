@@ -42,7 +42,7 @@ function useIsDesktop() {
   return isDesktop;
 }
 
-export function LoginDrawer() {
+export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const { activeContent, drawerData, close } = useUnifiedDrawer();
@@ -371,7 +371,7 @@ export function LoginDrawer() {
     }
   };
 
-  const isOpen = activeContent === 'login';
+  const isOpen = inline || activeContent === 'login';
 
   useEffect(() => {
     setIsDrawerOpen(isOpen);
@@ -888,98 +888,119 @@ export function LoginDrawer() {
     }
   };
 
+  const mfaDrawer = (
+    <MfaChallengeDrawer
+      open={mfaDrawerOpen}
+      onClose={() => setMfaDrawerOpen(false)}
+      loginMethod={mfaLoginMethod}
+      onSuccess={async () => {
+        setMfaDrawerOpen(false);
+        await refreshUser(true);
+        navigateToAppAfterAuth();
+      }}
+    />
+  );
+
+  const panel = (
+    <div className="p-6 pb-[calc(24px+env(safe-area-inset-bottom))]">
+      {/* Header */}
+      <div className="flex justify-between items-center mb-6">
+        <div className="flex items-center gap-3">
+          {step !== 'initial' && (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="p-1.5 rounded-lg bg-white/[0.04] border border-white/5 hover:border-white/20 text-[#9B9691] hover:text-white transition-all cursor-pointer"
+            >
+              <ArrowLeft className="w-4.5 h-4.5" />
+            </button>
+          )}
+          <div>
+            <h3 className="font-clash font-black text-white text-xl tracking-tight leading-tight m-0">
+              {customTitle}
+            </h3>
+            {customSubtitle && step === 'initial' && (
+              <p className="text-xs text-white/50 font-sans mt-1 m-0">
+                {customSubtitle}
+              </p>
+            )}
+          </div>
+        </div>
+        {!inline && (
+          <button
+            type="button"
+            onClick={handleClose}
+            className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/[0.04] border border-white/5 hover:border-white/20 text-[#9B9691] hover:text-white transition-all cursor-pointer flex-shrink-0"
+          >
+            <X className="w-4.5 h-4.5" />
+          </button>
+        )}
+      </div>
+
+      {renderStep()}
+
+      {/* Footer policy links */}
+      <p className="text-center text-[10px] text-[#9B9691] mt-8 font-medium font-satoshi leading-normal">
+        <span className="block mb-1">
+          <Link
+            href="/pricing"
+            onClick={inline ? undefined : handleClose}
+            className="text-white/80 underline hover:text-white transition-colors"
+          >
+            Plans &amp; Pricing
+          </Link>
+        </span>
+        By continuing, you agree to our{' '}
+        <Link
+          href="/terms-of-service"
+          onClick={inline ? undefined : handleClose}
+          className="text-white underline hover:text-white/80 transition-colors"
+        >
+          Terms of Service
+        </Link>{' '}
+        and{' '}
+        <Link
+          href="/privacy-policy"
+          onClick={inline ? undefined : handleClose}
+          className="text-white underline hover:text-white/80 transition-colors"
+        >
+          Privacy Policy
+        </Link>.
+      </p>
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <>
+        <div className="w-full max-w-[480px] mx-auto rounded-[24px] border border-white/10 bg-[#161412] shadow-2xl overflow-hidden">
+          {panel}
+        </div>
+        {mfaDrawer}
+      </>
+    );
+  }
+
   return (
     <>
       {/* Backdrop */}
-      <div 
+      <div
         className="fixed inset-0 z-[1298] bg-black/60 transition-all duration-300 animate-fadeIn"
         onClick={handleClose}
       />
 
       {/* Drawer Container */}
-      <div 
+      <div
         className={`fixed z-[1299] bg-[#161412] border-white/5 shadow-2xl transition-all duration-300 flex flex-col overflow-y-auto ${
-          isDesktop 
-            ? 'right-0 top-0 bottom-0 w-full sm:w-[480px] border-l animate-slideInRight' 
+          isDesktop
+            ? 'right-0 top-0 bottom-0 w-full sm:w-[480px] border-l animate-slideInRight'
             : 'left-0 right-0 bottom-0 h-auto max-h-[60vh] rounded-t-[24px] border-t animate-slideInUp'
         }`}
       >
-        <div className="p-6 pb-[calc(24px+env(safe-area-inset-bottom))]">
-          {/* Header */}
-          <div className="flex justify-between items-center mb-6">
-            <div className="flex items-center gap-3">
-              {step !== 'initial' && (
-                <button 
-                  type="button"
-                  onClick={handleBack}
-                  className="p-1.5 rounded-lg bg-white/[0.04] border border-white/5 hover:border-white/20 text-[#9B9691] hover:text-white transition-all cursor-pointer"
-                >
-                  <ArrowLeft className="w-4.5 h-4.5" />
-                </button>
-              )}
-              <div>
-                <h3 className="font-clash font-black text-white text-xl tracking-tight leading-tight m-0">
-                  {customTitle}
-                </h3>
-                {customSubtitle && step === 'initial' && (
-                  <p className="text-xs text-white/50 font-sans mt-1 m-0">
-                    {customSubtitle}
-                  </p>
-                )}
-              </div>
-            </div>
-            <button 
-              type="button" 
-              onClick={handleClose} 
-              className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/[0.04] border border-white/5 hover:border-white/20 text-[#9B9691] hover:text-white transition-all cursor-pointer flex-shrink-0"
-            >
-              <X className="w-4.5 h-4.5" />
-            </button>
-          </div>
-
-          {renderStep()}
-
-          {/* Footer policy links */}
-          <p className="text-center text-[10px] text-[#9B9691] mt-8 font-medium font-satoshi leading-normal">
-            <span className="block mb-1">
-              <Link
-                href="/pricing"
-                onClick={handleClose}
-                className="text-white/80 underline hover:text-white transition-colors"
-              >
-                Plans &amp; Pricing
-              </Link>
-            </span>
-            By continuing, you agree to our{' '}
-            <Link
-              href="/terms-of-service"
-              onClick={handleClose}
-              className="text-white underline hover:text-white/80 transition-colors"
-            >
-              Terms of Service
-            </Link>{' '}
-            and{' '}
-            <Link
-              href="/privacy-policy"
-              onClick={handleClose}
-              className="text-white underline hover:text-white/80 transition-colors"
-            >
-              Privacy Policy
-            </Link>.
-          </p>
-        </div>
+        {panel}
       </div>
 
-      <MfaChallengeDrawer
-        open={mfaDrawerOpen}
-        onClose={() => setMfaDrawerOpen(false)}
-        loginMethod={mfaLoginMethod}
-        onSuccess={async () => {
-          setMfaDrawerOpen(false);
-          await refreshUser(true);
-          navigateToAppAfterAuth();
-        }}
-      />
+      {mfaDrawer}
     </>
   );
 }
