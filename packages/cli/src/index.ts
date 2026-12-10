@@ -371,7 +371,16 @@ program
 // ── One-Command Agent Setup ──
 const setup = program
   .command('setup')
-  .description('One-command setup for Kylrix agent and IDE integrations');
+  .description('One-command setup for Kylrix agent and IDE integrations')
+  .argument('[tool]', 'Agent target when using --agent')
+  .option('-a, --agent', 'Shorthand for `kylrix setup agent` (auto-detect tools)')
+  .action((tool, cmdOpts) => {
+    if (!cmdOpts.agent) {
+      setup.outputHelp();
+      return;
+    }
+    return setupAgentCommand(tool, { ...program.opts(), ...cmdOpts });
+  });
 
 setup
   .command('agent [tool]')

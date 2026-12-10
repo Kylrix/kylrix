@@ -155,16 +155,70 @@ function resolveInstructionFile(targetDir: string, vendor?: SetupVendor): string
   return agents;
 }
 
+const AGENT_DOMAINS: Array<[string, string]> = [
+  ['ideas / notes', '`list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea`'],
+  ['goals', '`list_goals`, `create_goal`, `update_goal`; statuses: `todo | in_progress | done | blocked`'],
+  ['events', '`list_events`, `create_event`'],
+  ['forms', '`list_forms`; responses and live preview'],
+  ['flows', '`list_flows`; run and manage automations'],
+  ['chats / inbox', '`list_chats`, `send_chat_message`; the `general` channel is implicit'],
+  ['workspaces', '`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins'],
+  ['tags & trash', '`list_tags`, `list_trash`'],
+  ['vault', 'vault item metadata and CRUD; secrets stay encrypted'],
+  ['platform', 'agents, scheduler, export/import, search, self-hosting'],
+];
+
+const AGENT_SKILL_ROUTES: Array<[string, string]> = [
+  ['Product vision, architecture, vendor/stack decisions', 'kylrix, why, invariants, guardrails, system.ops'],
+  ['Designing UI', 'openbricks'],
+  ['API, MCP, CLI, OAuth, editor extensions', 'api, mcp, cli, oauth2, vscode'],
+  ['Workspaces, notes, sharing, discussions', 'workspace, note, threads, collaboration, share'],
+  ['Offline sync, data, storage, import/export', 'sync, storage, data-transfer, turso-first-auth'],
+  ['Security, vault, passkeys, accounts', 'security, passkeys, multi-account, agentid'],
+  ['Automations, forms, inbox, notifications, schedules', 'flows, forms, inbox, notifications, scheduler'],
+  ['Agents and runtime sessions', 'agents, agentic.runtime'],
+  ['Self-hosting and deployment', 'selfhost, vercel, ota'],
+  ['Human/agent contribution rules', 'invariants, guardrails'],
+];
+
 function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
   return [
     BLOCK_BEGIN,
-    '## Kylrix MCP',
+    '## Kylrix — the human workspace you operate',
     '',
-    `Use the \`kylrix\` MCP server at ${mcpUrl} for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.`,
-    `Authenticate with \`Authorization: Bearer kyl_pat_…\` — mint a token at ${apiBase}/settings?tab=developers.`,
+    'Kylrix is a local-first workspace for notes/ideas, goals, events, forms, flows, chats/inbox, workspaces, tags, and vault items.',
+    'Agents use it to capture plans, track work, talk to the human, and read/write shared project context.',
+    'Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.',
     '',
-    `Prefer MCP tools. If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\` or call the REST API at ${apiBase}/api/v1.`,
-    'More: docs/integrations.md · docs/api.md · docs/agents.md · docs/oauth2.md · SELFHOST.md',
+    '### Connect',
+    `- Preferred — MCP (Streamable HTTP): ${mcpUrl}`,
+    '  Header: `Authorization: Bearer kyl_pat_…`. Never print, commit, or paste the token.',
+    '- CLI (same auth, local-first cache): `kylrix <domain> <command>`',
+    `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
+    `- Mint/rotate a token: ${apiBase}/settings?tab=developers · sign in with \`kylrix login\``,
+    '- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`',
+    '',
+    '### Getting started out of the box',
+    '1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.',
+    '2. Restart the IDE/agent so it reloads the MCP server.',
+    '3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.',
+    '4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> …`; only then REST.',
+    '5. Writes are local-first. Run `kylrix sync` before finishing work done offline.',
+    '',
+    '### Domains and tools',
+    ...AGENT_DOMAINS.map(([domain, detail]) => `- ${domain}: ${detail}`),
+    '',
+    '### Where to learn more',
+    `- Docs hub: ${apiBase}/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.`,
+    '- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:',
+    ...AGENT_SKILL_ROUTES.map(([goal, skills]) => `  - ${goal}: ${skills}`),
+    '- From another repository, the installed `kylrix-mcp` skill is enough for API usage.',
+    '',
+    '### Rules',
+    '- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.',
+    '- Ask before destructive deletes, bulk updates, or making something public.',
+    '- Use "Table" and "Row" terminology; a workspace is a `projects` row (`projectId`, `isWorkspace`).',
+    '- Keep generated MCP config files (they contain the token) out of version control.',
     BLOCK_END,
   ].join('\n');
 }
@@ -187,30 +241,76 @@ export function upsertKylrixBlock(filePath: string, block: string): SetupResult[
   return existed ? 'updated' : 'created';
 }
 
-function skillMarkdown(mcpUrl: string): string {
+function skillMarkdown(apiBase: string, mcpUrl: string): string {
+  const domains = AGENT_DOMAINS.map(([domain, detail]) => `- **${domain}** — ${detail}`).join('\n');
+  const routes = AGENT_SKILL_ROUTES.map(([goal, skills]) => `- ${goal}: \`${skills.replace(/, /g, '`, `')}\``).join('\n');
+
   return `---
 name: kylrix-mcp
-description: Use Kylrix MCP tools for ideas, goals, events, forms, flows, chats, workspaces, tags, and vault items.
+description: Operate the human's Kylrix workspace through MCP — ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault. Use when the user asks to save ideas, plan or track work, post updates, search their workspace, or share project context.
 ---
 
-# Kylrix MCP
+# Kylrix for agents
 
-Endpoint: ${mcpUrl}
-Auth: \`Authorization: Bearer kyl_pat_…\` — never commit the token.
+Kylrix is the human's local-first workspace and memory. It holds notes/ideas, goals, events, forms,
+flows, chats/inbox, workspaces, tags, and vault items. You read and write it so plans, decisions, and
+context survive across sessions and across tools.
 
-Tools include \`list_ideas\`, \`get_idea\`, \`create_idea\`, \`update_idea\`, \`delete_idea\`,
-\`list_goals\`, \`create_goal\`, \`list_events\`, \`create_event\`, \`list_forms\`, \`list_flows\`,
-\`list_chats\`, \`send_chat_message\`, \`list_workspaces\`, \`list_tags\`, \`list_trash\`, and vault metadata tools.
+Everything you create is owned by the signed-in human account. Inside a workspace it is also linked
+to that workspace (\`isWorkspace\` + \`projectId\` + the \`project_objects\` join), so it appears exactly
+where the human expects.
 
-Rules:
-- Prefer MCP tools over guessing REST endpoints.
-- If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\` or read the REST docs.
-- Ask before destructive deletes.
+## Connect
+
+- Endpoint: ${mcpUrl} (Streamable HTTP)
+- Auth: \`Authorization: Bearer kyl_pat_…\` — never print, commit, paste, or log the token.
+- CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
+- REST fallback: ${apiBase}/api/v1
+- Token page: ${apiBase}/settings?tab=developers · \`kylrix login\`
+
+## Start of session
+
+1. \`kylrix sync --verify\` — confirms auth and connectivity.
+2. \`kylrix workspaces list\` — see available workspaces.
+3. \`kylrix ws switch <name>\` — enter the workspace the work belongs to.
+4. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+
+## Domains
+
+${domains}
+
+## Tool flow examples
+
+- "Save this idea" → \`create_idea\` with a clear title, the body, and relevant tags.
+- "What am I working on?" → \`list_goals\` (filter active statuses) then \`list_events\` for what is due.
+- "Tell the team" → \`list_chats\` to find the conversation, then \`send_chat_message\`.
+- "Put this in workspace X" → \`list_workspaces\`, switch context, then create inside that workspace.
+- "Find what we decided about X" → \`list_ideas\` / \`list_goals\` first, then open the matching row.
+
+## Docs and skills
+
+- Docs hub: ${apiBase}/docs — api, mcp, agents, oauth2, markdown
+- Inside the Kylrix repo: \`.agents/skills/SKILLS.md\` is the catalog. Open only the skill that matches the task:
+${routes}
+- Integrating from another repository: this skill is sufficient; use the generated AGENTS.md/CLAUDE.md block for the endpoint and rules.
+
+## Rules
+
+- Prefer MCP tools over guessing REST endpoints or payload shapes.
+- If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\`, then use REST.
+- Ask before destructive deletes, bulk overwrites, or public sharing.
+- Writes are local-first. Run \`kylrix sync\` if you worked offline before reporting success.
+- Use "Table" and "Row" terminology; a workspace is a \`projects\` row.
 `;
 }
 
-function writeSkill(targetDir: string, vendor: SetupVendor | undefined, mcpUrl: string): string[] {
-  const content = skillMarkdown(mcpUrl);
+function writeSkill(
+  targetDir: string,
+  vendor: SetupVendor | undefined,
+  apiBase: string,
+  mcpUrl: string,
+): string[] {
+  const content = skillMarkdown(apiBase, mcpUrl);
   const dirs = [path.join(targetDir, '.agents', 'skills', 'kylrix-mcp')];
   if (vendor === 'claude') dirs.push(path.join(targetDir, '.claude', 'skills', 'kylrix-mcp'));
 
@@ -294,7 +394,9 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
 
   const skillFiles =
-    opts.skill === false ? [] : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : undefined, mcpUrl);
+    opts.skill === false
+      ? []
+      : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : undefined, apiBase, mcpUrl);
 
   if (opts.json) {
     printJson({
@@ -306,6 +408,15 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
       instructionFile,
       blockStatus,
       skillFiles,
+      docs: {
+        hub: `${apiBase}/docs`,
+        api: `${apiBase}/docs/api`,
+        mcp: `${apiBase}/docs/mcp`,
+        agents: `${apiBase}/docs/agents`,
+        skillCatalog: '.agents/skills/SKILLS.md',
+      },
+      domains: AGENT_DOMAINS.map(([domain, detail]) => ({ domain, detail })),
+      skills: AGENT_SKILL_ROUTES.map(([goal, skills]) => ({ goal, skills })),
     });
     if (failures.length) process.exitCode = 1;
     return;
@@ -345,7 +456,35 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
 
   console.log();
-  printInfo('Restart the agent/IDE so it reloads the MCP configuration.');
-  printWarning('The config files contain your token. Add them to .gitignore and never commit them.');
+  console.log(pc.bold('What Kylrix is'));
+  console.log('  A local-first workspace for ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.');
+  console.log('  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.');
+  console.log();
+  console.log(pc.bold('Use it right away'));
+  console.log(`  1. Restart the IDE/agent so it loads ${pc.cyan(mcpUrl)}`);
+  console.log(`  2. ${pc.cyan('kylrix sync --verify'.padEnd(26))} confirm auth + connectivity`);
+  console.log(`  3. ${pc.cyan('kylrix workspaces list'.padEnd(26))} see workspaces, then ${pc.cyan('kylrix ws switch <name>')}`);
+  console.log('  4. Ask the agent to save ideas, plan goals, or post updates through MCP.');
+  console.log(`     ${pc.dim('Token and rotation:')} ${apiBase}/settings?tab=developers`);
+  console.log();
+  console.log(pc.bold('Domains'));
+  for (const [domain, detail] of AGENT_DOMAINS) {
+    console.log(`  • ${pc.bold(domain.padEnd(15))} ${pc.dim(detail)}`);
+  }
+  console.log();
+  console.log(pc.bold('Docs'));
+  console.log(`  ${apiBase}/docs ${pc.dim('(api · mcp · agents · oauth2 · markdown)')}`);
+  console.log(`  ${pc.dim('Repo:')} docs/ · SELFHOST.md · .agents/skills/SKILLS.md`);
+  console.log();
+  console.log(pc.bold('Skills to install for a task') + pc.dim(' (inside the Kylrix repo)'));
+  for (const [goal, skills] of AGENT_SKILL_ROUTES) {
+    console.log(`  • ${goal}: ${pc.cyan(skills)}`);
+  }
+  console.log();
+  console.log(pc.bold('Rules'));
+  console.log('  Prefer MCP · fall back to the CLI, then REST · never print or commit tokens');
+  console.log('  Ask before destructive deletes · use "Table"/"Row" terminology');
+  console.log();
+  printWarning('The generated config files contain your token. Add them to .gitignore and never commit them.');
   console.log();
 }
