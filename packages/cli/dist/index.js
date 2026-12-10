@@ -288,18 +288,18 @@ var init_pairing_client = __esm({
             };
           }
           if (res.status === 428 || json2?.error?.code === "authorization_pending") {
-            await new Promise((resolve6) => setTimeout(resolve6, interval));
+            await new Promise((resolve7) => setTimeout(resolve7, interval));
             continue;
           }
           if (res.status === 429 || json2?.error?.code === "slow_down" || json2?.error === "edge_rate_limited" || json2?.error === "rate_limit_exceeded") {
             const retryHeader = res.headers?.get?.("retry-after");
             const retrySec = Number(retryHeader || json2?.retry_after || 5);
             const delay = Math.max(retrySec * 1e3, interval + 2e3);
-            await new Promise((resolve6) => setTimeout(resolve6, delay));
+            await new Promise((resolve7) => setTimeout(resolve7, delay));
             continue;
           }
           if (res.status >= 500 && res.status < 600) {
-            await new Promise((resolve6) => setTimeout(resolve6, interval));
+            await new Promise((resolve7) => setTimeout(resolve7, interval));
             continue;
           }
           throw new Error(json2?.error?.message || `Pairing rejected or failed: HTTP ${res.status}`);
@@ -387,8 +387,8 @@ var init_client = __esm({
       getBaseUrl() {
         return this.baseUrl;
       }
-      async request(method, path11, options = {}) {
-        const cleanPath = path11.startsWith("/") ? path11 : `/${path11}`;
+      async request(method, path13, options = {}) {
+        const cleanPath = path13.startsWith("/") ? path13 : `/${path13}`;
         const url2 = new URL(`${this.baseUrl}${cleanPath}`);
         if (options.query) {
           for (const [key, val] of Object.entries(options.query)) {
@@ -981,8 +981,12 @@ function syncLegacyFields(config2, activeServerUrl, account) {
   config2.token = account?.token;
   config2.userId = account?.userId;
   config2.email = account?.email;
+  config2.name = account?.name;
+  config2.username = account?.username;
   config2.workspaceId = account?.workspaceId;
   config2.tier = account?.tier;
+  config2.scopes = account?.scopes;
+  config2.profileCachedAt = account?.profileCachedAt;
 }
 function migrateConfigIfNeeded(parsed) {
   if (parsed && typeof parsed === "object" && parsed.servers && typeof parsed.servers === "object") {
@@ -1059,9 +1063,13 @@ function saveConfig(updates, targetServerUrl) {
     ...existingAcc,
     userId: updates.userId || existingAcc.userId || accId,
     email: updates.email !== void 0 ? updates.email : existingAcc.email,
+    name: updates.name !== void 0 ? updates.name : existingAcc.name,
+    username: updates.username !== void 0 ? updates.username : existingAcc.username,
     token: updates.token !== void 0 ? updates.token : existingAcc.token,
     workspaceId: hasWorkspaceUpdate ? updates.workspaceId || void 0 : existingAcc.workspaceId,
     tier: updates.tier !== void 0 ? updates.tier : existingAcc.tier,
+    scopes: updates.scopes !== void 0 ? updates.scopes : existingAcc.scopes,
+    profileCachedAt: updates.profileCachedAt !== void 0 ? updates.profileCachedAt : existingAcc.profileCachedAt,
     lastUsedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
   server2.accounts[updatedAcc.userId] = updatedAcc;
@@ -1305,7 +1313,11 @@ function resolveEnvironment(cliOptions = {}) {
   }
   const userId = account?.userId || config2.userId;
   const email3 = account?.email || config2.email;
+  const name = account?.name || config2.name;
+  const username = account?.username || config2.username;
   const tier = account?.tier || config2.tier;
+  const scopes = account?.scopes || config2.scopes;
+  const profileCachedAt = account?.profileCachedAt || config2.profileCachedAt;
   const siloDir = getSiloDir(apiUrl, userId);
   const siloDbPath = getSiloDbPath(apiUrl, userId);
   const siloFallbackPath = getSiloFallbackPath(apiUrl, userId);
@@ -1315,7 +1327,11 @@ function resolveEnvironment(cliOptions = {}) {
     workspaceId,
     userId,
     email: email3,
+    name,
+    username,
     tier,
+    scopes,
+    profileCachedAt,
     serverBaseUrl: apiUrl,
     partitionKey,
     activeAccountId: account?.userId,
@@ -1571,6 +1587,7 @@ function initSqliteSchema(db) {
       start_time TEXT NOT NULL,
       end_time TEXT NOT NULL,
       description TEXT,
+      location TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -1700,6 +1717,10 @@ function initSqliteSchema(db) {
   }
   try {
     db.exec("ALTER TABLE events ADD COLUMN cloud_id TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE events ADD COLUMN location TEXT");
   } catch {
   }
   try {
@@ -2398,6 +2419,7 @@ var init_store = __esm({
             startTime: r2.start_time,
             endTime: r2.end_time,
             description: r2.description,
+            location: r2.location || null,
             isLocal: Boolean(r2.is_local),
             syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
             cloudId: r2.cloud_id || null,
@@ -2420,6 +2442,7 @@ var init_store = __esm({
             startTime: r2.start_time,
             endTime: r2.end_time,
             description: r2.description,
+            location: r2.location || null,
             isLocal: Boolean(r2.is_local),
             syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
             cloudId: r2.cloud_id || null,
@@ -2439,9 +2462,9 @@ var init_store = __esm({
         const db = getDatabase();
         if (db) {
           db.prepare(`
-        INSERT INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
-      `).run(id, data.title, data.startTime, data.endTime, data.description || "", syncStatus, cloudId, now);
+        INSERT INTO events (id, title, start_time, end_time, description, location, is_local, sync_status, cloud_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      `).run(id, data.title, data.startTime, data.endTime, data.description || "", data.location || null, syncStatus, cloudId, now);
           return { id, ...data, isLocal: true, syncStatus, cloudId, createdAt: now };
         }
         const store = loadFallback();
@@ -2458,15 +2481,15 @@ var init_store = __esm({
           const existing = db.prepare("SELECT id FROM events WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
           if (existing) {
             db.prepare(`
-          UPDATE events SET title = ?, start_time = ?, end_time = ?, description = ?, sync_status = 'synced', cloud_id = ?
+          UPDATE events SET title = ?, start_time = ?, end_time = ?, description = ?, location = ?, sync_status = 'synced', cloud_id = ?
           WHERE id = ?
-        `).run(item.title, item.startTime || "", item.endTime || "", item.description || "", item.id, existing.id);
+        `).run(item.title, item.startTime || "", item.endTime || "", item.description || "", item.location || null, item.id, existing.id);
             return { id: existing.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
           } else {
             db.prepare(`
-          INSERT INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at)
-          VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?)
-        `).run(item.id, item.title, item.startTime || "", item.endTime || "", item.description || "", item.id, createdAt);
+          INSERT INTO events (id, title, start_time, end_time, description, location, is_local, sync_status, cloud_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?)
+        `).run(item.id, item.title, item.startTime || "", item.endTime || "", item.description || "", item.location || null, item.id, createdAt);
             return { id: item.id, ...item, syncStatus: "synced", cloudId: item.id, isLocal: true };
           }
         }
@@ -3828,6 +3851,33 @@ init_formatter();
 init_sync_resolver();
 import { exec } from "child_process";
 import pc3 from "picocolors";
+var PROFILE_CACHE_TTL_MS = 12 * 60 * 60 * 1e3;
+function cachedProfileAge(iso) {
+  if (!iso) return null;
+  const timestamp = Date.parse(iso);
+  if (!Number.isFinite(timestamp)) return null;
+  return Date.now() - timestamp;
+}
+function formatCacheAge(iso) {
+  const age = cachedProfileAge(iso);
+  if (age === null || age < 0) return "just now";
+  const minutes = Math.floor(age / 6e4);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+function resolveIdentity(profile, env) {
+  return {
+    id: profile.id || env.userId,
+    email: profile.email || env.email,
+    name: profile.name || env.name,
+    username: profile.username || env.username,
+    tier: profile.tier || env.tier,
+    scopes: profile.scopes?.length ? profile.scopes : env.scopes
+  };
+}
 function tryOpenBrowser(url2) {
   const start = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
   exec(`${start} "${url2}"`, () => {
@@ -3875,12 +3925,16 @@ async function loginCommand(opts) {
           token: storableToken,
           userId: profile.id,
           email: profile.email,
+          name: profile.name,
+          username: profile.username,
           tier: profile.tier,
+          scopes: profile.scopes,
+          profileCachedAt: (/* @__PURE__ */ new Date()).toISOString(),
           workspaceId: detectedWorkspaceId
         },
         env.apiUrl
       );
-      printSuccess(`Logged in as ${pc3.bold(profile.email || profile.id)}`);
+      printSuccess(`Logged in as ${pc3.bold(profile.email || profile.name || profile.id)}`);
       if (droppedUnlockPart) {
         printInfo("Saved sign-in only. The unlock part of your agent key is never written to disk. Set KYLRIX_AGENT_KEY to unlock items.");
       }
@@ -3955,12 +4009,18 @@ async function pairCommand(opts) {
       process.stdout.write("\r" + " ".repeat(50) + "\r");
     }
     let profileEmail;
+    let profileName;
+    let profileUsername;
     let profileTier;
+    let profileScopes;
     try {
       const authClient = getClient({ url: env.apiUrl, token: result.token });
       const profile = await authClient.auth.me();
       profileEmail = profile.email;
+      profileName = profile.name;
+      profileUsername = profile.username;
       profileTier = profile.tier;
+      profileScopes = profile.scopes;
     } catch {
     }
     saveConfig(
@@ -3969,12 +4029,16 @@ async function pairCommand(opts) {
         token: result.token,
         userId: result.userId,
         email: profileEmail,
-        tier: profileTier
+        name: profileName,
+        username: profileUsername,
+        tier: profileTier,
+        scopes: profileScopes,
+        profileCachedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
       env.apiUrl
     );
     const updatedEnv = resolveEnvironment({ url: env.apiUrl });
-    printSuccess(`Logged in successfully as user ${pc3.bold(profileEmail || result.userId)}`);
+    printSuccess(`Logged in successfully as user ${pc3.bold(profileEmail || profileName || result.userId)}`);
     printInfo(`Server:    ${pc3.cyan(env.apiUrl)}`);
     printInfo(`Partition: ${pc3.yellow(env.partitionKey)}`);
     printInfo(`Data Silo: ${pc3.dim(updatedEnv.siloDir)}`);
@@ -4001,21 +4065,86 @@ async function whoamiCommand(opts) {
       }
       return;
     }
-    const profile = await client.auth.me();
+    const hasCachedProfile = Boolean(env.userId && env.profileCachedAt);
+    const cacheAge = cachedProfileAge(env.profileCachedAt);
+    const cacheTtl = env.email && env.username ? PROFILE_CACHE_TTL_MS : 15 * 60 * 1e3;
+    const cacheFresh = cacheAge !== null && cacheAge >= 0 && cacheAge < cacheTtl;
+    const canUseCache = !opts.refresh && !opts.token && hasCachedProfile && cacheFresh;
+    let profile;
+    let servedFromCache = false;
+    let cachedAt = env.profileCachedAt;
+    if (canUseCache) {
+      profile = {
+        id: env.userId,
+        email: env.email,
+        name: env.name,
+        username: env.username,
+        tier: env.tier,
+        scopes: env.scopes
+      };
+      servedFromCache = true;
+    } else {
+      try {
+        profile = await client.auth.me();
+        if (!opts.token) {
+          cachedAt = (/* @__PURE__ */ new Date()).toISOString();
+          saveConfig(
+            {
+              apiUrl: env.apiUrl,
+              userId: profile.id || env.userId,
+              email: profile.email,
+              name: profile.name,
+              username: profile.username,
+              tier: profile.tier,
+              scopes: profile.scopes,
+              profileCachedAt: cachedAt
+            },
+            env.apiUrl
+          );
+        }
+      } catch (err) {
+        if (!hasCachedProfile) throw err;
+        profile = {
+          id: env.userId,
+          email: env.email,
+          name: env.name,
+          username: env.username,
+          tier: env.tier,
+          scopes: env.scopes
+        };
+        servedFromCache = true;
+        if (!opts.json) {
+          printInfo(pc3.yellow("Server unreachable; showing the last saved profile."));
+        }
+      }
+    }
+    const identity = resolveIdentity(profile, env);
     if (opts.json) {
       printJson({
         ...profile,
+        id: identity.id,
+        email: identity.email,
+        name: identity.name,
+        username: identity.username,
+        tier: identity.tier,
+        scopes: identity.scopes,
         apiUrl: env.apiUrl,
         partitionKey: env.partitionKey,
         siloDir: env.siloDir,
-        siloDbPath: env.siloDbPath
+        siloDbPath: env.siloDbPath,
+        cached: servedFromCache,
+        cachedAt
       });
       return;
     }
     console.log("\n" + pc3.bold("Kylrix Session Info:"));
-    console.log(`  ${pc3.dim("User ID:")}      ${pc3.bold(profile.id)}`);
-    console.log(`  ${pc3.dim("Email:")}        ${profile.email || "N/A"}`);
-    console.log(`  ${pc3.dim("Tier:")}         ${pc3.cyan(profile.tier || "FREE")}`);
+    console.log(`  ${pc3.dim("User ID:")}      ${pc3.bold(identity.id || "N/A")}`);
+    console.log(
+      `  ${pc3.dim("Username:")}     ${identity.username ? pc3.bold(`@${String(identity.username).replace(/^@/, "")}`) : pc3.dim("N/A")}`
+    );
+    console.log(`  ${pc3.dim("Name:")}         ${identity.name || pc3.dim("N/A")}`);
+    console.log(`  ${pc3.dim("Email:")}        ${identity.email || pc3.dim("N/A")}`);
+    console.log(`  ${pc3.dim("Tier:")}         ${pc3.cyan(identity.tier || "FREE")}`);
     let contextType = "Account Context (Can switch to all workspaces)";
     if (env.token?.startsWith("kyl_wpat_")) contextType = "Workspace Jailed PAT";
     else if (env.token?.startsWith("kyl_aet_")) contextType = "Agent Enclave Token";
@@ -4031,7 +4160,10 @@ async function whoamiCommand(opts) {
     console.log(`  ${pc3.dim("API URL:")}      ${pc3.cyan(env.apiUrl)}`);
     console.log(`  ${pc3.dim("Partition:")}    ${pc3.yellow(env.partitionKey)}`);
     console.log(`  ${pc3.dim("Data Silo:")}    ${pc3.dim(env.siloDir)}`);
-    console.log(`  ${pc3.dim("Scopes:")}       ${profile.scopes?.join(", ") || "all"}`);
+    console.log(`  ${pc3.dim("Scopes:")}       ${identity.scopes?.join(", ") || "all"}`);
+    if (servedFromCache) {
+      console.log(pc3.dim(`  Profile cached ${formatCacheAge(cachedAt)} \xB7 use --refresh to update`));
+    }
     console.log();
   } catch (err) {
     printError("Failed to fetch profile", err);
@@ -4504,7 +4636,7 @@ async function waitForHealth(baseUrl, timeoutMs = 12e4) {
       if (res.ok) return true;
     } catch {
     }
-    await new Promise((resolve6) => setTimeout(resolve6, 1500));
+    await new Promise((resolve7) => setTimeout(resolve7, 1500));
   }
   return false;
 }
@@ -5600,9 +5732,202 @@ async function setupAgentCommand(tool, opts) {
 // src/commands/ideas.ts
 init_client2();
 init_formatter();
+import * as fs9 from "fs";
+import pc10 from "picocolors";
+
+// src/importers.ts
+import * as fs8 from "fs";
+import * as os4 from "os";
+import * as path8 from "path";
+var IDEA_FILE_EXTENSIONS = [".md", ".markdown", ".mdx", ".txt", ".text"];
+var CALENDAR_FILE_EXTENSIONS = [".ics", ".ical", ".ifb"];
+function expandHomePath(input2) {
+  const value = input2.trim();
+  if (value === "~") return os4.homedir();
+  if (value.startsWith("~/") || value.startsWith(`~${path8.sep}`)) {
+    return path8.join(os4.homedir(), value.slice(2));
+  }
+  return value;
+}
+function looksLikeImportPath(input2, extensions) {
+  if (!input2) return false;
+  const value = input2.trim();
+  if (!value) return false;
+  if (value.startsWith("./") || value.startsWith("../") || value.startsWith("/") || value.startsWith("~/")) {
+    return true;
+  }
+  const lower = value.toLowerCase();
+  return extensions.some((ext) => lower.endsWith(ext));
+}
+function resolveImportPath(explicitFile, positional, extensions) {
+  const candidate = explicitFile?.trim() || (looksLikeImportPath(positional, extensions) ? positional.trim() : void 0);
+  if (!candidate) return void 0;
+  const resolved = path8.resolve(expandHomePath(candidate));
+  if (!fs8.existsSync(resolved)) throw new Error(`File not found: ${candidate}`);
+  if (fs8.statSync(resolved).isDirectory()) throw new Error(`Expected a file but got a directory: ${candidate}`);
+  return resolved;
+}
+function stripQuotes(value) {
+  return value.replace(/^["']+/, "").replace(/["']+$/, "").trim();
+}
+function splitList(value) {
+  return value.replace(/^\[/, "").replace(/\]$/, "").split(",").map(stripQuotes).filter(Boolean);
+}
+function humanizeFilename(sourcePath) {
+  const base = path8.basename(sourcePath, path8.extname(sourcePath));
+  const words = base.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!words) return "Untitled Idea";
+  return words.replace(/\b\w/g, (c2) => c2.toUpperCase());
+}
+function parseFrontmatter(raw) {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!match) return { meta: {}, body: raw };
+  const meta3 = {};
+  let currentKey = null;
+  for (const line of match[1].split(/\r?\n/)) {
+    const listItem = line.match(/^\s*-\s+(.+)$/);
+    if (listItem && currentKey) {
+      const previous = meta3[currentKey];
+      const values = Array.isArray(previous) ? previous : previous ? [previous] : [];
+      values.push(stripQuotes(listItem[1]));
+      meta3[currentKey] = values;
+      continue;
+    }
+    const pair = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (!pair) {
+      currentKey = null;
+      continue;
+    }
+    currentKey = pair[1].toLowerCase();
+    const value = pair[2].trim();
+    meta3[currentKey] = value ? value.startsWith("[") ? splitList(value) : stripQuotes(value) : [];
+  }
+  return { meta: meta3, body: raw.slice(match[0].length) };
+}
+function parseMarkdownImport(raw, sourcePath) {
+  const { meta: meta3, body } = parseFrontmatter(raw);
+  const lines = body.split(/\r?\n/);
+  let headingTitle = "";
+  let contentStart = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const heading = lines[i].match(/^#\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      headingTitle = heading[1].trim();
+      contentStart = i + 1;
+    }
+    break;
+  }
+  const content = lines.slice(contentStart).join("\n").replace(/^\n+/, "").replace(/\s+$/, "");
+  const metaTitle = Array.isArray(meta3.title) ? meta3.title[0] : meta3.title;
+  const metaCategory = Array.isArray(meta3.category) ? meta3.category[0] : meta3.category;
+  const metaTags = meta3.tags ? Array.isArray(meta3.tags) ? meta3.tags : splitList(meta3.tags) : [];
+  return {
+    title: metaTitle || headingTitle || humanizeFilename(sourcePath),
+    content,
+    category: metaCategory || void 0,
+    tags: metaTags.length > 0 ? metaTags : void 0
+  };
+}
+function unfoldIcs(raw) {
+  const lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  const unfolded = [];
+  for (const line of lines) {
+    if ((line.startsWith(" ") || line.startsWith("	")) && unfolded.length > 0) {
+      unfolded[unfolded.length - 1] += line.slice(1);
+    } else {
+      unfolded.push(line);
+    }
+  }
+  return unfolded;
+}
+function unescapeIcsText(value) {
+  return value.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+}
+function parseProperty(line) {
+  const colon = line.indexOf(":");
+  if (colon === -1) return null;
+  const head = line.slice(0, colon);
+  const value = line.slice(colon + 1);
+  const segments = head.split(";");
+  const name = (segments.shift() || "").toUpperCase();
+  if (!name) return null;
+  const params = {};
+  for (const segment of segments) {
+    const eq = segment.indexOf("=");
+    if (eq === -1) continue;
+    params[segment.slice(0, eq).toUpperCase()] = stripQuotes(segment.slice(eq + 1));
+  }
+  return { name, params, value };
+}
+function parseIcsDate(value, valueType) {
+  const trimmed = value.trim();
+  const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(trimmed);
+  if (dateOnly || (valueType || "").toUpperCase() === "DATE") {
+    if (!dateOnly) return null;
+    const [, year, month, day] = dateOnly;
+    const date5 = new Date(Number(year), Number(month) - 1, Number(day));
+    if (Number.isNaN(date5.getTime())) return null;
+    return { iso: date5.toISOString(), allDay: true, ms: date5.getTime() };
+  }
+  const dateTime = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/.exec(trimmed);
+  if (dateTime) {
+    const [, year, month, day, hour, minute, second, utc] = dateTime;
+    const date5 = utc ? new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))) : new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
+    if (Number.isNaN(date5.getTime())) return null;
+    return { iso: date5.toISOString(), allDay: false, ms: date5.getTime() };
+  }
+  const fallback = new Date(trimmed);
+  if (Number.isNaN(fallback.getTime())) return null;
+  return { iso: fallback.toISOString(), allDay: false, ms: fallback.getTime() };
+}
+function parseIcsEvents(raw) {
+  const events2 = [];
+  let current = null;
+  for (const line of unfoldIcs(raw)) {
+    const trimmed = line.trim();
+    if (/^BEGIN:VEVENT$/i.test(trimmed)) {
+      current = {};
+      continue;
+    }
+    if (/^END:VEVENT$/i.test(trimmed)) {
+      if (current) {
+        const startProperty = current.DTSTART;
+        const start = startProperty ? parseIcsDate(startProperty.value, startProperty.valueType) : null;
+        if (start) {
+          const endProperty = current.DTEND;
+          const parsedEnd = endProperty ? parseIcsDate(endProperty.value, endProperty.valueType) : null;
+          const end = parsedEnd || {
+            iso: new Date(start.ms + (start.allDay ? 24 * 60 * 60 * 1e3 : 60 * 60 * 1e3)).toISOString()
+          };
+          const summary = current.SUMMARY ? unescapeIcsText(current.SUMMARY.value).trim() : "";
+          const description = current.DESCRIPTION ? unescapeIcsText(current.DESCRIPTION.value).trim() : "";
+          const location = current.LOCATION ? unescapeIcsText(current.LOCATION.value).trim() : "";
+          events2.push({
+            title: summary || "Untitled event",
+            startTime: start.iso,
+            endTime: end.iso,
+            ...description ? { description } : {},
+            ...location ? { location } : {}
+          });
+        }
+      }
+      current = null;
+      continue;
+    }
+    if (!current) continue;
+    const property = parseProperty(line);
+    if (!property) continue;
+    if (property.name === "DTSTART" || property.name === "DTEND" || property.name === "SUMMARY" || property.name === "DESCRIPTION" || property.name === "LOCATION") {
+      current[property.name] = { value: property.value, valueType: property.params.VALUE };
+    }
+  }
+  return events2;
+}
+
+// src/commands/ideas.ts
 init_store();
 init_sync_resolver();
-import pc10 from "picocolors";
 async function listIdeasCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5712,34 +6037,55 @@ async function getIdeaCommand(id, opts) {
 async function createIdeaCommand(title, opts) {
   try {
     const isAuthed = hasAuth(opts);
-    const tags2 = opts.tags ? opts.tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
-    const category = opts.category?.trim() || "general";
-    if (category !== "general" && !tags2.includes(`category:${category}`)) {
-      tags2.push(`category:${category}`);
+    const importPath = resolveImportPath(opts.file, title, IDEA_FILE_EXTENSIONS);
+    const positionalIsPath = looksLikeImportPath(title, IDEA_FILE_EXTENSIONS);
+    let ideaTitle = title?.trim();
+    let content = opts.content;
+    let category = opts.category?.trim();
+    let importedTags = [];
+    if (importPath) {
+      const parsed = parseMarkdownImport(fs9.readFileSync(importPath, "utf-8"), importPath);
+      if (!ideaTitle || positionalIsPath) ideaTitle = parsed.title;
+      content = opts.content !== void 0 ? opts.content : parsed.content;
+      category = category || parsed.category;
+      importedTags = parsed.tags || [];
     }
+    ideaTitle = (ideaTitle || "").trim();
+    if (!ideaTitle) {
+      throw new Error("Provide a title or an idea file, e.g. `kylrix ideas create ./notes.md`");
+    }
+    const finalCategory = category || "general";
+    const tags2 = [
+      ...opts.tags ? opts.tags.split(",").map((t) => t.trim()).filter(Boolean) : [],
+      ...importedTags
+    ];
+    if (finalCategory !== "general" && !tags2.includes(`category:${finalCategory}`)) {
+      tags2.push(`category:${finalCategory}`);
+    }
+    const uniqueTags = [...new Set(tags2)];
     let syncStatus = isAuthed ? "unsynced" : "local";
     const item = LocalStore.createIdea({
-      title,
-      content: opts.content,
-      category,
-      tags: tags2.length > 0 ? tags2 : void 0,
+      title: ideaTitle,
+      content,
+      category: finalCategory,
+      tags: uniqueTags.length > 0 ? uniqueTags : void 0,
       syncStatus
     });
     if (isAuthed) {
       try {
         const client = getClient(opts);
         const cloudItem = await client.ideas.create({
-          title,
-          content: opts.content || "",
+          title: ideaTitle,
+          content: content || "",
           workspaceId: opts.workspace,
-          category,
-          tags: tags2.length > 0 ? tags2 : void 0
+          category: finalCategory,
+          tags: uniqueTags.length > 0 ? uniqueTags : void 0
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
         item.syncStatus = "synced";
         item.cloudId = cloudItem.id;
-        item.category = cloudItem.category || category;
-        item.tags = cloudItem.tags || tags2;
+        item.category = cloudItem.category || finalCategory;
+        item.tags = cloudItem.tags || uniqueTags;
         syncStatus = "synced";
       } catch {
       }
@@ -6131,8 +6477,10 @@ async function deleteGoalCommand(id, opts) {
 // src/commands/events.ts
 init_client2();
 init_formatter();
-init_store();
+import * as fs10 from "fs";
+import * as path9 from "path";
 import pc12 from "picocolors";
+init_store();
 async function listEventsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -6167,34 +6515,87 @@ Showing ${rows.length} of ${allItems.length} events. Use --limit <number> or --a
 async function createEventCommand(title, opts) {
   try {
     const isAuthed = hasAuth(opts);
-    const payload = {
-      title,
-      startTime: opts.startTime,
-      endTime: opts.endTime,
-      description: opts.description,
-      workspaceId: opts.workspace
-    };
-    let syncStatus = isAuthed ? "unsynced" : "local";
-    const item = LocalStore.createEvent({
-      ...payload,
-      syncStatus
-    });
-    if (isAuthed) {
-      try {
-        const client = getClient(opts);
-        const cloudItem = await client.events.create(payload);
-        LocalStore.markEventSynced(item.id, cloudItem.id);
-        item.syncStatus = "synced";
-        item.cloudId = cloudItem.id;
-        syncStatus = "synced";
-      } catch {
+    const importPath = resolveImportPath(opts.file, title, CALENDAR_FILE_EXTENSIONS);
+    const positionalIsPath = looksLikeImportPath(title, CALENDAR_FILE_EXTENSIONS);
+    const explicitTitle = title && !positionalIsPath ? title.trim() : void 0;
+    let eventsToCreate;
+    if (importPath) {
+      const parsed = parseIcsEvents(fs10.readFileSync(importPath, "utf-8"));
+      if (parsed.length === 0) {
+        throw new Error(`No calendar events found in ${path9.basename(importPath)}`);
       }
+      if (parsed.length === 1) {
+        const event = parsed[0];
+        eventsToCreate = [
+          {
+            title: explicitTitle || event.title,
+            startTime: opts.startTime || event.startTime,
+            endTime: opts.endTime || event.endTime,
+            description: opts.description !== void 0 ? opts.description : event.description,
+            location: opts.location !== void 0 ? opts.location : event.location
+          }
+        ];
+      } else {
+        if (explicitTitle || opts.startTime || opts.endTime) {
+          throw new Error(
+            `${path9.basename(importPath)} contains ${parsed.length} events; a title or --start/--end cannot override all of them.`
+          );
+        }
+        eventsToCreate = parsed.map((event) => ({
+          ...event,
+          description: opts.description !== void 0 ? opts.description : event.description,
+          location: opts.location !== void 0 ? opts.location : event.location
+        }));
+      }
+    } else {
+      if (!explicitTitle) {
+        throw new Error("Provide a title or a calendar file, e.g. `kylrix events create ./meeting.ics`");
+      }
+      if (!opts.startTime || !opts.endTime) {
+        throw new Error("Both --start and --end are required to create an event from the command line");
+      }
+      eventsToCreate = [
+        {
+          title: explicitTitle,
+          startTime: opts.startTime,
+          endTime: opts.endTime,
+          description: opts.description,
+          location: opts.location
+        }
+      ];
+    }
+    const syncStatus = isAuthed ? "unsynced" : "local";
+    const client = isAuthed ? getClient(opts) : null;
+    const created = [];
+    for (const event of eventsToCreate) {
+      const payload = { ...event, workspaceId: opts.workspace };
+      const item = LocalStore.createEvent({
+        ...payload,
+        syncStatus
+      });
+      if (client) {
+        try {
+          const cloudItem = await client.events.create(payload);
+          LocalStore.markEventSynced(item.id, cloudItem.id);
+          item.syncStatus = "synced";
+          item.cloudId = cloudItem.id;
+          item.location = cloudItem.location ?? item.location;
+        } catch {
+        }
+      }
+      created.push(item);
     }
     if (opts.json) {
-      printJson(item);
+      printJson(created.length === 1 ? created[0] : { items: created, count: created.length });
       return;
     }
-    printSuccess(`Created event "${pc12.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    if (created.length === 1) {
+      printSuccess(`Created event "${pc12.bold(created[0].title)}" (ID: ${created[0].id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    } else {
+      printSuccess(
+        `Imported ${created.length} events from ${pc12.bold(path9.basename(importPath))} [${isAuthed ? "Cloud" : "Local"}]`
+      );
+    }
   } catch (err) {
     printError("Failed to create event", err);
     process.exit(1);
@@ -7303,15 +7704,15 @@ var L2 = () => {
 // src/commands/vault.ts
 init_client2();
 init_formatter();
-import * as fs9 from "fs";
+import * as fs12 from "fs";
 import pc18 from "picocolors";
 
 // src/crypto/session.ts
-import * as fs8 from "fs";
-import * as path8 from "path";
-import * as os4 from "os";
-var SESSION_DIR = path8.join(os4.homedir(), ".kylrix");
-var SESSION_FILE = path8.join(SESSION_DIR, "session.json");
+import * as fs11 from "fs";
+import * as path10 from "path";
+import * as os5 from "os";
+var SESSION_DIR = path10.join(os5.homedir(), ".kylrix");
+var SESSION_FILE = path10.join(SESSION_DIR, "session.json");
 function getVaultSession() {
   const envMek = process.env.KYLRIX_MEK_SESSION || process.env.KYLRIX_MEK;
   if (envMek) {
@@ -7322,10 +7723,10 @@ function getVaultSession() {
     };
   }
   try {
-    if (!fs8.existsSync(SESSION_FILE)) {
+    if (!fs11.existsSync(SESSION_FILE)) {
       return null;
     }
-    const raw = fs8.readFileSync(SESSION_FILE, "utf-8");
+    const raw = fs11.readFileSync(SESSION_FILE, "utf-8");
     const session = JSON.parse(raw);
     if (Date.now() > session.expiresAt) {
       clearVaultSession();
@@ -7338,8 +7739,8 @@ function getVaultSession() {
 }
 function setVaultSession(mekHex, expiresInMinutes = 60) {
   try {
-    if (!fs8.existsSync(SESSION_DIR)) {
-      fs8.mkdirSync(SESSION_DIR, { recursive: true });
+    if (!fs11.existsSync(SESSION_DIR)) {
+      fs11.mkdirSync(SESSION_DIR, { recursive: true });
     }
     const now = Date.now();
     const session = {
@@ -7347,7 +7748,7 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
       unlockedAt: now,
       expiresAt: now + expiresInMinutes * 60 * 1e3
     };
-    fs8.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
+    fs11.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
       encoding: "utf-8",
       mode: 384
     });
@@ -7358,8 +7759,8 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
 }
 function clearVaultSession() {
   try {
-    if (fs8.existsSync(SESSION_FILE)) {
-      fs8.unlinkSync(SESSION_FILE);
+    if (fs11.existsSync(SESSION_FILE)) {
+      fs11.unlinkSync(SESSION_FILE);
     }
   } catch {
   }
@@ -7532,10 +7933,10 @@ async function createVaultCommand(name, opts) {
     const session = getVaultSession();
     let customFields = void 0;
     if (opts.envFile) {
-      if (!fs9.existsSync(opts.envFile)) {
+      if (!fs12.existsSync(opts.envFile)) {
         throw new Error(`File not found: ${opts.envFile}`);
       }
-      customFields = fs9.readFileSync(opts.envFile, "utf-8");
+      customFields = fs12.readFileSync(opts.envFile, "utf-8");
     }
     const payload = {
       name,
@@ -7584,8 +7985,8 @@ async function deleteVaultCommand(id, opts) {
 init_client2();
 init_config();
 init_formatter();
-import * as fs10 from "fs";
-import * as path9 from "path";
+import * as fs13 from "fs";
+import * as path11 from "path";
 import { spawn } from "child_process";
 import pc19 from "picocolors";
 init_store();
@@ -7738,7 +8139,7 @@ async function getEnvCommand(idOrUrl, opts) {
 }
 async function pullEnvCommand(idOrUrl, opts = {}) {
   try {
-    const targetFile = path9.resolve(process.cwd(), opts.file || ".env");
+    const targetFile = path11.resolve(process.cwd(), opts.file || ".env");
     let varsToPull = {};
     let secretName = "Active Environment";
     if (idOrUrl) {
@@ -7766,13 +8167,13 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       return;
     }
     let existingVars = {};
-    if (fs10.existsSync(targetFile) && opts.append) {
-      const existingRaw = fs10.readFileSync(targetFile, "utf-8");
+    if (fs13.existsSync(targetFile) && opts.append) {
+      const existingRaw = fs13.readFileSync(targetFile, "utf-8");
       existingVars = parseEnvContent(existingRaw);
     }
     const merged = { ...existingVars, ...varsToPull };
     const content = formatEnvLines(merged, false) + "\n";
-    fs10.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
+    fs13.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
     if (opts.json) {
       printJson({
         file: targetFile,
@@ -7781,7 +8182,7 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       });
       return;
     }
-    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc19.bold(secretName)}" into ${pc19.cyan(path9.relative(process.cwd(), targetFile) || targetFile)}`);
+    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc19.bold(secretName)}" into ${pc19.cyan(path11.relative(process.cwd(), targetFile) || targetFile)}`);
     console.log(pc19.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
   } catch (err) {
     printError("Failed to pull environment variables", err);
@@ -7818,11 +8219,11 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
 }
 async function pushEnvCommand(name, opts) {
   try {
-    const filePath = path9.resolve(process.cwd(), opts.file || ".env");
-    if (!fs10.existsSync(filePath)) {
+    const filePath = path11.resolve(process.cwd(), opts.file || ".env");
+    if (!fs13.existsSync(filePath)) {
       throw new Error(`Environment file not found: ${filePath}`);
     }
-    const content = fs10.readFileSync(filePath, "utf-8");
+    const content = fs13.readFileSync(filePath, "utf-8");
     const parsed = parseEnvContent(content);
     const keyCount = Object.keys(parsed).length;
     if (keyCount === 0) {
@@ -7935,10 +8336,10 @@ init_formatter();
 var MAX_SEALED_ROWS = 500;
 var ENV_FIELDS = ["name", "username", "password", "url", "notes", "customFields"];
 function resolveExecArgs(idOrUrl, commandArgs, rawArgs, aetMode) {
-  const sep = rawArgs.indexOf("--");
-  if (sep >= 0) {
-    const before = rawArgs.slice(0, sep).filter((a2) => !a2.startsWith("-"));
-    return { idOrUrl: before[0] ?? (idOrUrl || void 0), command: rawArgs.slice(sep + 1) };
+  const sep2 = rawArgs.indexOf("--");
+  if (sep2 >= 0) {
+    const before = rawArgs.slice(0, sep2).filter((a2) => !a2.startsWith("-"));
+    return { idOrUrl: before[0] ?? (idOrUrl || void 0), command: rawArgs.slice(sep2 + 1) };
   }
   if (commandArgs && commandArgs.length > 0) {
     return { idOrUrl, command: commandArgs };
@@ -8789,7 +9190,7 @@ async function purgeTrashCommand(kind, id, opts) {
 init_client2();
 init_formatter();
 import { writeFileSync as writeFileSync8 } from "fs";
-import { resolve as resolve5 } from "path";
+import { resolve as resolve6 } from "path";
 import pc28 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
@@ -8825,7 +9226,7 @@ async function exportDataCommand(opts) {
     }
     const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const fileName = opts.out || `kylrix_export_${date5}.json`;
-    const filePath = resolve5(process.cwd(), fileName);
+    const filePath = resolve6(process.cwd(), fileName);
     writeFileSync8(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
     printSuccess(`Exported ${categories.length} categories to ${pc28.bold(filePath)}`);
@@ -8842,15 +9243,15 @@ async function exportDataCommand(opts) {
 import pc30 from "picocolors";
 
 // src/updater/index.ts
-import * as fs11 from "fs";
-import * as path10 from "path";
-import * as os5 from "os";
+import * as fs14 from "fs";
+import * as path12 from "path";
+import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.35";
-var CACHE_DIR = path10.join(os5.homedir(), ".kylrix");
-var CACHE_FILE = path10.join(CACHE_DIR, "update-cache.json");
+var CURRENT_VERSION = "1.0.36";
+var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
+var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
   const clean1 = v1.replace(/^v/, "").split("-")[0];
   const clean2 = v22.replace(/^v/, "").split("-")[0];
@@ -8882,14 +9283,14 @@ async function fetchLatestVersion(timeoutMs = 2500) {
 }
 function writeCachedUpdate(latestVersion) {
   try {
-    if (!fs11.existsSync(CACHE_DIR)) {
-      fs11.mkdirSync(CACHE_DIR, { recursive: true });
+    if (!fs14.existsSync(CACHE_DIR)) {
+      fs14.mkdirSync(CACHE_DIR, { recursive: true });
     }
     const cache = {
       latestVersion,
       lastChecked: Date.now()
     };
-    fs11.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
+    fs14.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
   } catch {
   }
 }
@@ -8912,12 +9313,12 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     bun: ["add", "-g", `${PACKAGE_NAME}@${targetVersion}`]
   };
   const args = installArgs[pm] || installArgs.npm;
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     const child = spawn4(pm, args, { stdio: opts.silent ? "ignore" : "inherit" });
     child.on("close", (code) => {
       if (code === 0) {
         writeCachedUpdate(targetVersion === "latest" ? CURRENT_VERSION : targetVersion);
-        resolve6();
+        resolve7();
       } else {
         reject(new Error(`Command "${pm} ${args.join(" ")}" exited with code ${code}`));
       }
@@ -10049,10 +10450,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path11) {
-  if (!path11)
+function getElementAtPath(obj, path13) {
+  if (!path13)
     return obj;
-  return path11.reduce((acc, key) => acc?.[key], obj);
+  return path13.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -10392,11 +10793,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path11, issues) {
+function prefixIssues(path13, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path11);
+    iss.path.unshift(path13);
     return iss;
   });
 }
@@ -10858,16 +11259,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path11 = []) => {
+  const processError = (error63, path13 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path11, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else {
-        const fullpath = [...path11, ...issue2.path];
+        const fullpath = [...path13, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -10906,17 +11307,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path11 = []) => {
+  const processError = (error63, path13 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path11, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else {
-        const fullpath = [...path11, ...issue2.path];
+        const fullpath = [...path13, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10955,8 +11356,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path11 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path11) {
+  const path13 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path13) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -14299,7 +14700,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve6) {
+function isRecursive(inst, stack, resolve7) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -14309,7 +14710,7 @@ function isRecursive(inst, stack, resolve6) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve6);
+      const answer = isRecursive(child, stack, resolve7);
       if (answer > result)
         result = answer;
     }
@@ -14320,7 +14721,7 @@ function isRecursive(inst, stack, resolve6) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -14384,7 +14785,7 @@ function isRecursive(inst, stack, resolve6) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -28094,13 +28495,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path11 = ref.slice(1).split("/").filter(Boolean);
-  if (path11.length === 0) {
+  const path13 = ref.slice(1).split("/").filter(Boolean);
+  if (path13.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path11[0] === defsKey) {
-    const key = path11[1] === void 0 ? void 0 : decodeJSONPointerSegment(path11[1]);
+  if (path13[0] === defsKey) {
+    const key = path13[1] === void 0 ? void 0 : decodeJSONPointerSegment(path13[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -30918,7 +31319,7 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
 });
 program.command("login").description("1-Click Web Login / Device Pairing (opens browser and pairs automatically)").option("-u, --url <url>", "Custom backend base URL (e.g. http://localhost:3005 or https://my-selfhost.example.com)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Target workspace ID to bind immediately").option("--workspace-key <key>", "Login directly using a workspace key / PAT").option("--agent-key <key>", "Login using an Agent Provisioning Key (kyl_apk_...)").action((cmdOpts) => loginCommand({ ...program.opts(), ...cmdOpts }));
 program.command("pair").description("Authenticate using RFC 8628 browser device pairing code").option("-u, --url <url>", "Custom backend base URL").action((cmdOpts) => pairCommand({ ...program.opts(), ...cmdOpts }));
-program.command("whoami").alias("me").description("Display currently authenticated identity, scopes, and session status").action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
+program.command("whoami").alias("me").description("Display currently authenticated identity, scopes, and session status").option("--refresh", "Force a fresh profile fetch instead of using the cached profile").action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
 program.command("logout").description("Log out and remove stored local authentication credentials").option("--all", "Log out all accounts on the current server base URI").option("--purge", "Purge all server base URIs, account profiles, and local sessions").option("-u, --url <url>", "Target server base URL").action(async (cmdOpts) => await logoutCommand({ ...program.opts(), ...cmdOpts }));
 var accounts = program.command("accounts").alias("account").description("Manage multi-account profiles and switch active identities under base URI silos");
 accounts.command("list").alias("ls").description("List all accounts under the current base URI partition").option("--all", "List accounts across all configured server base URIs").action((cmdOpts) => listAccountsCommand({ ...program.opts(), ...cmdOpts }));
@@ -30968,7 +31369,7 @@ setup.command("agent [tool]").alias("agents").description(
 var ideas = program.command("ideas").aliases(["idea"]).description("Manage your ideas");
 ideas.command("list").description("List ideas in active workspace or personal store").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
 ideas.command("get <id>").description("Get full idea content and metadata").action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
-ideas.command("create <title>").description("Create a new idea").option("-c, --content <text>", "Idea body content").option("--category <category>", "Idea category", "general").option("--tags <tags>", "Comma-separated tag list").action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
+ideas.command("create [title]").description("Create a new idea (title, or a markdown/text file path)").option("-c, --content <text>", "Idea body content").option("-f, --file <path>", "Import an idea from a markdown or text file").option("--category <category>", "Idea category").option("--tags <tags>", "Comma-separated tag list").action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
 ideas.command("update <id>").description("Update an existing idea").option("--title <title>", "New idea title").option("-c, --content <text>", "New content").option("--category <category>", "New category").option("--tags <tags>", "Comma-separated tag list").action((id, cmdOpts) => updateIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("delete <id>").description("Delete an idea by ID").action((id, cmdOpts) => deleteIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("articles").description("List long-form articles").action((cmdOpts) => listArticlesCommand({ ...program.opts(), ...cmdOpts }));
@@ -31024,7 +31425,7 @@ program.command("search <query>").alias("s").description("Unified search across 
 program.command("share <kind> <id>").description("Generate a share link for a resource (idea, goal, vault, form, flow)").action((kind, id, cmdOpts) => shareCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 var events = program.command("events").description("Manage calendar events and schedules");
 events.command("list").description("List calendar events").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").action((cmdOpts) => listEventsCommand({ ...program.opts(), ...cmdOpts }));
-events.command("create <title>").description("Create a calendar event").requiredOption("--start <time>", "ISO start time (e.g. 2026-09-25T14:00:00Z)").requiredOption("--end <time>", "ISO end time").option("-d, --description <text>", "Event description").action(
+events.command("create [title]").description("Create a calendar event (title, or a .ics calendar file path)").option("--start <time>", "ISO start time (e.g. 2026-09-25T14:00:00Z)").option("--end <time>", "ISO end time").option("-d, --description <text>", "Event description").option("--location <text>", "Event location").option("-f, --file <path>", "Import events from an .ics calendar file").action(
   (title, cmdOpts) => createEventCommand(title, {
     ...program.opts(),
     ...cmdOpts,

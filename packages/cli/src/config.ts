@@ -32,7 +32,11 @@ export interface CliMasterConfig {
   workspaceId?: string;
   userId?: string;
   email?: string;
+  name?: string;
+  username?: string;
   tier?: string;
+  scopes?: string[];
+  profileCachedAt?: string;
   defaultSyncSource?: string;
   pendingWarning?: string;
 }
@@ -193,8 +197,12 @@ function syncLegacyFields(config: CliMasterConfig, activeServerUrl: string, acco
   config.token = account?.token;
   config.userId = account?.userId;
   config.email = account?.email;
+  config.name = account?.name;
+  config.username = account?.username;
   config.workspaceId = account?.workspaceId;
   config.tier = account?.tier;
+  config.scopes = account?.scopes;
+  config.profileCachedAt = account?.profileCachedAt;
 }
 
 function migrateConfigIfNeeded(parsed: any): CliMasterConfig {
@@ -290,9 +298,13 @@ export function saveConfig(updates: Partial<CliConfig>, targetServerUrl?: string
     ...existingAcc,
     userId: updates.userId || existingAcc.userId || accId,
     email: updates.email !== undefined ? updates.email : existingAcc.email,
+    name: updates.name !== undefined ? updates.name : existingAcc.name,
+    username: updates.username !== undefined ? updates.username : existingAcc.username,
     token: updates.token !== undefined ? updates.token : existingAcc.token,
     workspaceId: hasWorkspaceUpdate ? (updates.workspaceId || undefined) : existingAcc.workspaceId,
     tier: updates.tier !== undefined ? updates.tier : existingAcc.tier,
+    scopes: updates.scopes !== undefined ? updates.scopes : existingAcc.scopes,
+    profileCachedAt: updates.profileCachedAt !== undefined ? updates.profileCachedAt : existingAcc.profileCachedAt,
     lastUsedAt: new Date().toISOString(),
   };
 
@@ -588,7 +600,11 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
 
   const userId = account?.userId || config.userId;
   const email = account?.email || config.email;
+  const name = account?.name || config.name;
+  const username = account?.username || config.username;
   const tier = account?.tier || config.tier;
+  const scopes = account?.scopes || config.scopes;
+  const profileCachedAt = account?.profileCachedAt || config.profileCachedAt;
 
   const siloDir = getSiloDir(apiUrl, userId);
   const siloDbPath = getSiloDbPath(apiUrl, userId);
@@ -600,7 +616,11 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
     workspaceId,
     userId,
     email,
+    name,
+    username,
     tier,
+    scopes,
+    profileCachedAt,
     serverBaseUrl: apiUrl,
     partitionKey,
     activeAccountId: account?.userId,

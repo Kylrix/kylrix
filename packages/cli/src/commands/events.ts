@@ -1,6 +1,14 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import pc from 'picocolors';
 import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
+import {
+  CALENDAR_FILE_EXTENSIONS,
+  looksLikeImportPath,
+  parseIcsEvents,
+  resolveImportPath,
+} from '../importers';
 import { LocalStore } from '../local/store';
 
 export async function listEventsCommand(opts: {
@@ -47,53 +55,118 @@ export async function listEventsCommand(opts: {
 }
 
 export async function createEventCommand(
-  title: string,
+  title: string | undefined,
   opts: {
     url?: string;
     token?: string;
     workspace?: string;
-    startTime: string;
-    endTime: string;
+    startTime?: string;
+    endTime?: string;
     description?: string;
+    location?: string;
     json?: boolean;
+    file?: string;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
-    const payload = {
-      title,
-      startTime: opts.startTime,
-      endTime: opts.endTime,
-      description: opts.description,
-      workspaceId: opts.workspace,
-    };
+    const importPath = resolveImportPath(opts.file, title, CALENDAR_FILE_EXTENSIONS);
+    const positionalIsPath = looksLikeImportPath(title, CALENDAR_FILE_EXTENSIONS);
+    const explicitTitle = title && !positionalIsPath ? title.trim() : undefined;
 
-    let syncStatus = isAuthed ? 'unsynced' : 'local';
+    let eventsToCreate: Array<{
+      title: string;
+      startTime: string;
+      endTime: string;
+      description?: string;
+      location?: string;
+    }>;
 
-    // 1. Create locally first
-    const item = LocalStore.createEvent({
-      ...payload,
-      syncStatus,
-    });
+    if (importPath) {
+      const parsed = parseIcsEvents(fs.readFileSync(importPath, 'utf-8'));
+      if (parsed.length === 0) {
+        throw new Error(`No calendar events found in ${path.basename(importPath)}`);
+      }
+      if (parsed.length === 1) {
+        const event = parsed[0];
+        eventsToCreate = [
+          {
+            title: explicitTitle || event.title,
+            startTime: opts.startTime || event.startTime,
+            endTime: opts.endTime || event.endTime,
+            description: opts.description !== undefined ? opts.description : event.description,
+            location: opts.location !== undefined ? opts.location : event.location,
+          },
+        ];
+      } else {
+        if (explicitTitle || opts.startTime || opts.endTime) {
+          throw new Error(
+            `${path.basename(importPath)} contains ${parsed.length} events; a title or --start/--end cannot override all of them.`,
+          );
+        }
+        eventsToCreate = parsed.map((event) => ({
+          ...event,
+          description: opts.description !== undefined ? opts.description : event.description,
+          location: opts.location !== undefined ? opts.location : event.location,
+        }));
+      }
+    } else {
+      if (!explicitTitle) {
+        throw new Error('Provide a title or a calendar file, e.g. `kylrix events create ./meeting.ics`');
+      }
+      if (!opts.startTime || !opts.endTime) {
+        throw new Error('Both --start and --end are required to create an event from the command line');
+      }
+      eventsToCreate = [
+        {
+          title: explicitTitle,
+          startTime: opts.startTime,
+          endTime: opts.endTime,
+          description: opts.description,
+          location: opts.location,
+        },
+      ];
+    }
 
-    // 2. If authed, push to cloud immediately
-    if (isAuthed) {
-      try {
-        const client = getClient(opts);
-        const cloudItem = await client.events.create(payload);
-        LocalStore.markEventSynced(item.id, cloudItem.id);
-        item.syncStatus = 'synced';
-        item.cloudId = cloudItem.id;
-        syncStatus = 'synced';
-      } catch {}
+    const syncStatus = isAuthed ? 'unsynced' : 'local';
+    const client = isAuthed ? getClient(opts) : null;
+    const created: any[] = [];
+
+    for (const event of eventsToCreate) {
+      const payload = { ...event, workspaceId: opts.workspace };
+
+      // 1. Create locally first
+      const item = LocalStore.createEvent({
+        ...payload,
+        syncStatus,
+      });
+
+      // 2. If authed, push to cloud immediately
+      if (client) {
+        try {
+          const cloudItem = await client.events.create(payload);
+          LocalStore.markEventSynced(item.id, cloudItem.id);
+          item.syncStatus = 'synced';
+          item.cloudId = cloudItem.id;
+          item.location = cloudItem.location ?? item.location;
+        } catch {}
+      }
+
+      created.push(item);
     }
 
     if (opts.json) {
-      printJson(item);
+      printJson(created.length === 1 ? created[0] : { items: created, count: created.length });
       return;
     }
 
-    printSuccess(`Created event "${pc.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? 'Cloud' : 'Local'}]`);
+    if (created.length === 1) {
+      printSuccess(`Created event "${pc.bold(created[0].title)}" (ID: ${created[0].id}) [${isAuthed ? 'Cloud' : 'Local'}]`);
+    } else {
+      printSuccess(
+        `Imported ${created.length} events from ${pc.bold(path.basename(importPath!))} [${isAuthed ? 'Cloud' : 'Local'}]`,
+      );
+    }
   } catch (err: any) {
     printError('Failed to create event', err);
     process.exit(1);

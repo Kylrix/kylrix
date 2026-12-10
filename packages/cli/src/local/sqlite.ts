@@ -181,6 +181,7 @@ function initSqliteSchema(db: any) {
       start_time TEXT NOT NULL,
       end_time TEXT NOT NULL,
       description TEXT,
+      location TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -272,6 +273,7 @@ function initSqliteSchema(db: any) {
   try { db.exec("ALTER TABLE totp ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE events ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE events ADD COLUMN cloud_id TEXT"); } catch {}
+  try { db.exec("ALTER TABLE events ADD COLUMN location TEXT"); } catch {}
   try { db.exec("ALTER TABLE forms ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE forms ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE flows ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}

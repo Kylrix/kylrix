@@ -724,8 +724,32 @@ export const ApiResources = {
     } catch {
       // Non-fatal
     }
+    let identity: { email?: string; name?: string; username?: string } = {};
+    try {
+      const rows = await db
+        .select({
+          email: schema.user.email,
+          name: schema.user.name,
+          username: schema.user.username,
+          displayUsername: schema.user.displayUsername,
+        })
+        .from(schema.user)
+        .where(eq(schema.user.id, actor.userId))
+        .limit(1);
+      const row = rows[0];
+      if (row) {
+        identity = {
+          email: row.email || undefined,
+          name: row.name || undefined,
+          username: row.displayUsername || row.username || undefined,
+        };
+      }
+    } catch {
+      // Identity enrichment is best-effort; token auth still succeeds without it.
+    }
     return shapeProfile({
       ...actor,
+      ...identity,
       tier,
       quotas: {
         isPro,

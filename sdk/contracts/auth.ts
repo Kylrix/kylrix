@@ -7,6 +7,8 @@ export interface ProfileRecord {
   patId: string | null;
   tier?: string;
   email?: string;
+  name?: string;
+  username?: string;
   quotas?: {
     isPro: boolean;
     maxCollaboratorsPerResource?: number;
@@ -38,6 +40,8 @@ export function shapeProfile(actor: {
   patId?: string | null;
   tier?: string;
   email?: string;
+  name?: string;
+  username?: string;
   quotas?: ProfileRecord['quotas'];
 }): ProfileRecord {
   return {
@@ -47,6 +51,8 @@ export function shapeProfile(actor: {
     patId: actor.patId || null,
     ...(actor.tier ? { tier: actor.tier } : {}),
     ...(actor.email ? { email: actor.email } : {}),
+    ...(actor.name ? { name: actor.name } : {}),
+    ...(actor.username ? { username: actor.username } : {}),
     ...(actor.quotas ? { quotas: actor.quotas } : {}),
   };
 }

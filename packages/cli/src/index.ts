@@ -177,6 +177,7 @@ program
   .command('whoami')
   .alias('me')
   .description('Display currently authenticated identity, scopes, and session status')
+  .option('--refresh', 'Force a fresh profile fetch instead of using the cached profile')
   .action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
 
 program
@@ -411,10 +412,11 @@ ideas
   .action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 
 ideas
-  .command('create <title>')
-  .description('Create a new idea')
+  .command('create [title]')
+  .description('Create a new idea (title, or a markdown/text file path)')
   .option('-c, --content <text>', 'Idea body content')
-  .option('--category <category>', 'Idea category', 'general')
+  .option('-f, --file <path>', 'Import an idea from a markdown or text file')
+  .option('--category <category>', 'Idea category')
   .option('--tags <tags>', 'Comma-separated tag list')
   .action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
 
@@ -698,11 +700,13 @@ events
   .action((cmdOpts) => listEventsCommand({ ...program.opts(), ...cmdOpts }));
 
 events
-  .command('create <title>')
-  .description('Create a calendar event')
-  .requiredOption('--start <time>', 'ISO start time (e.g. 2026-09-25T14:00:00Z)')
-  .requiredOption('--end <time>', 'ISO end time')
+  .command('create [title]')
+  .description('Create a calendar event (title, or a .ics calendar file path)')
+  .option('--start <time>', 'ISO start time (e.g. 2026-09-25T14:00:00Z)')
+  .option('--end <time>', 'ISO end time')
   .option('-d, --description <text>', 'Event description')
+  .option('--location <text>', 'Event location')
+  .option('-f, --file <path>', 'Import events from an .ics calendar file')
   .action((title, cmdOpts) =>
     createEventCommand(title, {
       ...program.opts(),

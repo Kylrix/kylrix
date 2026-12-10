@@ -1,6 +1,13 @@
+import * as fs from 'node:fs';
 import pc from 'picocolors';
 import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
+import {
+  IDEA_FILE_EXTENSIONS,
+  looksLikeImportPath,
+  parseMarkdownImport,
+  resolveImportPath,
+} from '../importers';
 import { LocalStore } from '../local/store';
 import { extractItems } from '../local/sync-resolver';
 
@@ -132,7 +139,7 @@ export async function getIdeaCommand(id: string, opts: { url?: string; token?: s
 }
 
 export async function createIdeaCommand(
-  title: string,
+  title: string | undefined,
   opts: {
     url?: string;
     token?: string;
@@ -141,24 +148,50 @@ export async function createIdeaCommand(
     content?: string;
     category?: string;
     tags?: string;
+    file?: string;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
-    const tags = opts.tags ? opts.tags.split(',').map((t) => t.trim()).filter(Boolean) : [];
-    const category = opts.category?.trim() || 'general';
-    if (category !== 'general' && !tags.includes(`category:${category}`)) {
-      tags.push(`category:${category}`);
+    const importPath = resolveImportPath(opts.file, title, IDEA_FILE_EXTENSIONS);
+    const positionalIsPath = looksLikeImportPath(title, IDEA_FILE_EXTENSIONS);
+
+    let ideaTitle = title?.trim();
+    let content = opts.content;
+    let category = opts.category?.trim();
+    let importedTags: string[] = [];
+
+    if (importPath) {
+      const parsed = parseMarkdownImport(fs.readFileSync(importPath, 'utf-8'), importPath);
+      if (!ideaTitle || positionalIsPath) ideaTitle = parsed.title;
+      content = opts.content !== undefined ? opts.content : parsed.content;
+      category = category || parsed.category;
+      importedTags = parsed.tags || [];
     }
+
+    ideaTitle = (ideaTitle || '').trim();
+    if (!ideaTitle) {
+      throw new Error('Provide a title or an idea file, e.g. `kylrix ideas create ./notes.md`');
+    }
+
+    const finalCategory = category || 'general';
+    const tags = [
+      ...(opts.tags ? opts.tags.split(',').map((t) => t.trim()).filter(Boolean) : []),
+      ...importedTags,
+    ];
+    if (finalCategory !== 'general' && !tags.includes(`category:${finalCategory}`)) {
+      tags.push(`category:${finalCategory}`);
+    }
+    const uniqueTags = [...new Set(tags)];
 
     let syncStatus = isAuthed ? 'unsynced' : 'local';
 
     // 1. Always create locally first (instant local persistence)
     const item = LocalStore.createIdea({
-      title,
-      content: opts.content,
-      category,
-      tags: tags.length > 0 ? tags : undefined,
+      title: ideaTitle,
+      content,
+      category: finalCategory,
+      tags: uniqueTags.length > 0 ? uniqueTags : undefined,
       syncStatus,
     });
 
@@ -167,17 +200,17 @@ export async function createIdeaCommand(
       try {
         const client = getClient(opts);
         const cloudItem = await client.ideas.create({
-          title,
-          content: opts.content || '',
+          title: ideaTitle,
+          content: content || '',
           workspaceId: opts.workspace,
-          category,
-          tags: tags.length > 0 ? tags : undefined,
+          category: finalCategory,
+          tags: uniqueTags.length > 0 ? uniqueTags : undefined,
         });
         LocalStore.markIdeaSynced(item.id, cloudItem.id);
         item.syncStatus = 'synced';
         item.cloudId = cloudItem.id;
-        item.category = cloudItem.category || category;
-        item.tags = cloudItem.tags || tags;
+        item.category = cloudItem.category || finalCategory;
+        item.tags = cloudItem.tags || uniqueTags;
         syncStatus = 'synced';
       } catch {
         // Keeps local item with syncStatus = 'unsynced' for next sync pass

@@ -690,6 +690,7 @@ export const LocalStore = {
         startTime: r.start_time,
         endTime: r.end_time,
         description: r.description,
+        location: r.location || null,
         isLocal: Boolean(r.is_local),
         syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
         cloudId: r.cloud_id || null,
@@ -713,6 +714,7 @@ export const LocalStore = {
         startTime: r.start_time,
         endTime: r.end_time,
         description: r.description,
+        location: r.location || null,
         isLocal: Boolean(r.is_local),
         syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
         cloudId: r.cloud_id || null,
@@ -733,9 +735,9 @@ export const LocalStore = {
     const db = getDatabase();
     if (db) {
       db.prepare(`
-        INSERT INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
-      `).run(id, data.title, data.startTime, data.endTime, data.description || '', syncStatus, cloudId, now);
+        INSERT INTO events (id, title, start_time, end_time, description, location, is_local, sync_status, cloud_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      `).run(id, data.title, data.startTime, data.endTime, data.description || '', data.location || null, syncStatus, cloudId, now);
       return { id, ...data, isLocal: true, syncStatus, cloudId, createdAt: now };
     }
     const store = loadFallback();
@@ -753,15 +755,15 @@ export const LocalStore = {
       const existing = db.prepare('SELECT id FROM events WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
       if (existing) {
         db.prepare(`
-          UPDATE events SET title = ?, start_time = ?, end_time = ?, description = ?, sync_status = 'synced', cloud_id = ?
+          UPDATE events SET title = ?, start_time = ?, end_time = ?, description = ?, location = ?, sync_status = 'synced', cloud_id = ?
           WHERE id = ?
-        `).run(item.title, item.startTime || '', item.endTime || '', item.description || '', item.id, existing.id);
+        `).run(item.title, item.startTime || '', item.endTime || '', item.description || '', item.location || null, item.id, existing.id);
         return { id: existing.id, ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
-          INSERT INTO events (id, title, start_time, end_time, description, is_local, sync_status, cloud_id, created_at)
-          VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?)
-        `).run(item.id, item.title, item.startTime || '', item.endTime || '', item.description || '', item.id, createdAt);
+          INSERT INTO events (id, title, start_time, end_time, description, location, is_local, sync_status, cloud_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?)
+        `).run(item.id, item.title, item.startTime || '', item.endTime || '', item.description || '', item.location || null, item.id, createdAt);
         return { id: item.id, ...item, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       }
     }
