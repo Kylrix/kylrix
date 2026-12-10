@@ -128,7 +128,10 @@ export function normalizeVaultItemData(data: Record<string, any>): Record<string
 
   const titleVal = data.title || data.name || 'Untitled Secret';
   const typeVal = data.type || data.itemType || 'login';
-  const encryptedDataVal = data.encrypted_data || data.encryptedData || data.password || data.secret || '';
+  const storageVersion = Number(data.storageVersion ?? data.storage_version ?? 1) >= 2 ? 2 : 1;
+  const encryptedDataVal = storageVersion >= 2
+    ? ''
+    : (data.encrypted_data || data.encryptedData || data.password || data.secret || '');
   const ivVal = data.iv && String(data.iv).trim() !== '' ? String(data.iv).trim() : generateDefaultIvHex();
   const isTrashedVal = Boolean(data.isTrashed ?? data.isDeleted ?? data.isTrash ?? false);
   const isWorkspaceVal = Boolean(data.isWorkspace ?? false);
@@ -142,15 +145,49 @@ export function normalizeVaultItemData(data: Record<string, any>): Record<string
   }
 
   const extraFields = [
-    'name', 'username', 'password', 'url', 'notes', 'customFields',
-    'itemType', 'tags', 'folderId', 'totpId', 'cardNumber', 'cardholderName',
-    'cardExpiry', 'cardCVV', 'cardPIN', 'cardType', 'isFavorite', 'isPinned',
-    'isEnv', 'dek', 'faviconUrl', 'attachments'
+    'itemType', 'tags', 'folderId', 'totpId', 'isFavorite', 'isPinned',
+    'isPublic', 'isGuest', 'isShared', 'isEnv', 'dek', 'faviconUrl', 'attachments'
   ];
+  if (storageVersion < 2) {
+    extraFields.unshift(
+      'name', 'username', 'password', 'url', 'notes', 'customFields',
+      'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN', 'cardType'
+    );
+  }
   for (const field of extraFields) {
     if (data[field] !== undefined && !(field in metaObj)) {
       metaObj[field] = data[field];
     }
+  }
+
+  if (storageVersion >= 2) {
+    for (const field of [
+      'name', 'username', 'password', 'url', 'notes', 'customFields',
+      'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN', 'cardType',
+    ]) {
+      delete metaObj[field];
+    }
+    return {
+      title: titleVal,
+      type: typeVal,
+      storageVersion,
+      encryptedData: '',
+      iv: ivVal,
+      metadata: JSON.stringify(metaObj),
+      isTrashed: isTrashedVal,
+      isWorkspace: isWorkspaceVal,
+      workspaceId: workspaceIdVal,
+      username: data.username ?? null,
+      password: data.password ?? data.secret ?? null,
+      url: data.url ?? null,
+      notes: data.notes ?? null,
+      customFields: data.customFields ?? null,
+      cardNumber: data.cardNumber ?? null,
+      cardholderName: data.cardholderName ?? null,
+      cardExpiry: data.cardExpiry ?? null,
+      cardCVV: data.cardCVV ?? null,
+      cardPIN: data.cardPIN ?? null,
+    };
   }
 
   return {
@@ -573,10 +610,11 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     };
 
     if (isVault) {
+      baseShaped.storageVersion = Number(raw.storageVersion ?? raw.storage_version ?? 1) >= 2 ? 2 : 1;
       baseShaped.name = expanded.name || raw.title || raw.name || '';
       baseShaped.username = expanded.username || raw.username || '';
       baseShaped.url = expanded.url || raw.url || '';
-      baseShaped.password = expanded.password || raw.encryptedData || raw.password || '';
+      baseShaped.password = expanded.password || raw.password || raw.encryptedData || '';
       baseShaped.notes = expanded.notes || raw.notes || '';
       baseShaped.customFields = expanded.customFields || raw.customFields || '';
       baseShaped.type = raw.type || expanded.itemType || 'login';
@@ -588,11 +626,11 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       baseShaped.tags = expanded.tags || raw.tags || [];
       baseShaped.folderId = expanded.folderId || raw.folderId || null;
       baseShaped.totpId = expanded.totpId || raw.totpId || null;
-      baseShaped.cardNumber = expanded.cardNumber || null;
-      baseShaped.cardholderName = expanded.cardholderName || null;
-      baseShaped.cardExpiry = expanded.cardExpiry || null;
-      baseShaped.cardCVV = expanded.cardCVV || null;
-      baseShaped.cardPIN = expanded.cardPIN || null;
+      baseShaped.cardNumber = expanded.cardNumber || raw.cardNumber || null;
+      baseShaped.cardholderName = expanded.cardholderName || raw.cardholderName || null;
+      baseShaped.cardExpiry = expanded.cardExpiry || raw.cardExpiry || null;
+      baseShaped.cardCVV = expanded.cardCVV || raw.cardCVV || null;
+      baseShaped.cardPIN = expanded.cardPIN || raw.cardPIN || null;
       baseShaped.cardType = expanded.cardType || null;
     } else if (isTotp) {
       baseShaped.secretKey = raw.encryptedSecret || expanded.secretKey || '';
@@ -801,7 +839,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       delete insertData.encrypted_data;
       delete insertData.encryptedSecret;
       delete insertData.secret;
-      delete insertData.password;
+      if (Number(insertData.storageVersion ?? 1) < 2) delete insertData.password;
       delete insertData.account;
       delete insertData.itemType;
       delete insertData.accountName;
@@ -919,9 +957,21 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       const raw = data as Record<string, any>;
       const has = (k: string) => raw[k] !== undefined;
       const normalized = normalizeVaultItemData(raw);
+      const isV2 = normalized.storageVersion === 2;
+      if (isV2) {
+        updateData.storageVersion = 2;
+        updateData.encryptedData = '';
+        const copy = [
+          'username', 'password', 'url', 'notes', 'customFields',
+          'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN',
+        ] as const;
+        for (const key of copy) {
+          if (raw[key] !== undefined) updateData[key] = (normalized as any)[key];
+        }
+      }
       if (has('title') || has('name')) updateData.title = normalized.title;
       if (has('type') || has('itemType')) updateData.type = normalized.type;
-      if (has('encrypted_data') || has('encryptedData') || has('password') || has('secret')) {
+      if (!isV2 && (has('encrypted_data') || has('encryptedData') || has('password') || has('secret'))) {
         updateData.encryptedData = normalized.encryptedData;
       }
       if (has('iv')) updateData.iv = normalized.iv;
@@ -942,7 +992,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       delete updateData.encrypted_data;
       delete updateData.encryptedSecret;
       delete updateData.secret;
-      delete updateData.password;
+      if (!isV2) delete updateData.password;
       delete updateData.account;
       delete updateData.itemType;
       delete updateData.accountName;

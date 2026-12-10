@@ -88,6 +88,7 @@ import { ownedWorkspaceListQueries } from '@/lib/projects/workspace-queries';
 import { assertActorFeatureAccess } from '@/lib/tools/gate';
 import { broadcastRealtimeEvent } from '@/lib/realtime/partykit';
 import { db } from '@/lib/db';
+import { ensureVaultV2Columns } from '@/lib/db/vault-schema';
 import * as schema from '@/lib/db/schema';
 import { and, asc, eq } from 'drizzle-orm';
 import { ensureInboxSchema } from '@/lib/services/internal/inbox-schema';
@@ -3244,6 +3245,7 @@ export const ApiResources = {
     opts?: { mek?: string | null; workspaceId?: string | null; agentId?: string | null; sealed?: boolean }
   ) {
     requireScope(actor, 'vault:read');
+    await ensureVaultV2Columns();
     if (opts?.sealed && actor.category !== 'agent_enclave_token') {
       const err = new Error('Sealed reads require an agent key');
       (err as any).status = 403;
@@ -3339,6 +3341,7 @@ export const ApiResources = {
     }
   ) {
     requireScope(actor, 'vault:read');
+    await ensureVaultV2Columns();
     if (opts?.sealed && actor.category !== 'agent_enclave_token') {
       const err = new Error('Sealed reads require an agent key');
       (err as any).status = 403;
@@ -3443,6 +3446,7 @@ export const ApiResources = {
       pure?: boolean;
     }
   ) {
+    await ensureVaultV2Columns();
     const tables = systemTables();
     let cleanId = idOrShareUrl.trim();
     let extractedKey = opts?.shareKey || null;
@@ -3574,6 +3578,7 @@ export const ApiResources = {
     opts?: { mek?: string | null; workspaceId?: string | null; agentId?: string | null }
   ) {
     requireScope(actor, 'vault:write');
+    await ensureVaultV2Columns();
     const name = String(body.name || body.title || '').trim();
     if (!name) badRequest('name required');
 
@@ -3602,7 +3607,9 @@ export const ApiResources = {
     let rawSecret = body.encrypted_data != null ? String(body.encrypted_data) : (body.encryptedData != null ? String(body.encryptedData) : (body.secret != null ? String(body.secret) : (body.password != null ? String(body.password) : '')));
     let wasGenerated = false;
 
-    if (!rawSecret && (body.itemType === 'login' || !body.itemType || body.type === 'login')) {
+    const itemType = String(body.itemType || body.type || 'login').slice(0, 50);
+
+    if (!rawSecret && (itemType === 'login')) {
       const genOptions = (body.generateOptions && typeof body.generateOptions === 'object' ? body.generateOptions : {}) as any;
       rawSecret = generateRandomVaultSecret(genOptions);
       wasGenerated = true;
@@ -3631,7 +3638,6 @@ export const ApiResources = {
 
     const itemId = ulid();
     const now = new Date().toISOString();
-    const itemType = String(body.itemType || body.type || 'login').slice(0, 50);
 
     const tags = Array.isArray(body.tags) ? body.tags.map(String) : [];
 
@@ -3642,6 +3648,7 @@ export const ApiResources = {
       data: {
         userId: actor.userId,
         name: encryptedFields.name || name.slice(0, 100),
+        storageVersion: 2,
         username: encryptedFields.username ?? null,
         password: encryptedFields.password ?? null,
         dek: wrappedDek,
@@ -3685,6 +3692,7 @@ export const ApiResources = {
     const createdVaultItem = {
       id: (row as any).$id,
       name,
+      storageVersion: 2,
       username: body.username != null ? String(body.username) : null,
       itemType,
       url: body.url != null ? String(body.url) : null,
@@ -3716,6 +3724,7 @@ export const ApiResources = {
     opts?: { mek?: string | null; workspaceId?: string | null; agentId?: string | null }
   ) {
     requireScope(actor, 'vault:write');
+    await ensureVaultV2Columns();
     const tables = systemTables();
     const existing = (await tables
       .getRow({
@@ -3741,6 +3750,10 @@ export const ApiResources = {
     if (body.isPinned !== undefined) patch.isPinned = !!body.isPinned;
     if (body.isEnv !== undefined) patch.isEnv = !!body.isEnv;
     if (body.tags !== undefined && Array.isArray(body.tags)) patch.tags = body.tags.map(String);
+
+    const existingVersion = Number(existing.storageVersion ?? existing.storage_version ?? 1) >= 2 ? 2 : 1;
+    const storageVersion = Number(body.storageVersion ?? existingVersion) >= 2 ? 2 : 1;
+    if (storageVersion >= 2) patch.storageVersion = 2;
 
     const hasEncryptedField =
       body.name !== undefined ||

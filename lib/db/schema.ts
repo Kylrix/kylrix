@@ -435,7 +435,20 @@ export const vaultItems = sqliteTable('vault_items', {
   workspaceId: text('workspace_id'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
-});
+  storageVersion: integer('storage_version').notNull().default(1),
+  username: text('username'),
+  password: text('password'),
+  url: text('url'),
+  notes: text('notes'),
+  customFields: text('custom_fields'),
+  cardNumber: text('card_number'),
+  cardholderName: text('cardholder_name'),
+  cardExpiry: text('card_expiry'),
+  cardCVV: text('card_cvv'),
+  cardPIN: text('card_pin'),
+}, (table) => [
+  index('idx_vault_items_user_id').on(table.userId),
+]);
 
 export const userSettings = sqliteTable('user_settings', {
   id: text('id').primaryKey(),

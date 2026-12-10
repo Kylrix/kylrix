@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, inArray, or } from 'drizzle-orm';
+import { ensureVaultV2Columns } from '@/lib/db/vault-schema';
 
 const KIND_ALIASES: Record<string, string[]> = {
   note: ['note', 'idea', 'notes', 'ideas'],
@@ -42,6 +43,7 @@ export async function listWorkspaceObjectsByKind(workspaceId: string, entityKind
 
 export async function listSharedWorkspaceEntities(workspaceId: string, entityKind: string) {
   if (!workspaceId) return [];
+  await ensureVaultV2Columns();
   try {
     const aliases = getWorkspaceKindAliases(entityKind);
     const objects = await db
@@ -117,6 +119,7 @@ export async function listSharedWorkspaceEntities(workspaceId: string, entityKin
 export async function listWorkspaceTaggedResources(wsId: string) {
   const empty = { totps: [], notes: [], tasks: [], events: [], forms: [], credentials: [] };
   if (!wsId) return empty;
+  await ensureVaultV2Columns();
 
   try {
     const rawObjects = await db
@@ -163,17 +166,19 @@ export async function listWorkspaceTaggedResources(wsId: string) {
     const parsedCreds = credRows.map((r: any) => {
       let meta: any = {};
       try { meta = typeof r.metadata === 'string' ? JSON.parse(r.metadata) : (r.metadata || {}); } catch {}
+      const isV2 = Number(r.storageVersion ?? 1) >= 2;
       return {
         ...r,
         $id: r.id,
+        storageVersion: isV2 ? 2 : 1,
         name: meta.name || r.title,
-        username: meta.username || '',
-        url: meta.url || '',
-        password: meta.password || r.encryptedData || '',
-        notes: meta.notes || '',
-        customFields: meta.customFields || '',
+        username: (isV2 ? r.username : meta.username) || '',
+        url: (isV2 ? r.url : meta.url) || '',
+        password: (isV2 ? r.password : meta.password) || r.encryptedData || '',
+        notes: (isV2 ? r.notes : meta.notes) || '',
+        customFields: (isV2 ? r.customFields : meta.customFields) || '',
         type: meta.itemType || r.type,
-        dek: meta.dek || null,
+        dek: r.dek || meta.dek || null,
         projectId: wsId,
         isWorkspace: true,
       };

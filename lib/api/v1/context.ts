@@ -44,6 +44,8 @@ export function createV1DispatchContext(
     mekHeader:
       req.headers.get('x-kylrix-mek') ||
       req.headers.get('X-Kylrix-MEK') ||
+      req.headers.get('x-mek') ||
+      req.headers.get('X-MEK') ||
       req.nextUrl.searchParams.get('mek'),
     shareKeyHeader:
       req.headers.get('x-share-key') ||

@@ -526,6 +526,7 @@ export default function CredentialDialog({
 
     return {
       ...credentialData,
+      storageVersion: 2,
       name: encryptedFields.name || credentialData.name,
       username: encryptedFields.username ?? null,
       password: encryptedFields.password ?? null,

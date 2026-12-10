@@ -917,7 +917,19 @@ CREATE TABLE vault_items (
     is_workspace INTEGER DEFAULT 0,
     workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    -- v2 per-field storage. v1 rows keep using encrypted_data + metadata.
+    storage_version INTEGER NOT NULL DEFAULT 1,
+    username TEXT,
+    password TEXT,
+    url TEXT,
+    notes TEXT,
+    custom_fields TEXT,
+    card_number TEXT,
+    cardholder_name TEXT,
+    card_expiry TEXT,
+    card_cvv TEXT,
+    card_pin TEXT
   );
 
 CREATE TABLE `verification` (

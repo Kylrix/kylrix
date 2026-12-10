@@ -8,6 +8,7 @@ import { invalidateRowCache, getActor } from '@/lib/actions/secure-ops/shared';
 import { CONTENT_LIMITS, textLength } from '@/lib/limits/content-limits';
 import { createReadCache } from '@/lib/server/read-cache';
 import { verifyInternalWriteCapability } from '@/lib/security/internal-capabilities';
+import { ensureVaultV2Columns } from '@/lib/db/vault-schema';
 
 function tooLong(length: number, limit: number, label: string) {
   return `${label} is too long (${length.toLocaleString('en-US')} characters). The limit is ${limit.toLocaleString('en-US')} characters.`;
@@ -735,6 +736,7 @@ export async function deleteKeychainTurso(id: string) {
 
 export async function upsertVaultItemTurso(data: any) {
   try {
+    await ensureVaultV2Columns();
     const rawData = data || {};
     const wrappedDek = rawData.dek || rawData.wrappedDek || rawData.metadata?.dek;
     const sensitiveValue = rawData.password ?? rawData.secret ?? rawData.encryptedData ?? rawData.encrypted_data;
@@ -754,12 +756,12 @@ export async function upsertVaultItemTurso(data: any) {
         let existingLength = 0;
         try {
           const rows = await db
-            .select({ metadata: schema.vaultItems.metadata })
+            .select({ metadata: schema.vaultItems.metadata, notes: schema.vaultItems.notes })
             .from(schema.vaultItems)
             .where(eq(schema.vaultItems.id, vaultItemId))
             .limit(1);
           const meta = rows[0]?.metadata ? JSON.parse(rows[0].metadata) : {};
-          existingLength = textLength(meta?.notes);
+          existingLength = Math.max(textLength(meta?.notes), textLength(rows[0]?.notes));
         } catch {}
         if (existingLength <= CONTENT_LIMITS.vaultNotes) {
           throw new Error(tooLong(incomingLength, CONTENT_LIMITS.vaultNotes, 'Secret notes'));
@@ -773,7 +775,13 @@ export async function upsertVaultItemTurso(data: any) {
     const hasType = has('type') || has('itemType');
     const hasTrash = has('isTrashed') || has('isDeleted') || has('isTrash');
     const hasWorkspaceFlag = has('isWorkspace');
+    const storageVersion = Number(rawData.storageVersion ?? rawData.storage_version ?? 0) >= 2 ? 2 : 1;
+    const isV2 = storageVersion >= 2;
 
+    const secretFields = [
+      'name', 'username', 'password', 'url', 'notes', 'customFields',
+      'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN',
+    ];
     const extraFields = [
       'name', 'username', 'password', 'url', 'notes', 'customFields',
       'itemType', 'tags', 'folderId', 'totpId', 'cardNumber', 'cardholderName',
@@ -830,28 +838,54 @@ export async function upsertVaultItemTurso(data: any) {
       if (!metaObj) metaObj = {};
       for (const field of extraFields) {
         if (!has(field)) continue;
+        if (isV2 && secretFields.includes(field)) continue;
         // Explicit metadata wins over legacy top-level aliases; merged stored metadata does not.
         if (rawData.metadata !== undefined && field in metaObj) continue;
         metaObj[field] = rawData[field];
       }
+      if (isV2) {
+        for (const field of secretFields) delete metaObj[field];
+      }
     }
 
     const nowIso = new Date().toISOString();
+    const v2Columns: Record<string, any> = isV2
+      ? {
+          username: has('username') ? rawData.username : null,
+          password: has('password') || has('secret') ? (rawData.password ?? rawData.secret ?? null) : null,
+          url: has('url') ? rawData.url : null,
+          notes: has('notes') ? rawData.notes : null,
+          customFields: has('customFields')
+            ? (rawData.customFields == null
+                ? null
+                : typeof rawData.customFields === 'string'
+                  ? rawData.customFields
+                  : JSON.stringify(rawData.customFields))
+            : null,
+          cardNumber: has('cardNumber') ? rawData.cardNumber : null,
+          cardholderName: has('cardholderName') ? rawData.cardholderName : null,
+          cardExpiry: has('cardExpiry') ? rawData.cardExpiry : null,
+          cardCVV: has('cardCVV') ? rawData.cardCVV : null,
+          cardPIN: has('cardPIN') ? rawData.cardPIN : null,
+        }
+      : {};
     const insertPayload: typeof schema.vaultItems.$inferInsert = {
       id: vaultItemId,
       userId,
       title: hasTitle ? titleVal : 'Untitled Secret',
       type: hasType ? typeVal : 'login',
-      encryptedData: hasEncrypted ? String(encryptedDataVal) : '',
+      storageVersion: isV2 ? 2 : 1,
+      encryptedData: isV2 ? '' : (hasEncrypted ? String(encryptedDataVal) : ''),
       iv: rawData.iv && String(rawData.iv).trim()
         ? String(rawData.iv).trim()
-        : (hasEncrypted ? newIv() : null),
+        : (hasEncrypted && !isV2 ? newIv() : null),
       metadata: metaObj ? JSON.stringify(metaObj) : '{}',
       isTrashed: hasTrash ? isTrashedVal : false,
       isWorkspace: hasWorkspaceFlag ? Boolean(rawData.isWorkspace) : false,
       workspaceId: personalIntent ? null : (rawWorkspaceId ?? null),
       createdAt: rawData.createdAt || nowIso,
       updatedAt: rawData.updatedAt || nowIso,
+      ...v2Columns,
     };
 
     // Only patch columns the caller actually sent; defaults above exist solely to satisfy
@@ -859,7 +893,15 @@ export async function upsertVaultItemTurso(data: any) {
     const updatePayload: Record<string, any> = { updatedAt: rawData.updatedAt || nowIso };
     if (hasTitle) updatePayload.title = titleVal;
     if (hasType) updatePayload.type = typeVal;
-    if (hasEncrypted) {
+    if (isV2) {
+      updatePayload.storageVersion = 2;
+      updatePayload.encryptedData = '';
+      for (const [field, value] of Object.entries(v2Columns)) {
+        if (value !== null || has(field) || (field === 'password' && (has('password') || has('secret')))) {
+          updatePayload[field] = value;
+        }
+      }
+    } else if (hasEncrypted) {
       updatePayload.encryptedData = String(encryptedDataVal);
       const explicitIv = rawData.iv && String(rawData.iv).trim() !== '' ? String(rawData.iv).trim() : null;
       updatePayload.iv = explicitIv || newIv();
@@ -910,6 +952,7 @@ const parseMetadata = (raw: any) => {
 };
 
 export const listVaultItemsTurso = cache(async function listVaultItemsTurso(userId: string, workspaceId?: string | null) {
+  await ensureVaultV2Columns();
   const wsKey = workspaceId && workspaceId !== 'personal' && workspaceId !== userId ? workspaceId : 'personal';
   const cacheKey = `vault:${userId}:${wsKey}`;
   const cached = resourceCache.get(cacheKey);
@@ -963,15 +1006,17 @@ export const listVaultItemsTurso = cache(async function listVaultItemsTurso(user
     const normalizedRows = rows.map((row: any) => {
       const parsed = parseMetadata(row.metadata);
       const fields = parsed && typeof parsed === 'object' ? parsed : {};
+      const isV2 = Number(row.storageVersion ?? 1) >= 2;
       return {
         ...row,
         $id: row.id,
-        name: fields.name || row.title,
-        username: fields.username || '',
-        url: fields.url || '',
-        password: fields.password || row.encryptedData || '',
-        notes: fields.notes || '',
-        customFields: fields.customFields || '',
+        storageVersion: isV2 ? 2 : 1,
+        name: (isV2 ? row.title : fields.name || row.title),
+        username: (isV2 ? row.username : fields.username) || '',
+        url: (isV2 ? row.url : fields.url) || '',
+        password: (isV2 ? row.password : fields.password || row.encryptedData) || '',
+        notes: (isV2 ? row.notes : fields.notes) || '',
+        customFields: (isV2 ? row.customFields : fields.customFields) || '',
         type: fields.itemType || row.type,
         dek: fields.dek || row.dek || null,
         isFavorite: fields.isFavorite ?? false,
@@ -984,11 +1029,11 @@ export const listVaultItemsTurso = cache(async function listVaultItemsTurso(user
         totpId: fields.totpId || null,
         projectId: row.workspaceId || fields.projectId || null,
         isWorkspace: Boolean(row.isWorkspace || fields.isWorkspace),
-        cardNumber: fields.cardNumber || null,
-        cardholderName: fields.cardholderName || null,
-        cardExpiry: fields.cardExpiry || null,
-        cardCVV: fields.cardCVV || null,
-        cardPIN: fields.cardPIN || null,
+        cardNumber: isV2 ? row.cardNumber : fields.cardNumber || null,
+        cardholderName: isV2 ? row.cardholderName : fields.cardholderName || null,
+        cardExpiry: isV2 ? row.cardExpiry : fields.cardExpiry || null,
+        cardCVV: isV2 ? row.cardCVV : fields.cardCVV || null,
+        cardPIN: isV2 ? row.cardPIN : fields.cardPIN || null,
         cardType: fields.cardType || null,
       };
     });

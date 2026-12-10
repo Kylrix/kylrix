@@ -17,6 +17,7 @@ export interface VaultItemRecord {
   userId?: string | null;
   name: string;
   itemType: string;
+  storageVersion: 1 | 2;
   url: string | null;
   username: string | null;
   folderId: string | null;
@@ -73,11 +74,14 @@ export function shapeVaultItem(
         ? null
         : (r.url ?? null);
 
+  const storageVersion = Number(r.storageVersion ?? r.storage_version ?? 1) >= 2 ? 2 : 1;
+
   return {
     id: String(r.$id || r.id),
     userId: r.userId || null,
     name,
     itemType: r.itemType || 'login',
+    storageVersion,
     url,
     username,
     folderId: r.folderId || null,
@@ -181,6 +185,7 @@ export const VAULT_ITEM_JSON_SCHEMA = {
     id: { type: 'string' },
     name: { type: 'string' },
     itemType: { type: 'string' },
+    storageVersion: { type: 'number' },
     url: { type: ['string', 'null'] },
     username: { type: ['string', 'null'] },
     folderId: { type: ['string', 'null'] },

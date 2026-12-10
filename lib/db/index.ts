@@ -50,6 +50,16 @@ export const client = isBrowser
 
 export const db = drizzle(client, { schema });
 
+if (!isBrowser) {
+  // Additive vault v2 columns must exist before Drizzle selects the table.
+  // Dynamic import keeps this module free of a static cycle with vault-schema.
+  void import('./vault-schema')
+    .then(({ ensureVaultV2Columns }) => ensureVaultV2Columns())
+    .catch((err) => {
+      console.warn('[lib/db] vault v2 schema ensure failed:', err?.message || err);
+    });
+}
+
 export * from './schema';
 export * from './queries';
 export * from './repository';
