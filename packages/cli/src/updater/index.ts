@@ -6,11 +6,10 @@ import pc from 'picocolors';
 import * as clack from '@clack/prompts';
 
 export const PACKAGE_NAME = '@kylrix/cli';
-export const CURRENT_VERSION = '1.0.34';
+export const CURRENT_VERSION = '1.0.35';
 
 const CACHE_DIR = path.join(os.homedir(), '.kylrix');
 const CACHE_FILE = path.join(CACHE_DIR, 'update-cache.json');
-const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000; // Check twice a day
 
 interface UpdateCache {
   latestVersion: string;
@@ -128,53 +127,84 @@ export async function executeUpgrade(targetVersion = 'latest', opts: { silent?: 
   });
 }
 
-/**
- * On each CLI run, attempts to detect a newer published version, installs it instantly,
- * and relaunches the CLI process with the exact same arguments under the updated version.
- * Returns true if an update was installed and the process was successfully relaunched.
- */
-export async function checkAndAutoUpdateOnRun(): Promise<boolean> {
-  // Guard against re-entry loops, CI runs, and explicitly disabled auto-updates
-  if (process.env.KYLRIX_RELAUNCHED === '1') return false;
-  if (process.env.KYLRIX_NO_AUTO_UPDATE === '1') return false;
-  if (process.env.CI) return false;
+let updateLaunched = false;
 
+function shouldSkipAutoUpdate(): boolean {
   const argv = process.argv;
-  if (
+  return (
+    process.env.KYLRIX_AUTO_UPDATE_CHILD === '1' ||
+    process.env.KYLRIX_NO_AUTO_UPDATE === '1' ||
+    !!process.env.CI ||
     argv.includes('mcp') ||
     argv.includes('--json') ||
     argv.includes('update') ||
     argv.includes('upgrade') ||
     argv.includes('--no-auto-update')
-  ) {
-    return false;
-  }
+  );
+}
+
+/**
+ * Silently check the registry and install a newer CLI in a detached process.
+ * The current invocation keeps running untouched; the next `kylrix` run uses
+ * the upgraded binary. Failures are swallowed so offline/permission errors
+ * never break normal commands.
+ */
+function launchSilentUpdate(): void {
+  if (updateLaunched) return;
+  updateLaunched = true;
+
+  const pm = detectPackageManager();
+  const installArgs: Record<string, string[]> = {
+    npm: ['install', '-g', `${PACKAGE_NAME}@latest`],
+    pnpm: ['add', '-g', `${PACKAGE_NAME}@latest`],
+    yarn: ['global', 'add', `${PACKAGE_NAME}@latest`],
+    bun: ['add', '-g', `${PACKAGE_NAME}@latest`],
+  };
+  const args = installArgs[pm] || installArgs.npm;
+
+  const script = `
+const { execFile } = require('node:child_process');
+(async () => {
+  try {
+    const res = await fetch('https://registry.npmjs.org/${encodeURIComponent(PACKAGE_NAME)}/latest', {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const latest = String(data && data.version || '');
+    const current = '${CURRENT_VERSION}';
+    const parse = (v) => v.replace(/^v/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+    const a = parse(latest);
+    const b = parse(current);
+    let newer = false;
+    for (let i = 0; i < 3; i++) {
+      if ((a[i] || 0) > (b[i] || 0)) { newer = true; break; }
+      if ((a[i] || 0) < (b[i] || 0)) break;
+    }
+    if (!newer) return;
+    execFile(${JSON.stringify(pm)}, ${JSON.stringify(args)}, { stdio: 'ignore' }, () => process.exit(0));
+  } catch {}
+})();
+`;
 
   try {
-    const latest = await fetchLatestVersion(2000);
-    if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
-      return false;
-    }
+    spawn(process.execPath, ['-e', script], {
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, KYLRIX_AUTO_UPDATE_CHILD: '1' },
+    }).unref();
+  } catch {}
+}
 
-    console.error(pc.cyan(`⚡ Auto-updating ${PACKAGE_NAME} (${pc.dim(`v${CURRENT_VERSION}`)} → ${pc.green(pc.bold(`v${latest}`))})...`));
-    await executeUpgrade(latest, { silent: true });
-    writeCachedUpdate(latest);
-    console.error(pc.green(`✔ Upgraded to v${latest}! Relaunching...`));
-
-    const { spawnSync } = await import('node:child_process');
-    const child = spawnSync(process.argv[0], process.argv.slice(1), {
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        KYLRIX_RELAUNCHED: '1',
-      },
-    });
-    process.exit(child.status ?? 0);
-    return true;
-  } catch (err: any) {
-    // If auto-update fails (e.g. no network, permission issue), continue execution without disruption
-    return false;
-  }
+/**
+ * On each CLI run, ask a detached helper to install any newer published version.
+ * Never blocks the current command, never relaunches, and never prints noise.
+ * Returns false so callers do not short-circuit the running command.
+ */
+export async function checkAndAutoUpdateOnRun(): Promise<boolean> {
+  if (shouldSkipAutoUpdate()) return false;
+  launchSilentUpdate();
+  return false;
 }
 
 /**
@@ -194,44 +224,8 @@ export function printUpdateBanner(latest: string): void {
 }
 
 /**
- * Background update checker hook called on CLI startup.
+ * Startup hook: silently schedule a background update attempt for this run.
  */
 export function scheduleBackgroundUpdateCheck(): void {
-  // Never run update check if stdio MCP, JSON output, relaunched, or update command is active
-  const argv = process.argv;
-  if (
-    process.env.KYLRIX_RELAUNCHED === '1' ||
-    process.env.KYLRIX_NO_AUTO_UPDATE === '1' ||
-    argv.includes('mcp') ||
-    argv.includes('--json') ||
-    argv.includes('update') ||
-    argv.includes('upgrade')
-  ) {
-    return;
-  }
-
-  const cached = readCachedUpdate();
-  const now = Date.now();
-
-  // If we have recent cache and an update is known, notify on exit
-  if (cached && compareSemver(cached.latestVersion, CURRENT_VERSION) > 0) {
-    process.once('beforeExit', () => {
-      printUpdateBanner(cached.latestVersion);
-    });
-    return;
-  }
-
-  // If cache is stale, perform fast async fetch in background
-  if (!cached || now - cached.lastChecked > CHECK_INTERVAL_MS) {
-    fetchLatestVersion().then((latest) => {
-      if (latest) {
-        writeCachedUpdate(latest);
-        if (compareSemver(latest, CURRENT_VERSION) > 0) {
-          process.once('beforeExit', () => {
-            printUpdateBanner(latest);
-          });
-        }
-      }
-    }).catch(() => {});
-  }
+  void checkAndAutoUpdateOnRun();
 }

@@ -124,7 +124,7 @@ import { exportDataCommand } from './commands/export';
 import { updateCommand } from './commands/update';
 import { syncCommand, verifySyncCommand } from './commands/sync';
 import { runStdioMcpServer } from './mcp/stdio';
-import { CURRENT_VERSION, scheduleBackgroundUpdateCheck, checkAndAutoUpdateOnRun } from './updater';
+import { CURRENT_VERSION, scheduleBackgroundUpdateCheck } from './updater';
 
 // Run non-blocking background update check
 scheduleBackgroundUpdateCheck();
@@ -141,7 +141,7 @@ program
   .option('-u, --url <url>', 'Kylrix API base URL (default: https://kylrix.space)')
   .option('-t, --token <token>', 'Personal Access Token (PAT) or Agent Key')
   .option('-w, --workspace <id>', 'Active workspace ID filter')
-  .option('--no-auto-update', 'Disable automatic update detection and relaunch')
+  .option('--no-auto-update', 'Disable silent automatic updates')
   .option('--json', 'Output raw JSON for machine parsing');
 
 program.hook('preAction', (_thisCommand, actionCommand) => {
@@ -1026,8 +1026,6 @@ program
   .action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
 
 async function main() {
-  const relaunched = await checkAndAutoUpdateOnRun();
-  if (relaunched) return;
   await program.parseAsync(process.argv);
 }
 

@@ -8848,10 +8848,9 @@ import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.34";
+var CURRENT_VERSION = "1.0.35";
 var CACHE_DIR = path10.join(os5.homedir(), ".kylrix");
 var CACHE_FILE = path10.join(CACHE_DIR, "update-cache.json");
-var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
 function compareSemver(v1, v22) {
   const clean1 = v1.replace(/^v/, "").split("-")[0];
   const clean2 = v22.replace(/^v/, "").split("-")[0];
@@ -8877,15 +8876,6 @@ async function fetchLatestVersion(timeoutMs = 2500) {
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     return data?.version || null;
-  } catch {
-    return null;
-  }
-}
-function readCachedUpdate() {
-  try {
-    if (!fs11.existsSync(CACHE_FILE)) return null;
-    const raw = fs11.readFileSync(CACHE_FILE, "utf-8");
-    return JSON.parse(raw);
   } catch {
     return null;
   }
@@ -8937,74 +8927,62 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     });
   });
 }
-async function checkAndAutoUpdateOnRun() {
-  if (process.env.KYLRIX_RELAUNCHED === "1") return false;
-  if (process.env.KYLRIX_NO_AUTO_UPDATE === "1") return false;
-  if (process.env.CI) return false;
+var updateLaunched = false;
+function shouldSkipAutoUpdate() {
   const argv = process.argv;
-  if (argv.includes("mcp") || argv.includes("--json") || argv.includes("update") || argv.includes("upgrade") || argv.includes("--no-auto-update")) {
-    return false;
-  }
+  return process.env.KYLRIX_AUTO_UPDATE_CHILD === "1" || process.env.KYLRIX_NO_AUTO_UPDATE === "1" || !!process.env.CI || argv.includes("mcp") || argv.includes("--json") || argv.includes("update") || argv.includes("upgrade") || argv.includes("--no-auto-update");
+}
+function launchSilentUpdate() {
+  if (updateLaunched) return;
+  updateLaunched = true;
+  const pm = detectPackageManager();
+  const installArgs = {
+    npm: ["install", "-g", `${PACKAGE_NAME}@latest`],
+    pnpm: ["add", "-g", `${PACKAGE_NAME}@latest`],
+    yarn: ["global", "add", `${PACKAGE_NAME}@latest`],
+    bun: ["add", "-g", `${PACKAGE_NAME}@latest`]
+  };
+  const args = installArgs[pm] || installArgs.npm;
+  const script = `
+const { execFile } = require('node:child_process');
+(async () => {
   try {
-    const latest = await fetchLatestVersion(2e3);
-    if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
-      return false;
-    }
-    console.error(pc29.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc29.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc29.green(pc29.bold(`v${latest}`))})...`));
-    await executeUpgrade(latest, { silent: true });
-    writeCachedUpdate(latest);
-    console.error(pc29.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
-    const { spawnSync: spawnSync2 } = await import("child_process");
-    const child = spawnSync2(process.argv[0], process.argv.slice(1), {
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        KYLRIX_RELAUNCHED: "1"
-      }
+    const res = await fetch('https://registry.npmjs.org/${encodeURIComponent(PACKAGE_NAME)}/latest', {
+      headers: { Accept: 'application/json' },
     });
-    process.exit(child.status ?? 0);
-    return true;
-  } catch (err) {
-    return false;
+    if (!res.ok) return;
+    const data = await res.json();
+    const latest = String(data && data.version || '');
+    const current = '${CURRENT_VERSION}';
+    const parse = (v) => v.replace(/^v/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+    const a = parse(latest);
+    const b = parse(current);
+    let newer = false;
+    for (let i = 0; i < 3; i++) {
+      if ((a[i] || 0) > (b[i] || 0)) { newer = true; break; }
+      if ((a[i] || 0) < (b[i] || 0)) break;
+    }
+    if (!newer) return;
+    execFile(${JSON.stringify(pm)}, ${JSON.stringify(args)}, { stdio: 'ignore' }, () => process.exit(0));
+  } catch {}
+})();
+`;
+  try {
+    spawn4(process.execPath, ["-e", script], {
+      detached: true,
+      stdio: "ignore",
+      env: { ...process.env, KYLRIX_AUTO_UPDATE_CHILD: "1" }
+    }).unref();
+  } catch {
   }
 }
-function printUpdateBanner(latest) {
-  const boxWidth = 58;
-  const title = `Update available! ${pc29.dim(CURRENT_VERSION)} \u2192 ${pc29.green(pc29.bold(latest))}`;
-  const pm = detectPackageManager();
-  const cmd = pm === "pnpm" ? `pnpm add -g ${PACKAGE_NAME}` : `npm i -g ${PACKAGE_NAME}`;
-  const hint = `Run ${pc29.cyan("kylrix update")} or ${pc29.cyan(cmd)}`;
-  console.error("\n" + pc29.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
-  console.error(pc29.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc29.yellow("\u2502"));
-  console.error(pc29.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc29.yellow("\u2502"));
-  console.error(pc29.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
+async function checkAndAutoUpdateOnRun() {
+  if (shouldSkipAutoUpdate()) return false;
+  launchSilentUpdate();
+  return false;
 }
 function scheduleBackgroundUpdateCheck() {
-  const argv = process.argv;
-  if (process.env.KYLRIX_RELAUNCHED === "1" || process.env.KYLRIX_NO_AUTO_UPDATE === "1" || argv.includes("mcp") || argv.includes("--json") || argv.includes("update") || argv.includes("upgrade")) {
-    return;
-  }
-  const cached2 = readCachedUpdate();
-  const now = Date.now();
-  if (cached2 && compareSemver(cached2.latestVersion, CURRENT_VERSION) > 0) {
-    process.once("beforeExit", () => {
-      printUpdateBanner(cached2.latestVersion);
-    });
-    return;
-  }
-  if (!cached2 || now - cached2.lastChecked > CHECK_INTERVAL_MS) {
-    fetchLatestVersion().then((latest) => {
-      if (latest) {
-        writeCachedUpdate(latest);
-        if (compareSemver(latest, CURRENT_VERSION) > 0) {
-          process.once("beforeExit", () => {
-            printUpdateBanner(latest);
-          });
-        }
-      }
-    }).catch(() => {
-    });
-  }
+  void checkAndAutoUpdateOnRun();
 }
 
 // src/commands/update.ts
@@ -29935,6 +29913,22 @@ var VAULT_ITEM_JSON_SCHEMA = {
     id: { type: "string" },
     name: { type: "string" },
     itemType: { type: "string" },
+    storageVersion: { type: "number" },
+    passkey: {
+      type: ["object", "null"],
+      properties: {
+        rpId: { type: "string" },
+        credentialId: { type: "string" },
+        privateKey: { type: "string" },
+        userHandle: { type: "string" },
+        signCount: { type: "number" },
+        transports: { type: "array", items: { type: "string" } },
+        aaguid: { type: ["string", "null"] },
+        algorithm: { type: ["number", "null"] },
+        backupEligible: { type: "boolean" },
+        backupState: { type: "boolean" }
+      }
+    },
     url: { type: ["string", "null"] },
     username: { type: ["string", "null"] },
     folderId: { type: ["string", "null"] },
@@ -30922,7 +30916,7 @@ process.emit = function(name, data, ...args) {
 scheduleBackgroundUpdateCheck();
 var program = new Command();
 program.name("kylrix").description("Official CLI, Model Context Protocol (MCP) bridge, and sovereign client for Kylrix").version(CURRENT_VERSION);
-program.option("-u, --url <url>", "Kylrix API base URL (default: https://kylrix.space)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Active workspace ID filter").option("--no-auto-update", "Disable automatic update detection and relaunch").option("--json", "Output raw JSON for machine parsing");
+program.option("-u, --url <url>", "Kylrix API base URL (default: https://kylrix.space)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Active workspace ID filter").option("--no-auto-update", "Disable silent automatic updates").option("--json", "Output raw JSON for machine parsing");
 program.hook("preAction", (_thisCommand, actionCommand) => {
   if (actionCommand.name() === "mcp" || program.opts().json) return;
   try {
@@ -31140,8 +31134,6 @@ program.command("sync").description("Synchronize sovereign local-first ideas and
 program.command("update").alias("upgrade").description("Check for updates and automatically upgrade the CLI to the latest version").option("--force", "Force re-installation even if already on latest version").action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
 program.command("mcp").description("Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)").action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
 async function main() {
-  const relaunched = await checkAndAutoUpdateOnRun();
-  if (relaunched) return;
   await program.parseAsync(process.argv);
 }
 main().catch((err) => {
