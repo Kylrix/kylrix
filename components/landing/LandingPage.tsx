@@ -4,9 +4,12 @@ import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { getPublicProductName } from '@/lib/config/product-client';
 
-const INSTALL_COMMAND = 'npm i -g @kylrix/cli';
+const INSTALL_COMMAND = 'npm install -g @kylrix/cli';
+const AGENT_SETUP_COMMAND = 'kylrix setup --agent';
+const LOGIN_COMMAND = 'kylrix login';
 const SELFHOST_COMMAND =
   'docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest';
+const CLI_SELFHOST_COMMAND = 'kylrix selfhost';
 
 const ACCENT = {
   indigo: '#6366F1',
@@ -111,7 +114,15 @@ function SectionLabel({
   );
 }
 
-function InstallChip({ compact = false, command = INSTALL_COMMAND }: { compact?: boolean; command?: string }) {
+function InstallChip({
+  compact = false,
+  wrap = false,
+  command = INSTALL_COMMAND,
+}: {
+  compact?: boolean;
+  wrap?: boolean;
+  command?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   const copy = useCallback(async () => {
@@ -130,7 +141,11 @@ function InstallChip({ compact = false, command = INSTALL_COMMAND }: { compact?:
         compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
       }`}
     >
-      <code className={`truncate font-mono text-white ${compact ? 'text-[12px]' : 'text-[13px] sm:text-sm'}`}>
+      <code
+        className={`font-mono text-white ${compact ? 'text-[12px]' : 'text-[13px] sm:text-sm'} ${
+          wrap ? 'whitespace-pre-wrap break-all text-left' : 'truncate'
+        }`}
+      >
         <span className="mr-2 select-none text-[#6366F1]">$</span>
         {command}
       </code>
@@ -162,20 +177,23 @@ function Terminal() {
         </span>
       </div>
       <div className="m-3 rounded-xl border border-white/10 bg-black px-4 py-5 font-mono text-[11.5px] leading-[1.95] text-white sm:text-[12.5px]">
-        <p><span className="mr-2 text-[#6366F1]">$</span>npm i -g @kylrix/cli</p>
-        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix login</p>
+        <p><span className="mr-2 text-[#6366F1]">$</span>npm install -g @kylrix/cli</p>
+        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix setup --agent</p>
+        <p>
+          <span className="mr-2 text-[#10B981]">✓</span>
+          MCP configured · skill installed
+        </p>
+        <p>
+          <span className="mr-2 text-[#10B981]">✓</span>
+          Full guide printed: connect, tools, docs
+        </p>
+        <p className="pt-1 text-white/55">
+          <span className="mr-2 text-[#6366F1]">$</span>kylrix login
+          <span className="ml-2 text-white/35"># no agent? sign in directly</span>
+        </p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
           Account connected · vault sealed
-        </p>
-        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix agents connect --claude-code</p>
-        <p>
-          <span className="mr-2 text-[#10B981]">✓</span>
-          4 secrets granted · plaintext stays here
-        </p>
-        <p>
-          <span className="mr-2 text-[#10B981]">✓</span>
-          Session memory linked
         </p>
         <p className="pt-1">
           <span className="mr-2 text-[#6366F1]">$</span>
@@ -250,9 +268,38 @@ export default function LandingPage() {
                 Keys that unlock only on your machine. One memory that follows you into every tool.
               </p>
 
-              <div className="mt-8 max-w-[500px]">
-                <InstallChip />
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
+              <div className="mt-8 max-w-[500px] space-y-3">
+                <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
+                  <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+                    <span>01 / Start with an agent</span>
+                    <span style={{ color: ACCENT.emerald }}>recommended</span>
+                  </div>
+                  <div className="space-y-2 p-3">
+                    <InstallChip compact command={INSTALL_COMMAND} />
+                    <InstallChip compact command={AGENT_SETUP_COMMAND} />
+                    <InstallChip compact command={LOGIN_COMMAND} />
+                    <p className="px-1 pt-1 font-mono text-[9px] leading-[1.7] text-white/50">
+                      Setup prints a full, readable guide and configures your agent. No agent? Run{' '}
+                      <span className="text-white/75">kylrix login</span> instead of step 2.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
+                  <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+                    <span>02 / Self-host</span>
+                    <span style={{ color: ACCENT.amber }}>two commands</span>
+                  </div>
+                  <div className="space-y-2 p-3">
+                    <InstallChip compact wrap command={SELFHOST_COMMAND} />
+                    <InstallChip compact command={CLI_SELFHOST_COMMAND} />
+                    <p className="px-1 pt-1 font-mono text-[9px] leading-[1.7] text-white/50">
+                      Run the Docker one-liner, or let the CLI pull and run the same image.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
                   <span>
                     <span className="mr-2 text-[#10B981]">·</span>npm · node 18+
                   </span>
@@ -513,27 +560,47 @@ export default function LandingPage() {
         <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 text-center sm:px-8 sm:py-24">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
             <span className="mr-2 text-[#6366F1]">+</span>
-            One install
+            Two ways in
           </p>
-          <h2 className="mx-auto mt-4 max-w-[22ch] font-clash text-[clamp(2rem,4.6vw,3.8rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
-            Every agent remembers.
+          <h2 className="mx-auto mt-4 max-w-[24ch] font-clash text-[clamp(2rem,4.6vw,3.8rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
+            Three commands to an agent. Two to self-host.
           </h2>
-          <div className="mx-auto mt-9 max-w-[440px] text-left">
-            <InstallChip />
+
+          <div className="mx-auto mt-9 max-w-[480px] space-y-6 text-left">
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.2em]">
+                <span>01 / Start with an agent</span>
+                <span style={{ color: ACCENT.emerald }}>recommended</span>
+              </div>
+              <div className="space-y-2">
+                <InstallChip compact command={INSTALL_COMMAND} />
+                <InstallChip compact command={AGENT_SETUP_COMMAND} />
+                <InstallChip compact command={LOGIN_COMMAND} />
+              </div>
+              <p className="mt-2 font-mono text-[9px] leading-[1.7] text-white/50">
+                No agent? Run <span className="text-white/75">kylrix login</span> instead of step 2.
+              </p>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.2em]">
+                <span>02 / Self-host</span>
+                <span style={{ color: ACCENT.amber }}>two commands</span>
+              </div>
+              <div className="space-y-2">
+                <InstallChip compact wrap command={SELFHOST_COMMAND} />
+                <InstallChip compact command={CLI_SELFHOST_COMMAND} />
+              </div>
+              <p className="mt-2 font-mono text-[9px] leading-[1.7] text-white/50">
+                Docker one-liner, or let the CLI pull and run the same image ·{' '}
+                <Link href="https://github.com/Kylrix/kylrix/blob/master/SELFHOST.md" className="underline underline-offset-2 hover:text-white">
+                  self-host guide
+                </Link>
+              </p>
+            </div>
           </div>
-          <p className="mt-8 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-white/60">
-            or self-host it yourself
-          </p>
-          <div className="mx-auto mt-3 max-w-[440px] text-left">
-            <InstallChip compact command={SELFHOST_COMMAND} />
-          </div>
-          <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/50">
-            <code className="text-[#6366F1]">kylrix selfhost</code> works too ·{' '}
-            <Link href="https://github.com/Kylrix/kylrix/blob/master/SELFHOST.md" className="underline underline-offset-2 hover:text-white">
-              self-host guide
-            </Link>
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
             <Link href="/app" className="text-[#6366F1] transition-opacity hover:opacity-70">Open the web app →</Link>
             <Link href="/pricing" className="transition-opacity hover:opacity-60">Compare plans →</Link>
           </div>

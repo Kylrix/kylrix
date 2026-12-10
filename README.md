@@ -48,37 +48,42 @@ Kylrix gives autonomous agents two things they normally lack: scoped access to y
 
 ## Quick start
 
-### Use the cloud
+Two ways in. Pick one.
 
-Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passkey, or a one-time email code.
+### 1. Start with an agent (recommended)
 
-### Run it yourself
-
-Self-hosting is one container and one local SQLite file.
+Three commands in a fresh terminal:
 
 ```bash
 npm install -g @kylrix/cli   # install the CLI once
-kylrix selfhost              # starts a local instance on http://localhost:5003
+kylrix setup --agent         # configure MCP + print the full guide
+kylrix login                 # optional: no agent? use this instead of step 2
 ```
 
-Docker users can skip the CLI:
+`kylrix setup --agent` is the recommended first step even if you are not wiring an agent. It signs you in if needed, configures Claude Code, Codex, Cursor, VS Code, Gemini, and Windsurf, then prints a readable guide covering what Kylrix is, how to connect, the available tools, the docs, and which skills to install for your task.
+
+Already know your client? `kylrix connect` re-runs tool detection later, and `kylrix mcp` runs the local stdio server.
+
+### 2. Self-host
+
+Two commands: one container, one local SQLite file.
+
+Start it with Docker:
 
 ```bash
 docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data \
   -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest
 ```
 
-Podman works the same way. Custom names, domains, backups, upgrades, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
-
-### Wire an agent
+Or, with the CLI installed, let it pull and run the same image:
 
 ```bash
-kylrix connect                       # configure Claude Code, Cursor, VS Code, and friends
-kylrix mcp                           # or run the local stdio MCP server
-kylrix exec --token kyl_aet_… -- "npm start"
+kylrix selfhost
 ```
 
-That is the canonical setup path. Per-client configuration, pairing details, and verification steps live in **[docs/integrations.md](docs/integrations.md)**.
+Open **http://localhost:5003** when it is ready. Podman works the same way. Custom names, domains, backups, upgrades, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
+
+Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passkey, or a one-time email code.
 
 ---
 
