@@ -934,6 +934,12 @@ export async function getEnabledOAuthProvidersAction(): Promise<{
   providers: string[];
 }> {
   const providers: string[] = [];
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    providers.push('google');
+  }
+  if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
+    providers.push('github');
+  }
   if (process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET) {
     providers.push('agentid');
   }

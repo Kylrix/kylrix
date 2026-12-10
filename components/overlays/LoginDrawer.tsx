@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { X, Mail, ArrowLeft, Fingerprint, Bot, ExternalLink, Terminal, Key, Copy, Check, Send } from 'lucide-react';
+import { X, Mail, ArrowLeft, Fingerprint, Key, Send } from 'lucide-react';
 import { useAuth } from '@/context/auth/AuthContext';
-import OAuthButtons from '@/components/OAuthButtons';
+import OAuthButtons, { AgentIdButton } from '@/components/OAuthButtons';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
 import { MfaChallengeDrawer } from '@/components/overlays/MfaChallengeDrawer';
@@ -14,7 +14,6 @@ import { useRouter, usePathname } from 'next/navigation';
 import { account, invalidateCurrentUserCache } from '@/lib/data';
 import { getPasskeyLoginOptionsAction, getPasskeyLoginStrategyAction, verifyPasskeyLoginAction, checkEmailAuthStatusAction, provisionVaultPasswordAction } from '@/lib/actions/auth-actions';
 import { performNativePasskeyAuthentication } from '@/lib/webauthn-utils';
-import { KYLRIX_AGENTS_SKILL_INSTALL } from '@/lib/api/public';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 import { ensureMasterPassVaultConfigured } from '@/lib/vault/initialize-masterpass';
 import {
@@ -26,7 +25,7 @@ import {
 import { authClient } from '@/lib/auth/better-auth-client';
 import { getPublicProductName } from '@/lib/config/product-client';
 
-type LoginStep = 'initial' | 'email' | 'otp' | 'agent';
+type LoginStep = 'initial' | 'email' | 'otp';
 
 // Simple custom media query hook to replace MUI useMediaQuery
 function useIsDesktop() {
@@ -116,7 +115,6 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   const [otpChannel, setOtpChannel] = useState<'telegram' | 'email'>('email');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [copiedSkill, setCopiedSkill] = useState(false);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [authPolicy, setAuthPolicy] = useState({
     isSelfHosted,
@@ -501,7 +499,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   }, [otp, step, executeVerifyOTP]);
 
   const handleBack = () => {
-    if (step === 'email' || step === 'agent') setStep('initial');
+    if (step === 'email') setStep('initial');
     else if (step === 'otp') {
         setStep('email');
         setOtp('');
@@ -590,6 +588,8 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
               )}
             </button>
 
+            <AgentIdButton disabled={loading || checkingSession} lastUsed={lastUsedMethod} />
+
             <button
               type="button"
               onClick={() => setStep('email')}
@@ -609,21 +609,6 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
                   Last Used
                 </span>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep('agent')}
-              disabled={checkingSession}
-              className="w-full flex items-center justify-between px-5 rounded-2xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed h-[52px] border-[#34322F] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20"
-            >
-              <div className="flex items-center gap-3 font-extrabold text-sm text-white font-satoshi">
-                <Bot className="w-4.5 h-4.5 text-[#6366F1] flex-shrink-0" />
-                <span>Continue as Agent</span>
-              </div>
-              <span className="text-[10px] font-bold text-[#A5B4FC] font-mono">
-                docs/agents →
-              </span>
             </button>
           </div>
         );
@@ -828,75 +813,6 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
           </div>
         );
 
-      case 'agent':
-        return (
-          <div className="space-y-4 animate-fadeIn font-satoshi">
-            <div className="p-4 rounded-2xl bg-[#0A0908] border border-white/[0.06] space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-[#6366F1]/10 text-[#818CF8] flex items-center justify-center">
-                  <Terminal className="w-3.5 h-3.5" />
-                </div>
-                <span className="text-xs font-bold text-white font-mono uppercase tracking-wider">
-                  Agent Authentication
-                </span>
-              </div>
-              <p className="text-xs text-white/60 leading-relaxed font-sans m-0">
-                Autonomous agents operate in isolated environments using <strong>Agent Provisioning Keys</strong> (<code className="text-[#818CF8] font-mono">kyl_apk_…</code>). They have zero access to your private ideas or credentials.
-              </p>
-            </div>
-
-            {/* Install Box */}
-            <div className="p-3 rounded-xl bg-[#0A0908] border border-white/[0.06] space-y-1.5">
-              <p className="text-[11px] font-bold text-white/50 font-mono uppercase tracking-wider m-0">
-                CLI Skill Install
-              </p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 min-w-0 text-[11px] font-mono text-white/80 bg-[#161412] border border-white/[0.04] rounded-lg px-2.5 py-1.5 truncate select-all">
-                  {KYLRIX_AGENTS_SKILL_INSTALL}
-                </code>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(KYLRIX_AGENTS_SKILL_INSTALL);
-                      setCopiedSkill(true);
-                      toast.success('Install command copied');
-                      setTimeout(() => setCopiedSkill(false), 2000);
-                    } catch {
-                      toast.success(KYLRIX_AGENTS_SKILL_INSTALL);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#6366F1] hover:bg-[#5254E8] text-white cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
-                >
-                  {copiedSkill ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedSkill ? 'Copied' : 'Copy'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="space-y-2.5 pt-1">
-              <Link
-                href="/settings?tab=agents"
-                onClick={handleClose}
-                className="w-full h-[48px] rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#6366F1]/10 select-none cursor-pointer"
-              >
-                <Key className="w-4 h-4 text-white" />
-                <span>Manage Agent Keys in Settings</span>
-              </Link>
-
-              <Link
-                href="/docs/agents"
-                onClick={handleClose}
-                className="w-full h-[46px] rounded-xl bg-[#0A0908] hover:bg-[#161412] border border-white/10 hover:border-white/20 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 select-none cursor-pointer"
-              >
-                <span>Read Agent Documentation</span>
-                <ExternalLink className="w-3.5 h-3.5 text-white/50" />
-              </Link>
-            </div>
-          </div>
-        );
-      
       default:
         return null;
     }
