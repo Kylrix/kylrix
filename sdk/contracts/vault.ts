@@ -25,6 +25,7 @@ export interface VaultItemRecord {
   isPinned: boolean;
   isPublic?: boolean;
   isGuest?: boolean;
+  isShared?: boolean;
   isWorkspace?: boolean;
   projectId?: string | null;
   isEnv?: boolean;
@@ -51,26 +52,31 @@ export function shapeVaultItem(
     unsealed?: VaultUnsealedFields;
     hasMek?: boolean;
     looksEncrypted?: (value: unknown) => boolean;
+    /** Public share pages decrypt client-side, so they need the ciphertext. */
+    exposeCiphertext?: boolean;
   } = {},
 ): VaultItemRecord {
   const r = row as any;
   const unsealed = opts.unsealed || {};
   const hasMek = !!opts.hasMek;
+  const exposeCiphertext = !!opts.exposeCiphertext;
   const isEncryptedValue = opts.looksEncrypted || (() => false);
 
   const rawName = unsealed.name ?? r.name ?? '';
   const name =
-    isEncryptedValue(rawName) && !hasMek ? 'Protected Secret' : String(rawName || 'Untitled');
+    isEncryptedValue(rawName) && !hasMek && !exposeCiphertext
+      ? 'Protected Secret'
+      : String(rawName || 'Untitled');
   const username =
     unsealed.username !== undefined
       ? unsealed.username
-      : isEncryptedValue(r.username) && !hasMek
+      : isEncryptedValue(r.username) && !hasMek && !exposeCiphertext
         ? null
         : (r.username ?? null);
   const url =
     unsealed.url !== undefined
       ? unsealed.url
-      : isEncryptedValue(r.url) && !hasMek
+      : isEncryptedValue(r.url) && !hasMek && !exposeCiphertext
         ? null
         : (r.url ?? null);
 
@@ -89,6 +95,7 @@ export function shapeVaultItem(
     isPinned: !!r.isPinned,
     isPublic: Boolean(r.isPublic),
     isGuest: Boolean(r.isGuest),
+    isShared: Boolean(r.isShared),
     isWorkspace: Boolean(r.isWorkspace),
     projectId: r.projectId || null,
     isEnv: Boolean(r.isEnv),
@@ -125,11 +132,15 @@ export interface TotpSecretRecord {
   period: number;
   folderId: string | null;
   isFavorite: boolean;
+  isPublic?: boolean;
+  isGuest?: boolean;
+  isShared?: boolean;
   tags: string[];
   updatedAt: string | null;
   createdAt: string | null;
   hasSecret: boolean;
   secretKey?: string;
+  dek?: string | null;
 }
 
 export function shapeTotpSecret(
@@ -138,28 +149,38 @@ export function shapeTotpSecret(
     unsealed?: TotpUnsealedFields;
     hasMek?: boolean;
     looksEncrypted?: (value: unknown) => boolean;
+    /** Public share pages decrypt client-side, so they need the ciphertext. */
+    exposeCiphertext?: boolean;
   } = {},
 ): TotpSecretRecord {
   const r = row as any;
   const unsealed = opts.unsealed || {};
   const hasMek = !!opts.hasMek;
+  const exposeCiphertext = !!opts.exposeCiphertext;
   const isEncryptedValue = opts.looksEncrypted || (() => false);
 
   const rawIssuer = unsealed.issuer ?? r.issuer ?? '';
   const issuer =
-    isEncryptedValue(rawIssuer) && !hasMek ? 'Encrypted Code' : String(rawIssuer || 'Smart Code');
+    isEncryptedValue(rawIssuer) && !hasMek && !exposeCiphertext
+      ? 'Encrypted Code'
+      : String(rawIssuer || 'Smart Code');
   const accountName =
     unsealed.accountName !== undefined
       ? unsealed.accountName
-      : isEncryptedValue(r.accountName) && !hasMek
+      : isEncryptedValue(r.accountName) && !hasMek && !exposeCiphertext
         ? null
         : (r.accountName ?? null);
   const url =
     unsealed.url !== undefined
       ? unsealed.url
-      : isEncryptedValue(r.url) && !hasMek
+      : isEncryptedValue(r.url) && !hasMek && !exposeCiphertext
         ? null
         : (r.url ?? null);
+
+  const ciphertextKey =
+    exposeCiphertext && typeof r.secretKey === 'string' && r.secretKey.trim()
+      ? r.secretKey
+      : null;
 
   return {
     id: String(r.$id || r.id),
@@ -171,11 +192,19 @@ export function shapeTotpSecret(
     period: r.period || 30,
     folderId: r.folderId || null,
     isFavorite: !!r.isFavorite,
+    isPublic: Boolean(r.isPublic),
+    isGuest: Boolean(r.isGuest),
+    isShared: Boolean(r.isShared),
     tags: Array.isArray(r.tags) ? r.tags : [],
     updatedAt: r.$updatedAt || r.updatedAt || null,
     createdAt: r.$createdAt || r.createdAt || null,
-    hasSecret: !!r.secretKey,
-    ...(unsealed.secretKey ? { secretKey: unsealed.secretKey } : {}),
+    hasSecret: !!(r.secretKey || r.encryptedSecret),
+    ...(r.dek ? { dek: r.dek } : {}),
+    ...(unsealed.secretKey
+      ? { secretKey: unsealed.secretKey }
+      : ciphertextKey
+        ? { secretKey: ciphertextKey }
+        : {}),
   };
 }
 

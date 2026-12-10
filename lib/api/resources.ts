@@ -574,6 +574,23 @@ async function resolveManagedConvenienceMekForActor(
   }
 }
 
+/**
+ * Metadata JSON is a merge target for vault/totp rows: it stores share flags,
+ * wrapped DEKs and field ciphertext (v1). Partial updates must overlay the
+ * stored object, never replace it with only the patched keys.
+ */
+function parseStoredMetadata(value: unknown): Record<string, any> {
+  let nested = value;
+  for (let i = 0; i < 3 && typeof nested === 'string'; i += 1) {
+    try {
+      nested = JSON.parse(nested);
+    } catch {
+      return {};
+    }
+  }
+  return nested && typeof nested === 'object' ? { ...(nested as Record<string, any>) } : {};
+}
+
 export async function resolveWorkspaceMekBytes(
   tables: any,
   actor: Partial<ApiActor>,
@@ -3357,7 +3374,11 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!r || (r.userId !== actor.userId && !r.isPublic && !r.isGuest) || r.isDeleted) {
+    if (
+      !r ||
+      (r.userId !== actor.userId && !r.isPublic && !r.isGuest) ||
+      r.isDeleted || r.isTrash || r.isTrashed
+    ) {
       notFound('Vault item not found');
     }
     if (r.userId === actor.userId) {
@@ -3444,6 +3465,8 @@ export const ApiResources = {
       shareKey?: string | null;
       format?: string | null;
       pure?: boolean;
+      /** Return ciphertext fields so share pages can decrypt client-side with the URL key. */
+      exposeCiphertext?: boolean;
     }
   ) {
     await ensureVaultV2Columns();
@@ -3476,7 +3499,7 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!r || r.isDeleted || (!r.isPublic && !r.isGuest)) {
+    if (!r || r.isDeleted || r.isTrash || r.isTrashed || (!r.isPublic && !r.isGuest)) {
       notFound('Public secret not found or is not shared publicly');
     }
 
@@ -3489,6 +3512,7 @@ export const ApiResources = {
     const shaped = shapeVaultItem(r, {
       unsealed,
       hasMek: !!keyUsed,
+      exposeCiphertext: opts?.exposeCiphertext === true,
       looksEncrypted,
     });
 
@@ -3749,6 +3773,9 @@ export const ApiResources = {
     if (body.isFavorite !== undefined) patch.isFavorite = !!body.isFavorite;
     if (body.isPinned !== undefined) patch.isPinned = !!body.isPinned;
     if (body.isEnv !== undefined) patch.isEnv = !!body.isEnv;
+    if (body.isPublic !== undefined) patch.isPublic = !!body.isPublic;
+    if (body.isGuest !== undefined) patch.isGuest = !!body.isGuest;
+    if (body.isShared !== undefined) patch.isShared = !!body.isShared;
     if (body.tags !== undefined && Array.isArray(body.tags)) patch.tags = body.tags.map(String);
 
     const existingVersion = Number(existing.storageVersion ?? existing.storage_version ?? 1) >= 2 ? 2 : 1;
@@ -3769,6 +3796,7 @@ export const ApiResources = {
       body.cardCVV !== undefined ||
       body.cardPIN !== undefined;
 
+    let sealedFields: Record<string, string | null> | null = null;
     if (hasEncryptedField) {
       const mekBytes = await resolveWorkspaceMekBytes(tables, actor, {
         workspaceId: (body.workspaceId || body.projectId || opts?.workspaceId) as string,
@@ -3807,7 +3835,27 @@ export const ApiResources = {
 
       Object.assign(patch, encryptedFields);
       patch.dek = wrappedDek;
+      sealedFields = encryptedFields;
     }
+
+    // Merge the stored metadata so partial edits never wipe share flags, tags,
+    // folder ids, or the wrapped DEK written by earlier operations.
+    const mergedMeta = parseStoredMetadata(existing.metadata);
+    for (const key of [
+      'itemType', 'folderId', 'isFavorite', 'isPinned', 'isEnv',
+      'isPublic', 'isGuest', 'isShared', 'tags', 'dek',
+      'totpId', 'faviconUrl', 'attachments',
+    ] as const) {
+      if ((patch as any)[key] !== undefined) mergedMeta[key] = (patch as any)[key];
+    }
+    // V1 field ciphertext lives in metadata; force the just-sealed values so a
+    // fresh DEK never leaves stale, undecryptable ciphertext behind.
+    if (sealedFields) {
+      for (const [key, value] of Object.entries(sealedFields)) {
+        mergedMeta[key] = value;
+      }
+    }
+    patch.metadata = JSON.stringify(mergedMeta);
 
     const targetWs = (body.workspaceId || body.projectId || opts?.workspaceId) as string | undefined;
     if (targetWs) {
@@ -3970,7 +4018,9 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!r || r.userId !== actor.userId || r.isDeleted) notFound('TOTP secret not found');
+    if (!r || r.userId !== actor.userId || r.isDeleted || r.isTrash || r.isTrashed) {
+      notFound('TOTP secret not found');
+    }
     await assertObjectInWorkspace(tables, actor, 'totp', id, r);
 
     if (opts?.sealed) {
@@ -3997,6 +4047,69 @@ export const ApiResources = {
       hasMek: !!mekBytes || (enclave && Object.keys(unsealed).length > 0),
       looksEncrypted,
     });
+  },
+
+  /**
+   * Guest read for /vault/totp/<id>[/<dek>] share links. Mirrors
+   * getPublicVaultItem: only rows published via isPublic/isGuest are readable,
+   * and ciphertext is returned so the share page can decrypt client-side.
+   */
+  async getPublicTotpSecret(
+    idOrShareUrl: string,
+    opts?: { shareKey?: string | null; exposeCiphertext?: boolean }
+  ) {
+    const tables = systemTables();
+    let cleanId = idOrShareUrl.trim();
+    let extractedKey = opts?.shareKey || null;
+
+    if (cleanId.includes('/vault/totp/')) {
+      const rest = cleanId.split('/vault/totp/')[1].split(/[#?]/)[0];
+      const parts = rest.split('/').filter(Boolean);
+      cleanId = parts[0];
+      // parts[1] is the DEK for seed links; 'temp' marks a 60s token
+      // (seed lives client-side, nothing to unseal server-side).
+      if (!extractedKey && parts[1] && parts[1] !== 'temp') extractedKey = parts[1];
+    } else if (cleanId.includes('/vault/')) {
+      const parts = cleanId.split('/vault/')[1].split(/[#\/?]/);
+      cleanId = parts[0];
+      if (parts[1] && !extractedKey) extractedKey = parts[1];
+    } else if (cleanId.includes('#')) {
+      const [id, key] = cleanId.split('#');
+      cleanId = id;
+      if (key && !extractedKey) extractedKey = key;
+    } else if (cleanId.includes('/') && !cleanId.startsWith('http')) {
+      const [id, key] = cleanId.split('/');
+      cleanId = id;
+      if (key && !extractedKey) extractedKey = key;
+    }
+
+    const r = (await tables
+      .getRow({
+        databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
+        tableId: KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        rowId: cleanId,
+      })
+      .catch(() => null)) as any;
+
+    if (!r || r.isDeleted || r.isTrash || r.isTrashed || (!r.isPublic && !r.isGuest)) {
+      notFound('Public TOTP secret not found or is not shared publicly');
+    }
+
+    const { unsealed, keyUsed } = await unsealRowWithAnyKey(
+      r,
+      VAULT_ENCRYPTED_FIELDS.totpSecrets,
+      { shareKey: extractedKey }
+    );
+
+    return {
+      ...shapeTotpSecret(r, {
+        unsealed,
+        hasMek: !!keyUsed,
+        exposeCiphertext: opts?.exposeCiphertext !== false,
+        looksEncrypted,
+      }),
+      isPublic: true,
+    };
   },
 
   async createTotpSecret(
@@ -4135,6 +4248,9 @@ export const ApiResources = {
     if (body.period !== undefined) patch.period = Number(body.period);
     if (body.folderId !== undefined) patch.folderId = body.folderId == null ? null : String(body.folderId);
     if (body.isFavorite !== undefined) patch.isFavorite = !!body.isFavorite;
+    if (body.isPublic !== undefined) patch.isPublic = !!body.isPublic;
+    if (body.isGuest !== undefined) patch.isGuest = !!body.isGuest;
+    if (body.isShared !== undefined) patch.isShared = !!body.isShared;
     if (body.tags !== undefined && Array.isArray(body.tags)) patch.tags = body.tags.map(String);
 
     const hasEncryptedField =
@@ -4177,6 +4293,17 @@ export const ApiResources = {
       Object.assign(patch, encryptedFields);
       patch.dek = wrappedDek;
     }
+
+    // Same metadata merge rule as vault items: keep share flags and wrapped DEK.
+    const mergedMeta = parseStoredMetadata(existing.metadata);
+    for (const key of [
+      'accountName', 'issuer', 'algorithm', 'digits', 'period', 'url',
+      'folderId', 'tags', 'dek', 'isPinned', 'isFavorite',
+      'isPublic', 'isGuest', 'isShared',
+    ] as const) {
+      if ((patch as any)[key] !== undefined) mergedMeta[key] = (patch as any)[key];
+    }
+    patch.metadata = JSON.stringify(mergedMeta);
 
     const targetWs = (body.workspaceId || body.projectId || opts?.workspaceId) as string | undefined;
     if (targetWs) {

@@ -295,7 +295,9 @@ export async function executeInstantShare(
     void ensureSharePublished(resourceType, resourceId, { projectId }).then((pub) => {
       const settled: InstantShareResult = {
         ...pub,
-        url: pub.url || finalUrl,
+        // finalUrl carries the DEK fragment when the vault is unlocked; the
+        // publish result URL never does.
+        url: finalUrl,
         copied,
         requiresMasterpass,
       };
@@ -316,7 +318,7 @@ export async function executeInstantShare(
   const pub = await ensureSharePublished(resourceType, resourceId, { projectId });
   return {
     ...pub,
-    url: pub.url || finalUrl,
+    url: finalUrl,
     copied,
     requiresMasterpass,
   };

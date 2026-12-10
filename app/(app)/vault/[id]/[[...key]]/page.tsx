@@ -2,7 +2,8 @@ import React from 'react';
 import { ApiResources } from '@/lib/api/resources';
 
 async function validatePublicVaultAccess(id: string) {
-  return ApiResources.getPublicVaultItem(id).catch(() => null);
+  // Ciphertext (not display masks) so the client can decrypt with the URL DEK.
+  return ApiResources.getPublicVaultItem(id, { exposeCiphertext: true }).catch(() => null);
 }
 import SharedVaultClient from '../../SharedVaultClient';
 import type { Metadata } from 'next';
@@ -30,7 +31,9 @@ export default async function SharedVaultPage({
   const credential = await validatePublicVaultAccess(id);
   if (!credential) return notFound();
 
-  const dekFragment = key?.[0] ?? undefined;
+  // Legacy standard-base64 DEKs can contain '/', which splits the catch-all
+  // into multiple segments; rejoin so old links still decode.
+  const dekFragment = key?.length ? key.join('/') : undefined;
 
   // Pass the raw encrypted credential to the client for client-side decryption
   return (

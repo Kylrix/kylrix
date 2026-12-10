@@ -45,11 +45,8 @@ interface DecryptedCredential {
 
 const DEK_IV_SIZE = 16;
 
-async function importDek(dekBase64Safe: string): Promise<CryptoKey> {
-  // Input is URL-safe base64 (- → +, _ → /, no padding)
-  const base64 = dekBase64Safe.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = (4 - (base64.length % 4)) % 4;
-  const rawString = atob(base64 + '='.repeat(pad));
+async function importDek(dekFragment: string): Promise<CryptoKey> {
+  const rawString = atob(decodeDekFragment(dekFragment));
   const raw = Uint8Array.from(rawString, (c) => c.charCodeAt(0));
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
 }
@@ -69,6 +66,7 @@ async function decryptWithDek(ciphertext: string, dek: CryptoKey): Promise<strin
 }
 
 import { looksEncrypted } from '@/lib/masterpass-crypto';
+import { decodeDekFragment } from '@/lib/share/dek-fragment';
 import { getPublicProductName } from '@/lib/config/product-client';
 import { normalizeCustomFields, formatEnvText, extractRecoveryCodes } from '@/lib/vault/parse-env';
 
@@ -91,10 +89,11 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
 
   const processAndSetCredential = useCallback(async (raw: any): Promise<DecryptedCredential> => {
     const rawId = raw.$id || raw.id || credentialId;
+    const rawTitle = String(raw.name || raw.title || '');
     if (!dekFragment) {
       return {
         $id: rawId,
-        name: raw.name || raw.title || 'Shared Item',
+        name: looksEncrypted(rawTitle) ? 'Shared Secret' : (rawTitle || 'Shared Item'),
         username: null,
         password: null,
         url: null,
@@ -157,7 +156,9 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
           },
           fetchRemote: async () => {
             const { ApiResources } = await import('@/lib/api/resources');
-            return await ApiResources.getPublicVaultItem(credentialId).catch(() => null);
+            return await ApiResources.getPublicVaultItem(credentialId, {
+              exposeCiphertext: true,
+            }).catch(() => null);
           },
           onRemoteSuccess: async (freshRaw) => {
             if (cancelled) return;
@@ -231,7 +232,9 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
 
           try {
             const { ApiResources } = await import('@/lib/api/resources');
-            const fresh = await ApiResources.getPublicVaultItem(credentialId).catch(() => null);
+            const fresh = await ApiResources.getPublicVaultItem(credentialId, {
+              exposeCiphertext: true,
+            }).catch(() => null);
             const source = fresh || payload;
             if (source) {
               const processed = await processAndSetCredential(source);
@@ -337,6 +340,13 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
           <Shield size={14} />
           <span>Anyone with this link can view these credentials.</span>
         </div>
+
+        {!dekFragment && (
+          <div className="svc-warning">
+            <Lock size={14} />
+            <span>This link is missing its decryption key. Ask the owner for a fresh share link.</span>
+          </div>
+        )}
 
         {/* Fields */}
         <div className="svc-fields">

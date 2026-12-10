@@ -332,13 +332,13 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
             if (active) {
               setIsConfirming(false);
               setShareLive(true);
-              if (settled.url) setResolvedUrl(settled.url);
               void updateLocalShareCache(resourceType, resourceId);
             }
           },
         });
 
-        if (active && res.url) setResolvedUrl(res.url);
+        // Publishing never changes the share URL; keeping resolvedUrl prevents a
+        // bare server URL from stripping the DEK fragment.
         if (active && !confirmPending) {
           setIsConfirming(false);
           setShareLive(true);
@@ -368,14 +368,13 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
       if (detail.resourceId !== resourceId || detail.resourceType !== resourceType) return;
       setIsConfirming(false);
       setShareLive(true);
-      if (detail.url) setResolvedUrl(String(detail.url));
       void updateLocalShareCache(resourceType, resourceId);
     };
     window.addEventListener('kylrix:share-published', onSettled);
     return () => {
       window.removeEventListener('kylrix:share-published', onSettled);
     };
-  }, [resourceId, resourceType]);
+  }, [resourceId, resourceType, instantUrl]);
 
   const handleCopyLink = async () => {
     if (!resolvedUrl) return;
@@ -386,8 +385,7 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
           publishPromise,
           new Promise<null>((r) => setTimeout(() => r(null), 1200)),
         ]);
-        if (publishResult && publishResult.url) {
-          setResolvedUrl(publishResult.url);
+        if (publishResult) {
           setIsConfirming(false);
           setShareLive(true);
         }

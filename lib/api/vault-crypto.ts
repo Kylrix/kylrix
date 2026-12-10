@@ -335,7 +335,12 @@ export async function unsealVaultSecret(
  * Parse any key (hex, url-safe base64, standard base64, raw) into 32-byte or raw Uint8Array
  */
 export function parseKeyToBytes(keyInput: string): Uint8Array {
-  const trimmed = keyInput.trim();
+  let trimmed = keyInput.trim();
+  // Old share links percent-encoded standard base64 keys (%2F, %3D, ...);
+  // decode before parsing so legacy /vault/:id/:dek links keep working.
+  try {
+    trimmed = decodeURIComponent(trimmed);
+  } catch {}
   if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
     return new Uint8Array(Buffer.from(trimmed, 'hex'));
   }

@@ -647,6 +647,14 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
       baseShaped.isFavorite = Boolean(expanded.isFavorite);
     }
 
+    if (isVault || isTotp) {
+      // Share state lives in the metadata JSON for vault/totp rows; surface it so
+      // public reads (getPublicVaultItem / getPublicTotpSecret) can authorize.
+      for (const flag of ['isPublic', 'isGuest', 'isShared'] as const) {
+        baseShaped[flag] = Boolean(expanded[flag] ?? (raw as any)[flag] ?? false);
+      }
+    }
+
     return baseShaped as unknown as T;
   }
 

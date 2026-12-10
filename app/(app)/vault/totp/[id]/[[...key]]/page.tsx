@@ -1,8 +1,9 @@
 import { ApiResources } from '@/lib/api/resources';
 
 async function validatePublicTotpAccess(id: string) {
-  const actor = { userId: 'guest', scopes: ['vault:read'] } as any;
-  return ApiResources.getTotpSecret(actor, id).catch(() => null);
+  // Guest read backed by the metadata share flags; ciphertext is returned so the
+  // client can decrypt with the DEK fragment from the URL.
+  return ApiResources.getPublicTotpSecret(id).catch(() => null);
 }
 import SharedTotpClient from '../../../SharedTotpClient';
 import type { Metadata } from 'next';

@@ -34,6 +34,37 @@ on every Turso table (`turso-schema.sql`). Persistence lives in
 6. Tagged-resource lists (`components/share/TaggedResourcesTabs.tsx`) must forward real flags and
    map its internal `kind="password"` to `resourceType="credential"`.
 
+## Vault / TOTP encrypted share links (`/vault/<id>/<dek>`, `/vault/totp/<id>/<dek>`)
+
+1. **`shapeRow` must surface metadata share flags.** `TursoDatabaseAdapter.shapeRow` copies
+   `isPublic/isGuest/isShared` out of the vault/totp metadata JSON onto the shaped row. Public
+   getters (`getPublicVaultItem`, `getPublicTotpSecret`) authorize on `r.isPublic || r.isGuest`;
+   without this the guard is always false and every share link 404s.
+2. **Public pages need ciphertext.** `shapeVaultItem`/`shapeTotpSecret` accept
+   `exposeCiphertext`. Share pages and their client refetches must pass it (or the shaped payload
+   masks the fields, leaving the browser nothing to decrypt).
+3. **DEK fragment encoding is shared.** Always use `encodeDekFragment` (URL-safe base64, no
+   padding) for the path segment and `decodeDekFragment` on the client. Legacy links may be
+   standard base64 (`/`, `+`, `=`), percent-encoded, or even split across catch-all segments —
+   consumers rejoin `keySegments` and `parseKeyToBytes` percent-decodes. Never hand-roll
+   `replace(/\+/g,'-')` again.
+4. **Never mint a random DEK client-side.** Rows without `dek` are prepared by calling
+   `ApiResources.updateVaultItem/updateTotpSecret(actor, id, plaintextFields, { mek })` with the
+   unlocked user MEK (`masterPassCrypto.exportKey()`); the server seals the fields, writes the
+   wrapped DEK, and returns it. The URL fragment is `decryptField(returned.dek)`. Passing no MEK
+   is what produced the old "Updating encrypted … requires MEK" copy error. Prefer the decrypted
+   card/detail view (`displayTotp`, `liveCredential`) so legacy rows are sealed from plaintext,
+   not ciphertext.
+5. **Temp TOTP tokens** (`/vault/totp/<id>/temp/<params>`) embed `{ seed, start, digits, step,
+   algo }`. `start` is epoch **milliseconds** (consumer allows `start + 90_000`); params are
+   `encodeDekFragment(btoa(JSON))`.
+6. **Publishing never changes the share URL.** `ShareContextDrawer`/`ShareLockButton` must not
+   overwrite `resolvedUrl` with the bare URL returned by `ensureSharePublished`/`executeInstantShare`;
+   that strips the DEK and breaks decryption.
+7. **`getPublicTotpSecret`** is the guest reader for `/vault/totp/...`; `getTotpSecret` requires
+   `userId` ownership and must never be used by share pages. Skip it for `temp` tokens (nothing
+   server-side to unseal).
+
 ## Sync race
 
 `ensureSharePublished` only flushes content that is **already queued**, then runs the single

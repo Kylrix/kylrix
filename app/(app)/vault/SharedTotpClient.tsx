@@ -80,17 +80,14 @@ function secondsLeft(step: number): number {
 
 function decodeBase64Safe(str: string): string {
   try {
-    return atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    return atob(decodeDekFragment(str));
   } catch {
     return '';
   }
 }
 
-async function importDek(dekBase64Safe: string): Promise<CryptoKey> {
-  // Input is URL-safe base64 (- → +, _ → /, no padding) — do NOT decodeURIComponent
-  const base64 = dekBase64Safe.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = (4 - (base64.length % 4)) % 4;
-  const rawString = atob(base64 + '='.repeat(pad));
+async function importDek(dekFragment: string): Promise<CryptoKey> {
+  const rawString = atob(decodeDekFragment(dekFragment));
   const raw = Uint8Array.from(rawString, (c) => c.charCodeAt(0));
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
 }
@@ -109,6 +106,7 @@ async function decryptWithDek(ciphertext: string, dek: CryptoKey): Promise<strin
 }
 
 import { looksEncrypted } from '@/lib/masterpass-crypto';
+import { decodeDekFragment } from '@/lib/share/dek-fragment';
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -146,7 +144,10 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
   }, []);
 
   const processAndSetTotp = useCallback(async (raw: any) => {
-    const dekRaw = keySegments?.[0];
+    // Legacy standard-base64 DEKs can be split across segments by '/'; rejoin.
+    const dekRaw = keySegments && keySegments.length > 0 && keySegments[0] !== 'temp'
+      ? keySegments.join('/')
+      : undefined;
     let secretKey = raw?.secretKey || raw?.encryptedSecret;
     let issuer = raw?.issuer || '';
     let accountName = raw?.accountName || raw?.account || '';
@@ -159,9 +160,13 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
       if (secretKey && looksEncrypted(secretKey)) secretKey = await decryptWithDek(secretKey, dek);
       if (issuer && looksEncrypted(issuer)) issuer = await decryptWithDek(issuer, dek);
       if (accountName && looksEncrypted(accountName)) accountName = await decryptWithDek(accountName, dek);
+    } else if (secretKey && looksEncrypted(secretKey)) {
+      throw new Error('This share link is missing its decryption key. Ask for a new link.');
     }
 
     if (!secretKey) throw new Error('Could not retrieve TOTP seed from this link.');
+    if (looksEncrypted(issuer)) issuer = '';
+    if (looksEncrypted(accountName)) accountName = '';
     const label = [issuer, accountName].filter(Boolean).join(' · ') || 'Shared TOTP';
 
     setState({ kind: 'ready', label, code: '', digits, step, seed: secretKey, algo, isTemp: false });
@@ -177,7 +182,9 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
       try {
         // ── Mode B: Temp 60s ────────────────────────────────────────────
         if (keySegments && keySegments[0] === 'temp' && keySegments[1]) {
-          const decoded = decodeBase64Safe(keySegments[1]);
+          // Legacy standard-base64 params can contain '/', splitting the path
+          // into extra segments; rejoin before decoding.
+          const decoded = decodeBase64Safe(keySegments.slice(1).join('/'));
           if (!decoded) throw new Error('Invalid temp token format.');
           const params: TempTotpParams = JSON.parse(decoded);
           if (!params.seed || !params.start) throw new Error('Malformed temp token.');
@@ -222,8 +229,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
           },
           fetchRemote: async () => {
             const { ApiResources } = await import('@/lib/api/resources');
-            const actor = { userId: 'guest', scopes: ['vault:read'] } as any;
-            return await ApiResources.getTotpSecret(actor, totpId).catch(() => null);
+            return await ApiResources.getPublicTotpSecret(totpId).catch(() => null);
           },
           onRemoteSuccess: async (freshRaw) => {
             if (cancelled) return;
@@ -286,8 +292,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
 
           try {
             const { ApiResources } = await import('@/lib/api/resources');
-            const actor = { userId: 'guest', scopes: ['vault:read'] } as any;
-            const fresh = await ApiResources.getTotpSecret(actor, totpId).catch(() => null);
+            const fresh = await ApiResources.getPublicTotpSecret(totpId).catch(() => null);
             const source = fresh || payload;
             if (source) {
               await processAndSetTotp(source);

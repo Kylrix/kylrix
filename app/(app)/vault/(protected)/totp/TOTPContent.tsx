@@ -22,12 +22,56 @@ import SudoModal from '@/components/overlays/SudoModal';
 import { SyncStatusDot } from '@/components/ui/SyncStatusDot';
 type TotpItem = any;
 import { looksEncrypted } from '@/lib/masterpass-crypto';
+import { encodeDekFragment } from '@/lib/share/dek-fragment';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useProjectObjects } from '@/hooks/useProjectObjects';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
 
+
+/**
+ * Build (persisting if needed) the public seed share URL for a TOTP row.
+ *
+ * Seed links need a wrapped DEK: existing rows reuse theirs; legacy rows without
+ * one are sealed server-side using the unlocked user MEK. The DEK path segment
+ * is always URL-safe base64 (no `+`, `/`, `=`).
+ */
+async function buildTotpSeedShareUrl(totp: any): Promise<string> {
+  const { masterPassCrypto, decryptField, looksEncrypted: isEnc } = await import('@/lib/masterpass-crypto');
+  const { ApiResources } = await import('@/lib/api/resources');
+  const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
+
+  let currentDek: string | null = (totp as any).dek || null;
+  if (!currentDek) {
+    if (!totp.secretKey || isEnc(totp.secretKey)) {
+      throw new Error('Unlock your vault to create a share link');
+    }
+    const rawMek = await masterPassCrypto.exportKey();
+    if (!rawMek) throw new Error('Unlock your vault to create a share link');
+    const mek = btoa(String.fromCharCode(...new Uint8Array(rawMek)));
+
+    const payload: Record<string, any> = { secretKey: String(totp.secretKey) };
+    if (totp.issuer && !isEnc(totp.issuer)) payload.issuer = String(totp.issuer);
+    if (totp.accountName && !isEnc(totp.accountName)) payload.accountName = String(totp.accountName);
+    if (totp.url && !isEnc(totp.url)) payload.url = String(totp.url);
+
+    const actor = { userId: (totp as any).userId || 'guest', scopes: ['vault:write'] } as any;
+    const updated = await ApiResources.updateTotpSecret(actor, totp.$id, payload, { mek });
+    currentDek = (updated as any)?.dek || null;
+    if (!currentDek) throw new Error('Could not prepare this code for sharing');
+    (totp as any).dek = currentDek;
+  }
+
+  let dekBase64: string;
+  try {
+    dekBase64 = await decryptField(currentDek);
+  } catch {
+    throw new Error('Unlock your vault to copy this share link');
+  }
+  const baseUrl = buildPublicResourceUrl('totp', totp.$id);
+  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
+}
 
 // Stable TOTPCard - defined outside parent to prevent remount on every currentTime tick (1s).
 // Previously defined inside TOTPPageContent, its function identity changed each second, causing
@@ -229,26 +273,9 @@ function TOTPCardStable({
         if (!res?.success) { toast.error('Failed to make TOTP public.'); return; }
         totp.isPublic = true;
       }
-      let currentDek = (totp as any).dek;
-      if (!currentDek) {
-        const { decryptField, encryptField } = await import('@/lib/masterpass-crypto');
-        const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
-        const newDek = await ecosystemSecurity.generateRandomMEK();
-        const rawKey = await crypto.subtle.exportKey("raw", newDek);
-        const dekBase64 = btoa(String.fromCharCode(...new Uint8Array(rawKey)));
-        const wrappedDek = await encryptField(dekBase64);
-        let decryptedSecret = totp.secretKey; if (looksEncrypted(decryptedSecret)) decryptedSecret = await decryptField(decryptedSecret);
-        let decryptedIssuer = totp.issuer; if (looksEncrypted(decryptedIssuer)) decryptedIssuer = await decryptField(decryptedIssuer);
-        let decryptedAccount = totp.accountName; if (looksEncrypted(decryptedAccount)) decryptedAccount = await decryptField(decryptedAccount);
-        const { ApiResources } = await import('@/lib/api/resources');
-        const actor = { userId: (totp as any).userId || 'guest', scopes: ['vault:write'] } as any;
-        await ApiResources.updateTotpSecret(actor, totp.$id, { dek: wrappedDek, secretKey: decryptedSecret, issuer: decryptedIssuer ?? undefined, accountName: decryptedAccount ?? undefined});
-        totp.dek = wrappedDek; totp.secretKey = decryptedSecret; currentDek = wrappedDek;
-      }
-      let keyFragment = '';
-      if (currentDek) { const { decryptField } = await import('@/lib/masterpass-crypto'); const dekBase64 = await decryptField(currentDek); const urlSafeDek = dekBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); keyFragment = `/${urlSafeDek}`; }
-      const { buildPublicResourceUrl } = await import('@/lib/share/public-url'); const baseUrl = buildPublicResourceUrl('totp', totp.$id); const fullUrl = keyFragment ? `${baseUrl}${keyFragment}` : baseUrl;
-      await navigator.clipboard.writeText(fullUrl); toast.success('Public seed sharing link copied.');
+      const fullUrl = await buildTotpSeedShareUrl({ ...totp, ...displayTotp });
+      await navigator.clipboard.writeText(fullUrl);
+      toast.success('Public seed sharing link copied.');
     } catch (err: any) { toast.error('Failed to share: ' + err.message); }
   };
   const handleShareSixtySeconds = async () => {
@@ -259,10 +286,15 @@ function TOTPCardStable({
         if (!res?.success) { toast.error('Failed to make TOTP public.'); return; }
         totp.isPublic = true;
       }
-      const now = Math.floor(Date.now() / 1000);
-      const seedValue = totp.secretKey;
-      const options = { start: now, digits: totp.digits || 6, step: totp.period || 30, algo: totp.algorithm || 'SHA1' };
-      const encodedParams = btoa(JSON.stringify({ seed: seedValue, ...options })).replace(/=/g, '');
+      if (!displayTotp.secretKey || looksEncrypted(displayTotp.secretKey)) {
+        toast.error('Unlock your vault to share a code');
+        return;
+      }
+      // SharedTotpClient treats start as epoch milliseconds (start + 90_000 window)
+      const now = Date.now();
+      const seedValue = displayTotp.secretKey;
+      const options = { start: now, digits: displayTotp.digits || 6, step: displayTotp.period || 30, algo: displayTotp.algorithm || 'SHA1' };
+      const encodedParams = encodeDekFragment(btoa(JSON.stringify({ seed: seedValue, ...options })));
       const { buildPublicResourceUrl } = await import('@/lib/share/public-url'); const baseUrl = buildPublicResourceUrl('totp', totp.$id); const fullUrl = `${baseUrl}/temp/${encodedParams}`;
       await navigator.clipboard.writeText(fullUrl); toast.success('Temporary sixty second sharing link copied.');
     } catch (err: any) { toast.error('Failed to copy sixty second link: ' + err.message); }
@@ -386,7 +418,7 @@ function TOTPCardStable({
       <div className="flex items-center justify-between gap-4 w-full mt-auto pt-4 border-t-2 border-white/10">
         <div className="flex items-center gap-3"><span className="text-xl font-black font-mono tracking-wider text-emerald-500 transition-[filter] duration-300" style={{ filter: isVaultBlurEnabled || isLockedEncrypted ? 'blur(6px)' : 'none' }}>{isLockedEncrypted ? '••• •••' : `${code.substring(0, 3)} ${code.substring(3)}`}</span><button onClick={(e) => { e.stopPropagation(); copyToClipboard(code); }} className="p-2 text-emerald-500 bg-emerald-500/5 border border-emerald-500/10 rounded-xl hover:bg-emerald-500/10 transition-colors"><Copy className="h-[15px] w-[15px]" /></button></div>
         <div className="flex items-center gap-3"><span className={`text-xs font-black min-w-[22px] text-right ${timeRemaining <= 5 ? 'text-red-500' : 'text-[#9B9691]'}`}>{timeRemaining}s</span><div className="relative inline-flex items-center justify-center"><svg className="w-7 h-7 transform -rotate-90"><circle cx="14" cy="14" r={radius} className="stroke-white/5 fill-transparent" strokeWidth="2.5" /><circle cx="14" cy="14" r={radius} className={`fill-transparent transition-[stroke-dashoffset] duration-1000 ${timeRemaining <= 5 ? 'stroke-[#EF4444]' : 'stroke-[#10B981]'}`} strokeWidth="2.5" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} strokeLinecap="round" /></svg></div></div>
-        <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}><button onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('kylrix:open-sidekick', { detail: { type: 'totp', id: totp.$id, title: (displayTotp as any).issuer || 'TOTP Code', content: (displayTotp as any).accountName || '' } })); }} className="p-1.5 rounded-lg transition-all duration-200 text-white hover:text-[#10B981] hover:bg-[#10B981]/5" title="Sidekick Assist" aria-label="Sidekick Assist"><Wand2 size={16} /></button><ShareLockButton resourceType="totp" resourceId={totp.$id} isPublic={Boolean(totp.isPublic || totp.metadata?.isPublic || (typeof totp.metadata === 'string' && (() => { try { return JSON.parse(totp.metadata)?.isPublic; } catch { return false; } })()))} isGuest={Boolean(totp.isGuest !== undefined ? totp.isGuest : (totp.metadata?.isGuest || (typeof totp.metadata === 'string' && (() => { try { return JSON.parse(totp.metadata)?.isGuest; } catch { return false; } })()) || (totp.isPublic || totp.metadata?.isPublic)))} accentColor="#10B981" canPublish={true} getCustomShareUrl={async () => { let currentDek = (totp as any).dek; if (!currentDek) { const { decryptField, encryptField } = await import('@/lib/masterpass-crypto'); const { ecosystemSecurity } = await import('@/lib/ecosystem/security'); const { VaultService } = await import('@/lib/data/vault'); const newDek = await ecosystemSecurity.generateRandomMEK(); const rawKey = await crypto.subtle.exportKey("raw", newDek); const dekBase64 = btoa(String.fromCharCode(...new Uint8Array(rawKey))); const wrappedDek = await encryptField(dekBase64); let decryptedSecret = totp.secretKey; if (looksEncrypted(decryptedSecret)) decryptedSecret = await decryptField(decryptedSecret); let decryptedIssuer = totp.issuer; if (looksEncrypted(decryptedIssuer)) decryptedIssuer = await decryptField(decryptedIssuer); let decryptedAccount = totp.accountName; if (looksEncrypted(decryptedAccount)) decryptedAccount = await decryptField(decryptedAccount); await VaultService.updateTOTPSecret(totp.$id, { dek: wrappedDek, secretKey: decryptedSecret, issuer: decryptedIssuer ?? undefined, accountName: decryptedAccount ?? undefined}); totp.dek = wrappedDek; totp.secretKey = decryptedSecret; currentDek = wrappedDek; } let keyFragment = ''; if (currentDek) { const { decryptField } = await import('@/lib/masterpass-crypto'); const dekBase64 = await decryptField(currentDek); const urlSafeDek = dekBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); keyFragment = `/${urlSafeDek}`; } const { buildPublicResourceUrl } = await import('@/lib/share/public-url'); const baseUrl = buildPublicResourceUrl('totp', totp.$id); return keyFragment ? `${baseUrl}${keyFragment}` : baseUrl; }} /></div>
+        <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}><button onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('kylrix:open-sidekick', { detail: { type: 'totp', id: totp.$id, title: (displayTotp as any).issuer || 'TOTP Code', content: (displayTotp as any).accountName || '' } })); }} className="p-1.5 rounded-lg transition-all duration-200 text-white hover:text-[#10B981] hover:bg-[#10B981]/5" title="Sidekick Assist" aria-label="Sidekick Assist"><Wand2 size={16} /></button><ShareLockButton resourceType="totp" resourceId={totp.$id} isPublic={Boolean(totp.isPublic || totp.metadata?.isPublic || (typeof totp.metadata === 'string' && (() => { try { return JSON.parse(totp.metadata)?.isPublic; } catch { return false; } })()))} isGuest={Boolean(totp.isGuest !== undefined ? totp.isGuest : (totp.metadata?.isGuest || (typeof totp.metadata === 'string' && (() => { try { return JSON.parse(totp.metadata)?.isGuest; } catch { return false; } })()) || (totp.isPublic || totp.metadata?.isPublic)))} accentColor="#10B981" canPublish={true} getCustomShareUrl={async () => await buildTotpSeedShareUrl({ ...totp, ...displayTotp })} /></div>
       </div>
     </div>
   );

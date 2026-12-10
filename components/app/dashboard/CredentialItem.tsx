@@ -14,6 +14,65 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
 import toast from 'react-hot-toast';
 
+/**
+ * Build (persisting if needed) the public share URL for a credential.
+ *
+ * Rows without a wrapped DEK are sealed server-side with the unlocked user MEK,
+ * then the returned wrapped DEK is decrypted locally for the URL fragment. The
+ * fragment is always URL-safe base64 so it survives path routing.
+ */
+async function buildCredentialShareUrl(credential: any): Promise<string> {
+  const { masterPassCrypto, decryptField } = await import('@/lib/masterpass-crypto');
+  const { ApiResources } = await import('@/lib/api/resources');
+  const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
+  const { encodeDekFragment } = await import('@/lib/share/dek-fragment');
+
+  let currentDek: string | null = credential.dek || null;
+  if (!currentDek) {
+    const rawMek = await masterPassCrypto.exportKey();
+    if (!rawMek) throw new Error('Unlock your vault to create a share link');
+    const mek = btoa(String.fromCharCode(...new Uint8Array(rawMek)));
+
+    const payload: Record<string, any> = {};
+    // Re-seal every encrypted field so a DEK refresh cannot leave stale fields.
+    for (const field of [
+      'name', 'url', 'username', 'password', 'notes', 'customFields',
+      'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN',
+    ]) {
+      const val = credential[field];
+      if (val === undefined || val === null || val === '') continue;
+      if (typeof val === 'string' && looksEncrypted(val)) {
+        try {
+          payload[field] = await decryptField(val);
+        } catch {
+          if (!masterPassCrypto.isVaultUnlocked()) {
+            throw new Error('Unlock your vault to create a share link');
+          }
+          payload[field] = val;
+        }
+      } else {
+        payload[field] = val;
+      }
+    }
+
+    const actor = { userId: credential.userId || 'guest', scopes: ['vault:write'] } as any;
+    const updated = await ApiResources.updateVaultItem(actor, credential.$id, payload, { mek });
+    currentDek = (updated as any)?.dek || null;
+    if (!currentDek) throw new Error('Could not prepare this credential for sharing');
+    credential.dek = currentDek;
+  }
+
+  let dekBase64: string;
+  try {
+    dekBase64 = await decryptField(currentDek);
+  } catch {
+    throw new Error('Unlock your vault to copy this share link');
+  }
+
+  const baseUrl = buildPublicResourceUrl('credential', credential.$id);
+  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
+}
+
 export default function CredentialItem({
   credential,
   onCopy,
@@ -238,15 +297,9 @@ export default function CredentialItem({
         setLocalIsGuest(true);
       }
 
-      let keyFragment = '';
-      if (credential.dek) {
-        const { decryptField } = await import('@/lib/masterpass-crypto');
-        const dekBase64 = await decryptField(credential.dek);
-        keyFragment = `/${encodeURIComponent(dekBase64)}`;
-      }
-      const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
-      const baseUrl = buildPublicResourceUrl('credential', credential.$id);
-      const fullUrl = keyFragment ? `${baseUrl}${keyFragment}` : baseUrl;
+      // Prefer decrypted fields so legacy rows without a wrapped DEK are sealed
+      // from real plaintext instead of ciphertext.
+      const fullUrl = await buildCredentialShareUrl({ ...credential, ...displayCredential });
       await navigator.clipboard.writeText(fullUrl);
       const t = await import('react-hot-toast');
       t.default.success('Public sharing link copied with DEK.');
@@ -502,54 +555,7 @@ export default function CredentialItem({
             credential.isGuest = result?.isGuest ?? true;
             onShared?.(credential.$id);
           }}
-          getCustomShareUrl={async () => {
-            let keyFragment = '';
-            let currentDek = credential.dek;
-            if (!currentDek) {
-              const { decryptField, encryptField } = await import('@/lib/masterpass-crypto');
-              const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
-              const { ApiResources } = await import('@/lib/api/resources');
-              
-              const newDek = await ecosystemSecurity.generateRandomMEK();
-              const rawKey = await crypto.subtle.exportKey("raw", newDek);
-              const dekBase64 = btoa(String.fromCharCode(...new Uint8Array(rawKey)));
-              const wrappedDek = await encryptField(dekBase64);
-              
-              // Collect plaintext fields (credential is already decrypted on client)
-              const plaintextFields: Record<string, any> = { dek: wrappedDek };
-              const fieldsToProcess = ['name', 'url', 'username', 'password', 'notes', 'customFields'];
-              for (const field of fieldsToProcess) {
-                const val = (credential as any)[field];
-                if (val && typeof val === 'string' && val.length > 20 && /^[A-Za-z0-9+/=]+$/.test(val)) {
-                  try {
-                    plaintextFields[field] = await decryptField(val);
-                  } catch {
-                    plaintextFields[field] = val;
-                  }
-                } else {
-                  plaintextFields[field] = val;
-                }
-              }
-              
-              const actor = { userId: credential.userId || 'guest', scopes: ['vault:write'] } as any;
-              await ApiResources.updateVaultItem(actor, credential.$id, plaintextFields as any);
-              credential.dek = wrappedDek;
-              for (const field of fieldsToProcess) {
-                if (plaintextFields[field] !== undefined) (credential as any)[field] = plaintextFields[field];
-              }
-              currentDek = wrappedDek;
-            }
-
-            if (currentDek) {
-              const { decryptField } = await import('@/lib/masterpass-crypto');
-              const dekBase64 = await decryptField(currentDek);
-              const urlSafeDek = dekBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-              keyFragment = `/${urlSafeDek}`;
-            }
-            const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
-            const baseUrl = buildPublicResourceUrl('credential', credential.$id);
-            return keyFragment ? `${baseUrl}${keyFragment}` : baseUrl;
-          }}
+          getCustomShareUrl={async () => await buildCredentialShareUrl({ ...credential, ...displayCredential })}
         />
       </div>
     </div>
