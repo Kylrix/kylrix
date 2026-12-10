@@ -1392,8 +1392,12 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
   try {
     const allUserIds = await resolveAllUserIds(userId);
 
-    // Ensure schema.projects (workspaces) matches all resolved user IDs across owner_id or creator_id
-    const [ownedRows, projectObjMemberships, wsMemberships, collabMemberships, publicAgenticRows] = await Promise.all([
+    // Workspace visibility is ownership plus explicit collaboration only.
+    // `workspace_members` is a vestigial Appwrite-era table with no writer and
+    // `workspace_objects` rows are a consequence of access, not evidence of it.
+    // Unioning either attached unrelated accounts' workspaces (and their
+    // objects) to whoever happened to be signed in on the same device.
+    const [ownedRows, collabMemberships] = await Promise.all([
       db
         .select()
         .from(schema.projects)
@@ -1405,16 +1409,6 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
         )
         .limit(LIST_SAFETY_LIMIT),
       db
-        .select({ workspaceId: schema.projectObjects.workspaceId })
-        .from(schema.projectObjects)
-        .where(inArray(schema.projectObjects.userId, allUserIds))
-        .limit(2_000),
-      db
-        .select({ workspaceId: schema.workspaceMembers.workspaceId })
-        .from(schema.workspaceMembers)
-        .where(inArray(schema.workspaceMembers.userId, allUserIds))
-        .limit(2_000),
-      db
         .select({ resourceId: schema.collaborators.resourceId })
         .from(schema.collaborators)
         .where(
@@ -1424,36 +1418,18 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
           )
         )
         .limit(2_000),
-      db
-        .select()
-        .from(schema.projects)
-        .where(
-          and(
-            or(
-              eq(schema.projects.isAgentic, true),
-              eq(schema.projects.isPublic, true)
-            ),
-            or(
-              inArray(schema.projects.creatorId, allUserIds),
-              inArray(schema.projects.ownerId, allUserIds)
-            )
-          )
-        )
-        .limit(LIST_SAFETY_LIMIT),
     ]);
 
-    const memberIds = Array.from(new Set([
-      ...projectObjMemberships.map((r) => r.workspaceId),
-      ...wsMemberships.map((r) => r.workspaceId),
-      ...collabMemberships.map((r) => r.resourceId),
-    ])).filter(Boolean);
+    const ownedIds = new Set(ownedRows.map((r) => r.id));
+    const memberIds = Array.from(new Set(collabMemberships.map((r) => r.resourceId)))
+      .filter((id) => Boolean(id) && !ownedIds.has(id));
 
     const sharedRows = memberIds.length
       ? await db.select().from(schema.projects).where(inArray(schema.projects.id, memberIds)).limit(LIST_SAFETY_LIMIT)
       : [];
 
     const combinedMap = new Map<string, any>();
-    for (const r of [...ownedRows, ...sharedRows, ...publicAgenticRows]) {
+    for (const r of [...ownedRows, ...sharedRows]) {
       const nameVal = r.name || r.title || 'Workspace';
       const titleVal = r.title || r.name || nameVal;
       const ownerVal = r.ownerId || r.creatorId || userId;
@@ -1495,12 +1471,6 @@ export async function getWorkspaceTurso(id: string) {
       const ownerId = ws.ownerId || ws.creatorId || '';
       let allowed = ownerId === callerId || Boolean(ws.isPublic) || Boolean(ws.isAgentic);
       if (!allowed) {
-        const member = await db
-          .select({ id: schema.workspaceMembers.id })
-          .from(schema.workspaceMembers)
-          .where(and(eq(schema.workspaceMembers.workspaceId, id), eq(schema.workspaceMembers.userId, callerId)))
-          .limit(1)
-          .catch(() => []);
         const collaborator = await db
           .select({ id: schema.collaborators.id })
           .from(schema.collaborators)
@@ -1511,7 +1481,7 @@ export async function getWorkspaceTurso(id: string) {
           ))
           .limit(1)
           .catch(() => []);
-        allowed = member.length > 0 || collaborator.length > 0;
+        allowed = collaborator.length > 0;
       }
       if (!allowed) throw new Error('Forbidden');
     }

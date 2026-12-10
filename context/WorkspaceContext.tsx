@@ -179,12 +179,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => rowsInitial);
       }
 
+      // The server list is authoritative for non-owned workspaces. Persisted
+      // caches from older clients may still hold foreign-owned rows that were
+      // wrongly attached via legacy membership/object rows; never resurrect
+      // anything the server no longer grants. Offline (no successful server
+      // read) keeps the cache intact.
+      const serverList = Array.isArray(tursoRows) ? tursoRows : [];
+      const grantedIds = new Set(
+        serverList.map((r: any) => String(r?.$id || r?.id || '')).filter(Boolean),
+      );
+      const serverGranted = Boolean(tursoRes?.success);
+      const isOwnCachedRow = (p: any) => {
+        const id = String(p?.$id || p?.id || '');
+        if (!id) return false;
+        if (id === personalWorkspace.id) return true;
+        const ownerId = String(p.ownerId || p.owner_id || p.creatorId || p.creator_id || p.userId || '');
+        const isAgentic = p.isAgentic === true || String(p.isAgentic) === 'true';
+        return !ownerId || ownerId === userId || isAgentic;
+      };
+      const keepCachedRow = (p: any) =>
+        !serverGranted || grantedIds.has(String(p?.$id || p?.id || '')) || isOwnCachedRow(p);
+
       // Combine direct Turso workspace rows with warmProjectsList and local caches
       let rawCandidates = [
-        ...(Array.isArray(tursoRows) ? tursoRows : []),
-        ...(Array.isArray(rows) ? rows : []),
-        ...(Array.isArray(directUserProjects) ? directUserProjects : []),
-        ...(Array.isArray(customCached) ? customCached : []),
+        ...serverList,
+        ...(Array.isArray(rows) ? rows.filter(keepCachedRow) : []),
+        ...(Array.isArray(directUserProjects) ? directUserProjects.filter(keepCachedRow) : []),
+        ...(Array.isArray(customCached) ? customCached.filter(keepCachedRow) : []),
       ];
 
       // Cache recovery / auto-healing:
@@ -469,7 +490,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           LocalEngine.cacheGet<WorkspaceItem[]>(`visited_shared_workspaces_${userId}`).catch(() => []),
           LocalEngine.cacheGet<any[]>(`kylrix_workspaces_${userId}`).catch(() => []),
         ]);
-        const mapped = mapProjectRows(userProjects || customCached || []);
+        // Restore only workspaces this account owns (plus agentic ones) from
+        // cache. Invited/visited shares are re-added by the server refresh or
+        // the visited-links cache; foreign rows in old caches may be leaks.
+        const mapped = mapProjectRows(userProjects || customCached || []).filter((w) =>
+          w.isPersonal || w.isAgentic || !w.ownerId || w.ownerId === userId,
+        );
         const mappedLocal = Array.isArray(localShared)
           ? localShared.filter((s) => s.id && s.id !== personalWorkspace.id)
           : [];

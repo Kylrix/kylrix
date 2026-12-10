@@ -5,13 +5,14 @@ One invite/accept/remove pipeline for every resource kind, backed by the polymor
 ## Non-negotiables
 
 1. **Why is this resource valid?** The physical table is `collaborators` (`resource_id`, `resource_type`, `user_id`, `permission`, `status`, `accepted`). Never create per-kind share columns.
-2. **Canonical resource types** — always normalize before storage/query:
+2. **`workspace_members` is not a sharing mechanism.** It is a vestigial Appwrite-era table with no writer. It must never grant workspace visibility (see `listWorkspacesTurso`), workspace reads (`getWorkspaceTurso`), thread parent access, or form-submission access. Treating it as membership leaked other accounts' workspaces (and their objects) onto shared devices. Only `collaborators` grants access; `workspace_objects` rows record placement, not permission.
+3. **Canonical resource types** — always normalize before storage/query:
    `idea→note`, `task→goal`, `secret→vault`, `credential→vault`, `project→workspace`, `workflow→flow`.
    Supported: `note`, `goal`, `event`, `form`, `vault`, `workspace`, `flow`.
-3. **Pending ≠ access.** `verifyResourcePermissionSecure` (`lib/actions/secure-ops/shared.ts`) ignores invites with status `pending`/`declined`/`revoked`, and treats `accepted === false` as no access unless `status === 'accepted'`. Do not regress this.
-4. **Owner detection** is field-order based: `userId || creatorId || ownerId` on the resource row.
-5. **Manage rights**: owner, or a collaborator whose permission is `admin`. Viewers/editors cannot invite or remove others. Self-leave is always allowed.
-6. **Permission vocabulary**: `viewer` | `editor` | `admin` at the API surface; legacy `read`/`write` are still mapped in the permission checker (`read→viewer`, `write→editor`).
+4. **Pending ≠ access.** `verifyResourcePermissionSecure` (`lib/actions/secure-ops/shared.ts`) ignores invites with status `pending`/`declined`/`revoked`, and treats `accepted === false` as no access unless `status === 'accepted'`. Do not regress this.
+5. **Owner detection** is field-order based: `userId || creatorId || ownerId` on the resource row.
+6. **Manage rights**: owner, or a collaborator whose permission is `admin`. Viewers/editors cannot invite or remove others. Self-leave is always allowed.
+7. **Permission vocabulary**: `viewer` | `editor` | `admin` at the API surface; legacy `read`/`write` are still mapped in the permission checker (`read→viewer`, `write→editor`).
 
 ## Module map
 

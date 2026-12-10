@@ -47,6 +47,20 @@ The app is user-scoped. Switching or adding an account must not keep the previou
 - `EventsContext` resets its list on user change and guards async loads with the current user id.
 - `persistWorkspacesOfflineStore` writes only `kylrix_workspaces_${uid}`.
 
+## Workspace visibility (and the legacy-membership leak)
+
+**Symptom that must never return:** after switching accounts, the switcher showed the previous account's workspaces labelled "Shared", and their objects spilled into the new account.
+
+Root cause: `listWorkspacesTurso` unioned `workspace_members` and `project_objects` rows into the visible workspace list. `workspace_members` is a vestigial Appwrite-era table with **no writer** (real invites go to `collaborators`), so its rows merely co-linked accounts that had ever been signed in on the same device. Object join rows are a consequence of access, not evidence of it.
+
+Rules:
+
+- Workspace visibility = rows where `creator_id`/`owner_id` is in `resolveAllUserIds(uid)` **plus** `collaborators` rows (`resource_type='project'`) for the uid. Nothing else.
+- `getWorkspaceTurso`, thread parent access, and form-submission access must grant shared access only through accepted `collaborators` rows (same pending/declined/revoked filtering as `verifyResourcePermissionSecure`). Never add a `workspace_members` fallback.
+- `workspace_members` may still be used for non-authorization reads (chat fan-out recipient lists) and for legacy-row cleanup on workspace delete.
+- "(shared)" means exactly two things: an explicit invite (`collaborators`) or a public/invite link the account opened (`visited_shared_workspaces_${uid}`, written only by `registerSharedWorkspace`). It must never mean "owned by another account on this device".
+- `WorkspaceContext.refreshWorkspaces` treats a successful `listWorkspacesTurso` response as authoritative for foreign-owned rows: cached candidates not present in the server list and not owned/agentic are dropped. The rehydrate effect likewise restores only owned/agentic rows from cache; shares come from the server refresh or the visited-links cache.
+
 ## `/login` guard
 
 `app/login/LoginPageClient.tsx` renders the inline login panel only when `!isLoading && !user`; authenticated visitors are redirected to `/app` once. `LoginDrawer`'s session-verify effect also uses a one-shot `sessionRedirectRef` — without these, `close()`/`refreshUser` identity churn while authenticated causes an endless "checking session" spinner with no OAuth buttons.

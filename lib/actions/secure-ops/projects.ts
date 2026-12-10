@@ -230,19 +230,11 @@ async function assertFormSubmissionAccess(formId: string, actorId: string) {
   const form = rows[0];
   if (!form) throw new Error('Form not found');
   if (form.userId === actorId || form.creatorId === actorId) return;
+  // Only an explicit accepted collaborator shares a workspace; the legacy
+  // `workspace_members` table must not grant access across accounts.
   if (form.workspaceId) {
-    const { and } = await import('drizzle-orm');
-    const members = await db
-      .select({ id: schema.workspaceMembers.id })
-      .from(schema.workspaceMembers)
-      .where(
-        and(
-          eq(schema.workspaceMembers.workspaceId, form.workspaceId),
-          eq(schema.workspaceMembers.userId, actorId),
-        ),
-      )
-      .limit(1);
-    if (members.length > 0) return;
+    await assertWorkspaceAccess(form.workspaceId, actorId, 'viewer');
+    return;
   }
   throw new Error('Forbidden');
 }

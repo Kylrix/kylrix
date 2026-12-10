@@ -50,15 +50,23 @@ async function parentReadableBy(actorId: string, thread: any): Promise<boolean> 
     const row = rows[0];
     if (!row) return false;
     if (row.ownerId === actorId || row.creatorId === actorId || row.isPublic || row.isAgentic) return true;
-    const members = await db
-      .select({ id: schema.workspaceMembers.id })
-      .from(schema.workspaceMembers)
+    // Workspace membership is granted only through an accepted collaborator
+    // record. The legacy `workspace_members` table has no writer and must never
+    // grant access; it used to leak other accounts' workspaces on shared devices.
+    const collaborators = await db
+      .select({ status: schema.collaborators.status, accepted: schema.collaborators.accepted })
+      .from(schema.collaborators)
       .where(and(
-        eq(schema.workspaceMembers.workspaceId, parentId),
-        eq(schema.workspaceMembers.userId, actorId),
-      ))
-      .limit(1);
-    return members.length > 0;
+        eq(schema.collaborators.resourceId, parentId),
+        eq(schema.collaborators.resourceType, 'project'),
+        eq(schema.collaborators.userId, actorId),
+      ));
+    return collaborators.some((c) => {
+      const status = String(c.status || '').toLowerCase();
+      if (status === 'pending' || status === 'declined' || status === 'revoked') return false;
+      if (c.accepted === false || Number(c.accepted) === 0) return status === 'accepted';
+      return true;
+    });
   }
 
   if (kind === 'form') {

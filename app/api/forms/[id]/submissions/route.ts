@@ -49,17 +49,25 @@ export async function GET(
       if (!form.workspaceId) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const members = await db
-        .select({ id: schema.workspaceMembers.id })
-        .from(schema.workspaceMembers)
+      // Explicit accepted collaborators only; the legacy `workspace_members`
+      // table must not grant access across accounts.
+      const collaborators = await db
+        .select({ status: schema.collaborators.status, accepted: schema.collaborators.accepted })
+        .from(schema.collaborators)
         .where(
           and(
-            eq(schema.workspaceMembers.workspaceId, form.workspaceId),
-            eq(schema.workspaceMembers.userId, actorId),
+            eq(schema.collaborators.resourceId, form.workspaceId),
+            eq(schema.collaborators.resourceType, 'project'),
+            eq(schema.collaborators.userId, actorId),
           ),
-        )
-        .limit(1);
-      if (members.length === 0) {
+        );
+      const canView = collaborators.some((c) => {
+        const status = String(c.status || '').toLowerCase();
+        if (status === 'pending' || status === 'declined' || status === 'revoked') return false;
+        if (c.accepted === false || Number(c.accepted) === 0) return status === 'accepted';
+        return true;
+      });
+      if (!canView) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
     }

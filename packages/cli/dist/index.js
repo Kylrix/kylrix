@@ -29914,21 +29914,6 @@ var VAULT_ITEM_JSON_SCHEMA = {
     name: { type: "string" },
     itemType: { type: "string" },
     storageVersion: { type: "number" },
-    passkey: {
-      type: ["object", "null"],
-      properties: {
-        rpId: { type: "string" },
-        credentialId: { type: "string" },
-        privateKey: { type: "string" },
-        userHandle: { type: "string" },
-        signCount: { type: "number" },
-        transports: { type: "array", items: { type: "string" } },
-        aaguid: { type: ["string", "null"] },
-        algorithm: { type: ["number", "null"] },
-        backupEligible: { type: "boolean" },
-        backupState: { type: "boolean" }
-      }
-    },
     url: { type: ["string", "null"] },
     username: { type: ["string", "null"] },
     folderId: { type: ["string", "null"] },
