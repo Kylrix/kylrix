@@ -39,6 +39,7 @@
 - Transient symptoms seen in this stack: libsql/drizzle `Failed query: select ... from "user"` (one-off, retry passes) and undici `fetch failed` to Maileroo/Telegram. Both senders retry a network failure once (15s timeout each). If `notifyUser` reports `fetch failed`, retry before assuming credentials are wrong.
 - Turso schema drift: production `messages` was missing `channel_id` even though `turso-schema.sql` defines it, so every message insert (including the system inbox) failed with `no such column: "channel_id"`. Fixed 2026-12-05 with `ALTER TABLE messages ADD COLUMN channel_id TEXT` + `idx_messages_conv_channel`. If message inserts regress, compare `PRAGMA table_info(messages)` against `turso-schema.sql` first.
 - Never print secret values from `.env*`; report keys as present/absent and lengths only.
+- **Production OTP can silently succeed while delivery fails**: on 2026-12-10 the OTP endpoint returned `200 {"success":true}` while Vercel's `MAILEROO_API_KEY` was rejected by Maileroo with `401 invalid API key`. The emailOTP callback's return value is currently ignored, so the UI claimed a code was sent. Replaced the production key with the working domain sending key. When a user reports no email code, check production runtime logs for `[Auth] OTP email delivery failed` and Maileroo logs before changing auth logic.
 
 ## Product Terminology in Notifications (frontend rebrand)
 Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_invited`, `password_shared`, `message_streak`); only the copy shown to users changes:
