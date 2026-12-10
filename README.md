@@ -54,7 +54,7 @@ Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passke
 
 ### Run it yourself
 
-Self-hosting is one container and one local SQLite file. No Appwrite, MariaDB, or Redis.
+Self-hosting is one container and one local SQLite file.
 
 ```bash
 npm install -g @kylrix/cli   # install the CLI once
