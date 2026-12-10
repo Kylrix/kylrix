@@ -631,11 +631,19 @@ export async function toggleResourcePublicGuestSecure(params: {
       }).where(eq(schema.agenticSessions.id, resourceId));
       payloadPatch = { isPublic, isGuest, updatedAt: now };
     } else if (kind === 'workflow' || kind === 'flow') {
+      const rows = await db
+        .select({ ownerId: schema.workflows.ownerId })
+        .from(schema.workflows)
+        .where(eq(schema.workflows.id, resourceId))
+        .limit(1);
+      if (!rows[0] || rows[0].ownerId !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.workflows).set({
         isPublic,
         isGuest,
       }).where(eq(schema.workflows.id, resourceId));
       payloadPatch = { isPublic, isGuest, updatedAt: now };
+      cachePrefix = 'workflows';
+      cacheUserId = actor.$id;
     }
   } catch (dbErr: any) {
     if (dbErr?.message === 'Forbidden') throw dbErr;
@@ -701,6 +709,9 @@ export async function getResourcePublicGuestSecure(params: {
 }) {
   const { resourceType, resourceId } = params;
   const kind = String(resourceType);
+  const viewer = await getActor(params.jwt).catch(() => null);
+  const onlyIfOwner = (ownerId: string | null | undefined) =>
+    viewer?.$id && ownerId && viewer.$id === ownerId ? ownerId : null;
   try {
     if (kind === 'note' || kind === 'idea') {
       const rows = await db.select().from(schema.notes).where(eq(schema.notes.id, resourceId));
@@ -711,7 +722,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: shared,
           isGuest: shared,
           isPinned: Boolean(row.isPinned),
-          userId: row.userId,
+          userId: onlyIfOwner(row.userId),
         };
       }
     } else if (kind === 'goal' || kind === 'task') {
@@ -724,7 +735,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: meta.isPublic === true,
           isGuest: meta.isGuest === true,
           isPinned: meta.isPinned === true,
-          userId: row.userId,
+          userId: onlyIfOwner(row.userId),
         };
       }
     } else if (kind === 'credential' || kind === 'secret' || kind === 'totp') {
@@ -739,7 +750,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: meta.isPublic === true || meta.isShared === true,
           isGuest: meta.isGuest === true || meta.isShared === true,
           isPinned: meta.isPinned === true,
-          userId: row.userId,
+          userId: onlyIfOwner(row.userId),
         };
       }
     } else if (kind === 'workflow' || kind === 'flow') {
@@ -750,7 +761,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: Boolean(row.isPublic),
           isGuest: Boolean(row.isGuest),
           isPinned: false,
-          userId: row.ownerId || '',
+          userId: onlyIfOwner(row.ownerId),
         };
       }
     } else if (kind === 'form') {
@@ -761,7 +772,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: Boolean(row.isPublic),
           isGuest: Boolean(row.isPublic),
           isPinned: Boolean(row.isPinned),
-          userId: row.userId,
+          userId: onlyIfOwner(row.userId),
         };
       }
     } else if (kind === 'event') {
@@ -772,7 +783,7 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: Boolean(row.isPublic),
           isGuest: Boolean(row.isPublic),
           isPinned: Boolean(row.isPinned),
-          userId: row.userId,
+          userId: onlyIfOwner(row.userId),
         };
       }
     } else if (kind === 'project' || kind === 'workspace') {
@@ -783,7 +794,18 @@ export async function getResourcePublicGuestSecure(params: {
           isPublic: Boolean(row.isPublic),
           isGuest: Boolean(row.isPublic),
           isPinned: false,
-          userId: row.creatorId,
+          userId: onlyIfOwner(row.creatorId),
+        };
+      }
+    } else if (kind === 'agent_session' || kind === 'agentic') {
+      const rows = await db.select().from(schema.agenticSessions).where(eq(schema.agenticSessions.id, resourceId));
+      if (rows.length > 0) {
+        const row = rows[0];
+        return {
+          isPublic: Boolean(row.isPublic),
+          isGuest: Boolean(row.isGuest),
+          isPinned: false,
+          userId: onlyIfOwner(row.userId),
         };
       }
     }
@@ -791,11 +813,12 @@ export async function getResourcePublicGuestSecure(params: {
     console.warn('[getResourcePublicGuestSecure] Read warning:', err);
   }
 
+  // Unknown resources are never implicitly public.
   return {
-    isPublic: true,
-    isGuest: true,
+    isPublic: false,
+    isGuest: false,
     isPinned: false,
-    userId: 'user',
+    userId: null,
   };
 }
 
@@ -1171,6 +1194,40 @@ export async function getGlobalProfileStatusSecure(userId: string) {
   }
 }
 
+function relationTableForKind(kind: string) {
+  switch (kind.trim().toLowerCase()) {
+    case 'note':
+    case 'idea':
+      return schema.notes;
+    case 'goal':
+    case 'task':
+      return schema.goals;
+    case 'event':
+      return schema.events;
+    case 'form':
+      return schema.forms;
+    case 'vault':
+    case 'credential':
+    case 'secret':
+      return schema.vaultItems;
+    case 'totp':
+      return schema.totpSecrets;
+    default:
+      return null;
+  }
+}
+
+async function assertRelationOwnership(kind: string, id: string, userId: string) {
+  const table = relationTableForKind(kind);
+  if (!table) return;
+  const rows = await db
+    .select({ userId: (table as any).userId })
+    .from(table as any)
+    .where(eq((table as any).id, id))
+    .limit(1);
+  if (!rows[0] || rows[0].userId !== userId) throw new Error('Forbidden');
+}
+
 export async function attachObjectSecure(params: {
   parentId: string;
   parentKind: string;
@@ -1189,6 +1246,9 @@ export async function attachObjectSecure(params: {
     throw new Error('parentId, parentKind, childId and childKind are required');
   }
 
+  await assertRelationOwnership(parentKind, parentId, actor.$id);
+  await assertRelationOwnership(childKind, childId, actor.$id);
+
   const { and } = await import('drizzle-orm');
   const existing = await db
     .select({ id: schema.objects.id })
@@ -1198,6 +1258,7 @@ export async function attachObjectSecure(params: {
         eq(schema.objects.parentId, parentId),
         eq(schema.objects.childId, childId),
         eq(schema.objects.childKind, childKind),
+        eq(schema.objects.userId, actor.$id),
       ),
     )
     .limit(1);

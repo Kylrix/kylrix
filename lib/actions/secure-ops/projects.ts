@@ -47,6 +47,19 @@ async function assertWorkspaceOwner(workspaceId: string, userId: string) {
   }
 }
 
+async function assertWorkspaceAccess(
+  workspaceId: string,
+  userId: string,
+  minLevel: 'viewer' | 'editor' | 'admin',
+) {
+  const allowed = await shared
+    .verifyProjectPermission(workspaceId, userId, minLevel)
+    .catch(() => false);
+  if (!allowed) {
+    throw new Error('Forbidden');
+  }
+}
+
 export async function getPublicFormDataSecure(formId: string, jwt?: string) {
   let row: any = null;
 
@@ -141,6 +154,10 @@ export async function submitPublicFormDataSecure(input: {
   const live = Boolean(form.isPublic || form.isPublished || form.status === 'published');
   if (!live) throw new Error('This form is not accepting submissions.');
 
+  // Never trust a client-supplied submitter id; derive identity from the session.
+  const submitter = await getActor().catch(() => null);
+  const submitterId = submitter?.$id || null;
+
   const submissionId = `sub_${ulid()}`;
   const nowIso = new Date().toISOString();
 
@@ -155,7 +172,7 @@ export async function submitPublicFormDataSecure(input: {
   await db.insert(schema.formSubmissions).values({
     id: submissionId,
     formId,
-    submitterId: input.submitterId || null,
+    submitterId,
     payload: payloadStr,
     status: input.status || 'unread',
     metadata: metadataStr,
@@ -173,8 +190,8 @@ export async function submitPublicFormDataSecure(input: {
         dispatchEmail({
           eventType: 'form_response_submitted',
           sourceApp: 'flow',
-          actorName: input.submitterId || 'Anonymous',
-          actorId: input.submitterId || null,
+          actorName: submitterId || 'Anonymous',
+          actorId: submitterId || null,
           recipientIds: [ownerId],
           resourceId: formId,
           resourceTitle: form.title || 'Form',
@@ -192,7 +209,7 @@ export async function submitPublicFormDataSecure(input: {
     $id: submissionId,
     id: submissionId,
     formId,
-    submitterId: input.submitterId || null,
+    submitterId,
     payload: payloadStr,
     status: input.status || 'unread',
     metadata: metadataStr,
@@ -296,27 +313,41 @@ export async function deleteFormSubmissionSecure(submissionId: string, jwt?: str
   return { success: true };
 }
 
-export async function getPublicGoalDataSecure(goalId: string, _jwt?: string) {
-  const { getGoalTurso } = await import('@/lib/actions/turso-ops');
-  const tursoRes = await getGoalTurso(goalId);
-  if (tursoRes.success && tursoRes.row) {
-    const tr = tursoRes.row;
-    return JSON.parse(
-      JSON.stringify({
-        id: tr.id,
-        title: tr.title || 'Untitled goal',
-        description: tr.description || null,
-        status: tr.status || 'todo',
-        priority: tr.priority || 'medium',
-        dueDate: tr.dueDate || null,
-        userId: tr.userId || null,
-        isPublic: true,
-        isGuest: true,
-        updatedAt: tr.updatedAt,
-      })
-    );
-  }
-  return null;
+export async function getPublicGoalDataSecure(goalId: string, jwt?: string) {
+  const actor = await getActor(jwt).catch(() => null);
+  if (!actor?.$id) return null;
+
+  const rows = await db
+    .select()
+    .from(schema.goals)
+    .where(eq(schema.goals.id, goalId))
+    .limit(1);
+  const tr: any = rows[0];
+  if (!tr) return null;
+
+  const isOwner = tr.userId === actor.$id;
+  let meta: Record<string, any> = {};
+  try {
+    meta = typeof tr.metadata === 'string' ? JSON.parse(tr.metadata) : tr.metadata || {};
+  } catch {}
+  const isShared = Boolean(meta?.isPublic || meta?.isGuest);
+  // Drafts and private goals are only visible to their owner.
+  if (!isOwner && !isShared) return null;
+
+  return JSON.parse(
+    JSON.stringify({
+      id: tr.id,
+      title: tr.title || 'Untitled goal',
+      description: tr.description || null,
+      status: tr.status || 'todo',
+      priority: tr.priority || 'medium',
+      dueDate: tr.dueDate || null,
+      userId: isOwner ? tr.userId : null,
+      isPublic: isShared,
+      isGuest: isShared,
+      updatedAt: tr.updatedAt,
+    })
+  );
 }
 
 export async function createAccountEventSecure(params: any, jwt?: string) {
@@ -448,7 +479,7 @@ export async function updateProjectSecure(projectId: string, data: any, _permiss
   // privacy/metadata toggles.
   const patch: Record<string, any> = { id: projectId, creatorId: actor.$id, updatedAt: now };
   for (const key of [
-    'title', 'name', 'description', 'summary', 'slug', 'inviteCode', 'status',
+    'title', 'name', 'description', 'summary', 'slug', 'status',
     'visibility', 'parentProjectId', 'kind', 'dek', 'isPublic', 'isAgentic',
     'isLocked', 'privacyMode', 'metadata',
   ]) {
@@ -506,6 +537,8 @@ export async function addObjectToProjectSecure(
     throw new Error('Unauthorized: Session expired or invalid');
   }
 
+  await assertWorkspaceAccess(projectId, actor.$id, 'editor');
+
   const { upsertWorkspaceObjectTurso } = await import('@/lib/actions/turso-ops');
 
   // Autosave calls this on every write. Reuse the existing join row instead of
@@ -525,6 +558,51 @@ export async function addObjectToProjectSecure(
   if (existing.length > 0) {
     const id = existing[0].id;
     return JSON.parse(JSON.stringify({ $id: id, id, workspaceId: projectId, entityKind, entityId }));
+  }
+
+  // Only the row's own user may introduce it into a workspace, so an editor
+  // cannot pull another user's entity into a tenant by guessing its id.
+  const entityTable = (() => {
+    switch (String(entityKind || '').trim().toLowerCase()) {
+      case 'note':
+      case 'idea':
+      case 'notes':
+      case 'ideas':
+        return schema.ideas;
+      case 'task':
+      case 'goal':
+      case 'tasks':
+      case 'goals':
+        return schema.goals;
+      case 'event':
+      case 'events':
+      case 'calendar_event':
+        return schema.events;
+      case 'form':
+      case 'forms':
+        return schema.forms;
+      case 'credential':
+      case 'vault_item':
+      case 'credentials':
+      case 'vault_items':
+        return schema.vaultItems;
+      case 'totp':
+      case 'totp_secret':
+      case 'totp_secrets':
+        return schema.totpSecrets;
+      default:
+        return null;
+    }
+  })();
+  if (entityTable) {
+    const entityRows = await db
+      .select({ userId: (entityTable as any).userId })
+      .from(entityTable as any)
+      .where(eq((entityTable as any).id, entityId))
+      .limit(1);
+    if (!entityRows[0] || entityRows[0].userId !== actor.$id) {
+      throw new Error('Forbidden');
+    }
   }
 
   const id = ulid();
@@ -560,6 +638,7 @@ export async function listProjectTaggedResourcesSecure(
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
+  await assertWorkspaceAccess(projectId, actor.$id, 'viewer');
   const { listWorkspaceTaggedResources } = await import('@/lib/workspaces/workspace-payloads');
   return await listWorkspaceTaggedResources(projectId);
 }
@@ -571,6 +650,7 @@ export async function listProjectObjectsByKindSecure(
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
+  await assertWorkspaceAccess(workspaceId, actor.$id, 'viewer');
   const { listWorkspaceObjectsByKind } = await import('@/lib/workspaces/workspace-payloads');
   return await listWorkspaceObjectsByKind(workspaceId, entityKind);
 }
@@ -627,6 +707,14 @@ export async function removeObjectFromProjectSecure(objectId: string, jwt?: stri
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
+  const rows = await db
+    .select({ workspaceId: schema.projectObjects.workspaceId })
+    .from(schema.projectObjects)
+    .where(eq(schema.projectObjects.id, objectId))
+    .limit(1);
+  if (!rows[0]) return { success: true };
+  await assertWorkspaceAccess(rows[0].workspaceId, actor.$id, 'editor');
+
   await db.delete(schema.projectObjects).where(eq(schema.projectObjects.id, objectId));
   try {
     const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
@@ -681,6 +769,7 @@ export async function createFormSecure(data: any, jwt?: string) {
   }
   const createWorkspaceId = payload.workspaceId ?? payload.projectId ?? null;
   if (createWorkspaceId) {
+    await assertWorkspaceAccess(createWorkspaceId, actor.$id, 'editor');
     payload.isWorkspace = true;
     payload.workspaceId = createWorkspaceId;
   } else if (payload.isWorkspace === false) {
@@ -739,6 +828,11 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   if (personalIntent) {
     patch.isWorkspace = false;
     patch.workspaceId = null;
+  } else {
+    const targetWorkspace = patch.workspaceId ?? patch.projectId;
+    if (typeof targetWorkspace === 'string' && targetWorkspace) {
+      await assertWorkspaceAccess(targetWorkspace, actor.$id, 'editor');
+    }
   }
 
   await upsertFormTurso(patch as any);
@@ -808,6 +902,7 @@ export async function createEventSecure(data: any, jwt?: string) {
   }
   const createWorkspaceId = payload.workspaceId ?? payload.projectId ?? null;
   if (createWorkspaceId) {
+    await assertWorkspaceAccess(createWorkspaceId, actor.$id, 'editor');
     payload.isWorkspace = true;
     payload.workspaceId = createWorkspaceId;
   } else if (payload.isWorkspace === false) {
@@ -840,6 +935,12 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
     'isPinned', 'source',
   ]) {
     if (data?.[key] !== undefined) patch[key] = data[key];
+  }
+
+  for (const targetWorkspace of [patch.workspaceId, patch.projectId]) {
+    if (typeof targetWorkspace === 'string' && targetWorkspace) {
+      await assertWorkspaceAccess(targetWorkspace, actor.$id, 'editor');
+    }
   }
 
   await upsertEventTurso(patch as any);
@@ -887,6 +988,14 @@ export async function convertResponseToGoalSecure(submissionId: string, jwt?: st
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
+  const submissionRows = await db
+    .select({ formId: schema.formSubmissions.formId })
+    .from(schema.formSubmissions)
+    .where(eq(schema.formSubmissions.id, submissionId))
+    .limit(1);
+  if (!submissionRows[0]) throw new Error('Submission not found');
+  await assertFormSubmissionAccess(submissionRows[0].formId, actor.$id);
+
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
   const id = ulid();
   await upsertGoalTurso({
@@ -902,6 +1011,26 @@ export async function convertResponseToGoalSecure(submissionId: string, jwt?: st
 export async function initGoalDiscussionSecure(taskId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
+
+  const goalRows = await db
+    .select({ userId: schema.goals.userId })
+    .from(schema.goals)
+    .where(eq(schema.goals.id, taskId))
+    .limit(1);
+  if (!goalRows[0]) throw new Error('Goal not found');
+  if (goalRows[0].userId !== actor.$id) {
+    let meta: Record<string, any> = {};
+    const metaRows = await db
+      .select({ metadata: schema.goals.metadata })
+      .from(schema.goals)
+      .where(eq(schema.goals.id, taskId))
+      .limit(1);
+    try {
+      const raw = metaRows[0]?.metadata;
+      meta = typeof raw === 'string' ? JSON.parse(raw) : raw || {};
+    } catch {}
+    if (!meta?.isPublic && !meta?.isGuest) throw new Error('Forbidden');
+  }
 
   const { ThreadService } = await import('@/lib/services/threads');
   const { thread, created } = await ThreadService.getOrCreate({
@@ -929,6 +1058,9 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
   const id = data?.$id || data?.id || ulid();
   const workspaceId = data?.projectId || data?.workspaceId || null;
   await assertRowOwner(schema.goals, id, actor.$id, 'Goal');
+  if (workspaceId) {
+    await assertWorkspaceAccess(String(workspaceId), actor.$id, 'editor');
+  }
 
   const { buildGoalMetadata } = await import('@/lib/goals/metadata');
   await upsertGoalTurso({
@@ -985,6 +1117,13 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
   } else if (patch.projectId !== undefined && patch.workspaceId === undefined) {
     patch.workspaceId = patch.projectId;
   }
+  if (!personalIntent) {
+    for (const targetWorkspace of [patch.workspaceId, patch.projectId]) {
+      if (typeof targetWorkspace === 'string' && targetWorkspace) {
+        await assertWorkspaceAccess(targetWorkspace, actor.$id, 'editor');
+      }
+    }
+  }
 
   await upsertGoalTurso(patch as any);
 
@@ -1023,7 +1162,7 @@ export async function resolveWorkspaceShareAccessSecure(workspaceId: string, jwt
   };
 }
 
-export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?: string, explicitCode?: string) {
+export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?: string, _explicitCode?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
@@ -1031,7 +1170,11 @@ export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?:
     await ensurePersonalWorkspaceSecure(jwt);
   }
 
-  const newCode = explicitCode || ulid();
+  // The invite code is a bearer capability: only the owner may rotate it, and
+  // the new code must always be server-generated.
+  await assertWorkspaceOwner(workspaceId, actor.$id);
+
+  const newCode = ulid();
   await db
     .update(schema.projects)
     .set({ inviteCode: newCode, updatedAt: new Date().toISOString() })
@@ -1128,6 +1271,8 @@ export async function getSharedWorkspaceEntitiesSecure(
 ) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
+
+  await assertWorkspaceAccess(workspaceId, actor.$id, 'viewer');
 
   const { listSharedWorkspaceEntities } = await import('@/lib/workspaces/workspace-payloads');
   const rows = await listSharedWorkspaceEntities(workspaceId, entityKind);

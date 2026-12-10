@@ -63,14 +63,24 @@ export async function verifyOAuthAccessToken(token: string): Promise<VerifiedOAu
   try {
     const { db } = await import('@/lib/db');
     const { jwks: jwksTable } = await import('@/lib/db/schema');
-    const [keyRow] = await db.select().from(jwksTable).limit(1);
-    if (keyRow?.publicKey) {
-      const { importJWK } = await import('jose');
-      const parsedKey = JSON.parse(keyRow.publicKey);
-      const key = await importJWK(parsedKey, parsedKey.alg || 'EdDSA');
-      const { payload } = await jwtVerify(token, key);
-      const sub = typeof payload.sub === 'string' ? payload.sub : '';
-      if (sub) {
+    const { BETTER_AUTH_BASE_URL } = await import('@/lib/auth/base-url');
+    const { importJWK } = await import('jose');
+    const rows = await db.select().from(jwksTable).limit(10);
+
+    for (const keyRow of rows) {
+      if (!keyRow.publicKey) continue;
+      try {
+        const parsedKey = JSON.parse(keyRow.publicKey);
+        // Never trust the token-selected algorithm: pin to the stored key's alg
+        // and require the issuer this deployment actually mints.
+        const alg = typeof parsedKey.alg === 'string' ? parsedKey.alg : 'EdDSA';
+        const key = await importJWK(parsedKey, alg);
+        const { payload } = await jwtVerify(token, key, {
+          algorithms: [alg],
+          issuer: BETTER_AUTH_BASE_URL,
+        });
+        const sub = typeof payload.sub === 'string' ? payload.sub : '';
+        if (!sub) continue;
         const clientId =
           typeof (payload as any).client_id === 'string' ? String((payload as any).client_id) : '';
         const scopeRaw = typeof payload.scope === 'string' ? payload.scope : '';
@@ -79,6 +89,8 @@ export async function verifyOAuthAccessToken(token: string): Promise<VerifiedOAu
           .map((s) => s.trim())
           .filter(Boolean);
         return { userId: sub, clientId, scopes, payload };
+      } catch {
+        // Try the next rotation key.
       }
     }
   } catch {

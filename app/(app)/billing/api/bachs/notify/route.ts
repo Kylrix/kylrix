@@ -6,7 +6,7 @@ import { calculateStackedSubscriptionCredit } from '@/lib/billing/subscription-s
 import { notifySubscriptionActivated, notifyGiftSubscriptionActivated } from '@/lib/billing/subscription-notifications';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
 import { verifyBachsWebhookSignature } from '@/lib/billing/bachs-webhook-verify';
-import { getBlockBeePendingCheckout, markBlockBeePendingCheckoutConsumed } from '@/lib/services/internal/blockbee-pending-checkout';
+import { getBlockBeePendingCheckout, acquireBlockBeeIpnLock, releaseBlockBeeIpnLock, markBlockBeePendingCheckoutConsumed } from '@/lib/services/internal/blockbee-pending-checkout';
 import { SponsorshipService } from '@/lib/services/sponsorship-service';
 import type { BadgeTier } from '@/lib/types/badges';
 
@@ -59,12 +59,23 @@ export async function POST(req: Request) {
   }
 
   const pending = await getBlockBeePendingCheckout(checkoutId);
-  const metadata = eventData.metadata || pending?.meta || {};
-  const payerUserId = metadata.userId || pending?.meta?.payerUserId;
-  const planId = metadata.planId || pending?.meta?.planId || 'PRO_MONTH';
-  const months = parseInt(String(metadata.months || pending?.meta?.months || '1'), 10) || 1;
-  const giftRecipientId = metadata.giftRecipientId || pending?.meta?.giftRecipientId || null;
-  const giftRecipientName = metadata.giftRecipientName || pending?.meta?.giftRecipientName || null;
+  if (!pending) {
+    console.error(`[Bachs Webhook] No registered checkout intent for checkoutId=${checkoutId} — refusing fulfillment`);
+    return new Response(JSON.stringify({ received: true, status: 'unknown_checkout' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Fulfillment values come exclusively from the stored checkout intent. The
+  // signed webhook body is only trusted for the provider-side event facts
+  // (type, payment status, amount actually collected).
+  const meta = pending.meta;
+  const payerUserId = meta.payerUserId;
+  const planId = meta.planId || 'PRO_MONTH';
+  const months = Number(meta.months) || 1;
+  const giftRecipientId = meta.giftRecipientId || null;
+  const giftRecipientName = meta.giftRecipientName || null;
   const targetUserId = giftRecipientId || payerUserId;
   const isGift = Boolean(giftRecipientId && giftRecipientId !== payerUserId);
 
@@ -76,22 +87,37 @@ export async function POST(req: Request) {
     });
   }
 
-  const amountUsd =
-    parseFloat(String(eventData.amount || eventData?.pricing?.amount || pending?.meta?.expectedAmountUsd || '0')) || 0;
+  const expectedAmountUsd = Number(meta.expectedAmountUsd) || 0;
+  const collectedUsd =
+    parseFloat(String(eventData.amount || eventData?.pricing?.amount || '')) || expectedAmountUsd;
+  if (expectedAmountUsd > 0 && collectedUsd + 0.01 < expectedAmountUsd) {
+    console.warn(
+      `[Bachs Webhook] Collected ${collectedUsd} below expected ${expectedAmountUsd} for checkoutId=${checkoutId} — refusing fulfillment`,
+    );
+    return new Response(JSON.stringify({ received: true, status: 'underpaid' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const amountUsd = collectedUsd;
+
+  const lock = await acquireBlockBeeIpnLock(checkoutId, payerUserId);
+  if (lock === 'skip') {
+    return new Response(JSON.stringify({ received: true, fulfilled: true, alreadyProcessed: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (lock === 'retry') {
+    return new Response('retry', { status: 503 });
+  }
 
   let couponMeta: Record<string, any> = {};
   try {
-    couponMeta = JSON.parse(String(pending?.meta?.couponId || metadata.couponId || '{}'));
+    couponMeta = JSON.parse(String(meta.couponId || '{}'));
   } catch {}
 
   if (String(planId).toUpperCase().startsWith('SPONSOR_') || couponMeta.isSponsorship) {
-    if (pending?.doc?.status === 'completed') {
-      return new Response(JSON.stringify({ received: true, fulfilled: true, alreadyProcessed: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
     try {
       const resolvedTier = (couponMeta.tier || String(planId).replace('SPONSOR_', '').toLowerCase() || 'supporter') as BadgeTier;
       const sponsorUserId = payerUserId && payerUserId !== 'guest_sponsor' ? payerUserId : null;
@@ -99,7 +125,7 @@ export async function POST(req: Request) {
       await SponsorshipService.recordCompletedSponsorship({
         userId: sponsorUserId,
         sponsorName: giftRecipientName,
-        sponsorMessage: pending?.meta?.giftMessage || null,
+        sponsorMessage: meta.giftMessage || null,
         sponsorUrl: couponMeta.sponsorUrl || null,
         sponsorEmail: couponMeta.sponsorEmail || null,
         amount: amountUsd,
@@ -124,6 +150,7 @@ export async function POST(req: Request) {
       });
     } catch (error: any) {
       console.error('[Bachs Webhook] Failed to fulfill sponsorship:', error);
+      await releaseBlockBeeIpnLock(checkoutId);
       return new Response('Internal error', { status: 500 });
     }
   }
@@ -195,7 +222,7 @@ export async function POST(req: Request) {
       amountUsd: `$${amountUsd.toFixed(2)}`,
       status: 'completed',
       provider: 'bachs',
-      couponId: metadata.couponId || null,
+      couponId: meta.couponId || null,
       metadata: JSON.stringify({
         completedAt: now,
         isGift,
@@ -235,6 +262,7 @@ export async function POST(req: Request) {
     });
   } catch (error: any) {
     console.error('[Bachs Webhook] Error fulfilling subscription:', error);
+    await releaseBlockBeeIpnLock(checkoutId);
     return new Response('Internal error', { status: 500 });
   }
 }

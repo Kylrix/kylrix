@@ -18,10 +18,12 @@ export function verifyBachsWebhookSignature(
 ): boolean {
   const signingSecret = (secret || process.env.BACHS_WEBHOOK_SECRET || '').trim();
   if (!signingSecret) {
-    if (process.env.NODE_ENV !== 'production' || process.env.BACHS_ALLOW_UNSIGNED_WEBHOOKS === 'true') {
-      return true;
-    }
-    return false;
+    // Fail closed everywhere except an explicit local-dev opt-in. A deployed
+    // environment without the secret must never accept unsigned payloads.
+    return (
+      process.env.NODE_ENV === 'development' &&
+      process.env.BACHS_ALLOW_UNSIGNED_WEBHOOKS === 'true'
+    );
   }
 
   const getHeader = (name: string): string => {

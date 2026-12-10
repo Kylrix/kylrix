@@ -36,7 +36,7 @@ export async function listWorkflowsAction(jwt?: string) {
     const actor = await getActor(jwt);
     if (!actor?.$id) throw new Error('Unauthorized');
 
-    const list = await WorkflowDbService.listWorkflows();
+    const list = await WorkflowDbService.listWorkflows(actor.$id);
     return { success: true, data: list };
   } catch (err: any) {
     console.error('[listWorkflowsAction] Exception:', err);

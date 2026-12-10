@@ -181,8 +181,25 @@ export async function getNoteInheritedFileBlobSecure(
   };
 }
 
+async function noteAcceptsPublicEngagement(noteId: string): Promise<boolean> {
+  const rows = await db
+    .select({
+      isPublic: schema.ideas.isPublic,
+      isPublished: schema.ideas.isPublished,
+      isGuest: schema.ideas.isGuest,
+    })
+    .from(schema.ideas)
+    .where(eq(schema.ideas.id, noteId))
+    .limit(1);
+  const note = rows[0];
+  return Boolean(note && (note.isPublic || note.isPublished || note.isGuest));
+}
+
 export async function getPublicNoteCommentsSecure(noteId: string) {
   try {
+    if (!(await noteAcceptsPublicEngagement(noteId))) {
+      return { rows: [] };
+    }
     const rows = await db
       .select()
       .from(schema.comments)
@@ -204,6 +221,9 @@ export async function getPublicNoteCommentsSecure(noteId: string) {
 
 export async function getPublicNoteReactionsSecure(noteId: string, targetId?: string, targetType?: string) {
   try {
+    if (!(await noteAcceptsPublicEngagement(noteId))) {
+      return { rows: [] };
+    }
     const rows = await db
       .select()
       .from(schema.reactions)

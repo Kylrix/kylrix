@@ -11,6 +11,25 @@ function isTeamsTierAllowed(prefs: Record<string, unknown> | null | undefined): 
   return tier === 'TEAMS' || tier === 'ORG' || tier === 'LIFETIME';
 }
 
+async function getTeamRoles(teams: any, teamId: string, userId: string): Promise<string[]> {
+  const res = await teams.listMemberships(teamId);
+  const membership = (res.memberships || []).find((m: any) => m.userId === userId);
+  return Array.isArray(membership?.roles) ? membership.roles : [];
+}
+
+async function requireTeamRole(
+  teams: any,
+  teamId: string,
+  userId: string,
+  allowed: string[],
+): Promise<string[]> {
+  const roles = await getTeamRoles(teams, teamId, userId);
+  if (!roles.some((role) => allowed.includes(role))) {
+    throw new Error('Forbidden: you do not have permission to manage this team.');
+  }
+  return roles;
+}
+
 export async function listMyTeamsSecure(jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) {
@@ -24,7 +43,12 @@ export async function listMyTeamsSecure(jwt?: string) {
   const { teams } = createSystemClient();
   try {
     const res = await teams.list([Query.orderDesc('$createdAt'), Query.limit(100)]);
-    return { success: true, teams: res.teams };
+    const visible: any[] = [];
+    for (const team of res.teams || []) {
+      const roles = await getTeamRoles(teams, team.$id, actor.$id).catch(() => []);
+      if (roles.length > 0) visible.push({ ...team, roles });
+    }
+    return { success: true, teams: visible };
   } catch (err: any) {
     console.error('[listMyTeamsSecure] Error:', err);
     throw new Error(err?.message || 'Failed to list teams');
@@ -69,6 +93,7 @@ export async function deleteNativeTeamSecure(teamId: string, jwt?: string) {
 
   const { teams } = createSystemClient();
   try {
+    await requireTeamRole(teams, teamId, actor.$id, ['owner']);
     await teams.delete(teamId);
     return { success: true };
   } catch (err: any) {
@@ -89,6 +114,10 @@ export async function getTeamMembershipsSecure(teamId: string, jwt?: string) {
 
   const { teams } = createSystemClient();
   try {
+    const roles = await getTeamRoles(teams, teamId, actor.$id);
+    if (roles.length === 0) {
+      throw new Error('Forbidden: you are not a member of this team.');
+    }
     const res = await teams.listMemberships(teamId);
     return { success: true, memberships: res.memberships };
   } catch (err: any) {
@@ -116,7 +145,11 @@ export async function addTeamMemberSecure(input: {
 
   const { teams } = createSystemClient();
   try {
+    const callerRoles = await requireTeamRole(teams, input.teamId, actor.$id, ['owner', 'admin']);
     const roles = input.roles && input.roles.length > 0 ? input.roles : ['member'];
+    if (roles.includes('owner') && !callerRoles.includes('owner')) {
+      throw new Error('Forbidden: only a team owner can grant the owner role.');
+    }
     const membership = await teams.createMembership(
       input.teamId,
       roles,
@@ -143,6 +176,7 @@ export async function removeTeamMemberSecure(teamId: string, membershipId: strin
 
   const { teams } = createSystemClient();
   try {
+    await requireTeamRole(teams, teamId, actor.$id, ['owner', 'admin']);
     await teams.deleteMembership(teamId, membershipId);
     return { success: true };
   } catch (err: any) {

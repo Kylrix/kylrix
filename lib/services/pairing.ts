@@ -154,6 +154,20 @@ function parseMeta(record: MemoryPairingRecord): Record<string, any> {
   }
 }
 
+// Device pairing is initiated by unauthenticated clients, so the approver must
+// never be able to hand out credential-management, billing, or admin powers.
+const PAIRING_BLOCKED_SCOPES = new Set([
+  'pats:read',
+  'pats:write',
+  'agents:provision',
+  'admin:keys',
+  'billing:write',
+]);
+
+function sanitizePairingScopes(input: unknown) {
+  return normalizeScopes(input).filter((scope) => !PAIRING_BLOCKED_SCOPES.has(scope));
+}
+
 export const PairingService = {
   async requestPairing(
     input: any,
@@ -167,7 +181,7 @@ export const PairingService = {
 
     const clientName = input.clientName || 'Kylrix Client';
     const clientType = input.clientType || 'cli';
-    const requestedScopes = normalizeScopes(input.requestedScopes);
+    const requestedScopes = sanitizePairingScopes(input.requestedScopes);
 
     const verificationUri = `${baseUrl}/pair`;
     const verificationUriComplete = `${baseUrl}/pair?code=${encodeURIComponent(userCode)}`;
@@ -266,30 +280,26 @@ export const PairingService = {
       return { ok: true };
     }
 
-    const scopes = params.grantedScopes && params.grantedScopes.length > 0
-      ? normalizeScopes(params.grantedScopes)
-      : record.requestedScopes;
+    const requested = sanitizePairingScopes(record.requestedScopes);
+    const granted = sanitizePairingScopes(params.grantedScopes || []);
+    const scopes = granted.length > 0
+      ? granted.filter((scope) => requested.includes(scope))
+      : requested;
 
-    const finalScopes = scopes.length > 0 ? scopes : normalizeScopes(['*']);
+    if (scopes.length === 0) {
+      return { ok: false, error: 'No acceptable scopes were requested for this pairing session.' };
+    }
+
     const meta = parseMeta(record);
-
-    const clientName = meta.clientName || 'Paired Client';
-    const { token, pat } = await PatService.create({
-      userId: params.userId,
-      name: `${clientName} (Punch Grant)`,
-      scopes: finalScopes,
-      keyCategory: 'punch_token',
-    });
 
     record.userId = params.userId;
     record.status = 'approved';
     record.decidedAt = new Date().toISOString();
+    // The raw bearer is minted on the first device poll and is never persisted.
     record.requestMeta = JSON.stringify({
       ...meta,
-      punchToken: token,
-      punchPatId: pat.id,
       grantedUserId: params.userId,
-      grantedScopes: finalScopes,
+      grantedScopes: scopes,
     });
 
     await persistRecord(record);
@@ -350,23 +360,34 @@ export const PairingService = {
 
     if (record.status === 'approved') {
       const meta = parseMeta(record);
-
-      const punchToken = meta.punchToken;
-      if (!punchToken || punchToken === '[exchanged]') {
+      if (meta.exchangedAt) {
         return { status: 'access_denied', error: 'Pairing grant has already been exchanged' };
       }
 
-      meta.punchToken = '[exchanged]';
+      const scopes = sanitizePairingScopes(meta.grantedScopes || record.requestedScopes);
+      if (scopes.length === 0) {
+        return { status: 'access_denied', error: 'Pairing grant has no acceptable scopes' };
+      }
+
+      const clientName = meta.clientName || 'Paired Client';
+      const { token, pat } = await PatService.create({
+        userId: record.userId || meta.grantedUserId,
+        name: `${clientName} (Punch Grant)`,
+        scopes,
+        keyCategory: 'punch_token',
+      });
+
+      meta.punchPatId = pat.id;
       meta.exchangedAt = new Date().toISOString();
       record.requestMeta = JSON.stringify(meta);
       await persistRecord(record);
 
       return {
         status: 'approved',
-        token: punchToken,
+        token,
         tokenType: 'Bearer',
         userId: record.userId || 'user',
-        scopes: meta.grantedScopes || record.requestedScopes,
+        scopes,
       };
     }
 

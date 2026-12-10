@@ -125,13 +125,12 @@ export const WorkflowDbService = {
     return id;
   },
 
-  async listWorkflows(): Promise<StoredWorkflow[]> {
+  async listWorkflows(userId?: string): Promise<StoredWorkflow[]> {
     try {
-      const rows = await db
-        .select()
-        .from(schema.workflows)
-        .orderBy(desc(schema.workflows.createdAt))
-        .limit(200);
+      const base = db.select().from(schema.workflows);
+      const rows = userId
+        ? await base.where(eq(schema.workflows.ownerId, userId)).orderBy(desc(schema.workflows.createdAt)).limit(200)
+        : await base.orderBy(desc(schema.workflows.createdAt)).limit(200);
       return rows.map(mapRow);
     } catch {
       return [];

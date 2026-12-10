@@ -125,12 +125,31 @@ function checkShield(
 }
 
 export function getClientIp(req: NextRequest | Request): string {
-  const forwarded =
-    req.headers.get('x-forwarded-for') ||
-    req.headers.get('x-vercel-forwarded-for') ||
-    req.headers.get('cf-connecting-ip');
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'unknown';
-  return req.headers.get('x-real-ip') || 'unknown';
+  // Prefer platform-managed headers. On Vercel, x-vercel-forwarded-for is set by
+  // the edge and cannot be overridden by the client.
+  const vercel = req.headers.get('x-vercel-forwarded-for');
+  if (vercel) return normalizeIp(vercel.split(',')[0]);
+
+  const cf = req.headers.get('cf-connecting-ip');
+  if (cf) return normalizeIp(cf);
+
+  const real = req.headers.get('x-real-ip');
+  if (real) return normalizeIp(real);
+
+  // Proxies append the address they saw, so the last hop is the one set by the
+  // trusted proxy; the leftmost value is client-controlled and spoofable.
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const hops = forwarded.split(',');
+    return normalizeIp(hops[hops.length - 1]);
+  }
+
+  return 'unknown';
+}
+
+function normalizeIp(value: string | undefined | null): string {
+  const cleaned = String(value || '').trim().replace(/[^\w.:[\]-]/g, '');
+  return cleaned.slice(0, 64) || 'unknown';
 }
 
 export function enforceApiIpShield(req: NextRequest | Request): ShieldVerdict {

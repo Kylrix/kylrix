@@ -94,30 +94,22 @@ async function logBillingWebhookCall(params: {
   }
 }
 
-function parseWebhookParams(rawBody: string, reqUrl: URL): URLSearchParams {
+function parseWebhookParams(rawBody: string): URLSearchParams {
   const trimmed = rawBody.trim();
-  let bodyParams: URLSearchParams;
   if (trimmed.startsWith('{')) {
     try {
       const j = JSON.parse(trimmed) as Record<string, unknown>;
-      bodyParams = new URLSearchParams();
+      const params = new URLSearchParams();
       for (const [k, v] of Object.entries(j)) {
         if (v === undefined || v === null) continue;
-        bodyParams.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+        params.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
       }
+      return params;
     } catch {
-      bodyParams = new URLSearchParams(trimmed);
+      return new URLSearchParams(trimmed);
     }
-  } else {
-    bodyParams = new URLSearchParams(trimmed);
   }
-
-  if (!bodyParams.get('payment_id') && !bodyParams.get('order_id')) {
-    const merged = new URLSearchParams(bodyParams);
-    reqUrl.searchParams.forEach((v, k) => merged.set(k, v));
-    return merged;
-  }
-  return bodyParams;
+  return new URLSearchParams(trimmed);
 }
 
 function parsePaidUsd(params: URLSearchParams): number {
@@ -143,7 +135,6 @@ function paymentLooksComplete(params: URLSearchParams): boolean {
 }
 
 export async function POST(req: Request) {
-  const reqUrl = new URL(req.url);
   let rawBody = '';
   try {
     rawBody = await req.text();
@@ -168,7 +159,7 @@ export async function POST(req: Request) {
     console.warn('[BlockBee IPN] BLOCKBEE_ALLOW_UNSIGNED_WEBHOOKS=true — signatures NOT verified');
   }
 
-  const params = parseWebhookParams(rawBody || '', reqUrl);
+  const params = parseWebhookParams(rawBody || '');
 
   const paymentId = String(params.get('payment_id') || '').trim();
   if (!paymentId) {

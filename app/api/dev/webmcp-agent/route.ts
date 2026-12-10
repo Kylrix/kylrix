@@ -5,15 +5,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function isAllowed(req: NextRequest): boolean {
-  if (process.env.NODE_ENV === 'production') return false;
+  if (process.env.NODE_ENV !== 'development') return false;
   const host = req.headers.get('host') || '';
   const ip = req.headers.get('x-forwarded-for') || '';
   return (
     host.startsWith('localhost') ||
     host.startsWith('127.0.0.1') ||
     ip === '127.0.0.1' ||
-    ip === '::1' ||
-    process.env.NODE_ENV === 'development'
+    ip === '::1'
   );
 }
 

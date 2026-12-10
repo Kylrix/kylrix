@@ -173,6 +173,19 @@ function forbidden(message: string): never {
 }
 
 /**
+ * Write-side workspace boundary. `enforceWorkspaceJailing` only constrains
+ * jailed tokens and returns arbitrary ids for user PATs, so every mutation that
+ * accepts a workspace id must also prove editor access.
+ */
+async function assertWorkspaceWriteAccess(actor: ApiActor, workspaceId: string | null | undefined) {
+  if (!workspaceId) return;
+  if (isWorkspaceJailed(actor)) return;
+  const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+  const canEdit = await verifyProjectPermission(workspaceId, actor.userId, 'editor').catch(() => false);
+  if (!canEdit) forbidden('Insufficient permissions on workspace');
+}
+
+/**
  * Sealed-read shapes for agent keys (?sealed=1): non-secret metadata plus the
  * raw field ciphertexts under `sealed`. The MEK-wrapped DEK is never returned —
  * the agent cannot use it and does not need it.
@@ -789,12 +802,13 @@ export const ApiResources = {
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Creating personal ideas is forbidden for jailed workspace actors');
     }
+    await assertWorkspaceWriteAccess(actor, wsId);
     const tables = systemTables();
     const now = new Date().toISOString();
     const noteId = ulid();
 
-    const isPublic = body?.isPublic !== undefined ? Boolean(body.isPublic) : true;
-    const isGuest = body?.isGuest !== undefined ? Boolean(body.isGuest) : (body?.isPublic !== undefined ? Boolean(body.isPublic) : true);
+    const isPublic = body?.isPublic !== undefined ? Boolean(body.isPublic) : false;
+    const isGuest = body?.isGuest !== undefined ? Boolean(body.isGuest) : false;
 
     const cleanTags = await ensureTagsExist(tables, actor.userId, body?.tags as any[]);
     const category =
@@ -802,7 +816,7 @@ export const ApiResources = {
       (body?.category != null ? String(body.category).trim() : '') ||
       null;
 
-    const permissions = wsId || isPublic || isGuest
+    const permissions = isPublic || isGuest
       ? [
           Permission.read(Role.any()),
           Permission.update(Role.user(actor.userId)),
@@ -1084,6 +1098,7 @@ export const ApiResources = {
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Creating personal goals is forbidden for jailed workspace actors');
     }
+    await assertWorkspaceWriteAccess(actor, wsId);
     const tables = systemTables();
     const goalId = ulid();
 
@@ -1103,10 +1118,10 @@ export const ApiResources = {
       tableId: TASKS,
       rowId: goalId,
       data: rowData as any,
-      permissions: [
-        Permission.read(Role.any()),
-        Permission.update(Role.user(actor.userId)),
-      ],
+      permissions:
+        body?.isPublic === true || body?.isGuest === true
+          ? [Permission.read(Role.any()), Permission.update(Role.user(actor.userId))]
+          : [Permission.read(Role.user(actor.userId)), Permission.update(Role.user(actor.userId))],
     });
 
     if (wsId) {
@@ -1355,12 +1370,24 @@ export const ApiResources = {
     const scopes = body.scopes ?? body.grant ?? body.add;
 
     if (actor.isAgent) {
-      // Guardrail: Agents can self-grant workspace and agentic scopes, but cannot self-grant user private vault or PAT management
-      const RESTRICTED_USER_SCOPES = new Set(['vault:read', 'vault:write', 'pats:write', 'admin:keys']);
-      const requestedList: string[] = Array.isArray(scopes) ? scopes.map(String) : typeof scopes === 'string' ? [scopes] : [];
+      // Agentic tokens may only narrow or reorder the scopes they already hold.
+      // Self-granting new scopes (especially agents:write / collaborators:write)
+      // is an escalation path to owner-level credentials.
+      const requestedList: string[] = Array.isArray(scopes)
+        ? scopes.map(String)
+        : typeof scopes === 'string'
+          ? scopes.split(',')
+          : [];
+      const wildcard = requestedList.some((s) => {
+        const v = s.trim().toLowerCase();
+        return v === '*' || v === 'all' || v === 'full';
+      });
+      if (wildcard) {
+        forbidden('Agentic tokens cannot request wildcard scopes');
+      }
       for (const s of requestedList) {
-        if (RESTRICTED_USER_SCOPES.has(s) && !actor.scopes.includes(s)) {
-          badRequest(`Agentic tokens cannot self-grant restricted scope '${s}'. Manual authorization via owner agent provisioning key is required.`);
+        if (!actor.scopes.includes(s.trim())) {
+          badRequest(`Agentic tokens cannot expand their own scopes (requested '${s}').`);
         }
       }
     }
@@ -1391,6 +1418,9 @@ export const ApiResources = {
 
   async createPat(actor: ApiActor, body: Record<string, unknown>) {
     requireScope(actor, 'pats:write');
+    if (actor.isAgent) {
+      forbidden('Agent tokens cannot mint personal access tokens');
+    }
     const name = String(body.name || '').trim();
     if (!name) badRequest('name required');
     // AET minting needs the client's MEK, so it only happens in the browser
@@ -1425,6 +1455,9 @@ export const ApiResources = {
   },
 
   async createAgentKey(actor: ApiActor, body: Record<string, unknown>) {
+    if (actor.isAgent) {
+      forbidden('Agent tokens cannot mint provisioning keys');
+    }
     if (!actor.scopes.includes('pats:write') && !actor.scopes.includes('agents:write') && !actor.scopes.includes('agents:provision')) {
       requireScope(actor, 'pats:write');
     }
@@ -1442,6 +1475,9 @@ export const ApiResources = {
   },
 
   async initAgentIdentity(actor: ApiActor, targetAgentId: string, body: Record<string, unknown> = {}) {
+    if (actor.isAgent) {
+      forbidden('Agent tokens cannot provision agent identities');
+    }
     if (!actor.scopes.includes('agents:provision') && !actor.scopes.includes('agents:write') && !actor.scopes.includes('pats:write')) {
       requireScope(actor, 'agents:provision');
     }
@@ -1638,6 +1674,9 @@ export const ApiResources = {
   },
 
   async provisionAgent(actor: ApiActor, body: Record<string, unknown>) {
+    if (actor.isAgent) {
+      forbidden('Agent tokens cannot provision agents');
+    }
     if (!actor.scopes.includes('agents:provision') && !actor.scopes.includes('agents:write') && !actor.scopes.includes('pats:write')) {
       requireScope(actor, 'agents:provision');
     }
@@ -1755,9 +1794,15 @@ export const ApiResources = {
       const tursoRes = await getWorkspaceTurso(id);
       if (tursoRes.success && tursoRes.workspace) {
         const row = tursoRes.workspace;
+        const isOwner = row.creatorId === actor.userId || row.ownerId === actor.userId;
+        if (!isOwner && !row.isPublic) {
+          const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+          const canView = await verifyProjectPermission(id, actor.userId, 'viewer').catch(() => false);
+          if (!canView) notFound('Workspace not found');
+        }
         return shapeWorkspace(row, {
-          isShared: row.creatorId !== actor.userId && row.ownerId !== actor.userId,
-          role: row.creatorId === actor.userId || row.ownerId === actor.userId ? 'owner' : 'viewer',
+          isShared: !isOwner,
+          role: isOwner ? 'owner' : 'viewer',
         });
       }
     } catch {}
@@ -1793,6 +1838,9 @@ export const ApiResources = {
   async addWorkspaceCollaborator(actor: ApiActor, workspaceId: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
     await this.getWorkspace(actor, workspaceId);
+    const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+    const canManage = await verifyProjectPermission(workspaceId, actor.userId, 'admin').catch(() => false);
+    if (!canManage) forbidden('Only workspace owners and admins can manage collaborators');
     const targetUserId = String(body.userId || body.agentId || '').trim();
     if (!targetUserId) badRequest('userId or agentId required');
     const permission = String(body.permission || 'write').toLowerCase();
@@ -2064,6 +2112,7 @@ export const ApiResources = {
     requireScope(actor, 'agents:write');
     const requestedWs = body.workspaceId || body.projectId ? String(body.workspaceId || body.projectId) : null;
     const wsId = requestedWs ? enforceWorkspaceJailing(actor, requestedWs) : null;
+    await assertWorkspaceWriteAccess(actor, wsId);
     const title = String(body.title || body.context || 'New session').replace(/\s+/g, ' ').slice(0, 120).trim() || 'New session';
     const now = new Date().toISOString();
     const sessionId = ulid();
@@ -2764,6 +2813,9 @@ export const ApiResources = {
   async updateWorkspace(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
     await this.getWorkspace(actor, id);
+    const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+    const canManage = await verifyProjectPermission(id, actor.userId, 'admin').catch(() => false);
+    if (!canManage) forbidden('Only workspace owners and admins can update a workspace');
     const tables = systemTables();
     const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     if (body.title !== undefined) patch.title = String(body.title).trim().slice(0, 255);
@@ -2789,6 +2841,9 @@ export const ApiResources = {
       throw new WorkspaceJailError('Jailed workspace actors cannot delete workspaces');
     }
     await this.getWorkspace(actor, id);
+    const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+    const canManage = await verifyProjectPermission(id, actor.userId, 'admin').catch(() => false);
+    if (!canManage) forbidden('Only workspace owners and admins can delete a workspace');
     const tables = systemTables();
     await tables.deleteRow({ databaseId: FLOW_DB, tableId: 'projects', rowId: id });
     await broadcastRealtimeEvent({ tableId: 'projects', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true } });
@@ -2831,6 +2886,9 @@ export const ApiResources = {
     requireScope(actor, 'workspaces:write');
     requireScope(actor, 'objects:write');
     await this.getWorkspace(actor, workspaceId);
+    const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+    const canEdit = await verifyProjectPermission(workspaceId, actor.userId, 'editor').catch(() => false);
+    if (!canEdit) forbidden('Insufficient permissions on workspace');
     const entityKind = String(body.entityKind || body.kind || '').trim();
     const entityId = String(body.entityId || body.id || '').trim();
     if (!entityKind || !entityId) badRequest('entityKind and entityId required');
@@ -2865,6 +2923,7 @@ export const ApiResources = {
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Creating personal events is forbidden for jailed workspace actors');
     }
+    await assertWorkspaceWriteAccess(actor, wsId);
     const startTime =
       body.startTime != null
         ? String(body.startTime)
@@ -3012,6 +3071,7 @@ export const ApiResources = {
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Creating personal forms is forbidden for jailed workspace actors');
     }
+    await assertWorkspaceWriteAccess(actor, wsId);
     const tables = systemTables();
 
     assertContentLimit(body.description, CONTENT_LIMITS.formDescription, 'Form description');
@@ -3031,8 +3091,8 @@ export const ApiResources = {
       settingsStr = JSON.stringify({ ghostFields: body.ghostFields });
     }
 
-    const isPublic = body.isPublic !== undefined ? Boolean(body.isPublic) : true;
-    const isGuest = body.isGuest !== undefined ? Boolean(body.isGuest) : true;
+    const isPublic = body.isPublic !== undefined ? Boolean(body.isPublic) : false;
+    const isGuest = body.isGuest !== undefined ? Boolean(body.isGuest) : false;
     const isMultiple = Boolean(body.isMultiple);
 
     const row = await tables.createRow({
@@ -3442,20 +3502,6 @@ export const ApiResources = {
     const kc =
       normalized.find((row: any) => row.type === 'password') ||
       normalized[0];
-    if (!opts?.masterPassword) {
-      // Managed unlock (lazy auto-provision included): unwrap the managed MEK
-      // server-side so CLI and first-party callers unlock without a prompt.
-      const managed = await resolveManagedConvenienceMekForActor(actor, { allowProvision: true });
-      if (managed) {
-        return {
-          success: true,
-          unlocked: true,
-          convenience: true,
-          mekHex: Buffer.from(managed).toString('hex'),
-          mekBase64: Buffer.from(managed).toString('base64'),
-        };
-      }
-    }
 
     if (!kc) {
       notFound('Keychain entry not found for user');
@@ -3515,6 +3561,7 @@ export const ApiResources = {
     if (!wsId && isWorkspaceJailed(actor)) {
       throw new WorkspaceJailError('Creating personal credentials is forbidden for jailed workspace actors');
     }
+    await assertWorkspaceWriteAccess(actor, wsId);
     const agId = (body.agentId || opts?.agentId) as string | undefined;
     const mekBytes = await resolveWorkspaceMekBytes(tables, actor, {
       workspaceId: wsId,
@@ -4720,13 +4767,10 @@ export const ApiResources = {
   },
 
   async syncAccount(actor: ApiActor, body: Record<string, unknown>) {
-    const { createSystemClient } = await import('@/lib/data');
     const { isSelfHostedDeployment, isKylrixCloud } = await import('@/lib/deployment/surface');
 
     const accountObj = (body.account || {}) as Record<string, any>;
     const targetEmail = String(accountObj.email || body.email || '').trim().toLowerCase();
-    const sourceUserId = String(accountObj.userId || body.userId || actor.userId).trim();
-    const sourceName = String(accountObj.name || body.name || '').trim();
 
     const keychainEntries = Array.isArray(body.keychain)
       ? body.keychain
@@ -4734,42 +4778,12 @@ export const ApiResources = {
       ? accountObj.keychain
       : [];
 
-    const sysClient = createSystemClient();
-    const sysUsers = sysClient.users;
     const sysTables: any = systemTables();
 
-    let targetUserId = actor.userId;
-    let replicatedAccount = false;
-
-    // Failsafe 1: Look up user on Cloud target by email first to prevent duplicate user creation errors in Appwrite
-    if (targetEmail) {
-      const existingByEmail = await sysUsers.list([Query.equal('email', targetEmail), Query.limit(1)]).catch(() => ({ total: 0, users: [] }));
-      if (existingByEmail.total > 0 && existingByEmail.users[0]) {
-        targetUserId = existingByEmail.users[0].$id;
-      } else {
-        // Look up by sourceUserId
-        const existingById = await sysUsers.get(sourceUserId).catch(() => null);
-        if (existingById) {
-          targetUserId = existingById.$id;
-        } else {
-          // Create new user account on Cloud via Server SDK
-          try {
-            const newUser = await sysUsers.create(
-              sourceUserId || ulid(),
-              targetEmail,
-              undefined,
-              undefined,
-              sourceName || targetEmail.split('@')[0]
-            );
-            targetUserId = newUser.$id;
-            replicatedAccount = true;
-          } catch (err: any) {
-            console.warn('[syncAccount] Failed to replicate user, falling back to actor.userId:', err?.message);
-            targetUserId = actor.userId;
-          }
-        }
-      }
-    }
+    // Account sync always targets the authenticated principal. Never resolve or
+    // create a user from client-supplied email/userId (cross-tenant takeover).
+    const targetUserId = actor.userId;
+    const replicatedAccount = false;
 
     // Master Keychain & Encryption System Replication
     let replicatedKeychain = false;

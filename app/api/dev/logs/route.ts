@@ -8,15 +8,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function isAllowed(req: NextRequest): Promise<boolean> {
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV === 'development') {
     const host = req.headers.get('host') || '';
     const ip = req.headers.get('x-forwarded-for') || '';
     if (
       host.startsWith('localhost') ||
       host.startsWith('127.0.0.1') ||
       ip === '127.0.0.1' ||
-      ip === '::1' ||
-      process.env.NODE_ENV === 'development'
+      ip === '::1'
     ) {
       return true;
     }
