@@ -536,12 +536,21 @@ export async function verifyPasskeyLoginAction(
     const sessionCookie = (ctx as any).authCookies.sessionToken;
     const signature = createHmac('sha256', ctx.secret).update(betterSession.token).digest('base64');
     const cookieStore = await cookies();
-    // Next encodes cookie values itself on write and Better Auth decodes once
-    // on read, so pass the signed token unencoded.
-    cookieStore.set(sessionCookie.name, `${betterSession.token}.${signature}`, {
+    const cookieAttributes = {
       ...(sessionCookie.attributes || {}),
       maxAge: sessionCookie.attributes?.maxAge ?? 7 * 24 * 60 * 60,
-    });
+    };
+    // Next encodes cookie values itself on write and Better Auth decodes once
+    // on read, so pass the signed token unencoded.
+    cookieStore.set(sessionCookie.name, `${betterSession.token}.${signature}`, cookieAttributes);
+
+    // Mirror Better Auth's multi-session after-hook so a second passkey account
+    // stays switchable: every signed-in session keeps its own `_multi-` cookie.
+    cookieStore.set(
+      `${sessionCookie.name}_multi-${betterSession.token.toLowerCase()}`,
+      `${betterSession.token}.${signature}`,
+      cookieAttributes,
+    );
 
     const fallbackSeed = createHmac('sha256', getAppwriteSecret())
       .update(parsed.credentialId + keychainRow.userId)

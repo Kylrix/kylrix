@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { X, Mail, ArrowLeft, Fingerprint, Bot, ExternalLink, Terminal, Key, Copy, Check, Send } from 'lucide-react';
 import { useAuth } from '@/context/auth/AuthContext';
 import OAuthButtons from '@/components/OAuthButtons';
@@ -55,8 +55,9 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   const emailPasswordSigninEnabled = isEmailPasswordSigninEnabled();
   const passkeySignupEnabled = isPasskeySignupEnabled();
 
+  const isAddAccountMode = Boolean(drawerData?.isAddAccount || drawerData?.mode === 'add-account');
+
   const navigateToAppAfterAuth = useCallback(() => {
-    close();
     let target = '/app';
     if (typeof document !== 'undefined') {
       const match = document.cookie.match(/(?:^|; )kylrix_last_route=([^;]*)/);
@@ -75,14 +76,20 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
         } catch {}
       }
     }
+    // Adding a second account changes the active session; a full document load
+    // guarantees every user-scoped provider re-initialises against the new user.
+    if (isAddAccountMode) {
+      if (typeof window !== 'undefined') window.location.assign(target);
+      return;
+    }
+    close();
     if (!pathname || pathname === '/' || pathname === '/landing' || pathname.startsWith('/login') || pathname.startsWith('/connect')) {
       router.push(target);
     } else {
       router.refresh();
     }
-  }, [close, pathname, router]);
+  }, [close, isAddAccountMode, pathname, router]);
 
-  const isAddAccountMode = Boolean(drawerData?.isAddAccount || drawerData?.mode === 'add-account');
   const customTitle =
     drawerData?.title ||
     (isAddAccountMode ? 'Add Another Account' : `Continue to ${getPublicProductName()}`);
@@ -97,6 +104,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(false);
   const [lastUsedMethod, setLastUsedMethod] = useState<string | null>(null);
+  const sessionRedirectRef = useRef(false);
 
   const [passkeyLoading, setPasskeyLoading] = useState(false);
 
@@ -391,6 +399,11 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
 
   useEffect(() => {
     if (!isOpen || isAddAccountMode) {
+      sessionRedirectRef.current = false;
+      setCheckingSession(false);
+      return;
+    }
+    if (sessionRedirectRef.current) {
       setCheckingSession(false);
       return;
     }
@@ -402,6 +415,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
       try {
         const current = await refreshUser(true);
         if (!cancelled && current) {
+          sessionRedirectRef.current = true;
           navigateToAppAfterAuth();
         }
       } finally {
@@ -414,7 +428,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isAddAccountMode, close, refreshUser]);
+  }, [isOpen, isAddAccountMode, navigateToAppAfterAuth, refreshUser]);
 
   const handleSendOTP = async (e: React.FormEvent | undefined, requestedChannel: 'telegram' | 'email') => {
     if (e) e.preventDefault();

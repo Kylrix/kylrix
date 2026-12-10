@@ -51,6 +51,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const pathname = usePathname();
   const lastSeenUserIdRef = useRef<string | null>(null);
 
+  const rememberAccount = useCallback((account: {
+    id?: string | null;
+    email?: string | null;
+    name?: string | null;
+    image?: string | null;
+  }) => {
+    if (typeof window === 'undefined' || !account?.id) return;
+    try {
+      const raw = localStorage.getItem('kylrix_known_accounts');
+      const known: Array<{ id: string; email: string; name?: string; image?: string }> = raw ? JSON.parse(raw) : [];
+      const email = (account.email || '').toLowerCase();
+      const next = [
+        {
+          id: account.id,
+          email: account.email || '',
+          name: account.name || '',
+          image: account.image || '',
+        },
+        ...known.filter((k) => k.id !== account.id && (!email || k.email?.toLowerCase() !== email)),
+      ].slice(0, 10);
+      localStorage.setItem('kylrix_known_accounts', JSON.stringify(next));
+    } catch {}
+  }, []);
+
   const refreshUser = useCallback(async (_forceRefresh = false): Promise<User | null> => {
     try {
       const betterSession = await authClient.getSession().catch(() => null);
@@ -69,6 +93,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         lastSeenUserIdRef.current = bUser.id;
         setUser(userObj);
         setCurrentUserSnapshot(userObj);
+        rememberAccount({
+          id: bUser.id,
+          email: bUser.email,
+          name: userObj.name,
+          image: userObj.image,
+        });
 
         if (typeof window !== 'undefined' && previousId !== bUser.id) {
           window.dispatchEvent(new CustomEvent('kylrix:auth:login', { detail: { user: userObj } }));
@@ -118,7 +148,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } finally {
       setIsLoading(false);
     }
-  }, [pathname, router]);
+  }, [pathname, router, rememberAccount]);
 
   // Bootstrapping user profile & collaboration
   useEffect(() => {
@@ -267,10 +297,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       lastSeenUserIdRef.current = null;
       const newUser = await refreshUser(true);
+      if (newUser) {
+        rememberAccount({
+          id: newUser.$id,
+          email: newUser.email,
+          name: newUser.name,
+          image: newUser.image,
+        });
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('kylrix:auth:account-switched', { detail: { user: newUser } }));
       }
       toast.success(`Switched account to ${newUser?.email || newUser?.name || 'account'}`);
+      // The whole app tree is user-scoped; reload so every provider hydrates
+      // against the newly active session instead of leaking prior-account state.
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => window.location.reload(), 300);
+      }
       return true;
     } catch (err: any) {
       toast.error(err.message || 'Failed to switch account');
@@ -278,12 +321,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } finally {
       setIsLoading(false);
     }
-  }, [refreshUser]);
+  }, [refreshUser, rememberAccount]);
 
   const listDeviceSessions = useCallback(async (): Promise<any[]> => {
     try {
       const res = await (authClient as any).multiSession.listDeviceSessions();
       if (res?.data && Array.isArray(res.data)) {
+        res.data.forEach((item: any) => {
+          if (item?.user?.id) {
+            rememberAccount({
+              id: item.user.id,
+              email: item.user.email,
+              name: item.user.name,
+              image: item.user.image,
+            });
+          }
+        });
         return res.data;
       }
       return [];
@@ -291,7 +344,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       console.warn('[AuthContext] listDeviceSessions failed:', err);
       return [];
     }
-  }, []);
+  }, [rememberAccount]);
 
   const revokeDeviceSession = useCallback(async (sessionToken: string): Promise<boolean> => {
     try {

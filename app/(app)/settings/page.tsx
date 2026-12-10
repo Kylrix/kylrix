@@ -74,6 +74,7 @@ import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
 import { useSidebar } from '@/components/ui/SidebarContext';
 import { useNativeSidebarOptional } from '@/context/RightRailContext';
 import { DeleteAccountFlow } from '@/components/settings/DeleteAccountFlow';
+import { AccountSwitcher } from '@/components/auth/AccountSwitcher';
 
 // Inline Custom Telegram Icon SVG for lucide alignment
 function TelegramIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -912,6 +913,24 @@ function SettingsPageInner() {
                                 <h3 className="text-lg font-black font-clash text-white tracking-tight capitalize mt-0.5">
                                     Account Management
                                 </h3>
+                            </div>
+
+                            {/* Accounts on this Device */}
+                            <div className="p-6 md:p-7 bg-[#000000] border-2 border-white/20 rounded-[28px] shadow-2xl space-y-4">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-11 h-11 rounded-2xl bg-[#6366F1]/10 text-[#6366F1] flex items-center justify-center shrink-0 border-2 border-[#6366F1]/30">
+                                        <Users size={20} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h4 className="text-base font-black text-white font-clash m-0">
+                                            Accounts on this Device
+                                        </h4>
+                                        <p className="text-xs text-white/50 leading-relaxed font-medium mt-0.5 m-0">
+                                            Switch between signed-in profiles, add another account, or remove one from this device.
+                                        </p>
+                                    </div>
+                                </div>
+                                <AccountSwitcher />
                             </div>
 
                             {/* Sign Out Card */}

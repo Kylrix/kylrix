@@ -19,6 +19,8 @@ import {
   X,
   Sparkles,
   Crown,
+  ChevronDown,
+  Users,
   GitCommit,
   GitPullRequest,
   Github,
@@ -38,6 +40,7 @@ import { getUserBadgesAction } from '@/lib/actions/sponsor-actions';
 import { BadgeChip } from '@/components/sponsor/SponsorBadges';
 import { fetchProfilePreview, getCachedProfilePreview } from '@/lib/profile-preview';
 import { Identicon } from '@/components/Identicon';
+import { AccountSwitcher } from '@/components/auth/AccountSwitcher';
 import { extractNormalizedProfile, NormalizedProfileLink } from '@/lib/profile-utils';
 import toast from 'react-hot-toast';
 
@@ -351,6 +354,7 @@ export function UnifiedProfileView({
   const { user } = useAuth();
   const { open: openUnifiedDrawer } = useUnifiedDrawer();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const router = useRouter();
 
   const currentUserId = user?.$id;
@@ -902,6 +906,41 @@ export function UnifiedProfileView({
               </div>
             )}
           </div>
+
+          {/* Accounts Section (own profile only) */}
+          {isOwnProfile && (
+            <div className="rounded-3xl bg-[#000000] border border-white/20 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setAccountsOpen((open) => !open)}
+                className="w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-4 hover:bg-white/[0.02] transition-colors cursor-pointer text-left"
+                aria-expanded={accountsOpen}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-[#6366F1]/15 border border-[#6366F1]/30 text-[#818CF8] flex items-center justify-center shrink-0">
+                    <Users size={16} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-black font-clash text-white truncate">
+                      Accounts
+                    </span>
+                    <span className="block text-[11px] text-white/50 font-medium truncate">
+                      Switch profiles or add another account on this device
+                    </span>
+                  </span>
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={`text-white/50 shrink-0 transition-transform ${accountsOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {accountsOpen && (
+                <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-white/10">
+                  <AccountSwitcher compact onSwitched={() => onClose?.()} />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Published Content & GitHub Commits Section */}
           <ProfilePublishedTabs
