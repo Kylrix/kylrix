@@ -17,6 +17,7 @@ import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscr
 import { isBillingCommerceEnabled } from '@/lib/entitlements';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
 import { issueInternalWriteCapability } from '@/lib/security/internal-capabilities';
+import { isAgentAccount } from '@/lib/auth/agent-accounts';
 
 const NOTE_DB_ID = KYLRIX_CONFIG.DATABASES.NOTE;
 const SUBSCRIPTIONS_TABLE_ID = KYLRIX_CONFIG.TABLES.NOTE.SUBSCRIPTIONS;
@@ -103,6 +104,9 @@ export async function createBillingCheckoutSessionAction(input: {
   }
   const user = await getAuthenticatedUserForBillingAction({ jwt });
   if (!user) throw new Error('Authentication required');
+  if (await isAgentAccount(user.$id)) {
+    throw new Error('Agent accounts cannot start a subscription. Link a human owner account to upgrade.');
+  }
   if (!planId || !method) throw new Error('Missing parameters');
 
   const paymentMethod = String(method).toUpperCase() as PaymentMethod;

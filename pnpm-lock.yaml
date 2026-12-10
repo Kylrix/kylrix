@@ -11,6 +11,9 @@ importers:
 
   .:
     dependencies:
+      '@agentmail/agentid-better-auth':
+        specifier: ^0.1.1
+        version: 0.1.1(better-auth@1.7.29(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(kysely@0.29.9))(next@16.5.0(@babel/core@7.29.17)(@types/node@25.9.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12))
       '@ai-sdk/google':
         specifier: ^4.0.133
         version: 4.0.133(zod@4.6.7)
@@ -261,6 +264,11 @@ packages:
 
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
+
+  '@agentmail/agentid-better-auth@0.1.1':
+    resolution: {integrity: sha512-YCEnaZGkHOXfB0azIgQ5P/ZOQXtN9znk+IJ3EfcsuuQQidhH91zB70tvcaYJmyiJgV00qiW6l7RZo98caTpGcw==}
+    peerDependencies:
+      better-auth: '>=1.7.2 <2'
 
   '@ai-sdk/gateway@4.0.163':
     resolution: {integrity: sha512-ueAF0MX1UqYHilDIXWjnNkwJBrMu8xHU7rCFGgm7zt1r1soxYETQ8HQybl+9oVQSXNSvWKZ3RgHKJFeLOPE6Qg==}
@@ -5786,6 +5794,11 @@ packages:
 snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
+
+  '@agentmail/agentid-better-auth@0.1.1(better-auth@1.7.29(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(kysely@0.29.9))(next@16.5.0(@babel/core@7.29.17)(@types/node@25.9.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12))':
+    dependencies:
+      better-auth: 1.7.29(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(kysely@0.29.9))(next@16.5.0(@babel/core@7.29.17)(@types/node@25.9.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)
+      jose: 6.3.0
 
   '@ai-sdk/gateway@4.0.163(zod@4.6.7)':
     dependencies:

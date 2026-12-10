@@ -923,7 +923,11 @@ export async function getEnabledOAuthProvidersAction(): Promise<{
   success: boolean;
   providers: string[];
 }> {
-  return { success: true, providers: ['google', 'github'] };
+  const providers: string[] = [];
+  if (process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET) {
+    providers.push('agentid');
+  }
+  return { success: true, providers };
 }
 
 export async function verifyPasskeyRegistrationAction(

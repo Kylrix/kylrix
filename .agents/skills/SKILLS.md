@@ -34,6 +34,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 |---|---|
 | `security` | Complete zero-knowledge security architecture: Argon2id key stretching, MasterPass, AES-256-GCM encryption, RAM ephemeral unlock sessions, Sudo Mode, MFA verification, and RLS bypass. |
 | `passkeys` | Passkey auth + vault decryption: dual keychain/Better Auth storage, signed session cookies, single-ceremony login strategy, challenge burning, sign-in-only rules. |
+| `agentid` | Sign in with AgentID (AgentMail): env-gated genericOAuth, `client_secret_basic`, `/agentid` initiate route, agent-account detection, and the billing block for agent accounts. |
 
 ---
 

@@ -21,6 +21,7 @@
     "verify": "ota up --workflow verify --agent 2>/dev/null || pnpm run test && pnpm run lint && pnpm run build"
   },
   "dependencies": {
+    "@agentmail/agentid-better-auth": "^0.1.1",
     "@ai-sdk/google": "^4.0.133",
     "@ai-sdk/openai": "^4.0.130",
     "@better-auth/drizzle-adapter": "^1.7.29",

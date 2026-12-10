@@ -1,8 +1,9 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
-import { emailOTP, bearer, jwt, multiSession, lastLoginMethod, twoFactor, username } from 'better-auth/plugins';
+import { emailOTP, bearer, jwt, multiSession, lastLoginMethod, twoFactor, username, genericOAuth } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
+import { agentid } from '@agentmail/agentid-better-auth';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
@@ -138,6 +139,18 @@ export const auth = betterAuth({
       : {}),
   },
   plugins: [
+    ...(process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET
+      ? [
+          genericOAuth({
+            config: [
+              agentid({
+                clientId: process.env.AGENTID_CLIENT_ID,
+                clientSecret: process.env.AGENTID_CLIENT_SECRET,
+              }),
+            ],
+          }),
+        ]
+      : []),
     multiSession({
       maximumSessions: 5,
     }),

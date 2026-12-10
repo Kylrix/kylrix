@@ -28,6 +28,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 function errorStatus(message: string): number {
   if (/authentication required/i.test(message)) return 401;
+  if (/agent accounts cannot/i.test(message)) return 403;
   if (/not enabled on this deployment/i.test(message)) return 403;
   if (/did not respond in time/i.test(message)) return 504;
   return 502;
