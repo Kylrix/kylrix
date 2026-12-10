@@ -11,6 +11,7 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { account } from '@/lib/data';
 import { IdentityAvatar } from '@/components/common/IdentityBadge';
 import { sanitizeClientErrorMessage } from '@/lib/errors/sanitize';
+import { getPublicProductName } from '@/lib/config/product-client';
 import toast from 'react-hot-toast';
 
 // Unified config builder for dynamic resource terminology & branding
@@ -119,6 +120,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
     resourceType?: 'note' | 'project' | 'task' | 'goal' | 'event' | 'huddle' | 'call' | 'group' | string;
     resourceId?: string;
 }) {
+  const PRODUCT_NAME = getPublicProductName();
   const { setIsDrawerOpen } = useDrawerState();
   const { drawerData, open } = useUnifiedDrawer();
   const { user } = useAuth();
@@ -152,7 +154,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
 
   // Resolve IDs and titles from polymorphic parent schemas
   const activeResourceId = noteId || resourceId || drawerData?.noteId || drawerData?.resourceId || '';
-  const activeResourceTitle = noteTitle || drawerData?.noteTitle || drawerData?.resourceTitle || 'Kylrix Resource';
+  const activeResourceTitle = noteTitle || drawerData?.noteTitle || drawerData?.resourceTitle || `${PRODUCT_NAME} Resource`;
   const config = useMemo(() => getResourceConfig(resourceType), [resourceType]);
 
   const inviteUrl = useMemo(() => {
@@ -256,7 +258,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
                     resourceTitle: activeResourceTitle,
                     targetUserId: targetUser.id,
                     permission,
-                    actorName: user.name || 'A Kylrix User',
+                    actorName: user.name || `A ${PRODUCT_NAME} User`,
                     jwt: jwt
                 });
 
@@ -299,7 +301,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
               resourceTitle: activeResourceTitle,
               targetUserId: editingCollaborator.userId,
               permission: permission,
-              actorName: user.name || 'A Kylrix User',
+              actorName: user.name || `A ${PRODUCT_NAME} User`,
               jwt: jwt,
               skipEmail: true // SILENT updates
           });

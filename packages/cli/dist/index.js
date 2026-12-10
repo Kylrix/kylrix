@@ -387,8 +387,8 @@ var init_client = __esm({
       getBaseUrl() {
         return this.baseUrl;
       }
-      async request(method, path10, options = {}) {
-        const cleanPath = path10.startsWith("/") ? path10 : `/${path10}`;
+      async request(method, path11, options = {}) {
+        const cleanPath = path11.startsWith("/") ? path11 : `/${path11}`;
         const url2 = new URL(`${this.baseUrl}${cleanPath}`);
         if (options.query) {
           for (const [key, val] of Object.entries(options.query)) {
@@ -4396,11 +4396,305 @@ function removeServerCommand(url2) {
   }
 }
 
+// src/commands/selfhost.ts
+init_config();
+init_formatter();
+import * as fs5 from "fs";
+import * as path5 from "path";
+import * as crypto2 from "crypto";
+import { spawnSync } from "child_process";
+import pc6 from "picocolors";
+var DEFAULT_PORT = 5003;
+var DEFAULT_IMAGE = "ghcr.io/kylrix/kylrix:latest";
+var DEFAULT_CONTAINER = "kylrix";
+var DEFAULT_VOLUME = "kylrix-data";
+var containerRuntime = "docker";
+function getSelfhostDir() {
+  return path5.join(getConfigDir(), "selfhost");
+}
+function getEnvFile() {
+  return path5.join(getSelfhostDir(), "env");
+}
+function readEnvFile() {
+  try {
+    const raw = fs5.readFileSync(getEnvFile(), "utf8");
+    const out = {};
+    for (const line of raw.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      out[trimmed.slice(0, eq)] = trimmed.slice(eq + 1);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function writeEnvFile(values) {
+  const dir = getSelfhostDir();
+  fs5.mkdirSync(dir, { recursive: true, mode: 448 });
+  const body = Object.entries(values).map(([k2, v3]) => `${k2}=${v3}`).join("\n");
+  const file2 = getEnvFile();
+  fs5.writeFileSync(file2, `${body}
+`, { mode: 384 });
+  try {
+    fs5.chmodSync(file2, 384);
+  } catch {
+  }
+}
+function ensureSecret(values, key) {
+  const existing = (values[key] || process.env[key] || "").trim();
+  if (existing) return existing;
+  return crypto2.randomBytes(32).toString("hex");
+}
+function runContainer(args, capture = false) {
+  const result = spawnSync(containerRuntime, args, {
+    encoding: "utf8",
+    stdio: capture ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"]
+  });
+  return {
+    ok: result.status === 0,
+    output: `${result.stdout || ""}${result.stderr || ""}`.trim()
+  };
+}
+function requireContainerRuntime() {
+  const preferred = (process.env.KYLRIX_CONTAINER_RUNTIME || "").trim();
+  const candidates = preferred ? [preferred] : ["docker", "podman"];
+  for (const runtime of candidates) {
+    const probe = spawnSync(runtime, ["--version"], { encoding: "utf8" });
+    if (probe.status !== 0) continue;
+    containerRuntime = runtime;
+    const info = runContainer(["info"], true);
+    if (info.ok) return;
+  }
+  throw new Error(
+    "No working container runtime found. Install Docker or Podman, start it, and try again (or set KYLRIX_CONTAINER_RUNTIME=docker|podman)."
+  );
+}
+function containerState(container) {
+  const exists = runContainer(["container", "inspect", container], true);
+  if (!exists.ok) return { exists: false, running: false };
+  const running = runContainer(["container", "inspect", "-f", "{{.State.Running}}", container], true);
+  const port = runContainer(
+    ["container", "inspect", "-f", '{{with index .HostConfig.PortBindings "3000/tcp"}}{{range .}}{{.HostPort}}{{end}}{{end}}', container],
+    true
+  );
+  const image = runContainer(["container", "inspect", "-f", "{{.Image}}", container], true);
+  return {
+    exists: true,
+    running: running.output === "true",
+    hostPort: port.ok ? port.output.trim() || void 0 : void 0,
+    imageId: image.ok ? image.output.trim() || void 0 : void 0
+  };
+}
+function resolveImageId(image) {
+  const result = runContainer(["image", "inspect", "-f", "{{.Id}}", image], true);
+  return result.ok ? result.output.trim() || void 0 : void 0;
+}
+async function waitForHealth(baseUrl, timeoutMs = 12e4) {
+  const healthUrl = new URL("/api/health", baseUrl);
+  if (healthUrl.hostname === "localhost") healthUrl.hostname = "127.0.0.1";
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(healthUrl, {
+        signal: AbortSignal.timeout(3e3)
+      });
+      if (res.ok) return true;
+    } catch {
+    }
+    await new Promise((resolve6) => setTimeout(resolve6, 1500));
+  }
+  return false;
+}
+async function selfhostCommand(opts) {
+  const port = Number(opts.port || DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    printError(`Invalid port: ${opts.port}`);
+    process.exit(1);
+  }
+  const baseUrl = `http://localhost:${port}`;
+  const cliUrl = `http://127.0.0.1:${port}`;
+  const container = DEFAULT_CONTAINER;
+  const volume = DEFAULT_VOLUME;
+  const name = (opts.name || "Kylrix").trim() || "Kylrix";
+  const containerName = container;
+  const values = readEnvFile();
+  values.APP_PORT = String(port);
+  values.APP_URL = baseUrl;
+  values.NAME = name;
+  values.SELFHOSTED = "true";
+  values.TURSO_DATABASE_URL = "file:/app/data/kylrix.db";
+  values.TURSO_AUTH_TOKEN = "";
+  values.BETTER_AUTH_URL = baseUrl;
+  values.NEXT_PUBLIC_APP_URL = baseUrl;
+  values.NEXT_PUBLIC_APP_URI = baseUrl;
+  values.NEXT_PUBLIC_ORIGIN = baseUrl;
+  values.AUTH_EMAIL_PASSWORD_SIGNUP = values.AUTH_EMAIL_PASSWORD_SIGNUP || "true";
+  values.AUTH_PASSKEY_SIGNUP = values.AUTH_PASSKEY_SIGNUP || "false";
+  values.AUTH_PASSWORDLESS_MODE = values.AUTH_PASSWORDLESS_MODE || "false";
+  values.PRICING_TIERS_ENABLED = "false";
+  values.BETTER_AUTH_SECRET = ensureSecret(values, "BETTER_AUTH_SECRET");
+  values.KYLRIX_INTERNAL_JOBS_SECRET = ensureSecret(values, "KYLRIX_INTERNAL_JOBS_SECRET");
+  values.ATTACHMENT_URL_SIGNING_SECRET = ensureSecret(values, "ATTACHMENT_URL_SIGNING_SECRET");
+  writeEnvFile(values);
+  if (opts.noStart) {
+    switchServer(cliUrl);
+    if (opts.json) {
+      printJson({
+        baseUrl,
+        cliUrl,
+        port,
+        container,
+        volume,
+        image: opts.image || DEFAULT_IMAGE,
+        started: false,
+        reused: false
+      });
+      return;
+    }
+    printSuccess(`Self-host base URI saved: ${pc6.cyan(baseUrl)}`);
+    printInfo("Skipped container startup (--no-start).");
+    printInfo(`Secrets are stored in ${pc6.dim(getEnvFile())} (0600).`);
+    return;
+  }
+  const shouldBuild = Boolean(opts.build);
+  const quiet = Boolean(opts.json);
+  let image = opts.image || DEFAULT_IMAGE;
+  let reused = false;
+  let started = false;
+  if (!opts.json) {
+    console.log();
+    console.log(pc6.bold("Kylrix Self-Host"));
+  }
+  requireContainerRuntime();
+  if (shouldBuild) {
+    const dockerfile = path5.join(process.cwd(), "Dockerfile");
+    if (!fs5.existsSync(dockerfile)) {
+      printError("--build requires a checkout of the Kylrix repository (Dockerfile not found).");
+      process.exit(1);
+    }
+    if (!opts.json) printInfo("Building a local image from the current checkout...");
+    const build = runContainer([
+      "build",
+      "-t",
+      "kylrix-selfhost:local",
+      "--build-arg",
+      `NAME=${name}`,
+      "--build-arg",
+      `APP_URL=${baseUrl}`,
+      "--build-arg",
+      "NEXT_PUBLIC_SELFHOSTED=true",
+      "."
+    ], quiet);
+    if (!build.ok) {
+      printError("Container image build failed.");
+      process.exit(1);
+    }
+    image = "kylrix-selfhost:local";
+  } else if (name !== "Kylrix") {
+    printWarning(
+      `Custom NAME="${name}" requires a local build because client branding is compiled into the image.`
+    );
+    printInfo("Re-run with --build from a repository checkout to use a custom name.");
+    process.exit(1);
+  } else if (!opts.json) {
+    printInfo(`Pulling ${pc6.cyan(image)}...`);
+    const pull = runContainer(["pull", image], quiet);
+    if (!pull.ok) {
+      printWarning("Could not pull the image. Attempting to use a cached copy.");
+    }
+  }
+  const desiredImageId = resolveImageId(image);
+  let state = containerState(containerName);
+  if (state.exists && state.imageId && desiredImageId && state.imageId !== desiredImageId) {
+    if (!opts.json) printInfo(`Updating ${containerName} to the latest image (volume preserved)...`);
+    const remove = runContainer(["rm", "-f", containerName], true);
+    if (!remove.ok) {
+      printError(`Failed to replace the existing container: ${remove.output}`);
+      process.exit(1);
+    }
+    state = { exists: false, running: false };
+  }
+  if (state.exists) {
+    if (state.hostPort && Number(state.hostPort) !== port) {
+      printError(
+        `Container "${containerName}" is already bound to port ${state.hostPort}. Remove it with \`${containerRuntime} rm -f ${containerName}\` or pick the existing port.`
+      );
+      process.exit(1);
+    }
+    if (state.running) {
+      reused = true;
+      started = true;
+      if (!opts.json) printInfo(`Reusing running container ${pc6.cyan(containerName)}.`);
+    } else {
+      if (!opts.json) printInfo(`Starting existing container ${pc6.cyan(containerName)}...`);
+      const start = runContainer(["start", containerName]);
+      if (!start.ok) {
+        printError("Failed to start the existing container.");
+        process.exit(1);
+      }
+      started = true;
+    }
+  } else {
+    if (!opts.json) printInfo(`Starting ${pc6.cyan(name)} on port ${pc6.bold(String(port))}...`);
+    const envArgs = Object.entries(values).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+    const run = runContainer([
+      "run",
+      "-d",
+      "--name",
+      containerName,
+      "--restart",
+      "unless-stopped",
+      "-p",
+      `${port}:3000`,
+      "-v",
+      `${volume}:/app/data`,
+      ...envArgs,
+      image
+    ], quiet);
+    if (!run.ok) {
+      printError(`Failed to start the self-hosted container: ${run.output}`);
+      process.exit(1);
+    }
+    started = true;
+  }
+  if (!opts.json) printInfo("Waiting for the health endpoint...");
+  const healthy = started ? await waitForHealth(cliUrl) : false;
+  switchServer(cliUrl);
+  const result = {
+    baseUrl,
+    cliUrl,
+    port,
+    container: containerName,
+    volume,
+    image,
+    started,
+    reused
+  };
+  if (opts.json) {
+    printJson(result);
+    if (!healthy) process.exit(1);
+    return;
+  }
+  if (!healthy) {
+    printError(`Container started but ${baseUrl}/api/health did not respond in time.`);
+    printInfo(`Check logs: ${pc6.dim(`${containerRuntime} logs ${containerName}`)}`);
+    process.exit(1);
+  }
+  printSuccess(`Self-hosted ${pc6.bold(name)} is ready at ${pc6.cyan(baseUrl)}`);
+  printInfo(`CLI base URI switched to ${pc6.cyan(cliUrl)}.`);
+  printInfo(`Data volume: ${pc6.dim(volume)} (SQLite at /app/data/kylrix.db)`);
+  printInfo(`Logs: ${pc6.dim(`${containerRuntime} logs -f ${containerName}`)}`);
+  printInfo(`Create the first account in the browser, then run \`kylrix login\`.`);
+}
+
 // src/commands/workspaces.ts
 init_client2();
 init_config();
 init_formatter();
-import pc6 from "picocolors";
+import pc7 from "picocolors";
 async function listWorkspacesCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -4421,7 +4715,7 @@ async function listWorkspacesCommand(opts) {
       return;
     }
     const rows = sliced.map((w2) => ({
-      active: w2.id === activeWs ? pc6.green("\u2714") : "",
+      active: w2.id === activeWs ? pc7.green("\u2714") : "",
       id: w2.id,
       name: w2.name,
       description: w2.description || "",
@@ -4432,7 +4726,7 @@ async function listWorkspacesCommand(opts) {
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc6.dim(`
+      console.log(pc7.dim(`
 Showing ${start}\u2013${end} of ${total} workspaces. Use --page <N> or --all to view more.`));
     }
   } catch (err) {
@@ -4448,12 +4742,12 @@ async function getWorkspaceCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc6.bold("Workspace Details:"));
-    console.log(`  ${pc6.dim("ID:")}          ${item.id}`);
-    console.log(`  ${pc6.dim("Name:")}        ${pc6.bold(item.name)}`);
-    console.log(`  ${pc6.dim("Description:")} ${item.description || "N/A"}`);
-    console.log(`  ${pc6.dim("Agentic:")}     ${item.isAgentic ? pc6.cyan("yes") : "no"}`);
-    console.log(`  ${pc6.dim("Created At:")}  ${item.createdAt || "N/A"}
+    console.log("\n" + pc7.bold("Workspace Details:"));
+    console.log(`  ${pc7.dim("ID:")}          ${item.id}`);
+    console.log(`  ${pc7.dim("Name:")}        ${pc7.bold(item.name)}`);
+    console.log(`  ${pc7.dim("Description:")} ${item.description || "N/A"}`);
+    console.log(`  ${pc7.dim("Agentic:")}     ${item.isAgentic ? pc7.cyan("yes") : "no"}`);
+    console.log(`  ${pc7.dim("Created At:")}  ${item.createdAt || "N/A"}
 `);
   } catch (err) {
     printError(`Failed to get workspace "${id}"`, err);
@@ -4472,7 +4766,7 @@ async function createWorkspaceCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created workspace "${pc6.bold(item.title || item.name || item.id)}" (ID: ${item.id})`);
+    printSuccess(`Created workspace "${pc7.bold(item.title || item.name || item.id)}" (ID: ${item.id})`);
   } catch (err) {
     printError("Failed to create workspace", err);
     process.exit(1);
@@ -4490,7 +4784,7 @@ async function updateWorkspaceCommand(id, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Updated workspace "${pc6.bold(item.title || item.name || id)}"`);
+    printSuccess(`Updated workspace "${pc7.bold(item.title || item.name || id)}"`);
   } catch (err) {
     printError(`Failed to update workspace "${id}"`, err);
     process.exit(1);
@@ -4528,7 +4822,7 @@ async function addWorkspaceCollaboratorCommand(id, userId, opts) {
       printJson(res);
       return;
     }
-    printSuccess(`Added ${pc6.bold(userId)} to workspace "${id}" as ${opts.permission || opts.role || "write"}`);
+    printSuccess(`Added ${pc7.bold(userId)} to workspace "${id}" as ${opts.permission || opts.role || "write"}`);
   } catch (err) {
     printError(`Failed to add collaborator to workspace "${id}"`, err);
     process.exit(1);
@@ -4587,7 +4881,7 @@ async function switchWorkspaceCommand(idOrName, opts) {
             );
           }
           if (!matchedWs && items.length > 0) {
-            const available = items.map((w2) => `  \u2022 ${pc6.bold(w2.name || w2.title || w2.id)} (${pc6.cyan(w2.id)})`).join("\n");
+            const available = items.map((w2) => `  \u2022 ${pc7.bold(w2.name || w2.title || w2.id)} (${pc7.cyan(w2.id)})`).join("\n");
             throw new Error(
               `No workspace found matching "${target}".
 
@@ -4612,9 +4906,9 @@ Tip: Run \`kylrix ws switch <id|name>\` or \`kylrix ws clear\``
       return;
     }
     if (matchedWs) {
-      printSuccess(`Switched active workspace to "${pc6.bold(wsName)}" (${pc6.cyan(matchedWs.id)})`);
+      printSuccess(`Switched active workspace to "${pc7.bold(wsName)}" (${pc7.cyan(matchedWs.id)})`);
     } else {
-      printSuccess(`Switched active workspace to "${pc6.bold(finalId)}" ${pc6.dim("(local config)")}`);
+      printSuccess(`Switched active workspace to "${pc7.bold(finalId)}" ${pc7.dim("(local config)")}`);
     }
   } catch (err) {
     printError(`Failed to switch to workspace "${idOrName}"`, err);
@@ -4634,17 +4928,17 @@ async function currentWorkspaceCommand(opts = {}) {
       const ws = await client.workspaces.get(wsId).catch(() => null);
       if (ws) {
         const name = ws.name || ws.title || wsId;
-        console.log(`Active Workspace: ${pc6.bold(pc6.green(name))} (${pc6.cyan(wsId)})`);
+        console.log(`Active Workspace: ${pc7.bold(pc7.green(name))} (${pc7.cyan(wsId)})`);
         if (ws.description || ws.summary) {
-          console.log(`     Description: ${pc6.dim(ws.description || ws.summary)}`);
+          console.log(`     Description: ${pc7.dim(ws.description || ws.summary)}`);
         }
         return;
       }
     } catch {
     }
-    console.log(`Active Workspace: ${pc6.bold(pc6.cyan(wsId))}`);
+    console.log(`Active Workspace: ${pc7.bold(pc7.cyan(wsId))}`);
   } else {
-    console.log(`Active Workspace: ${pc6.bold("Personal Virtual Workspace")} (no project filter)`);
+    console.log(`Active Workspace: ${pc7.bold("Personal Virtual Workspace")} (no project filter)`);
   }
 }
 function clearWorkspaceCommand(opts = {}) {
@@ -4661,20 +4955,20 @@ init_store();
 init_formatter();
 init_client2();
 init_config();
-import * as fs5 from "fs";
-import * as path5 from "path";
+import * as fs6 from "fs";
+import * as path6 from "path";
 import * as os2 from "os";
-import pc7 from "picocolors";
+import pc8 from "picocolors";
 function detectCodingTools(targetDir = process.cwd()) {
   const home = os2.homedir();
   const results = [];
   const claudePaths = [
-    path5.join(home, ".claude"),
-    path5.join(home, ".config", "claude"),
-    path5.join(home, ".claude.json"),
-    path5.join(home, "Library", "Application Support", "Claude")
+    path6.join(home, ".claude"),
+    path6.join(home, ".config", "claude"),
+    path6.join(home, ".claude.json"),
+    path6.join(home, "Library", "Application Support", "Claude")
   ];
-  const detectedClaude = claudePaths.filter((p2) => fs5.existsSync(p2));
+  const detectedClaude = claudePaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "claude",
     name: "Claude (Claude Code / Desktop)",
@@ -4682,13 +4976,13 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedClaude
   });
   const cursorPaths = [
-    path5.join(home, ".cursor"),
-    path5.join(home, ".cursor-server"),
-    path5.join(targetDir, ".cursor"),
-    path5.join(home, "Library", "Application Support", "Cursor"),
-    path5.join(home, ".config", "Cursor")
+    path6.join(home, ".cursor"),
+    path6.join(home, ".cursor-server"),
+    path6.join(targetDir, ".cursor"),
+    path6.join(home, "Library", "Application Support", "Cursor"),
+    path6.join(home, ".config", "Cursor")
   ];
-  const detectedCursor = cursorPaths.filter((p2) => fs5.existsSync(p2));
+  const detectedCursor = cursorPaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "cursor",
     name: "Cursor AI IDE",
@@ -4696,11 +4990,11 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedCursor
   });
   const agyPaths = [
-    path5.join(home, ".gemini", "antigravity-cli"),
-    path5.join(home, ".antigravity"),
-    path5.join(targetDir, ".agents")
+    path6.join(home, ".gemini", "antigravity-cli"),
+    path6.join(home, ".antigravity"),
+    path6.join(targetDir, ".agents")
   ];
-  const detectedAgy = agyPaths.filter((p2) => fs5.existsSync(p2));
+  const detectedAgy = agyPaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "antigravity",
     name: "Antigravity (AGY)",
@@ -4708,10 +5002,10 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedAgy
   });
   const codexPaths = [
-    path5.join(home, ".codex"),
-    path5.join(home, ".openai")
+    path6.join(home, ".codex"),
+    path6.join(home, ".openai")
   ];
-  const detectedCodex = codexPaths.filter((p2) => fs5.existsSync(p2));
+  const detectedCodex = codexPaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "codex",
     name: "Codex AI Runner",
@@ -4719,12 +5013,12 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedCodex
   });
   const windsurfPaths = [
-    path5.join(home, ".codeium", "windsurf"),
-    path5.join(home, ".windsurf"),
-    path5.join(home, "Library", "Application Support", "Windsurf"),
-    path5.join(home, ".config", "Windsurf")
+    path6.join(home, ".codeium", "windsurf"),
+    path6.join(home, ".windsurf"),
+    path6.join(home, "Library", "Application Support", "Windsurf"),
+    path6.join(home, ".config", "Windsurf")
   ];
-  const detectedWindsurf = windsurfPaths.filter((p2) => fs5.existsSync(p2));
+  const detectedWindsurf = windsurfPaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "windsurf",
     name: "Windsurf AI Editor",
@@ -4732,10 +5026,10 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedWindsurf
   });
   const vscodePaths = [
-    path5.join(home, ".vscode"),
-    path5.join(targetDir, ".vscode")
+    path6.join(home, ".vscode"),
+    path6.join(targetDir, ".vscode")
   ];
-  const detectedVSCode = vscodePaths.filter((p2) => fs5.existsSync(p2));
+  const detectedVSCode = vscodePaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "vscode",
     name: "VS Code",
@@ -4743,10 +5037,10 @@ function detectCodingTools(targetDir = process.cwd()) {
     detectedPaths: detectedVSCode
   });
   const kiroPaths = [
-    path5.join(home, ".kiro"),
-    path5.join(targetDir, ".kiro")
+    path6.join(home, ".kiro"),
+    path6.join(targetDir, ".kiro")
   ];
-  const detectedKiro = kiroPaths.filter((p2) => fs5.existsSync(p2));
+  const detectedKiro = kiroPaths.filter((p2) => fs6.existsSync(p2));
   results.push({
     client: "kiro",
     name: "Kiro AI Client",
@@ -4757,7 +5051,7 @@ function detectCodingTools(targetDir = process.cwd()) {
 }
 async function connectCommand(opts) {
   try {
-    const targetDir = opts.directory ? path5.resolve(opts.directory) : process.cwd();
+    const targetDir = opts.directory ? path6.resolve(opts.directory) : process.cwd();
     const config2 = loadConfig();
     const activeWs = opts.workspace || opts.project || config2.workspaceId;
     if (!opts.client || opts.detect) {
@@ -4767,24 +5061,24 @@ async function connectCommand(opts) {
         printJson({ targetDirectory: targetDir, detected, activeWorkspace: activeWs || null });
         return;
       }
-      console.log("\n" + pc7.bold(pc7.cyan("\u{1F50D} Autonomous Coding Tools Detection:")));
-      console.log(pc7.dim(`   Directory: ${targetDir}
+      console.log("\n" + pc8.bold(pc8.cyan("\u{1F50D} Autonomous Coding Tools Detection:")));
+      console.log(pc8.dim(`   Directory: ${targetDir}
 `));
       const rows = detected.map((d2) => ({
         client: d2.client,
         name: d2.name,
-        status: d2.installed ? pc7.green("Installed") : pc7.dim("Not detected"),
-        path: d2.detectedPaths[0] || pc7.dim("N/A")
+        status: d2.installed ? pc8.green("Installed") : pc8.dim("Not detected"),
+        path: d2.detectedPaths[0] || pc8.dim("N/A")
       }));
       printTable(rows, ["client", "name", "status", "path"]);
       if (!opts.client) {
         if (installedOnly.length === 0) {
-          console.log(pc7.yellow("\n\u26A0 No supported coding tools auto-detected in standard locations."));
-          console.log(`Specify manually with: ${pc7.cyan("kylrix connect --client <tool>")}
+          console.log(pc8.yellow("\n\u26A0 No supported coding tools auto-detected in standard locations."));
+          console.log(`Specify manually with: ${pc8.cyan("kylrix connect --client <tool>")}
 `);
           return;
         }
-        console.log(pc7.dim("\nAuto-connecting detected tools to this local sovereign environment...\n"));
+        console.log(pc8.dim("\nAuto-connecting detected tools to this local sovereign environment...\n"));
         for (const tool of installedOnly) {
           await connectSingleClient(tool.client, targetDir, activeWs, opts);
         }
@@ -4811,7 +5105,7 @@ async function connectSingleClient(clientName, targetDir, activeWs, opts) {
       nodeVersion: process.version
     }
   });
-  const contextTitle = `Directory Context (${path5.basename(targetDir)})`;
+  const contextTitle = `Directory Context (${path6.basename(targetDir)})`;
   const contextSummary = opts.context || `Connected via ${clientName} in ${targetDir}`;
   const contextRecord = LocalStore.saveExternalContext({
     client: clientName,
@@ -4831,7 +5125,7 @@ async function connectSingleClient(clientName, targetDir, activeWs, opts) {
   if (hasAuth(opts)) {
     try {
       const client = getClient(opts);
-      const wsName = `${clientName.toUpperCase()} \xB7 ${path5.basename(targetDir)}`;
+      const wsName = `${clientName.toUpperCase()} \xB7 ${path6.basename(targetDir)}`;
       cloudWorkspace = await client.workspaces.create({
         title: wsName,
         summary: `External workspace connected from ${clientName} on directory ${targetDir}`,
@@ -4851,19 +5145,19 @@ async function connectSingleClient(clientName, targetDir, activeWs, opts) {
     });
     return;
   }
-  printSuccess(`Connected ${pc7.bold(pc7.green(clientName))} locally!`);
-  console.log(`  ${pc7.dim("Client:")}    ${pc7.bold(clientName)}`);
-  console.log(`  ${pc7.dim("Directory:")} ${targetDir}`);
+  printSuccess(`Connected ${pc8.bold(pc8.green(clientName))} locally!`);
+  console.log(`  ${pc8.dim("Client:")}    ${pc8.bold(clientName)}`);
+  console.log(`  ${pc8.dim("Directory:")} ${targetDir}`);
   if (activeWs) {
-    console.log(`  ${pc7.dim("Linked Workspace:")} ${pc7.cyan(activeWs)}`);
+    console.log(`  ${pc8.dim("Linked Workspace:")} ${pc8.cyan(activeWs)}`);
   }
-  console.log(`  ${pc7.dim("Cross-tool Clients:")} ${synthesis.clients.join(", ") || clientName}`);
-  console.log(`  ${pc7.dim("Context Snapshot:")} ${contextTitle} saved locally
+  console.log(`  ${pc8.dim("Cross-tool Clients:")} ${synthesis.clients.join(", ") || clientName}`);
+  console.log(`  ${pc8.dim("Context Snapshot:")} ${contextTitle} saved locally
 `);
 }
 function connectStatusCommand(opts = {}) {
   try {
-    const targetDir = opts.directory ? path5.resolve(opts.directory) : process.cwd();
+    const targetDir = opts.directory ? path6.resolve(opts.directory) : process.cwd();
     const tools = LocalStore.listConnectedTools();
     const contexts = LocalStore.listExternalContexts({ directory: targetDir });
     const synthesis = LocalStore.synthesizeContexts(targetDir);
@@ -4871,27 +5165,27 @@ function connectStatusCommand(opts = {}) {
       printJson({ targetDirectory: targetDir, tools, contexts, synthesis });
       return;
     }
-    console.log("\n" + pc7.bold(pc7.cyan("\u26A1 Connected Coding Tools & Context:")));
-    console.log(pc7.dim(`   Directory: ${targetDir}
+    console.log("\n" + pc8.bold(pc8.cyan("\u26A1 Connected Coding Tools & Context:")));
+    console.log(pc8.dim(`   Directory: ${targetDir}
 `));
     if (tools.length === 0) {
-      console.log(pc7.dim("  No coding tools connected yet. Run `kylrix connect` to auto-detect.\n"));
+      console.log(pc8.dim("  No coding tools connected yet. Run `kylrix connect` to auto-detect.\n"));
       return;
     }
     const toolRows = tools.map((t) => ({
       client: t.client,
       name: t.name || t.client,
-      status: pc7.green(t.status || "connected"),
-      directory: t.directory || pc7.dim("N/A"),
-      lastActive: t.last_active_at?.substring(0, 19) || t.lastActiveAt?.substring(0, 19) || pc7.dim("N/A")
+      status: pc8.green(t.status || "connected"),
+      directory: t.directory || pc8.dim("N/A"),
+      lastActive: t.last_active_at?.substring(0, 19) || t.lastActiveAt?.substring(0, 19) || pc8.dim("N/A")
     }));
     printTable(toolRows, ["client", "name", "status", "directory", "lastActive"]);
-    console.log(pc7.bold("\n\u{1F9E0} Synthesized Cross-Tool Knowledge for Directory:"));
+    console.log(pc8.bold("\n\u{1F9E0} Synthesized Cross-Tool Knowledge for Directory:"));
     if (contexts.length === 0) {
-      console.log(pc7.dim("  No contextual snapshots recorded for this directory yet."));
+      console.log(pc8.dim("  No contextual snapshots recorded for this directory yet."));
     } else {
       for (const ctx of contexts) {
-        console.log(`  \u2022 [${pc7.cyan(ctx.client)}] ${pc7.bold(ctx.title)} - ${pc7.dim(ctx.summary || "")}`);
+        console.log(`  \u2022 [${pc8.cyan(ctx.client)}] ${pc8.bold(ctx.title)} - ${pc8.dim(ctx.summary || "")}`);
       }
     }
     console.log("");
@@ -4904,10 +5198,10 @@ function connectStatusCommand(opts = {}) {
 // src/commands/setup.ts
 init_zero_knowledge();
 init_config();
-import * as fs6 from "fs";
-import * as path6 from "path";
+import * as fs7 from "fs";
+import * as path7 from "path";
 import * as os3 from "os";
-import pc8 from "picocolors";
+import pc9 from "picocolors";
 init_formatter();
 var SETUP_VENDORS = ["claude", "cursor", "gemini", "antigravity", "vscode", "windsurf"];
 var VENDOR_ALIASES = {
@@ -4927,8 +5221,8 @@ var VENDOR_ALIASES = {
 var BLOCK_BEGIN = "<!-- kylrix:begin -->";
 var BLOCK_END = "<!-- kylrix:end -->";
 function readJson(filePath) {
-  if (!fs6.existsSync(filePath)) return {};
-  const raw = fs6.readFileSync(filePath, "utf-8").trim();
+  if (!fs7.existsSync(filePath)) return {};
+  const raw = fs7.readFileSync(filePath, "utf-8").trim();
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
@@ -4938,11 +5232,11 @@ function readJson(filePath) {
   }
 }
 function writeJson(filePath, data) {
-  const existed = fs6.existsSync(filePath);
+  const existed = fs7.existsSync(filePath);
   const next = JSON.stringify(data, null, 2) + "\n";
-  if (existed && fs6.readFileSync(filePath, "utf-8") === next) return "unchanged";
-  fs6.mkdirSync(path6.dirname(filePath), { recursive: true });
-  fs6.writeFileSync(filePath, next, "utf-8");
+  if (existed && fs7.readFileSync(filePath, "utf-8") === next) return "unchanged";
+  fs7.mkdirSync(path7.dirname(filePath), { recursive: true });
+  fs7.writeFileSync(filePath, next, "utf-8");
   return existed ? "updated" : "created";
 }
 function upsertServer(filePath, rootKey, server2) {
@@ -4958,26 +5252,26 @@ function bearer(token) {
 function writeVendorConfig(vendor, targetDir, mcpUrl, token, global) {
   const auth = { Authorization: bearer(token) };
   if (vendor === "claude") {
-    const file3 = path6.join(targetDir, ".mcp.json");
+    const file3 = path7.join(targetDir, ".mcp.json");
     const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "cursor") {
-    const file3 = global ? path6.join(os3.homedir(), ".cursor", "mcp.json") : path6.join(targetDir, ".cursor", "mcp.json");
+    const file3 = global ? path7.join(os3.homedir(), ".cursor", "mcp.json") : path7.join(targetDir, ".cursor", "mcp.json");
     const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "gemini" || vendor === "antigravity") {
-    const file3 = global ? path6.join(os3.homedir(), ".gemini", "settings.json") : path6.join(targetDir, ".gemini", "settings.json");
+    const file3 = global ? path7.join(os3.homedir(), ".gemini", "settings.json") : path7.join(targetDir, ".gemini", "settings.json");
     const status2 = upsertServer(file3, "mcpServers", { httpUrl: mcpUrl, headers: auth });
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "vscode") {
-    const file3 = path6.join(targetDir, ".vscode", "mcp.json");
+    const file3 = path7.join(targetDir, ".vscode", "mcp.json");
     const status2 = upsertServer(file3, "servers", { type: "http", url: mcpUrl, headers: auth });
     return { vendor, file: file3, status: status2 };
   }
-  const file2 = path6.join(os3.homedir(), ".codeium", "windsurf", "mcp_config.json");
+  const file2 = path7.join(os3.homedir(), ".codeium", "windsurf", "mcp_config.json");
   const status = upsertServer(file2, "mcpServers", { serverUrl: mcpUrl, headers: auth });
   return { vendor, file: file2, status };
 }
@@ -4991,18 +5285,18 @@ function detectVendors(targetDir) {
     if (tool.client === "vscode") detected.add("vscode");
     if (tool.client === "windsurf") detected.add("windsurf");
   }
-  const geminiPaths = [path6.join(os3.homedir(), ".gemini"), path6.join(targetDir, ".gemini")];
-  if (geminiPaths.some((p2) => fs6.existsSync(p2))) detected.add("gemini");
+  const geminiPaths = [path7.join(os3.homedir(), ".gemini"), path7.join(targetDir, ".gemini")];
+  if (geminiPaths.some((p2) => fs7.existsSync(p2))) detected.add("gemini");
   return [...detected];
 }
 function resolveInstructionFile(targetDir, vendor) {
-  if (vendor === "claude") return path6.join(targetDir, "CLAUDE.md");
-  if (vendor === "gemini" || vendor === "antigravity") return path6.join(targetDir, "GEMINI.md");
-  const agents2 = path6.join(targetDir, "AGENTS.md");
-  if (fs6.existsSync(agents2)) return agents2;
+  if (vendor === "claude") return path7.join(targetDir, "CLAUDE.md");
+  if (vendor === "gemini" || vendor === "antigravity") return path7.join(targetDir, "GEMINI.md");
+  const agents2 = path7.join(targetDir, "AGENTS.md");
+  if (fs7.existsSync(agents2)) return agents2;
   for (const candidate of ["CLAUDE.md", "GEMINI.md", "QWEN.md"]) {
-    const file2 = path6.join(targetDir, candidate);
-    if (fs6.existsSync(file2)) return file2;
+    const file2 = path7.join(targetDir, candidate);
+    if (fs7.existsSync(file2)) return file2;
   }
   return agents2;
 }
@@ -5020,8 +5314,8 @@ function buildInstructionBlock(apiBase, mcpUrl) {
   ].join("\n");
 }
 function upsertKylrixBlock(filePath, block) {
-  const existed = fs6.existsSync(filePath);
-  const current = existed ? fs6.readFileSync(filePath, "utf-8") : "";
+  const existed = fs7.existsSync(filePath);
+  const current = existed ? fs7.readFileSync(filePath, "utf-8") : "";
   const pattern = new RegExp(`${BLOCK_BEGIN}[\\s\\S]*?${BLOCK_END}`);
   let next;
   if (pattern.test(current)) {
@@ -5034,8 +5328,8 @@ ${block}
 `;
   }
   if (next === current) return "unchanged";
-  fs6.mkdirSync(path6.dirname(filePath), { recursive: true });
-  fs6.writeFileSync(filePath, next, "utf-8");
+  fs7.mkdirSync(path7.dirname(filePath), { recursive: true });
+  fs7.writeFileSync(filePath, next, "utf-8");
   return existed ? "updated" : "created";
 }
 function skillMarkdown(mcpUrl) {
@@ -5061,13 +5355,13 @@ Rules:
 }
 function writeSkill(targetDir, vendor, mcpUrl) {
   const content = skillMarkdown(mcpUrl);
-  const dirs = [path6.join(targetDir, ".agents", "skills", "kylrix-mcp")];
-  if (vendor === "claude") dirs.push(path6.join(targetDir, ".claude", "skills", "kylrix-mcp"));
+  const dirs = [path7.join(targetDir, ".agents", "skills", "kylrix-mcp")];
+  if (vendor === "claude") dirs.push(path7.join(targetDir, ".claude", "skills", "kylrix-mcp"));
   const written = [];
   for (const dir of dirs) {
-    const file2 = path6.join(dir, "SKILL.md");
-    fs6.mkdirSync(dir, { recursive: true });
-    fs6.writeFileSync(file2, content, "utf-8");
+    const file2 = path7.join(dir, "SKILL.md");
+    fs7.mkdirSync(dir, { recursive: true });
+    fs7.writeFileSync(file2, content, "utf-8");
     written.push(file2);
   }
   return written;
@@ -5079,7 +5373,7 @@ function normalizeVendor(raw) {
   return VENDOR_ALIASES[value];
 }
 async function setupAgentCommand(tool, opts) {
-  const targetDir = opts.directory ? path6.resolve(opts.directory) : process.cwd();
+  const targetDir = opts.directory ? path7.resolve(opts.directory) : process.cwd();
   const requested = normalizeVendor(tool);
   if (tool && !requested) {
     printError(`Unknown agent target "${tool}".`, void 0);
@@ -5141,28 +5435,28 @@ async function setupAgentCommand(tool, opts) {
   }
   console.log();
   printSuccess("Kylrix agent setup complete");
-  console.log(`  ${pc8.dim("Endpoint:")}     ${pc8.cyan(mcpUrl)}`);
-  console.log(`  ${pc8.dim("Credentials:")}  ${pc8.green("Bearer token hidden")}`);
+  console.log(`  ${pc9.dim("Endpoint:")}     ${pc9.cyan(mcpUrl)}`);
+  console.log(`  ${pc9.dim("Credentials:")}  ${pc9.green("Bearer token hidden")}`);
   if (results.length) {
-    console.log(`  ${pc8.dim("MCP configs:")}`);
+    console.log(`  ${pc9.dim("MCP configs:")}`);
     for (const result of results) {
-      console.log(`    \u2022 ${pc8.bold(result.vendor.padEnd(11))} ${result.status.padEnd(9)} ${pc8.dim(result.file)}`);
+      console.log(`    \u2022 ${pc9.bold(result.vendor.padEnd(11))} ${result.status.padEnd(9)} ${pc9.dim(result.file)}`);
     }
   } else {
     printWarning("No supported coding tool detected. The instruction block and skill were still installed.");
-    console.log(`  ${pc8.dim("Manual MCP config:")}`);
+    console.log(`  ${pc9.dim("Manual MCP config:")}`);
     console.log(
-      pc8.dim(
+      pc9.dim(
         `    {"mcpServers":{"kylrix":{"type":"http","url":"${mcpUrl}","headers":{"Authorization":"Bearer <kyl_pat_\u2026>"}}}}`
       )
     );
   }
   if (blockStatus) {
-    console.log(`  ${pc8.dim("Instructions:")} ${blockStatus.padEnd(9)} ${pc8.dim(instructionFile)}`);
+    console.log(`  ${pc9.dim("Instructions:")} ${blockStatus.padEnd(9)} ${pc9.dim(instructionFile)}`);
   }
   if (skillFiles.length) {
     for (const file2 of skillFiles) {
-      console.log(`  ${pc8.dim("Skill:")}        installed ${pc8.dim(file2)}`);
+      console.log(`  ${pc9.dim("Skill:")}        installed ${pc9.dim(file2)}`);
     }
   }
   for (const failure2 of failures) {
@@ -5179,7 +5473,7 @@ init_client2();
 init_formatter();
 init_store();
 init_sync_resolver();
-import pc9 from "picocolors";
+import pc10 from "picocolors";
 async function listIdeasCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5212,11 +5506,11 @@ async function listIdeasCommand(opts) {
       return;
     }
     const rows = sliced.map((n) => {
-      let syncBadge = pc9.yellow("\u25CB unsynced");
+      let syncBadge = pc10.yellow("\u25CB unsynced");
       if (n.syncStatus === "synced") {
-        syncBadge = pc9.green("\u25CF synced");
+        syncBadge = pc10.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc9.dim("\u{1F4BB} local");
+        syncBadge = pc10.dim("\u{1F4BB} local");
       }
       return {
         id: n.id,
@@ -5230,15 +5524,15 @@ async function listIdeasCommand(opts) {
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc9.dim(`
+      console.log(pc10.dim(`
 Showing ${start}\u2013${end} of ${total} ideas. Use --page <N> or --all to view more.`));
     }
     if (cloudWarning && allItems.length === 0) {
-      console.log(pc9.yellow(`
+      console.log(pc10.yellow(`
 \u26A0 Cloud note: ${cloudWarning}`));
     }
     if (!isAuthed) {
-      console.log(pc9.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync ideas with cloud."));
+      console.log(pc10.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync ideas with cloud."));
     }
   } catch (err) {
     printError("Failed to list ideas", err);
@@ -5266,20 +5560,20 @@ async function getIdeaCommand(id, opts) {
       printJson(item);
       return;
     }
-    let syncBadge = pc9.yellow("\u25CB unsynced");
+    let syncBadge = pc10.yellow("\u25CB unsynced");
     if (item.syncStatus === "synced") {
-      syncBadge = pc9.green("\u25CF synced");
+      syncBadge = pc10.green("\u25CF synced");
     } else if (!isAuthed) {
-      syncBadge = pc9.dim("\u{1F4BB} local");
+      syncBadge = pc10.dim("\u{1F4BB} local");
     }
-    console.log("\n" + pc9.bold(item.title || "(Untitled Idea)"));
-    console.log(pc9.dim("\u2500".repeat(40)));
+    console.log("\n" + pc10.bold(item.title || "(Untitled Idea)"));
+    console.log(pc10.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
     console.log(`Category:  ${item.category || "general"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
-    console.log(pc9.dim("\u2500".repeat(40)));
-    console.log(item.content || pc9.dim("(Empty idea content)"));
+    console.log(pc10.dim("\u2500".repeat(40)));
+    console.log(item.content || pc10.dim("(Empty idea content)"));
     console.log();
   } catch (err) {
     printError(`Failed to get idea "${id}"`, err);
@@ -5325,8 +5619,8 @@ async function createIdeaCommand(title, opts) {
       printJson(item);
       return;
     }
-    const badge = syncStatus === "synced" ? pc9.green("\u25CF synced") : syncStatus === "unsynced" ? pc9.yellow("\u25CB unsynced") : pc9.dim("\u{1F4BB} local");
-    printSuccess(`Created idea "${pc9.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    const badge = syncStatus === "synced" ? pc10.green("\u25CF synced") : syncStatus === "unsynced" ? pc10.yellow("\u25CB unsynced") : pc10.dim("\u{1F4BB} local");
+    printSuccess(`Created idea "${pc10.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
   } catch (err) {
     printError("Failed to create idea", err);
     process.exit(1);
@@ -5367,7 +5661,7 @@ async function updateIdeaCommand(id, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Updated idea "${pc9.bold(item.title || item.id)}"`);
+    printSuccess(`Updated idea "${pc10.bold(item.title || item.id)}"`);
   } catch (err) {
     printError(`Failed to update idea "${id}"`, err);
     process.exit(1);
@@ -5418,11 +5712,11 @@ async function listArticlesCommand(opts) {
       return;
     }
     const rows = all.slice(0, limit).map((n) => {
-      let syncBadge = pc9.yellow("\u25CB unsynced");
+      let syncBadge = pc10.yellow("\u25CB unsynced");
       if (n.syncStatus === "synced") {
-        syncBadge = pc9.green("\u25CF synced");
+        syncBadge = pc10.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc9.dim("\u{1F4BB} local");
+        syncBadge = pc10.dim("\u{1F4BB} local");
       }
       return {
         id: n.id,
@@ -5443,7 +5737,7 @@ init_client2();
 init_formatter();
 init_store();
 init_sync_resolver();
-import pc10 from "picocolors";
+import pc11 from "picocolors";
 var GOAL_STATUS_ALIASES = {
   not_started: "todo",
   todo: "todo",
@@ -5501,11 +5795,11 @@ async function listGoalsCommand(opts) {
       return;
     }
     const rows = sliced.map((g2) => {
-      let syncBadge = pc10.yellow("\u25CB unsynced");
+      let syncBadge = pc11.yellow("\u25CB unsynced");
       if (g2.syncStatus === "synced") {
-        syncBadge = pc10.green("\u25CF synced");
+        syncBadge = pc11.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc10.dim("\u{1F4BB} local");
+        syncBadge = pc11.dim("\u{1F4BB} local");
       }
       return {
         id: g2.id,
@@ -5521,15 +5815,15 @@ async function listGoalsCommand(opts) {
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc10.dim(`
+      console.log(pc11.dim(`
 Showing ${start}\u2013${end} of ${total} goals. Use --page <N> or --all to view more.`));
     }
     if (cloudWarning && allItems.length === 0) {
-      console.log(pc10.yellow(`
+      console.log(pc11.yellow(`
 \u26A0 Cloud note: ${cloudWarning}`));
     }
     if (!isAuthed) {
-      console.log(pc10.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync goals with cloud."));
+      console.log(pc11.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync goals with cloud."));
     }
   } catch (err) {
     printError("Failed to list goals", err);
@@ -5557,14 +5851,14 @@ async function getGoalCommand(id, opts) {
       printJson(item);
       return;
     }
-    let syncBadge = pc10.yellow("\u25CB unsynced");
+    let syncBadge = pc11.yellow("\u25CB unsynced");
     if (item.syncStatus === "synced") {
-      syncBadge = pc10.green("\u25CF synced");
+      syncBadge = pc11.green("\u25CF synced");
     } else if (!isAuthed) {
-      syncBadge = pc10.dim("\u{1F4BB} local");
+      syncBadge = pc11.dim("\u{1F4BB} local");
     }
-    console.log("\n" + pc10.bold(item.title || "(Untitled Goal)"));
-    console.log(pc10.dim("\u2500".repeat(40)));
+    console.log("\n" + pc11.bold(item.title || "(Untitled Goal)"));
+    console.log(pc11.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Sync:      ${syncBadge}`);
     console.log(`Status:    ${item.status || "todo"}`);
@@ -5573,7 +5867,7 @@ async function getGoalCommand(id, opts) {
     console.log(`Tags:      ${(item.tags || []).join(", ") || "N/A"}`);
     console.log(`Progress:  ${item.currentValue ?? 0}/${item.targetValue ?? 100} ${item.unit || ""}`);
     if (item.description) {
-      console.log(pc10.dim("\u2500".repeat(40)));
+      console.log(pc11.dim("\u2500".repeat(40)));
       console.log(item.description);
     }
     console.log();
@@ -5628,8 +5922,8 @@ async function createGoalCommand(title, opts) {
       printJson(item);
       return;
     }
-    const badge = syncStatus === "synced" ? pc10.green("\u25CF synced") : syncStatus === "unsynced" ? pc10.yellow("\u25CB unsynced") : pc10.dim("\u{1F4BB} local");
-    printSuccess(`Created goal "${pc10.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    const badge = syncStatus === "synced" ? pc11.green("\u25CF synced") : syncStatus === "unsynced" ? pc11.yellow("\u25CB unsynced") : pc11.dim("\u{1F4BB} local");
+    printSuccess(`Created goal "${pc11.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
   } catch (err) {
     printError("Failed to create goal", err);
     process.exit(1);
@@ -5672,7 +5966,7 @@ async function updateGoalCommand(id, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Updated goal "${pc10.bold(item.title || item.id)}"`);
+    printSuccess(`Updated goal "${pc11.bold(item.title || item.id)}"`);
   } catch (err) {
     printError(`Failed to update goal "${id}"`, err);
     process.exit(1);
@@ -5709,7 +6003,7 @@ async function deleteGoalCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc11 from "picocolors";
+import pc12 from "picocolors";
 async function listEventsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5726,15 +6020,15 @@ async function listEventsCommand(opts) {
       title: e2.title,
       startTime: e2.startTime || "",
       endTime: e2.endTime || "",
-      mode: isAuthed ? e2.workspaceId || "cloud" : pc11.dim("local")
+      mode: isAuthed ? e2.workspaceId || "cloud" : pc12.dim("local")
     }));
     printTable(rows, ["id", "title", "startTime", "endTime", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc11.dim(`
+      console.log(pc12.dim(`
 Showing ${rows.length} of ${allItems.length} events. Use --limit <number> or --all to view more.`));
     }
     if (!isAuthed) {
-      console.log(pc11.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync calendar events with cloud."));
+      console.log(pc12.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync calendar events with cloud."));
     }
   } catch (err) {
     printError("Failed to list events", err);
@@ -5771,7 +6065,7 @@ async function createEventCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created event "${pc11.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created event "${pc12.bold(item.title)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create event", err);
     process.exit(1);
@@ -5800,7 +6094,7 @@ async function deleteEventCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc12 from "picocolors";
+import pc13 from "picocolors";
 async function listFormsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5817,11 +6111,11 @@ async function listFormsCommand(opts) {
       title: f2.title || "(Untitled Form)",
       status: f2.status || "active",
       fields: Array.isArray(f2.schema) ? f2.schema.length : 0,
-      mode: isAuthed ? f2.workspaceId || "cloud" : pc12.dim("local")
+      mode: isAuthed ? f2.workspaceId || "cloud" : pc13.dim("local")
     }));
     printTable(rows, ["id", "title", "status", "fields", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc12.dim(`
+      console.log(pc13.dim(`
 Showing ${rows.length} of ${allItems.length} forms. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -5837,8 +6131,8 @@ async function getFormCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc12.bold(item.title || "(Untitled Form)"));
-    console.log(pc12.dim("\u2500".repeat(40)));
+    console.log("\n" + pc13.bold(item.title || "(Untitled Form)"));
+    console.log(pc13.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Status:    ${item.status || "active"}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -5878,7 +6172,7 @@ async function createFormCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created form "${pc12.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created form "${pc13.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create form", err);
     process.exit(1);
@@ -5907,7 +6201,7 @@ async function deleteFormCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc13 from "picocolors";
+import pc14 from "picocolors";
 async function listFlowsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -5924,11 +6218,11 @@ async function listFlowsCommand(opts) {
       title: f2.title || "(Untitled Flow)",
       status: f2.status || "draft",
       description: f2.description || "",
-      mode: isAuthed ? "cloud" : pc13.dim("local")
+      mode: isAuthed ? "cloud" : pc14.dim("local")
     }));
     printTable(rows, ["id", "title", "status", "description", "mode"]);
     if (allItems.length > rows.length) {
-      console.log(pc13.dim(`
+      console.log(pc14.dim(`
 Showing ${rows.length} of ${allItems.length} flows. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -5944,8 +6238,8 @@ async function getFlowCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc13.bold(item.title || "(Untitled Flow)"));
-    console.log(pc13.dim("\u2500".repeat(40)));
+    console.log("\n" + pc14.bold(item.title || "(Untitled Flow)"));
+    console.log(pc14.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Status:    ${item.status || "draft"}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -5984,7 +6278,7 @@ async function createFlowCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created flow "${pc13.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created flow "${pc14.bold(item.title || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create flow", err);
     process.exit(1);
@@ -6012,7 +6306,7 @@ async function deleteFlowCommand(id, opts) {
 // src/commands/chats.ts
 init_client2();
 init_formatter();
-import pc14 from "picocolors";
+import pc15 from "picocolors";
 async function resolveChannelId(client, conversationId, nameOrId) {
   if (nameOrId === void 0) return void 0;
   const value = nameOrId.trim();
@@ -6058,8 +6352,8 @@ async function getChatCommand(id, opts) {
       printJson(chat);
       return;
     }
-    console.log("\n" + pc14.bold(chat.name || "(Direct Chat)"));
-    console.log(pc14.dim("\u2500".repeat(40)));
+    console.log("\n" + pc15.bold(chat.name || "(Direct Chat)"));
+    console.log(pc15.dim("\u2500".repeat(40)));
     console.log(`ID:        ${chat.id}`);
     console.log(`Type:      ${chat.type || "direct"}`);
     console.log(`Encrypted: ${chat.isEncrypted ? "yes" : "no"}`);
@@ -6082,9 +6376,9 @@ async function listChatMessagesCommand(conversationId, opts) {
       return;
     }
     for (const msg of res.items || []) {
-      const sender = pc14.bold(msg.senderId || "user");
-      const time3 = pc14.dim(msg.createdAt?.substring(11, 16) || "");
-      const channel = msg.channelId ? pc14.cyan(`#${msg.channelId} `) : "";
+      const sender = pc15.bold(msg.senderId || "user");
+      const time3 = pc15.dim(msg.createdAt?.substring(11, 16) || "");
+      const channel = msg.channelId ? pc15.cyan(`#${msg.channelId} `) : "";
       console.log(`[${time3}] ${channel}${sender}: ${msg.content}`);
     }
   } catch (err) {
@@ -6143,7 +6437,7 @@ async function createChatChannelCommand(conversationId, name, opts) {
       printJson(channel);
       return;
     }
-    printSuccess(`Created channel "${pc14.bold(channel.name || name)}" (${pc14.cyan(channel.id)})`);
+    printSuccess(`Created channel "${pc15.bold(channel.name || name)}" (${pc15.cyan(channel.id)})`);
   } catch (err) {
     printError(`Failed to create channel in "${conversationId}"`, err);
     process.exit(1);
@@ -6158,7 +6452,7 @@ async function renameChatChannelCommand(conversationId, channelId, name, opts) {
       printJson(channel);
       return;
     }
-    printSuccess(`Renamed channel to "${pc14.bold(channel.name || name)}"`);
+    printSuccess(`Renamed channel to "${pc15.bold(channel.name || name)}"`);
   } catch (err) {
     printError(`Failed to rename channel "${channelId}"`, err);
     process.exit(1);
@@ -6183,7 +6477,7 @@ async function deleteChatChannelCommand(conversationId, channelId, opts) {
 // src/commands/collaborators.ts
 init_client2();
 init_formatter();
-import pc15 from "picocolors";
+import pc16 from "picocolors";
 async function listCollaboratorsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -6235,7 +6529,7 @@ async function inviteCollaboratorCommand(resourceType, resourceId, targetUserId,
       printJson(res);
       return;
     }
-    printSuccess(`Invited ${pc15.bold(targetUserId)} to ${resourceType} ${resourceId} as ${opts.permission || "write"}`);
+    printSuccess(`Invited ${pc16.bold(targetUserId)} to ${resourceType} ${resourceId} as ${opts.permission || "write"}`);
   } catch (err) {
     printError("Failed to invite collaborator", err);
     process.exit(1);
@@ -6264,7 +6558,7 @@ async function removeCollaboratorCommand(resourceType, resourceId, targetUserId,
       printJson(res);
       return;
     }
-    printSuccess(`Removed ${pc15.bold(targetUserId)} from ${resourceType} ${resourceId}`);
+    printSuccess(`Removed ${pc16.bold(targetUserId)} from ${resourceType} ${resourceId}`);
   } catch (err) {
     printError("Failed to remove collaborator", err);
     process.exit(1);
@@ -6320,7 +6614,7 @@ async function listIdentitiesCommand(opts) {
 // src/commands/threads.ts
 init_client2();
 init_formatter();
-import pc16 from "picocolors";
+import pc17 from "picocolors";
 async function listThreadsCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -6357,8 +6651,8 @@ async function listThreadMessagesCommand(threadId, opts) {
       return;
     }
     for (const msg of res.items || []) {
-      const sender = pc16.bold(msg.userId || "user");
-      const time3 = pc16.dim(msg.createdAt?.substring(11, 16) || "");
+      const sender = pc17.bold(msg.userId || "user");
+      const time3 = pc17.dim(msg.createdAt?.substring(11, 16) || "");
       console.log(`[${time3}] ${sender}: ${msg.content}`);
     }
   } catch (err) {
@@ -6880,15 +7174,15 @@ var L2 = () => {
 // src/commands/vault.ts
 init_client2();
 init_formatter();
-import * as fs8 from "fs";
-import pc17 from "picocolors";
+import * as fs9 from "fs";
+import pc18 from "picocolors";
 
 // src/crypto/session.ts
-import * as fs7 from "fs";
-import * as path7 from "path";
+import * as fs8 from "fs";
+import * as path8 from "path";
 import * as os4 from "os";
-var SESSION_DIR = path7.join(os4.homedir(), ".kylrix");
-var SESSION_FILE = path7.join(SESSION_DIR, "session.json");
+var SESSION_DIR = path8.join(os4.homedir(), ".kylrix");
+var SESSION_FILE = path8.join(SESSION_DIR, "session.json");
 function getVaultSession() {
   const envMek = process.env.KYLRIX_MEK_SESSION || process.env.KYLRIX_MEK;
   if (envMek) {
@@ -6899,10 +7193,10 @@ function getVaultSession() {
     };
   }
   try {
-    if (!fs7.existsSync(SESSION_FILE)) {
+    if (!fs8.existsSync(SESSION_FILE)) {
       return null;
     }
-    const raw = fs7.readFileSync(SESSION_FILE, "utf-8");
+    const raw = fs8.readFileSync(SESSION_FILE, "utf-8");
     const session = JSON.parse(raw);
     if (Date.now() > session.expiresAt) {
       clearVaultSession();
@@ -6915,8 +7209,8 @@ function getVaultSession() {
 }
 function setVaultSession(mekHex, expiresInMinutes = 60) {
   try {
-    if (!fs7.existsSync(SESSION_DIR)) {
-      fs7.mkdirSync(SESSION_DIR, { recursive: true });
+    if (!fs8.existsSync(SESSION_DIR)) {
+      fs8.mkdirSync(SESSION_DIR, { recursive: true });
     }
     const now = Date.now();
     const session = {
@@ -6924,7 +7218,7 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
       unlockedAt: now,
       expiresAt: now + expiresInMinutes * 60 * 1e3
     };
-    fs7.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
+    fs8.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), {
       encoding: "utf-8",
       mode: 384
     });
@@ -6935,8 +7229,8 @@ function setVaultSession(mekHex, expiresInMinutes = 60) {
 }
 function clearVaultSession() {
   try {
-    if (fs7.existsSync(SESSION_FILE)) {
-      fs7.unlinkSync(SESSION_FILE);
+    if (fs8.existsSync(SESSION_FILE)) {
+      fs8.unlinkSync(SESSION_FILE);
     }
   } catch {
   }
@@ -6965,20 +7259,20 @@ async function unlockVaultCommand(opts) {
     if (isAuthed) {
       const res = await getClient(opts).vault.unlockUserMek(masterPassword);
       if (!res.mek) {
-        spinner.stop(pc17.red("Unlock failed."));
+        spinner.stop(pc18.red("Unlock failed."));
         throw new Error("Could not unwrap Master Encryption Key. Verify your Master Password.");
       }
       mek = res.mek;
     }
     const expiry = opts.expiryMinutes ? parseInt(opts.expiryMinutes, 10) : 60;
     const session = setVaultSession(mek, expiry);
-    spinner.stop(pc17.green("Vault unlocked successfully!"));
+    spinner.stop(pc18.green("Vault unlocked successfully!"));
     if (opts.json) {
       printJson(session);
       return;
     }
     printSuccess(`Vault unlocked for the next ${expiry} minutes.`);
-    console.log(pc17.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
+    console.log(pc18.dim("Tip: Use `kylrix vault lock` anytime to immediately seal your secrets."));
   } catch (err) {
     printError("Failed to unlock vault", err);
     process.exit(1);
@@ -7003,14 +7297,14 @@ function statusVaultCommand(opts = {}) {
     });
     return;
   }
-  console.log("\n" + pc17.bold("Vault Security Status:"));
+  console.log("\n" + pc18.bold("Vault Security Status:"));
   if (unlocked && session) {
     const remaining = Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4));
-    console.log(`  Status:    ${pc17.green(pc17.bold("UNLOCKED"))}`);
+    console.log(`  Status:    ${pc18.green(pc18.bold("UNLOCKED"))}`);
     console.log(`  Expires:   In ${remaining} minute(s)`);
   } else {
-    console.log(`  Status:    ${pc17.yellow(pc17.bold("LOCKED"))}`);
-    console.log(pc17.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
+    console.log(`  Status:    ${pc18.yellow(pc18.bold("LOCKED"))}`);
+    console.log(pc18.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
   }
   console.log();
 }
@@ -7045,18 +7339,18 @@ async function listVaultCommand(opts) {
       name: v3.name,
       type: v3.itemType || (v3.isEnv ? "env" : "login"),
       username: v3.username || v3.identity || (v3.isEnv ? "(env-vars)" : ""),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc17.dim("local"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc18.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "type", "username", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc17.dim(`
+      console.log(pc18.dim(`
 Showing ${start}\u2013${end} of ${total} vault items. Use --page <N> or --all to view more.`));
     }
     if (!isAuthed) {
-      console.log(pc17.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
+      console.log(pc18.dim("\u{1F4A1} Local-first mode. Run `kylrix login` to sync secrets with cloud."));
     }
   } catch (err) {
     printError("Failed to list vault items", err);
@@ -7080,8 +7374,8 @@ async function getVaultCommand(id, opts) {
       console.log(item.envText);
       return;
     }
-    console.log("\n" + pc17.bold(item.name || "(Untitled Secret)"));
-    console.log(pc17.dim("\u2500".repeat(40)));
+    console.log("\n" + pc18.bold(item.name || "(Untitled Secret)"));
+    console.log(pc18.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Type:      ${item.itemType || (item.isEnv ? "env" : "login")}`);
     console.log(`Mode:      ${isAuthed ? "Cloud" : "Local-First"}`);
@@ -7089,12 +7383,12 @@ async function getVaultCommand(id, opts) {
     if (item.password) console.log(`Password:  ${item.password}`);
     if (item.url) console.log(`URL:       ${item.url}`);
     if (item.notes) {
-      console.log(pc17.dim("\u2500".repeat(40)));
+      console.log(pc18.dim("\u2500".repeat(40)));
       console.log(item.notes);
     }
     if (item.customFields) {
-      console.log(pc17.dim("\u2500".repeat(40)));
-      console.log(pc17.bold("Custom Fields / Environment Variables:"));
+      console.log(pc18.dim("\u2500".repeat(40)));
+      console.log(pc18.bold("Custom Fields / Environment Variables:"));
       console.log(typeof item.customFields === "string" ? item.customFields : JSON.stringify(item.customFields, null, 2));
     }
     console.log();
@@ -7109,10 +7403,10 @@ async function createVaultCommand(name, opts) {
     const session = getVaultSession();
     let customFields = void 0;
     if (opts.envFile) {
-      if (!fs8.existsSync(opts.envFile)) {
+      if (!fs9.existsSync(opts.envFile)) {
         throw new Error(`File not found: ${opts.envFile}`);
       }
-      customFields = fs8.readFileSync(opts.envFile, "utf-8");
+      customFields = fs9.readFileSync(opts.envFile, "utf-8");
     }
     const payload = {
       name,
@@ -7132,7 +7426,7 @@ async function createVaultCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created secret "${pc17.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created secret "${pc18.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create vault secret", err);
     process.exit(1);
@@ -7161,10 +7455,10 @@ async function deleteVaultCommand(id, opts) {
 init_client2();
 init_config();
 init_formatter();
-import * as fs9 from "fs";
-import * as path8 from "path";
+import * as fs10 from "fs";
+import * as path9 from "path";
 import { spawn } from "child_process";
-import pc18 from "picocolors";
+import pc19 from "picocolors";
 init_store();
 function parseEnvContent(raw) {
   const result = {};
@@ -7300,12 +7594,12 @@ async function getEnvCommand(idOrUrl, opts) {
       console.log(formatEnvLines(resolved.variables, true));
       return;
     }
-    console.log("\n" + pc18.bold(resolved.name || "Environment Variables"));
-    console.log(pc18.dim("\u2500".repeat(45)));
-    console.log(`Secret ID: ${pc18.cyan(resolved.id || idOrUrl)}`);
-    console.log(`Access:    ${resolved.isPublic ? pc18.green("Public / Shared") : pc18.yellow("Vault Protected")}`);
+    console.log("\n" + pc19.bold(resolved.name || "Environment Variables"));
+    console.log(pc19.dim("\u2500".repeat(45)));
+    console.log(`Secret ID: ${pc19.cyan(resolved.id || idOrUrl)}`);
+    console.log(`Access:    ${resolved.isPublic ? pc19.green("Public / Shared") : pc19.yellow("Vault Protected")}`);
     console.log(`Variables: ${Object.keys(resolved.variables).length} found`);
-    console.log(pc18.dim("\u2500".repeat(45)));
+    console.log(pc19.dim("\u2500".repeat(45)));
     console.log(formatEnvLines(resolved.variables, false));
     console.log();
   } catch (err) {
@@ -7315,7 +7609,7 @@ async function getEnvCommand(idOrUrl, opts) {
 }
 async function pullEnvCommand(idOrUrl, opts = {}) {
   try {
-    const targetFile = path8.resolve(process.cwd(), opts.file || ".env");
+    const targetFile = path9.resolve(process.cwd(), opts.file || ".env");
     let varsToPull = {};
     let secretName = "Active Environment";
     if (idOrUrl) {
@@ -7343,13 +7637,13 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       return;
     }
     let existingVars = {};
-    if (fs9.existsSync(targetFile) && opts.append) {
-      const existingRaw = fs9.readFileSync(targetFile, "utf-8");
+    if (fs10.existsSync(targetFile) && opts.append) {
+      const existingRaw = fs10.readFileSync(targetFile, "utf-8");
       existingVars = parseEnvContent(existingRaw);
     }
     const merged = { ...existingVars, ...varsToPull };
     const content = formatEnvLines(merged, false) + "\n";
-    fs9.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
+    fs10.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
     if (opts.json) {
       printJson({
         file: targetFile,
@@ -7358,8 +7652,8 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       });
       return;
     }
-    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc18.bold(secretName)}" into ${pc18.cyan(path8.relative(process.cwd(), targetFile) || targetFile)}`);
-    console.log(pc18.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
+    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc19.bold(secretName)}" into ${pc19.cyan(path9.relative(process.cwd(), targetFile) || targetFile)}`);
+    console.log(pc19.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
   } catch (err) {
     printError("Failed to pull environment variables", err);
     process.exit(1);
@@ -7373,7 +7667,7 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc18.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
+    console.log(pc19.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn(bin, args, {
@@ -7395,11 +7689,11 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
 }
 async function pushEnvCommand(name, opts) {
   try {
-    const filePath = path8.resolve(process.cwd(), opts.file || ".env");
-    if (!fs9.existsSync(filePath)) {
+    const filePath = path9.resolve(process.cwd(), opts.file || ".env");
+    if (!fs10.existsSync(filePath)) {
       throw new Error(`Environment file not found: ${filePath}`);
     }
-    const content = fs9.readFileSync(filePath, "utf-8");
+    const content = fs10.readFileSync(filePath, "utf-8");
     const parsed = parseEnvContent(content);
     const keyCount = Object.keys(parsed).length;
     if (keyCount === 0) {
@@ -7422,7 +7716,7 @@ async function pushEnvCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc18.dim(opts.file || ".env")} to secret "${pc18.bold(item.name || item.id)}" (ID: ${pc18.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc19.dim(opts.file || ".env")} to secret "${pc19.bold(item.name || item.id)}" (ID: ${pc19.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to push environment variables to vault", err);
     process.exit(1);
@@ -7449,15 +7743,15 @@ async function listEnvsCommand(opts) {
       id: v3.id,
       name: v3.name,
       variables: v3.customFields ? Object.keys(parseEnvContent(typeof v3.customFields === "string" ? v3.customFields : JSON.stringify(v3.customFields))).length : "-",
-      access: v3.isPublic ? pc18.green("public") : pc18.dim("private"),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc18.dim("local"),
+      access: v3.isPublic ? pc19.green("public") : pc19.dim("private"),
+      mode: isAuthed ? v3.workspaceId || "cloud" : pc19.dim("local"),
       updatedAt: v3.updatedAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "name", "variables", "access", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
-      console.log(pc18.dim(`
+      console.log(pc19.dim(`
 Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N> or --all to view more.`));
     }
   } catch (err) {
@@ -7469,7 +7763,7 @@ Showing ${start}\u2013${end} of ${total} environment secret sets. Use --page <N>
 // src/commands/exec.ts
 init_zero_knowledge();
 import { spawn as spawn2 } from "child_process";
-import pc19 from "picocolors";
+import pc20 from "picocolors";
 
 // src/enclave.ts
 init_zero_knowledge();
@@ -7608,7 +7902,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc19.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc20.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   if (!commandArgs || commandArgs.length === 0) {
     printError("Missing command to execute. Usage: `kylrix exec [<id>] -- <command...>`");
@@ -7639,7 +7933,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     if (opts.json) {
       printJson({ loaded: names.length, items: names });
     } else {
-      console.log(pc19.dim(`Loaded ${names.length} secret(s) from your agent key`));
+      console.log(pc20.dim(`Loaded ${names.length} secret(s) from your agent key`));
     }
     const childEnv = { ...process.env, ...vars };
     delete childEnv.KYLRIX_AGENT_KEY;
@@ -7681,7 +7975,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
     }
     const resolved = await resolveEnvSource(idOrUrl, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc19.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
+    console.log(pc20.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn2(bin, args, {
@@ -7709,10 +8003,10 @@ async function execCommand(idOrUrl, commandArgs, opts) {
 // src/commands/totp.ts
 init_client2();
 init_formatter();
-import pc20 from "picocolors";
+import pc21 from "picocolors";
 
 // src/crypto/totp.ts
-import * as crypto2 from "crypto";
+import * as crypto3 from "crypto";
 function base32Decode(secret) {
   const clean = secret.toUpperCase().replace(/[\s=-]/g, "");
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -7738,7 +8032,7 @@ function generateTotp(secret, periodSeconds = 30, digits = 6) {
   const remainingSeconds = periodSeconds - nowSeconds % periodSeconds;
   const counterBuf = Buffer.alloc(8);
   counterBuf.writeBigInt64BE(BigInt(counter));
-  const hmac = crypto2.createHmac("sha1", key).update(counterBuf).digest();
+  const hmac = crypto3.createHmac("sha1", key).update(counterBuf).digest();
   const offset = hmac[hmac.length - 1] & 15;
   const binary = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
   const otp = binary % 10 ** digits;
@@ -7763,13 +8057,13 @@ async function listTotpCommand(opts) {
       return;
     }
     const rows = (items || []).map((t) => {
-      let codeDisplay = pc20.dim("locked");
+      let codeDisplay = pc21.dim("locked");
       if (t.secret) {
         try {
           const { code, remainingSeconds } = generateTotp(t.secret);
-          codeDisplay = `${pc20.bold(pc20.green(code))} (${remainingSeconds}s)`;
+          codeDisplay = `${pc21.bold(pc21.green(code))} (${remainingSeconds}s)`;
         } catch {
-          codeDisplay = pc20.red("invalid secret");
+          codeDisplay = pc21.red("invalid secret");
         }
       }
       return {
@@ -7778,12 +8072,12 @@ async function listTotpCommand(opts) {
         issuer: t.issuer || "",
         account: t.account || "",
         code: codeDisplay,
-        mode: isAuthed ? t.workspaceId || "cloud" : pc20.dim("local")
+        mode: isAuthed ? t.workspaceId || "cloud" : pc21.dim("local")
       };
     });
     printTable(rows, ["id", "name", "issuer", "account", "code", "mode"]);
     if (isAuthed && !session) {
-      console.log(pc20.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
+      console.log(pc21.dim("\nTip: Run `kylrix vault unlock` to show live 2FA verification codes."));
     }
   } catch (err) {
     printError("Failed to list TOTP entries", err);
@@ -7804,7 +8098,7 @@ async function getTotpCodeCommand(id, opts) {
       return;
     }
     console.log(`
-  ${pc20.bold(item.name || item.issuer || "2FA Code")}: ${pc20.bold(pc20.green(code))} (${remainingSeconds}s remaining)
+  ${pc21.bold(item.name || item.issuer || "2FA Code")}: ${pc21.bold(pc21.green(code))} (${remainingSeconds}s remaining)
 `);
   } catch (err) {
     printError(`Failed to generate TOTP code for "${id}"`, err);
@@ -7829,7 +8123,7 @@ async function createTotpCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created TOTP seed "${pc20.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created TOTP seed "${pc21.bold(item.name || item.id)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create TOTP entry", err);
     process.exit(1);
@@ -7857,7 +8151,7 @@ async function deleteTotpCommand(id, opts) {
 // src/commands/agents.ts
 init_zero_knowledge();
 import { spawn as spawn3 } from "child_process";
-import pc21 from "picocolors";
+import pc22 from "picocolors";
 init_client2();
 init_formatter();
 async function listAgentSessionsCommand(opts) {
@@ -7918,7 +8212,7 @@ async function connectAgentCommand(command, opts) {
     process.exit(1);
   }
   if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc21.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
+    console.warn(pc22.yellow("Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=\u2026"));
   }
   let enclave = null;
   try {
@@ -7956,21 +8250,21 @@ async function getAgentSessionCommand(id, opts) {
       printJson(item);
       return;
     }
-    console.log("\n" + pc21.bold(item.title || "(Untitled Agent Session)"));
-    console.log(pc21.dim("\u2500".repeat(40)));
+    console.log("\n" + pc22.bold(item.title || "(Untitled Agent Session)"));
+    console.log(pc22.dim("\u2500".repeat(40)));
     console.log(`ID:        ${item.id}`);
     console.log(`Harness:   ${item.harness || "gemini"}`);
     console.log(`Status:    ${item.status || "idle"}`);
     console.log(`Workspace: ${item.workspaceId || "personal"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
     if (item.prompt) {
-      console.log(pc21.dim("\u2500".repeat(40)));
-      console.log(pc21.bold("Prompt:"));
+      console.log(pc22.dim("\u2500".repeat(40)));
+      console.log(pc22.bold("Prompt:"));
       console.log(item.prompt);
     }
     if (item.transcript) {
-      console.log(pc21.dim("\u2500".repeat(40)));
-      console.log(pc21.bold("Transcript:"));
+      console.log(pc22.dim("\u2500".repeat(40)));
+      console.log(pc22.bold("Transcript:"));
       console.log(typeof item.transcript === "string" ? item.transcript : JSON.stringify(item.transcript, null, 2));
     }
     console.log();
@@ -7992,7 +8286,7 @@ async function startAgentSessionCommand(title, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Started agent session "${pc21.bold(item.title || item.id)}" (ID: ${item.id})`);
+    printSuccess(`Started agent session "${pc22.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err) {
     printError("Failed to start agent session", err);
     process.exit(1);
@@ -8017,7 +8311,7 @@ async function deleteAgentSessionCommand(id, opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc22 from "picocolors";
+import pc23 from "picocolors";
 async function searchCommand(query, opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -8055,18 +8349,18 @@ async function searchCommand(query, opts) {
     }
     if (!allResults || allResults.length === 0) {
       console.log(`
-No items matching "${pc22.bold(query)}" found.`);
+No items matching "${pc23.bold(query)}" found.`);
       return;
     }
     console.log(`
-Search results for "${pc22.bold(query)}":
+Search results for "${pc23.bold(query)}":
 `);
     const rows = sliced.map((r2) => {
-      let syncBadge = pc22.yellow("\u25CB unsynced");
+      let syncBadge = pc23.yellow("\u25CB unsynced");
       if (r2.syncStatus === "synced" || !r2.isLocal && isAuthed) {
-        syncBadge = pc22.green("\u25CF synced");
+        syncBadge = pc23.green("\u25CF synced");
       } else if (!isAuthed) {
-        syncBadge = pc22.dim("\u{1F4BB} local");
+        syncBadge = pc23.dim("\u{1F4BB} local");
       }
       return {
         kind: r2.kind.toUpperCase(),
@@ -8078,7 +8372,7 @@ Search results for "${pc22.bold(query)}":
     });
     printTable(rows, ["kind", "id", "title", "snippet", "sync"]);
     if (allResults.length > rows.length) {
-      console.log(pc22.dim(`
+      console.log(pc23.dim(`
 Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or --all to view more.`));
     }
   } catch (err) {
@@ -8091,7 +8385,7 @@ Showing ${rows.length} of ${allResults.length} results. Use --limit <number> or 
 init_client2();
 init_config();
 init_formatter();
-import pc23 from "picocolors";
+import pc24 from "picocolors";
 async function shareCommand(kind, id, opts) {
   try {
     const client = requireAuthClient(opts);
@@ -8112,10 +8406,10 @@ async function shareCommand(kind, id, opts) {
       });
       return;
     }
-    console.log("\n" + pc23.bold("Resource Share Link:"));
+    console.log("\n" + pc24.bold("Resource Share Link:"));
     console.log(`  Kind: ${kind}`);
     console.log(`  ID:   ${id}`);
-    console.log(`  URL:  ${pc23.underline(pc23.cyan(shareUrl))}`);
+    console.log(`  URL:  ${pc24.underline(pc24.cyan(shareUrl))}`);
     console.log(`  Collaborator Cap: ${profile.quotas?.maxCollaboratorsPerResource || 8} users`);
     console.log();
   } catch (err) {
@@ -8127,7 +8421,7 @@ async function shareCommand(kind, id, opts) {
 // src/commands/billing.ts
 init_client2();
 init_formatter();
-import pc24 from "picocolors";
+import pc25 from "picocolors";
 async function billingStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -8136,9 +8430,9 @@ async function billingStatusCommand(opts) {
       printJson(status);
       return;
     }
-    console.log("\n" + pc24.bold("Subscription & Billing:"));
-    console.log(`  Tier:             ${pc24.bold(pc24.cyan(status.tier || "FREE"))}`);
-    console.log(`  Pro Active:       ${status.isPro ? pc24.green("Yes") : "No"}`);
+    console.log("\n" + pc25.bold("Subscription & Billing:"));
+    console.log(`  Tier:             ${pc25.bold(pc25.cyan(status.tier || "FREE"))}`);
+    console.log(`  Pro Active:       ${status.isPro ? pc25.green("Yes") : "No"}`);
     if (status.expiresAt) {
       console.log(`  Expires At:       ${status.expiresAt}`);
     }
@@ -8182,13 +8476,13 @@ async function checkoutBillingCommand(planId, opts) {
       return;
     }
     if (res.depositAddress) {
-      console.log("\n" + pc24.bold(pc24.green("Direct On-Chain Crypto Deposit Address Generated:")));
-      console.log(`  Address: ${pc24.bold(res.depositAddress)}`);
+      console.log("\n" + pc25.bold(pc25.green("Direct On-Chain Crypto Deposit Address Generated:")));
+      console.log(`  Address: ${pc25.bold(res.depositAddress)}`);
       console.log(`  Amount:  ${res.cryptoAmount || ""} ${res.ticker || ""}`);
       console.log(`  QR Code: ${res.qrCodeUrl || "N/A"}`);
     } else if (res.checkoutUrl) {
-      console.log("\n" + pc24.bold("Hosted Checkout Session:"));
-      console.log(`  Open: ${pc24.underline(pc24.cyan(res.checkoutUrl))}`);
+      console.log("\n" + pc25.bold("Hosted Checkout Session:"));
+      console.log(`  Open: ${pc25.underline(pc25.cyan(res.checkoutUrl))}`);
     }
     console.log();
   } catch (err) {
@@ -8204,7 +8498,7 @@ async function claimCouponCommand(couponId, opts) {
       printJson(res);
       return;
     }
-    printSuccess(`Redeemed coupon "${pc24.bold(couponId)}" successfully!`);
+    printSuccess(`Redeemed coupon "${pc25.bold(couponId)}" successfully!`);
   } catch (err) {
     printError(`Failed to redeem coupon "${couponId}"`, err);
     process.exit(1);
@@ -8214,7 +8508,7 @@ async function claimCouponCommand(couponId, opts) {
 // src/commands/admin.ts
 init_client2();
 init_formatter();
-import pc25 from "picocolors";
+import pc26 from "picocolors";
 async function adminStatusCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -8232,13 +8526,13 @@ async function adminStatusCommand(opts) {
       });
       return;
     }
-    console.log("\n" + pc25.bold("Kylrix Instance & Admin Verification:"));
-    console.log(`  Admin Status:     ${isAdmin ? pc25.green(pc25.bold("AUTHORIZED ADMIN")) : pc25.yellow("Standard User")}`);
+    console.log("\n" + pc26.bold("Kylrix Instance & Admin Verification:"));
+    console.log(`  Admin Status:     ${isAdmin ? pc26.green(pc26.bold("AUTHORIZED ADMIN")) : pc26.yellow("Standard User")}`);
     console.log(`  Actor User ID:    ${profile.id}`);
     console.log(`  Identity Email:   ${profile.email || "N/A"}`);
     console.log(`  Account Tier:     ${profile.tier}`);
     console.log(`  Token Scopes:     ${profile.scopes?.join(", ") || "*"}`);
-    console.log(`  Edge Shield:      ${pc25.green("Active (Bot & Burst Protected)")}`);
+    console.log(`  Edge Shield:      ${pc26.green("Active (Bot & Burst Protected)")}`);
     console.log();
   } catch (err) {
     printError("Failed to verify admin status", err);
@@ -8250,7 +8544,7 @@ async function adminStatusCommand(opts) {
 init_client2();
 init_formatter();
 init_store();
-import pc26 from "picocolors";
+import pc27 from "picocolors";
 async function listTagsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
@@ -8263,7 +8557,7 @@ async function listTagsCommand(opts) {
       id: t.id,
       name: t.name,
       color: t.color || "",
-      mode: isAuthed ? "cloud" : pc26.dim("local")
+      mode: isAuthed ? "cloud" : pc27.dim("local")
     }));
     printTable(rows, ["id", "name", "color", "mode"]);
   } catch (err) {
@@ -8283,7 +8577,7 @@ async function createTagCommand(name, opts) {
       printJson(item);
       return;
     }
-    printSuccess(`Created tag "${pc26.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
+    printSuccess(`Created tag "${pc27.bold(item.name)}" (ID: ${item.id}) [${isAuthed ? "Cloud" : "Local"}]`);
   } catch (err) {
     printError("Failed to create tag", err);
     process.exit(1);
@@ -8365,9 +8659,9 @@ async function purgeTrashCommand(kind, id, opts) {
 // src/commands/export.ts
 init_client2();
 init_formatter();
-import { writeFileSync as writeFileSync7 } from "fs";
+import { writeFileSync as writeFileSync8 } from "fs";
 import { resolve as resolve5 } from "path";
-import pc27 from "picocolors";
+import pc28 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
   "goals",
@@ -8403,9 +8697,9 @@ async function exportDataCommand(opts) {
     const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const fileName = opts.out || `kylrix_export_${date5}.json`;
     const filePath = resolve5(process.cwd(), fileName);
-    writeFileSync7(filePath, `${JSON.stringify(bundle, null, 2)}
+    writeFileSync8(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
-    printSuccess(`Exported ${categories.length} categories to ${pc27.bold(filePath)}`);
+    printSuccess(`Exported ${categories.length} categories to ${pc28.bold(filePath)}`);
     printInfo(
       `Vault secrets stay in raw encrypted form. Decrypt on import in the app with your MasterPass.`
     );
@@ -8416,18 +8710,18 @@ async function exportDataCommand(opts) {
 }
 
 // src/commands/update.ts
-import pc29 from "picocolors";
+import pc30 from "picocolors";
 
 // src/updater/index.ts
-import * as fs10 from "fs";
-import * as path9 from "path";
+import * as fs11 from "fs";
+import * as path10 from "path";
 import * as os5 from "os";
 import { spawn as spawn4 } from "child_process";
-import pc28 from "picocolors";
+import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.32";
-var CACHE_DIR = path9.join(os5.homedir(), ".kylrix");
-var CACHE_FILE = path9.join(CACHE_DIR, "update-cache.json");
+var CURRENT_VERSION = "1.0.33";
+var CACHE_DIR = path10.join(os5.homedir(), ".kylrix");
+var CACHE_FILE = path10.join(CACHE_DIR, "update-cache.json");
 var CHECK_INTERVAL_MS = 12 * 60 * 60 * 1e3;
 function compareSemver(v1, v22) {
   const clean1 = v1.replace(/^v/, "").split("-")[0];
@@ -8460,8 +8754,8 @@ async function fetchLatestVersion(timeoutMs = 2500) {
 }
 function readCachedUpdate() {
   try {
-    if (!fs10.existsSync(CACHE_FILE)) return null;
-    const raw = fs10.readFileSync(CACHE_FILE, "utf-8");
+    if (!fs11.existsSync(CACHE_FILE)) return null;
+    const raw = fs11.readFileSync(CACHE_FILE, "utf-8");
     return JSON.parse(raw);
   } catch {
     return null;
@@ -8469,14 +8763,14 @@ function readCachedUpdate() {
 }
 function writeCachedUpdate(latestVersion) {
   try {
-    if (!fs10.existsSync(CACHE_DIR)) {
-      fs10.mkdirSync(CACHE_DIR, { recursive: true });
+    if (!fs11.existsSync(CACHE_DIR)) {
+      fs11.mkdirSync(CACHE_DIR, { recursive: true });
     }
     const cache = {
       latestVersion,
       lastChecked: Date.now()
     };
-    fs10.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
+    fs11.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
   } catch {
   }
 }
@@ -8527,12 +8821,12 @@ async function checkAndAutoUpdateOnRun() {
     if (!latest || compareSemver(latest, CURRENT_VERSION) <= 0) {
       return false;
     }
-    console.error(pc28.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc28.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc28.green(pc28.bold(`v${latest}`))})...`));
+    console.error(pc29.cyan(`\u26A1 Auto-updating ${PACKAGE_NAME} (${pc29.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc29.green(pc29.bold(`v${latest}`))})...`));
     await executeUpgrade(latest, { silent: true });
     writeCachedUpdate(latest);
-    console.error(pc28.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
-    const { spawnSync } = await import("child_process");
-    const child = spawnSync(process.argv[0], process.argv.slice(1), {
+    console.error(pc29.green(`\u2714 Upgraded to v${latest}! Relaunching...`));
+    const { spawnSync: spawnSync2 } = await import("child_process");
+    const child = spawnSync2(process.argv[0], process.argv.slice(1), {
       stdio: "inherit",
       env: {
         ...process.env,
@@ -8547,14 +8841,14 @@ async function checkAndAutoUpdateOnRun() {
 }
 function printUpdateBanner(latest) {
   const boxWidth = 58;
-  const title = `Update available! ${pc28.dim(CURRENT_VERSION)} \u2192 ${pc28.green(pc28.bold(latest))}`;
+  const title = `Update available! ${pc29.dim(CURRENT_VERSION)} \u2192 ${pc29.green(pc29.bold(latest))}`;
   const pm = detectPackageManager();
   const cmd = pm === "pnpm" ? `pnpm add -g ${PACKAGE_NAME}` : `npm i -g ${PACKAGE_NAME}`;
-  const hint = `Run ${pc28.cyan("kylrix update")} or ${pc28.cyan(cmd)}`;
-  console.error("\n" + pc28.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
-  console.error(pc28.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc28.yellow("\u2502"));
-  console.error(pc28.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc28.yellow("\u2502"));
-  console.error(pc28.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
+  const hint = `Run ${pc29.cyan("kylrix update")} or ${pc29.cyan(cmd)}`;
+  console.error("\n" + pc29.yellow("\u250C" + "\u2500".repeat(boxWidth) + "\u2510"));
+  console.error(pc29.yellow("\u2502") + "  " + title.padEnd(boxWidth + 12) + pc29.yellow("\u2502"));
+  console.error(pc29.yellow("\u2502") + "  " + hint.padEnd(boxWidth + 10) + pc29.yellow("\u2502"));
+  console.error(pc29.yellow("\u2514" + "\u2500".repeat(boxWidth) + "\u2518") + "\n");
 }
 function scheduleBackgroundUpdateCheck() {
   const argv = process.argv;
@@ -8598,28 +8892,28 @@ async function updateCommand(opts) {
     });
     return;
   }
-  we(pc29.bgCyan(pc29.black(" Kylrix CLI Updater ")));
+  we(pc30.bgCyan(pc30.black(" Kylrix CLI Updater ")));
   v2.step("Checking for updates on npm registry...");
   const latest = await fetchLatestVersion(5e3);
   if (!latest) {
     v2.warn("Could not reach npm registry or version not published yet.");
-    fe(pc29.dim("Please check your network connection and try again."));
+    fe(pc30.dim("Please check your network connection and try again."));
     return;
   }
   const hasUpdate = compareSemver(latest, CURRENT_VERSION) > 0;
   if (!hasUpdate && !opts.force) {
-    v2.success(pc29.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
+    v2.success(pc30.green(`You are already running the latest version (v${CURRENT_VERSION})!`));
     writeCachedUpdate(CURRENT_VERSION);
-    fe(pc29.dim("No update required."));
+    fe(pc30.dim("No update required."));
     return;
   }
   v2.info(
-    hasUpdate ? `New version available: ${pc29.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc29.green(pc29.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
+    hasUpdate ? `New version available: ${pc30.dim(`v${CURRENT_VERSION}`)} \u2192 ${pc30.green(pc30.bold(`v${latest}`))}` : `Re-installing v${CURRENT_VERSION}...`
   );
   try {
     await executeUpgrade(latest);
     writeCachedUpdate(latest);
-    fe(pc29.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
+    fe(pc30.green(`\u2714 ${PACKAGE_NAME} is now up to date (v${latest})!`));
   } catch (err) {
     printError("Update failed", err);
     process.exit(1);
@@ -8627,7 +8921,7 @@ async function updateCommand(opts) {
 }
 
 // src/commands/sync.ts
-import pc30 from "picocolors";
+import pc31 from "picocolors";
 init_client2();
 init_formatter();
 init_config();
@@ -8635,7 +8929,7 @@ init_sync_resolver();
 async function verifySyncCommand(opts) {
   if (!hasAuth(opts)) {
     if (opts.json) printJson({ verified: false, error: "Authentication required" });
-    else console.log(pc30.yellow("\u26A0 Not logged in. Run `kylrix login` first."));
+    else console.log(pc31.yellow("\u26A0 Not logged in. Run `kylrix login` first."));
     return;
   }
   try {
@@ -8661,7 +8955,7 @@ async function syncCommand(opts) {
     if (opts.json) {
       printJson({ synced: false, error: "Authentication required to sync local items to cloud" });
     } else {
-      console.log(pc30.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
+      console.log(pc31.yellow("\u26A0 Not logged in. Run `kylrix login` first to sync your local data to cloud."));
     }
     return;
   }
@@ -8674,19 +8968,19 @@ async function syncCommand(opts) {
         error: "Free accounts operate 100% offline and do not sync to cloud. Cloud sync requires Kylrix Pro."
       });
     } else {
-      console.log(pc30.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
-      console.log(pc30.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
+      console.log(pc31.yellow("\u26A0 Free accounts operate 100% locally and do not sync to cloud."));
+      console.log(pc31.dim("Upgrade to Kylrix Pro or earn Contributor Pro via merged PRs for encrypted cloud sync."));
     }
     return;
   }
   const verdict = evaluateOfflineAutoSync(env.apiUrl, env.userId);
   if (verdict.canAutoSync && verdict.sourceContainer && verdict.itemCount > 0) {
     if (!opts.json) {
-      console.log(pc30.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
+      console.log(pc31.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
     }
     migrateOfflineData(verdict.sourceContainer, env.userId, "default");
   } else if (!verdict.canAutoSync && verdict.reason && !opts.json) {
-    console.log(pc30.yellow(`\u26A0 Warning: ${verdict.reason}`));
+    console.log(pc31.yellow(`\u26A0 Warning: ${verdict.reason}`));
   }
   const spinner = L2();
   if (!opts.json) {
@@ -8695,7 +8989,7 @@ async function syncCommand(opts) {
   try {
     const syncRes = await bidirectionalSync(opts);
     if (!opts.json) {
-      spinner.stop(pc30.green("Sync complete!"));
+      spinner.stop(pc31.green("Sync complete!"));
     }
     const config2 = loadConfig();
     if (config2.pendingWarning) {
@@ -8715,15 +9009,15 @@ async function syncCommand(opts) {
     console.log();
     printSuccess("Synchronized with Kylrix Cloud:");
     console.log(
-      pc30.cyan(
+      pc31.cyan(
         `  \u2191 Pushed to cloud: ${pushedTotal} items (${pushed.pushedIdeas} ideas, ${pushed.pushedGoals} goals, ${pushed.pushedEvents || 0} events, ${pushed.pushedForms || 0} forms, ${pushed.pushedFlows || 0} flows)`
       )
     );
-    console.log(pc30.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
-    console.log(pc30.dim("  \u26A1 Local SQLite database is up to date.\n"));
+    console.log(pc31.green(`  \u2193 Pulled to local: ${pulled.total} items (${pulled.pulledIdeas} ideas, ${pulled.pulledGoals} goals, ${pulled.pulledEvents} events, ${pulled.pulledForms} forms, ${pulled.pulledFlows} flows)`));
+    console.log(pc31.dim("  \u26A1 Local SQLite database is up to date.\n"));
   } catch (err) {
     if (!opts.json) {
-      spinner.stop(pc30.red("Sync interrupted"));
+      spinner.stop(pc31.red("Sync interrupted"));
     }
     printError("Sync failed", err);
     process.exit(1);
@@ -9648,10 +9942,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path10) {
-  if (!path10)
+function getElementAtPath(obj, path11) {
+  if (!path11)
     return obj;
-  return path10.reduce((acc, key) => acc?.[key], obj);
+  return path11.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9991,11 +10285,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path10, issues) {
+function prefixIssues(path11, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path10);
+    iss.path.unshift(path11);
     return iss;
   });
 }
@@ -10457,16 +10751,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path11 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path11, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path11, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -10505,17 +10799,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path11 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path11, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path11, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10554,8 +10848,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path10) {
+  const path11 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path11) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -27693,13 +27987,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path10 = ref.slice(1).split("/").filter(Boolean);
-  if (path10.length === 0) {
+  const path11 = ref.slice(1).split("/").filter(Boolean);
+  if (path11.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path10[0] === defsKey) {
-    const key = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
+  if (path11[0] === defsKey) {
+    const key = path11[1] === void 0 ? void 0 : decodeJSONPointerSegment(path11[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -29737,7 +30031,15 @@ function defineMcpTool(tool) {
   return tool;
 }
 
+// ../../lib/config/product.ts
+var DEFAULT_PRODUCT_NAME = "Kylrix";
+function getProductName() {
+  const name = (process.env.NAME || process.env.PRODUCT_NAME || "").trim();
+  return name || DEFAULT_PRODUCT_NAME;
+}
+
 // ../../lib/mcp/tool-catalog.ts
+var BRAND = getProductName();
 var MCP_TOOL_ENTRIES = [
   // ── 1. Profile / Authentication ──
   {
@@ -29756,7 +30058,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "list_available_scopes",
-    description: "List all permission scopes available in the Kylrix ecosystem catalog.",
+    description: `List all permission scopes available in the ${BRAND} ecosystem catalog.`,
     inputSchema: MCP_SCOPE_CATALOG_INPUT,
     outputSchema: SCOPE_CATALOG_JSON_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.8 }
@@ -30179,7 +30481,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "post_agent_session_message",
-    description: "Post a reply or note into an agent session conversation. The user sees it instantly in the Kylrix app.",
+    description: `Post a reply or note into an agent session conversation. The user sees it instantly in the ${BRAND} app.`,
     inputSchema: MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
     outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.9 }
@@ -30273,7 +30575,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "export_user_data",
-    description: "Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.",
+    description: `Export account data in the universal ${BRAND} exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -30498,8 +30800,8 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
     const { loadConfig: loadConfig2 } = (init_config(), __toCommonJS(config_exports));
     const config2 = loadConfig2();
     if (config2.pendingWarning) {
-      const pc31 = __require("picocolors");
-      console.warn(pc31.yellow(`
+      const pc32 = __require("picocolors");
+      console.warn(pc32.yellow(`
 \u26A0 Warning: ${config2.pendingWarning}
 `));
     }
@@ -30523,6 +30825,13 @@ server.command("switch <url>").alias("use").description("Switch active server ba
 server.command("current").description("Show currently active server base URI and partition").action((cmdOpts) => currentServerCommand({ ...program.opts(), ...cmdOpts }));
 server.command("add <url>").description("Register a server base URI").action((url2) => addServerCommand(url2));
 server.command("remove <url>").alias("rm").description("Remove a server base URI and its accounts").action((url2) => removeServerCommand(url2));
+program.command("selfhost").description("Start a local self-hosted instance on port 5003 and point the CLI at it").option("-p, --port <port>", "Host port for the local instance", "5003").option("--name <name>", "Custom product name (requires --build from a repository checkout)").option("--build", "Build a local image from the current repository checkout").option("--image <image>", "Override the container image").option("--no-start", "Only persist the base URI and secrets without starting Docker").action(
+  async (cmdOpts) => selfhostCommand({
+    ...program.opts(),
+    ...cmdOpts,
+    noStart: cmdOpts.start === false
+  })
+);
 var workspaces = program.command("workspaces").alias("ws").description("Manage Kylrix workspaces");
 workspaces.command("list").description("List all accessible workspaces").option("-l, --limit <number>", "Number of records to return", "25").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listWorkspacesCommand({ ...program.opts(), ...cmdOpts }));
 workspaces.command("get <id>").description("Get workspace details by ID").action((id, cmdOpts) => getWorkspaceCommand(id, { ...program.opts(), ...cmdOpts }));

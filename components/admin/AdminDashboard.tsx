@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import Link from 'next/link';
 import { 
   Users, 
@@ -63,7 +64,7 @@ export default function AdminDashboard() {
             System Overview
           </h2>
           <p className="text-sm font-bold text-white/60 font-satoshi">
-            Real-time analytics and management across the Kylrix Ecosystem.
+            Real-time analytics and management across the {getPublicProductName()} Ecosystem.
           </p>
         </div>
         <button 

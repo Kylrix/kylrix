@@ -12,6 +12,7 @@ import {
   verifyTotpAuthenticator,
 } from '@/lib/mfa';
 import { loadMfaRecoveryCodes, persistMfaRecoveryCodes } from '@/lib/mfa-recovery-vault';
+import { getPublicProductName } from '@/lib/config/product-client';
 import toast from 'react-hot-toast';
 import {
   X as CloseIcon,
@@ -140,6 +141,7 @@ export function TwoFactorPanel({
   onChanged,
   mode = 'setup',
 }: Props) {
+  const PRODUCT_NAME = getPublicProductName();
   const [loading, setLoading] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(ecosystemSecurity.status.isUnlocked);
   const [twoFactorOn, setTwoFactorOn] = useState(false);
@@ -451,7 +453,7 @@ export function TwoFactorPanel({
           <div className="space-y-3">
             {!vaultUnlocked ? (
               <div className="p-3.5 rounded-[16px] bg-[#0A0908] border border-amber-500/25 flex items-center justify-between gap-3 text-amber-300 text-xs font-semibold font-satoshi">
-                <span>Unlock your vault to keep a protected copy of your recovery codes inside Kylrix.</span>
+                <span>Unlock your vault to keep a protected copy of your recovery codes inside {PRODUCT_NAME}.</span>
                 <button
                   type="button"
                   onClick={() => void requestUnlockVault()}
@@ -583,8 +585,8 @@ export function TwoFactorPanel({
               <CodeGrid codes={recoveryCodes} />
               <p className="text-[11px] text-white/40 font-satoshi">
                 {codesSavedToVault
-                  ? 'A sealed copy was saved inside your Kylrix vault.'
-                  : 'Unlock your vault to keep a sealed copy inside Kylrix — until then, store these somewhere safe.'}
+                  ? `A sealed copy was saved inside your ${PRODUCT_NAME} vault.`
+                  : `Unlock your vault to keep a sealed copy inside ${PRODUCT_NAME} — until then, store these somewhere safe.`}
               </p>
               <div className="flex gap-2">
                 <button

@@ -15,6 +15,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Shield, Copy, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 interface SharedTotpClientProps {
   totpId: string;
@@ -436,7 +437,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
         <div className="stc-footer">
           <span>Secured by</span>
           <a href="https://kylrix.space" target="_blank" rel="noopener noreferrer" className="stc-brand">
-            Kylrix Vault
+            {getPublicProductName()} Vault
           </a>
         </div>
       </div>

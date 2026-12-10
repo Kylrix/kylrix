@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useEffect, useState } from 'react';
 import {
   Fingerprint,
@@ -625,7 +627,7 @@ export function SecurityTab({
             vaultLoading
               ? 'Verifying status…'
               : managedOnly
-              ? 'Kylrix holds a sealed copy of your vault key. Set your own master password to take full control.'
+              ? `${getPublicProductName()} holds a sealed copy of your vault key. Set your own master password to take full control.`
               : needsSetup
               ? 'Set up a master password to encrypt your credentials, keychains, and private ideas'
               : isUnlocked
@@ -1050,7 +1052,7 @@ export function SecurityTab({
               )}
             </div>
             <p className="text-[11px] text-white/50 font-satoshi mt-0.5">
-              Lets Kylrix open your vault on this device without asking for your master password every time.
+              Lets {getPublicProductName()} open your vault on this device without asking for your master password every time.
             </p>
           </div>
         </div>

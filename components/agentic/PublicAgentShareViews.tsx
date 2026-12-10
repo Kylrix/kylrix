@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import Link from 'next/link';
 import { Bot, Lock, MessageSquare } from 'lucide-react';
 import { AgenticMarkdown } from '@/components/agentic/AgenticMarkdown';
@@ -39,7 +40,7 @@ function AccessUnavailable({ kind }: { kind: 'session' | 'message' }) {
               href="/app"
               className="inline-flex items-center justify-center rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5254E8] transition-colors font-satoshi"
             >
-              Open Kylrix
+              Open {getPublicProductName()}
             </Link>
           </div>
         </div>

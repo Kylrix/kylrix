@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { X, ChevronLeft, ChevronRight, Copy, AppWindow, ImagePlus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -194,7 +195,7 @@ export function CreateOAuthAppDrawer({
         <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 shrink-0">
           <div className="min-w-0">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/40">
-              Sign in with Kylrix
+              Sign in with {getPublicProductName()}
             </p>
             <h2 className="text-lg font-black font-clash text-white tracking-tight truncate">
               {step === 'name' && 'App name'}

@@ -23,7 +23,8 @@ const _nextConfig = {
       process.env.AUTH_PASSKEY_SIGNUP === 'true' ? 'true' : 'false',
     NEXT_PUBLIC_AUTH_PASSWORDLESS_MODE:
       process.env.AUTH_PASSWORDLESS_MODE === 'true' ? 'true' : 'false',
-    NEXT_PUBLIC_PRODUCT_NAME: process.env.PRODUCT_NAME || 'Kylrix',
+    NEXT_PUBLIC_PRODUCT_NAME: process.env.NAME || process.env.PRODUCT_NAME || 'Kylrix',
+    NEXT_PUBLIC_NAME: process.env.NAME || process.env.PRODUCT_NAME || 'Kylrix',
     NEXT_PUBLIC_PRICING_TIERS_ENABLED:
       (process.env.PRICING_TIERS_ENABLED ?? process.env.ENABLE_PRICING_TIERS) === 'true'
         ? 'true'
@@ -38,6 +39,9 @@ const _nextConfig = {
   // Standalone output produces a self-contained server in .next/standalone (for Docker self-hosting)
   // On Vercel, serverless function bundling handles dependencies natively, so output should be undefined to avoid redundant function storage overhead.
   output: process.env.VERCEL ? undefined : 'standalone',
+  // Keep the native libsql/SQLite driver out of the bundler so file-backed
+  // databases work in the self-hosted standalone image.
+  serverExternalPackages: ['@libsql/client', 'libsql'],
   typescript: {
     tsconfigPath: './tsconfig.json',
     ignoreBuildErrors: false,
@@ -50,7 +54,6 @@ const _nextConfig = {
       'date-fns',
       '@better-auth/passkey',
       '@better-auth/oauth-provider',
-      '@libsql/client',
       '@scure/bip39',
       'viem'],
   },

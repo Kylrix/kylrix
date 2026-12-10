@@ -25,6 +25,7 @@ import { NATIVE_SIDEBAR_WIDTHS, useNativeSidebarOptional } from '@/context/Right
 import WorkspaceSwitcherPanel from '@/components/workspace/WorkspaceSwitcherPanel';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { useFlowUi } from '@/lib/flows/use-flows';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 type NavId = 'note' | 'form' | 'goal' | 'event' | 'vault' | 'totp' | 'settings';
 
@@ -469,10 +470,10 @@ export function UnifiedLeftSidebar() {
           }}
         >
           {/* Sponsor CTA */}
-          <Tooltip title="Sponsor Kylrix" placement="right" arrow={isCollapsed}>
+          <Tooltip title={`Sponsor ${getPublicProductName()}`} placement="right" arrow={isCollapsed}>
             <button
               type="button"
-              aria-label="Sponsor Kylrix"
+              aria-label={`Sponsor ${getPublicProductName()}`}
               onClick={() => setSponsorOpen(true)}
               style={{
                 display: 'flex',

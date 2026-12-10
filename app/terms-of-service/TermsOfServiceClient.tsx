@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useRouter } from 'next/navigation';
 import {
   Box,
@@ -116,6 +117,7 @@ function LegalCard({
 }
 
 export default function TermsOfServiceClient() {
+  const PRODUCT_NAME = getPublicProductName();
   const router = useRouter();
   const [activeHash, setActiveHash] = useState('');
   const [contextMenu, setContextMenu] = useState<{
@@ -184,8 +186,8 @@ export default function TermsOfServiceClient() {
     const link = `${window.location.origin}${window.location.pathname}?section=${contextMenu.sectionId}#${contextMenu.sectionId}`;
     if (navigator.share) {
       navigator.share({
-        title: `Kylrix Terms: ${contextMenu.sectionTitle}`,
-        text: `Read the "${contextMenu.sectionTitle}" clause of Kylrix Terms of Service.`,
+        title: `${PRODUCT_NAME} Terms: ${contextMenu.sectionTitle}`,
+        text: `Read the "${contextMenu.sectionTitle}" clause of ${PRODUCT_NAME} Terms of Service.`,
         url: link
       }).catch(() => null);
     } else {
@@ -252,7 +254,7 @@ export default function TermsOfServiceClient() {
 
         {/* Universal Top Notice */}
         <div className="p-4 mb-8 rounded-[16px] bg-[#6366F1]/10 border border-[#6366F1]/20 text-[#818CF8] text-xs md:text-sm font-bold text-center leading-relaxed">
-          IMPORTANT NOTICE: By using Kylrix Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.
+          IMPORTANT NOTICE: By using {PRODUCT_NAME} Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.
         </div>
 
         <Stack spacing={4}>
@@ -265,9 +267,9 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              By creating an account, signing in, downloading, forking, self-hosting, or otherwise using Kylrix software or services, you agree to these Terms of Service and our Privacy Policy. If you do not agree, do not use the software or services.
+              By creating an account, signing in, downloading, forking, self-hosting, or otherwise using {PRODUCT_NAME} software or services, you agree to these Terms of Service and our Privacy Policy. If you do not agree, do not use the software or services.
               <br /><br />
-              If you use Kylrix on behalf of an organization, you confirm that you have authority to bind that organization to these terms.
+              If you use {PRODUCT_NAME} on behalf of an organization, you confirm that you have authority to bind that organization to these terms.
             </Typography>
           </LegalCard>
 
@@ -280,7 +282,7 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              <strong>Kylrix is provided strictly &quot;AS IS&quot; and &quot;AS AVAILABLE.&quot;</strong> This applies equally to:
+              <strong>{PRODUCT_NAME} is provided strictly &quot;AS IS&quot; and &quot;AS AVAILABLE.&quot;</strong> This applies equally to:
               <ul>
                 <li>Our hosted cloud platform at kylrix.space and related domains</li>
                 <li>Any self-hosted, forked, modified, or repackaged copy of the software you run on your own hardware or cloud account</li>
@@ -288,7 +290,7 @@ export default function TermsOfServiceClient() {
               </ul>
               We disclaim all warranties, whether express, implied, or statutory, including implied warranties of merchantability, fitness for a particular purpose, title, quiet enjoyment, accuracy, and non-infringement. We do not warrant that the software will be uninterrupted, error-free, secure, or free of data loss.
               <br /><br />
-              <strong>Self-hosted operators:</strong> If you deploy Kylrix yourself, you alone are responsible for installation, configuration, backups, security hardening, compliance, uptime, and every byte stored on your instance. We provide source code and optional cloud hosting — not a managed guarantee for your deployment.
+              <strong>Self-hosted operators:</strong> If you deploy {PRODUCT_NAME} yourself, you alone are responsible for installation, configuration, backups, security hardening, compliance, uptime, and every byte stored on your instance. We provide source code and optional cloud hosting — not a managed guarantee for your deployment.
             </Typography>
           </LegalCard>
 
@@ -301,7 +303,7 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              To the fullest extent permitted by applicable law, Kylrix, its creators, maintainers, contributors, and affiliates shall <strong>not be liable</strong> for any indirect, incidental, special, consequential, exemplary, or punitive damages, or for any loss of profits, revenue, data, goodwill, business interruption, or security breach — whether arising from:
+              To the fullest extent permitted by applicable law, {PRODUCT_NAME}, its creators, maintainers, contributors, and affiliates shall <strong>not be liable</strong> for any indirect, incidental, special, consequential, exemplary, or punitive damages, or for any loss of profits, revenue, data, goodwill, business interruption, or security breach — whether arising from:
               <ul>
                 <li>Use or inability to use the cloud service or self-hosted software</li>
                 <li>Unauthorized access, vault lockout, password loss, or encryption key loss</li>
@@ -354,7 +356,7 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              <strong>Subscriptions & Fees:</strong> We may offer optional paid subscriptions or features (such as Kylrix Pro). By subscribing, you agree to pay the specified fees.
+              <strong>Subscriptions & Fees:</strong> We may offer optional paid subscriptions or features (such as {PRODUCT_NAME} Pro). By subscribing, you agree to pay the specified fees.
               <br /><br />
               <strong>Card Payments:</strong> Card payments are processed by Kelviq, which acts as the merchant of record for those transactions. Approved refunds are returned to the original payment method.
               <br /><br />
@@ -382,7 +384,7 @@ export default function TermsOfServiceClient() {
                 <li>Not attempt to disrupt, scrape, overload, or reverse-engineer our hosted infrastructure beyond what the open-source license allows</li>
                 <li>Ensure collaborators you invite comply with these terms</li>
               </ul>
-              You are solely responsible for content you create, store, share, or export through Kylrix.
+              You are solely responsible for content you create, store, share, or export through {PRODUCT_NAME}.
             </Typography>
           </LegalCard>
 
@@ -410,7 +412,7 @@ export default function TermsOfServiceClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              These terms are governed by the laws applicable to the operator of the hosted Kylrix service, without regard to conflict-of-law rules. Any dispute shall be resolved in the courts of that jurisdiction unless local consumer protection law requires otherwise.
+              These terms are governed by the laws applicable to the operator of the hosted {PRODUCT_NAME} service, without regard to conflict-of-law rules. Any dispute shall be resolved in the courts of that jurisdiction unless local consumer protection law requires otherwise.
               <br /><br />
               If a court finds any part of these terms unenforceable, the remaining sections stay in effect.
             </Typography>
@@ -444,14 +446,14 @@ export default function TermsOfServiceClient() {
               Layered Design Principles
             </Typography>
             <Typography sx={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.875rem', maxWidth: 560, mx: 'auto', lineHeight: 1.5 }}>
-              By using Kylrix — cloud or self-hosted — you accept these terms. The software is provided as is; we bear no liability beyond what the law absolutely requires.
+              By using {PRODUCT_NAME} — cloud or self-hosted — you accept these terms. The software is provided as is; we bear no liability beyond what the law absolutely requires.
             </Typography>
           </Paper>
         </Stack>
 
         {/* Universal Bottom Notice */}
         <div className="p-4 mt-8 rounded-[16px] bg-[#6366F1]/10 border border-[#6366F1]/20 text-[#818CF8] text-xs md:text-sm font-bold text-center leading-relaxed">
-          RE-AFFIRMATION: By continuing to use Kylrix Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service.
+          RE-AFFIRMATION: By continuing to use {PRODUCT_NAME} Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service.
         </div>
 
         <Divider sx={{ my: 6, borderColor: 'rgba(255,255,255,0.06)' }} />

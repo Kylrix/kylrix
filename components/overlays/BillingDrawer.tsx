@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -76,7 +78,7 @@ export function BillingContent() {
       const customEvent = e as CustomEvent;
       openUnified('pricing', {
         tier: customEvent.detail?.planId || 'PRO',
-        message: customEvent.detail?.message || 'This feature requires an upgraded Kylrix plan.',
+        message: customEvent.detail?.message || `This feature requires an upgraded ${getPublicProductName()} plan.`,
       });
     };
     if (typeof window !== 'undefined') {

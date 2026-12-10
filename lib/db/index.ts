@@ -3,12 +3,18 @@ import { drizzle } from 'drizzle-orm/libsql';
 import * as schema from './schema';
 
 const rawUrl = (process.env.TURSO_DATABASE_URL || '').trim();
-// The web standard client supports libsql:, wss:, ws:, https:, http:. Never pass file: which throws URL_SCHEME_NOT_SUPPORTED
-const url = rawUrl && !rawUrl.startsWith('file:')
+const selfHosted = process.env.SELFHOSTED === 'true';
+// Self-hosted installs run against a local SQLite/libSQL file. The node build of
+// @libsql/client accepts file: URLs; the browser never receives this module.
+const url = rawUrl
   ? rawUrl
-  : 'libsql://kylrix-nathfavour.aws-eu-west-1.turso.io';
+  : selfHosted
+    ? 'file:kylrix.db'
+    : 'libsql://kylrix-nathfavour.aws-eu-west-1.turso.io';
 
-const authToken = (process.env.TURSO_AUTH_TOKEN || '').trim() || undefined;
+const authToken = url.startsWith('file:') || url.startsWith('sqlite:')
+  ? undefined
+  : (process.env.TURSO_AUTH_TOKEN || '').trim() || undefined;
 
 /**
  * The Turso client is server-only: the browser bundle has no auth token and

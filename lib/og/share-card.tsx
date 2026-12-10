@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import React from 'react';
+import { getProductName } from '@/lib/config/product';
 
 export type OgAccent = 'indigo' | 'violet' | 'amber' | 'emerald' | 'rose';
 
@@ -54,7 +55,7 @@ export function buildOgMetadata({
   description,
   imageUrl,
   type = 'website',
-  siteName = 'Kylrix',
+  siteName = getProductName(),
   robots = {
     index: false,
     follow: false,

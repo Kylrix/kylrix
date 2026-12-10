@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { Key, Plus, Trash2, Check, Sparkles } from 'lucide-react';
 import {
@@ -108,7 +110,7 @@ export function AgentByokSettings() {
         <form onSubmit={handleSave} className="space-y-3 rounded-xl bg-[#0A0908] border border-[#6366F1]/30 p-3.5 animate-fadeIn">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white">Select AI Provider</span>
-            <span className="text-[10px] font-mono text-white/40">Sealed with Kylrix Seal</span>
+            <span className="text-[10px] font-mono text-white/40">Sealed with {getPublicProductName()} Seal</span>
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">

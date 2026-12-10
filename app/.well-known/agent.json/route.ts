@@ -14,7 +14,7 @@ export async function GET(_req: NextRequest) {
     name_for_model: 'kylrix_agentic_os',
     description_for_human:
       'Autonomous agent collaboration workspace, sovereign memory, and zero-trust secrets vault.',
-    description_for_model: `Kylrix is the sovereign operating system, memory layer, and collaboration plane for autonomous AI agents and human teams. 
+    description_for_model: `${productName} is the sovereign operating system, memory layer, and collaboration plane for autonomous AI agents and human teams. 
 Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and zero-trust credential vaults.
 Every agent receives a dedicated provisioning identity and scoped runtime access to its isolated workspace.
 Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${siteUrl}/mcp or the REST HTTP API at ${siteUrl}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,

@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -211,7 +213,7 @@ export function AccountSwitcher({
       <div className="flex flex-col gap-2">
         {accountGroups.map((acc) => {
           const isCurrent = acc.isCurrent;
-          const displayName = acc.user.name || acc.user.email?.split('@')[0] || 'Kylrix User';
+          const displayName = acc.user.name || acc.user.email?.split('@')[0] || `${getPublicProductName()} User`;
           const displayEmail = acc.user.email || 'No email';
           const primaryToken = acc.sessions[0]?.token;
           const isSwitching = primaryToken ? switchingToken === primaryToken : false;

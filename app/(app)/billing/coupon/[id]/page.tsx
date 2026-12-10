@@ -15,6 +15,9 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { claimCouponAction } from '@/lib/actions/billing/billing';
 import { account } from '@/lib/data';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 
 type CouponClaimResponse = {
   ok?: boolean;
@@ -45,7 +48,7 @@ function formatFriendlyError(error: any): string {
     return 'This pass is reserved for a specific account.';
   }
   if (msg.includes('authentication') || msg.includes('unauthorized')) {
-    return 'Please sign in to your Kylrix account to claim this pass.';
+    return `Please sign in to your ${PRODUCT_NAME} account to claim this pass.`;
   }
   return 'This pass is currently unavailable. Please verify the link or try another code.';
 }
@@ -152,7 +155,7 @@ export default function CouponLandingPage(props: { params: Promise<{ id: string 
 
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-white/40">
-                Kylrix Access Pass
+                {PRODUCT_NAME} Access Pass
               </span>
               <h1 className="font-clash text-2xl font-bold text-white tracking-tight">
                 Sign In to Claim
@@ -186,7 +189,7 @@ export default function CouponLandingPage(props: { params: Promise<{ id: string 
 
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-white/40">
-                Kylrix Access Pass
+                {PRODUCT_NAME} Access Pass
               </span>
               <h1 className="font-clash text-2xl font-bold text-white tracking-tight">
                 Checking Pass
@@ -226,7 +229,7 @@ export default function CouponLandingPage(props: { params: Promise<{ id: string 
                 {isLifetime
                   ? 'Claim permanent sovereign lifetime access with zero renewals or expiration.'
                   : isFullFree
-                  ? `Claim ${months} month${months > 1 ? 's' : ''} of Kylrix Pro subscription for free.`
+                  ? `Claim ${months} month${months > 1 ? 's' : ''} of ${PRODUCT_NAME} Pro subscription for free.`
                   : `Apply a ${discountPercent}% discount to your Pro subscription.`}
               </p>
             </div>
@@ -248,7 +251,7 @@ export default function CouponLandingPage(props: { params: Promise<{ id: string 
               <div className="flex items-center justify-between py-1">
                 <span className="text-xs text-white/40 font-satoshi">Plan</span>
                 <span className={`text-xs font-mono font-bold ${isLifetime ? 'text-amber-400' : 'text-[#6366F1]'}`}>
-                  {isLifetime ? '👑 Kylrix Lifetime Access' : coupon?.planId === 'PRO_YEAR' ? 'Kylrix Pro (Yearly)' : 'Kylrix Pro'}
+                  {isLifetime ? `👑 ${PRODUCT_NAME} Lifetime Access` : coupon?.planId === 'PRO_YEAR' ? `${PRODUCT_NAME} Pro (Yearly)` : `${PRODUCT_NAME} Pro`}
                 </span>
               </div>
             </div>

@@ -24,6 +24,7 @@ import {
   isPasskeySignupEnabled,
 } from '@/lib/config/auth-methods';
 import { authClient } from '@/lib/auth/better-auth-client';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 type LoginStep = 'initial' | 'email' | 'otp' | 'agent';
 
@@ -82,7 +83,9 @@ export function LoginDrawer() {
   }, [close, pathname, router]);
 
   const isAddAccountMode = Boolean(drawerData?.isAddAccount || drawerData?.mode === 'add-account');
-  const customTitle = drawerData?.title || (isAddAccountMode ? 'Add Another Account' : 'Continue to Kylrix');
+  const customTitle =
+    drawerData?.title ||
+    (isAddAccountMode ? 'Add Another Account' : `Continue to ${getPublicProductName()}`);
   const customSubtitle = drawerData?.subtitle || (isAddAccountMode ? 'Sign in to an additional account on this device to switch profiles seamlessly' : undefined);
 
   const [step, setStep] = useState<LoginStep>('initial');

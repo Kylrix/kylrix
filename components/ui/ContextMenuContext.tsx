@@ -4,6 +4,9 @@ import React, { createContext, useContext, useMemo, useState, ReactNode, useCall
 import { usePathname, useRouter } from 'next/navigation';
 import { useToast } from './Toast';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 import {
   FileText,
   Search,
@@ -204,7 +207,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
             },
           },
           {
-            label: 'Search Selection in Kylrix',
+            label: `Search Selection in ${PRODUCT_NAME}`,
             icon: <Search size={16} />,
             onClick: () => {
               if (typeof window !== 'undefined') {
@@ -267,7 +270,7 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
             new CustomEvent('kylrix:open-topbar-search', {
-              detail: { mode: 'all', placeholder: placeholder || 'Search Kylrix ecosystem...' }
+              detail: { mode: 'all', placeholder: placeholder || `Search ${PRODUCT_NAME} ecosystem...` }
             })
           );
         }

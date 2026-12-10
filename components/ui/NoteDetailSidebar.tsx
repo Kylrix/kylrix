@@ -5,6 +5,7 @@ import { Notes, getCurrentUserSnapshot } from '@/lib/data';
 
 import { AgenticDiffViewer } from '@/components/agentic/AgenticDiffViewer';
 import { KylrixWYSIWYGEditor } from '@/components/editor/KylrixWYSIWYGEditor';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 import {
   Trash2 as TrashIcon,
@@ -868,7 +869,7 @@ export function NoteDetailSidebar({
               await setDisablePreviews(userId, !cur);
               showSuccess(
                 cur ? 'Previews enabled' : 'Previews disabled',
-                cur ? 'External link previews will show again.' : 'External previews hidden. Kylrix previews still show.'
+                cur ? 'External link previews will show again.' : `External previews hidden. ${getPublicProductName()} previews still show.`
               );
             } catch {
               const raw = await LocalEngine.cacheGet<boolean>('kylrix_disable_link_previews').catch(() => null);

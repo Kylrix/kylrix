@@ -260,6 +260,24 @@ export async function assertPaidActor(actor: ApiActor, message = 'Backend databa
   }
 }
 
+async function assertCloudSyncPaidActor(actor: ApiActor) {
+  const { isSelfHostedDeployment } = await import('@/lib/deployment/surface');
+  // Sync endpoints run on the destination cloud node. A self-hosted node has
+  // no cloud ledger to inspect, so only gate requests landing on cloud.
+  if (isSelfHostedDeployment()) return;
+
+  const { billingTierHasPaidAccess } = await import('@/lib/subscription/tier-resolution');
+  const { getVerifiedProEntitlementForUser } = await import(
+    '@/lib/services/internal/subscription-entitlement'
+  );
+  const entitlement = await getVerifiedProEntitlementForUser(actor.userId).catch(() => null);
+  if (!entitlement?.active || !billingTierHasPaidAccess(entitlement.uiTier)) {
+    throw new PaymentRequiredError(
+      'Cloud Sync requires a paid cloud plan. Upgrade to Pro, or to Teams/Org for organization-hosted instances.',
+    );
+  }
+}
+
 async function assertOwnedNote(tables: SystemTablesPort, actor: ApiActor, id: string) {
   const row = (await tables
     .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
@@ -4736,6 +4754,7 @@ export const ApiResources = {
   },
 
   async syncHandshake(actor: ApiActor) {
+    await assertCloudSyncPaidActor(actor);
     const { isSelfHostedDeployment, isKylrixCloud } = await import('@/lib/deployment/surface');
     const tables = systemTables();
     let keychainCount = 0;
@@ -4767,6 +4786,7 @@ export const ApiResources = {
   },
 
   async syncAccount(actor: ApiActor, body: Record<string, unknown>) {
+    await assertCloudSyncPaidActor(actor);
     const { isSelfHostedDeployment, isKylrixCloud } = await import('@/lib/deployment/surface');
 
     const accountObj = (body.account || {}) as Record<string, any>;

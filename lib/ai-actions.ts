@@ -2,6 +2,7 @@ import { Notes } from '@/lib/data';
 import { generateAIContent } from '@/lib/actions/ai';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { createTaskFromNote } from '@/lib/data';
+import { getProductName } from '@/lib/config/product';
 
 export async function generateAIAction(note: Notes, action: 'summarize' | 'grammar' | 'expand') {
   const noteProjectId = (note as any)?.projectId;
@@ -93,8 +94,8 @@ export interface ConvertOptions {
 export async function convertNoteToGoalAgentic(note: Notes, options?: ConvertOptions) {
   const roomTitles = await readTheRoom(note.$id);
 
-  const systemInstruction = `You are Kylrix AI, an agentic goal architect.
-Your task is to analyze an Idea in the context of the user's workspace ideas and synthesize actionable Goals for Kylrix Flow. You may produce ONE OR MULTIPLE high-leverage goals if the idea encompasses multiple distinct outcomes.
+  const systemInstruction = `You are ${getProductName()} AI, an agentic goal architect.
+Your task is to analyze an Idea in the context of the user's workspace ideas and synthesize actionable Goals for ${getProductName()} Flow. You may produce ONE OR MULTIPLE high-leverage goals if the idea encompasses multiple distinct outcomes.
 
 Return ONLY a JSON array of goal objects (no markdown blocks, raw JSON) in the format:
 [
@@ -173,7 +174,7 @@ export async function convertObjectToIdeasAgentic(
   const projectId = options?.projectId || options?.activeWorkspaceId || undefined;
   const isWorkspace = Boolean(options?.isWorkspace || projectId);
 
-  const systemInstruction = `You are Kylrix AI, an agentic synthesis architect.
+  const systemInstruction = `You are ${getProductName()} AI, an agentic synthesis architect.
 Analyze the provided ${sourceObject.type} and extract core ideas, research points, and key takeaways into structured Ideas. You can generate multiple distinct ideas if relevant.
 
 Return ONLY a JSON array of idea objects:

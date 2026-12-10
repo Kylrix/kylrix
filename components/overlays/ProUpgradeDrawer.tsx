@@ -20,6 +20,9 @@ import {
   getPublicPricingPlansOrDefault,
   type PublicPricingPlan,
 } from '@/lib/config/pricing-plans-client';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 
 const FEATURE_CONTEXT_HIGHLIGHTS: Record<string, { desc: string; fix: string; title?: string }> = {
   'Discussions': {
@@ -67,10 +70,10 @@ const FEATURE_CONTEXT_HIGHLIGHTS: Record<string, { desc: string; fix: string; ti
     desc: 'Smart drafting and custom agents need a paid plan.',
     fix: 'Upgrade to unlock Kylie assist and agent personas.',
   },
-  'Sign in with Kylrix (OAuth 2.1 Provider)': {
+  [`Sign in with ${PRODUCT_NAME} (OAuth 2.1 Provider)`]: {
     title: 'OAuth Provider & Developer Tools',
     desc: 'Issuing developer tokens and acting as an identity provider requires a paid plan.',
-    fix: 'Upgrade to build external apps with Kylrix sign-in.',
+    fix: `Upgrade to build external apps with ${PRODUCT_NAME} sign-in.`,
   },
 };
 

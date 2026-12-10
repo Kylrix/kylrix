@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useAuth } from '@/context/auth/AuthContext';
 import Link from 'next/link';
 import {
@@ -37,6 +38,7 @@ interface SharedWorkspaceBarProps {
 }
 
 export function SharedWorkspaceBar({ objectType, itemData, hideWorkspaceButton }: SharedWorkspaceBarProps) {
+  const PRODUCT_NAME = getPublicProductName();
   const { isAuthenticated, isLoading } = useAuth();
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showAgentModal, setShowAgentModal] = useState(false);
@@ -55,7 +57,7 @@ export function SharedWorkspaceBar({ objectType, itemData, hideWorkspaceButton }
     const content = itemData?.content || itemData?.description || '';
 
     let md = `# ${title}\n\n`;
-    md += `> **Source**: [Kylrix Shared ${objectType}](${pageUrl})\n`;
+    md += `> **Source**: [${PRODUCT_NAME} Shared ${objectType}](${pageUrl})\n`;
     if (itemData?.status) md += `> **Status**: ${itemData.status}\n`;
     if (itemData?.priority) md += `> **Priority**: ${itemData.priority}\n`;
     if (itemData?.dueDate) md += `> **Due Date**: ${itemData.dueDate}\n`;
@@ -73,7 +75,7 @@ export function SharedWorkspaceBar({ objectType, itemData, hideWorkspaceButton }
       md += `\n`;
     }
 
-    md += `---\n*Exported from Kylrix Sovereign Agent Memory* (${pageUrl})\n`;
+    md += `---\n*Exported from ${PRODUCT_NAME} Sovereign Agent Memory* (${pageUrl})\n`;
     return md;
   }, [itemData, objectType, getPageUrl]);
 
@@ -115,7 +117,7 @@ claude "${md.replace(/"/g, '\\"')}"`;
 
     if (target === 'cursor') {
       return `/* Cursor / Windsurf Agent Prompt */
-Please review and import the following shared ${objectType} context from Kylrix:
+Please review and import the following shared ${objectType} context from ${PRODUCT_NAME}:
 
 ${md}
 
@@ -124,7 +126,7 @@ URL: ${url}`;
 
     if (target === 'codex') {
       return `/* OpenAI Codex / Custom Agent Instruction */
-SYSTEM: You are receiving sovereign context from Kylrix.
+SYSTEM: You are receiving sovereign context from ${PRODUCT_NAME}.
 RESOURCE_TYPE: ${objectType}
 RESOURCE_URL: ${url}
 
@@ -247,7 +249,7 @@ ${md}`;
                     href="/app"
                     className="inline-flex items-center justify-center rounded-xl bg-[#6366F1] px-3 py-1.5 text-xs font-black text-white hover:bg-[#5254E8] focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all font-satoshi"
                   >
-                    Join Kylrix
+                    Join {PRODUCT_NAME}
                   </Link>
                 )
               )}
@@ -368,7 +370,7 @@ ${md}`;
             {/* Modal Footer */}
             <div className="flex items-center justify-between mt-5 pt-4 border-t border-white/10">
               <span className="text-[11px] text-white/40">
-                Tip: Kylrix CLI (`kylrix exec`) can also inject credentials directly into agent processes.
+                Tip: {PRODUCT_NAME} CLI (`kylrix exec`) can also inject credentials directly into agent processes.
               </span>
 
               <button

@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React from 'react';
 import { CheckCircle2, ShieldCheck, Zap, Globe, AlertCircle } from 'lucide-react';
 import NextLink from 'next/link';
@@ -204,7 +206,7 @@ export default function ProSuccessPage() {
           </h1>
 
           <p className="text-white/60 text-base md:text-lg mb-4 max-w-xl mx-auto leading-relaxed">
-            Your subscription is active. You have full access to the high-fidelity Kylrix workspace features included in your plan.
+            Your subscription is active. You have full access to the high-fidelity {getPublicProductName()} workspace features included in your plan.
           </p>
 
           {expLabel && (
@@ -217,7 +219,7 @@ export default function ProSuccessPage() {
             {[
               { icon: <ShieldCheck />, title: 'Advanced Security', desc: 'Encrypted Hangouts and vault isolation' },
               { icon: <Zap />, title: 'Intelligence', desc: 'Neural Knowledge Graph and AI expansion' },
-              { icon: <Globe />, title: 'Universal', desc: 'Active across all Kylrix applications' }].map((feature, i) => (
+              { icon: <Globe />, title: 'Universal', desc: `Active across all ${getPublicProductName()} applications` }].map((feature, i) => (
                 <div key={i} className="p-6 rounded-[24px] bg-white/[0.02] border border-white/[0.03] flex flex-col items-center text-center">
                   <div className="text-[#6366F1] mb-4">{feature.icon}</div>
                   <h3 className="font-extrabold mb-2 text-sm md:text-base">{feature.title}</h3>

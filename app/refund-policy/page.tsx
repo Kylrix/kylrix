@@ -2,16 +2,17 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { getProductName } from '@/lib/config/product';
 
 export const metadata: Metadata = {
-  title: 'Refund Policy · Kylrix',
+  title: `Refund Policy · ${getProductName()}`,
   description:
-    'How refunds work for Kylrix paid plans, card payments processed by Kelviq, crypto payments processed by BlockBee, and voluntary sponsorships.',
+    `How refunds work for ${getProductName()} paid plans, card payments processed by Kelviq, crypto payments processed by BlockBee, and voluntary sponsorships.`,
   alternates: { canonical: 'https://kylrix.space/refund-policy' },
   openGraph: {
-    title: 'Refund Policy · Kylrix',
+    title: `Refund Policy · ${getProductName()}`,
     description:
-      'Refund terms for Kylrix paid plans, card payments via Kelviq, crypto payments via BlockBee, and sponsorships.',
+      `Refund terms for ${getProductName()} paid plans, card payments via Kelviq, crypto payments via BlockBee, and sponsorships.`,
     url: 'https://kylrix.space/refund-policy',
     images: [{ url: 'https://kylrix.space/logo_social.png', width: 1200, height: 630 }],
   },
@@ -36,7 +37,7 @@ export default function RefundPolicyPage() {
           Refund Policy
         </h1>
         <p className="text-sm text-white/55 mb-10">
-          Last updated: December 2026. This policy applies to paid plans and sponsorships purchased through Kylrix.
+          Last updated: December 2026. This policy applies to paid plans and sponsorships purchased through {getProductName()}.
         </p>
 
         <div className="space-y-4">

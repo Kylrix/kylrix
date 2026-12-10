@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Search, X, Loader2 } from 'lucide-react';
 import { IdentityAvatar, computeIdentityFlags } from './common/IdentityBadge';
@@ -35,7 +37,7 @@ function buildCollaboratorSearchLabels(user: Record<string, any>, searchQuery: s
 
   const handle = normalizeHandle(user.username);
   const accountName = resolveAccountName(user);
-  const primary = handle || accountName || 'Kylrix User';
+  const primary = handle || accountName || `${getPublicProductName()} User`;
 
   if (isEmailQuery) {
     const email =

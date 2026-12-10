@@ -8,6 +8,9 @@ import type { ApiActor } from '@/lib/api/guard';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq as eqOp, and as andOp } from 'drizzle-orm';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 /**
  * Verifies the incoming Telegram secret token header against configured secret.
@@ -231,7 +234,7 @@ async function renderNotesMenu(actor: ApiActor, chatId?: string | number) {
     const res = await ApiResources.listNotes(actor, 50, { workspaceId: activeWs?.id }).catch(() => []);
     const notes = extractItems(res);
 
-    let text = `<b>💡 Kylrix Ideas</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n`;
+    let text = `<b>💡 ${BRAND} Ideas</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n`;
 
     if (notes.length === 0) {
       text += '<i>No ideas found in this workspace. Send any message to quick-capture, or use /idea [title]!</i>\n';
@@ -276,7 +279,7 @@ async function renderGoalsMenu(actor: ApiActor, chatId?: string | number) {
     const res = await ApiResources.listGoals(actor, 50, { workspaceId: activeWs?.id }).catch(() => []);
     const goals = extractItems(res);
 
-    let text = `<b>🎯 Kylrix Goals & Deliverables</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n`;
+    let text = `<b>🎯 ${BRAND} Goals & Deliverables</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n`;
 
     if (goals.length === 0) {
       text += '<i>No active goals found. Create one with /goal [title]!</i>\n';
@@ -390,7 +393,7 @@ async function renderSettingsMenu(actor: ApiActor) {
     const tier = billing?.tier || profile?.tier || 'FREE';
 
     const text =
-      '<b>⚙️ Kylrix Account & Security Settings</b>\n\n' +
+      `<b>⚙️ ${BRAND} Account & Security Settings</b>\n\n` +
       `👤 <b>User ID:</b> <code>${actor.userId}</code>\n` +
       `🛡️ <b>Subscription Tier:</b> ${isPro ? '⭐ <b>PRO</b>' : `<b>${escapeHtml(tier)}</b>`}\n` +
       `👥 <b>Collaborators Cap:</b> ${profile?.quotas?.maxCollaboratorsPerResource ?? 8} per resource\n` +
@@ -576,7 +579,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (!userId) {
         await sendTelegramMessage(
           chatId,
-          '⚠️ <b>Account Not Connected</b>\n\nPlease pair your Telegram in <a href="https://kylrix.space/app">Kylrix Settings</a>.'
+          `⚠️ <b>Account Not Connected</b>\n\nPlease pair your Telegram in <a href="https://kylrix.space/app">${BRAND} Settings</a>.`
         );
         return { success: true };
       }
@@ -586,7 +589,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       // Dispatch Menu Callbacks
       if (callbackData === 'menu_main') {
         const text =
-          '⚡ <b>Kylrix Sovereign Workspace</b>\n\n' +
+          `<b>⚡ ${BRAND} Sovereign Workspace</b>\n\n` +
           'Your decentralized workspace bridge. Choose an option below or send any text for instant quick-capture:';
         await editTelegramMessage(chatId, messageId, text, buildMainMenuMarkup());
         return { success: true };
@@ -801,7 +804,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       if (!tursoConn && !doc) {
         await sendTelegramMessage(
           chatId,
-          '❌ <b>Pairing Failed</b>\n\nNo active registration request found. Please re-initiate pairing inside the Kylrix web app.'
+          `❌ <b>Pairing Failed</b>\n\nNo active registration request found. Please re-initiate pairing inside the ${BRAND} web app.`
         );
         return { success: false, status: 404, error: 'Connection record not found' };
       }
@@ -830,7 +833,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
         await sendTelegramMessage(
           chatId,
           expired
-            ? '❌ <b>Pairing Expired</b>\n\nThat pairing code has expired. Generate a fresh link in Kylrix Settings and try again.'
+            ? `❌ <b>Pairing Expired</b>\n\nThat pairing code has expired. Generate a fresh link in ${BRAND} Settings and try again.`
             : '❌ <b>Pairing Failed</b>\n\nInvalid pairing code. Please double-check your link.'
         );
         return { success: false, status: 400, error: 'Invalid pairing code' };
@@ -867,7 +870,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       await sendTelegramMessage(
         chatId,
         '🎉 <b>Successfully Paired!</b>\n\n' +
-          'Your Telegram account is now securely linked to Kylrix. Everything you type here seamlessly creates, reads, and updates your sovereign ideas and goals.\n\n' +
+          `Your Telegram account is now securely linked to ${BRAND}. Everything you type here seamlessly creates, reads, and updates your sovereign ideas and goals.\n\n` +
           'Tap a button below to explore your workspace:',
         buildMainMenuMarkup()
       );
@@ -881,9 +884,9 @@ export async function handleTelegramUpdate(body: any): Promise<{
     if (!userId) {
       await sendTelegramMessage(
         chatId,
-        '👋 <b>Welcome to Kylrix Bot!</b>\n\n' +
+        `👋 <b>Welcome to ${BRAND} Bot!</b>\n\n` +
           'To connect your account and enable two-way CRUD for ideas, tasks, and goals:\n' +
-          '1. Open Kylrix at <a href="https://kylrix.space/app">kylrix.space</a>\n' +
+          `1. Open ${BRAND} at <a href="https://kylrix.space/app">kylrix.space</a>\n` +
           '2. Go to <b>Settings > Connect > Telegram</b>\n' +
           '3. Tap the pairing link to connect instantly.'
       );
@@ -1004,7 +1007,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
       await sendTelegramMessage(
         chatId,
         `⚡ <b>Quick Capture Mode</b> ${activeWs ? `(📁 ${escapeHtml(activeWs.name)})` : ''}\n\n` +
-          'Simply send any thought, link, or idea and it will immediately save to your Kylrix workspace!'
+          `Simply send any thought, link, or idea and it will immediately save to your ${BRAND} workspace!`
       );
       return { success: true };
     }
@@ -1012,7 +1015,7 @@ export async function handleTelegramUpdate(body: any): Promise<{
     if (rawText === '❓ Help' || rawText === '❓ Menu' || rawText === '/help' || rawText === '/start' || rawText === '/menu') {
       await sendTelegramMessage(
         chatId,
-        '⚡ <b>Kylrix Workspace Dashboard</b>\n\n' +
+        `<b>⚡ ${BRAND} Workspace Dashboard</b>\n\n` +
           'Tap any menu below to manage your decentralized workspace:',
         buildMainMenuMarkup()
       );

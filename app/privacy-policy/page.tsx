@@ -1,5 +1,6 @@
 import React from 'react';
 import PrivacyPolicyClient from './PrivacyPolicyClient';
+import { getProductName } from '@/lib/config/product';
 
 interface PageProps {
   searchParams: Promise<{ section?: string }>;
@@ -53,7 +54,7 @@ export async function generateMetadata({ searchParams }: PageProps) {
   const sectionId = section || '';
   const meta = sectionMetadata[sectionId];
   
-  const title = meta ? `${meta.title} · Privacy Policy · Kylrix` : 'Privacy Policy · Kylrix';
+  const title = meta ? `${meta.title} · Privacy Policy · ${getProductName()}` : `Privacy Policy · ${getProductName()}`;
   const description = meta ? meta.description : 'How we handle data on our cloud service — and what changes when you self-host.';
   
   const ogImageUrl = sectionId 

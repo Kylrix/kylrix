@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Send, CheckCircle2, ArrowLeft, Crown } from 'lucide-react';
 import type { Forms } from '@/lib/data';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fields';
 import { GhostFieldsNotice } from '@/components/forms/GhostFieldsNotice';
 import { LocalEngine } from '@/lib/services/LocalEngine';
@@ -802,7 +803,7 @@ export default function PublicFormClient({
             {/* Bottom Footer Info */}
             <div className="w-full py-8 text-center shrink-0">
                 <span className="text-[10px] md:text-xs font-mono font-bold tracking-[0.3em] text-[#9B9691] opacity-25">
-                    Powered by Kylrix
+                    Powered by {getPublicProductName()}
                 </span>
             </div>
         </div>

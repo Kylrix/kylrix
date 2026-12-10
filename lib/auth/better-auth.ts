@@ -8,6 +8,11 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { BETTER_AUTH_BASE_URL } from '@/lib/auth/base-url';
+import { getProductName } from '@/lib/config/product';
+import {
+  isAuthPasswordlessModeEnabled,
+  isEmailPasswordSignupEnabled,
+} from '@/lib/config/auth-methods';
 import { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
 
 export { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
@@ -49,17 +54,18 @@ function readOtpChannel(ctx?: {
 }
 
 async function sendOtpEmail(email: string, otp: string, label: string): Promise<boolean> {
+  const productName = getProductName();
   try {
     const { sendMailerooEmail } = await import('@/lib/email/maileroo');
     const result = await sendMailerooEmail({
       to: email,
       subject: label,
       html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
-  <p style="margin:0 0 12px">Your Kylrix code is:</p>
+  <p style="margin:0 0 12px">Your ${productName} code is:</p>
   <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#111">${otp}</p>
   <p style="margin:0;color:#555">It expires in 5 minutes. If you did not request it, ignore this message.</p>
 </div>`,
-      text: `Your Kylrix code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
+      text: `Your ${productName} code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
     });
     if (!result.success) {
       console.warn('[Auth] OTP email delivery failed:', result.error);
@@ -78,7 +84,11 @@ async function sendOtpToTelegram(userId: string, otp: string, label: string): Pr
 }
 
 export const auth = betterAuth({
-  appName: 'Kylrix',
+  appName: getProductName(),
+  emailAndPassword: {
+    enabled: !isAuthPasswordlessModeEnabled(),
+    disableSignUp: !isEmailPasswordSignupEnabled(),
+  },
   account: {
     accountLinking: {
       enabled: true,
@@ -115,11 +125,15 @@ export const auth = betterAuth({
     return 'kylrix_default_dev_secret_must_be_32_chars_long_min';
   })(),
   baseURL: BETTER_AUTH_BASE_URL,
-  trustedOrigins: [
+  trustedOrigins: Array.from(new Set([
     BETTER_AUTH_BASE_URL,
+    process.env.APP_URL || '',
+    process.env.NEXT_PUBLIC_APP_URI || '',
     'http://localhost:3005',
     'http://127.0.0.1:3005',
-  ],
+    'http://localhost:5003',
+    'http://127.0.0.1:5003',
+  ].map((origin) => origin.trim().replace(/\/+$/, '')).filter(Boolean))),
   socialProviders: {
     ...(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
       ? {
@@ -156,10 +170,10 @@ export const auth = betterAuth({
     }),
     lastLoginMethod(),
     passkey({
-      rpName: 'Kylrix',
+      rpName: getProductName(),
     }),
     twoFactor({
-      issuer: 'Kylrix',
+      issuer: getProductName(),
       allowPasswordless: true,
       otpOptions: {
         async sendOTP({ user, otp }, ctx) {
@@ -167,12 +181,12 @@ export const auth = betterAuth({
 
           const telegramDelivered =
             channel !== 'email'
-              ? await sendOtpToTelegram(user.id, otp, 'Kylrix two-factor code').catch(() => false)
+              ? await sendOtpToTelegram(user.id, otp, `${getProductName()} two-factor code`).catch(() => false)
               : false;
 
           if (telegramDelivered) return;
 
-          await sendOtpEmail(user.email, otp, 'Your Kylrix two-factor code');
+          await sendOtpEmail(user.email, otp, `Your ${getProductName()} two-factor code`);
         },
       },
     }),
@@ -195,7 +209,7 @@ export const auth = betterAuth({
           const telegramDelivered = await sendOtpToTelegram(
             userId,
             otp,
-            type === 'forget-password' ? 'Kylrix password reset code' : 'Kylrix login code',
+            type === 'forget-password' ? `${getProductName()} password reset code` : `${getProductName()} login code`,
           ).catch(() => false);
           if (telegramDelivered) return;
         }
@@ -205,7 +219,7 @@ export const auth = betterAuth({
         await sendOtpEmail(
           cleanEmail,
           otp,
-          type === 'forget-password' ? 'Your Kylrix password reset code' : 'Your Kylrix login code',
+          type === 'forget-password' ? `Your ${getProductName()} password reset code` : `Your ${getProductName()} login code`,
         );
       },
     }),

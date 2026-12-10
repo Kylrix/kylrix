@@ -18,6 +18,7 @@ import { executeInstantShare, buildInstantShareUrl, ensureSharePublished } from 
 import { PublicResourceType } from '@/lib/share/resource-types';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { account } from '@/lib/data';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { exportToMarkdown, exportToICS } from '@/lib/utils/export';
 import toast from 'react-hot-toast';
 
@@ -223,6 +224,7 @@ async function resolveObjectContent(
 }
 
 export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: { data?: ShareContextData; onClose?: () => void }) {
+  const PRODUCT_NAME = getPublicProductName();
   const { drawerData, close: unifiedClose, open } = useUnifiedDrawer();
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
@@ -515,9 +517,9 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
       execute: (url, title) => {
         const base = process.env.NEXT_PUBLIC_ZUP_BASEURI || process.env.ZUP_BASEURI || 'http://getzup.vercel.app';
         const params = new URLSearchParams({
-          content: `Check out "${title}" on Kylrix!`,
+          content: `Check out "${title}" on ${PRODUCT_NAME}!`,
           r: url,
-          client: 'Kylrix',
+          client: PRODUCT_NAME,
         });
         window.open(`${base}/post?${params.toString()}`, '_blank', 'noopener,noreferrer');
         void recordShareMethodUsage('zup', user?.$id);
@@ -598,7 +600,7 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
           try {
             await navigator.share({
               title,
-              text: `Check out "${title}" on Kylrix`,
+              text: `Check out "${title}" on ${PRODUCT_NAME}`,
               url,
             });
             setTimeout(() => close(), 300);

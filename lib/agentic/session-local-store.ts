@@ -6,6 +6,7 @@
 import type { AgenticMessageBlock } from './message-blocks';
 import type { TypeIntelKind } from '@/lib/agentic/type-intel-kinds';
 import { TYPE_INTEL_KINDS } from '@/lib/agentic/type-intel-kinds';
+import { getPublicProductName } from '@/lib/config/product-client';
 import {
   agentSessionScope,
   isGeneralAgentSession,
@@ -332,7 +333,7 @@ export const AgenticSessionLocalStore = {
         {
           id: `msg_welcome_${Date.now()}`,
           role: 'assistant',
-          content: "Hey there! I'm **Kylie**, your AI assistant for Kylrix. I can help you write ideas, organize tasks, run system workflows, search your workspace, or answer questions. What are we working on today?",
+          content: `Hey there! I'm **Kylie**, your AI assistant for ${getPublicProductName()}. I can help you write ideas, organize tasks, run system workflows, search your workspace, or answer questions. What are we working on today?`,
           syncStatus: 'synced',
         },
       ],

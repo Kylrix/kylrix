@@ -1,3 +1,5 @@
+import { getProductName } from '@/lib/config/product';
+
 export const MFA_RECOVERY_VAULT_NAME = 'kylrix:mfa-recovery';
 export const MFA_RECOVERY_KIND = 'kylrix-mfa-recovery';
 
@@ -152,7 +154,7 @@ export async function createTotpAuthenticator(
   const { authClient } = await import('@/lib/auth/better-auth-client');
   const res = await authClient.twoFactor.enable({
     password: password || undefined,
-    issuer: 'Kylrix',
+    issuer: getProductName(),
   });
   if (res?.data && 'totpURI' in res.data) {
     const uri = (res.data as any).totpURI || '';

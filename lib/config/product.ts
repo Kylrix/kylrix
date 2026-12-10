@@ -8,7 +8,7 @@ import { parseEnvFlag } from '@/lib/config/env-flags';
 const DEFAULT_PRODUCT_NAME = 'Kylrix';
 
 export function getProductName(): string {
-  const name = process.env.PRODUCT_NAME?.trim();
+  const name = (process.env.NAME || process.env.PRODUCT_NAME || '').trim();
   return name || DEFAULT_PRODUCT_NAME;
 }
 
@@ -24,7 +24,7 @@ export function isPricingTiersEnabled(): boolean {
 }
 
 export function getProductSiteUrl(): string {
-  const url = process.env.APP_URL?.trim();
+  const url = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
   if (url) return url.replace(/\/$/, '');
   return 'https://kylrix.space';
 }

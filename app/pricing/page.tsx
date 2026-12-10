@@ -3,20 +3,23 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getPublicPricingPlansOrDefault } from '@/lib/config/pricing-plans-client';
 import { PricingPlanCta } from '@/components/pricing/PricingPlanCta';
+import { getProductName } from '@/lib/config/product';
 
-export const metadata: Metadata = {
-  title: 'Plans & Pricing · Kylrix',
-  description:
-    'Kylrix pricing: free core access, Pro for $10/month, and Teams for $50/month. Card payments are processed by Kelviq as merchant of record; crypto payments are processed by BlockBee.',
-  alternates: { canonical: 'https://kylrix.space/pricing' },
-  openGraph: {
-    title: 'Plans & Pricing · Kylrix',
-    description:
-      'Free core access, Pro for $10/month, and Teams for $50/month. Instant digital access. Card payments via Kelviq; crypto via BlockBee.',
-    url: 'https://kylrix.space/pricing',
-    images: [{ url: 'https://kylrix.space/logo_social.png', width: 1200, height: 630 }],
-  },
-};
+export function generateMetadata(): Metadata {
+  const name = getProductName();
+  return {
+    title: `Plans & Pricing · ${name}`,
+    description: `${name} pricing: free core access, Pro for $10/month, and Teams for $50/month. Card payments are processed by Kelviq as merchant of record; crypto payments are processed by BlockBee.`,
+    alternates: { canonical: 'https://kylrix.space/pricing' },
+    openGraph: {
+      title: `Plans & Pricing · ${name}`,
+      description:
+        'Free core access, Pro for $10/month, and Teams for $50/month. Instant digital access. Card payments via Kelviq; crypto via BlockBee.',
+      url: 'https://kylrix.space/pricing',
+      images: [{ url: 'https://kylrix.space/logo_social.png', width: 1200, height: 630 }],
+    },
+  };
+}
 
 function formatPrice(price: number) {
   return price === 0 ? '$0' : `$${price}`;
@@ -24,6 +27,7 @@ function formatPrice(price: number) {
 
 export default function PricingPage() {
   const plans = getPublicPricingPlansOrDefault();
+  const productName = getProductName();
 
   return (
     <main className="min-h-screen bg-[#0A0908] text-white font-satoshi">
@@ -36,7 +40,7 @@ export default function PricingPage() {
             Simple plans for private, local-first work
           </h1>
           <p className="text-sm sm:text-base leading-relaxed text-white/60">
-            Kylrix is free to start. Paid plans unlock higher API limits, more workspaces and team features.
+            {productName} is free to start. Paid plans unlock higher API limits, more workspaces and team features.
             Every paid plan is a recurring monthly subscription and access is delivered instantly after payment.
           </p>
         </header>
@@ -119,7 +123,7 @@ export default function PricingPage() {
         <section className="mt-10 rounded-2xl border border-white/[0.08] bg-[#141312] p-6">
           <h2 className="font-clash text-base font-semibold text-white mb-2">Sponsorships</h2>
           <p className="text-xs leading-relaxed text-white/60">
-            Kylrix is open source. Optional one-time sponsorships help fund ongoing development and are separate
+            {productName} is open source. Optional one-time sponsorships help fund ongoing development and are separate
             from paid plans. Sponsorships are crypto-only and are recognised with profile badges.
           </p>
         </section>
@@ -130,7 +134,7 @@ export default function PricingPage() {
             <Link href="/terms-of-service" className="hover:text-white transition-colors">Terms of Service</Link>
             <Link href="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link>
             <Link href="/refund-policy" className="hover:text-white transition-colors">Refund Policy</Link>
-            <Link href="/app" className="text-[#818CF8] hover:text-white transition-colors">Open Kylrix</Link>
+            <Link href="/app" className="text-[#818CF8] hover:text-white transition-colors">Open {productName}</Link>
           </nav>
         </footer>
       </div>

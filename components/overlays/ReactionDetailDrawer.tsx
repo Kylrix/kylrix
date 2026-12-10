@@ -4,6 +4,7 @@ import React from 'react';
 import { Heart, Repeat2, User, Shield, ArrowRight, X } from 'lucide-react';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useRouter } from 'next/navigation';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 export interface ReactionDetailData {
   actor?: {
@@ -102,7 +103,7 @@ export function ReactionDetailDrawer({
             </h4>
             <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.06] text-[10px] font-bold uppercase text-white/40 font-mono">
               <Shield size={10} className="text-emerald-400" />
-              Kylrix
+              {getPublicProductName()}
             </span>
           </div>
           {username && (

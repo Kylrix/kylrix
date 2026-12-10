@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { Drawer } from '@/lib/openbricks/primitives';
 import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
 import { SponsorPanel } from './SponsorPanel';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 const DESKTOP_MQ = '(min-width: 768px)';
 
@@ -28,15 +29,16 @@ function useIsDesktopRail() {
  * drawer on mobile. The dedicated /sponsor page stays available inside the panel.
  */
 export function SponsorSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const PRODUCT_NAME = getPublicProductName();
   const isDesktop = useIsDesktopRail();
   if (!open) return null;
 
   if (isDesktop) {
     return (
-      <NativeSidebarMount active={open} sidebarKey="sponsor" width={520} title="Sponsor Kylrix">
+      <NativeSidebarMount active={open} sidebarKey="sponsor" width={520} title={`Sponsor ${PRODUCT_NAME}`}>
         <div className="flex h-full flex-col bg-[#000000] text-white">
           <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
-            <span className="font-clash text-sm font-extrabold tracking-tight">Sponsor Kylrix</span>
+            <span className="font-clash text-sm font-extrabold tracking-tight">Sponsor {PRODUCT_NAME}</span>
             <button
               type="button"
               onClick={onClose}
@@ -74,7 +76,7 @@ export function SponsorSidebar({ open, onClose }: { open: boolean; onClose: () =
     >
       <div className="flex h-full flex-col bg-[#000000] text-white">
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
-          <span className="font-clash text-sm font-extrabold tracking-tight">Sponsor Kylrix</span>
+          <span className="font-clash text-sm font-extrabold tracking-tight">Sponsor {PRODUCT_NAME}</span>
           <button
             type="button"
             onClick={onClose}

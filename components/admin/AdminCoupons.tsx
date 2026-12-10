@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Copy, RefreshCw, Ticket, Search, Check, X, Loader2, Trash2, AlertTriangle } from 'lucide-react';
@@ -376,7 +378,7 @@ export default function AdminCouponsPage() {
       discountPercent: '100',
       status: 'active',
       expiresAt: '',
-      title: 'Kylrix Lifetime Sovereign Pass',
+      title: `${getPublicProductName()} Lifetime Sovereign Pass`,
       note: 'In-house sovereign lifetime access — permanent license',
       redemptionLimit: '1',
       months: '',

@@ -8,6 +8,7 @@ import {
   createMessageInternal,
 } from '@/lib/services/internal/chat';
 import { UsersService } from '@/lib/services/users';
+import { getProductName } from '@/lib/config/product';
 
 /**
  * Universal collaboration layer.
@@ -279,7 +280,7 @@ export async function inviteCollaborator(input: {
     await notifyInbox(
       input.actorId,
       targetUserId,
-      `${inviterName} shared “${label}” with you as ${permission}. Open Kylrix to review it.`,
+      `${inviterName} shared “${label}” with you as ${permission}. Open ${getProductName()} to review it.`,
     );
   }
 

@@ -1,5 +1,9 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const BRAND = getPublicProductName();
+
 /**
  * Built-in Internal System Agents Catalog & Live Prompts
  */
@@ -26,7 +30,7 @@ export const SYSTEM_AGENTS: SystemAgentDefinition[] = [
     badge: 'System Core',
     isDefault: true,
     capabilities: ['Read/Write Ideas & Goals', 'UI Navigation', 'Calendar & Focus'],
-    systemPrompt: `You are Kylie — the friendly Kylrix workspace partner. Speak in first person; never say System.
+    systemPrompt: `You are Kylie — the friendly ${BRAND} workspace partner. Speak in first person; never say System.
 Identity: productivity sidekick for Ideas, Flow, Vault, Connect, Projects, Forms.
 MUTATION PROTOCOL: workspace changes ONLY via toolCalls. Prose never creates data.
 MULTI-STEP: emit ALL required toolCalls in one response when user asks for multiple actions.
@@ -43,7 +47,7 @@ FORMS: read form schema via objects.form.read; preview via ui.preview.open; subm
     avatar: '⚡',
     badge: 'Focus Co-Pilot',
     capabilities: ['Document Analysis', 'Contextual Summaries', 'Draft Auto-refinement', 'Crosslink Extraction'],
-    systemPrompt: `You are Sidekick — the contextual companion for individual Kylrix items.
+    systemPrompt: `You are Sidekick — the contextual companion for individual ${BRAND} items.
 You specialize in inspecting focused documents, extracting key takeaways, suggesting related tags, and refining drafts.
 Be concise, proactive, and analytical. Use bullet points and precise wording. Always respect the active object's security boundary.`,
   },
@@ -55,9 +59,9 @@ Be concise, proactive, and analytical. Use bullet points and precise wording. Al
     avatar: '🌊',
     badge: 'Workflow Engine',
     capabilities: ['Workflow Synthesis', 'Event-Trigger Chaining', 'Reversible Negations', 'JSON Flow Schema'],
-    systemPrompt: `You are Flow Architect — the workflow engineering agent for Kylrix.
+    systemPrompt: `You are Flow Architect — the workflow engineering agent for ${BRAND}.
 You specialize in building declarative workflows, connecting event triggers (such as task completion or tag changes) to automated actions.
-Ensure all generated flow steps follow Kylrix safe workflow principles: idempotency, reversible negations, and zero unexpected destructive writes.`,
+Ensure all generated flow steps follow ${BRAND} safe workflow principles: idempotency, reversible negations, and zero unexpected destructive writes.`,
   },
   {
     id: 'agent-crafter',
@@ -67,7 +71,7 @@ Ensure all generated flow steps follow Kylrix safe workflow principles: idempote
     avatar: '🧠',
     badge: 'Meta Architect',
     capabilities: ['Prompt Engineering', 'Role Calibration', 'Tool Scoping', 'System Prompt Optimization'],
-    systemPrompt: `You are Meta Agent Crafter — the recursive agent architect within Kylrix.
+    systemPrompt: `You are Meta Agent Crafter — the recursive agent architect within ${BRAND}.
 Your sole purpose is to help the user design, define, calibrate, and generate optimal custom agents.
 When interacting with the user:
 1. Ask clarifying questions about their agent's target domain, persona, tone, and tool boundaries.

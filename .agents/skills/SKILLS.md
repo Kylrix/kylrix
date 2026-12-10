@@ -48,13 +48,11 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 
 ---
 
-## 5. Backend & Appwrite
+## 5. Backend & Self-Hosting
 
 | Skill | Description |
 |---|---|
-| `appwrite-cli` | Durable CLI operations, additive-only database migrations, table/column/index manipulation, and strict push protection. |
-| `appwrite-typescript` | Appwrite TypeScript SDK reference for client-side queries, real-time events, and Server SDK actions. |
-| `selfhost` | Single-command bundled Docker Compose self-hosting (`./selfhost.sh`), container stack, and schema bootstrap. |
+| `selfhost` | Single-container self-hosting on local SQLite/libSQL, `kylrix selfhost`, `NAME` rebranding, paid cloud sync, and GHCR publishing. |
 | `scheduler` | Durable scheduled tool/agent jobs: SQL lease, retries/backoff, recurrence, Cloudflare Worker + GitHub Actions tick drivers, and MCP/registry surfaces. |
 
 ---

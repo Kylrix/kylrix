@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useEffect, useState, Suspense, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -120,7 +122,7 @@ function CheckoutContent() {
             <div className="space-y-2">
               <h1 className="text-2xl font-black tracking-tight">Sign In Required</h1>
               <p className="text-white/60 text-sm">
-                Please sign in to your Kylrix account to finalize subscription checkout.
+                Please sign in to your {getPublicProductName()} account to finalize subscription checkout.
               </p>
             </div>
             <button
@@ -195,7 +197,7 @@ function CheckoutContent() {
                   <p className="text-[13px] text-white/50 leading-relaxed">
                     {giftRecipientId
                       ? 'This payment will activate Pro privileges directly on the recipient account upon confirmation.'
-                      : 'Kylrix uses a flexible model. Any amount you send is converted into Pro time. If you send less than the suggested value, your subscription duration will be automatically adjusted to match your payment.'}
+                      : `${getPublicProductName()} uses a flexible model. Any amount you send is converted into Pro time. If you send less than the suggested value, your subscription duration will be automatically adjusted to match your payment.`}
                   </p>
                 </div>
               </div>

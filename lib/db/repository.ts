@@ -471,6 +471,45 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     return null;
   }
 
+  /**
+   * libSQL only binds strings, numbers, bigints, buffers, and null. API callers
+   * commonly pass arrays/objects (note tags, metadata) or Date values; encode
+   * those unless the drizzle column already handles the conversion itself.
+   */
+  private sanitizeBindings(table: any, record: Record<string, any>): Record<string, any> {
+    for (const key of Object.keys(record)) {
+      const value = record[key];
+      if (value === undefined) {
+        record[key] = null;
+        continue;
+      }
+      if (value === null) continue;
+      if (
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'bigint' ||
+        typeof value === 'boolean'
+      ) {
+        continue;
+      }
+      if (value instanceof Uint8Array) continue;
+      const column = this.getColumn(table, key);
+      if (column?.dataType === 'json') continue;
+      if (value instanceof Date) {
+        record[key] = column?.dataType === 'date' ? value : value.toISOString();
+        continue;
+      }
+      if (typeof value === 'object') {
+        try {
+          record[key] = JSON.stringify(value);
+        } catch {
+          record[key] = String(value);
+        }
+      }
+    }
+    return record;
+  }
+
   private getColumn(table: any, attr: string): any {
     if (!table || !attr) return undefined;
     if (attr === '$id' && table.id) return table.id;
@@ -787,6 +826,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     }
 
     try {
+      this.sanitizeBindings(table, insertData);
       if (table && table.id) {
         await db
           .insert(table)
@@ -970,6 +1010,7 @@ export class TursoDatabaseAdapter implements DatabaseRepository {
     }
 
     try {
+      this.sanitizeBindings(table, updateData);
       await db.update(table).set(updateData).where(eq(table.id, rowId));
       const updated = await this.getRow<T>(databaseId, tableId, rowId, options);
       broadcastRealtimeEvent({

@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { getAgenticUserMessage } from '@/lib/agentic/errors';
+import { getPublicProductName } from '@/lib/config/product-client';
 import toast from 'react-hot-toast';
 
 export interface ObjectAssistDrawerProps {
@@ -57,6 +58,7 @@ export function ObjectAssistDrawer({
   subtitle,
   onApply,
 }: ObjectAssistDrawerProps) {
+  const PRODUCT_NAME = getPublicProductName();
   const { user, getJWT } = useAuth();
   const { openProUpgrade } = useProUpgrade();
 
@@ -90,7 +92,7 @@ export function ObjectAssistDrawer({
   const effectiveTargetId = targetId || 'new_form';
 
   const presets = KIND_PRESETS[kind] || KIND_PRESETS['form'];
-  const displayTitle = title || `Kylrix Assist — ${kind.toUpperCase()} Generator`;
+  const displayTitle = title || `${PRODUCT_NAME} Assist — ${kind.toUpperCase()} Generator`;
   const displaySubtitle = subtitle || `Prompt AI to automatically design and populate your ${kind} schema in seconds.`;
 
   // 1. Load dynamic samples from LocalEngine cache on open
@@ -358,7 +360,7 @@ export function ObjectAssistDrawer({
                   rows={3}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={`Describe the ${kind} or questions you want Kylrix Assist to create...`}
+                  placeholder={`Describe the ${kind} or questions you want ${PRODUCT_NAME} Assist to create...`}
                   className="w-full bg-[#000000] border border-white/10 focus:border-[#6366F1] rounded-2xl p-3.5 text-xs text-white placeholder-white/30 outline-none resize-none font-satoshi leading-relaxed transition-all"
                 />
               </div>
@@ -374,7 +376,7 @@ export function ObjectAssistDrawer({
               {loading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Generating with Kylrix Assist...</span>
+                  <span>Generating with {PRODUCT_NAME} Assist...</span>
                 </>
               ) : (
                 <>

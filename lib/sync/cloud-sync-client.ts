@@ -232,10 +232,12 @@ export async function executeCloudSync(
     const cloudAccount = conn.account;
     await saveCloudSyncConfig({ cloudAccount });
 
-    const { effectiveTierHasPaidAccess } = await import('@/lib/entitlements');
-    const isPaidCloud = Boolean(cloudAccount.quotas?.isPro) || effectiveTierHasPaidAccess(cloudAccount.tier);
+    const { billingTierHasPaidAccess } = await import('@/lib/subscription/tier-resolution');
+    const isPaidCloud = Boolean(cloudAccount.quotas?.isPro) || billingTierHasPaidAccess(cloudAccount.tier);
     if (!isPaidCloud) {
-      throw new Error('Cloud sync requires a paid plan. Upgrade your Cloud account to enable replication.');
+      throw new Error(
+        'Cloud sync requires a paid cloud plan. Upgrade the destination account to Pro, or to Teams/Org for organization-hosted instances.',
+      );
     }
 
     onProgress?.('Replicating account identity & master encryption keychain...', stats);

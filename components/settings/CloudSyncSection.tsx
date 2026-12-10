@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { 
   Cloud, 
   RefreshCw, 
@@ -24,6 +25,7 @@ import {
 } from '@/lib/sync/cloud-sync-client';
 import { PairingClient } from '@/sdk/pairing-client';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
+import { billingTierHasPaidAccess } from '@/lib/subscription/tier-resolution';
 
 export function CloudSyncSection() {
   const [config, setConfig] = useState<CloudSyncConfig | null>(null);
@@ -233,6 +235,8 @@ export function CloudSyncSection() {
   };
 
   const isConnected = Boolean(config?.enabled && config?.cloudAccount);
+  const cloudIsPaid = Boolean(config?.cloudAccount?.quotas?.isPro) ||
+    billingTierHasPaidAccess(config?.cloudAccount?.tier || 'FREE');
 
   return (
     <div id="cloud-sync" className="space-y-6 scroll-mt-20">
@@ -251,12 +255,12 @@ export function CloudSyncSection() {
                 </span>
                 {config?.cloudAccount?.node && (
                   <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
-                    Target: {config.cloudAccount.node.isKylrixCloud ? 'Kylrix Cloud' : config.cloudAccount.node.isCloud ? 'Cloud' : 'Remote Node'}
+                    Target: {config.cloudAccount.node.isKylrixCloud ? `${getPublicProductName()} Cloud` : config.cloudAccount.node.isCloud ? 'Cloud' : 'Remote Node'}
                   </span>
                 )}
               </h3>
               <p className="text-xs text-white/60 font-semibold mt-0.5">
-                Bi-directional selective sync between this self-hosted instance and Kylrix Cloud.
+                Bi-directional selective sync between this self-hosted instance and {getPublicProductName()} Cloud.
               </p>
             </div>
           </div>
@@ -317,6 +321,19 @@ export function CloudSyncSection() {
               >
                 Disconnect
               </button>
+            </div>
+          </div>
+        )}
+
+        {isConnected && config?.cloudAccount && !cloudIsPaid && (
+          <div className="rounded-2xl bg-amber-500/10 border-2 border-amber-500/40 p-4 flex items-start gap-3">
+            <ShieldAlert size={18} className="text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-100/90 leading-relaxed">
+              <p className="font-bold text-amber-300">Paid cloud plan required for replication.</p>
+              <p className="mt-1">
+                The destination cloud account is on {config.cloudAccount.tier}. Upgrade it to Pro, or to
+                Teams/Org if this self-hosted instance belongs to an organization, then reconnect and sync.
+              </p>
             </div>
           </div>
         )}
@@ -549,7 +566,7 @@ export function CloudSyncSection() {
         <div className="rounded-xl bg-amber-500/10 border-2 border-amber-500/30 p-3.5 flex items-start gap-3">
           <ShieldAlert size={18} className="text-amber-400 shrink-0 mt-0.5" />
           <div className="text-[11px] text-amber-200/90 leading-relaxed font-sans">
-            <strong>Quota & Tier Safety Guard:</strong> Self-hosted instances operate with unlimited local storage. When replicating to Kylrix Cloud, objects are verified against your remote Cloud account plan (Free vs Pro) to prevent payload rejections or tier overflows.
+            <strong>Paid cloud plan required:</strong> Self-hosted storage is unlimited, but replication to a cloud node requires a paid plan on the destination account. Use Pro for individual accounts, or Teams/Org when this self-hosted instance belongs to an organization so team benefits carry over cleanly.
           </div>
         </div>
       </section>

@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React from 'react';
 import {
   Workflow,
@@ -106,7 +108,7 @@ export async function executeBuiltinWorkflow(
     if (wf.handlerKind === 'convert_idea_to_goal') {
       const { convertNoteToGoalAgentic } = await import('@/lib/ai-actions');
       await convertNoteToGoalAgentic(targetObject.raw || (targetObject as any), workspaceOpts);
-      showSuccess('Created goal(s) in Kylrix Flow');
+      showSuccess(`Created goal(s) in ${getPublicProductName()} Flow`);
     } else if (
       wf.handlerKind === 'convert_goal_to_idea' ||
       wf.handlerKind === 'convert_event_to_idea'

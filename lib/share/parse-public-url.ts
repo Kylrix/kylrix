@@ -1,4 +1,5 @@
 import type { PublicResourceType } from './resource-types';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 export type ParsedPublicResource = {
   resourceType: PublicResourceType | 'profile' | 'connect';
@@ -126,7 +127,7 @@ export function parseKylrixPublicUrl(raw: string): ParsedPublicResource | null {
   }
 
   // Bare kylrix host / unknown path — still mark as ecosystem
-  return pack('connect', '', 'Kylrix', '#6366F1', 'root');
+  return pack('connect', '', getPublicProductName(), '#6366F1', 'root');
 }
 
 const URL_IN_TEXT_RE =

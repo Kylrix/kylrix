@@ -5,6 +5,7 @@ import { getActor } from '@/lib/actions/secure-ops';
 import { createSystemClient } from '@/lib/data';
 import { requireAdmin } from '@/lib/services/internal/admin';
 import { issueInternalWriteCapability } from '@/lib/security/internal-capabilities';
+import { getProductName } from '@/lib/config/product';
 
 export async function listCouponsAction(jwt?: string) {
   const user = await getActor(jwt);
@@ -211,9 +212,9 @@ export async function createCouponAction(input: {
             recipientEmails: [targetAccount.email],
             recipientIds: [targetUserId],
             actorId: user.$id,
-            actorName: 'Kylrix Admin',
+            actorName: `${getProductName()} Admin`,
             metadata: {
-              subject: 'You received a Kylrix Coupon!',
+              subject: `You received a ${getProductName()} Coupon!`,
               couponId: row.$id,
               discountPercent: Number(input.discountPercent),
               couponUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.space'}/billing/coupon/${row.$id}`

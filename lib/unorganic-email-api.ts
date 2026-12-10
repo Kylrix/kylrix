@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getProductName } from '@/lib/config/product';
 import { systemTables } from '@/lib/data/system-tables';
 import {
   type UnorganicEmailSource,
@@ -289,7 +290,7 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
   const displayCopy = input.metadata?.encrypted === true
     ? {
         ...copy,
-        body: 'You have new encrypted activity in your inbox. We never include encrypted content in notifications — open Kylrix to read it.',
+        body: `You have new encrypted activity in your inbox. We never include encrypted content in notifications — open ${getProductName()} to read it.`,
       }
     : copy;
   const now = new Date();
@@ -379,7 +380,7 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
           const { dispatchTelegramNotification } = await import('@/lib/services/internal/telegram-dispatch');
           let tgText = `🔔 <b>${escapeTelegramHtml(displayCopy.title || displayCopy.subject)}</b>\n\n${escapeTelegramHtml(displayCopy.body)}`;
           if (displayCopy.ctaUrl) {
-            tgText += `\n\n👉 <a href="${escapeTelegramHtml(displayCopy.ctaUrl)}">${escapeTelegramHtml(displayCopy.ctaText || 'Open in Kylrix')}</a>`;
+            tgText += `\n\n👉 <a href="${escapeTelegramHtml(displayCopy.ctaUrl)}">${escapeTelegramHtml(displayCopy.ctaText || `Open in ${getProductName()}`)}</a>`;
           }
           tgDelivered = await dispatchTelegramNotification(recipient.userId, tgText, {
             notificationType: eventType.includes('invite') ? 'invite' : 'standard',

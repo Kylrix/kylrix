@@ -6,6 +6,7 @@ import { ShieldCheck, ShieldX, Loader2, UserCheck, Users, ChevronDown, ChevronUp
 import { account } from '@/lib/data';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { isLockedOidcScope, scopeLabel } from '@/lib/oauth2/config';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useAuth } from '@/context/auth/AuthContext';
 
 type ConsentRequest = { clientId: string; scopes: string[] };
@@ -164,7 +165,7 @@ export function ConsentScreen() {
       <div className="w-full max-w-md rounded-[28px] bg-[#161412] border border-white/[0.08] p-6 space-y-5 shadow-2xl">
         <div className="space-y-1">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-white/40">
-            Sign in with Kylrix
+            Sign in with {getPublicProductName()}
           </p>
           <h1 className="text-2xl font-black font-clash tracking-tight text-white break-words [overflow-wrap:anywhere]">
             Allow {appName}?
@@ -173,7 +174,7 @@ export function ConsentScreen() {
             <p className="text-sm text-white/45 break-words [overflow-wrap:anywhere]">{app.tagline}</p>
           ) : (
             <p className="text-sm text-white/45">
-              This app wants permission to use your Kylrix account.
+              This app wants permission to use your {getPublicProductName()} account.
             </p>
           )}
         </div>
@@ -195,7 +196,7 @@ export function ConsentScreen() {
         ) : needsSignIn ? (
           <div className="space-y-3">
             <p className="text-sm text-white/55">
-              Sign in to Kylrix to continue. You will return here to review permissions.
+              Sign in to {getPublicProductName()} to continue. You will return here to review permissions.
             </p>
             <button
               type="button"

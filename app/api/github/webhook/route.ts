@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { logDebug, logError } from '@/lib/logger';
+import { getProductName } from '@/lib/config/product';
 
 /**
  * GitHub Webhook Ingestion Route
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     if (event === 'ping') {
       return NextResponse.json({
         ok: true,
-        message: 'Pong! Kylrix GitHub webhook receiver active.',
+        message: `Pong! ${getProductName()} GitHub webhook receiver active.`,
         zen: payload.zen,
         hookId: payload.hook_id,
         delivery,
@@ -84,6 +85,6 @@ export async function GET() {
   return NextResponse.json({
     status: 'active',
     endpoint: '/api/github/webhook',
-    message: 'Kylrix GitHub Webhook Ingestion Endpoint',
+    message: `${getProductName()} GitHub Webhook Ingestion Endpoint`,
   });
 }

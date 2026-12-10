@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useWebMcpContext } from '@/context/WebMcpContext';
+import { getPublicProductName } from '@/lib/config/product-client';
 import {
   X,
   Play,
@@ -24,6 +25,7 @@ import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
 import { useNativeSidebarOptional } from '@/context/RightRailContext';
 
 export function WebMcpInspectorDrawer() {
+  const PRODUCT_NAME = getPublicProductName();
   const {
     isInspectorOpen,
     closeInspector,
@@ -669,7 +671,7 @@ export function WebMcpInspectorDrawer() {
                 WebMCP Protocol Compliance
               </h4>
               <p className="text-xs text-[#FFFFFF] leading-relaxed">
-                Kylrix implements the W3C Web Model Context Protocol specification directly in the browser runtime. When AI agents navigate to Kylrix, they automatically detect <code className="text-emerald-300 font-mono font-bold">navigator.modelContext</code> and <code className="text-emerald-300 font-mono font-bold">document.modelContext</code>.
+                {PRODUCT_NAME} implements the W3C Web Model Context Protocol specification directly in the browser runtime. When AI agents navigate to {PRODUCT_NAME}, they automatically detect <code className="text-emerald-300 font-mono font-bold">navigator.modelContext</code> and <code className="text-emerald-300 font-mono font-bold">document.modelContext</code>.
               </p>
             </div>
 
@@ -696,7 +698,7 @@ export function WebMcpInspectorDrawer() {
             <div className="space-y-2">
               <h5 className="font-bold text-white font-mono text-xs uppercase tracking-wider">2. Testing in ChatGPT In-App Browser</h5>
               <p className="text-xs text-[#FFFFFF] leading-relaxed">
-                Open Kylrix directly inside ChatGPT&apos;s browsing environment. ChatGPT natively queries <code className="text-emerald-300 font-mono font-bold">navigator.modelContext.listTools()</code> and can invoke tools on behalf of the user with their active session permissions.
+                Open {PRODUCT_NAME} directly inside ChatGPT&apos;s browsing environment. ChatGPT natively queries <code className="text-emerald-300 font-mono font-bold">navigator.modelContext.listTools()</code> and can invoke tools on behalf of the user with their active session permissions.
               </p>
             </div>
 

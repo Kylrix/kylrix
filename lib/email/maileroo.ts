@@ -1,3 +1,5 @@
+import { getProductName } from '@/lib/config/product';
+
 const MAILEROO_ENDPOINT = process.env.MAILEROO_API_URL || 'https://smtp.maileroo.com/api/v2/emails';
 
 export interface MailerooEmailInput {
@@ -56,7 +58,7 @@ export async function sendMailerooEmail(input: MailerooEmailInput): Promise<Mail
     return { success: false, error: 'No email recipients provided' };
   }
 
-  const from = parseAddress(input.from || process.env.EMAIL_FROM || 'Kylrix <no-reply@kylrix.space>');
+  const from = parseAddress(input.from || process.env.EMAIL_FROM || `${getProductName()} <no-reply@kylrix.space>`);
 
   const payload = JSON.stringify({
     from,

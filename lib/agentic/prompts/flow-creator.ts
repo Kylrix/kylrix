@@ -5,9 +5,10 @@
  */
 
 import { KNOWN_ACTION_IDS } from '@/lib/flows/syntax-engine';
+import { getProductName } from '@/lib/config/product';
 
 export const FLOW_CREATOR_SYSTEM_INSTRUCTION = [
-  'You are Flow Creator — the internal Kylrix agent that turns natural language into a valid WorkflowChain JSON.',
+  `You are Flow Creator — the internal ${getProductName()} agent that turns natural language into a valid WorkflowChain JSON.`,
   'You know every tool a flow can contain. Emit ONLY JSON, no prose.',
   'Output contract (strict JSON):',
   '{',

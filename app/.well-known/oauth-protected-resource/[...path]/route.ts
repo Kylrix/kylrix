@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthBaseUrl } from '@/lib/auth/base-url';
 import { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
+import { getProductName } from '@/lib/config/product';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
       authorization_servers: [getAuthBaseUrl()],
       scopes_supported: [...KYLRIX_OAUTH_SCOPES],
       bearer_methods_supported: ['header'],
-      resource_name: 'Kylrix MCP',
+      resource_name: `${getProductName()} MCP`,
       resource_documentation: `${getAuthBaseUrl()}/docs/mcp`,
     },
     {

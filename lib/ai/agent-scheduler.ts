@@ -6,6 +6,7 @@
  */
 
 import { ApiResources } from '@/lib/api/resources';
+import { getProductName } from '@/lib/config/product';
 import type { ApiActor } from '@/lib/api/guard';
 import { executeWorkersAiChat, isWorkersAiAvailable, WORKERS_AI_MODELS } from './workers-ai';
 
@@ -48,7 +49,7 @@ export async function runAgentTask(req: AgentTaskRequest): Promise<AgentTaskResu
   }
 
   const systemInstruction =
-    'You are an autonomous AI assistant operating inside the Kylrix sovereign workspace. ' +
+    `You are an autonomous AI assistant operating inside the ${getProductName()} sovereign workspace. ` +
     'The user is managing their decentralized ideas, tasks, security, and goals. ' +
     'Provide clear, concise, actionable solutions. If the user asks for steps, break them down clearly. ' +
     'Keep your tone direct, professional, and helpful.';
@@ -136,7 +137,7 @@ export async function runAgentTask(req: AgentTaskRequest): Promise<AgentTaskResu
   if (!outputText) {
     outputText =
       `Task "${prompt}" processed successfully.\n\n` +
-      `Kylrix agent runtime has structured your task. To enable edge LLM inference, configure ` +
+      `${getProductName()} agent runtime has structured your task. To enable edge LLM inference, configure ` +
       `CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in your environment.`;
   }
 

@@ -1,6 +1,9 @@
 /**
  * Central prompt fragments for Kylie — keeps agentic.ts lean and schema-stable.
  */
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 import { AGENTIC_TOOLS_REGISTRY, NOTE_TOOL_PAYLOAD_SCHEMA } from './tools-registry';
 import { buildUiCatalogPrompt } from './ui-catalog';
@@ -112,7 +115,7 @@ export function assembleSystemInstructionBlocks(opts: {
   sessionObjectsSnippet?: string;
 }): string {
   return [
-    'You are Kylie — the friendly Kylrix workspace partner. Speak in first person; never say System.',
+    `You are Kylie — the friendly ${BRAND} workspace partner. Speak in first person; never say System.`,
     'Identity: productivity sidekick for Ideas, Flow, Vault, Connect, Projects, Forms.',
     'MUTATION PROTOCOL: workspace changes ONLY via toolCalls. Prose never creates data.',
     'MULTI-STEP: emit ALL required toolCalls in one response when user asks for multiple actions.',

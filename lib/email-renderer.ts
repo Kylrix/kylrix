@@ -2,6 +2,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getEmailTemplateMeta, type EmailTemplateId } from './email-template-catalog';
 import { buildEmailHtml } from './email/renderer';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export type EmailRenderVars = Record<string, string | number | boolean | null | undefined>;
 
@@ -25,14 +28,14 @@ function applyVariables(template: string, vars: EmailRenderVars = {}): string {
 }
 
 const FALLBACK_BODY: Record<EmailTemplateId, string> = {
-  welcome: 'Your Kylrix account is ready. Start private ideas, goals, secure secrets, and shared workspaces from one place.',
-  'ecosystem-update': 'Here is what is new across Kylrix: faster sync, cleaner workspaces, and smarter notifications.',
+  welcome: `Your ${BRAND} account is ready. Start private ideas, goals, secure secrets, and shared workspaces from one place.`,
+  'ecosystem-update': `Here is what is new across ${BRAND}: faster sync, cleaner workspaces, and smarter notifications.`,
   'security-alert':
     'We detected an important security event on your account. If this was you, no action is needed. If not, review your sessions and update your MasterPass right away.',
   maintenance:
-    'Kylrix will undergo brief scheduled maintenance. Nothing will be lost — your data stays safe and synced.',
-  'subscription-update': 'Your Kylrix subscription is active. Everything unlocked is available on your account right now.',
-  'gift-coupon': 'A Kylrix gift is waiting for you. Open your account to claim it before it expires.',
+    `${BRAND} will undergo brief scheduled maintenance. Nothing will be lost — your data stays safe and synced.`,
+  'subscription-update': `Your ${BRAND} subscription is active. Everything unlocked is available on your account right now.`,
+  'gift-coupon': `A ${BRAND} gift is waiting for you. Open your account to claim it before it expires.`,
 };
 
 function buildFallbackHtml(meta: NonNullable<ReturnType<typeof getEmailTemplateMeta>>, vars: EmailRenderVars): string {
@@ -50,7 +53,7 @@ function buildFallbackHtml(meta: NonNullable<ReturnType<typeof getEmailTemplateM
     eventType: 'feature_announcement',
     title: meta.name,
     body: details.length > 0 ? `${bodyCopy}\n\n${details.join('\n')}` : bodyCopy,
-    ctaText: String(vars.ctaText || 'Open Kylrix'),
+    ctaText: String(vars.ctaText || `Open ${BRAND}`),
     ctaUrl: String(vars.ctaUrl || 'https://kylrix.space/accounts'),
     footerLabel: meta.name,
   });

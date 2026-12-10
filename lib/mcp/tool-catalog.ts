@@ -118,6 +118,9 @@ import {
   SUPPORTED_COINS_JSON_SCHEMA,
 } from '@/sdk/contracts';
 import { defineMcpTool, type McpTool } from '@/lib/mcp/types';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export type { McpTool, McpToolAnnotation } from '@/lib/mcp/types';
 
@@ -139,7 +142,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   },
   {
     name: 'list_available_scopes',
-    description: 'List all permission scopes available in the Kylrix ecosystem catalog.',
+    description: `List all permission scopes available in the ${BRAND} ecosystem catalog.`,
     inputSchema: MCP_SCOPE_CATALOG_INPUT,
     outputSchema: SCOPE_CATALOG_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.8 },
@@ -576,7 +579,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'post_agent_session_message',
     description:
-      'Post a reply or note into an agent session conversation. The user sees it instantly in the Kylrix app.',
+      `Post a reply or note into an agent session conversation. The user sees it instantly in the ${BRAND} app.`,
     inputSchema: MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
     outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },
@@ -674,7 +677,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'export_user_data',
     description:
-      'Export account data in the universal Kylrix exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.',
+      `Export account data in the universal ${BRAND} exchange format as JSON. Select any combination of categories: ideas, goals, forms, events, secrets, codes, workspaces, profile. Secrets and codes are returned exactly as stored (encrypted) unless caller decrypts them.`,
     inputSchema: {
       type: 'object',
       properties: {

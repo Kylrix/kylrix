@@ -1,5 +1,7 @@
 "use client";
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import * as React from 'react';
 import { 
   Pin as PinIcon, 
@@ -237,7 +239,7 @@ const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, onUpdate, onDelete
     showInfo('Reading the room & crafting goal...');
     try {
       await convertNoteToGoalAgentic(liveNote);
-      showSuccess('Created Goal in Kylrix Flow');
+      showSuccess(`Created Goal in ${getPublicProductName()} Flow`);
     } catch (err: any) {
       showError(err.message || 'Failed to create goal');
     } finally {

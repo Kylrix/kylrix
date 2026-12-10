@@ -69,6 +69,7 @@ async function decryptWithDek(ciphertext: string, dek: CryptoKey): Promise<strin
 }
 
 import { looksEncrypted } from '@/lib/masterpass-crypto';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { normalizeCustomFields, formatEnvText, extractRecoveryCodes } from '@/lib/vault/parse-env';
 
 export default function SharedVaultClient({ credentialId, dekFragment, rawCredential }: SharedVaultClientProps & { rawCredential: any }) {
@@ -549,7 +550,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
         <div className="svc-footer">
           <span>Secured by</span>
           <a href="https://kylrix.space" target="_blank" rel="noopener noreferrer" className="svc-brand">
-            Kylrix Vault
+            {getPublicProductName()} Vault
           </a>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { Button, Box, Typography, Container } from '@/lib/openbricks/primitives';
+import { getProductName } from '@/lib/config/product';
 
 export default function NotFound() {
   return (
@@ -33,7 +34,7 @@ export default function NotFound() {
             fontWeight: 500
           }}
         >
-          The page you are looking for does not exist within the Kylrix Vault.
+          The page you are looking for does not exist within the {getProductName()} Vault.
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center' }}>
           <Button

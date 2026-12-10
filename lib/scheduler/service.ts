@@ -3,6 +3,9 @@ import type { InValue, ResultSet } from '@libsql/client';
 import * as schema from '@/lib/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
 import { ulid } from '@/lib/utils/ulid';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export type ScheduledJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
@@ -313,7 +316,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     if (!recipient) throw new Error('No email address on file for this account.');
     const { buildEmailHtml } = await import('@/lib/email/renderer');
     const { sendMailerooEmail } = await import('@/lib/email/maileroo');
-    const subject = String(params.subject || 'Scheduled update from Kylrix').slice(0, 180);
+    const subject = String(params.subject || `Scheduled update from ${BRAND}`).slice(0, 180);
     const body = String(params.body || params.message || '').slice(0, 20_000);
     if (!body) throw new Error('notify.email requires a body.');
     const html = buildEmailHtml({
@@ -322,7 +325,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
       eventType: 'feature_announcement',
       title: subject,
       body,
-      ctaText: String(params.ctaText || 'Open Kylrix'),
+      ctaText: String(params.ctaText || `Open ${BRAND}`),
       ctaUrl: String(params.ctaUrl || 'https://kylrix.space/accounts'),
     });
     const sent = await sendMailerooEmail({ to: recipient.email, subject, html });
@@ -344,7 +347,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     const { notifyUser } = await import('@/lib/services/internal/notify-user');
     const result = await notifyUser({
       userId: job.userId,
-      title: String(params.title || 'Kylrix update').slice(0, 180),
+      title: String(params.title || `${BRAND} update`).slice(0, 180),
       body: String(params.body || params.message || '').slice(0, 8000),
       type: String(params.type || 'scheduled').slice(0, 64),
       ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,

@@ -1,3 +1,7 @@
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const BRAND = getPublicProductName();
+
 export type EmailTemplateId =
   | 'welcome'
   | 'ecosystem-update'
@@ -16,14 +20,14 @@ export type EmailTemplateMeta = {
 export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
   {
     id: 'welcome',
-    name: 'Welcome to Kylrix',
+    name: `Welcome to ${BRAND}`,
     subject: '👋 Welcome to the Future of Privacy',
-    filename: 'Welcome_to_Kylrix.html'},
+    filename: `Welcome_to_${BRAND.replace(/\s+/g, '_')}.html`},
   {
     id: 'ecosystem-update',
     name: 'Ecosystem Update',
-    subject: 'Kylrix Ecosystem: New Features & Updates',
-    filename: 'Kylrix_Ecosystem_Update.html'},
+    subject: `${BRAND} Ecosystem: New Features & Updates`,
+    filename: `${BRAND.replace(/\s+/g, '_')}_Ecosystem_Update.html`},
   {
     id: 'security-alert',
     name: 'Security Alert',
@@ -32,17 +36,17 @@ export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
   {
     id: 'maintenance',
     name: 'Scheduled Maintenance',
-    subject: 'Kylrix Ecosystem: Brief Maintenance Period',
+    subject: `${BRAND} Ecosystem: Brief Maintenance Period`,
     filename: 'Scheduled_Maintenance.html'},
   {
     id: 'subscription-update',
     name: 'Subscription Update',
-    subject: 'Your Kylrix subscription is active',
+    subject: `Your ${BRAND} subscription is active`,
     filename: 'Subscription_Update.html'},
   {
     id: 'gift-coupon',
     name: 'Gift Coupon',
-    subject: 'A Kylrix gift is waiting for you',
+    subject: `A ${BRAND} gift is waiting for you`,
     filename: 'Gift_Coupon.html'}];
 
 export function getEmailTemplateMeta(templateId: string): EmailTemplateMeta | null {

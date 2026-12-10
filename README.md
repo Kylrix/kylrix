@@ -110,7 +110,7 @@ curl -X GET "https://kylrix.space/api/v1/vault/secret-id" \
 | **✈️ Telegram Bot** | [Connect Telegram](https://kylrix.space/connect/telegram) |
 | **💬 Slack Bot** | *Coming Soon* |
 | **🌐 WebMCP** | [WebMCP Documentation](docs/webmcp.md) |
-| **🐳 Docker** | `docker run -d -p 5003:3000 --name kylrix ghcr.io/kylrix/kylrix:latest` |
+| **🐳 Docker** | `docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest` |
 
 ---
 
@@ -212,23 +212,28 @@ Wiring reference: [docs/webmcp.md](docs/webmcp.md)
 
 ## 🐳 Self-Host
 
-Run a sovereign Kylrix instance on port `:5003`:
+One command, one container, local SQLite — no extra services:
 
 ```bash
-docker run -d -p 5003:3000 --name kylrix ghcr.io/kylrix/kylrix:latest
+docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data \
+  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest
 ```
 
-Or via Docker Compose:
+Podman works too — substitute `podman` for `docker`; `kylrix selfhost` auto-detects either runtime.
+
+Or install with the guided one-liner (pulls the image, mints `.env`, waits for health):
 
 ```bash
-git clone https://github.com/Kylrix/kylrix.git && cd kylrix
+curl -fsSL https://raw.githubusercontent.com/Kylrix/kylrix/master/selfhost.sh | bash
 ```
+
+Or with the CLI:
 
 ```bash
-docker compose up -d
+kylrix selfhost
 ```
 
-> 📖 See [**`SELFHOST.md`**](SELFHOST.md) for multi-container compose & backups.
+> 📖 See [**`SELFHOST.md`**](SELFHOST.md) for domains, backups, and upgrades.
 
 ---
 

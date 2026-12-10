@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, MapPin, Link2, Globe, Lock, Video, ChevronUp, ChevronDown, ArrowUpRight } from 'lucide-react';
@@ -396,7 +398,7 @@ export const EventDialog: React.FC<EventDialogProps> = ({ open, onClose, onSubmi
               </div>
               <div>
                 <span className="text-sm font-bold text-white block font-satoshi">
-                  Kylrix Connect Call
+                  {getPublicProductName()} Connect Call
                 </span>
                 <span className="text-xs text-[#8E8A86] font-semibold block font-satoshi mt-0.5">
                   Create a secure video call link for this event
@@ -407,7 +409,7 @@ export const EventDialog: React.FC<EventDialogProps> = ({ open, onClose, onSubmi
               type="button"
               role="switch"
               aria-checked={autoCreateCall}
-              aria-label="Create Kylrix Connect Call"
+              aria-label={`Create ${getPublicProductName()} Connect Call`}
               onClick={() => setAutoCreateCall(!autoCreateCall)}
               className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1C1A18] ${
                 autoCreateCall ? 'bg-[#6366F1]' : 'bg-[#34322F]'

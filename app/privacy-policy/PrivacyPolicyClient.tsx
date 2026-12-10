@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { getPublicProductName } from '@/lib/config/product-client';
 import {
   Box,
   Container,
@@ -116,6 +117,7 @@ function LegalCard({
 }
 
 export default function PrivacyPolicyClient() {
+  const PRODUCT_NAME = getPublicProductName();
   const router = useRouter();
   const [activeHash, setActiveHash] = useState('');
   const [contextMenu, setContextMenu] = useState<{
@@ -184,8 +186,8 @@ export default function PrivacyPolicyClient() {
     const link = `${window.location.origin}${window.location.pathname}?section=${contextMenu.sectionId}#${contextMenu.sectionId}`;
     if (navigator.share) {
       navigator.share({
-        title: `Kylrix Privacy: ${contextMenu.sectionTitle}`,
-        text: `Read the "${contextMenu.sectionTitle}" clause of Kylrix Privacy Policy.`,
+        title: `${PRODUCT_NAME} Privacy: ${contextMenu.sectionTitle}`,
+        text: `Read the "${contextMenu.sectionTitle}" clause of ${PRODUCT_NAME} Privacy Policy.`,
         url: link
       }).catch(() => null);
     } else {
@@ -252,7 +254,7 @@ export default function PrivacyPolicyClient() {
 
         {/* Universal Top Notice */}
         <div className="p-4 mb-8 rounded-[16px] bg-[#6366F1]/10 border border-[#6366F1]/20 text-[#818CF8] text-xs md:text-sm font-bold text-center leading-relaxed">
-          IMPORTANT NOTICE: By using Kylrix Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.
+          IMPORTANT NOTICE: By using {PRODUCT_NAME} Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.
         </div>
 
         <Stack spacing={4}>
@@ -265,9 +267,9 @@ export default function PrivacyPolicyClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              This Privacy Policy describes practices for the <strong>Kylrix hosted cloud service</strong> we operate.
+              This Privacy Policy describes practices for the <strong>{PRODUCT_NAME} hosted cloud service</strong> we operate.
               <br /><br />
-              If you <strong>self-host</strong> Kylrix, you (or your organization) are the data controller for that instance. We do not receive, access, or process your self-hosted data unless you choose to connect to our cloud or send us support information. Self-hosted privacy practices are your responsibility; the software is provided as is with no warranty about privacy outcomes on your deployment.
+              If you <strong>self-host</strong> {PRODUCT_NAME}, you (or your organization) are the data controller for that instance. We do not receive, access, or process your self-hosted data unless you choose to connect to our cloud or send us support information. Self-hosted privacy practices are your responsibility; the software is provided as is with no warranty about privacy outcomes on your deployment.
             </Typography>
           </LegalCard>
 
@@ -288,7 +290,7 @@ export default function PrivacyPolicyClient() {
                 <li><strong>Billing data:</strong> if you purchase paid features, payment-related records handled through our payment processors (we do not need to store full card numbers)</li>
                 <li><strong>Support communications:</strong> information you send when contacting us</li>
               </ul>
-              Social sharing in Kylrix is built around usernames — we do not require exposing email or phone numbers to collaborate.
+              Social sharing in {PRODUCT_NAME} is built around usernames — we do not require exposing email or phone numbers to collaborate.
             </Typography>
           </LegalCard>
 
@@ -402,7 +404,7 @@ export default function PrivacyPolicyClient() {
             <Typography component="div">
               Privacy and security practices on both our <strong>hosted cloud</strong> and <strong>self-hosted software</strong> are provided <strong>as is</strong> and <strong>as available</strong>, without warranties of any kind. We do not guarantee that data will never be lost, accessed improperly, or exposed due to bugs, misconfiguration, user error, or third-party failure.
               <br /><br />
-              To the fullest extent permitted by law, we are not liable for privacy or security incidents arising from your use of Kylrix, including self-hosted deployments you operate. See our Terms of Service for full liability limits.
+              To the fullest extent permitted by law, we are not liable for privacy or security incidents arising from your use of {PRODUCT_NAME}, including self-hosted deployments you operate. See our Terms of Service for full liability limits.
             </Typography>
           </LegalCard>
 
@@ -415,7 +417,7 @@ export default function PrivacyPolicyClient() {
             onContextMenu={handleContextMenuOpen}
           >
             <Typography component="div">
-              Kylrix is not directed at children under 13 (or the minimum age required in your country). We do not knowingly collect data from children.
+              {PRODUCT_NAME} is not directed at children under 13 (or the minimum age required in your country). We do not knowingly collect data from children.
               <br /><br />
               We may update this policy and will revise the date below. Continued use of the hosted service after updates means you accept the revised policy.
             </Typography>
@@ -443,13 +445,13 @@ export default function PrivacyPolicyClient() {
 
         {/* Universal Bottom Notice */}
         <div className="p-4 mt-8 rounded-[16px] bg-[#6366F1]/10 border border-[#6366F1]/20 text-[#818CF8] text-xs md:text-sm font-bold text-center leading-relaxed">
-          RE-AFFIRMATION: By continuing to use Kylrix Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service and Privacy Policy.
+          RE-AFFIRMATION: By continuing to use {PRODUCT_NAME} Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service and Privacy Policy.
         </div>
 
         <Divider sx={{ my: 6, borderColor: 'rgba(255,255,255,0.06)' }} />
 
         <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.3)', display: 'block', textAlign: 'center', fontWeight: 500 }}>
-          Last modified: June 2026. Applies to the Kylrix hosted cloud service; self-hosted deployments are operated by you.
+          Last modified: June 2026. Applies to the {PRODUCT_NAME} hosted cloud service; self-hosted deployments are operated by you.
         </Typography>
       </Container>
     </Box>

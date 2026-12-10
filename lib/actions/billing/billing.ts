@@ -13,6 +13,7 @@ import { notifySubscriptionActivated } from '@/lib/billing/subscription-notifica
 import { resolveBillingSuccessUrl } from '@/lib/billing/callback-urls';
 import { pickLatestSubscription, type SubscriptionRow } from '@/lib/billing/subscription-helpers';
 import { getAuthenticatedUserForBillingAction } from '@/lib/services/internal/billing';
+import { getProductName } from '@/lib/config/product';
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
 import { isBillingCommerceEnabled } from '@/lib/entitlements';
 import { applyProSubscriptionWindowToPrefs } from '@/lib/services/internal/subscription-prefs-merge';
@@ -730,7 +731,7 @@ export async function sendSubscriptionExpiryReminderAction(jwtInput?: string) {
       sourceApp: 'accounts',
       recipientEmails: [user.email],
       recipientIds: [user.$id],
-      actorName: user.name || 'Kylrix User',
+      actorName: user.name || `${getProductName()} User`,
       actorId: user.$id});
     return { success: true };
   } catch (error: any) {

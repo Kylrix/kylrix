@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { getProductName } from '@/lib/config/product';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
     const todayStr = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     const model = genAI.getGenerativeModel({
       model: process.env.GEMINI_MODEL_NAME || 'gemini-2.0-flash',
-      systemInstruction: `You are Kylie WebMCP — the intelligent, browser-native agent runtime for Kylrix.
+      systemInstruction: `You are Kylie WebMCP — the intelligent, browser-native agent runtime for ${getProductName()}.
 You operate directly inside the user's browser via W3C WebMCP tools (window/navigator.modelContext).
 
 [MISSION & CORE DIRECTIVE]

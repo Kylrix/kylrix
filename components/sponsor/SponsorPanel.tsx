@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import Link from 'next/link';
 import {
   Heart,
@@ -61,6 +62,7 @@ const PRESET_TIERS: { tier: BadgeTier; amount: number; label: string; desc: stri
 ];
 
 export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
+  const PRODUCT_NAME = getPublicProductName();
   const { user } = useAuth();
 
   const [selectedTier, setSelectedTier] = useState<BadgeTier>('patron');
@@ -177,10 +179,10 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
           <span>Sovereignty & Open Source</span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-clash font-semibold text-white tracking-tight mb-2">
-          Sponsor Kylrix
+          Sponsor {PRODUCT_NAME}
         </h1>
         <p className="text-sm sm:text-base text-white/60 max-w-2xl leading-relaxed">
-          Kylrix is sovereign, local-first, and 100% open source. Direct sponsorships fund continuous development,
+          {PRODUCT_NAME} is sovereign, local-first, and 100% open source. Direct sponsorships fund continuous development,
           zero-trust encryption research, and native Model Context Protocol (MCP) tooling.
         </p>
         {embedded && (
@@ -496,7 +498,7 @@ export function SponsorPanel({ embedded = false }: { embedded?: boolean }) {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-lg font-clash font-medium text-white">Wall of Sponsors</h3>
-                <p className="text-xs text-white/60">Community members and organizations supporting Kylrix.</p>
+                <p className="text-xs text-white/60">Community members and organizations supporting {PRODUCT_NAME}.</p>
               </div>
             </div>
 

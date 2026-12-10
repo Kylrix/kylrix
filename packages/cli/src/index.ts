@@ -28,6 +28,7 @@ import {
   addServerCommand,
   removeServerCommand,
 } from './commands/server';
+import { selfhostCommand } from './commands/selfhost';
 import {
   listWorkspacesCommand,
   getWorkspaceCommand,
@@ -259,6 +260,23 @@ server
   .alias('rm')
   .description('Remove a server base URI and its accounts')
   .action((url) => removeServerCommand(url));
+
+// ── Self-host (local single-container instance) ──
+program
+  .command('selfhost')
+  .description('Start a local self-hosted instance on port 5003 and point the CLI at it')
+  .option('-p, --port <port>', 'Host port for the local instance', '5003')
+  .option('--name <name>', 'Custom product name (requires --build from a repository checkout)')
+  .option('--build', 'Build a local image from the current repository checkout')
+  .option('--image <image>', 'Override the container image')
+  .option('--no-start', 'Only persist the base URI and secrets without starting Docker')
+  .action(async (cmdOpts) =>
+    selfhostCommand({
+      ...program.opts(),
+      ...cmdOpts,
+      noStart: cmdOpts.start === false,
+    }),
+  );
 
 // ── 2. Workspaces ──
 const workspaces = program.command('workspaces').alias('ws').description('Manage Kylrix workspaces');

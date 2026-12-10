@@ -11,6 +11,9 @@ import { ulid } from '@/lib/utils/ulid';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, or } from 'drizzle-orm';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 interface DiscordInteractionContext {
   isExistingEphemeral: boolean;
@@ -135,12 +138,12 @@ const DEFAULT_COMMAND_SETTINGS = {
 export const DISCORD_SLASH_COMMANDS = [
   {
     name: 'menu',
-    description: 'Open the interactive Kylrix dashboard',
+    description: 'Open the interactive ' + BRAND + ' dashboard',
     ...DEFAULT_COMMAND_SETTINGS,
   },
   {
     name: 'help',
-    description: 'Show Kylrix bot commands and quick guide',
+    description: 'Show ' + BRAND + ' bot commands and quick guide',
     ...DEFAULT_COMMAND_SETTINGS,
   },
   {
@@ -318,7 +321,7 @@ export const DISCORD_SLASH_COMMANDS = [
   },
   {
     name: 'pair',
-    description: 'Connect your Kylrix account',
+    description: 'Connect your ' + BRAND + ' account',
     ...DEFAULT_COMMAND_SETTINGS,
   },
   {
@@ -328,7 +331,7 @@ export const DISCORD_SLASH_COMMANDS = [
     options: [
       {
         name: 'token',
-        description: 'Your Kylrix Personal Access Token',
+        description: 'Your ' + BRAND + ' Personal Access Token',
         type: 3, // STRING
         required: true,
       },
@@ -336,7 +339,7 @@ export const DISCORD_SLASH_COMMANDS = [
   },
   {
     name: 'unlink',
-    description: 'Disconnect your Kylrix account',
+    description: 'Disconnect your ' + BRAND + ' account',
     ...DEFAULT_COMMAND_SETTINGS,
   },
   {
@@ -1126,7 +1129,7 @@ function buildDiscordSelectMenu() {
           {
             label: 'Pair Account',
             value: 'val_pair',
-            description: 'Connect your Kylrix account',
+            description: 'Connect your ' + BRAND + ' account',
             emoji: { name: '🔗' },
           },
           {
@@ -1160,7 +1163,7 @@ function buildMainDashboardEmbed(callerName: string, isLinked = false) {
   return {
     embeds: [
       {
-        title: '⚡ Kylrix Workspace Dashboard',
+        title: '⚡ ' + BRAND + ' Workspace Dashboard',
         description:
           `Welcome, **${callerName}**!\n\n` +
           '• **💡 Ideas:** `/idea`, `/ideas`, `/save`\n' +
@@ -1171,7 +1174,7 @@ function buildMainDashboardEmbed(callerName: string, isLinked = false) {
           '• **⚙️ Account:** `/pair`, `/whoami`\n\n' +
           (isLinked
             ? '🟢 **Account Connected**'
-            : '💡 Type `/pair` to connect your Kylrix account.'),
+            : '💡 Type `/pair` to connect your ' + BRAND + ' account.'),
         color: 0x6366f1, // Indigo #6366F1
       },
     ],
@@ -1241,7 +1244,7 @@ function buildIdeasEmbed(notes: any[], isLinked = true) {
         title: '💡 Ideas',
         description: isLinked
           ? 'Your recent ideas:'
-          : '💡 *Guest mode.* Use `/pair` to connect your Kylrix account.\n\nYour ideas:',
+          : '💡 *Guest mode.* Use `/pair` to connect your ' + BRAND + ' account.\n\nYour ideas:',
         color: 0x6366f1, // Indigo #6366F1
         fields,
       },
@@ -1318,7 +1321,7 @@ function buildGoalsEmbed(goals: any[], isLinked = true) {
         title: '🎯 Goals',
         description: isLinked
           ? 'Your recent goals:'
-          : '💡 *Guest mode.* Use `/pair` to connect your Kylrix account.\n\nYour goals:',
+          : '💡 *Guest mode.* Use `/pair` to connect your ' + BRAND + ' account.\n\nYour goals:',
         color: 0x6366f1, // Indigo #6366F1
         fields,
       },
@@ -1439,9 +1442,9 @@ async function buildPairingEmbed(callerName: string, callerId: string) {
   return {
     embeds: [
       {
-        title: '🔗 Pair Kylrix Account',
+        title: '🔗 Pair ' + BRAND + ' Account',
         description:
-          `Link your Discord account to Kylrix:\n\n` +
+          `Link your Discord account to ${BRAND}:\n\n` +
           `1. Click **Authorize in Browser** below\n` +
           `2. Confirm this code: **\`${session.userCode}\`**\n` +
           `3. Click **Check Status** to finish!`,
@@ -1567,7 +1570,7 @@ export async function POST(req: NextRequest) {
               },
             ],
             footer: {
-              text: 'Kylrix Autonomous Agent System • kylrix.space',
+              text: BRAND + ' Autonomous Agent System • kylrix.space',
             },
           },
         ];
@@ -1620,7 +1623,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           type: 4,
           data: {
-            content: "❌ You cannot interact with another user's Kylrix session. Type `/menu` to open your own private session.",
+            content: "❌ You cannot interact with another user's " + BRAND + " session. Type `/menu` to open your own private session.",
             flags: 64,
           },
         });
@@ -1647,7 +1650,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           type: 4,
           data: {
-            content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to view your ideas.',
+            content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to view your ideas.',
           },
         });
       }
@@ -1662,7 +1665,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           type: 4,
           data: {
-            content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to view your goals.',
+            content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to view your goals.',
           },
         });
       }
@@ -1970,7 +1973,7 @@ export async function POST(req: NextRequest) {
                 {
                   title: '🎉 Account Successfully Paired!',
                   description:
-                    `Your Discord account is now linked to Kylrix account **\`${exchange.userId}\`**.\n\n` +
+                    `Your Discord account is now linked to ${BRAND} account **\`${exchange.userId}\`**.\n\n` +
                     `You can now access your ideas, goals, and workspaces directly from Discord!`,
                   color: 0x10b981,
                 },
@@ -1998,7 +2001,7 @@ export async function POST(req: NextRequest) {
                   title: '⏳ Waiting for Browser Approval',
                   description:
                     'Authorization is pending in your browser.\n\n' +
-                    'Please approve the request on the Kylrix page, then tap **Check Status** again.',
+                    'Please approve the request on the ' + BRAND + ' page, then tap **Check Status** again.',
                   color: 0xf59e0b,
                 },
               ],
@@ -2174,7 +2177,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to view your ideas.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to view your ideas.',
             },
           });
         }
@@ -2189,7 +2192,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to create ideas.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to create ideas.',
             },
           });
         }
@@ -2471,7 +2474,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to view your goals.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to view your goals.',
             },
           });
         }
@@ -2485,7 +2488,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to create goals.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to create goals.',
             },
           });
         }
@@ -2705,7 +2708,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account to view or manage workspaces.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account to view or manage workspaces.',
             },
           });
         }
@@ -2904,9 +2907,9 @@ export async function POST(req: NextRequest) {
             data: {
               embeds: [
                 {
-                  title: '🎉 Kylrix Account Linked!',
+                  title: '🎉 ' + BRAND + ' Account Linked!',
                   description:
-                    `Your Discord user **${callerName}** is now linked to Kylrix account **\`${verified.userId}\`**.\n\n` +
+                    `Your Discord user **${callerName}** is now linked to ${BRAND} account **\`${verified.userId}\`**.\n\n` +
                     `You can now access your ideas, goals, and workspaces directly from Discord!`,
                   color: 0x10b981,
                 },
@@ -2938,9 +2941,9 @@ export async function POST(req: NextRequest) {
           data: {
             embeds: [
               {
-                title: '👋 Disconnected from Kylrix',
+                title: '👋 Disconnected from ' + BRAND,
                 description:
-                  'Your Discord account has been disconnected from Kylrix. Use `/pair` anytime to reconnect!',
+                  'Your Discord account has been disconnected from ' + BRAND + '. Use `/pair` anytime to reconnect!',
                 color: 0x6b7280,
               },
             ],
@@ -2970,7 +2973,7 @@ export async function POST(req: NextRequest) {
           data: {
             embeds: [
               {
-                title: '👤 Kylrix Identity & Session',
+                title: '👤 ' + BRAND + ' Identity & Session',
                 description: `Account details for **${callerName}**:`,
                 color: isLinked ? 0x10b981 : 0xf59e0b,
                 fields: [
@@ -3077,7 +3080,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             type: 4,
             data: {
-              content: '🔒 You are not connected to a Kylrix account. Use `/menu` or `/pair` to link your account before searching your goals and ideas.',
+              content: '🔒 You are not connected to a ' + BRAND + ' account. Use `/menu` or `/pair` to link your account before searching your goals and ideas.',
             },
           });
         }

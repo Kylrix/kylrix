@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import {
   X,
   ChevronLeft,
@@ -552,7 +553,7 @@ export function CreatePatDrawer({
                   />
                 </div>
                 <p className="text-[11px] text-white/50 leading-relaxed">
-                  Lets an AI agent read the private items you choose. Only you and the agent can open them; Kylrix cannot.
+                  Lets an AI agent read the private items you choose. Only you and the agent can open them; {getPublicProductName()} cannot.
                 </p>
               </div>
 
@@ -678,7 +679,7 @@ export function CreatePatDrawer({
                   <ShieldAlert size={14} /> Private by design
                 </p>
                 <p className="text-[11px] text-white/60 leading-relaxed">
-                  Your browser prepares a key that only this agent can use. Kylrix stores a locked copy and cannot open your items.
+                  Your browser prepares a key that only this agent can use. {getPublicProductName()} stores a locked copy and cannot open your items.
                 </p>
               </div>
 

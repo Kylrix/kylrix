@@ -25,7 +25,20 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 
 ## Useful surfaces
 
-- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`.
+- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+
+## `kylrix selfhost`
+
+- Detects Docker then Podman (`KYLRIX_CONTAINER_RUNTIME` overrides), pulls
+  `ghcr.io/kylrix/kylrix:latest`, runs container `kylrix` on `5003:3000` with the
+  `kylrix-data` volume, waits for `/api/health`, then switches the CLI base URI to
+  `http://localhost:5003`.
+- Secrets persist in `~/.kylrix/selfhost/env` (0600). `--no-start` only persists env and
+  switches the URI. `--build` builds the current checkout. `--name` requires `--build`.
+- Health polling uses `127.0.0.1`; rootless Podman publishes IPv4 only and `localhost`
+  may resolve to `::1`.
+- The container's boot script applies `turso-schema.sql` to `file:/app/data/kylrix.db`.
+  A stale GHCR image from before this boot script will run but have no tables.
 - API parity source of truth: `sdk/contracts/*` and `sdk/api/client.ts`. When exposing a route, update contracts → client → CLI command → `packages/cli/src/index.ts` registration.
 
 ## Test isolation & login safety (hard-won)

@@ -1,14 +1,13 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Kylrix — Makefile
-# Self-hosting management commands
+# Kylrix — Self-hosting management
+# Single container: Next.js + local SQLite/libSQL.
 # ─────────────────────────────────────────────────────────────────────────────
 
-.PHONY: help setup mint bootstrap up down logs build restart status app-only clean backup update schema-push upgrade-appwrite install
+.PHONY: help install mint up down logs build restart status backup update clean shell
 
-# Compose reads shell exports before .env — load minted values in the same shell as compose.
-define WITH_ENV
-set -a && . ./selfhost/load-env.sh .env && set +a &&
-endef
+COMPOSE     := docker compose
+BACKUP_DIR  := ./backups/$(shell date +%Y%m%d_%H%M%S)
+DATA_VOLUME ?= kylrix-data
 
 help: ## Show this help message
 	@echo ""
@@ -19,102 +18,46 @@ help: ## Show this help message
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 
-COMPOSE        := docker compose
-COMPOSE_FULL   := $(COMPOSE) -f docker-compose.yml
-COMPOSE_APP    := $(COMPOSE) -f docker-compose.yml -f docker-compose.app-only.yml
-BACKUP_DIR     := ./backups/$(shell date +%Y%m%d_%H%M%S)
-
-setup: ## Interactive setup wizard — generates .env with secure defaults
-	@bash selfhost/setup.sh
-
-mint: ## Mint non-interactive .env secrets + local project ID
-	@bash selfhost/mint-env.sh
-
-install: ## One-command self-host install (same as curl | bash selfhost.sh)
+install: ## One-command install (same as curl | bash selfhost.sh)
 	@bash selfhost.sh
 
-bootstrap: mint ## Start Appwrite infra and mint local project + API key
-	@$(COMPOSE_FULL) up -d mariadb redis appwrite
-	@bash selfhost/bootstrap.sh
+mint: ## Generate/preserve .env (auth secret, local DB path, product name)
+	@bash selfhost/mint-env.sh
 
-up: bootstrap ## Start full stack (infra bootstrap + Kylrix build + schema)
-	@$(WITH_ENV) $(COMPOSE_FULL) up -d --build kylrix
-	@bash selfhost/provision-schema.sh || echo "  ⚠ Schema provisioning did not finish — re-run: make schema-push"
-	@echo ""
-	@echo "  ✓ Kylrix is starting at http://localhost:$${APP_PORT:-5003}"
-	@echo "  ✓ Appwrite API at http://localhost:$${APPWRITE_PORT:-8080}/v1"
-	@echo ""
+up: ## Start the app (pulls the published image if available)
+	@$(COMPOSE) pull kylrix 2>/dev/null || true
+	@$(COMPOSE) up -d kylrix
+	@echo "  ✓ Running at $${APP_URL:-http://localhost:5003}"
 
-down: ## Stop all services
-	$(COMPOSE_FULL) down
+down: ## Stop the app (data is preserved)
+	@$(COMPOSE) down
 
-logs: ## Follow logs from all services
-	$(COMPOSE_FULL) logs -f
+logs: ## Follow app logs
+	@$(COMPOSE) logs -f kylrix
 
-build: ## Rebuild the Kylrix image
-	$(COMPOSE_FULL) build --no-cache kylrix
+build: ## Build the image locally
+	@$(COMPOSE) build kylrix
 
-restart: down up ## Restart all services
+restart: down up ## Restart the app
 
-status: ## Show service status and health
-	@echo ""
-	$(COMPOSE_FULL) ps
-	@echo ""
+status: ## Show container status
+	@$(COMPOSE) ps
 
-app-only: ## Start Kylrix only (external Appwrite — set APPWRITE_ENDPOINT in .env)
-	$(COMPOSE_APP) up -d --build
-	@echo ""
-	@echo "  ✓ Kylrix (app-only mode) is starting up..."
-	@echo "  Make sure APPWRITE_ENDPOINT in .env points to your Appwrite instance."
-	@echo ""
+update: ## Pull the newest published image and recreate
+	@$(COMPOSE) pull kylrix
+	@$(COMPOSE) up -d kylrix
 
-clean: ## Remove all containers, images, and volumes (DESTRUCTIVE)
-	@echo "⚠  This will destroy all data volumes. Press Ctrl+C to abort."
-	@sleep 5
-	$(COMPOSE_FULL) down -v --rmi local --remove-orphans
-	@echo "  ✓ Cleaned up"
-
-backup: ## Backup persistent volumes to ./backups/
+backup: ## Back up the SQLite data volume to ./backups/
 	@mkdir -p $(BACKUP_DIR)
-	@echo "  Backing up volumes to $(BACKUP_DIR)..."
-	@for vol in mariadb_data redis_data appwrite_uploads appwrite_config caddy_data; do \
-		echo "  → $$vol"; \
-		docker run --rm \
-			-v kylrix-net_$$vol:/source:ro \
-			-v $(shell pwd)/$(BACKUP_DIR):/backup \
-			alpine tar czf /backup/$$vol.tar.gz -C /source . 2>/dev/null || \
-		docker run --rm \
-			-v $$vol:/source:ro \
-			-v $(shell pwd)/$(BACKUP_DIR):/backup \
-			alpine tar czf /backup/$$vol.tar.gz -C /source . 2>/dev/null || \
-		echo "    (skipped — volume not found)"; \
-	done
-	@echo ""
-	@echo "  ✓ Backups saved to $(BACKUP_DIR)"
-	@echo ""
+	@docker run --rm -v $(DATA_VOLUME):/data:ro -v "$(shell pwd)/$(BACKUP_DIR)":/backup alpine \
+		tar czf /backup/kylrix-data.tar.gz -C /data .
+	@echo "  ✓ Backup saved to $(BACKUP_DIR)/kylrix-data.tar.gz"
+	@echo "  Tip: stop the app first for a guaranteed-consistent snapshot."
 
-update: ## Pull latest images, rebuild, and restart
-	@echo "  Pulling latest base images..."
-	$(COMPOSE_FULL) pull --ignore-buildable
-	@echo "  Rebuilding Kylrix..."
-	$(COMPOSE_FULL) build kylrix
-	@echo "  Restarting services..."
-	$(COMPOSE_FULL) up -d
-	@echo ""
-	@echo "  ✓ Update complete"
-	@echo ""
+clean: ## Remove the container and data volume (DESTRUCTIVE)
+	@echo "⚠  This deletes the local database volume. Press Ctrl+C to abort."
+	@sleep 5
+	@$(COMPOSE) down -v --remove-orphans
 
-schema-push: ## Provision Appwrite databases, tables, and storage buckets
-	@bash selfhost/provision-schema.sh
-
-upgrade-appwrite: mint ## Pull latest Appwrite image, migrate DB, restart stack
-	@bash selfhost/upgrade-appwrite.sh
-
-logs-kylrix: ## Follow logs for the Kylrix app only
-	$(COMPOSE_FULL) logs -f kylrix
-
-logs-appwrite: ## Follow logs for Appwrite only
-	$(COMPOSE_FULL) logs -f appwrite
-
-shell: ## Open a shell in the running Kylrix container
-	docker exec -it kylrix-app sh
+shell: ## Open a shell in the running app container
+	@$(COMPOSE) exec kylrix sh

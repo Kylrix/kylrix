@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────────
-# Kylrix — Autonomous 1-Command Self-Hosting Installer
+# Kylrix — One-command self-hosting installer
 #
-# Spins up bundled Appwrite + MariaDB + Redis, mints a local project + API key,
-# provisions schema, and launches Kylrix on APP_PORT (default 5003).
+# Runs a single lightweight container: Next.js + local SQLite/libSQL.
+# No Appwrite, MariaDB, or Redis.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/Kylrix/kylrix/master/selfhost.sh | bash
-#   — or —
-#   ./selfhost.sh
+#   ./selfhost.sh                    # pull the published image
+#   ./selfhost.sh --build            # build this checkout locally
+#   ./selfhost.sh --port 5003 --name Kylrix
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -21,191 +22,135 @@ RED='\033[0;31m'
 NC='\033[0m'
 DIM='\033[2m'
 
+BUILD_LOCAL=0
+NO_START=0
+PORT="${KYLRIX_PORT:-}"
+PRODUCT_NAME="${NAME:-}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --build|--from-source) BUILD_LOCAL=1 ;;
+    --no-start) NO_START=1 ;;
+    --port) PORT="${2:-}"; shift ;;
+    --name) PRODUCT_NAME="${2:-}"; shift ;;
+    --pull) BUILD_LOCAL=0 ;;
+    -h|--help)
+      sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0 ;;
+    *) echo -e "${YELLOW}Ignoring unknown option: $1${NC}" ;;
+  esac
+  shift
+done
+
 echo -e "${CYAN}${BOLD}"
-echo "  _  ____     _      ____  _____  __  __ "
-echo " | |/ /\ \   / /    |  _ \|_   _| \ \/ / "
-echo " | ' /  \ \ / /_____| |_) | | |    \  /  "
-echo " | . \   \ V /|_____|  _ <  | |    /  \  "
-echo " |_|\_\   |_|       |_| \_\ |_|   /_/\_\ "
+echo "  Kylrix Self-Host Installer"
 echo -e "${NC}"
-echo -e "${BOLD}Kylrix Autonomous Self-Hosting Installer${NC}\n"
 
-command -v docker >/dev/null 2>&1 || {
-  echo -e "${RED}Error: docker is not installed.${NC} https://docs.docker.com/engine/install/"
-  exit 1
-}
-
-command -v git >/dev/null 2>&1 || {
-  echo -e "${RED}Error: git is not installed.${NC}"
-  exit 1
-}
-
-for cmd in curl jq; do
-  command -v "$cmd" >/dev/null 2>&1 || {
-    echo -e "${RED}Error: ${cmd} is required for self-host bootstrap.${NC}"
-    exit 1
-  }
-done
-
-if docker compose version >/dev/null 2>&1; then
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   COMPOSE_CMD="docker compose"
-elif command -v docker-compose >/dev/null 2>&1; then
+elif command -v docker >/dev/null 2>&1 && command -v docker-compose >/dev/null 2>&1; then
   COMPOSE_CMD="docker-compose"
+elif command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+  COMPOSE_CMD="podman compose"
+elif command -v podman-compose >/dev/null 2>&1; then
+  COMPOSE_CMD="podman-compose"
 else
-  echo -e "${RED}Error: docker compose is not installed.${NC}"
+  echo -e "${RED}Error: Docker or Podman with Compose is required.${NC}"
+  echo -e "  Docker: https://docs.docker.com/engine/install/"
+  echo -e "  Podman: https://podman.io/docs/installation"
   exit 1
 fi
 
-INSTALL_DIR="${KYLRIX_DIR:-}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -z "$INSTALL_DIR" ]; then
-  if [ -f "$REPO_ROOT/docker-compose.yml" ] && [ -f "$REPO_ROOT/selfhost/mint-env.sh" ]; then
-    INSTALL_DIR="$REPO_ROOT"
-  else
-    INSTALL_DIR="$HOME/kylrix-selfhost"
-  fi
-fi
-PORT="${KYLRIX_PORT:-5003}"
-APPWRITE_PORT="${KYLRIX_APPWRITE_PORT:-8080}"
+INSTALL_DIR="${KYLRIX_DIR:-$REPO_ROOT}"
 
-echo -e "Installing Kylrix into: ${CYAN}${INSTALL_DIR}${NC}"
-echo -e "Application port:      ${CYAN}${PORT}${NC}"
-echo -e "Appwrite API port:     ${CYAN}${APPWRITE_PORT}${NC}\n"
-
-if [ -d "$INSTALL_DIR/.git" ]; then
-  echo -e "${YELLOW}Updating existing installation...${NC}"
-  cd "$INSTALL_DIR"
-  if [ "${KYLRIX_SKIP_GIT_PULL:-}" != "1" ]; then
-    git fetch origin master
-    git checkout master
-    git pull origin master
+if [ ! -f "$INSTALL_DIR/docker-compose.yml" ] || [ ! -f "$INSTALL_DIR/selfhost/mint-env.sh" ]; then
+  if command -v git >/dev/null 2>&1; then
+    INSTALL_DIR="${KYLRIX_DIR:-$HOME/kylrix-selfhost}"
+    if [ -d "$INSTALL_DIR/.git" ]; then
+      echo -e "${YELLOW}Updating existing installation at ${INSTALL_DIR}...${NC}"
+      git -C "$INSTALL_DIR" pull --ff-only
+    else
+      echo -e "${YELLOW}Cloning repository into ${INSTALL_DIR}...${NC}"
+      mkdir -p "$INSTALL_DIR"
+      git clone https://github.com/Kylrix/kylrix.git "$INSTALL_DIR"
+    fi
   else
-    echo -e "${YELLOW}Skipping git pull (KYLRIX_SKIP_GIT_PULL=1)${NC}"
-  fi
-elif [ -f "$INSTALL_DIR/docker-compose.yml" ] && [ -f "$INSTALL_DIR/selfhost/mint-env.sh" ]; then
-  echo -e "${YELLOW}Using existing Kylrix tree at ${INSTALL_DIR}${NC}"
-  cd "$INSTALL_DIR"
-else
-  if [ -d "$INSTALL_DIR" ] && [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; then
-    echo -e "${RED}Error: ${INSTALL_DIR} exists but is not a Kylrix install. Remove it or set KYLRIX_DIR elsewhere.${NC}"
+    echo -e "${RED}Error: run this script from a Kylrix checkout (git is required for remote installs).${NC}"
     exit 1
   fi
-  echo -e "${YELLOW}Cloning Kylrix repository...${NC}"
-  mkdir -p "$INSTALL_DIR"
-  git clone https://github.com/Kylrix/kylrix.git "$INSTALL_DIR"
-  cd "$INSTALL_DIR"
 fi
 
-if [ ! -f .env ]; then
-  cp env.sample .env
+cd "$INSTALL_DIR"
+
+if [ -n "$PORT" ]; then
+  export APP_PORT="$PORT"
+fi
+if [ -n "$PRODUCT_NAME" ]; then
+  export NAME="$PRODUCT_NAME"
 fi
 
-# Check command line flags
-for arg in "$@"; do
-  if [ "$arg" = "--with-backend" ] || [ "$arg" = "--backend" ]; then
-    export BACKEND="true"
-    export KYLRIX_BACKEND="true"
-  elif [ "$arg" = "--standalone" ] || [ "$arg" = "--no-backend" ]; then
-    export BACKEND="false"
-    export KYLRIX_BACKEND="false"
+bash selfhost/mint-env.sh
+
+# Load the minted values so compose and the health probe agree.
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+APP_PORT="${APP_PORT:-5003}"
+NAME="${NAME:-Kylrix}"
+APP_URL="${APP_URL:-http://localhost:${APP_PORT}}"
+
+# Branding and public URLs are compiled into the client bundle, so a custom
+# name or URL requires a local build rather than the stock published image.
+if [ "$NAME" != "Kylrix" ] || { [ "$APP_URL" != "http://localhost:5003" ] && [ "$APP_URL" != "http://localhost:${APP_PORT}" ]; }; then
+  BUILD_LOCAL=1
+fi
+
+if [ "$NO_START" = "1" ]; then
+  echo -e "${GREEN}Environment ready.${NC} Start later with: ${CYAN}${COMPOSE_CMD} up -d${NC}"
+  exit 0
+fi
+
+if [ "$BUILD_LOCAL" = "1" ]; then
+  echo -e "${YELLOW}Building the image locally (custom name/URL or --build)...${NC}"
+  $COMPOSE_CMD up -d --build kylrix
+else
+  echo -e "${YELLOW}Pulling ${KYLRIX_IMAGE:-ghcr.io/kylrix/kylrix:latest}...${NC}"
+  $COMPOSE_CMD pull kylrix 2>/dev/null || true
+  $COMPOSE_CMD up -d kylrix
+fi
+
+echo -e "\n${YELLOW}Waiting for ${NAME} to become healthy...${NC}"
+# Use IPv4 explicitly: rootless Podman can publish only IPv4 while
+# localhost may resolve to ::1.
+HEALTH_URL="http://127.0.0.1:${APP_PORT}/api/health"
+READY=0
+for _ in $(seq 1 60); do
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null 2>&1; then
+      READY=1
+      break
+    fi
+  elif "$COMPOSE_CMD" ps --status running --services 2>/dev/null | grep -q '^kylrix$'; then
+    READY=1
+    break
   fi
+  sleep 2
 done
 
-# shellcheck source=selfhost/env-overrides.sh
-source "${INSTALL_DIR}/selfhost/env-overrides.sh"
-
-capture_env_override BACKEND
-capture_env_override KYLRIX_BACKEND
-capture_env_override SELFHOST_ADMIN_EMAIL
-capture_env_override SELFHOST_ADMIN_PASSWORD
-capture_env_override SELFHOST_ADMIN_NAME
-capture_env_override NEXT_PUBLIC_LOGGING_VERBOSE
-capture_env_override TURSO_DATABASE_URL
-capture_env_override TURSO_AUTH_TOKEN
-USER_SET_ADMIN_PASSWORD=0
-has_env_override SELFHOST_ADMIN_PASSWORD && USER_SET_ADMIN_PASSWORD=1
-
-export APP_PORT="${PORT}"
-export APPWRITE_PORT="${APPWRITE_PORT}"
-export KYLRIX_DOMAIN="${KYLRIX_DOMAIN:-localhost}"
-export KYLRIX_APPWRITE_DOMAIN="${KYLRIX_APPWRITE_DOMAIN:-localhost}"
-export APPWRITE_UNSTABLE="${KYLRIX_APPWRITE_UNSTABLE:-${APPWRITE_UNSTABLE:-false}}"
-
-eval "$(bash selfhost/detect-status.sh)"
-
-if [ "${KYLRIX_CLOUD_BLEED:-0}" = "1" ]; then
-  echo -e "${YELLOW}Detected cloud backend config — reminting for bundled self-host...${NC}"
+if [ "$READY" != "1" ]; then
+  echo -e "${RED}${NAME} did not report healthy in time.${NC} Check logs with:"
+  echo -e "  ${CYAN}${COMPOSE_CMD} logs -f kylrix${NC}"
+  exit 1
 fi
 
-if [ ! -f .env ] || ! grep -qE '^APPWRITE_API_KEY=.+$' .env 2>/dev/null; then
-  export KYLRIX_FORCE_LOCAL_PROJECT_ID=1
-fi
-bash selfhost/mint-env.sh
-# Docker Compose prefers shell exports over .env — always reload from minted file.
-# shellcheck source=selfhost/load-env.sh
-source selfhost/load-env.sh .env
-eval "$(bash selfhost/detect-status.sh)"
-
-IS_INTEGRATED_BACKEND="${KYLRIX_INTEGRATED_BACKEND:-0}"
-
-if [ "$IS_INTEGRATED_BACKEND" = "1" ]; then
-  if [ "${KYLRIX_INFRA_READY:-0}" = "1" ]; then
-    echo -e "\n${GREEN}✓ Appwrite infrastructure already running${NC}"
-  else
-    echo -e "\n${YELLOW}Starting Appwrite infrastructure (MariaDB, Redis, Appwrite)...${NC}"
-    $COMPOSE_CMD up -d mariadb redis appwrite
-  fi
-
-  if [ "${KYLRIX_BOOTSTRAP_READY:-0}" = "1" ]; then
-    echo -e "${GREEN}✓ Local Appwrite project already bootstrapped${NC}"
-  else
-    echo -e "\n${YELLOW}Bootstrapping local Appwrite project + API key...${NC}"
-    bash selfhost/bootstrap.sh
-  fi
-
-  if [ "${KYLRIX_NEEDS_REBUILD:-0}" = "1" ]; then
-    echo -e "\n${YELLOW}Rebuilding Kylrix for local Appwrite (client bundle must match .env)...${NC}"
-    source selfhost/load-env.sh .env
-    $COMPOSE_CMD up -d --build --force-recreate kylrix
-    echo "${KYLRIX_CONFIG_STAMP:-}" > .selfhost-config-stamp
-  elif [ "${KYLRIX_APP_RUNNING:-0}" = "1" ]; then
-    echo -e "\n${GREEN}✓ Kylrix app already running with local config${NC}"
-    $COMPOSE_CMD up -d kylrix
-  else
-    echo -e "\n${YELLOW}Building and launching Kylrix...${NC}"
-    source selfhost/load-env.sh .env
-    $COMPOSE_CMD up -d --build kylrix
-    echo "${KYLRIX_CONFIG_STAMP:-}" > .selfhost-config-stamp
-  fi
-
-  if [ "${KYLRIX_SKIP_SCHEMA:-}" != "1" ]; then
-    echo -e "\n${YELLOW}Provisioning Appwrite schema (tables, indexes, buckets)...${NC}"
-    bash selfhost/provision-schema.sh || {
-      echo -e "${YELLOW}Schema provisioning did not finish cleanly. Re-run: make schema-push${NC}"
-    }
-  fi
-
-  source selfhost/load-env.sh .env
-
-  echo -e "\n${GREEN}${BOLD}✓ Kylrix is self-hosted with integrated Appwrite backend${NC}"
-  echo -e "App:              ${CYAN}${BOLD}http://localhost:${APP_PORT:-$PORT}${NC}"
-  echo -e "Appwrite API:     ${CYAN}http://localhost:${APPWRITE_PORT}/v1${NC}"
-  echo -e "Project ID:       ${CYAN}$(grep '^APPWRITE_PROJECT_ID=' .env | cut -d= -f2-)${NC}"
-  echo -e "Admin email:      ${CYAN}${SELFHOST_ADMIN_EMAIL:-$(grep '^SELFHOST_ADMIN_EMAIL=' .env | cut -d= -f2-)}${NC}"
-  if [ "${USER_SET_ADMIN_PASSWORD:-0}" = "1" ]; then
-    echo -e "Admin password:   ${DIM}(from SELFHOST_ADMIN_PASSWORD)${NC}"
-  else
-    echo -e "Admin password:   ${CYAN}$(grep '^SELFHOST_ADMIN_PASSWORD=' .env | cut -d= -f2-)${NC}"
-  fi
-  echo ""
-else
-  echo -e "\n${GREEN}Deploying Kylrix in standalone application mode (BACKEND=false / default)...${NC}"
-  source selfhost/load-env.sh .env
-  $COMPOSE_CMD -f docker-compose.yml -f docker-compose.app-only.yml up -d --build kylrix
-
-  echo -e "\n${GREEN}${BOLD}✓ Kylrix standalone application is running${NC}"
-  echo -e "App:              ${CYAN}${BOLD}http://localhost:${APP_PORT:-$PORT}${NC}"
-  echo -e "Backend:          ${YELLOW}Standalone Next.js (Appwrite self-host skipped; client/offline-first substrate active)${NC}"
-  echo -e "Tip:              ${DIM}To enable bundled Appwrite backend, set BACKEND=true or run ./selfhost.sh --with-backend${NC}"
-  echo ""
-fi
+echo ""
+echo -e "${GREEN}${BOLD}✓ ${NAME} is running${NC}"
+echo -e "  App:        ${CYAN}${BOLD}${APP_URL}${NC}"
+echo -e "  Data:       ${DIM}container volume (survives restarts and upgrades)${NC}"
+echo -e "  First step: open the app and create your account."
+echo -e "  CLI:        ${CYAN}kylrix selfhost${NC}  (points the CLI at this instance)"
+echo -e "  Logs:       ${CYAN}${COMPOSE_CMD} logs -f kylrix${NC}"
+echo ""

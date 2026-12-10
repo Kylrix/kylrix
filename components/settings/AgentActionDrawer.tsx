@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -458,7 +460,7 @@ export function AgentActionDrawer({
                     <h4 className="text-xs font-bold text-white m-0">
                       {isDefault ? 'Default Partner (Active)' : 'Set as Default Partner'}
                     </h4>
-                    <p className="text-[11px] text-white/40 m-0">Use {agentName} as primary assistant across Kylrix</p>
+                    <p className="text-[11px] text-white/40 m-0">Use {agentName} as primary assistant across {getPublicProductName()}</p>
                   </div>
                 </div>
                 {isDefault && (

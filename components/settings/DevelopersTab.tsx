@@ -22,6 +22,7 @@ import { useSubscription } from '@/context/subscription/SubscriptionContext';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { useAuth } from '@/context/auth/AuthContext';
 import { CloudSyncSection } from '@/components/settings/CloudSyncSection';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 type PatItem = {
   id: string;
@@ -110,6 +111,7 @@ export const WEBMCP_TOPBAR_STORAGE_KEY = 'setting_show_webmcp_topbar';
 export const WEBMCP_TOPBAR_EVENT = 'kylrix:webmcp-topbar-changed';
 
 export function DevelopersTab() {
+  const PRODUCT_NAME = getPublicProductName();
   const { user: authUser } = useAuth();
   const { open: openDrawer } = useUnifiedDrawer();
   const { tools: webMcpTools, openInspector: openWebMcpInspector } = useWebMcpContext();
@@ -130,7 +132,7 @@ export function DevelopersTab() {
 
   const handleOpenOauthSetup = () => {
     if (!isTeams) {
-      openProUpgrade('Sign in with Kylrix (OAuth 2.1 Provider)');
+      openProUpgrade(`Sign in with ${PRODUCT_NAME} (OAuth 2.1 Provider)`);
       return;
     }
     setOauthDrawerOpen(true);
@@ -239,7 +241,7 @@ export function DevelopersTab() {
 
       <Section title="Agent skills">
         <SkillRow
-          title="Kylrix skills bundle (MCP + REST + agents)"
+          title={`${PRODUCT_NAME} skills bundle (MCP + REST + agents)`}
           install={KYLRIX_SKILLS_INSTALL}
           docsHref="/docs/integrations"
           docsLabel="Integrations"
@@ -251,7 +253,7 @@ export function DevelopersTab() {
           docsLabel="API docs"
         />
         <SkillRow
-          title="Sign in with Kylrix (OAuth)"
+          title={`Sign in with ${PRODUCT_NAME} (OAuth)`}
           install={KYLRIX_OAUTH2_SKILL_INSTALL}
           docsHref="/docs/oauth2"
           docsLabel="OAuth docs"
@@ -295,7 +297,7 @@ export function DevelopersTab() {
             </Link>
           </div>
           <p className="text-xs text-white/50 leading-relaxed">
-            Visiting AI agents in Chrome (with <code className="text-emerald-300 font-mono">#enable-webmcp-testing</code>) or ChatGPT’s in-app browser automatically discover and invoke Kylrix tools directly in the browser with your active session permissions.
+            Visiting AI agents in Chrome (with <code className="text-emerald-300 font-mono">#enable-webmcp-testing</code>) or ChatGPT’s in-app browser automatically discover and invoke {PRODUCT_NAME} tools directly in the browser with your active session permissions.
           </p>
           <div className="flex items-center gap-2 pt-1">
             <button
@@ -460,7 +462,7 @@ export function DevelopersTab() {
       </Section>
 
       <Section
-        title="Sign in with Kylrix"
+        title={`Sign in with ${PRODUCT_NAME}`}
         action={
           <button
             type="button"
@@ -473,7 +475,7 @@ export function DevelopersTab() {
         }
       >
         <p className="text-[11px] text-white/40 px-0.5">
-          OAuth apps for third-party Sign in with Kylrix
+          OAuth apps for third-party Sign in with {PRODUCT_NAME}
         </p>
 
         {loadingApps ? (

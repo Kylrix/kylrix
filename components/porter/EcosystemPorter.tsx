@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -597,7 +599,7 @@ export default function EcosystemPorter({
                 exportPassword.trim(),
                 passkeyWrap,
               );
-              const htmlPage = generateEncryptedHtmlPage(sealed, user?.email || 'Kylrix User');
+              const htmlPage = generateEncryptedHtmlPage(sealed, user?.email || `${getPublicProductName()} User`);
               downloadBlob(htmlPage, `kylrix-${suffix}-backup-locked.html`, 'text/html');
             } else {
               downloadBlob(jsonString, `kylrix-${suffix}-backup.json`, 'application/json');
@@ -967,7 +969,7 @@ export default function EcosystemPorter({
                 {busy ? 'Reading…' : 'Drop or choose a file'}
               </p>
               <p className="text-[0.72rem] font-medium uppercase tracking-[0.08em] text-white mt-2">
-                Bitwarden · Kylrix · Authenticator · CSV · .env · otpauth
+                Bitwarden · {getPublicProductName()} · Authenticator · CSV · .env · otpauth
               </p>
             </button>
 

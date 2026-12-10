@@ -8,6 +8,7 @@ import { WorkflowDbService } from '@/lib/services/workflows';
 import { BUILTIN_FLOWS } from '@/lib/flows/builtins';
 import { normalizeManifest, type FlowEntityKind, type FlowSurface } from '@/lib/flows/manifest';
 import { resolveFlowBinding, type FlowBindingTarget } from '@/lib/flows/binding-resolve';
+import { getProductName } from '@/lib/config/product';
 import { FlowActionRegistry, type FlowRunScope } from '@/lib/flows/actions';
 import { evaluateCondition, interpolateParams } from '@/lib/flows/expression';
 import { matchesFlowTriggers } from '@/lib/flows/trigger-match';
@@ -98,7 +99,7 @@ function ensureServerActions(): void {
         const { notifyUser } = await import('@/lib/services/internal/notify-user');
         return notifyUser({
           userId: scope.userId,
-          title: String(params.title || 'Kylrix update'),
+          title: String(params.title || `${getProductName()} update`),
           body: String(params.body || params.message || ''),
           type: params.type ? String(params.type) : 'flow',
           ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,

@@ -2,6 +2,7 @@
  * Vercel AI SDK - Native Tools Definition for Kylrix
  * Bridges Kylrix's AGENTIC_TOOLS_REGISTRY into type-safe, multi-step Vercel AI SDK tools.
  */
+import { getProductName } from '@/lib/config/product';
 
 import { tool } from 'ai';
 import { AGENTIC_TOOL_SCHEMAS } from '@/sdk/contracts/agentic';
@@ -29,7 +30,7 @@ export function getKylrixAiTools(ctx?: ToolExecutionContext) {
   return {
     create_note: tool({
       description:
-        'Create a new Idea in Kylrix. System assigns userId and ID. Emits create_note toolCall for UI live-sync.',
+        `Create a new Idea in ${getProductName()}. System assigns userId and ID. Emits create_note toolCall for UI live-sync.`,
       inputSchema: AGENTIC_TOOL_SCHEMAS.create_note,
       execute: async (args) => emit('create_note', args),
     }),
@@ -47,7 +48,7 @@ export function getKylrixAiTools(ctx?: ToolExecutionContext) {
     }),
 
     create_goal: tool({
-      description: 'Create a Goal/Task in Kylrix Flow to track deliverables, milestones, and actionable tasks.',
+      description: `Create a Goal/Task in ${getProductName()} Flow to track deliverables, milestones, and actionable tasks.`,
       inputSchema: AGENTIC_TOOL_SCHEMAS.create_goal,
       execute: async (args) => emit('create_goal', args),
     }),

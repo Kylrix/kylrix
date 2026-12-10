@@ -3,6 +3,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
+import { getProductName } from '@/lib/config/product';
 import { ulid } from '@/lib/utils/ulid';
 import { getActor } from '@/lib/actions/secure-ops';
 import { FlowInstallService } from '@/lib/services/flow-installs';
@@ -348,7 +349,7 @@ export async function notifyUserSecure(
     const { notifyUser } = await import('@/lib/services/internal/notify-user');
     const result = await notifyUser({
       userId: actor.$id,
-      title: String(params.title || 'Kylrix update'),
+      title: String(params.title || `${getProductName()} update`),
       body: String(params.body || ''),
       type: params.type ? String(params.type) : 'flow',
       ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,

@@ -7,6 +7,8 @@ import { resolveOwnerForOg } from './resolve-avatar';
 import type { ObjectIconType, OgAccent } from './share-card';
 import { buildOgMetadata } from './share-card';
 
+const BRAND = getProductName();
+
 export type OgKind =
   | 'idea'
   | 'goal'
@@ -50,22 +52,22 @@ type KindMeta = {
 };
 
 const KIND_META: Record<OgKind, KindMeta> = {
-  idea: { productLabel: 'Kylrix Idea', eyebrow: 'Shared idea', accent: 'indigo', icon: 'idea', color: '#6366F1', noun: 'idea' },
-  goal: { productLabel: 'Kylrix Flow', eyebrow: 'Shared goal', accent: 'violet', icon: 'goal', color: '#8B5CF6', noun: 'goal' },
-  form: { productLabel: 'Kylrix Flow', eyebrow: 'Shared form', accent: 'emerald', icon: 'form', color: '#10B981', noun: 'form' },
-  event: { productLabel: 'Kylrix Flow', eyebrow: 'Scheduled event', accent: 'amber', icon: 'event', color: '#F59E0B', noun: 'event' },
-  vault: { productLabel: 'Kylrix Vault', eyebrow: 'Shared credential', accent: 'amber', icon: 'vault', color: '#10B981', noun: 'credential' },
-  totp: { productLabel: 'Kylrix Vault', eyebrow: 'Shared authenticator', accent: 'rose', icon: 'totp', color: '#14B8A6', noun: 'authenticator' },
-  flow: { productLabel: 'Kylrix Flows', eyebrow: 'Shared flow', accent: 'indigo', icon: 'flow', color: '#6366F1', noun: 'flow' },
-  workspace: { productLabel: 'Kylrix Workspace', eyebrow: 'Shared workspace', accent: 'indigo', icon: 'workspace', color: '#818CF8', noun: 'workspace' },
-  coupon: { productLabel: 'Kylrix Billing', eyebrow: 'Shared pass', accent: 'emerald', icon: 'coupon', color: '#34D399', noun: 'pass' },
-  'agent-session': { productLabel: 'Kylrix Agents', eyebrow: 'Shared chat', accent: 'violet', icon: 'agent', color: '#818CF8', noun: 'chat' },
-  'agent-chat': { productLabel: 'Kylrix Agents', eyebrow: 'Shared message', accent: 'violet', icon: 'chat', color: '#818CF8', noun: 'message' },
-  profile: { productLabel: 'Kylrix Profile', eyebrow: 'Profile', accent: 'indigo', icon: 'logo', color: '#6366F1', noun: 'profile' },
+  idea: { productLabel: `${BRAND} Idea`, eyebrow: 'Shared idea', accent: 'indigo', icon: 'idea', color: '#6366F1', noun: 'idea' },
+  goal: { productLabel: `${BRAND} Flow`, eyebrow: 'Shared goal', accent: 'violet', icon: 'goal', color: '#8B5CF6', noun: 'goal' },
+  form: { productLabel: `${BRAND} Flow`, eyebrow: 'Shared form', accent: 'emerald', icon: 'form', color: '#10B981', noun: 'form' },
+  event: { productLabel: `${BRAND} Flow`, eyebrow: 'Scheduled event', accent: 'amber', icon: 'event', color: '#F59E0B', noun: 'event' },
+  vault: { productLabel: `${BRAND} Vault`, eyebrow: 'Shared credential', accent: 'amber', icon: 'vault', color: '#10B981', noun: 'credential' },
+  totp: { productLabel: `${BRAND} Vault`, eyebrow: 'Shared authenticator', accent: 'rose', icon: 'totp', color: '#14B8A6', noun: 'authenticator' },
+  flow: { productLabel: `${BRAND} Flows`, eyebrow: 'Shared flow', accent: 'indigo', icon: 'flow', color: '#6366F1', noun: 'flow' },
+  workspace: { productLabel: `${BRAND} Workspace`, eyebrow: 'Shared workspace', accent: 'indigo', icon: 'workspace', color: '#818CF8', noun: 'workspace' },
+  coupon: { productLabel: `${BRAND} Billing`, eyebrow: 'Shared pass', accent: 'emerald', icon: 'coupon', color: '#34D399', noun: 'pass' },
+  'agent-session': { productLabel: `${BRAND} Agents`, eyebrow: 'Shared chat', accent: 'violet', icon: 'agent', color: '#818CF8', noun: 'chat' },
+  'agent-chat': { productLabel: `${BRAND} Agents`, eyebrow: 'Shared message', accent: 'violet', icon: 'chat', color: '#818CF8', noun: 'message' },
+  profile: { productLabel: `${BRAND} Profile`, eyebrow: 'Profile', accent: 'indigo', icon: 'logo', color: '#6366F1', noun: 'profile' },
 };
 
 const PRIVATE_DESCRIPTION =
-  'This link is private, so its details stay hidden. Ask the owner to share it, or sign in to Kylrix to view it.';
+  `This link is private, so its details stay hidden. Ask the owner to share it, or sign in to ${BRAND} to view it.`;
 
 /** Branded fallback used whenever a resource is missing, unshared, or fails to load. */
 export function fallbackOgCard(
@@ -346,7 +348,7 @@ async function resolveIdea(id: string, opts: { includeOwner?: boolean }): Promis
   const words = wordCount(row.content || '');
   const description = encrypted
     ? 'This idea is protected. Open the link to unlock it and read the full note.'
-    : clamp(summary || stripMarkdown(row.content || '') || 'A note shared from Kylrix Ideas.', 170);
+    : clamp(summary || stripMarkdown(row.content || '') || `A note shared from ${BRAND} Ideas.`, 170);
 
   const tags = parseTags(row.tags).slice(0, 2);
 
@@ -397,7 +399,7 @@ async function resolveGoal(id: string, opts: { includeOwner?: boolean }): Promis
     shared: true,
     title: clamp(row.title || 'Shared goal', 60),
     description: clamp(
-      row.description || `${status}${priority ? ` · ${priority}` : ''}. Track progress with Kylrix Flow.`,
+      row.description || `${status}${priority ? ` · ${priority}` : ''}. Track progress with ${BRAND} Flow.`,
       170,
     ),
     eyebrow: 'Shared goal',
@@ -454,7 +456,7 @@ async function resolveForm(id: string, opts: { includeOwner?: boolean }): Promis
       row.description?.trim() ||
         (fieldLabels.length
           ? `Collecting: ${fieldLabels.join(' · ')}.`
-          : 'Open this form to share your response securely through Kylrix.'),
+          : `Open this form to share your response securely through ${BRAND}.`),
       170,
     ),
     eyebrow: closed ? 'Closed form' : 'Shared form',
@@ -501,7 +503,7 @@ async function resolveEvent(id: string, opts: { includeOwner?: boolean }): Promi
     shared: true,
     title: clamp(row.title || 'Scheduled event', 60),
     description: clamp(
-      row.description?.trim() || `Join this event on Kylrix${when ? ` — ${when}` : ''}.`,
+      row.description?.trim() || `Join this event on ${BRAND}${when ? ` — ${when}` : ''}.`,
       170,
     ),
     eyebrow: when ? 'Scheduled event' : 'Shared event',
@@ -542,7 +544,7 @@ async function resolveVault(id: string, opts: { includeOwner?: boolean }): Promi
     shared: true,
     title: `A ${typeLabel.toLowerCase()} was shared with you`,
     description:
-      'Open the Kylrix Vault viewer to reveal it. Decryption happens in your browser — the server never sees the secret.',
+      `Open the ${BRAND} Vault viewer to reveal it. Decryption happens in your browser — the server never sees the secret.`,
     eyebrow: 'Shared credential',
     productLabel: KIND_META.vault.productLabel,
     accent: 'amber',
@@ -563,7 +565,7 @@ async function resolveTotp(
     return {
       ...fallbackOgCard('totp', {
         title: 'One-time authenticator code',
-        description: 'A temporary code was shared through Kylrix Vault. It expires in moments — open the link now.',
+        description: `A temporary code was shared through ${BRAND} Vault. It expires in moments — open the link now.`,
         eyebrow: 'Temporary code',
       }),
       shared: true,
@@ -629,7 +631,7 @@ async function resolveFlow(id: string, opts: { includeOwner?: boolean }): Promis
       shared: true,
       title: clamp(row.name || 'Shared flow', 60),
       description: clamp(
-        row.description || 'A ready-to-install automation for Kylrix. Open the link to see every step.',
+        row.description || `A ready-to-install automation for ${BRAND}. Open the link to see every step.`,
         170,
       ),
       eyebrow: 'Shared flow',
@@ -665,9 +667,9 @@ async function resolveFlow(id: string, opts: { includeOwner?: boolean }): Promis
   return {
     kind: 'flow',
     shared: true,
-    title: clamp(builtin.name || 'Kylrix flow', 60),
-    description: clamp(builtin.description || 'A built-in Kylrix flow.', 170),
-    eyebrow: 'Kylrix flow',
+    title: clamp(builtin.name || `${BRAND} flow`, 60),
+    description: clamp(builtin.description || `A built-in ${BRAND} flow.`, 170),
+    eyebrow: `${BRAND} flow`,
     productLabel: meta.productLabel,
     accent: meta.accent,
     objectIcon: 'flow',
@@ -727,7 +729,7 @@ async function resolveWorkspace(id: string, opts: { includeOwner?: boolean }): P
     description: clamp(
       row.description?.trim() ||
         row.summary?.trim() ||
-        'A Kylrix workspace with notes, goals, forms, events and more, all in one place.',
+        `A ${BRAND} workspace with notes, goals, forms, events and more, all in one place.`,
       170,
     ),
     eyebrow: row.isAgentic === true ? 'Agent workspace' : 'Shared workspace',
@@ -781,12 +783,12 @@ async function resolveCoupon(id: string, opts: { includeOwner?: boolean }): Prom
     kind: 'coupon',
     shared: true,
     title: clamp(
-      row.title?.trim() || (discount > 0 ? `${discount}% off Kylrix` : 'A Kylrix pass for you'),
+      row.title?.trim() || (discount > 0 ? `${discount}% off ${BRAND}` : `A ${BRAND} pass for you`),
       60,
     ),
     description: clamp(
       row.note?.trim() ||
-        `You have been invited to claim a${discount > 0 ? ` ${discount}%` : ''} discount pass for Kylrix. Sign in and redeem it at checkout.`,
+        `You have been invited to claim a${discount > 0 ? ` ${discount}%` : ''} discount pass for ${BRAND}. Sign in and redeem it at checkout.`,
       170,
     ),
     eyebrow: 'Shared pass',
@@ -822,7 +824,7 @@ async function resolveAgentSession(
     shared: true,
     title: clamp(session.title || 'Shared chat with Kylie', 60),
     description:
-      'A shared conversation with Kylie, your Kylrix agent. Open the link to read the full thread.',
+      `A shared conversation with Kylie, your ${BRAND} agent. Open the link to read the full thread.`,
     eyebrow: 'Shared chat',
     productLabel: meta.productLabel,
     accent: meta.accent,
@@ -855,7 +857,7 @@ async function resolveAgentChat(
     kind: 'agent-chat',
     shared: true,
     title: isAssistant ? 'A shared reply from Kylie' : 'A shared prompt',
-    description: snippet || 'A shared message from a conversation with Kylie on Kylrix.',
+    description: snippet || `A shared message from a conversation with Kylie on ${BRAND}.`,
     eyebrow: isAssistant ? 'Agent reply' : 'Shared message',
     productLabel: meta.productLabel,
     accent: meta.accent,
@@ -880,7 +882,7 @@ async function resolveProfile(
   if (!profile) {
     return fallbackOgCard('profile', {
       title: `@${clean || 'user'}`,
-      description: `This profile could not be found on Kylrix.`,
+      description: `This profile could not be found on ${BRAND}.`,
       eyebrow: 'Profile',
     });
   }
@@ -892,13 +894,13 @@ async function resolveProfile(
     kind: 'profile',
     shared: true,
     title: clamp(displayName, 60),
-    description: clamp(profile.bio || `View @${handle}'s profile, links and shared work on Kylrix.`, 170),
+    description: clamp(profile.bio || `View @${handle}'s profile, links and shared work on ${BRAND}.`, 170),
     eyebrow: `@${handle}`,
     productLabel: meta.productLabel,
     accent: meta.accent,
     objectIcon: 'logo',
     objectColor: meta.color,
-    chips: uniqueChips([`@${handle}`, ...tags.slice(0, 2), 'Kylrix profile']),
+    chips: uniqueChips([`@${handle}`, ...tags.slice(0, 2), `${BRAND} profile`]),
     cardType: 'profile',
     ownerName: displayName,
     userId: profile.userId || profile.id || handle,

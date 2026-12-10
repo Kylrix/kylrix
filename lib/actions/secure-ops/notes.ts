@@ -186,13 +186,12 @@ async function noteAcceptsPublicEngagement(noteId: string): Promise<boolean> {
     .select({
       isPublic: schema.ideas.isPublic,
       isPublished: schema.ideas.isPublished,
-      isGuest: schema.ideas.isGuest,
     })
     .from(schema.ideas)
     .where(eq(schema.ideas.id, noteId))
     .limit(1);
   const note = rows[0];
-  return Boolean(note && (note.isPublic || note.isPublished || note.isGuest));
+  return Boolean(note && (note.isPublic || note.isPublished));
 }
 
 export async function getPublicNoteCommentsSecure(noteId: string) {

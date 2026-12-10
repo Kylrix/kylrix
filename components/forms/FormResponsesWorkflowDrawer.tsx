@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useMemo, useEffect } from 'react';
 import { Filter, Send, Sparkles, X, ShieldCheck, Crown } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
@@ -134,8 +136,8 @@ export function FormResponsesWorkflowDrawer({
       const { unifiedCreate } = await import('@/lib/services/unified-object-service');
       const { generateAIContent } = await import('@/lib/actions/ai');
 
-      const systemInstruction = `You are Kylrix AI, an agentic goal architect.
-Analyze the provided form submission responses and extract actionable Goals for Kylrix Flow.
+      const systemInstruction = `You are ${getPublicProductName()} AI, an agentic goal architect.
+Analyze the provided form submission responses and extract actionable Goals for ${getPublicProductName()} Flow.
 
 Return ONLY a JSON array of goal objects:
 [

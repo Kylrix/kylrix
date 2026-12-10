@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -219,7 +220,7 @@ export default function FlowsMarketplacePage() {
           <div className="min-w-0">
             <h1 className="text-xl font-black tracking-tight">Flows</h1>
             <p className="text-xs text-white/50">
-              Live plugins for Kylrix — install once, applies instantly on web, MCP and API.
+              Live plugins for {getPublicProductName()} — install once, applies instantly on web, MCP and API.
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">

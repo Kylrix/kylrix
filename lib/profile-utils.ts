@@ -1,3 +1,5 @@
+import { getPublicProductName } from '@/lib/config/product-client';
+
 export interface NormalizedProfileLink {
   title: string;
   url: string;
@@ -27,7 +29,7 @@ export interface NormalizedProfile {
 export function extractNormalizedProfile(profile: any): NormalizedProfile {
   if (!profile) {
     return {
-      displayName: 'Kylrix User',
+      displayName: `${getPublicProductName()} User`,
       username: '',
       bio: '',
       avatarUrl: null,
@@ -190,7 +192,7 @@ export function extractNormalizedProfile(profile: any): NormalizedProfile {
   }
 
   return {
-    displayName: profile.displayName || profile.name || profile.username || 'Kylrix User',
+    displayName: profile.displayName || profile.name || profile.username || `${getPublicProductName()} User`,
     username: profile.username || '',
     bio: profile.bio || '',
     avatarUrl: profile.avatar || profile.avatarUrl || null,

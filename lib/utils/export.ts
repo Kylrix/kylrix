@@ -1,5 +1,6 @@
 import { renderMarkdownHtml } from '@/lib/markdown/render';
 import { ulid } from '@/lib/utils/ulid';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 /**
  * Downloads a text file dynamically on the client.
@@ -127,7 +128,7 @@ export function exportToICS(title: string, description: string, startTime: strin
   const icsContent = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Kylrix//Calendar//EN",
+    `PRODID:-//${getPublicProductName()}//Calendar//EN`,
     "BEGIN:VEVENT",
     `UID:${ulid()}`,
     `DTSTAMP:${new Date().toISOString().replace(/-|:|\.\d\d\d/g, "")}`,

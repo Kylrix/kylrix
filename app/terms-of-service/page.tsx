@@ -1,5 +1,6 @@
 import React from 'react';
 import TermsOfServiceClient from './TermsOfServiceClient';
+import { getProductName } from '@/lib/config/product';
 
 interface PageProps {
   searchParams: Promise<{ section?: string }>;
@@ -8,11 +9,11 @@ interface PageProps {
 const sectionMetadata: Record<string, { title: string; description: string }> = {
   acceptance: {
     title: "1. Acceptance of Terms",
-    description: "Legal consent and agreement required to use Kylrix cloud or self-hosted instances."
+    description: `Legal consent and agreement required to use ${getProductName()} cloud or self-hosted instances.`
   },
   "provided-as-is": {
     title: "2. Provided As-Is Warranty Waiver",
-    description: "Kylrix is provided strictly without warranty. Self-hosted instances are operated at your own risk."
+    description: `${getProductName()} is provided strictly without warranty. Self-hosted instances are operated at your own risk.`
   },
   liability: {
     title: "3. Limitation of Liability",
@@ -53,7 +54,7 @@ export async function generateMetadata({ searchParams }: PageProps) {
   const sectionId = section || '';
   const meta = sectionMetadata[sectionId];
   
-  const title = meta ? `${meta.title} · Terms of Service · Kylrix` : 'Terms of Service · Kylrix';
+  const title = meta ? `${meta.title} · Terms of Service · ${getProductName()}` : `Terms of Service · ${getProductName()}`;
   const description = meta ? meta.description : 'These terms apply to our cloud service, the open-source software, and any self-hosted copy you run yourself.';
   
   const ogImageUrl = sectionId 

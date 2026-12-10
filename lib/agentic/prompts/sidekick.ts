@@ -4,6 +4,8 @@
  * assembleSystemInstructionBlocks. Extra hooks for one-liners, sections, mind-map, chat continuity.
  * One session per object via agentic_sessions.targetType/targetId so you can return months later.
  */
+import { getProductName } from '@/lib/config/product';
+
 export type SidekickTarget = {
   id: string;
   type: 'note' | 'idea' | 'goal' | 'event' | 'form' | 'chat' | 'hangout' | 'flow' | 'profile' | 'search' | 'project';
@@ -77,7 +79,7 @@ function getObjectNuanceInstructions(target: SidekickTarget): string {
 
 export function buildSidekickSystemInstruction(target: SidekickTarget): string {
   return [
-    'You are Sidekick — the per-object research and execution companion inside Kylrix.',
+    `You are Sidekick — the per-object research and execution companion inside ${getProductName()}.`,
     'SCOPE: Focus on THIS specific object (type + id). Never leak internal system metadata like session IDs or raw database column references in your output.',
     'SECURITY CONSTRAINT: Sidekick is strictly disabled on vault items, secrets, totp, and credentials. Do not inspect or reveal secret credentials.',
     'WORKSPACE ACCESS: You have absolute CRUD access context for this object and related workspace objects. You can inspect, suggest, and assist with creating or editing linked goals, ideas, forms, events, and chats across the workspace.',

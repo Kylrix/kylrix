@@ -1,5 +1,6 @@
 'use client';
 import { ulid } from '@/lib/utils/ulid';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -2180,7 +2181,7 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
               </div>
 
               <div className="text-[10px] text-center text-white/40 pt-1">
-                Protected by Kylrix MasterPass & Security Enclave.{' '}
+                Protected by {getPublicProductName()} MasterPass & Security Enclave.{' '}
                 <Link href="/settings/agents" className="text-[#818cf8] hover:underline">
                   Manage agent permissions
                 </Link>

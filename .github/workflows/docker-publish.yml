@@ -16,6 +16,9 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
+# Publishing is opt-in. Publish only after a commit where `pnpm lint` AND `pnpm build`
+# both passed locally: add `[ci-build]` to that commit message, then immediately push a
+# follow-up commit that removes the tag. Never leave the flag on master.
 jobs:
   build-and-push:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci-build]') || contains(github.event.head_commit.message, '[enable-ci]')

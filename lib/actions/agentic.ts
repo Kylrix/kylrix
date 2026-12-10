@@ -3,6 +3,7 @@
 import { systemTables } from '@/lib/data/system-tables';
 
 import { Query } from '@/lib/data';
+import { getProductName } from '@/lib/config/product';
 import { ulid } from '@/lib/utils/ulid';
 
 import { createSystemClient } from '@/lib/data';
@@ -782,7 +783,7 @@ export async function getAgentSession(jwt?: string, projectId?: string) {
   return session;
 }
 
-const SESSION_COMPACTOR_SYSTEM = `You are the Kylrix session context compressor.
+const SESSION_COMPACTOR_SYSTEM = `You are the ${getProductName()} session context compressor.
 Your job: produce an ultra-dense continuity brief for a future assistant turn.
 
 HARD RULES:

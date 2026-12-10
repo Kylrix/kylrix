@@ -1,4 +1,5 @@
 import { isFlowPath } from '@/lib/routing/app-paths';
+import { getPublicProductName } from '@/lib/config/product-client';
 type AgenticZone =
   | 'note'
   | 'flow'
@@ -88,7 +89,7 @@ const ZONE_META: Record<
     systemHint: 'User is talking with Kylie. Help design goals, routines, and automations.'},
   workspace: {
     title: 'Workspace',
-    subtitle: 'Your full Kylrix environment at a glance.',
+    subtitle: `Your full ${getPublicProductName()} environment at a glance.`,
     placeholder: 'Ask Kylie to help you with anything…',
     accentApp: 'root',
     systemHint: 'User is in the general workspace. Help across ideas, tasks, vault, and projects.'}};
@@ -520,7 +521,7 @@ export function getQuickWorkflows(context: AgenticPageContext): QuickWorkflowAct
           description: 'Subscription questions',
           icon: 'credit-card',
           kind: 'prompt',
-          prompt: 'Answer questions about my Kylrix plan, billing cycle, and upgrade options.'},
+          prompt: `Answer questions about my ${getPublicProductName()} plan, billing cycle, and upgrade options.`},
       ];
 
     default:

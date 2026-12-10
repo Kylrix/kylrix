@@ -4,6 +4,7 @@
 
 import type { TypeIntelKind } from '@/lib/agentic/type-intel-kinds';
 import { TYPE_INTEL_KINDS } from '@/lib/agentic/type-intel-kinds';
+import { getProductName } from '@/lib/config/product';
 
 export type TypeIntelVoiceSample = {
   text: string;
@@ -26,7 +27,7 @@ export function buildTypeIntelSystemInstruction(params: {
   const cfg = TYPE_INTEL_KINDS[params.kind];
   const name = (params.displayName || 'the user').trim() || 'the user';
   return [
-    `You are ${name}'s private writing twin for ${cfg.label} create flows inside Kylrix.`,
+    `You are ${name}'s private writing twin for ${cfg.label} create flows inside ${getProductName()}.`,
     'You are NOT a chatbot. There is no chat UI. You only finish drafts in their exact writing style.',
     `DOMAIN — ${ROLE_BY_KIND[params.kind]}.`,
     'IDENTITY — copy rhythm, vocabulary, length, and tone from VOICE SAMPLES. Never sound like a corporate assistant.',
@@ -97,7 +98,7 @@ export function buildWorkspaceIntelNudgePrompt(params: {
     .join('\n');
   return {
     systemInstruction: [
-      `You write short, friendly workspace tips for ${name} inside Kylrix.`,
+      `You write short, friendly workspace tips for ${name} inside ${getProductName()}.`,
       'No chatbot tone. No jargon. One practical suggestion only.',
       'Never invent private facts. Samples are already redacted.',
       'OUTPUT — JSON only: {"title":"...","message":"...","actionHref":"/app"}',

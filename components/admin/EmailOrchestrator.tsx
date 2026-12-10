@@ -14,6 +14,9 @@ import { sendAdminEmailsAction } from '@/lib/actions/billing/emails';
 import { useAuth } from '@/context/auth/AuthContext';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { getAdminVerifiedUsersCacheKey } from '@/lib/admin/admin-cache';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 
 interface User {
   id: string;
@@ -22,7 +25,7 @@ interface User {
 }
 
 const logoVariations = [
-  { id: 'root', name: 'Kylrix (Root)', color: '#6366F1' },
+  { id: 'root', name: `${PRODUCT_NAME} (Root)`, color: '#6366F1' },
   { id: 'vault', name: 'Vault', color: '#6366F1' },
   { id: 'note', name: 'Idea', color: '#6366F1' },
   { id: 'flow', name: 'Flow', color: '#6366F1' },
@@ -330,7 +333,7 @@ export default function EmailOrchestrator() {
           <div className="p-4 rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/30 flex gap-3 items-center">
             <CheckCircle2 className="text-[#10B981] w-5 h-5 flex-shrink-0" />
             <p className="text-xs font-bold text-white/80 leading-normal">
-              This orchestration will be delivered with <strong>E2EE Signing</strong> and Kylrix branded metadata.
+              This orchestration will be delivered with <strong>E2EE Signing</strong> and {PRODUCT_NAME} branded metadata.
             </p>
           </div>
 

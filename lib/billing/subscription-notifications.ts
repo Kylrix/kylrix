@@ -4,11 +4,14 @@ import * as schema from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { renderEmailTemplate } from '@/lib/email-renderer';
 import { sendMailerooEmail } from '@/lib/email/maileroo';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 const PLAN_LABELS: Record<string, string> = {
-  PRO: 'Kylrix Pro',
-  PRO_MONTH: 'Kylrix Pro Monthly',
-  PRO_YEAR: 'Kylrix Pro Yearly'};
+  PRO: `${BRAND} Pro`,
+  PRO_MONTH: `${BRAND} Pro Monthly`,
+  PRO_YEAR: `${BRAND} Pro Yearly`};
 
 function formatPlanLabel(plan: string) {
   return PLAN_LABELS[plan] || plan;
@@ -74,7 +77,7 @@ export async function notifySubscriptionActivated(input: {
     planLabel: formatPlanLabel(input.plan),
     durationLabel: formatDurationLabel(input.months),
     currentPeriodEnd: formatDateLabel(input.currentPeriodEnd),
-    sourceLabel: input.sourceLabel || 'Kylrix Accounts',
+    sourceLabel: input.sourceLabel || `${BRAND} Accounts`,
     bodyCopy:
       input.bodyCopy ||
       `Your ${formatDurationLabel(input.months)} access is live. You can now use Pro across the ecosystem immediately.`,
@@ -96,7 +99,7 @@ export async function notifyGiftSubscriptionActivated(input: {
     sourceLabel: `Gift from ${input.giverName}`,
     bodyCopy:
       input.giftMessage ||
-      `${input.giverName} just gifted you ${formatDurationLabel(input.months)} of Kylrix Pro! Your Pro privileges are active on your account immediately.`,
+      `${input.giverName} just gifted you ${formatDurationLabel(input.months)} of ${BRAND} Pro! Your Pro privileges are active on your account immediately.`,
     ctaUrl: 'https://kylrix.space/accounts',
   });
 }

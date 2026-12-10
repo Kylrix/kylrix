@@ -6,6 +6,9 @@ import { MONTHLY_INBOX_EMAIL_NOTIFICATION_CAP } from '@/lib/entitlements/limits'
 import { dispatchTelegramNotification } from './telegram-dispatch';
 import { createMessageInternal } from './chat';
 import { escapeTelegramHtml } from '@/lib/email/renderer';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 import { notificationAppBaseUrl } from '@/lib/notifications/urls';
 
 export type NotifyChannel = 'telegram' | 'inbox' | 'email';
@@ -65,8 +68,8 @@ async function ensureSystemInboxConversation(userId: string): Promise<string> {
       id: conversationId,
       creatorId: userId,
       type: 'system',
-      name: 'Kylrix',
-      description: 'Official notifications from Kylrix',
+      name: BRAND,
+      description: `Official notifications from ${BRAND}`,
       participants: JSON.stringify([userId]),
       participantCount: 1,
       isEncrypted: false,
@@ -124,7 +127,7 @@ async function deliverToInbox(input: {  userId: string;
 }): Promise<{ conversationId: string; messageId: string }> {
   const conversationId = await ensureSystemInboxConversation(input.userId);
   const cta = input.ctaUrl
-    ? `\n\n${input.ctaText || 'Open Kylrix'}: ${input.ctaUrl}`
+    ? `\n\n${input.ctaText || `Open ${BRAND}`}: ${input.ctaUrl}`
     : '';
   const content = `${input.title}\n\n${input.body}${cta}`.trim();
   const message = await createMessageInternal({
@@ -154,7 +157,7 @@ async function deliverToEmail(input: {
     resourceTitle: input.title,
     rightsLabel: input.body,
     ctaUrl,
-    ctaText: input.ctaText || 'Open Kylrix',
+    ctaText: input.ctaText || `Open ${BRAND}`,
     templateKey: `notify.user:${input.type}`,
     metadata: {
       ...(input.metadata || {}),
@@ -215,7 +218,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
   if (!title && !body) throw new Error('notifyUser: title or body required');
 
   const type = String(input.type || 'system').slice(0, 64);
-  const ctaText = String(input.ctaText || '').trim().slice(0, 64) || 'Open Kylrix';
+  const ctaText = String(input.ctaText || '').trim().slice(0, 64) || `Open ${BRAND}`;
   const channels = sanitizeChannels(input.channels);
   const attempts: NotifyUserResult['attempts'] = [];
   let conversationId: string | undefined;
@@ -227,7 +230,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
         const cta = input.ctaUrl
           ? `\n\n👉 <a href="${escapeTelegramHtml(input.ctaUrl)}">${escapeTelegramHtml(ctaText)}</a>`
           : '';
-        const text = `🔔 <b>${escapeTelegramHtml(title || 'Kylrix')}</b>\n\n${escapeTelegramHtml(body)}${cta}`;
+        const text = `🔔 <b>${escapeTelegramHtml(title || BRAND)}</b>\n\n${escapeTelegramHtml(body)}${cta}`;
         const ok = await dispatchTelegramNotification(userId, text, {
           notificationType: 'standard',
           title,
@@ -256,7 +259,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
       if (channel === 'inbox') {
         const delivered = await deliverToInbox({
           userId,
-          title: title || 'Kylrix',
+          title: title || BRAND,
           body,
           type,
           ctaUrl: input.ctaUrl,
@@ -286,7 +289,7 @@ export async function notifyUser(input: NotifyUserInput): Promise<NotifyUserResu
 
       const delivered = await deliverToEmail({
         userId,
-        title: title || 'Kylrix',
+        title: title || BRAND,
         body,
         type,
         ctaUrl: input.ctaUrl,

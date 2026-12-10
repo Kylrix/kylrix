@@ -1,5 +1,8 @@
 import type { DiscoverFlow } from '@/lib/flows/types';
 import { KYLRIX_PUBLISHER } from '@/lib/flows/types';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const BRAND = getPublicProductName();
 import type { FlowManifest } from '@/lib/flows/manifest';
 
 function manifest(base: Omit<FlowManifest, 'manifestVersion'>): FlowManifest {
@@ -65,7 +68,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     id: 'kylrix-custom-agent',
     name: 'Custom Agent',
     description:
-      'Every agent is its prompt. View and inspect the exact system prompts powering Kylrix — Sidekick, agentic, vault and flow templates. Read-only, pre-installed.',
+      `Every agent is its prompt. View and inspect the exact system prompts powering ${BRAND} — Sidekick, agentic, vault and flow templates. Read-only, pre-installed.`,
     niche: 'workspace',
     steps: [
       step('tool.prompt.view'),
@@ -311,7 +314,7 @@ export const BUILTIN_FLOWS: DiscoverFlow[] = [
     id: 'kylrix-latest-digest',
     name: 'Latest idea + goal check-in',
     description:
-      'Gathers your newest idea and newest goal, then asks Kylrix to notify you. Delivery is chosen for you: Telegram first, then your Kylrix inbox, then email as a last resort.',
+      `Gathers your newest idea and newest goal, then asks ${BRAND} to notify you. Delivery is chosen for you: Telegram first, then your ${BRAND} inbox, then email as a last resort.`,
     niche: 'workspace',
     steps: [
       step('data.latest_digest'),

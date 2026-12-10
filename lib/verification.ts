@@ -1,3 +1,5 @@
+import { getProductName } from '@/lib/config/product';
+
 export type VerificationState = {
   verified: boolean;
   verifiedOn: string | null;
@@ -66,7 +68,7 @@ function mergeVerificationPreferences(
 }
 
 export function buildSafetyWarning(senderName: string) {
-  return `First message from ${senderName}. Kylrix will never ask for passwords, codes, or private details.`;
+  return `First message from ${senderName}. ${getProductName()} will never ask for passwords, codes, or private details.`;
 }
 
 export async function syncCurrentUserVerification(userId: string) {

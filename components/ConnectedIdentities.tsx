@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { AppWindow } from 'lucide-react';
 import { getApp, type OauthApp } from '@/lib/oauth2/apps';
 import { clearStatelessSessions } from '@/lib/utils';
@@ -173,7 +174,7 @@ export default function ConnectedIdentities() {
             Sign-in methods
           </h3>
           <p className="text-[11px] text-white/40 mt-0.5">
-            Ways to sign into Kylrix
+            Ways to sign into {getPublicProductName()}
           </p>
         </div>
         <div className="space-y-2.5">
@@ -237,7 +238,7 @@ export default function ConnectedIdentities() {
             External apps
           </h3>
           <p className="text-[11px] text-white/40 mt-0.5">
-            Apps using Sign in with Kylrix
+            Apps using Sign in with {getPublicProductName()}
           </p>
         </div>
 

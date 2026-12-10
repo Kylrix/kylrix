@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -111,10 +113,10 @@ function DiscordConnectContent() {
           </div>
           <div>
             <h1 className="text-2xl font-black font-mono tracking-tight text-white">
-              Connect Kylrix to Discord
+              Connect {getPublicProductName()} to Discord
             </h1>
             <p className="text-xs text-white/60 font-sans mt-1">
-              Add the official Kylrix bot to your Discord servers or user account to manage ideas, goals, and agent workflows.
+              Add the official {getPublicProductName()} bot to your Discord servers or user account to manage ideas, goals, and agent workflows.
             </p>
           </div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-emerald-400">
@@ -218,7 +220,7 @@ function DiscordConnectContent() {
             {[
               { cmd: '/pair', desc: 'Link Discord user to your workspace', icon: KeyRound },
               { cmd: '/ideas', desc: 'Browse your recent sovereign ideas', icon: FileText },
-              { cmd: '/idea', desc: 'Quick capture idea directly into Kylrix', icon: FileText },
+              { cmd: '/idea', desc: `Quick capture idea directly into ${getPublicProductName()}`, icon: FileText },
               { cmd: '/save', desc: 'Save message with auto-generated title', icon: Bookmark },
               { cmd: '/share', desc: 'Share an item with smart title search', icon: Share2 },
               { cmd: '/goals', desc: 'List active priorities and milestones', icon: CheckSquare },

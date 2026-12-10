@@ -2,6 +2,7 @@
 
 import { generateAuthenticationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { ulid } from '@/lib/utils/ulid';
+import { getProductName } from '@/lib/config/product';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
@@ -333,7 +334,7 @@ export async function listAccountLogsSecure(jwt?: string) {
               metadata: l.metadata,
               ip: '127.0.0.1',
               geo: '',
-              clientName: l.resourceType || 'Kylrix System',
+              clientName: l.resourceType || `${getProductName()} System`,
               deviceType: 'desktop',
               time: l.createdAt,
               $createdAt: l.createdAt,

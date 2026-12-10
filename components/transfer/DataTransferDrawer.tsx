@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -208,7 +210,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
         throw new Error('This JSON file could not be read.');
       }
       const bundle = normalizeImportBundle(parsed);
-      if (!bundle) throw new Error('This JSON file is not a Kylrix export.');
+      if (!bundle) throw new Error(`This JSON file is not a ${getPublicProductName()} export.`);
       setBundlePreview(bundle);
       setSections([]);
       setSectionKinds({});
@@ -471,7 +473,7 @@ export default function DataTransferDrawer({ embedded = false, onClose }: DataTr
               </span>
               <span className="text-xs font-bold text-white">Choose a file or drop it here</span>
               <span className="text-[11px] text-white/45 text-center leading-relaxed">
-                Markdown, text, ZIP archives, or a Kylrix export JSON. ZIPs are unpacked on this device.
+                Markdown, text, ZIP archives, or a {getPublicProductName()} export JSON. ZIPs are unpacked on this device.
               </span>
             </button>
 

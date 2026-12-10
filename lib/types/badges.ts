@@ -1,4 +1,5 @@
 export type BadgeTier = 'supporter' | 'patron' | 'builder' | 'sovereign' | 'custom';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 export type BadgeType = 'sponsor' | 'contributor' | 'system' | 'special';
 
@@ -52,7 +53,7 @@ export const SPONSOR_BADGE_DEFINITIONS: Record<string, BadgeDefinition> = {
   sponsor_supporter: {
     id: 'sponsor_supporter',
     tier: 'supporter',
-    name: 'Kylrix Supporter',
+    name: `${getPublicProductName()} Supporter`,
     description: 'Backed the open-source mission with micro-tips and community support.',
     minAmountUsd: 5,
     icon: 'heart',

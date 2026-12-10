@@ -1,5 +1,8 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 
 export const runtime = "edge";
 export const size = {
@@ -10,11 +13,11 @@ export const contentType = "image/png";
 const sectionMetadata: Record<string, { title: string; description: string }> = {
   acceptance: {
     title: "1. Acceptance of Terms",
-    description: "Legal consent and agreement required to use Kylrix cloud or self-hosted instances."
+    description: `Legal consent and agreement required to use ${PRODUCT_NAME} cloud or self-hosted instances.`
   },
   "provided-as-is": {
     title: "2. Provided As-Is Warranty Waiver",
-    description: "Kylrix is provided strictly without warranty. Self-hosted instances are operated at your own risk."
+    description: `${PRODUCT_NAME} is provided strictly without warranty. Self-hosted instances are operated at your own risk.`
   },
   liability: {
     title: "3. Limitation of Liability",
@@ -164,7 +167,7 @@ export async function GET(req: NextRequest) {
               fontWeight: 600,
               letterSpacing: "0.05em"}}
           >
-            By using Kylrix (cloud or self-hosted) you agree to these terms.
+            By using {PRODUCT_NAME} (cloud or self-hosted) you agree to these terms.
           </span>
           <span
             style={{

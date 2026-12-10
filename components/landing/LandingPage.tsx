@@ -2,8 +2,11 @@
 
 import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 const INSTALL_COMMAND = 'npm i -g @kylrix/cli';
+const SELFHOST_COMMAND =
+  'docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest';
 
 const ACCENT = {
   indigo: '#6366F1',
@@ -108,18 +111,18 @@ function SectionLabel({
   );
 }
 
-function InstallChip({ compact = false }: { compact?: boolean }) {
+function InstallChip({ compact = false, command = INSTALL_COMMAND }: { compact?: boolean; command?: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(INSTALL_COMMAND);
+      await navigator.clipboard.writeText(command);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
     }
-  }, []);
+  }, [command]);
 
   return (
     <div
@@ -129,7 +132,7 @@ function InstallChip({ compact = false }: { compact?: boolean }) {
     >
       <code className={`truncate font-mono text-white ${compact ? 'text-[12px]' : 'text-[13px] sm:text-sm'}`}>
         <span className="mr-2 select-none text-[#6366F1]">$</span>
-        {INSTALL_COMMAND}
+        {command}
       </code>
       <button
         type="button"
@@ -217,6 +220,7 @@ function SealRow({
 }
 
 export default function LandingPage() {
+  const productName = getPublicProductName();
   return (
     <div className="min-h-screen select-text bg-black font-satoshi text-white">
       {/* HERO */}
@@ -517,6 +521,18 @@ export default function LandingPage() {
           <div className="mx-auto mt-9 max-w-[440px] text-left">
             <InstallChip />
           </div>
+          <p className="mt-8 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-white/60">
+            or self-host it yourself
+          </p>
+          <div className="mx-auto mt-3 max-w-[440px] text-left">
+            <InstallChip compact command={SELFHOST_COMMAND} />
+          </div>
+          <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/50">
+            <code className="text-[#6366F1]">kylrix selfhost</code> works too ·{' '}
+            <Link href="https://github.com/Kylrix/kylrix/blob/master/SELFHOST.md" className="underline underline-offset-2 hover:text-white">
+              self-host guide
+            </Link>
+          </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
             <Link href="/app" className="text-[#6366F1] transition-opacity hover:opacity-70">Open the web app →</Link>
             <Link href="/pricing" className="transition-opacity hover:opacity-60">Compare plans →</Link>
@@ -528,7 +544,7 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-3">
             <img src="/logo.svg" alt="" width={22} height={22} />
-            <span className="font-clash text-sm font-semibold tracking-tight">Kylrix</span>
+            <span className="font-clash text-sm font-semibold tracking-tight">{productName}</span>
             <span className="font-mono text-[9.5px] font-bold uppercase tracking-[0.16em]">AGPL-3.0</span>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.16em]">

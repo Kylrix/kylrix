@@ -36,6 +36,7 @@ import { DevelopersTab } from '@/components/settings/DevelopersTab';
 import { useOpenEcosystemPorter } from '@/components/porter/useOpenEcosystemPorter';
 import DataTransferDrawer from '@/components/transfer/DataTransferDrawer';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useAuth } from '@/lib/auth';
 import { KeychainService } from '@/lib/data';
 import { useSudo } from '@/context/SudoContext';
@@ -734,7 +735,7 @@ function SettingsPageInner() {
                                                      </h4>
                                                  </div>
                                                  <p className="text-white/60 text-xs font-medium mt-0.5 m-0 line-clamp-2 sm:line-clamp-none">
-                                                     Invite others to Kylrix and grow your trusted network.
+                                                     Invite others to {getPublicProductName()} and grow your trusted network.
                                                  </p>
                                              </div>
                                         </div>
@@ -788,7 +789,7 @@ function SettingsPageInner() {
                                                     )}
                                                 </div>
                                                 <p className="text-white/60 text-xs font-semibold font-sans mt-0.5 leading-relaxed">
-                                                    Help us improve the Kylrix ecosystem by reporting issues or suggesting new features.
+                                                    Help us improve the {getPublicProductName()} ecosystem by reporting issues or suggesting new features.
                                                     {isContributor && (
                                                         <span className="block mt-1 text-emerald-400 font-bold">
                                                             ★ Contributor Perk: Requests from your account are tagged as high priority and evaluated directly for TODO.md & ROADMAP.md.
@@ -954,7 +955,7 @@ function SettingsPageInner() {
                                             </span>
                                         </div>
                                         <p className="text-xs text-white/50 leading-relaxed font-medium mt-1 m-0">
-                                            Choose exactly what leaves your account — ideas, goals, forms, events, secrets, and codes. Import your own markdown, ZIP archives, or a previous Kylrix export at any time. Secrets stay protected under your local master key.
+                                            Choose exactly what leaves your account — ideas, goals, forms, events, secrets, and codes. Import your own markdown, ZIP archives, or a previous {getPublicProductName()} export at any time. Secrets stay protected under your local master key.
                                         </p>
                                     </div>
                                 </div>

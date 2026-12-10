@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { 
   X, 
   Bot, 
@@ -41,6 +42,7 @@ interface AgenticDrawerProps {
 }
 
 export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
+  const PRODUCT_NAME = getPublicProductName();
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [byokInput, setByokInput] = useState('');
   const [savingByok, setSavingByok] = useState(false);
@@ -156,7 +158,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
       setPrompt(
         (prev: string) =>
           prev ||
-          `You are an autonomous engineering subagent in Kylrix tasked with: ${userGoal}.\n\nDirectives:\n1. Work within the designated agentic workspace.\n2. Execute tasks safely and communicate status clearly.\n3. Respect encryption boundaries and user permissions.`
+          `You are an autonomous engineering subagent in ${PRODUCT_NAME} tasked with: ${userGoal}.\n\nDirectives:\n1. Work within the designated agentic workspace.\n2. Execute tasks safely and communicate status clearly.\n3. Respect encryption boundaries and user permissions.`
       );
       setMetaSuggestions([
         `Add strict rate-limiting instructions`,
@@ -672,7 +674,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'kylrix', label: 'Kylrix Native' },
+                    { id: 'kylrix', label: `${PRODUCT_NAME} Native` },
                     { id: 'openclaw', label: 'OpenClaw' },
                     { id: 'hermes', label: 'Hermes' },
                   ].map((fw) => (

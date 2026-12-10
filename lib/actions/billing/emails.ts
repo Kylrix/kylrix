@@ -5,6 +5,7 @@ import { getActor } from '@/lib/actions/secure-ops';
 import { requireAdmin } from '@/lib/services/internal/admin';
 import { createAdminClient } from '@/lib/data';
 import { getEmailTemplateMeta } from '@/lib/email-template-catalog';
+import { getProductName } from '@/lib/config/product';
 import { renderEmailTemplate } from '@/lib/email-renderer';
 import { sendMailerooEmail } from '@/lib/email/maileroo';
 
@@ -59,7 +60,7 @@ export async function sendAdminEmailsAction(body: SendEmailBody, jwt?: string) {
   if (resolvedRecipients.length === 0) throw new Error('No valid recipients could be resolved.');
 
   const fallbackTemplate = templateId ? getEmailTemplateMeta(templateId) : null;
-  const subjectFallback = body.subject || fallbackTemplate?.subject || 'Kylrix Update';
+  const subjectFallback = body.subject || fallbackTemplate?.subject || `${getProductName()} Update`;
   const sendResults = [];
   for (const recipient of resolvedRecipients) {
     const rendered = templateId

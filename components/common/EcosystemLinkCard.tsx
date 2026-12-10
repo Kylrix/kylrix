@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -121,7 +123,7 @@ export function EcosystemLinkCard({
       : parsed.label,
   );
   const [subtitle, setSubtitle] = useState(
-    parsed.id ? `${parsed.label} · in Kylrix` : 'Open in Kylrix',
+    parsed.id ? `${parsed.label} · in ${getPublicProductName()}` : `Open in ${getPublicProductName()}`,
   );
 
   useEffect(() => {

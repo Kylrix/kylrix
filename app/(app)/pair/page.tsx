@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ShieldCheck, ShieldAlert, CheckCircle2, Loader2, ArrowRight, Laptop, Key, LogIn } from 'lucide-react';
 import { account } from '@/lib/data';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import toast from 'react-hot-toast';
@@ -145,7 +146,7 @@ function PairContent() {
             Authorize Client Pairing
           </h1>
           <p className="text-xs text-white/60 font-sans">
-            Connect a first-party CLI, self-hosted node, or mobile companion to your Kylrix account.
+            Connect a first-party CLI, self-hosted node, or mobile companion to your {getPublicProductName()} account.
           </p>
         </div>
 

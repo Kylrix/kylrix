@@ -1,5 +1,6 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
 /**
  * Live flow plugin runtime.
  *
@@ -284,7 +285,7 @@ class FlowRuntime {
           const { notifyUserSecure } = await import('@/lib/actions/flow-plugins');
           return notifyUserSecure(
             {
-              title: String(params.title || 'Kylrix update'),
+              title: String(params.title || `${getPublicProductName()} update`),
               body: String(params.body || params.message || ''),
               type: params.type ? String(params.type) : 'flow',
               ctaUrl: params.ctaUrl ? String(params.ctaUrl) : null,

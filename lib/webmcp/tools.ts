@@ -1,4 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const BRAND = getPublicProductName();
 /**
  * Official WebMCP Tool Suite for Kylrix
  * Exposes full 1:1 productivity, collaboration, and workspace capabilities to in-browser AI agents.
@@ -69,7 +72,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   // ── 1. App & System Context ──────────────────────────────────
   {
     name: 'kylrix_get_app_context',
-    description: 'Get current user session context, active workspace, route location, and available capabilities in Kylrix.',
+    description: `Get current user session context, active workspace, route location, and available capabilities in ${BRAND}.`,
     category: 'system',
     inputSchema: {
       type: 'object',
@@ -676,7 +679,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
 
   {
     name: 'kylrix_create_workspace',
-    description: 'Create a new project workspace in Kylrix.',
+    description: `Create a new project workspace in ${BRAND}.`,
     category: 'workspaces',
     inputSchema: {
       type: 'object',
@@ -907,7 +910,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   // ── 8. Threads & Unified Discussions ────────────────────────
   {
     name: 'kylrix_post_thread_message',
-    description: 'Post a discussion message or agent commentary to any resource thread in Kylrix.',
+    description: `Post a discussion message or agent commentary to any resource thread in ${BRAND}.`,
     category: 'threads',
     inputSchema: {
       type: 'object',
@@ -992,7 +995,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
   // ── 10. Navigation & UI Controls ────────────────────────────
   {
     name: 'kylrix_navigate_ui',
-    description: 'Navigate to a designated page or open an action drawer in the Kylrix mono-app UI.',
+    description: `Navigate to a designated page or open an action drawer in the ${BRAND} mono-app UI.`,
     category: 'navigation',
     inputSchema: {
       type: 'object',

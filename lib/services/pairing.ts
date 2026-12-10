@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { PatService } from '@/lib/services/pats';
+import { getProductName } from '@/lib/config/product';
 import { normalizeScopes } from '@/lib/api/scopes';
 import { ulid } from '@/lib/utils/ulid';
 
@@ -179,7 +180,7 @@ export const PairingService = {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PAIRING_EXPIRY_SECONDS * 1000);
 
-    const clientName = input.clientName || 'Kylrix Client';
+    const clientName = input.clientName || `${getProductName()} Client`;
     const clientType = input.clientType || 'cli';
     const requestedScopes = sanitizePairingScopes(input.requestedScopes);
 
@@ -241,7 +242,7 @@ export const PairingService = {
 
     return {
       id: record.id,
-      clientName: meta.clientName || 'Kylrix Client',
+      clientName: meta.clientName || `${getProductName()} Client`,
       clientType: meta.clientType || 'cli',
       requestedScopes: record.requestedScopes,
       status: record.status,
@@ -280,6 +281,28 @@ export const PairingService = {
       return { ok: true };
     }
 
+    const meta = parseMeta(record);
+
+    // Cloud Sync is a paid cloud feature. Pairing the self-hosted sync client
+    // must be authorized by a cloud account with a real paid tier; the local
+    // self-hosted "open suite" entitlement must never satisfy this check.
+    if (meta.clientType === 'self_hosted_sync') {
+      const { billingTierHasPaidAccess } = await import('@/lib/subscription/tier-resolution');
+      const { getVerifiedProEntitlementForUser } = await import(
+        '@/lib/services/internal/subscription-entitlement'
+      );
+      const entitlement = await getVerifiedProEntitlementForUser(params.userId).catch(() => null);
+      const paid = Boolean(entitlement?.active) && billingTierHasPaidAccess(entitlement?.uiTier || 'FREE');
+      if (!paid) {
+        return {
+          ok: false,
+          error:
+            'Cloud Sync requires a paid cloud plan. Upgrade the destination cloud account to Pro, ' +
+            'or to Teams/Org if this self-hosted instance belongs to an organization, then approve again.',
+        };
+      }
+    }
+
     const requested = sanitizePairingScopes(record.requestedScopes);
     const granted = sanitizePairingScopes(params.grantedScopes || []);
     const scopes = granted.length > 0
@@ -289,8 +312,6 @@ export const PairingService = {
     if (scopes.length === 0) {
       return { ok: false, error: 'No acceptable scopes were requested for this pairing session.' };
     }
-
-    const meta = parseMeta(record);
 
     record.userId = params.userId;
     record.status = 'approved';

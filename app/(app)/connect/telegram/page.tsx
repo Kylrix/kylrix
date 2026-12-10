@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, Suspense } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
@@ -54,7 +55,7 @@ function TelegramConnectContent() {
           Connect Telegram
         </h1>
         <p className="text-xs sm:text-sm text-white/60 font-medium mb-6 leading-relaxed">
-          Link your Kylrix sovereign workspace to receive instant alerts, search ideas, and dispatch commands right inside Telegram.
+          Link your {getPublicProductName()} sovereign workspace to receive instant alerts, search ideas, and dispatch commands right inside Telegram.
         </p>
 
         {isLoading ? (

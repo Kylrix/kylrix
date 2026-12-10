@@ -3,6 +3,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { AIRequestPayload, AIResponse } from "@/lib/ai/types";
 import { getActor } from "@/lib/actions/secure-ops";
+import { getProductName } from "@/lib/config/product";
 import { hasPaidKylrixPlan } from "@/lib/utils";
 import { userHasPaidAiAccess } from "@/lib/server/ai-subscription-gate";
 import { db } from "@/lib/db";
@@ -213,7 +214,7 @@ The following anonymized offline environment state has been compiled from the us
 - Recorded Workflow Chain: 
   -> ${workflowTraceStr}
 
-Please utilize this contextual memory to optimize your recommendations if relevant. If a recorded workflow chain is active, interpret the sequence of user action IDs to construct dynamic shortcut suggestions, automated procedures, or guidance tutorials to reproduce these exact steps in Kylrix while maintaining the layman-friendly posture.`;
+Please utilize this contextual memory to optimize your recommendations if relevant. If a recorded workflow chain is active, interpret the sequence of user action IDs to construct dynamic shortcut suggestions, automated procedures, or guidance tutorials to reproduce these exact steps in ${getProductName()} while maintaining the layman-friendly posture.`;
     }
 
     let text = "";
@@ -304,7 +305,7 @@ export async function generateObjectAssistSchemaAction(params: {
     return { success: false, error: "Prompt is required" };
   }
 
-  const systemInstruction = `You are Kylrix Assist, an intelligent AI generator for ${kind} creation.
+  const systemInstruction = `You are ${getProductName()} Assist, an intelligent AI generator for ${kind} creation.
 When requested to generate or update a ${kind}, analyze the user prompt and generate a structured JSON object.
 
 For kind "form":

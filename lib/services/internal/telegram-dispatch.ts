@@ -1,6 +1,9 @@
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export interface TelegramDispatchContext {
   action?: any;
@@ -35,7 +38,7 @@ export async function dispatchTelegramNotification(
     const buttonUrl = /^https?:\/\//i.test(String(context?.ctaUrl || '')) ? String(context?.ctaUrl) : '';
     const replyMarkup = buttonUrl
       ? {
-          inline_keyboard: [[{ text: String(context?.ctaText || 'Open Kylrix').slice(0, 64), url: buttonUrl }]],
+          inline_keyboard: [[{ text: String(context?.ctaText || `Open ${BRAND}`).slice(0, 64), url: buttonUrl }]],
         }
       : undefined;
 

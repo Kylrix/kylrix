@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BadgeCheck,
@@ -30,7 +32,7 @@ export function VerifiedMark({ kind }: { kind: FlowVerifyKind }) {
       className="shrink-0"
       style={{ color }}
       fill={`${color}22`}
-      aria-label={kind === 'kylrix' ? 'Kylrix verified' : 'Verified publisher'}
+      aria-label={kind === 'kylrix' ? `${getPublicProductName()} verified` : 'Verified publisher'}
     />
   );
 }

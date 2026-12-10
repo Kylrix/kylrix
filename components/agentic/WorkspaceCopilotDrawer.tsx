@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 import {
   Bot,
   Check,
@@ -100,8 +103,8 @@ const SOURCE_META: Record<string, { label: string; color: string }> = {
   'claude-code': { label: 'Claude Code', color: '#D97757' },
   codex: { label: 'Codex', color: '#10A37F' },
   cursor: { label: 'Cursor', color: '#7C3AED' },
-  'kylrix-web': { label: 'Kylrix', color: '#6366F1' },
-  kylrix: { label: 'Kylrix', color: '#6366F1' },
+  'kylrix-web': { label: PRODUCT_NAME, color: '#6366F1' },
+  kylrix: { label: PRODUCT_NAME, color: '#6366F1' },
   api: { label: 'API', color: '#F59E0B' },
   mcp: { label: 'MCP', color: '#38BDF8' },
   offline: { label: 'Offline', color: '#FBBF24' },
@@ -1110,7 +1113,7 @@ export function WorkspaceCopilotDrawer({
           {sending && (
             <div className="self-start flex items-center gap-2 rounded-2xl bg-[#161412] border border-white/[0.08] px-4 py-3 text-xs text-white/60 animate-pulse">
               <Sparkles size={14} className="text-[#6366F1] animate-spin" />
-              <span>Kylrix is thinking…</span>
+              <span>{PRODUCT_NAME} is thinking…</span>
             </div>
           )}
         </div>

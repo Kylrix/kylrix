@@ -4,6 +4,7 @@ import { systemTables } from '@/lib/data/system-tables';
 
 
 import { KYLRIX_CONFIG } from '@/lib/data';
+import { getProductName } from '@/lib/config/product';
 import { Permission, Role, Query, getUserPreferences, mergeUserPreferences } from '@/lib/data';
 import { z } from 'zod';
 import { JWTSchema } from '@/lib/validations/schemas';
@@ -68,7 +69,7 @@ export async function initializeTelegramConnection(
       const nowTime = Date.now();
       const threeMinutesInMs = 3 * 60 * 1000;
       if (nowTime - updatedAtTime < threeMinutesInMs) {
-        const botUsername = process.env.TELEGRAM_BOT_USERNAME || 'KylrixBot';
+        const botUsername = process.env.TELEGRAM_BOT_USERNAME || `${getProductName()}Bot`;
         const deepLink = `https://t.me/${botUsername}?start=${userId}_${existingDoc.pair_code}`;
         
         const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_API;
@@ -118,7 +119,7 @@ export async function initializeTelegramConnection(
       });
     }
 
-    const botUsername = process.env.TELEGRAM_BOT_USERNAME || 'KylrixBot';
+    const botUsername = process.env.TELEGRAM_BOT_USERNAME || `${getProductName()}Bot`;
     const deepLink = `https://t.me/${botUsername}?start=${userId}_${pairCode}`;
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_API;

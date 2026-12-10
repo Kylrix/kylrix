@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
 import {
   FileText,
   Plus,
@@ -225,6 +226,7 @@ function SortableField({
 }
 
 export default function FormDialog({ open, onClose, form, initialDraft, onSaved }: FormDialogProps) {
+  const PRODUCT_NAME = getPublicProductName();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const [loading, setLoading] = useState(false);
@@ -652,8 +654,8 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
             <button
               type="button"
               onClick={() => setAssistDrawerOpen(true)}
-              aria-label="Kylrix Assist — AI Auto-Creator"
-              title="Kylrix Assist — AI Auto-Creator"
+              aria-label={`${PRODUCT_NAME} Assist — AI Auto-Creator`}
+              title={`${PRODUCT_NAME} Assist — AI Auto-Creator`}
               className="w-9 h-9 rounded-xl bg-gradient-to-r from-[#6366F1] to-[#EC4899] hover:from-[#5254E8] hover:to-[#DB2777] text-white flex items-center justify-center shrink-0 shadow-[0_4px_16px_rgba(99,102,241,0.3)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
             >
               <Wand2 size={16} className="animate-pulse" />
@@ -857,7 +859,7 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
         onClose={() => setAssistDrawerOpen(false)}
         kind="form"
         targetId={form?.$id || (initialDraft ? initialDraft.id : 'new_form')}
-        title="Kylrix Assist — Form Auto-Creator"
+        title={`${PRODUCT_NAME} Assist — Form Auto-Creator`}
         subtitle="Prompt AI to automatically generate questions, field choices, and logic schema for your form."
         onApply={handleAssistApply}
       />

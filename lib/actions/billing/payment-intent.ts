@@ -6,6 +6,9 @@ import { dispatchTelegramNotification } from '@/lib/services/internal/telegram-d
 import { renderEmailTemplate } from '@/lib/email-renderer';
 import { sendMailerooEmail } from '@/lib/email/maileroo';
 import { escapeTelegramHtml } from '@/lib/email/renderer';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export interface PaymentIntentRecord {
   tier: string;
@@ -124,11 +127,11 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
       [INTENT_PREF_KEY]: JSON.stringify(record),
     });
 
-    const tierName = record.tier === 'TEAMS' ? 'Kylrix Teams' : 'Kylrix Pro';
+    const tierName = record.tier === 'TEAMS' ? `${BRAND} Teams` : `${BRAND} Pro`;
     const planDuration = `${record.months} month${record.months > 1 ? 's' : ''}`;
 
     // 1. Dispatch Telegram notification if linked & verified
-    const tgMessage = `✨ <b>Finish upgrading your Kylrix workspace</b>\n\nYou started an upgrade to <b>${escapeTelegramHtml(tierName)}</b> (${escapeTelegramHtml(planDuration)}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${escapeTelegramHtml(record.checkoutUrl || 'https://kylrix.space')}">Complete Checkout →</a>`;
+    const tgMessage = `✨ <b>Finish upgrading your ${escapeTelegramHtml(BRAND)} workspace</b>\n\nYou started an upgrade to <b>${escapeTelegramHtml(tierName)}</b> (${escapeTelegramHtml(planDuration)}) earlier. Whenever you're ready, tap below to complete your checkout and unlock unlimited tools, AI sidekicks, and storage.\n\n<a href="${escapeTelegramHtml(record.checkoutUrl || 'https://kylrix.space')}">Complete Checkout →</a>`;
 
     const tgSent = await dispatchTelegramNotification(actor.$id, tgMessage, {
       title: 'Upgrade Reminder',
@@ -142,7 +145,7 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
           planLabel: tierName,
           durationLabel: planDuration,
           currentPeriodEnd: 'Pending Checkout',
-          sourceLabel: 'Kylrix Billing',
+          sourceLabel: `${BRAND} Billing`,
           bodyCopy: `You recently started an upgrade to ${tierName} (${planDuration}). You can resume anytime to unlock full workspace power and AI agents.`,
           ctaUrl: record.checkoutUrl || 'https://kylrix.space',
         });

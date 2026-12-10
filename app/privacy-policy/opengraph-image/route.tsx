@@ -1,5 +1,8 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 
 export const runtime = "edge";
 export const size = {
@@ -168,7 +171,7 @@ export async function GET(req: NextRequest) {
               fontWeight: 600,
               letterSpacing: "0.05em"}}
           >
-            By using Kylrix (cloud or self-hosted) you agree to these terms.
+            By using {PRODUCT_NAME} (cloud or self-hosted) you agree to these terms.
           </span>
           <span
             style={{

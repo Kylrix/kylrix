@@ -9,6 +9,7 @@ import { joinWorkspaceByInviteCodeSecure } from '@/lib/actions/secure-ops';
 import { account } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
 import { toast } from 'react-hot-toast';
+import { getPublicProductName } from '@/lib/config/product-client';
 
 /**
  * Workspace Invite Code entry point: /workspace/[id]/[inviteCode]
@@ -141,7 +142,7 @@ export default function WorkspaceInvitePage() {
               {deniedInfo?.isUnauthenticated ? 'Authentication Required' : 'Workspace Invite'}
             </h1>
             <p className="text-xs text-white/40 font-bold">
-              {deniedInfo?.isUnauthenticated ? 'Sign in to accept invite' : 'Kylrix Collaborative Workspace'}
+              {deniedInfo?.isUnauthenticated ? 'Sign in to accept invite' : `${getPublicProductName()} Collaborative Workspace`}
             </p>
           </div>
         </div>
@@ -160,7 +161,7 @@ export default function WorkspaceInvitePage() {
               className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-2xl font-extrabold text-xs bg-[#6366F1] hover:bg-[#5254D8] text-white transition-all shadow-[0_4px_16px_rgba(99,102,241,0.3)] active:scale-[0.98] cursor-pointer"
             >
               <LogIn size={14} />
-              <span>Sign In with Kylrix</span>
+              <span>Sign In with {getPublicProductName()}</span>
             </button>
           ) : (
             <button
@@ -168,7 +169,7 @@ export default function WorkspaceInvitePage() {
               onClick={handleReturnToApp}
               className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-2xl font-extrabold text-xs bg-[#6366F1] hover:bg-[#5254D8] text-white transition-all shadow-[0_4px_16px_rgba(99,102,241,0.3)] active:scale-[0.98] cursor-pointer"
             >
-              <span>Return to Kylrix</span>
+              <span>Return to {getPublicProductName()}</span>
               <ArrowRight size={14} />
             </button>
           )}

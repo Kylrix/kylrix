@@ -1,4 +1,7 @@
 import { KYLRIX_AUTH_URI } from '@/lib/data';
+import { getProductName } from '@/lib/config/product';
+
+const BRAND = getProductName();
 
 export type UnorganicEmailSource = 'flow' | 'connect' | 'note' | 'vault' | 'accounts';
 
@@ -129,7 +132,7 @@ export function resolveEventCopy(input: {
   const resourceTitle = pickText(input.resourceTitle, input.resourceType, 'this item');
   const rightsLabel = pickText(input.rightsLabel);
   const ctaUrl = pickText(input.ctaUrl, KYLRIX_AUTH_URI);
-  const ctaText = pickText(input.ctaText, 'Open Kylrix');
+  const ctaText = pickText(input.ctaText, `Open ${BRAND}`);
 
   switch (input.eventType) {
     case 'project_invited':
@@ -198,33 +201,33 @@ export function resolveEventCopy(input: {
       };
     case 'subscription_expiry_reminder':
       return {
-        subject: `Your Kylrix Pro subscription expires in 2 days`,
+        subject: `Your ${BRAND} Pro subscription expires in 2 days`,
         title: 'Subscription Expiry Reminder',
-        body: `Your paid Kylrix Pro subscription is expiring in 2 days. To avoid being downgraded back to the free plan, please renew your subscription ahead of expiry.`.trim(),
+        body: `Your paid ${BRAND} Pro subscription is expiring in 2 days. To avoid being downgraded back to the free plan, please renew your subscription ahead of expiry.`.trim(),
         ctaText: 'Renew Subscription',
         ctaUrl: `${KYLRIX_AUTH_URI}/accounts/settings/profile`,
       };
     case 'auth_verification': {
       const otp = pickText(input.metadata?.otp as string);
       return {
-        subject: 'Your Kylrix login code',
+        subject: `Your ${BRAND} login code`,
         title: 'Login verification code',
         body: otp
-          ? `Your Kylrix login code is ${otp}. It expires in 5 minutes. If you did not request it, ignore this message and consider changing your password.`
-          : 'A login code was requested for your Kylrix account. Open Kylrix to continue.',
-        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+          ? `Your ${BRAND} login code is ${otp}. It expires in 5 minutes. If you did not request it, ignore this message and consider changing your password.`
+          : `A login code was requested for your ${BRAND} account. Open ${BRAND} to continue.`,
+        ctaText: pickText(input.ctaText, `Open ${BRAND}`),
         ctaUrl,
       };
     }
     case 'mfa_challenge': {
       const otp = pickText(input.metadata?.otp as string);
       return {
-        subject: 'Your Kylrix two-factor code',
+        subject: `Your ${BRAND} two-factor code`,
         title: 'Two-factor authentication code',
         body: otp
-          ? `Your Kylrix two-factor code is ${otp}. It expires in 5 minutes. Never share this code with anyone.`
-          : 'A two-factor code was requested for your Kylrix account. Open Kylrix to continue.',
-        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+          ? `Your ${BRAND} two-factor code is ${otp}. It expires in 5 minutes. Never share this code with anyone.`
+          : `A two-factor code was requested for your ${BRAND} account. Open ${BRAND} to continue.`,
+        ctaText: pickText(input.ctaText, `Open ${BRAND}`),
         ctaUrl,
       };
     }
@@ -254,10 +257,10 @@ export function resolveEventCopy(input: {
       };
     case 'system_notification':
       return {
-        subject: pickText(input.metadata?.subject as string, input.resourceTitle, 'Update from Kylrix'),
-        title: pickText(input.metadata?.title as string, input.resourceTitle, 'Kylrix'),
-        body: pickText(input.metadata?.body as string, input.rightsLabel, 'You have a new notification from Kylrix.'),
-        ctaText: pickText(input.ctaText, 'Open Kylrix'),
+        subject: pickText(input.metadata?.subject as string, input.resourceTitle, `Update from ${BRAND}`),
+        title: pickText(input.metadata?.title as string, input.resourceTitle, BRAND),
+        body: pickText(input.metadata?.body as string, input.rightsLabel, `You have a new notification from ${BRAND}.`),
+        ctaText: pickText(input.ctaText, `Open ${BRAND}`),
         ctaUrl: pickText(input.metadata?.ctaUrl as string, ctaUrl),
       };
     case 'feature_announcement':
@@ -266,9 +269,9 @@ export function resolveEventCopy(input: {
       if (isCoupon) {
         const discount = input.metadata?.discountPercent || 'a special';
         return {
-          subject: pickText(input.metadata?.subject as string, 'You received a Kylrix Coupon!'),
+          subject: pickText(input.metadata?.subject as string, `You received a ${BRAND} Coupon!`),
           title: 'Special Offer',
-          body: `You received a coupon for ${discount}% off Kylrix Pro. Claim it now to upgrade your workspace.`.trim(),
+          body: `You received a coupon for ${discount}% off ${BRAND} Pro. Claim it now to upgrade your workspace.`.trim(),
           ctaText: 'Claim Coupon',
           ctaUrl: pickText(input.metadata?.couponUrl as string, ctaUrl),
         };
@@ -284,7 +287,7 @@ export function resolveEventCopy(input: {
     default:
       return {
         subject: `Update from ${resourceTitle}`,
-        title: 'Kylrix update',
+        title: `${BRAND} update`,
         body: `${actorName} triggered a notification for ${resourceTitle}.`.trim(),
         ctaText,
         ctaUrl,
@@ -339,7 +342,7 @@ export function buildEmailHtml(params: {
                 <tr>
                   <td style="padding:16px;">
                     <div style="font-family:${font};font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8A837B;padding-bottom:8px;">Encrypted</div>
-                    <div style="font-family:${font};font-size:14px;line-height:1.5;color:#E9E4DD;">This message is end-to-end encrypted. We never include its content in email or Telegram notifications — open Kylrix to read it.</div>
+                    <div style="font-family:${font};font-size:14px;line-height:1.5;color:#E9E4DD;">This message is end-to-end encrypted. We never include its content in email or Telegram notifications — open ${escapeHtml(BRAND)} to read it.</div>
                   </td>
                 </tr>
               </table>
@@ -366,7 +369,7 @@ export function buildEmailHtml(params: {
             <td style="padding:24px 28px;border-bottom:1px solid #2A2724;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td style="font-family:${font};font-size:15px;font-weight:800;letter-spacing:.18em;color:#FFFFFF;text-transform:uppercase;">Kylrix</td>
+                  <td style="font-family:${font};font-size:15px;font-weight:800;letter-spacing:.18em;color:#FFFFFF;text-transform:uppercase;">${escapeHtml(BRAND)}</td>
                   <td align="right">
                     <span style="display:inline-block;background-color:#221F1B;color:#C9C2B8;font-family:${font};font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;border-radius:999px;">${escapeHtml(theme.label)}</span>
                   </td>
@@ -397,8 +400,8 @@ export function buildEmailHtml(params: {
           <tr>
             <td style="padding:24px 28px 28px;">
               <div style="border-top:1px solid #2A2724;padding-top:16px;font-family:${font};font-size:12px;line-height:1.6;color:#8A837B;">
-                You received this because of activity on your Kylrix account.<br>
-                © ${year} Kylrix · ${escapeHtml(params.footerLabel || params.eventType).replace(/_/g, ' ')}
+                You received this because of activity on your ${escapeHtml(BRAND)} account.<br>
+                © ${year} ${escapeHtml(BRAND)} · ${escapeHtml(params.footerLabel || params.eventType).replace(/_/g, ' ')}
               </div>
             </td>
           </tr>

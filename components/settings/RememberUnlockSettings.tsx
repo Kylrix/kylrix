@@ -1,5 +1,7 @@
 'use client';
 
+import { getPublicProductName } from '@/lib/config/product-client';
+
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   getManagedConvenienceStatusAction,
@@ -66,7 +68,7 @@ export function RememberUnlockSettings() {
       const confirmed = window.confirm(
         'Turn off managed unlock?\n\nThis deletes the managed copy of your vault key. ' +
           'You will need to enter your master password for every vault operation — ' +
-          'including CLI and background agents — and Kylrix will not be able to recover it for you.',
+          `including CLI and background agents — and ${getPublicProductName()} will not be able to recover it for you.`,
       );
       if (!confirmed) return;
 
@@ -121,7 +123,7 @@ export function RememberUnlockSettings() {
             )}
           </div>
           <p className="text-[10px] text-white/35 font-bold mt-1">
-            On by default. Kylrix stores a sealed copy of your vault key so CLI, background agents,
+            On by default. {getPublicProductName()} stores a sealed copy of your vault key so CLI, background agents,
             and recovery work without password prompts.
             {managedOnly
               ? ' This is your vault’s only unlock path until you set your own master password or passkey.'
@@ -151,7 +153,7 @@ export function RememberUnlockSettings() {
       ) : (
         <p className="text-[10px] text-amber-400/80 px-0.5 leading-relaxed">
           Off. There is no managed copy of your key. Every vault, CLI, and agent operation will
-          require your master password. Kylrix cannot recover it for you.
+          require your master password. {getPublicProductName()} cannot recover it for you.
         </p>
       )}
     </section>

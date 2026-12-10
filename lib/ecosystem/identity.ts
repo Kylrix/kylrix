@@ -3,6 +3,8 @@
  * This is the 'Universal Identity Hook' that enables ecosystem discovery.
  */
 
+import { getProductName } from '@/lib/config/product';
+
 /**
  * Searches for users across the entire ecosystem via the global directory.
  * Supports email, username, and display name.
@@ -22,7 +24,7 @@ export async function searchGlobalUsers(query: string, limit = 10, callerUserId?
                 type: 'user' as const,
                 displayName: doc.displayName || null,
                 username: doc.username || null,
-                title: doc.displayName || (doc.username ? `@${doc.username}` : 'Kylrix User'),
+                title: doc.displayName || (doc.username ? `@${doc.username}` : `${getProductName()} User`),
                 subtitle: doc.email || cleaned,
                 email: doc.email || cleaned,
                 icon: 'person',
@@ -48,7 +50,7 @@ export async function searchGlobalUsers(query: string, limit = 10, callerUserId?
                 userId: doc.$id || doc.userId || doc.id,
                 type: 'user' as const,
                 displayName: doc.displayName || null,
-                title: doc.displayName || (doc.username ? `@${doc.username}` : 'Kylrix User'),
+                title: doc.displayName || (doc.username ? `@${doc.username}` : `${getProductName()} User`),
                 subtitle: doc.username ? `@${doc.username}` : doc.email || '',
                 icon: 'person',
                 avatar: doc.avatar || null,

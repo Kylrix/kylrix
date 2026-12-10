@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { getPublicProductName } from '@/lib/config/product-client';
+
+const PRODUCT_NAME = getPublicProductName();
 import { 
   ExternalLink, 
   Copy, 
@@ -536,7 +539,7 @@ export function UnifiedProfileView({
     });
   }, [targetUid]);
 
-  const activeDisplayName = normalizedProfile.displayName || name || username || 'Kylrix User';
+  const activeDisplayName = normalizedProfile.displayName || name || username || `${PRODUCT_NAME} User`;
 
   const rawUsername = typeof normalizedProfile.username === 'string' && isCleanUsername(normalizedProfile.username)
     ? normalizedProfile.username
@@ -747,7 +750,7 @@ export function UnifiedProfileView({
                   </h1>
                   {contributorData?.isContributor || (isOwnProfile && !subscriptionLoading && currentUserTier === 'CONTRIBUTOR') ? (
                     <span
-                      title="Kylrix Contributor · Active merged contribution or recent commits"
+                      title={`${PRODUCT_NAME} Contributor · Active merged contribution or recent commits`}
                       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase font-mono border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 shadow-sm"
                     >
                       <Crown size={11} className="text-emerald-400" />

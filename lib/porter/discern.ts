@@ -4,6 +4,7 @@
  */
 
 import { parseCSV, detectColumnMapping, mapRowsToItems } from '@/utils/import/generic-parser';
+import { getPublicProductName } from '@/lib/config/product-client';
 import { validateBitwardenExport, analyzeBitwardenExport } from '@/utils/import/bitwarden-mapper';
 import { parseTotpData } from '@/utils/import/totp-parser';
 import type {
@@ -735,7 +736,7 @@ function discernKylrix(data: any): PorterDiscernResult | null {
   return scoreResult({
     format: isWorkspace ? 'kylrix-workspace' : 'kylrix-vault',
     confidence: 0.98,
-    label: isWorkspace ? 'Kylrix workspace backup' : 'Kylrix vault backup',
+    label: isWorkspace ? `${getPublicProductName()} workspace backup` : `${getPublicProductName()} vault backup`,
     summary: [
       credentials.length ? `${credentials.length} secrets` : null,
       totpSecrets.length ? `${totpSecrets.length} smart codes` : null,
@@ -895,7 +896,7 @@ export function discernImportPayload(raw: string, userId = ''): PorterDiscernRes
       totpSecrets: [],
       workspaces: [],
       warnings: [
-        'Try a Bitwarden JSON export, Kylrix backup, authenticator backup, CSV, .env file, or otpauth links.',
+        `Try a Bitwarden JSON export, ${getPublicProductName()} backup, authenticator backup, CSV, .env file, or otpauth links.`,
       ],
     };
   }
