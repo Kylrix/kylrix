@@ -26,7 +26,7 @@ export async function withSystemTransaction<T>(
 ): Promise<T> {
   const tables: any = systemTables();
   if (typeof tables?.createTransaction !== 'function') {
-    return await fn(`tx_fallback_${ulid()}`);
+    return await fn(ulid());
   }
   const tx = await tables.createTransaction(opts?.ttl ? { ttl: opts.ttl } : {});
   const txId: string = tx.$id;

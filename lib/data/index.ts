@@ -411,7 +411,7 @@ export const AppwriteService = {
       authPasskey: data.authPasskey !== false,
     } : {};
     const result = await upsertKeychainTurso({
-      id: data.id || data.$id || `keychain_${Date.now()}`,
+      id: data.id || data.$id || ulid(),
       userId: data.userId,
       account: data.account || 'masterpass',
       type,
@@ -542,7 +542,7 @@ export async function createTag(arg1: any, arg2?: any): Promise<any> {
   const color = typeof arg1 === 'string' ? arg2 : arg1?.color;
   const userId = typeof arg1 === 'object' ? arg1?.userId || 'system' : 'system';
   const { upsertLocalTag } = await import('./local/tags');
-  return upsertLocalTag(userId, { id: `tag_${ulid()}`, name, color: color || '#6366f1' });
+  return upsertLocalTag(userId, { id: ulid(), name, color: color || '#6366f1' });
 }
 
 export async function updateTag(tagId: string, data: any): Promise<any> {
@@ -596,7 +596,7 @@ export async function listTags(): Promise<any[]> {
 }
 
 export async function createTotpSecret(data: any, opts?: { skipPending?: boolean }): Promise<any> {
-  const id = data?.id || data?.$id || `totp_${ulid()}`;
+  const id = data?.id || data?.$id || ulid();
   const payload = { ...data, id, $id: id };
   if (!opts?.skipPending) {
     try {
@@ -633,7 +633,7 @@ export async function listTotpSecrets(userId?: string): Promise<any> {
 }
 
 export async function createCredential(data: any, opts?: { skipPending?: boolean }): Promise<any> {
-  const id = data?.id || data?.$id || `cred_${ulid()}`;
+  const id = data?.id || data?.$id || ulid();
   const payload = { ...data, id, $id: id };
   if (!opts?.skipPending) {
     try {
@@ -701,7 +701,7 @@ export async function validatePublicNoteAccess(noteId: string): Promise<any> {
 }
 
 export async function createComment(noteId: string, content: string): Promise<any> {
-  const id = `comment_${ulid()}`;
+  const id = ulid();
   if (typeof window !== 'undefined') {
     const { createRowSecure } = await import('@/lib/actions/secure-ops');
     return createRowSecure(KYLRIX_CONFIG.DATABASES.NOTE, KYLRIX_CONFIG.TABLES.NOTE.COMMENTS, {

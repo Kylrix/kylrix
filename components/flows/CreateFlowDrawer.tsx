@@ -32,7 +32,7 @@ export function CreateFlowDrawer({ onClose, onCreated, draftId: draftIdProp, ini
       activeWorkspace.role !== 'member'
   );
 
-  const [draftId] = useState(() => draftIdProp || `draft-${ulid()}`);
+  const [draftId] = useState(() => draftIdProp || ulid());
   const [title, setTitle] = useState(initialDraft?.title || '');
   const [description, setDescription] = useState(initialDraft?.description || '');
   const [niche, setNiche] = useState<typeof NICHES[number]>((initialDraft?.niche as any) || 'workspace');

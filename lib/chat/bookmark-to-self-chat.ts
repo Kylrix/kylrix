@@ -53,7 +53,7 @@ export async function appendBookmarkIndex(
 ): Promise<BookmarkIndexEntry> {
   const row: BookmarkIndexEntry = {
     ...entry,
-    id: entry.id || `bm_${ulid()}`,
+    id: entry.id || ulid(),
     createdAt: new Date().toISOString(),
   };
   const existing = (await LocalEngine.cacheGet<BookmarkIndexEntry[]>(BOOKMARKS_INDEX_CACHE).catch(() => null)) || [];
@@ -116,7 +116,7 @@ export function bookmarkEntryFromMessage(
       (payload.metadata?.source as BookmarkIndexEntry['source'] | undefined) ||
       bookmarkSourceFromKind(kind, objectId);
     return {
-      id: `bm_${msg.$id || msg.id}`,
+      id: String(msg.$id || msg.id),
       userId,
       kind,
       objectId: objectId || href || '',

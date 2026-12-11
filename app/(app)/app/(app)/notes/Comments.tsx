@@ -10,6 +10,7 @@ import { useDataNexus } from '@/context/DataNexusContext';
 import { getEcosystemUrl } from '@/constants/ecosystem';
 import { Menu, MenuItem, ListItemIcon } from '@/lib/openbricks/primitives';
 import NoteReactions from './NoteReactions';
+import { ulid } from '@/lib/utils/ulid';
 
 export interface Comments {
   $id: string;
@@ -51,7 +52,7 @@ async function createComment(
   isEncrypted?: boolean,
 ): Promise<Comments> {
   return {
-    $id: `comment_${Date.now()}`,
+    $id: ulid(),
     userId: 'guest',
     noteId,
     parentCommentId,

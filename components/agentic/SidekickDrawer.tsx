@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { X, Sparkles, FileText, ListChecks, Map as MapIcon, Lightbulb, Send, Paperclip, Target, FormInput, Tag, Copy, FolderKanban, ShieldAlert, FileCode, Calendar, Bot, Layers, Trash2 } from 'lucide-react';
 import { Drawer, Box } from '@/lib/openbricks/primitives';
 import { LocalEngine } from '@/lib/services/LocalEngine';
+import { ulid } from '@/lib/utils/ulid';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useNotes } from '@/context/NotesContext';
 import { useTask } from '@/context/TaskContext';
@@ -271,8 +272,8 @@ export function SidekickDrawer({
             setSessionId(res.sessionId);
             void loadSidekickAttachments(res.sessionId);
             const newMsgs: ChatMsg[] = [
-              { id: `u_${Date.now()}`, role: 'user', content: `Analyze ${target.type} ${target.title || target.id}` },
-              { id: `a_${Date.now()}`, role: 'assistant', content: JSON.stringify(res.result) },
+              { id: ulid(), role: 'user', content: `Analyze ${target.type} ${target.title || target.id}` },
+              { id: ulid(), role: 'assistant', content: JSON.stringify(res.result) },
             ];
             setMessages(newMsgs);
             await LocalEngine.cacheSet(`sidekick:chat:${target.type}:${target.id}`, newMsgs).catch(()=>{});
@@ -353,7 +354,7 @@ export function SidekickDrawer({
         } as any);
         toast.success(`Goal created: ${task?.title || formattedTitle}`);
         const assistantMsg: ChatMsg = {
-          id: `a_${Date.now()}`,
+          id: ulid(),
           role: 'assistant',
           content: `🎯 **Created Goal:** **"${task?.title || formattedTitle}"**\n\n- **Status:** To Do\n- **Linked Object:** ${target.type} (${target.title || target.id})`,
         };
@@ -379,7 +380,7 @@ export function SidekickDrawer({
         });
         toast.success(`Form created: ${newForm.title}`);
         const assistantMsg: ChatMsg = {
-          id: `a_${Date.now()}`,
+          id: ulid(),
           role: 'assistant',
           content: `📝 **Created Form:** **"${newForm.title}"**\n\n- **Description:** ${newForm.description}\n- **Questions:** ${Array.isArray(generated.fields) ? generated.fields.length : 2} dynamic fields created based on ${target.type}.`,
         };
@@ -398,7 +399,7 @@ export function SidekickDrawer({
         });
         toast.success(`Idea created: ${newNote.title}`);
         const assistantMsg: ChatMsg = {
-          id: `a_${Date.now()}`,
+          id: ulid(),
           role: 'assistant',
           content: `💡 **Created Idea:** **"${newNote.title}"**\n\nSaved to Ideas with relevant context from this ${target.type}.`,
         };
@@ -445,7 +446,7 @@ export function SidekickDrawer({
     setSending(true);
     setError(null);
 
-    const userMsg: ChatMsg = { id: `u_${Date.now()}`, role: 'user', content: trimmed };
+    const userMsg: ChatMsg = { id: ulid(), role: 'user', content: trimmed };
     const next = [...messages, userMsg];
     setMessages(next);
     setInput('');

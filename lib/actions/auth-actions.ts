@@ -169,7 +169,7 @@ async function mirrorPasskeyIntoBetterAuth(entry: {
     return existing[0].id;
   }
 
-  const id = `pk_${ulid()}`;
+  const id = ulid();
   await db.insert(schema.passkey).values({
     id,
     name: entry.name || null,

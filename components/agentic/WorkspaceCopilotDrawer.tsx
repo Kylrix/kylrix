@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Drawer, Box } from '@/lib/openbricks/primitives';
 import { LocalEngine } from '@/lib/services/LocalEngine';
+import { ulid } from '@/lib/utils/ulid';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useNotes } from '@/context/NotesContext';
 import { useTask } from '@/context/TaskContext';
@@ -592,7 +593,7 @@ export function WorkspaceCopilotDrawer({
     setSending(true);
     setError(null);
     setInput('');
-    const optimisticId = `local_${Date.now()}`;
+    const optimisticId = ulid();
     const optimistic: CopilotMessage = {
       id: optimisticId,
       role: 'user',
@@ -616,7 +617,7 @@ export function WorkspaceCopilotDrawer({
           onlineExecutor: async () => ({ success: false, error: 'offline' }),
         });
         const offlineReply: CopilotMessage = {
-          id: `offline_${Date.now()}`,
+          id: ulid(),
           role: 'assistant',
           content: executionResult.response,
           mode: executionResult.mode,

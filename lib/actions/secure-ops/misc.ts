@@ -360,7 +360,7 @@ export async function createVaultCredentialSecure(data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
 
-  const id = data?.$id || data?.id || `cred_${ulid()}`;
+  const id = data?.$id || data?.id || ulid();
   const { assertContentLimit, CONTENT_LIMITS } = await import('@/lib/limits/content-limits');
   assertContentLimit(data?.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
   const { upsertVaultItemTurso } = await import('@/lib/actions/turso-ops');
@@ -436,7 +436,7 @@ export async function createVaultTotpSecure(data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor?.$id) throw new Error('Unauthorized');
 
-  const id = data?.$id || data?.id || `totp_${ulid()}`;
+  const id = data?.$id || data?.id || ulid();
   const { upsertTotpSecretTurso } = await import('@/lib/actions/turso-ops');
   const result = await upsertTotpSecretTurso({
     ...data,

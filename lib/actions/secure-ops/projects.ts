@@ -158,7 +158,7 @@ export async function submitPublicFormDataSecure(input: {
   const submitter = await getActor().catch(() => null);
   const submitterId = submitter?.$id || null;
 
-  const submissionId = `sub_${ulid()}`;
+  const submissionId = ulid();
   const nowIso = new Date().toISOString();
 
   const payloadStr = typeof input.payload === 'object' && input.payload !== null

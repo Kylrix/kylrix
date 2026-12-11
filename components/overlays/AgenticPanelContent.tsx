@@ -850,9 +850,9 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
       if (!sessionIdForSend && user?.$id) {
         sessionIdForSend = await ensureSessionForWorkspace();
       }
-      const userMsgId = `msg_u_${ulid()}`;
+      const userMsgId = ulid();
       appendMessage('user', promptWithAttachment, { syncStatus: 'pending', id: userMsgId });
-      const draftSessionId = sessionIdForSend || `session_${Date.now()}`;
+      const draftSessionId = sessionIdForSend || ulid();
       if (user?.$id) {
         void AgenticSessionLocalStore.appendMessages(
           user.$id,

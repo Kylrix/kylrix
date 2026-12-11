@@ -6,6 +6,7 @@ import { Box, Chip, Stack, Typography } from '@/lib/openbricks/primitives';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useDataNexus } from '@/context/DataNexusContext';
 import { Query } from '@/lib/data';
+import { ulid } from '@/lib/utils/ulid';
 export enum TargetType {
   NOTE = 'note',
   COMMENT = 'comment',
@@ -26,7 +27,7 @@ async function listReactions(_queries?: any[]): Promise<{ rows: Reactions[] }> {
 
 async function createReaction(params: Partial<Reactions>): Promise<Reactions> {
   return {
-    $id: `react_${Date.now()}`,
+    $id: ulid(),
     userId: params.userId || 'guest',
     targetId: params.targetId || '',
     targetType: params.targetType || TargetType.NOTE,

@@ -6,6 +6,7 @@
 import type { AgenticMessageBlock } from './message-blocks';
 import type { TypeIntelKind } from '@/lib/agentic/type-intel-kinds';
 import { TYPE_INTEL_KINDS } from '@/lib/agentic/type-intel-kinds';
+import { ulid } from '@/lib/utils/ulid';
 import { getPublicProductName } from '@/lib/config/product-client';
 import {
   agentSessionScope,
@@ -323,7 +324,7 @@ export const AgenticSessionLocalStore = {
       if (full) return full;
     }
 
-    const sessionId = `kylie_hangout_${userId}_${Date.now()}`;
+    const sessionId = ulid();
     const newSession: AgenticLocalSession = {
       id: sessionId,
       userId,
@@ -331,7 +332,7 @@ export const AgenticSessionLocalStore = {
       context: 'Kylie Assistant — Ecosystem AI assistant with full tool access, idea/task management, and natural guidance.',
       chatHistory: [
         {
-          id: `msg_welcome_${Date.now()}`,
+          id: ulid(),
           role: 'assistant',
           content: `Hey there! I'm **Kylie**, your AI assistant for ${getPublicProductName()}. I can help you write ideas, organize tasks, run system workflows, search your workspace, or answer questions. What are we working on today?`,
           syncStatus: 'synced',

@@ -1,5 +1,6 @@
 import { MCP_ID_INPUT, MCP_LIMIT_INPUT, mcpItemsOutput } from './common';
 import { z } from 'zod';
+import { ulid } from '@/lib/utils/ulid';
 
 export const flowCreateInputZod = z.object({
   title: z.string().min(1).optional(),
@@ -34,7 +35,7 @@ export function resolveFlowCreateFields(body: Record<string, unknown>) {
     throw new Error('name required');
   }
   return {
-    id: body.id != null ? String(body.id) : `flow_${Date.now()}`,
+    id: body.id != null ? String(body.id) : ulid(),
     name,
     description: String(body.description || ''),
     niche: String(body.category || body.niche || 'workspace'),

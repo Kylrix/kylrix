@@ -77,7 +77,7 @@ export default function RulesDrawer({ open, onClose, userId }: { open: boolean; 
         ? { type: 'notify', message: message.trim() || `Automation: ${name.trim()}` }
         : { type: 'create_note', noteTitle: message.trim() || name.trim() };
     const rule: AutomationRule = {
-      id: `rule_${ulid()}`,
+      id: ulid(),
       name: name.trim(),
       enabled: true,
       trigger,

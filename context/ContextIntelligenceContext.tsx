@@ -38,7 +38,7 @@ export function ContextIntelligenceProvider({ children }: { children: ReactNode 
       if (stored) {
         setActiveSessionId(stored);
       } else {
-        const newId = `session_${ulid()}`;
+        const newId = ulid();
         setActiveSessionId(newId);
         await LocalEngine.cacheSet(LOCAL_SESSION_KEY, newId);
       }

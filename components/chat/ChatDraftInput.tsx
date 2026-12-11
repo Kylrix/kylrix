@@ -109,7 +109,7 @@ export const ChatDraftInput = React.memo(function ChatDraftInput({
           expiresAt,
           isEncrypted: true,
           sendObject: { kind: 'note' },
-        }) || { $id: `sec_${Date.now()}` };
+        }) || { $id: ulid() };
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
         const url = `${origin}/idea/${note.$id}/${titleEnc.key}`;
         try {

@@ -27,6 +27,7 @@ import { Drawer, useTheme, useMediaQuery } from '@/lib/openbricks/primitives';
 import { FormsService } from '@/lib/services/forms';
 import { DraftsService, FormDraft } from '@/lib/services/drafts';
 import { Forms } from '@/lib/data';
+import { ulid } from '@/lib/utils/ulid';
 type FormsStatus = 'draft' | 'published' | 'archived';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useDataNexus } from '@/context/DataNexusContext';
@@ -432,7 +433,7 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
   }, [title, description, status, fields, open, isRestored, form, initialDraft]);
 
   const addField = () => {
-    const id = `field_${Date.now()}`;
+    const id = ulid();
     setFields([
       ...fields,
       {
@@ -510,7 +511,7 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
       isMultiple,
     };
 
-    const targetId = form?.$id || initialDraft?.id || `form_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const targetId = form?.$id || initialDraft?.id || ulid();
     const iso = new Date().toISOString();
     const isCustomWorkspace = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
 
@@ -593,8 +594,8 @@ export default function FormDialog({ open, onClose, form, initialDraft, onSaved 
     if (generated.title) setTitle(generated.title);
     if (generated.description) setDescription(generated.description);
     if (Array.isArray(generated.fields) && generated.fields.length > 0) {
-      const formattedFields = generated.fields.map((f: any, idx: number) => ({
-        id: f.id || `field_${Date.now()}_${idx}`,
+      const formattedFields = generated.fields.map((f: any) => ({
+        id: f.id || ulid(),
         label: f.label || 'Question',
         type: f.type || 'text',
         required: Boolean(f.required),

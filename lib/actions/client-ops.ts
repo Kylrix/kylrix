@@ -1,6 +1,7 @@
 'use client';
 
 import { account } from '@/lib/data';
+import { ulid } from '@/lib/utils/ulid';
 import {
   createNoteSecure,
   updateNoteSecure,
@@ -149,7 +150,7 @@ function resolveNoteWorkspaceId(data: any): string | null {
 }
 
 export async function createNote(data: any) {
-  const noteId = data?.$id || data?.id || `note_${Date.now()}`;
+  const noteId = data?.$id || data?.id || ulid();
   let userId = data?.userId || data?.creatorId;
   if (!userId && typeof window !== 'undefined') {
     try {
@@ -209,7 +210,7 @@ export async function deleteNote(noteId: string) {
 
 // --- Goals CRUD ---
 export async function createGoal(data: any) {
-  const goalId = data?.$id || data?.id || `goal_${Date.now()}`;
+  const goalId = data?.$id || data?.id || ulid();
 
   const jwt = await getJwt();
   if (jwt) {
@@ -359,7 +360,7 @@ export async function removeObjectFromProject(objectId: string) {
 
 // --- Forms CRUD ---
 export async function createForm(data: any, opts?: { skipPending?: boolean }) {
-  const formId = data?.$id || data?.id || `form_${Date.now()}`;
+  const formId = data?.$id || data?.id || ulid();
   const payload = { ...data, $id: formId, id: formId };
   if (!opts?.skipPending) {
     try {
@@ -412,7 +413,7 @@ export async function batchTrashFormSubmissions(formId: string, submissionIds: s
 
 // --- Events CRUD ---
 export async function createEvent(data: any, opts?: { skipPending?: boolean }) {
-  const eventId = data?.$id || data?.id || `event_${Date.now()}`;
+  const eventId = data?.$id || data?.id || ulid();
   const payload = { ...data, $id: eventId, id: eventId };
   if (!opts?.skipPending) {
     try {

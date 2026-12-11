@@ -104,7 +104,7 @@ export class PatternMatcher {
       } else {
         const baseConfidence = 0.65 * boost;
         this.patterns.set(key, {
-          id: `pat_${ulid()}`,
+          id: ulid(),
           patternKey: key,
           patternType: 'autocomplete',
           ngram: prefix,

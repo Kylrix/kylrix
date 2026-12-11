@@ -441,8 +441,8 @@ If the target is ambiguous, ask the user to clarify or list the available titles
   })();
   if (explicitTool) {
     const userVisibleMessage = String(prompt || '').trim().slice(0, 500);
-    const userMessageId = `msg_u_${ulid()}`;
-    const conversationId = `msg_a_${ulid()}`;
+    const userMessageId = ulid();
+    const conversationId = ulid();
     // Persist explicit user intent as history before returning toolCall
     try {
       if (historyEnabled) {
@@ -631,8 +631,8 @@ ${lifetimeMemoryContext}
   const userVisibleMessage = extractVisibleUserMessage(
     prompt,
     options?.userMessage || pageContext?.userMessage);
-  const userMessageId = `msg_u_${ulid()}`;
-  const conversationId = `msg_a_${ulid()}`;
+  const userMessageId = ulid();
+  const conversationId = ulid();
 
   // 3. Compact and update session data
   if (historyEnabled) {

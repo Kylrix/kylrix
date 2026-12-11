@@ -116,7 +116,7 @@ async function fireAction(uid: string, rule: AutomationRule, fireKey: string): P
   if (rule.action.type === 'create_note') {
     const { ulid } = await import('@/lib/utils/ulid');
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
-    const noteId = `note_${ulid()}`;
+    const noteId = ulid();
     const nowIso = new Date().toISOString();
     const title = (rule.action.noteTitle || rule.name).replace('{id}', subject);
     const notePayload = {

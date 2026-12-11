@@ -299,7 +299,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
         content,
         tags,
       }).catch(async () => {
-        const fallbackId = `note_${ulid()}`;
+        const fallbackId = ulid();
         const localDoc = {
           $id: fallbackId,
           id: fallbackId,
@@ -555,7 +555,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
           category: args.category || 'general',
         }
       ).catch(async () => {
-        const id = `goal_${ulid()}`;
+        const id = ulid();
         const localDoc = {
           $id: id,
           id,
@@ -696,7 +696,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
         description: String(args.description || ''),
         isAgentic: Boolean(args.isAgentic),
       }).catch(async () => {
-        const id = `ws_${ulid()}`;
+        const id = ulid();
         const localWs = {
           $id: id,
           id,
@@ -824,7 +824,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
         endAt,
         description: args.description || '',
       }).catch(async () => {
-        const id = `event_${ulid()}`;
+        const id = ulid();
         const localDoc = {
           $id: id,
           id,
@@ -942,7 +942,7 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
         threadId,
         content: text,
       }).catch(async () => {
-        return { id: `msg_${Date.now()}`, content: text };
+        return { id: ulid(), content: text };
       });
 
       return formatResult(

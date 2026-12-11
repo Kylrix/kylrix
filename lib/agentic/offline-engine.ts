@@ -141,7 +141,7 @@ export async function executeDeterministicOfflineIntent(
   // 1. Create Note
   if (intent.verb === 'create' && intent.entity === 'note') {
     const rawTitle = intent.argument || 'Untitled Idea';
-    const noteId = `note_${ulid()}`;
+    const noteId = ulid();
     const nowIso = new Date().toISOString();
     const isCustomWs = wsId !== 'personal' && wsId !== 'inbox' && wsId !== 'default';
 
@@ -190,7 +190,7 @@ export async function executeDeterministicOfflineIntent(
   // 2. Create Goal
   if (intent.verb === 'create' && intent.entity === 'goal') {
     const rawTitle = intent.argument || 'New Goal';
-    const goalId = `goal_${ulid()}`;
+    const goalId = ulid();
     const nowIso = new Date().toISOString();
     const isCustomWs = wsId !== 'personal' && wsId !== 'inbox' && wsId !== 'default';
 

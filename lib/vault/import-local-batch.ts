@@ -50,7 +50,7 @@ const kickInflight = new Set<string>();
 const lifecycleInstalled = new Set<string>();
 
 export async function startImportBatch(userId: string): Promise<string> {
-  const batchId = `imp_${ulid().replace(/-/g, '')}`;
+  const batchId = ulid();
   const meta: ImportBatchMeta = {
     batchId,
     userId,

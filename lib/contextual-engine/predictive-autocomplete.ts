@@ -47,7 +47,7 @@ export class PredictiveAutocompleteEngine {
 
       for (const m of matches) {
         suggestions.push({
-          id: `sug_${ulid()}`,
+          id: ulid(),
           text: m.completion,
           type: 'inline_completion',
           confidence: m.confidence,

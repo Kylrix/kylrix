@@ -63,7 +63,7 @@ export function createSseStream(req: NextRequest, endpointPrefix = MCP_SSE_ENDPO
     });
   }
 
-  const sessionId = `mcp_sess_${ulid()}`;
+  const sessionId = ulid();
 
   let streamTimeout: NodeJS.Timeout | null = null;
 

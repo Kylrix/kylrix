@@ -877,7 +877,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     async (title: string, summary?: string): Promise<WorkspaceItem | null> => {
       try {
         const inviteCode = ulid();
-        const wsId = `ws_${ulid()}`;
+        const wsId = ulid();
         const localCreated = {
           $id: wsId,
           id: wsId,

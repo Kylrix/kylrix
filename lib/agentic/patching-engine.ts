@@ -206,7 +206,7 @@ export function applyFormPatch(
 
     if (patch.action === 'add') {
       const newField: FormField = {
-        id: patch.field?.id || `field_${ulid()}`,
+        id: patch.field?.id || ulid(),
         label: patch.field?.label || 'New Question',
         type: patch.field?.type || 'text',
         required: Boolean(patch.field?.required),
