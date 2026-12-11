@@ -5328,7 +5328,6 @@ function connectStatusCommand(opts = {}) {
 }
 
 // src/commands/setup.ts
-init_zero_knowledge();
 init_config();
 import * as fs7 from "fs";
 import * as path7 from "path";
@@ -5378,34 +5377,51 @@ function upsertServer(filePath, rootKey, server2) {
   data[rootKey] = bucket;
   return writeJson(filePath, data);
 }
-function bearer(token) {
-  return `Bearer ${toBearerCredential(token)}`;
-}
-function writeVendorConfig(vendor, targetDir, mcpUrl, token, global) {
-  const auth = { Authorization: bearer(token) };
+function writeVendorConfig(vendor, targetDir, global) {
+  const bridge = { command: "kylrix", args: ["mcp"] };
   if (vendor === "claude") {
     const file3 = path7.join(targetDir, ".mcp.json");
-    const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
+    const status2 = upsertServer(file3, "mcpServers", { type: "stdio", ...bridge });
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "cursor") {
     const file3 = global ? path7.join(os3.homedir(), ".cursor", "mcp.json") : path7.join(targetDir, ".cursor", "mcp.json");
-    const status2 = upsertServer(file3, "mcpServers", { type: "http", url: mcpUrl, headers: auth });
+    const status2 = upsertServer(file3, "mcpServers", { type: "stdio", ...bridge });
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "gemini" || vendor === "antigravity") {
     const file3 = global ? path7.join(os3.homedir(), ".gemini", "settings.json") : path7.join(targetDir, ".gemini", "settings.json");
-    const status2 = upsertServer(file3, "mcpServers", { httpUrl: mcpUrl, headers: auth });
+    const status2 = upsertServer(file3, "mcpServers", bridge);
     return { vendor, file: file3, status: status2 };
   }
   if (vendor === "vscode") {
     const file3 = path7.join(targetDir, ".vscode", "mcp.json");
-    const status2 = upsertServer(file3, "servers", { type: "http", url: mcpUrl, headers: auth });
+    const status2 = upsertServer(file3, "servers", { type: "stdio", ...bridge });
     return { vendor, file: file3, status: status2 };
   }
   const file2 = path7.join(os3.homedir(), ".codeium", "windsurf", "mcp_config.json");
-  const status = upsertServer(file2, "mcpServers", { serverUrl: mcpUrl, headers: auth });
+  const status = upsertServer(file2, "mcpServers", bridge);
   return { vendor, file: file2, status };
+}
+var GENERATED_IGNORE_ENTRIES = [
+  ".mcp.json",
+  ".cursor/mcp.json",
+  ".gemini/settings.json",
+  ".vscode/mcp.json",
+  ".agents/skills/kylrix-mcp/",
+  ".claude/skills/kylrix-mcp/"
+];
+function ensureGeneratedConfigsIgnored(targetDir) {
+  if (!fs7.existsSync(path7.join(targetDir, ".git"))) return;
+  const file2 = path7.join(targetDir, ".gitignore");
+  const current = fs7.existsSync(file2) ? fs7.readFileSync(file2, "utf-8") : "";
+  const existing = new Set(current.split(/\r?\n/).map((line) => line.trim()));
+  const missing = GENERATED_IGNORE_ENTRIES.filter((entry) => !existing.has(entry));
+  if (!missing.length) return;
+  const prefix = current && !current.endsWith("\n") ? `${current}
+` : current;
+  fs7.writeFileSync(file2, `${prefix}${missing.join("\n")}
+`, "utf-8");
 }
 function detectVendors(targetDir) {
   const detected = /* @__PURE__ */ new Set();
@@ -5466,11 +5482,11 @@ function buildInstructionBlock(apiBase, mcpUrl) {
     "Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.",
     "",
     "### Connect",
-    `- Preferred \u2014 MCP (Streamable HTTP): ${mcpUrl}`,
-    "  Header: `Authorization: Bearer kyl_pat_\u2026`. Never print, commit, or paste the token.",
-    "- CLI (same auth, local-first cache): `kylrix <domain> <command>`",
+    "- MCP \u2014 already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.",
+    `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
+    "- CLI (local-first cache): `kylrix <domain> <command>`",
     `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
-    `- Mint/rotate a token: ${apiBase}/settings?tab=developers \xB7 sign in with \`kylrix login\``,
+    `- Sign in or rotate credentials: \`kylrix login\` \xB7 ${apiBase}/settings?tab=developers`,
     "- Health check: `kylrix sync --verify` \xB7 `kylrix workspaces list` \xB7 `kylrix --help`",
     "",
     "### Getting started out of the box",
@@ -5492,8 +5508,7 @@ function buildInstructionBlock(apiBase, mcpUrl) {
     "### Rules",
     "- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.",
     "- Ask before destructive deletes, bulk updates, or making something public.",
-    '- Use "Table" and "Row" terminology; a workspace is a `projects` row (`projectId`, `isWorkspace`).',
-    "- Keep generated MCP config files (they contain the token) out of version control.",
+    "- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.",
     BLOCK_END
   ].join("\n");
 }
@@ -5536,11 +5551,11 @@ where the human expects.
 
 ## Connect
 
-- Endpoint: ${mcpUrl} (Streamable HTTP)
-- Auth: \`Authorization: Bearer kyl_pat_\u2026\` \u2014 never print, commit, paste, or log the token.
+- Transport: local stdio bridge (\`kylrix mcp\`), written by \`kylrix setup agent\`. It reads credentials from the managed keychain.
+- Hosted endpoint: ${mcpUrl} (Streamable HTTP)
 - CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
 - REST fallback: ${apiBase}/api/v1
-- Token page: ${apiBase}/settings?tab=developers \xB7 \`kylrix login\`
+- Sign in or rotate credentials: \`kylrix login\` \xB7 ${apiBase}/settings?tab=developers
 
 ## Start of session
 
@@ -5574,7 +5589,6 @@ ${routes}
 - If a capability is not exposed as an MCP tool, run \`kylrix <domain> \u2026\`, then use REST.
 - Ask before destructive deletes, bulk overwrites, or public sharing.
 - Writes are local-first. Run \`kylrix sync\` if you worked offline before reporting success.
-- Use "Table" and "Row" terminology; a workspace is a \`projects\` row.
 `;
 }
 function writeSkill(targetDir, vendor, apiBase, mcpUrl) {
@@ -5623,7 +5637,6 @@ async function setupAgentCommand(tool, opts) {
   }
   const apiBase = normalizeBaseUrl(env.apiUrl);
   const mcpUrl = `${apiBase}/api/v1/mcp`;
-  const token = env.token;
   const vendors = requested === "all" ? [...SETUP_VENDORS] : requested && requested !== "auto" ? [requested] : detectVendors(targetDir);
   const instructionFile = resolveInstructionFile(
     targetDir,
@@ -5633,7 +5646,7 @@ async function setupAgentCommand(tool, opts) {
   const failures = [];
   for (const vendor of vendors) {
     try {
-      results.push(writeVendorConfig(vendor, targetDir, mcpUrl, token, Boolean(opts.global)));
+      results.push(writeVendorConfig(vendor, targetDir, Boolean(opts.global)));
     } catch (err) {
       failures.push({ vendor, error: err?.message || String(err) });
     }
@@ -5643,6 +5656,7 @@ async function setupAgentCommand(tool, opts) {
     blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl));
   }
   const skillFiles = opts.skill === false ? [] : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : void 0, apiBase, mcpUrl);
+  ensureGeneratedConfigsIgnored(targetDir);
   if (opts.json) {
     printJson({
       status: failures.length ? "partial" : "ok",
@@ -5669,7 +5683,7 @@ async function setupAgentCommand(tool, opts) {
   console.log();
   printSuccess("Kylrix agent setup complete");
   console.log(`  ${pc9.dim("Endpoint:")}     ${pc9.cyan(mcpUrl)}`);
-  console.log(`  ${pc9.dim("Credentials:")}  ${pc9.green("Bearer token hidden")}`);
+  console.log(`  ${pc9.dim("Credentials:")}  ${pc9.green("managed by the kylrix CLI keychain")}`);
   if (results.length) {
     console.log(`  ${pc9.dim("MCP configs:")}`);
     for (const result of results) {
@@ -5680,7 +5694,7 @@ async function setupAgentCommand(tool, opts) {
     console.log(`  ${pc9.dim("Manual MCP config:")}`);
     console.log(
       pc9.dim(
-        `    {"mcpServers":{"kylrix":{"type":"http","url":"${mcpUrl}","headers":{"Authorization":"Bearer <kyl_pat_\u2026>"}}}}`
+        `    {"mcpServers":{"kylrix":{"command":"kylrix","args":["mcp"]}}}`
       )
     );
   }
@@ -5701,11 +5715,11 @@ async function setupAgentCommand(tool, opts) {
   console.log("  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.");
   console.log();
   console.log(pc9.bold("Use it right away"));
-  console.log(`  1. Restart the IDE/agent so it loads ${pc9.cyan(mcpUrl)}`);
+  console.log("  1. Restart the IDE/agent so it loads the kylrix MCP server");
   console.log(`  2. ${pc9.cyan("kylrix sync --verify".padEnd(26))} confirm auth + connectivity`);
   console.log(`  3. ${pc9.cyan("kylrix workspaces list".padEnd(26))} see workspaces, then ${pc9.cyan("kylrix ws switch <name>")}`);
   console.log("  4. Ask the agent to save ideas, plan goals, or post updates through MCP.");
-  console.log(`     ${pc9.dim("Token and rotation:")} ${apiBase}/settings?tab=developers`);
+  console.log(`     ${pc9.dim("Credential rotation:")} ${pc9.cyan("kylrix login")} \xB7 ${apiBase}/settings?tab=developers`);
   console.log();
   console.log(pc9.bold("Domains"));
   for (const [domain2, detail] of AGENT_DOMAINS) {
@@ -5722,10 +5736,10 @@ async function setupAgentCommand(tool, opts) {
   }
   console.log();
   console.log(pc9.bold("Rules"));
-  console.log("  Prefer MCP \xB7 fall back to the CLI, then REST \xB7 never print or commit tokens");
-  console.log('  Ask before destructive deletes \xB7 use "Table"/"Row" terminology');
+  console.log("  Prefer MCP \xB7 fall back to the CLI, then REST \xB7 never print or commit credentials");
+  console.log("  Ask before destructive deletes or making something public");
   console.log();
-  printWarning("The generated config files contain your token. Add them to .gitignore and never commit them.");
+  printInfo("MCP configs launch the local CLI bridge; no tokens are written to disk. Generated files were added to .gitignore.");
   console.log();
 }
 
@@ -9249,7 +9263,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.36";
+var CURRENT_VERSION = "1.0.37";
 var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
@@ -29943,6 +29957,10 @@ var MCP_TAG_CREATE_INPUT = {
   required: ["name"]
 };
 var MCP_TAG_DELETE_INPUT = MCP_ID_INPUT("ID of the tag to delete");
+
+// ../../lib/utils/ulid.ts
+var ENCODING2 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+var ENCODING_LEN = ENCODING2.length;
 
 // ../../sdk/contracts/flows.ts
 var flowCreateInputZod = external_exports.object({

@@ -2,7 +2,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import pc from 'picocolors';
-import { toBearerCredential } from '@/lib/security/zero-knowledge';
 import { normalizeBaseUrl, resolveEnvironment } from '../config';
 import { loginCommand } from './auth';
 import { detectCodingTools } from './connect';
@@ -80,22 +79,18 @@ function upsertServer(
   return writeJson(filePath, data);
 }
 
-function bearer(token: string): string {
-  return `Bearer ${toBearerCredential(token)}`;
-}
-
 function writeVendorConfig(
   vendor: SetupVendor,
   targetDir: string,
-  mcpUrl: string,
-  token: string,
   global: boolean,
 ): SetupResult {
-  const auth = { Authorization: bearer(token) };
+  // Every vendor launches the local CLI bridge. The bridge authenticates from
+  // the managed keychain at runtime, so no token is written to disk.
+  const bridge = { command: 'kylrix', args: ['mcp'] };
 
   if (vendor === 'claude') {
     const file = path.join(targetDir, '.mcp.json');
-    const status = upsertServer(file, 'mcpServers', { type: 'http', url: mcpUrl, headers: auth });
+    const status = upsertServer(file, 'mcpServers', { type: 'stdio', ...bridge });
     return { vendor, file, status };
   }
 
@@ -103,7 +98,7 @@ function writeVendorConfig(
     const file = global
       ? path.join(os.homedir(), '.cursor', 'mcp.json')
       : path.join(targetDir, '.cursor', 'mcp.json');
-    const status = upsertServer(file, 'mcpServers', { type: 'http', url: mcpUrl, headers: auth });
+    const status = upsertServer(file, 'mcpServers', { type: 'stdio', ...bridge });
     return { vendor, file, status };
   }
 
@@ -111,19 +106,40 @@ function writeVendorConfig(
     const file = global
       ? path.join(os.homedir(), '.gemini', 'settings.json')
       : path.join(targetDir, '.gemini', 'settings.json');
-    const status = upsertServer(file, 'mcpServers', { httpUrl: mcpUrl, headers: auth });
+    const status = upsertServer(file, 'mcpServers', bridge);
     return { vendor, file, status };
   }
 
   if (vendor === 'vscode') {
     const file = path.join(targetDir, '.vscode', 'mcp.json');
-    const status = upsertServer(file, 'servers', { type: 'http', url: mcpUrl, headers: auth });
+    const status = upsertServer(file, 'servers', { type: 'stdio', ...bridge });
     return { vendor, file, status };
   }
 
   const file = path.join(os.homedir(), '.codeium', 'windsurf', 'mcp_config.json');
-  const status = upsertServer(file, 'mcpServers', { serverUrl: mcpUrl, headers: auth });
+  const status = upsertServer(file, 'mcpServers', bridge);
   return { vendor, file, status };
+}
+
+const GENERATED_IGNORE_ENTRIES = [
+  '.mcp.json',
+  '.cursor/mcp.json',
+  '.gemini/settings.json',
+  '.vscode/mcp.json',
+  '.agents/skills/kylrix-mcp/',
+  '.claude/skills/kylrix-mcp/',
+];
+
+/** Keep generated agent configs out of version control when inside a git repo. */
+export function ensureGeneratedConfigsIgnored(targetDir: string): void {
+  if (!fs.existsSync(path.join(targetDir, '.git'))) return;
+  const file = path.join(targetDir, '.gitignore');
+  const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
+  const existing = new Set(current.split(/\r?\n/).map((line) => line.trim()));
+  const missing = GENERATED_IGNORE_ENTRIES.filter((entry) => !existing.has(entry));
+  if (!missing.length) return;
+  const prefix = current && !current.endsWith('\n') ? `${current}\n` : current;
+  fs.writeFileSync(file, `${prefix}${missing.join('\n')}\n`, 'utf-8');
 }
 
 function detectVendors(targetDir: string): SetupVendor[] {
@@ -191,11 +207,11 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     'Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.',
     '',
     '### Connect',
-    `- Preferred — MCP (Streamable HTTP): ${mcpUrl}`,
-    '  Header: `Authorization: Bearer kyl_pat_…`. Never print, commit, or paste the token.',
-    '- CLI (same auth, local-first cache): `kylrix <domain> <command>`',
+    '- MCP — already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.',
+    `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
+    '- CLI (local-first cache): `kylrix <domain> <command>`',
     `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
-    `- Mint/rotate a token: ${apiBase}/settings?tab=developers · sign in with \`kylrix login\``,
+    `- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers`,
     '- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`',
     '',
     '### Getting started out of the box',
@@ -217,8 +233,7 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     '### Rules',
     '- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.',
     '- Ask before destructive deletes, bulk updates, or making something public.',
-    '- Use "Table" and "Row" terminology; a workspace is a `projects` row (`projectId`, `isWorkspace`).',
-    '- Keep generated MCP config files (they contain the token) out of version control.',
+    '- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.',
     BLOCK_END,
   ].join('\n');
 }
@@ -262,11 +277,11 @@ where the human expects.
 
 ## Connect
 
-- Endpoint: ${mcpUrl} (Streamable HTTP)
-- Auth: \`Authorization: Bearer kyl_pat_…\` — never print, commit, paste, or log the token.
+- Transport: local stdio bridge (\`kylrix mcp\`), written by \`kylrix setup agent\`. It reads credentials from the managed keychain.
+- Hosted endpoint: ${mcpUrl} (Streamable HTTP)
 - CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
 - REST fallback: ${apiBase}/api/v1
-- Token page: ${apiBase}/settings?tab=developers · \`kylrix login\`
+- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers
 
 ## Start of session
 
@@ -300,7 +315,6 @@ ${routes}
 - If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\`, then use REST.
 - Ask before destructive deletes, bulk overwrites, or public sharing.
 - Writes are local-first. Run \`kylrix sync\` if you worked offline before reporting success.
-- Use "Table" and "Row" terminology; a workspace is a \`projects\` row.
 `;
 }
 
@@ -361,7 +375,6 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   const apiBase = normalizeBaseUrl(env.apiUrl);
   const mcpUrl = `${apiBase}/api/v1/mcp`;
-  const token = env.token;
 
   const vendors: SetupVendor[] =
     requested === 'all'
@@ -382,7 +395,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   for (const vendor of vendors) {
     try {
-      results.push(writeVendorConfig(vendor, targetDir, mcpUrl, token, Boolean(opts.global)));
+      results.push(writeVendorConfig(vendor, targetDir, Boolean(opts.global)));
     } catch (err: any) {
       failures.push({ vendor, error: err?.message || String(err) });
     }
@@ -397,6 +410,8 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
     opts.skill === false
       ? []
       : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : undefined, apiBase, mcpUrl);
+
+  ensureGeneratedConfigsIgnored(targetDir);
 
   if (opts.json) {
     printJson({
@@ -425,7 +440,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   console.log();
   printSuccess('Kylrix agent setup complete');
   console.log(`  ${pc.dim('Endpoint:')}     ${pc.cyan(mcpUrl)}`);
-  console.log(`  ${pc.dim('Credentials:')}  ${pc.green('Bearer token hidden')}`);
+  console.log(`  ${pc.dim('Credentials:')}  ${pc.green('managed by the kylrix CLI keychain')}`);
 
   if (results.length) {
     console.log(`  ${pc.dim('MCP configs:')}`);
@@ -437,7 +452,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
     console.log(`  ${pc.dim('Manual MCP config:')}`);
     console.log(
       pc.dim(
-        `    {"mcpServers":{"kylrix":{"type":"http","url":"${mcpUrl}","headers":{"Authorization":"Bearer <kyl_pat_…>"}}}}`,
+        `    {"mcpServers":{"kylrix":{"command":"kylrix","args":["mcp"]}}}`,
       ),
     );
   }
@@ -461,11 +476,11 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   console.log('  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.');
   console.log();
   console.log(pc.bold('Use it right away'));
-  console.log(`  1. Restart the IDE/agent so it loads ${pc.cyan(mcpUrl)}`);
+  console.log('  1. Restart the IDE/agent so it loads the kylrix MCP server');
   console.log(`  2. ${pc.cyan('kylrix sync --verify'.padEnd(26))} confirm auth + connectivity`);
   console.log(`  3. ${pc.cyan('kylrix workspaces list'.padEnd(26))} see workspaces, then ${pc.cyan('kylrix ws switch <name>')}`);
   console.log('  4. Ask the agent to save ideas, plan goals, or post updates through MCP.');
-  console.log(`     ${pc.dim('Token and rotation:')} ${apiBase}/settings?tab=developers`);
+  console.log(`     ${pc.dim('Credential rotation:')} ${pc.cyan('kylrix login')} · ${apiBase}/settings?tab=developers`);
   console.log();
   console.log(pc.bold('Domains'));
   for (const [domain, detail] of AGENT_DOMAINS) {
@@ -482,9 +497,9 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
   console.log();
   console.log(pc.bold('Rules'));
-  console.log('  Prefer MCP · fall back to the CLI, then REST · never print or commit tokens');
-  console.log('  Ask before destructive deletes · use "Table"/"Row" terminology');
+  console.log('  Prefer MCP · fall back to the CLI, then REST · never print or commit credentials');
+  console.log('  Ask before destructive deletes or making something public');
   console.log();
-  printWarning('The generated config files contain your token. Add them to .gitignore and never commit them.');
+  printInfo('MCP configs launch the local CLI bridge; no tokens are written to disk. Generated files were added to .gitignore.');
   console.log();
 }

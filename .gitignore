@@ -64,6 +64,11 @@ next-env.d.ts
 # local IDE / agent CLI junk
 .antigravitycli/
 .cursor/mcp.json
+.mcp.json
+.gemini/settings.json
+.vscode/mcp.json
+.agents/skills/kylrix-mcp/
+.claude/skills/kylrix-mcp/
 
 # migrated cloud/Appwrite functions
 functions/**/node_modules/

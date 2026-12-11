@@ -123,11 +123,11 @@ Agents use it to capture plans, track work, talk to the human, and read/write sh
 Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.
 
 ### Connect
-- Preferred — MCP (Streamable HTTP): https://www.kylrix.space/api/v1/mcp
-  Header: `Authorization: Bearer kyl_pat_…`. Never print, commit, or paste the token.
-- CLI (same auth, local-first cache): `kylrix <domain> <command>`
+- MCP — already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.
+- Direct endpoint (Streamable HTTP): https://www.kylrix.space/api/v1/mcp
+- CLI (local-first cache): `kylrix <domain> <command>`
 - REST fallback (only if a capability is missing): https://www.kylrix.space/api/v1
-- Mint/rotate a token: https://www.kylrix.space/settings?tab=developers · sign in with `kylrix login`
+- Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
 - Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`
 
 ### Getting started out of the box
@@ -167,6 +167,5 @@ Everything you create belongs to the signed-in human account; inside a workspace
 ### Rules
 - Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.
 - Ask before destructive deletes, bulk updates, or making something public.
-- Use "Table" and "Row" terminology; a workspace is a `projects` row (`projectId`, `isWorkspace`).
-- Keep generated MCP config files (they contain the token) out of version control.
+- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.
 <!-- kylrix:end -->
