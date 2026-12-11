@@ -24,6 +24,58 @@ import { KYLRIX_API_V1_BASE } from '@/sdk/api';
 const RELOAD_COOKIE = 'k_rld';
 const REDIRECT_DEPTH_PARAM = '_rd';
 
+// Read-only maintenance: reads keep working; writes and server actions get a
+// retryable 503 so clients fall back to local state instead of mutating a
+// database that is being migrated or snapshotted.
+function maintenanceReadOnly(): boolean {
+  const raw = (process.env.MAINTENANCE_MODE || '').trim().toLowerCase();
+  return raw === 'read_only' || raw === 'readonly' || raw === 'true' || raw === '1';
+}
+
+const MAINTENANCE_EXEMPT_PREFIXES = [
+  '/api/auth',
+  '/api/v1/auth',
+  '/api/v1/pairing',
+  '/api/health',
+  '/api/ready',
+  '/api/webhooks',
+  '/api/billing/webhook',
+];
+
+function maintenanceExempt(pathname: string): boolean {
+  return MAINTENANCE_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function maintenanceResponse(pathname: string): NextResponse {
+  const headers = {
+    'Retry-After': '60',
+    'Cache-Control': 'no-store, max-age=0',
+    'X-Kylrix-Maintenance': 'read-only',
+  };
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: 'maintenance_read_only',
+          message: 'Writes are paused for maintenance. Your changes stay local and sync when it ends.',
+        },
+      },
+      { status: 503, headers },
+    );
+  }
+  return new NextResponse(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Maintenance</title></head>
+    <body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#0a0a0a;color:#fff;font-family:system-ui">
+      <div style="text-align:center;max-width:28rem">
+        <h1 style="font-size:1.4rem;font-weight:800;margin-bottom:.5rem">Writes paused for maintenance</h1>
+        <p style="opacity:.6;font-size:.9rem">Reads still work. Your edits stay on this device and sync when maintenance ends.</p>
+      </div>
+    </body></html>`,
+    { status: 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } },
+  );
+}
+
 // Thresholds
 const MAX_RAPID_RELOADS = 30;         // Max page loads within the window
 const RELOAD_WINDOW_MS = 5_000;       // 5-second sliding window
@@ -40,6 +92,20 @@ export function proxy(request: NextRequest) {
     pathname.includes('.')
   ) {
     return NextResponse.next();
+  }
+
+  // ── 1a. Maintenance read-only gate (before RSC/server-action fast path) ──
+  const method = request.method.toUpperCase();
+  const isWriteRequest =
+    method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+  const isServerAction = request.headers.has('Next-Action');
+
+  if (
+    (isWriteRequest || isServerAction) &&
+    !maintenanceExempt(pathname) &&
+    maintenanceReadOnly()
+  ) {
+    return maintenanceResponse(pathname);
   }
 
   // ── 1. RSC Flight Pass-Through (Instant pass-through before parsing extra params) ──

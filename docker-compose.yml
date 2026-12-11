@@ -24,7 +24,7 @@ services:
     container_name: ${KYLRIX_CONTAINER_NAME:-kylrix}
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-5003}:3000"
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-5003}:3000"
     env_file:
       - path: .env
         required: false
@@ -34,6 +34,7 @@ services:
       - HOSTNAME=0.0.0.0
       - SELFHOSTED=true
       - NAME=${NAME:-Kylrix}
+      - MAINTENANCE_MODE=${MAINTENANCE_MODE:-off}
       - TURSO_DATABASE_URL=${TURSO_DATABASE_URL:-file:/app/data/kylrix.db}
       - TURSO_AUTH_TOKEN=
       - APP_URL=${APP_URL:-http://localhost:${APP_PORT:-5003}}

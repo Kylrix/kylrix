@@ -11,6 +11,7 @@
 #   ./selfhost.sh                    # pull the published image
 #   ./selfhost.sh --build            # build this checkout locally
 #   ./selfhost.sh --sqld             # app + bundled libSQL server
+#   ./selfhost.sh --proxy --domain kylrix.example.com   # automatic HTTPS
 #   ./selfhost.sh --port 5003 --name Kylrix
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -27,6 +28,8 @@ DIM='\033[2m'
 BUILD_LOCAL=0
 NO_START=0
 SQLD_MODE=0
+PROXY_MODE=0
+DOMAIN="${DOMAIN:-}"
 PORT="${KYLRIX_PORT:-}"
 PRODUCT_NAME="${NAME:-}"
 
@@ -35,6 +38,8 @@ while [ $# -gt 0 ]; do
     --build|--from-source) BUILD_LOCAL=1 ;;
     --no-start) NO_START=1 ;;
     --sqld|--libsql-server) SQLD_MODE=1 ;;
+    --proxy|--https) PROXY_MODE=1 ;;
+    --domain) DOMAIN="${2:-}"; shift ;;
     --port) PORT="${2:-}"; shift ;;
     --name) PRODUCT_NAME="${2:-}"; shift ;;
     --pull) BUILD_LOCAL=0 ;;
@@ -91,6 +96,17 @@ cd "$INSTALL_DIR"
 if [ "$SQLD_MODE" = "1" ]; then
   COMPOSE_FILES="-f docker-compose.yml -f docker-compose.sqld.yml"
   echo -e "${CYAN}libSQL server mode: app ⇄ sqld (internal network only)${NC}"
+fi
+
+if [ "$PROXY_MODE" = "1" ]; then
+  if [ -z "$DOMAIN" ]; then
+    echo -e "${RED}Error: --proxy requires a public hostname, e.g. --domain workspace.example.com${NC}"
+    exit 1
+  fi
+  export DOMAIN
+  export APP_BIND="${APP_BIND:-127.0.0.1}"
+  COMPOSE_FILES="${COMPOSE_FILES:--f docker-compose.yml} -f docker-compose.proxy.yml"
+  echo -e "${CYAN}HTTPS proxy mode: https://${DOMAIN} (app port bound to ${APP_BIND})${NC}"
 fi
 
 if [ -n "$PORT" ]; then
@@ -158,7 +174,11 @@ fi
 
 echo ""
 echo -e "${GREEN}${BOLD}✓ ${NAME} is running${NC}"
-echo -e "  App:        ${CYAN}${BOLD}${APP_URL}${NC}"
+if [ "$PROXY_MODE" = "1" ]; then
+  echo -e "  App:        ${CYAN}${BOLD}https://${DOMAIN}${NC}"
+else
+  echo -e "  App:        ${CYAN}${BOLD}${APP_URL}${NC}"
+fi
 echo -e "  Data:       ${DIM}container volume (survives restarts and upgrades)${NC}"
 echo -e "  First step: open the app and create your account."
 echo -e "  CLI:        ${CYAN}kylrix selfhost${NC}  (points the CLI at this instance)"

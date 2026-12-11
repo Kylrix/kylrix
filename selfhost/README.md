@@ -3,6 +3,7 @@
 | File | Purpose |
 |------|---------|
 | `mint-env.sh` | Creates or updates `.env` with a local DB path, `BETTER_AUTH_SECRET`, and branding. Idempotent. |
+| `Caddyfile` | Automatic-HTTPS reverse proxy used by `docker-compose.proxy.yml`. |
 | `README.md` | This file. |
 | `SKILL.md` | Agent-facing operational notes. |
 

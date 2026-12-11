@@ -92,13 +92,16 @@ Client-side branding is compiled into the image, so a custom name builds locally
 
 ### Custom domain / HTTPS
 
-Set `APP_URL` and build locally once:
+Caddy is bundled as an optional overlay and issues/renews certificates automatically:
 
 ```bash
-APP_URL=https://workspace.example.com NAME=Acme ./selfhost.sh
+DOMAIN=workspace.example.com ./selfhost.sh --proxy
+# or: docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d
 ```
 
-Terminate TLS with your own reverse proxy (Caddy, Nginx, Cloudflare Tunnel) and forward to port `5003`.
+Point an A/AAAA record (or Cloudflare) at the host, open ports 80/443, and the app is served at `https://$DOMAIN`. `./selfhost.sh --proxy` binds the app port to `127.0.0.1` automatically; with plain Compose, set `APP_BIND=127.0.0.1` in `.env`. The overlay sets the public URL/auth base automatically and adds HSTS, `nosniff`, frame protection, and strips the `Server` header.
+
+If you already run your own proxy, set `APP_URL=https://…` and forward `X-Forwarded-Proto`; keep the app port firewalled. The stock image uses runtime URLs; if any client-side links still point elsewhere, rebuild once with the same `APP_URL`.
 
 ---
 
@@ -114,6 +117,26 @@ make clean     # remove container and data (destructive)
 ```
 
 The schema is applied automatically on every boot from `turso-schema.sql`. Already-present tables are skipped, so upgrades are safe. In libSQL server mode the app applies the same schema over HTTP once `sqld` answers.
+
+### Maintenance mode (migrations and snapshots)
+
+Set `MAINTENANCE_MODE=read_only` and restart to pause mutations while keeping reads, sign-in, and the health endpoint available. Writes and server actions return `503` with `Retry-After` and `X-Kylrix-Maintenance`, which clients treat as retryable — local-first edits stay queued on the device.
+
+```bash
+# 1. pause writes
+sed -i 's/^MAINTENANCE_MODE=.*/MAINTENANCE_MODE=read_only/' .env
+docker compose up -d kylrix
+
+# 2. stop the app for a guaranteed-consistent copy, then snapshot
+docker compose stop kylrix
+make backup
+
+# 3. migrate or restore, then return to off
+sed -i 's/^MAINTENANCE_MODE=.*/MAINTENANCE_MODE=off/' .env
+docker compose up -d kylrix
+```
+
+In sqld mode, stop the app (or set maintenance first), then snapshot the `kylrix-sqld-data` volume with `make backup-sqld`. Sign-up is exempt from the gate; disable `AUTH_EMAIL_PASSWORD_SIGNUP` during long migrations if that matters. Returns the app to service without losing queued client edits.
 
 ---
 

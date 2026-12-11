@@ -24,6 +24,12 @@ Canonical operator docs: `SELFHOST.md`. Agent-facing repo notes: `selfhost/SKILL
   switches entitlement policy to the open suite.
 - Never point two app replicas at one file-mode volume. In sqld mode the server owns the file,
   but keep one primary and back up `kylrix-sqld-data` (not `kylrix-data`).
+- HTTPS: `docker-compose.proxy.yml` + `selfhost/Caddyfile` (or `./selfhost.sh --proxy --domain …`)
+  runs Caddy with automatic TLS, sets runtime `APP_URL`/`BETTER_AUTH_URL`, and binds the app port
+  to `APP_BIND` (default `127.0.0.1` in proxy mode). Keep the app port firewalled behind your own proxy.
+- `MAINTENANCE_MODE=read_only` gates writes and server actions in `proxy.ts` with a retryable 503
+  while reads/auth/health keep working. Migration ritual: enable read-only, stop the app, snapshot
+  the volume, migrate, restore, set `off`. Sign-up is exempt from the gate.
 
 ## Branding (`NAME`)
 

@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Kylrix — automatic HTTPS reverse proxy (Caddy).
+#
+# Usage:
+#   DOMAIN=kylrix.example.com ./selfhost.sh --proxy
+#   — or —
+#   DOMAIN=kylrix.example.com docker compose \
+#     -f docker-compose.yml -f docker-compose.proxy.yml up -d
+#
+# Caddy obtains and renews Let's Encrypt certificates for DOMAIN. Point an A/AAAA
+# (or Cloudflare) record at the host first, and expose only ports 80 and 443.
+# The app's own port stays on the host for local access; close it at the
+# firewall if the box is public.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: ${KYLRIX_CADDY_CONTAINER_NAME:-kylrix-caddy}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?Set DOMAIN to the public hostname}
+    volumes:
+      - ./selfhost/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - kylrix
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  kylrix:
+    environment:
+      - APP_URL=https://${DOMAIN}
+      - NEXT_PUBLIC_APP_URL=https://${DOMAIN}
+      - NEXT_PUBLIC_APP_URI=https://${DOMAIN}
+      - NEXT_PUBLIC_ORIGIN=https://${DOMAIN}
+      - BETTER_AUTH_URL=https://${DOMAIN}
+
+volumes:
+  caddy-data:
+    name: kylrix-caddy-data
+  caddy-config:
+    name: kylrix-caddy-config

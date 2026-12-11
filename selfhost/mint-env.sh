@@ -42,6 +42,9 @@ APP_URL="${APP_URL:-http://localhost:${APP_PORT}}"
 NAME="${NAME:-$(read_env NAME)}"
 NAME="${NAME:-Kylrix}"
 
+MAINTENANCE_MODE="${MAINTENANCE_MODE:-$(read_env MAINTENANCE_MODE)}"
+MAINTENANCE_MODE="${MAINTENANCE_MODE:-off}"
+
 BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-$(read_env BETTER_AUTH_SECRET)}"
 if [ -z "$BETTER_AUTH_SECRET" ]; then
   BETTER_AUTH_SECRET="$(gen_secret 32)"
@@ -58,6 +61,9 @@ if [ -z "$ATTACHMENT_SECRET" ]; then
 fi
 
 upsert_env "APP_PORT" "$APP_PORT"
+if [ -n "${APP_BIND:-}" ]; then upsert_env "APP_BIND" "$APP_BIND"; fi
+if [ -n "${DOMAIN:-}" ]; then upsert_env "DOMAIN" "$DOMAIN"; fi
+upsert_env "MAINTENANCE_MODE" "$MAINTENANCE_MODE"
 upsert_env "APP_URL" "$APP_URL"
 upsert_env "NEXT_PUBLIC_APP_URL" "$APP_URL"
 upsert_env "NEXT_PUBLIC_APP_URI" "$APP_URL"
