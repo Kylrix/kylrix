@@ -116,13 +116,19 @@ export const auth = betterAuth({
     },
   }),
   secret: (() => {
-    const configured = process.env.BETTER_AUTH_SECRET;
-    if (configured) return configured;
-    // A known default secret in production would allow session/cookie forgery.
+    const DEV_FALLBACK = 'kylrix_default_dev_secret_must_be_32_chars_long_min';
+    const configured = process.env.BETTER_AUTH_SECRET?.trim();
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('BETTER_AUTH_SECRET must be configured in production');
+      // A missing, weak, or well-known secret allows session/cookie forgery.
+      if (!configured) {
+        throw new Error('BETTER_AUTH_SECRET must be configured in production');
+      }
+      if (configured.length < 32 || configured === DEV_FALLBACK) {
+        throw new Error('BETTER_AUTH_SECRET must be at least 32 random characters in production');
+      }
+      return configured;
     }
-    return 'kylrix_default_dev_secret_must_be_32_chars_long_min';
+    return configured || DEV_FALLBACK;
   })(),
   baseURL: BETTER_AUTH_BASE_URL,
   trustedOrigins: Array.from(new Set([

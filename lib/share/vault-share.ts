@@ -90,7 +90,9 @@ export async function buildCredentialShareUrl(credential: any): Promise<string> 
 
   const dekBase64 = await decryptWrappedDek(currentDek);
   const baseUrl = buildPublicResourceUrl('credential', credential.$id);
-  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
+  // Keys live in the fragment so browsers never send them to servers, logs,
+  // or third-party Referer headers.
+  return `${baseUrl}#${encodeDekFragment(dekBase64)}`;
 }
 
 /**
@@ -124,7 +126,7 @@ export async function buildTotpShareUrl(totp: any): Promise<string> {
 
   const dekBase64 = await decryptWrappedDek(currentDek);
   const baseUrl = buildPublicResourceUrl('totp', totp.$id);
-  return `${baseUrl}/${encodeDekFragment(dekBase64)}`;
+  return `${baseUrl}#${encodeDekFragment(dekBase64)}`;
 }
 
 /** Dispatcher for callers holding a row of unknown vault kind. */

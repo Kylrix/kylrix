@@ -412,6 +412,12 @@ const _nextConfig = {
         source: '/(idea|flow|flows|goal|goals|form|forms|vault|workspaces|app|settings|moment)/:path*',
         headers: [
           {
+            // Share links carry decryption material in the URL (fragment or
+            // legacy path). Never leak the URL to third parties via Referer.
+            key: 'Referrer-Policy',
+            value: 'no-referrer',
+          },
+          {
             key: 'X-Robots-Tag',
             value: 'noindex, nofollow, noarchive',
           },

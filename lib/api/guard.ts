@@ -140,6 +140,15 @@ export async function resolveApiActor(req: NextRequest): Promise<ApiActor> {
     throw err;
   }
 
+  // Legacy `kyl_apk_<id>.<etk>` strings were never issued successfully and
+  // collide with Agent Provisioning Key parsing. Reject them explicitly;
+  // bare `kyl_aet_` bearers remain valid PAT-style credentials (unlock part
+  // is discarded above, so no enclave material is touched).
+  if (bearer.startsWith('kyl_apk_') && bearer.includes('.')) {
+    assertShieldAllowed(enforceApiAnonShield(req));
+    httpError(401, 'legacy_agent_token_format', 'This key uses an old agent format. Create a new agent key in Settings.');
+  }
+
   if (
     bearer.startsWith('kyl_pat_') ||
     bearer.startsWith('kyl_punch_') ||

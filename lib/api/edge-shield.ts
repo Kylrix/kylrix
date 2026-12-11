@@ -65,6 +65,38 @@ const SHIELD_PRESETS = {
     burstMax: 8,
     blockMs: 180_000,
   },
+  /** Credential sign-in / sign-up attempts per IP. */
+  authAttempt: {
+    windowMs: 60_000,
+    max: 8,
+    burstWindowMs: 10_000,
+    burstMax: 3,
+    blockMs: 600_000,
+  },
+  /** Account creation per IP (mass-signup guard). */
+  authSignup: {
+    windowMs: 3_600_000,
+    max: 10,
+    burstWindowMs: 60_000,
+    burstMax: 3,
+    blockMs: 1_800_000,
+  },
+  /** Per-identifier sign-in attempts (account lockout). */
+  authAccount: {
+    windowMs: 600_000,
+    max: 6,
+    burstWindowMs: 60_000,
+    burstMax: 4,
+    blockMs: 900_000,
+  },
+  /** Unauthenticated public share/secret resolution (share-key brute force). */
+  publicShare: {
+    windowMs: 60_000,
+    max: 40,
+    burstWindowMs: 5_000,
+    burstMax: 12,
+    blockMs: 300_000,
+  },
 } as const;
 
 function pruneHits(hits: number[], windowMs: number, now: number) {
@@ -207,6 +239,41 @@ export function isCrawlerOrBot(userAgent: string | null): boolean {
 export function enforceCrawlerShield(req: NextRequest | Request): ShieldVerdict {
   const ip = getClientIp(req);
   return checkShield(`crawler:${ip}`, SHIELD_PRESETS.crawlerRate);
+}
+
+export function enforceAuthAttemptShield(req: NextRequest | Request): ShieldVerdict {
+  const ip = getClientIp(req);
+  return checkShield(`auth_ip:${ip}`, SHIELD_PRESETS.authAttempt);
+}
+
+export function enforceAuthSignupShield(req: NextRequest | Request): ShieldVerdict {
+  const ip = getClientIp(req);
+  return checkShield(`auth_signup:${ip}`, SHIELD_PRESETS.authSignup);
+}
+
+export function enforcePublicShareShield(req: NextRequest | Request): ShieldVerdict {
+  const ip = getClientIp(req);
+  return checkShield(`public_share:${ip}`, SHIELD_PRESETS.publicShare);
+}
+
+/** Non-cryptographic stable key so account identifiers never sit raw in heap keys. */
+function accountBucketKey(account: string): string {
+  const value = String(account || '').trim().toLowerCase();
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `auth_acct:${(hash >>> 0).toString(16)}:${value.length}`;
+}
+
+export function enforceAccountAuthShield(account: string): ShieldVerdict {
+  return checkShield(accountBucketKey(account), SHIELD_PRESETS.authAccount);
+}
+
+/** Clear the per-account failure bucket after a verified sign-in. */
+export function resetAccountAuthShield(account: string): void {
+  buckets.delete(accountBucketKey(account));
 }
 
 export class EdgeShieldError extends Error {

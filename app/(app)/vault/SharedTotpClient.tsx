@@ -123,6 +123,15 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // New share links carry the DEK in the URL fragment (#key); the fragment is
+  // never sent to servers, logs, or caches. Legacy path segments still work.
+  const [hashKey, setHashKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash) setHashKey(hash);
+  }, []);
+
   const startLive = useCallback((seed: string, digits: number, step: number, algo: string, tempExpiry?: number) => {
     async function tick() {
       if (tempExpiry && Date.now() > tempExpiry) {
@@ -145,9 +154,11 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
 
   const processAndSetTotp = useCallback(async (raw: any) => {
     // Legacy standard-base64 DEKs can be split across segments by '/'; rejoin.
-    const dekRaw = keySegments && keySegments.length > 0 && keySegments[0] !== 'temp'
-      ? keySegments.join('/')
-      : undefined;
+    const dekRaw = hashKey && hashKey !== 'temp'
+      ? hashKey
+      : keySegments && keySegments.length > 0 && keySegments[0] !== 'temp'
+        ? keySegments.join('/')
+        : undefined;
     let secretKey = raw?.secretKey || raw?.encryptedSecret;
     let issuer = raw?.issuer || '';
     let accountName = raw?.accountName || raw?.account || '';
@@ -171,7 +182,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
 
     setState({ kind: 'ready', label, code: '', digits, step, seed: secretKey, algo, isTemp: false });
     startLive(secretKey, digits, step, algo);
-  }, [keySegments, startLive]);
+  }, [keySegments, hashKey, startLive]);
 
   useEffect(() => {
     let cancelled = false;

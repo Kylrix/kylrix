@@ -93,6 +93,15 @@ export default function SharedGoalClient({
   const [error, setError] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
 
+  // New share links carry the DEK in the URL fragment (#key); fragments are
+  // never sent to servers or logs. Legacy path segments still work.
+  const [keyFragment, setKeyFragment] = useState<string | undefined>(dekFragment);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash) setKeyFragment(hash);
+  }, []);
+
   // ── Offline substrate & remote sync ────────────────────────────────────────
   useEffect(() => {
     let active = true;
@@ -224,7 +233,7 @@ export default function SharedGoalClient({
         setView(target);
         return;
       }
-      if (!dekFragment) {
+      if (!keyFragment) {
         setError('This goal is locked. Open the full share link that includes the key.');
         setView({
           ...target,
@@ -234,7 +243,7 @@ export default function SharedGoalClient({
         return;
       }
       try {
-        const dek = await importDek(dekFragment);
+        const dek = await importDek(keyFragment);
         const title = await decryptWithDek(target.title, dek);
         const description = target.description
           ? await decryptWithDek(target.description, dek)
@@ -254,7 +263,7 @@ export default function SharedGoalClient({
     return () => {
       cancelled = true;
     };
-  }, [currentGoal, goal, dekFragment]);
+  }, [currentGoal, goal, keyFragment]);
 
   if (accessDenied || (!currentGoal && !goal && !view)) return <AccessUnavailable />;
   if (!view) return null;

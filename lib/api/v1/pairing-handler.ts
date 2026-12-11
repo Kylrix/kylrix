@@ -1,13 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PairingService } from '@/lib/services/pairing';
 import { pairingRequestInputZod } from '@/sdk/contracts/pairing';
+import { enforceAuthAttemptShield, enforcePublicShareShield } from '@/lib/api/edge-shield';
+
+function rateLimited(retryAfterSec: number) {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: { code: 'rate_limited', message: 'Too many attempts. Wait a few minutes and try again.' },
+    },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
+  );
+}
 
 export async function handlePairingUnauthenticated(req: NextRequest, parts: string[]) {
   const method = req.method.toUpperCase();
   const subsegment = parts[1];
 
+  // Polling-safe ceiling for verify/exchange; tighter limits on user actions.
+  const pollingShield = enforcePublicShareShield(req);
+  if (!pollingShield.allowed) return rateLimited(pollingShield.retryAfterSec);
+
   // POST /api/v1/pairing/request
   if (method === 'POST' && subsegment === 'request') {
+    const actionShield = enforceAuthAttemptShield(req);
+    if (!actionShield.allowed) return rateLimited(actionShield.retryAfterSec);
     try {
       const rawBody = await req.json().catch(() => ({}));
       const parsed = pairingRequestInputZod.safeParse(rawBody);
@@ -43,7 +60,10 @@ export async function handlePairingUnauthenticated(req: NextRequest, parts: stri
       if (!session) {
         return NextResponse.json({ ok: true, data: { found: false } });
       }
-      return NextResponse.json({ ok: true, data: { found: true, session } });
+      // The device code is a bearer secret for token exchange; anyone who can
+      // see the human code must not also receive it from this probe.
+      const { deviceCode: _deviceCode, ...publicSession } = session as Record<string, any>;
+      return NextResponse.json({ ok: true, data: { found: true, session: publicSession } });
     } catch (err: any) {
       return NextResponse.json(
         { ok: false, error: { code: 'server_error', message: err.message || 'Verification failed' } },
@@ -54,6 +74,8 @@ export async function handlePairingUnauthenticated(req: NextRequest, parts: stri
 
   // POST /api/v1/pairing/approve
   if (method === 'POST' && subsegment === 'approve') {
+    const approveShield = enforceAuthAttemptShield(req);
+    if (!approveShield.allowed) return rateLimited(approveShield.retryAfterSec);
     try {
       const rawBody = await req.json().catch(() => ({}));
       const code = String(rawBody.code || rawBody.userCode || '').trim();

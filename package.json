@@ -96,7 +96,8 @@
   "packageManager": "pnpm@9.15.9",
   "pnpm": {
     "overrides": {
-      "ws": "8.23.0"
+      "ws": "8.23.0",
+      "@kelviq/node-sdk>uuid": "11.1.1"
     }
   }
 }

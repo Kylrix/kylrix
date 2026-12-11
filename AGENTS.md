@@ -114,3 +114,59 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- kylrix:begin -->
+## Kylrix — the human workspace you operate
+
+Kylrix is a local-first workspace for notes/ideas, goals, events, forms, flows, chats/inbox, workspaces, tags, and vault items.
+Agents use it to capture plans, track work, talk to the human, and read/write shared project context.
+Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.
+
+### Connect
+- Preferred — MCP (Streamable HTTP): https://www.kylrix.space/api/v1/mcp
+  Header: `Authorization: Bearer kyl_pat_…`. Never print, commit, or paste the token.
+- CLI (same auth, local-first cache): `kylrix <domain> <command>`
+- REST fallback (only if a capability is missing): https://www.kylrix.space/api/v1
+- Mint/rotate a token: https://www.kylrix.space/settings?tab=developers · sign in with `kylrix login`
+- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`
+
+### Getting started out of the box
+1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.
+2. Restart the IDE/agent so it reloads the MCP server.
+3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.
+4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> …`; only then REST.
+5. Writes are local-first. Run `kylrix sync` before finishing work done offline.
+
+### Domains and tools
+- ideas / notes: `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea`
+- goals: `list_goals`, `create_goal`, `update_goal`; statuses: `todo | in_progress | done | blocked`
+- events: `list_events`, `create_event`
+- forms: `list_forms`; responses and live preview
+- flows: `list_flows`; run and manage automations
+- chats / inbox: `list_chats`, `send_chat_message`; the `general` channel is implicit
+- workspaces: `list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins
+- tags & trash: `list_tags`, `list_trash`
+- vault: vault item metadata and CRUD; secrets stay encrypted
+- platform: agents, scheduler, export/import, search, self-hosting
+
+### Where to learn more
+- Docs hub: https://www.kylrix.space/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.
+- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:
+  - Product vision, architecture, vendor/stack decisions: kylrix, why, invariants, guardrails, system.ops
+  - Designing UI: openbricks
+  - API, MCP, CLI, OAuth, editor extensions: api, mcp, cli, oauth2, vscode
+  - Workspaces, notes, sharing, discussions: workspace, note, threads, collaboration, share
+  - Offline sync, data, storage, import/export: sync, storage, data-transfer, turso-first-auth
+  - Security, vault, passkeys, accounts: security, passkeys, multi-account, agentid
+  - Automations, forms, inbox, notifications, schedules: flows, forms, inbox, notifications, scheduler
+  - Agents and runtime sessions: agents, agentic.runtime
+  - Self-hosting and deployment: selfhost, vercel, ota
+  - Human/agent contribution rules: invariants, guardrails
+- From another repository, the installed `kylrix-mcp` skill is enough for API usage.
+
+### Rules
+- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.
+- Ask before destructive deletes, bulk updates, or making something public.
+- Use "Table" and "Row" terminology; a workspace is a `projects` row (`projectId`, `isWorkspace`).
+- Keep generated MCP config files (they contain the token) out of version control.
+<!-- kylrix:end -->

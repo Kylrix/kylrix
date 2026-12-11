@@ -3,6 +3,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { PatService } from '@/lib/services/pats';
 import { PAT_SCOPES } from '@/lib/api/scopes';
 import { isEmailPasswordSignupEnabled } from '@/lib/config/auth-methods';
+import {
+  enforceAuthAttemptShield,
+  enforceAuthSignupShield,
+  enforceAccountAuthShield,
+  resetAccountAuthShield,
+} from '@/lib/api/edge-shield';
+
+function rateLimited(retryAfterSec: number): NextResponse {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: {
+        code: 'rate_limited',
+        message: 'Too many attempts. Wait a few minutes and try again.',
+        retry_after_sec: retryAfterSec,
+      },
+    },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
+  );
+}
 
 export async function handleAuthUnauthenticated(req: NextRequest, parts: string[]) {
   const method = req.method.toUpperCase();
@@ -10,6 +30,8 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
 
   // POST /api/v1/auth/signup
   if (method === 'POST' && (subsegment === 'signup' || subsegment === 'register')) {
+    const signupShield = enforceAuthSignupShield(req);
+    if (!signupShield.allowed) return rateLimited(signupShield.retryAfterSec);
     try {
       if (!isEmailPasswordSignupEnabled()) {
         return NextResponse.json(
@@ -115,6 +137,8 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
 
   // POST /api/v1/auth/signin or /api/v1/auth/login
   if (method === 'POST' && (subsegment === 'signin' || subsegment === 'login')) {
+    const ipShield = enforceAuthAttemptShield(req);
+    if (!ipShield.allowed) return rateLimited(ipShield.retryAfterSec);
     try {
       const body = await req.json().catch(() => ({}));
       const email = String(body.email || '').trim().toLowerCase();
@@ -126,6 +150,9 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
           { status: 400 }
         );
       }
+
+      const accountShield = enforceAccountAuthShield(email);
+      if (!accountShield.allowed) return rateLimited(accountShield.retryAfterSec);
 
       const { auth } = await import('@/lib/auth/better-auth');
       let signedIn: Awaited<ReturnType<typeof auth.api.signInEmail>> | null = null;
@@ -150,6 +177,8 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
           { status: 401 }
         );
       }
+
+      resetAccountAuthShield(email);
 
       const user = {
         $id: userId,
@@ -203,6 +232,10 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
         },
       });
     }
+
+    // Account-existence probes are an enumeration oracle; throttle them per IP.
+    const statusShield = enforceAuthAttemptShield(req);
+    if (!statusShield.allowed) return rateLimited(statusShield.retryAfterSec);
 
     try {
       const { db } = await import('@/lib/db');

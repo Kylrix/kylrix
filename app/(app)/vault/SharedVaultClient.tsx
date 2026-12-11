@@ -77,6 +77,15 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
   const [showPassword, setShowPassword] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
+  // New share links carry the DEK in the URL fragment (#key) so it never
+  // reaches servers or logs; legacy /id/key path links still work.
+  const [keyFragment, setKeyFragment] = useState<string | undefined>(dekFragment);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash) setKeyFragment(hash);
+  }, []);
+
   const copyToClipboard = useCallback(async (text: string, field: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -90,7 +99,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
   const processAndSetCredential = useCallback(async (raw: any): Promise<DecryptedCredential> => {
     const rawId = raw.$id || raw.id || credentialId;
     const rawTitle = String(raw.name || raw.title || '');
-    if (!dekFragment) {
+    if (!keyFragment) {
       return {
         $id: rawId,
         name: looksEncrypted(rawTitle) ? 'Shared Secret' : (rawTitle || 'Shared Item'),
@@ -106,7 +115,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
       };
     }
 
-    const dek = await importDek(dekFragment);
+    const dek = await importDek(keyFragment);
     const decrypt = async (val: string | null | undefined): Promise<string | null> => {
       if (!val) return null;
       if (!looksEncrypted(val)) return val;
@@ -127,7 +136,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
       $createdAt: raw.$createdAt || raw.createdAt,
       $updatedAt: raw.$updatedAt || raw.updatedAt,
     };
-  }, [credentialId, dekFragment]);
+  }, [credentialId, keyFragment]);
 
   useEffect(() => {
     let cancelled = false;
@@ -341,7 +350,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
           <span>Anyone with this link can view these credentials.</span>
         </div>
 
-        {!dekFragment && (
+        {!keyFragment && (
           <div className="svc-warning">
             <Lock size={14} />
             <span>This link is missing its decryption key. Ask the owner for a fresh share link.</span>

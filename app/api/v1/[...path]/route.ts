@@ -2,10 +2,25 @@ import { NextRequest } from 'next/server';
 import { withApiGuard } from '@/lib/api/guard';
 import { dispatchV1 } from '@/lib/api/v1/dispatch';
 import { runWithSurfaceContext } from '@/lib/runtime/surface-context';
+import { enforcePublicShareShield } from '@/lib/api/edge-shield';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const preferredRegion = 'lhr1';
+
+function publicShareRateLimited(retryAfterSec: number) {
+  return Response.json(
+    {
+      ok: false,
+      error: {
+        code: 'rate_limited',
+        message: 'Too many requests. Wait a few minutes and try again.',
+        retry_after_sec: retryAfterSec,
+      },
+    },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSec) } }
+  );
+}
 
 async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
   const { path: rawPath = [] } = await ctx.params;
@@ -36,6 +51,8 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[]
     (path[0] === 'vault' && path[1] === 'public' && path[2]) ||
     (path[0] === 'public' && path[1] === 'vault' && path[2])
   ) {
+    const shareShield = enforcePublicShareShield(req);
+    if (!shareShield.allowed) return publicShareRateLimited(shareShield.retryAfterSec);
     const secretId = path[2];
     const shareKey =
       req.headers.get('x-share-key') ||
@@ -72,6 +89,8 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[]
     (path[0] === 'notes' && path[1] === 'public' && path[2]) ||
     (path[0] === 'public' && path[1] === 'notes' && path[2])
   ) {
+    const shareShield = enforcePublicShareShield(req);
+    if (!shareShield.allowed) return publicShareRateLimited(shareShield.retryAfterSec);
     const noteId = path[2];
     try {
       const { ApiResources } = await import('@/lib/api/resources');
