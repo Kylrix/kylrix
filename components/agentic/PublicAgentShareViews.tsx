@@ -112,7 +112,7 @@ export function PublicAgentSessionView({
           background: 'radial-gradient(ellipse 70% 100% at 50% 0%, rgba(99,102,241,0.08) 0%, transparent 70%)'}}
       />
 
-      <div className="relative mx-auto max-w-3xl px-4 sm:px-6 py-8 sm:py-10">
+      <div className="relative mx-auto max-w-3xl px-4 sm:px-6 pt-3 sm:pt-4 pb-8 sm:pb-10">
         <SharedWorkspaceBar
           objectType="session"
           itemData={{
@@ -186,7 +186,7 @@ export function PublicAgentMessageView({
           background: 'radial-gradient(ellipse 70% 100% at 50% 0%, rgba(99,102,241,0.08) 0%, transparent 70%)'}}
       />
 
-      <div className="relative mx-auto max-w-3xl px-4 sm:px-6 py-8 sm:py-10">
+      <div className="relative mx-auto max-w-3xl px-4 sm:px-6 pt-3 sm:pt-4 pb-8 sm:pb-10">
         <SharedWorkspaceBar
           objectType="message"
           itemData={{

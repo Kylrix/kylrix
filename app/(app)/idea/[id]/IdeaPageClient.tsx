@@ -425,7 +425,7 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
 
   return (
     <div className="min-h-screen bg-[#161412] flex flex-col">
-      <div className="w-full pt-4 px-4 max-w-4xl mx-auto">
+      <div className="w-full px-4 max-w-4xl mx-auto">
         <SharedWorkspaceBar
           objectType="idea"
           itemData={{

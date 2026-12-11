@@ -615,7 +615,7 @@ export default function PublicFormClient({
 
             {/* Top Action Bar */}
             {form && (
-                <div className="w-full pt-8 px-6 max-w-3xl z-10">
+                <div className="w-full pt-2 px-6 max-w-3xl z-10">
                     <SharedWorkspaceBar
                         objectType="form"
                         itemData={{

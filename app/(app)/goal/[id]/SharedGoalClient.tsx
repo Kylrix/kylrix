@@ -264,7 +264,7 @@ export default function SharedGoalClient({
 
   return (
     <div className="min-h-[70vh] bg-[#0A0908] text-white">
-      <div className="mx-auto max-w-3xl px-6 py-10">
+      <div className="mx-auto max-w-3xl px-6 pb-10 pt-3">
         <SharedWorkspaceBar
           objectType="goal"
           itemData={{

@@ -15,12 +15,12 @@ describe('SharedWorkspaceBar Accessibility Semantics & Micro-UX', () => {
     expect(content).toContain('aria-label="Copy share link"');
   });
 
-  it('configures modal dialog accessibility attributes and labeling', () => {
+  it('configures drawer panel accessibility attributes and labeling', () => {
     expect(content).toContain('role="dialog"');
     expect(content).toContain('aria-modal="true"');
-    expect(content).toContain('aria-labelledby="share-agent-modal-title"');
-    expect(content).toContain('id="share-agent-modal-title"');
-    expect(content).toContain('aria-label="Close modal"');
+    expect(content).toContain('aria-labelledby="share-agent-panel-title"');
+    expect(content).toContain('id="share-agent-panel-title"');
+    expect(content).toContain('aria-label="Close agent panel"');
   });
 
   it('configures tablist semantics and aria-selected states on snippet formats', () => {

@@ -288,7 +288,7 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
 
   return (
     <div className="shared-vault-wrap flex-col">
-      <div className="w-full max-w-[480px] mb-4">
+      <div className="w-full max-w-[480px]">
         <SharedWorkspaceBar
           objectType="credential"
           itemData={{

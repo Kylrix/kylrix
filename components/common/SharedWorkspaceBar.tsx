@@ -4,6 +4,7 @@ import React, { useState, useCallback } from 'react';
 import { getPublicProductName } from '@/lib/config/product-client';
 import { useAuth } from '@/context/auth/AuthContext';
 import Link from 'next/link';
+import { Drawer, useMediaQuery, useTheme } from '@/lib/openbricks/primitives';
 import {
   FileText,
   Bot,
@@ -14,7 +15,7 @@ import {
   Code,
   Terminal,
   Sparkles,
-  Link as LinkIcon
+  Link as LinkIcon,
 } from 'lucide-react';
 
 export interface SharedObjectData {
@@ -39,9 +40,11 @@ interface SharedWorkspaceBarProps {
 
 export function SharedWorkspaceBar({ objectType, itemData, hideWorkspaceButton }: SharedWorkspaceBarProps) {
   const PRODUCT_NAME = getPublicProductName();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const { isAuthenticated, isLoading } = useAuth();
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [showAgentModal, setShowAgentModal] = useState(false);
+  const [showAgentPanel, setShowAgentPanel] = useState(false);
   const [activeTab, setActiveTab] = useState<'claude' | 'cursor' | 'codex' | 'raw'>('claude');
 
   const getPageUrl = useCallback(() => {
@@ -164,235 +167,190 @@ ${md}`;
 
   if (isLoading) return null;
 
+  const tabButtonClass = (tab: typeof activeTab) =>
+    `inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none ${
+      activeTab === tab
+        ? 'bg-[#6366F1] text-white'
+        : 'bg-white/[0.04] text-white/60 hover:bg-white/[0.08] hover:text-white'
+    }`;
+
   return (
     <>
-      <div className="w-full max-w-3xl mx-auto mb-6" role="region" aria-label="Shared resource toolbar">
-        <div className="relative overflow-hidden rounded-2xl border border-[#34322F] bg-[#161412] p-4 transition-all duration-300 hover:border-white/10">
-          {/* Subtle ambient light */}
-          <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-[#6366F1]/30 to-transparent pointer-events-none" />
+      <div
+        role="region"
+        aria-label="Shared resource toolbar"
+        className="mb-4 flex h-11 items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#161412] pl-3 pr-1.5"
+      >
+        <span className="hidden min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#9B9691] sm:block">
+          Shared {objectType}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={handleCopyMarkdown}
+            aria-label="Copy as Markdown"
+            title="Copy as Markdown"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0B0A09] px-2 text-[11px] font-bold text-white/75 transition-colors hover:border-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
+          >
+            {copiedField === 'markdown' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <FileText className="h-4 w-4 text-[#6366F1]" />
+            )}
+            <span className="hidden md:inline">{copiedField === 'markdown' ? 'Copied' : 'Markdown'}</span>
+          </button>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            {/* Left Header Info */}
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B0A09] border border-white/5 font-mono text-xs font-black text-[#6366F1]">
-                KX
-              </div>
-              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                <p className="text-xs font-bold text-white font-satoshi leading-snug truncate">
-                  Viewing shared {objectType}
-                </p>
-                <p className="text-[10px] font-bold text-[#9B9691] font-mono tracking-wide uppercase leading-snug">
-                  {isAuthenticated ? 'Workspace active' : 'Read-only view'}
-                </p>
-              </div>
-            </div>
+          <button
+            type="button"
+            onClick={() => setShowAgentPanel(true)}
+            aria-label="Share with Agent"
+            title="Share with Agent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/10 px-2 text-[11px] font-bold text-[#A855F7] transition-colors hover:border-[#6366F1]/50 hover:bg-[#6366F1]/20 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
+          >
+            <Bot className="h-4 w-4" />
+            <span className="hidden md:inline">Share with Agent</span>
+          </button>
 
-            {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-              {/* Copy as Markdown */}
-              <button
-                type="button"
-                onClick={handleCopyMarkdown}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B0A09] border border-white/8 px-3 py-1.5 text-xs font-bold text-white/80 hover:text-white hover:bg-white/5 hover:border-white/15 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all font-satoshi"
-                title="Copy context formatted as Markdown"
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            aria-label="Copy share link"
+            title="Copy share link"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0B0A09] text-white/70 transition-colors hover:border-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
+          >
+            {copiedField === 'link' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <LinkIcon className="h-4 w-4" />
+            )}
+          </button>
+
+          {!hideWorkspaceButton && (
+            isAuthenticated ? (
+              <Link
+                href="/app"
+                className="inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0B0A09] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-white/15 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
               >
-                {copiedField === 'markdown' ? (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-400">Copied MD</span>
-                  </>
-                ) : (
-                  <>
-                    <FileText className="w-3.5 h-3.5 text-[#6366F1]" />
-                    <span>Copy as Markdown</span>
-                  </>
-                )}
-              </button>
-
-              {/* Share with Agent */}
-              <button
-                type="button"
-                onClick={() => setShowAgentModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1]/10 border border-[#6366F1]/30 px-3 py-1.5 text-xs font-bold text-[#A855F7] hover:bg-[#6366F1]/20 hover:border-[#6366F1]/50 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all font-satoshi"
-                title="Format context for AI agents (Claude Code, Cursor, Codex)"
+                Workspace
+              </Link>
+            ) : (
+              <Link
+                href="/app"
+                className="inline-flex h-8 items-center justify-center rounded-lg bg-[#6366F1] px-2.5 text-[11px] font-black text-white transition-colors hover:bg-[#5254E8] focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
               >
-                <Bot className="w-3.5 h-3.5" />
-                <span>Share with Agent</span>
-              </button>
-
-              {/* Copy Link */}
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                aria-label="Copy share link"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B0A09] border border-white/8 p-1.5 text-xs font-bold text-white/70 hover:text-white hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all"
-                title="Copy share link"
-              >
-                {copiedField === 'link' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                ) : (
-                  <LinkIcon className="w-4 h-4" />
-                )}
-              </button>
-
-              {/* Workspace CTA Button */}
-              {!hideWorkspaceButton && (
-                isAuthenticated ? (
-                  <Link
-                    href="/app"
-                    className="inline-flex items-center justify-center rounded-xl bg-[#0B0A09] border border-white/8 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/5 hover:border-white/15 focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all font-satoshi"
-                  >
-                    Workspace
-                  </Link>
-                ) : (
-                  <Link
-                    href="/app"
-                    className="inline-flex items-center justify-center rounded-xl bg-[#6366F1] px-3 py-1.5 text-xs font-black text-white hover:bg-[#5254E8] focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all font-satoshi"
-                  >
-                    Join {PRODUCT_NAME}
-                  </Link>
-                )
-              )}
-            </div>
-          </div>
+                Join
+              </Link>
+            )
+          )}
         </div>
       </div>
 
-      {/* Share with Agent Modal */}
-      {showAgentModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="share-agent-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+      {showAgentPanel && (
+        <Drawer
+          anchor={isMobile ? 'bottom' : 'right'}
+          open
+          onClose={() => setShowAgentPanel(false)}
+          ModalProps={{ keepMounted: false, disablePortal: true }}
+          PaperProps={{
+            sx: {
+              width: isMobile ? '100vw' : 'min(540px, 92vw)',
+              maxWidth: isMobile ? '100vw' : '540px',
+              height: isMobile ? 'auto' : '100dvh',
+              maxHeight: isMobile ? '86vh' : '100dvh',
+              bgcolor: '#161412',
+              border: 'none',
+              borderRadius: isMobile ? '24px 24px 0 0' : 0,
+              backgroundImage: 'none',
+              boxShadow: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            },
+          }}
         >
           <div
-            className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-white/15 bg-[#161412] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-agent-panel-title"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#6366F1]/10 border border-[#6366F1]/30 text-[#A855F7]">
-                  <Sparkles className="w-5 h-5" />
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#6366F1]/25 bg-[#6366F1]/10 text-[#A855F7]">
+                  <Sparkles className="h-4 w-4" />
                 </div>
-                <div>
-                  <h3 id="share-agent-modal-title" className="text-base font-bold text-white font-clash">
-                    Share Context with AI Agent
-                  </h3>
-                  <p className="text-xs text-white/50">
-                    Prompt snippets configured for Claude Code, Cursor, Codex, and raw JSON.
-                  </p>
+                <div className="min-w-0">
+                  <h2 id="share-agent-panel-title" className="m-0 truncate font-clash text-sm font-black text-white">
+                    Share context with an AI agent
+                  </h2>
+                  <p className="m-0 text-[11px] text-white/45">Claude Code, Cursor, Codex, or raw JSON.</p>
                 </div>
               </div>
-
               <button
                 type="button"
-                onClick={() => setShowAgentModal(false)}
-                aria-label="Close modal"
-                title="Close modal"
-                className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all"
+                onClick={() => setShowAgentPanel(false)}
+                aria-label="Close agent panel"
+                title="Close"
+                className="rounded-lg p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
               >
-                <X className="w-5 h-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Modal Tabs */}
-            <div role="tablist" aria-label="Agent snippet formats" className="flex items-center gap-2 mt-4 pb-3 border-b border-white/5 overflow-x-auto">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'claude'}
-                onClick={() => setActiveTab('claude')}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all ${
-                  activeTab === 'claude'
-                    ? 'bg-[#6366F1] text-white'
-                    : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Terminal className="w-3.5 h-3.5" />
+            <div
+              role="tablist"
+              aria-label="Agent snippet formats"
+              className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.06] px-4 py-2.5 sm:px-5"
+            >
+              <button type="button" role="tab" aria-selected={activeTab === 'claude'} onClick={() => setActiveTab('claude')} className={tabButtonClass('claude')}>
+                <Terminal className="h-3.5 w-3.5" />
                 Claude Code
               </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'cursor'}
-                onClick={() => setActiveTab('cursor')}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all ${
-                  activeTab === 'cursor'
-                    ? 'bg-[#6366F1] text-white'
-                    : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Code className="w-3.5 h-3.5" />
-                Cursor / Windsurf
+              <button type="button" role="tab" aria-selected={activeTab === 'cursor'} onClick={() => setActiveTab('cursor')} className={tabButtonClass('cursor')}>
+                <Code className="h-3.5 w-3.5" />
+                Cursor
               </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'codex'}
-                onClick={() => setActiveTab('codex')}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all ${
-                  activeTab === 'codex'
-                    ? 'bg-[#6366F1] text-white'
-                    : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Bot className="w-3.5 h-3.5" />
-                Codex / Custom AI
+              <button type="button" role="tab" aria-selected={activeTab === 'codex'} onClick={() => setActiveTab('codex')} className={tabButtonClass('codex')}>
+                <Bot className="h-3.5 w-3.5" />
+                Codex
               </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'raw'}
-                onClick={() => setActiveTab('raw')}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none transition-all ${
-                  activeTab === 'raw'
-                    ? 'bg-[#6366F1] text-white'
-                    : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Share2 className="w-3.5 h-3.5" />
+              <button type="button" role="tab" aria-selected={activeTab === 'raw'} onClick={() => setActiveTab('raw')} className={tabButtonClass('raw')}>
+                <Share2 className="h-3.5 w-3.5" />
                 Raw JSON
               </button>
             </div>
 
-            {/* Modal Content */}
-            <div className="mt-4">
-              <div className="relative rounded-xl border border-white/10 bg-[#0B0A09] p-4 font-mono text-xs text-emerald-400 max-h-64 overflow-y-auto whitespace-pre-wrap break-all select-all">
+            <div className="min-h-0 flex-1 px-4 py-3 sm:px-5">
+              <pre
+                className={`m-0 select-all whitespace-pre-wrap break-all rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3 font-mono text-[11px] leading-relaxed text-emerald-400 ${
+                  isMobile ? 'max-h-[46vh] overflow-auto' : 'h-full overflow-auto'
+                }`}
+              >
                 {getAgentSnippet(activeTab)}
-              </div>
+              </pre>
             </div>
 
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between mt-5 pt-4 border-t border-white/10">
-              <span className="text-[11px] text-white/40">
-                Tip: {PRODUCT_NAME} CLI (`kylrix exec`) can also inject credentials directly into agent processes.
-              </span>
-
+            <div className="shrink-0 border-t border-white/[0.08] p-3 sm:p-4">
               <button
                 type="button"
                 onClick={() => handleCopyAgentPrompt(activeTab)}
-                className="flex items-center gap-2 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] px-4 py-2 text-xs font-bold text-white transition-all shadow-lg shadow-[#6366F1]/20"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#6366F1] px-4 text-xs font-bold text-white transition-colors hover:bg-[#5254E8] focus-visible:ring-2 focus-visible:ring-[#6366F1] focus-visible:outline-none"
               >
                 {copiedField === `agent-${activeTab}` ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-                    <span>Copied Agent Prompt!</span>
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Copied prompt</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4" />
-                    <span>Copy Prompt Snippet</span>
+                    <Copy className="h-4 w-4" />
+                    <span>Copy prompt</span>
                   </>
                 )}
               </button>
             </div>
           </div>
-        </div>
+        </Drawer>
       )}
     </>
   );

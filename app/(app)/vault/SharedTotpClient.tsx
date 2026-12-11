@@ -360,7 +360,7 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
 
   return (
     <div className="shared-totp-wrap flex-col">
-      <div className="w-full max-w-[400px] mb-4">
+      <div className="w-full max-w-[400px]">
         <SharedWorkspaceBar
           objectType="totp"
           itemData={{
