@@ -3,12 +3,14 @@
 # Kylrix — One-command self-hosting installer
 #
 # Runs a single lightweight container: Next.js + local SQLite/libSQL.
+# Add --sqld to run the same architecture as Kylrix Cloud: app + libSQL server.
 # No Appwrite, MariaDB, or Redis.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/Kylrix/kylrix/master/selfhost.sh | bash
 #   ./selfhost.sh                    # pull the published image
 #   ./selfhost.sh --build            # build this checkout locally
+#   ./selfhost.sh --sqld             # app + bundled libSQL server
 #   ./selfhost.sh --port 5003 --name Kylrix
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -24,6 +26,7 @@ DIM='\033[2m'
 
 BUILD_LOCAL=0
 NO_START=0
+SQLD_MODE=0
 PORT="${KYLRIX_PORT:-}"
 PRODUCT_NAME="${NAME:-}"
 
@@ -31,6 +34,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --build|--from-source) BUILD_LOCAL=1 ;;
     --no-start) NO_START=1 ;;
+    --sqld|--libsql-server) SQLD_MODE=1 ;;
     --port) PORT="${2:-}"; shift ;;
     --name) PRODUCT_NAME="${2:-}"; shift ;;
     --pull) BUILD_LOCAL=0 ;;
@@ -63,6 +67,7 @@ fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${KYLRIX_DIR:-$REPO_ROOT}"
+COMPOSE_FILES=""
 
 if [ ! -f "$INSTALL_DIR/docker-compose.yml" ] || [ ! -f "$INSTALL_DIR/selfhost/mint-env.sh" ]; then
   if command -v git >/dev/null 2>&1; then
@@ -82,6 +87,11 @@ if [ ! -f "$INSTALL_DIR/docker-compose.yml" ] || [ ! -f "$INSTALL_DIR/selfhost/m
 fi
 
 cd "$INSTALL_DIR"
+
+if [ "$SQLD_MODE" = "1" ]; then
+  COMPOSE_FILES="-f docker-compose.yml -f docker-compose.sqld.yml"
+  echo -e "${CYAN}libSQL server mode: app ⇄ sqld (internal network only)${NC}"
+fi
 
 if [ -n "$PORT" ]; then
   export APP_PORT="$PORT"
@@ -109,17 +119,17 @@ if [ "$NAME" != "Kylrix" ] || { [ "$APP_URL" != "http://localhost:5003" ] && [ "
 fi
 
 if [ "$NO_START" = "1" ]; then
-  echo -e "${GREEN}Environment ready.${NC} Start later with: ${CYAN}${COMPOSE_CMD} up -d${NC}"
+  echo -e "${GREEN}Environment ready.${NC} Start later with: ${CYAN}${COMPOSE_CMD} ${COMPOSE_FILES} up -d${NC}"
   exit 0
 fi
 
 if [ "$BUILD_LOCAL" = "1" ]; then
   echo -e "${YELLOW}Building the image locally (custom name/URL or --build)...${NC}"
-  $COMPOSE_CMD up -d --build kylrix
+  $COMPOSE_CMD $COMPOSE_FILES up -d --build kylrix
 else
   echo -e "${YELLOW}Pulling ${KYLRIX_IMAGE:-ghcr.io/kylrix/kylrix:latest}...${NC}"
-  $COMPOSE_CMD pull kylrix 2>/dev/null || true
-  $COMPOSE_CMD up -d kylrix
+  $COMPOSE_CMD $COMPOSE_FILES pull kylrix sqld 2>/dev/null || $COMPOSE_CMD $COMPOSE_FILES pull kylrix 2>/dev/null || true
+  $COMPOSE_CMD $COMPOSE_FILES up -d kylrix
 fi
 
 echo -e "\n${YELLOW}Waiting for ${NAME} to become healthy...${NC}"

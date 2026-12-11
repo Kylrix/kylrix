@@ -8,4 +8,4 @@
 
 The installer is [`../selfhost.sh`](../selfhost.sh); operator docs are [`../SELFHOST.md`](../SELFHOST.md).
 
-A single container runs the Next.js standalone server against a local SQLite file in the `/app/data` volume. The schema is applied on boot by `scripts/selfhost-bootstrap.mjs`. Appwrite, MariaDB, Redis, and their helper scripts were removed.
+A single container runs the Next.js standalone server against a local SQLite file in the `/app/data` volume. The schema is applied on boot by `scripts/selfhost-bootstrap.mjs`. Add `--sqld` (or the `docker-compose.sqld.yml` overlay) to run a bundled libSQL server instead of the local file. Appwrite, MariaDB, Redis, and their helper scripts were removed.

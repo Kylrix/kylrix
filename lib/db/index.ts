@@ -51,6 +51,19 @@ export const client = isBrowser
 export const db = drizzle(client, { schema });
 
 if (!isBrowser) {
+  if (url.startsWith('file:') || url.startsWith('sqlite:')) {
+    // WAL mode persists in the file, but busy_timeout and synchronous are
+    // per-connection. sqld manages its own server-side pragmas, so only apply
+    // these for a local file database.
+    void (async () => {
+      for (const pragma of ['PRAGMA busy_timeout=5000', 'PRAGMA synchronous=NORMAL']) {
+        await client.execute(pragma).catch((err: any) => {
+          console.warn('[lib/db] local pragma apply failed:', err?.message || err);
+        });
+      }
+    })();
+  }
+
   // Additive vault v2 columns must exist before Drizzle selects the table.
   // Dynamic import keeps this module free of a static cycle with vault-schema.
   void import('./vault-schema')

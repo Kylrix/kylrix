@@ -1,0 +1,45 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Kylrix — optional libSQL server (sqld) mode.
+#
+# Runs the same architecture as Kylrix Cloud (app ⇄ libSQL server) on one host.
+# The server is internal-only: it is never published to the host network.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.sqld.yml up -d
+#   ./selfhost.sh --sqld
+#
+# Existing file-mode installs start with an empty sqld database. Stop the old
+# stack and copy the old /app/data/kylrix.db into the sqld volume before
+# starting if you need to keep data (see SELFHOST.md → libSQL server mode).
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  sqld:
+    image: ${KYLRIX_SQLD_IMAGE:-ghcr.io/tursodatabase/libsql-server:latest}
+    container_name: ${KYLRIX_SQLD_CONTAINER_NAME:-kylrix-sqld}
+    restart: unless-stopped
+    entrypoint: ["/bin/sqld"]
+    command: ["--db-path", "/var/lib/sqld/kylrix.db", "--http-listen-addr", "0.0.0.0:8080"]
+    environment:
+      - SQLD_NODE=primary
+    expose:
+      - "8080"
+    volumes:
+      - sqld-data:/var/lib/sqld
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  kylrix:
+    depends_on:
+      sqld:
+        condition: service_started
+    environment:
+      - TURSO_DATABASE_URL=http://sqld:8080
+      - TURSO_AUTH_TOKEN=
+
+volumes:
+  sqld-data:
+    name: kylrix-sqld-data

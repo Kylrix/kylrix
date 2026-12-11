@@ -12,8 +12,13 @@ import path from 'node:path';
 import { createClient } from '@libsql/client';
 
 const url = (process.env.TURSO_DATABASE_URL || '').trim();
-if (url && !url.startsWith('file:') && !url.startsWith('sqlite:')) {
-  console.log('[selfhost] Remote database configured; skipping local schema bootstrap.');
+const selfHosted = process.env.SELFHOSTED === 'true' || process.env.SELFHOST_MODE === 'true';
+const isRemote = Boolean(url) && !url.startsWith('file:') && !url.startsWith('sqlite:');
+
+// Cloud deployments apply schema out-of-band. Self-hosted nodes own their
+// database, whether that is a local file or a bundled libSQL server.
+if (isRemote && !selfHosted) {
+  console.log('[selfhost] Remote database configured outside SELFHOSTED mode; skipping schema bootstrap.');
   process.exit(0);
 }
 
@@ -72,9 +77,26 @@ function splitStatements(source) {
 
 const client = createClient({ url: targetUrl });
 
+async function waitForServer(attempts = 30, delayMs = 2000) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      await client.execute('SELECT 1');
+      return;
+    } catch (error) {
+      if (attempt === attempts) throw error;
+      console.log(`[selfhost] Waiting for libSQL server (${attempt}/${attempts})…`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 try {
-  await client.execute('PRAGMA journal_mode=WAL');
-  await client.execute('PRAGMA busy_timeout=5000');
+  if (isRemote) {
+    await waitForServer();
+  } else {
+    await client.execute('PRAGMA journal_mode=WAL');
+    await client.execute('PRAGMA busy_timeout=5000');
+  }
   const source = readFileSync(schemaPath, 'utf8');
   const statements = splitStatements(source);
   let applied = 0;

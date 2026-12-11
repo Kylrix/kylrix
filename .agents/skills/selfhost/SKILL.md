@@ -13,10 +13,17 @@ Canonical operator docs: `SELFHOST.md`. Agent-facing repo notes: `selfhost/SKILL
 - Database: a local SQLite file inside the container at `/app/data/kylrix.db`
   (`TURSO_DATABASE_URL=file:/app/data/kylrix.db`), persisted in the `kylrix-data` volume.
 - No Appwrite, MariaDB, Redis, or separate API service. Never reintroduce them.
+- Optional libSQL server mode: `docker-compose.sqld.yml` overlay (or `./selfhost.sh --sqld`)
+  adds `ghcr.io/tursodatabase/libsql-server` with `kylrix-sqld-data:/var/lib/sqld` and points
+  the app at `http://sqld:8080`. Port 8080 stays internal. Same architecture as Kylrix Cloud.
 - Boot command: `node scripts/selfhost-bootstrap.mjs && node server.js`.
   The bootstrap applies `turso-schema.sql` idempotently (ignores "already exists" / "duplicate column").
+  It applies schema to a remote URL only when `SELFHOSTED=true`, and retries for ~60s for sqld.
+  Cloud deployments must keep `SELFHOSTED` unset so this bootstrap and entitlement policy stay closed.
 - `SELFHOSTED=true` is what makes `lib/db/index.ts` fall back to a local file URL and what
   switches entitlement policy to the open suite.
+- Never point two app replicas at one file-mode volume. In sqld mode the server owns the file,
+  but keep one primary and back up `kylrix-sqld-data` (not `kylrix-data`).
 
 ## Branding (`NAME`)
 

@@ -1,6 +1,6 @@
 # Self-Hosting
 
-Run a complete, isolated instance on your own machine or server. One container, a local SQLite database, and nothing else — no Appwrite, MariaDB, or Redis.
+Run a complete, isolated instance on your own machine or server. One container and a local SQLite/libSQL file by default — no Appwrite, MariaDB, or Redis. An optional libSQL server (`sqld`) mode runs the same database architecture as Kylrix Cloud on your own hardware.
 
 ---
 
@@ -53,11 +53,32 @@ git clone https://github.com/Kylrix/kylrix.git && cd kylrix
 | `APP_URL` | `http://localhost:5003` | Public URL used for auth and links |
 | `NAME` | `Kylrix` | Product name shown across the app |
 | `BETTER_AUTH_SECRET` | generated | Session signing secret |
-| `TURSO_DATABASE_URL` | `file:/app/data/kylrix.db` | SQLite database location |
+| `TURSO_DATABASE_URL` | `file:/app/data/kylrix.db` | SQLite file, or `http://sqld:8080` in libSQL server mode |
 | `AUTH_EMAIL_PASSWORD_SIGNUP` | `true` | Allow new email/password accounts |
 | `PRICING_TIERS_ENABLED` | `false` | Cloud billing UI (off for self-host) |
 
 The database lives in the `kylrix-data` volume and survives restarts, updates, and image re-pulls.
+
+### libSQL server mode (optional)
+
+The default file mode is the right choice for a single team on one machine. When you want the same app ⇄ server architecture Kylrix Cloud runs — concurrent sessions, connection multiplexing, and a network boundary instead of a shared file handle — start the bundled `sqld` service:
+
+```bash
+./selfhost.sh --sqld
+# or: docker compose -f docker-compose.yml -f docker-compose.sqld.yml up -d
+```
+
+What changes:
+
+- `sqld` runs in a second container and owns `kylrix-sqld-data:/var/lib/sqld`. Its port is never published to the host.
+- The app connects over the internal Compose network at `http://sqld:8080`; `SELFHOSTED` stays `true`, so the app still applies the schema on boot (with a short retry while the server starts).
+- Back up the `kylrix-sqld-data` volume instead of `kylrix-data`.
+
+Operational rules:
+
+- **One app writer.** Keep the app at a single replica in file mode. In sqld mode the server owns the file, so app replicas are safe — but a single `sqld` primary remains the write bottleneck and single point of failure.
+- **Migrating an existing install.** sqld starts empty. Stop the old stack, copy its `kylrix.db` into the sqld volume as `/var/lib/sqld/kylrix.db` (for example with a temporary container), then start the overlay.
+- **Earlier schema DDL is applied by the app, not sqld.** Pin the server image with `KYLRIX_SQLD_IMAGE` before upgrades and take a volume snapshot first.
 
 ### Custom product name
 
@@ -88,10 +109,11 @@ make logs      # follow logs
 make status    # container status
 make update    # pull newest image and recreate
 make backup    # tar the SQLite data volume into ./backups/
+make backup-sqld  # tar the sqld volume when running libSQL server mode
 make clean     # remove container and data (destructive)
 ```
 
-The schema is applied automatically on every boot from `turso-schema.sql`. Already-present tables are skipped, so upgrades are safe.
+The schema is applied automatically on every boot from `turso-schema.sql`. Already-present tables are skipped, so upgrades are safe. In libSQL server mode the app applies the same schema over HTTP once `sqld` answers.
 
 ---
 
@@ -110,6 +132,8 @@ Or, if the instance is already running:
 ```bash
 kylrix server switch http://localhost:5003
 ```
+
+`kylrix selfhost` always runs file mode. For the libSQL server overlay, start the stack with `./selfhost.sh --sqld` or Compose, then point the CLI at it with `kylrix server switch`.
 
 ---
 

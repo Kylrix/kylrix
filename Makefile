@@ -3,11 +3,12 @@
 # Single container: Next.js + local SQLite/libSQL.
 # ─────────────────────────────────────────────────────────────────────────────
 
-.PHONY: help install mint up down logs build restart status backup update clean shell
+.PHONY: help install mint up down logs build restart status backup backup-sqld update clean shell
 
 COMPOSE     := docker compose
 BACKUP_DIR  := ./backups/$(shell date +%Y%m%d_%H%M%S)
 DATA_VOLUME ?= kylrix-data
+SQLD_VOLUME ?= kylrix-sqld-data
 
 help: ## Show this help message
 	@echo ""
@@ -52,6 +53,12 @@ backup: ## Back up the SQLite data volume to ./backups/
 	@docker run --rm -v $(DATA_VOLUME):/data:ro -v "$(shell pwd)/$(BACKUP_DIR)":/backup alpine \
 		tar czf /backup/kylrix-data.tar.gz -C /data .
 	@echo "  ✓ Backup saved to $(BACKUP_DIR)/kylrix-data.tar.gz"
+
+backup-sqld: ## Back up the libSQL server (sqld) volume to ./backups/
+	@mkdir -p $(BACKUP_DIR)
+	@docker run --rm -v $(SQLD_VOLUME):/data:ro -v "$(shell pwd)/$(BACKUP_DIR)":/backup alpine \
+		tar czf /backup/kylrix-sqld-data.tar.gz -C /data .
+	@echo "  ✓ Backup saved to $(BACKUP_DIR)/kylrix-sqld-data.tar.gz"
 	@echo "  Tip: stop the app first for a guaranteed-consistent snapshot."
 
 clean: ## Remove the container and data volume (DESTRUCTIVE)
