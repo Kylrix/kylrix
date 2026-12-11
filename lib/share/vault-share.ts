@@ -27,17 +27,37 @@ async function decryptWrappedDek(wrappedDek: string): Promise<string> {
 }
 
 /**
+ * Managed-key rows often carry the wrapped DEK inside `metadata` rather than
+ * top-level `dek`. Read both so a share copy never triggers an unnecessary
+ * reseal round-trip.
+ */
+function readWrappedDek(row: any): string | null {
+  const direct = row?.dek;
+  if (typeof direct === 'string' && direct.trim()) return direct;
+  let meta = row?.metadata;
+  if (!meta) return null;
+  if (typeof meta === 'string') {
+    try {
+      meta = JSON.parse(meta);
+    } catch {
+      return null;
+    }
+  }
+  const dek = meta?.dek;
+  return typeof dek === 'string' && dek.trim() ? dek : null;
+}
+
+/**
  * Public credential URL with DEK fragment. Rows without a wrapped DEK are
  * sealed server-side with the unlocked MEK, then the returned DEK is decrypted
  * locally. Mutates `credential.dek` so repeat copies skip the reseal.
  */
 export async function buildCredentialShareUrl(credential: any): Promise<string> {
   const { masterPassCrypto, decryptField, looksEncrypted } = await import('@/lib/masterpass-crypto');
-  const { ApiResources } = await import('@/lib/api/resources');
   const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
   const { encodeDekFragment } = await import('@/lib/share/dek-fragment');
 
-  let currentDek: string | null = credential.dek || null;
+  let currentDek: string | null = readWrappedDek(credential);
   if (!currentDek) {
     const rawMek = await masterPassCrypto.exportKey();
     if (!rawMek) throw new Error('Unlock your vault to create a share link');
@@ -62,10 +82,9 @@ export async function buildCredentialShareUrl(credential: any): Promise<string> 
       }
     }
 
-    const actor = { userId: credential.userId || 'guest', scopes: ['vault:write'] } as any;
-    const updated = await ApiResources.updateVaultItem(actor, credential.$id, payload, { mek });
-    currentDek = (updated as any)?.dek || null;
-    if (!currentDek) throw new Error('Could not prepare this credential for sharing');
+    const { prepareCredentialShareDekAction } = await import('@/lib/actions/vault-share-actions');
+    const prepared = await prepareCredentialShareDekAction(credential.$id, payload, mek);
+    currentDek = prepared.dek;
     credential.dek = currentDek;
   }
 
@@ -80,11 +99,10 @@ export async function buildCredentialShareUrl(credential: any): Promise<string> 
  */
 export async function buildTotpShareUrl(totp: any): Promise<string> {
   const { masterPassCrypto, looksEncrypted } = await import('@/lib/masterpass-crypto');
-  const { ApiResources } = await import('@/lib/api/resources');
   const { buildPublicResourceUrl } = await import('@/lib/share/public-url');
   const { encodeDekFragment } = await import('@/lib/share/dek-fragment');
 
-  let currentDek: string | null = totp.dek || null;
+  let currentDek: string | null = readWrappedDek(totp);
   if (!currentDek) {
     if (!totp.secretKey || looksEncrypted(totp.secretKey)) {
       throw new Error('Unlock your vault to create a share link');
@@ -98,10 +116,9 @@ export async function buildTotpShareUrl(totp: any): Promise<string> {
     if (totp.accountName && !looksEncrypted(totp.accountName)) payload.accountName = String(totp.accountName);
     if (totp.url && !looksEncrypted(totp.url)) payload.url = String(totp.url);
 
-    const actor = { userId: totp.userId || 'guest', scopes: ['vault:write'] } as any;
-    const updated = await ApiResources.updateTotpSecret(actor, totp.$id, payload, { mek });
-    currentDek = (updated as any)?.dek || null;
-    if (!currentDek) throw new Error('Could not prepare this code for sharing');
+    const { prepareTotpShareDekAction } = await import('@/lib/actions/vault-share-actions');
+    const prepared = await prepareTotpShareDekAction(totp.$id, payload, mek);
+    currentDek = prepared.dek;
     totp.dek = currentDek;
   }
 
