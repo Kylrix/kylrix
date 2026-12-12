@@ -17,8 +17,35 @@ import {
 import { auth } from '@/lib/auth/better-auth';
 import { deriveMekFromMasterPassword } from '@/lib/api/vault-crypto';
 import { createReadCache } from '@/lib/server/read-cache';
+import { headers } from 'next/headers';
 
 const logReadCache = createReadCache(60_000);
+
+// Unauthenticated login helper: throttle per IP so it cannot be used to
+// enumerate registered emails at speed. Best-effort per instance.
+const authStatusBuckets = new Map<string, { count: number; resetAt: number }>();
+const AUTH_STATUS_WINDOW_MS = 60_000;
+const AUTH_STATUS_MAX_PER_WINDOW = 60;
+
+async function isAuthStatusRateLimited(): Promise<boolean> {
+  try {
+    const hdrs = await headers();
+    const forwarded = hdrs.get('x-forwarded-for');
+    const ip = (forwarded ? forwarded.split(',')[0].trim() : hdrs.get('x-real-ip')) || 'unknown';
+    if (ip === 'unknown') return false;
+    const now = Date.now();
+    if (authStatusBuckets.size > 5000) authStatusBuckets.clear();
+    const bucket = authStatusBuckets.get(ip);
+    if (!bucket || bucket.resetAt <= now) {
+      authStatusBuckets.set(ip, { count: 1, resetAt: now + AUTH_STATUS_WINDOW_MS });
+      return false;
+    }
+    bucket.count += 1;
+    return bucket.count > AUTH_STATUS_MAX_PER_WINDOW;
+  } catch {
+    return false;
+  }
+}
 
 function getAppwriteSecret(): string {
   const configured = process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET;
@@ -600,6 +627,10 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
   try {
     const authPolicy = getAuthMethodPolicy();
     const cleanEmail = email.trim().toLowerCase();
+
+    if (await isAuthStatusRateLimited()) {
+      return { success: false, error: 'Too many attempts. Please wait a minute and try again.' };
+    }
 
     const usersList = await db
       .select()

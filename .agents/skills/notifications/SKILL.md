@@ -70,4 +70,5 @@ Backend ids stay legacy (`note_collaborator_added`, `task_assigned`, `project_in
 - Never log OTPs, and never persist an OTP in notification queue metadata. OTP mail bypasses the notification queue entirely.
 - `readOtpChannel` must check `ctx.getHeader`, then `ctx.headers`, then `ctx.request.headers`; any of these may be the only populated one depending on the Better Auth dispatch path.
 - `checkEmailAuthStatusAction` returns `telegramAvailable`, `hasMasterpass`, and `hasPassword` so the drawer can choose the right method. Keep them booleans only (no chat id, username, or hash).
+- The login drawer treats this as an enumeration oracle: it must never render a password field before the check resolves, stale responses must be discarded (effect `active` guard + flags reset on every email change), and the action is IP-throttled (60/min, best-effort per instance). Self-host OAuth discovery fails closed (empty provider list) instead of advertising unconfigured Google/GitHub.
 

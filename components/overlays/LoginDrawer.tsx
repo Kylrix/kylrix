@@ -130,6 +130,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
       setHasPassword(false);
       setUserExists(null);
       setPassword('');
+      setCheckingEmail(false);
       return;
     }
 
@@ -143,13 +144,23 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
       setPassword('');
       setTelegramAvailable(false);
       setOtpChannel('email');
+      setCheckingEmail(false);
       return;
     }
 
+    // Reset to "unknown" before checking: a stale response from a previous
+    // address must never decide whether the password field is rendered.
+    setUserExists(null);
+    setHasMasterpass(false);
+    setHasPassword(false);
+    setTelegramAvailable(false);
+    setOtpChannel('email');
     setCheckingEmail(true);
+    let active = true;
     const timer = setTimeout(async () => {
       try {
         const res = await checkEmailAuthStatusAction(emailTrimmed);
+        if (!active) return;
         if (res.success && 'exists' in res) {
           setUserExists(Boolean(res.exists));
           const hasTelegram = Boolean(res.telegramAvailable);
@@ -174,11 +185,14 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
       } catch (err) {
         console.error('Error checking email auth status:', err);
       } finally {
-        setCheckingEmail(false);
+        if (active) setCheckingEmail(false);
       }
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [email, step, isSelfHosted, emailPasswordSignupEnabled]);
 
   const isAccountSuspendedError = (err: unknown) => {

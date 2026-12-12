@@ -114,13 +114,18 @@ export default function OAuthButtons({ disabled, lastUsed }: OAuthButtonsProps) 
     getEnabledOAuthProvidersAction()
       .then((res) => {
         if (!active) return;
+        // Fail closed on self-host: never advertise providers the instance did
+        // not confirm, or sign-in attempts die at the provider callback.
         if (res.success) {
           const enabledSet = new Set(res.providers.map((p) => p.toLowerCase()));
           setAvailableProviders(SOCIAL_PROVIDERS.filter((p) => enabledSet.has(p.id)));
+        } else {
+          setAvailableProviders([]);
         }
       })
       .catch((err) => {
         console.warn('Failed to discover OAuth providers on self-hosted instance:', err);
+        if (active) setAvailableProviders([]);
       })
       .finally(() => {
         if (active) setDiscovering(false);
