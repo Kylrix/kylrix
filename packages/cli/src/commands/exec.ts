@@ -190,7 +190,7 @@ async function execAetMode(
     delete childEnv.KYLRIX_TOKEN;
 
     const [bin, ...args] = commandArgs;
-    const child = spawn(bin, args, { stdio: 'inherit', env: childEnv, shell: true });
+    const child = spawn(bin, args, { stdio: 'inherit', env: childEnv, shell: process.platform === 'win32' });
     child.on('error', (e) => {
       printError(`Could not start ${bin}`, e);
       process.exit(127);
@@ -248,10 +248,12 @@ export async function execCommand(
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
 
+    // No POSIX shell: arguments stay literal (no quoting/injection surface).
+    // Windows still needs the shell to resolve .cmd shims.
     const child = spawn(bin, args, {
       stdio: 'inherit',
       env: childEnv,
-      shell: true,
+      shell: process.platform === 'win32',
     });
 
     child.on('exit', (code, signal) => {

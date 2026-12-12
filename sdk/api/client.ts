@@ -481,6 +481,13 @@ export class KylrixClient {
       this.request<{ mek: string; rawBlob?: string }>('POST', '/vault/unlock', {
         body: { masterPassword },
       }),
+    keychainStatus: () =>
+      this.request<{
+        managedEnabled: boolean;
+        managedAvailable: boolean;
+        personalKeychain: boolean;
+        mode: 'managed' | 'personal' | 'none';
+      }>('GET', '/vault/keychain/status'),
     resolvePublic: (id: string, opts: { shareKey?: string; format?: string; pure?: boolean } = {}) =>
       this.request<any>('GET', `/vault/public/${id}`, {
         query: {

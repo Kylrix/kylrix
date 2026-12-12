@@ -32,7 +32,8 @@ description: BlockBee crypto checkout, Kelviq card subscriptions for Pro/Teams, 
 
 ## 5. Metered AI vs Plan Gates (v0.48)
 - Ecosystem AI/agentic is available on every plan and metered by `compute_balances`: paid (ledger/staff) seeds `tier='pro'` with 100,000 tokens; free seeds `tier='free'` with 10,000. BYOK calls bypass metering and the plan check entirely.
-- Do NOT reintroduce a hard `AI_REQUIRES_PRO` block in `lib/actions/ai.ts` / `lib/actions/agentic.ts` or a client gate in `lib/agentic/access.ts` — plans gate **scale** (custom workspaces via `createProjectSecure`, agent keys, sharing), not whether the personal workspace can use agents.
+- Do NOT reintroduce a hard `AI_REQUIRES_PRO` block in `lib/actions/ai.ts` / `lib/actions/agentic.ts` or a client gate in `lib/agentic/access.ts`.
+- **Plan surface (2026-12-12)**: workspaces (personal & agentic) and collaboration are unlimited on every tier — do not restore the FREE gate in `createProjectSecure`/`createWorkspace`, collaborator seat caps (`maxExternalCollaboratorsForTier`), or `maxCollaboratorsPerResource`. Differentiators are request volume (`PLAN_LIMITS` in `lib/entitlements/limits.ts`) and online in-app AI agent access; pricing copy in `lib/config/pricing-plans*.ts` must not advertise workspace/collaborator limits.
 - Unmetered direct-LLM surfaces (`executeSidekickAction`'s `generateLLMCompletion`) stay Pro-gated; only metered paths are open to free accounts.
 
 ## 6. Kelviq Card Subscriptions (Pro/Teams)

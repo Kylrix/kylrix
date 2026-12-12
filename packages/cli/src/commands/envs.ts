@@ -402,10 +402,12 @@ export async function runEnvCommand(
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
 
+    // No POSIX shell: arguments stay literal (no quoting/injection surface).
+    // Windows still needs the shell to resolve .cmd shims.
     const child = spawn(bin, args, {
       stdio: 'inherit',
       env: childEnv,
-      shell: true,
+      shell: process.platform === 'win32',
     });
 
     child.on('exit', (code, signal) => {
@@ -469,14 +471,32 @@ export async function pushEnvCommand(
     };
 
     let item: any = null;
-    if (isAuthed && existingId) {
+    const client = isAuthed ? getClient(opts) : null;
+    if (client && existingId) {
       try {
-        item = await getClient(opts).vault.update(existingId, payload, { mek: session?.mekHex });
+        item = await client.vault.update(existingId, payload, { mek: session?.mekHex });
+      } catch {}
+    }
+    if (!item && client) {
+      // Idempotency: a cleaned file may have lost SECRETS_ID. Reuse the env row
+      // with the same project name instead of minting a duplicate.
+      try {
+        const listed: any = await client.vault.list({ limit: 100, workspaceId: opts.workspace });
+        const rows: any[] = listed?.items || (Array.isArray(listed) ? listed : []);
+        const match = rows.find(
+          (row) =>
+            (row?.isEnv || row?.itemType === 'env') &&
+            String(row?.name || row?.title || '') === secretName
+        );
+        const matchId = match?.id || match?.$id;
+        if (matchId) {
+          item = await client.vault.update(matchId, payload, { mek: session?.mekHex });
+        }
       } catch {}
     }
     if (!item) {
-      item = isAuthed
-        ? await getClient(opts).vault.create(payload, {
+      item = client
+        ? await client.vault.create(payload, {
             mek: session?.mekHex,
             workspaceId: opts.workspace,
           })

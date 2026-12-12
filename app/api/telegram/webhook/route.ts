@@ -396,7 +396,7 @@ async function renderSettingsMenu(actor: ApiActor) {
       `<b>⚙️ ${BRAND} Account & Security Settings</b>\n\n` +
       `👤 <b>User ID:</b> <code>${actor.userId}</code>\n` +
       `🛡️ <b>Subscription Tier:</b> ${isPro ? '⭐ <b>PRO</b>' : `<b>${escapeHtml(tier)}</b>`}\n` +
-      `👥 <b>Collaborators Cap:</b> ${profile?.quotas?.maxCollaboratorsPerResource ?? 8} per resource\n` +
+      `👥 <b>Collaborators:</b> Unlimited\n` +
       `🔒 <b>Zero-Knowledge Security:</b> Active & Enforced\n` +
       `📱 <b>Telegram Bridge:</b> Connected & Verified\n\n` +
       'All actions from Telegram sync instantly to your cloud and offline-first caches.';

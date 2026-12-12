@@ -503,6 +503,13 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
     }
   }
 
+  // Vault - Keychain posture (read-only; booleans only, no key material)
+  if (a === S.vault && b === 'keychain' && c === 'status' && !d) {
+    if (method === 'GET') {
+      return jsonOk(await ApiResources.getVaultKeychainStatus(actor));
+    }
+  }
+
   // Vault - Public Secret Resolution
   if (a === S.vault && b === 'public' && c && !d) {
     if (method === 'GET') {

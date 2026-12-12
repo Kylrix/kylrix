@@ -157,7 +157,7 @@ export async function verifyCloudConnection(
       tier: data.tier || 'FREE',
       quotas: {
         isPro: Boolean(data.quotas?.isPro),
-        maxCollaboratorsPerResource: data.quotas?.maxCollaboratorsPerResource ?? 8,
+        maxCollaboratorsPerResource: data.quotas?.maxCollaboratorsPerResource,
         exportAllowed: data.quotas?.exportAllowed ?? true,
         aiRateLimitMultiplier: data.quotas?.aiRateLimitMultiplier ?? 1,
       },

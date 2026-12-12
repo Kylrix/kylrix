@@ -9,8 +9,6 @@ import { parseEnvCsv, parseEnvInt } from '@/lib/config/env-flags';
 /** Known gated capabilities (only these can appear in PRICING_PLAN_N_FEATURES). */
 export const FEATURE_CATALOG: Record<string, string> = {
   ai: 'Intelligent AI Sidekick & Agents',
-  sharing: 'More collaborators (5 per item)',
-  unlimited_collaborators: 'Unlimited collaborators',
   pinned_notes: 'Pinned ideas',
   milestones: 'Goal milestones',
   discussions: 'Resource discussions',
@@ -21,7 +19,6 @@ export const FEATURE_CATALOG: Record<string, string> = {
   api_limits: 'Higher API rate limits',
   group_hangouts: 'Group hangouts & channels',
   high_speed_api: '10x API Speed (600 RPM, 50k calls/day)',
-  unlimited_workspaces: 'Unlimited Workspaces',
   unlimited_agent_keys: 'Unlimited Agent Keys',
   sudo_window: '2-Hour Sudo Window',
   team_roles: 'Team Roles & Collaboration',
@@ -44,19 +41,16 @@ const MAX_PLAN_SCAN = 12;
 
 const PRO_VS_FREE = [
   'high_speed_api',
-  'unlimited_workspaces',
   'unlimited_agent_keys',
   'sudo_window',
   'ai',
-  'sharing',
   'pinned_notes',
   'milestones',
   'discussions',
 ];
 
 const TEAMS_VS_FREE = [
-  ...PRO_VS_FREE.filter((feature) => feature !== 'sharing'),
-  'unlimited_collaborators',
+  ...PRO_VS_FREE,
   'projects',
   'team_roles',
   'shared_vaults',
@@ -96,7 +90,7 @@ function defaultCloudPlans(): PricingPlan[] {
     {
       index: 2,
       name: 'Pro',
-      description: '10x API Speed, Unlimited Workspaces & Agent Keys',
+      description: '10x API Speed, In-App AI Agents & Unlimited Agent Keys',
       priceUsd: 10,
       ledgerKey: 'PRO',
       exclusiveFeatures: [...PRO_VS_FREE],

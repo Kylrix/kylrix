@@ -373,12 +373,6 @@ export async function createProjectSecure(data: any, jwt?: string) {
     throw new Error('Unauthorized: Session expired or invalid');
   }
 
-  const { getUserSubscriptionTierServer } = await import('@/lib/services/internal/subscription-entitlement');
-  const tier = await getUserSubscriptionTierServer(actor.$id);
-  if (tier === 'FREE') {
-    throw new Error('The Free plan includes only your personal workspace. Upgrade to Pro to create custom workspaces.');
-  }
-
   const payloadToValidate = {
     ...data,
     title: data?.title || data?.name || 'Workspace',

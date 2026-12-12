@@ -69,18 +69,42 @@ export function lockVaultCommand(opts: { json?: boolean } = {}) {
   printSuccess('Vault locked. Unlocked session key wiped from memory.');
 }
 
-export function statusVaultCommand(opts: { json?: boolean } = {}) {
+export async function statusVaultCommand(opts: { url?: string; token?: string; json?: boolean } = {}) {
   const session = getVaultSession();
   const unlocked = session !== null;
+
+  let keychain: {
+    managedEnabled?: boolean;
+    managedAvailable?: boolean;
+    personalKeychain?: boolean;
+    mode?: 'managed' | 'personal' | 'none' | string;
+  } | null = null;
+  if (hasAuth(opts)) {
+    try {
+      keychain = await getClient(opts).vault.keychainStatus();
+    } catch {
+      // Offline or older server: fall back to local session info only.
+    }
+  }
 
   if (opts.json) {
     printJson({
       unlocked,
       expiresAt: session?.expiresAt ? new Date(session.expiresAt).toISOString() : null,
       remainingMinutes: session ? Math.max(0, Math.round((session.expiresAt - Date.now()) / 60000)) : 0,
+      keychain,
     });
     return;
   }
+
+  const keychainLabel =
+    keychain?.mode === 'managed'
+      ? 'managed (unwrapped server-side; no unlock needed)'
+      : keychain?.mode === 'personal'
+        ? 'personal (unlock with your master password)'
+        : keychain
+          ? 'none yet'
+          : null;
 
   console.log('\n' + pc.bold('Vault Security Status:'));
   if (unlocked && session) {
@@ -89,7 +113,14 @@ export function statusVaultCommand(opts: { json?: boolean } = {}) {
     console.log(`  Expires:   In ${remaining} minute(s)`);
   } else {
     console.log(`  Status:    ${pc.yellow(pc.bold('LOCKED'))}`);
-    console.log(pc.dim('  Run `kylrix vault unlock` to decrypt credentials and environment variables.'));
+    if (keychain?.mode === 'managed') {
+      console.log(pc.dim('  Managed keychain handles reads/writes automatically; unlock only if you use your own master password.'));
+    } else {
+      console.log(pc.dim('  Run `kylrix vault unlock` to decrypt credentials and environment variables.'));
+    }
+  }
+  if (keychainLabel) {
+    console.log(`  Keychain:  ${pc.cyan(keychainLabel)}`);
   }
   console.log();
 }

@@ -26,7 +26,7 @@ export async function shareCommand(
         id,
         shareUrl,
         isPro: profile.quotas?.isPro ?? false,
-        maxCollaborators: profile.quotas?.maxCollaboratorsPerResource ?? 8,
+        maxCollaborators: 'unlimited',
       });
       return;
     }
@@ -35,7 +35,7 @@ export async function shareCommand(
     console.log(`  Kind: ${kind}`);
     console.log(`  ID:   ${id}`);
     console.log(`  URL:  ${pc.underline(pc.cyan(shareUrl))}`);
-    console.log(`  Collaborator Cap: ${profile.quotas?.maxCollaboratorsPerResource || 8} users`);
+    console.log(`  Collaborator Cap: unlimited users`);
     console.log();
   } catch (err: any) {
     printError(`Failed to generate share link for ${kind} "${id}"`, err);

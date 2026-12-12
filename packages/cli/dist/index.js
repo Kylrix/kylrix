@@ -668,6 +668,7 @@ var init_client = __esm({
         unlockUserMek: (masterPassword) => this.request("POST", "/vault/unlock", {
           body: { masterPassword }
         }),
+        keychainStatus: () => this.request("GET", "/vault/keychain/status"),
         resolvePublic: (id, opts = {}) => this.request("GET", `/vault/public/${id}`, {
           query: {
             shareKey: opts.shareKey,
@@ -7854,17 +7855,26 @@ function lockVaultCommand(opts = {}) {
   }
   printSuccess("Vault locked. Unlocked session key wiped from memory.");
 }
-function statusVaultCommand(opts = {}) {
+async function statusVaultCommand(opts = {}) {
   const session = getVaultSession();
   const unlocked = session !== null;
+  let keychain = null;
+  if (hasAuth(opts)) {
+    try {
+      keychain = await getClient(opts).vault.keychainStatus();
+    } catch {
+    }
+  }
   if (opts.json) {
     printJson({
       unlocked,
       expiresAt: session?.expiresAt ? new Date(session.expiresAt).toISOString() : null,
-      remainingMinutes: session ? Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4)) : 0
+      remainingMinutes: session ? Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4)) : 0,
+      keychain
     });
     return;
   }
+  const keychainLabel = keychain?.mode === "managed" ? "managed (unwrapped server-side; no unlock needed)" : keychain?.mode === "personal" ? "personal (unlock with your master password)" : keychain ? "none yet" : null;
   console.log("\n" + pc18.bold("Vault Security Status:"));
   if (unlocked && session) {
     const remaining = Math.max(0, Math.round((session.expiresAt - Date.now()) / 6e4));
@@ -7872,7 +7882,14 @@ function statusVaultCommand(opts = {}) {
     console.log(`  Expires:   In ${remaining} minute(s)`);
   } else {
     console.log(`  Status:    ${pc18.yellow(pc18.bold("LOCKED"))}`);
-    console.log(pc18.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
+    if (keychain?.mode === "managed") {
+      console.log(pc18.dim("  Managed keychain handles reads/writes automatically; unlock only if you use your own master password."));
+    } else {
+      console.log(pc18.dim("  Run `kylrix vault unlock` to decrypt credentials and environment variables."));
+    }
+  }
+  if (keychainLabel) {
+    console.log(`  Keychain:  ${pc18.cyan(keychainLabel)}`);
   }
   console.log();
 }
@@ -8334,7 +8351,7 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
     const child = spawn(bin, args, {
       stdio: "inherit",
       env: childEnv,
-      shell: true
+      shell: process.platform === "win32"
     });
     child.on("exit", (code, signal) => {
       if (signal) {
@@ -8377,14 +8394,29 @@ async function pushEnvCommand(name, opts) {
       isPublic: Boolean(opts.isPublic)
     };
     let item = null;
-    if (isAuthed && existingId) {
+    const client = isAuthed ? getClient(opts) : null;
+    if (client && existingId) {
       try {
-        item = await getClient(opts).vault.update(existingId, payload, { mek: session?.mekHex });
+        item = await client.vault.update(existingId, payload, { mek: session?.mekHex });
+      } catch {
+      }
+    }
+    if (!item && client) {
+      try {
+        const listed = await client.vault.list({ limit: 100, workspaceId: opts.workspace });
+        const rows = listed?.items || (Array.isArray(listed) ? listed : []);
+        const match = rows.find(
+          (row) => (row?.isEnv || row?.itemType === "env") && String(row?.name || row?.title || "") === secretName
+        );
+        const matchId = match?.id || match?.$id;
+        if (matchId) {
+          item = await client.vault.update(matchId, payload, { mek: session?.mekHex });
+        }
       } catch {
       }
     }
     if (!item) {
-      item = isAuthed ? await getClient(opts).vault.create(payload, {
+      item = client ? await client.vault.create(payload, {
         mek: session?.mekHex,
         workspaceId: opts.workspace
       }) : LocalStore.createVault(payload);
@@ -8633,7 +8665,7 @@ async function execAetMode(idOrUrl, commandArgs, opts) {
     delete childEnv.KYLRIX_AGENT_KEY;
     delete childEnv.KYLRIX_TOKEN;
     const [bin, ...args] = commandArgs;
-    const child = spawn2(bin, args, { stdio: "inherit", env: childEnv, shell: true });
+    const child = spawn2(bin, args, { stdio: "inherit", env: childEnv, shell: process.platform === "win32" });
     child.on("error", (e2) => {
       printError(`Could not start ${bin}`, e2);
       process.exit(127);
@@ -8676,7 +8708,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
     const child = spawn2(bin, args, {
       stdio: "inherit",
       env: childEnv,
-      shell: true
+      shell: process.platform === "win32"
     });
     child.on("exit", (code, signal) => {
       for (const key of Object.keys(resolved.variables)) {
@@ -9239,7 +9271,7 @@ async function shareCommand(kind, id, opts) {
         id,
         shareUrl,
         isPro: profile.quotas?.isPro ?? false,
-        maxCollaborators: profile.quotas?.maxCollaboratorsPerResource ?? 8
+        maxCollaborators: "unlimited"
       });
       return;
     }
@@ -9247,7 +9279,7 @@ async function shareCommand(kind, id, opts) {
     console.log(`  Kind: ${kind}`);
     console.log(`  ID:   ${id}`);
     console.log(`  URL:  ${pc24.underline(pc24.cyan(shareUrl))}`);
-    console.log(`  Collaborator Cap: ${profile.quotas?.maxCollaboratorsPerResource || 8} users`);
+    console.log(`  Collaborator Cap: unlimited users`);
     console.log();
   } catch (err) {
     printError(`Failed to generate share link for ${kind} "${id}"`, err);
@@ -9556,7 +9588,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.39";
+var CURRENT_VERSION = "1.0.40";
 var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {

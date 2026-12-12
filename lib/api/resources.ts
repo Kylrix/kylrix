@@ -621,6 +621,9 @@ export async function resolveWorkspaceMekBytes(
   }
 
   let targetAgentId = opts?.agentId ? String(opts.agentId).replace(/^agent_/, '') : null;
+  // Agent-owned workspaces must keep using the agent key; falling back to the
+  // human's managed MEK there would seal rows the agent can never open.
+  let agentBoundWorkspace = Boolean(opts?.agentId);
 
   // 1. Check agentic workspace by workspaceId
   if (!targetAgentId && opts?.workspaceId) {
@@ -635,12 +638,16 @@ export async function resolveWorkspaceMekBytes(
 
       if (proj) {
         if (proj.isAgentic || proj.agentId) {
+          agentBoundWorkspace = true;
           targetAgentId = String(proj.agentId || proj.ownerId).replace(/^agent_/, '');
         }
         if (!targetAgentId && proj.metadata) {
           try {
             const meta = typeof proj.metadata === 'string' ? JSON.parse(proj.metadata) : proj.metadata;
-            if (meta.agentId) targetAgentId = String(meta.agentId).replace(/^agent_/, '');
+            if (meta.agentId) {
+              agentBoundWorkspace = true;
+              targetAgentId = String(meta.agentId).replace(/^agent_/, '');
+            }
           } catch {}
         }
       }
@@ -683,9 +690,12 @@ export async function resolveWorkspaceMekBytes(
     } catch {}
   }
 
-  // C. Personal vault with convenience mode enabled: server-side managed unwrap.
-  // Workspace-targeted calls must resolve the workspace/agent key instead.
-  if (!opts?.workspaceId) {
+  // C. Managed convenience keychain is authoritative for the human owner in
+  // every context: personal vaults and human-owned workspaces both unwrap it
+  // server-side so CRUD needs no password prompt. Workspace scoping limits the
+  // rows touched, not the KEK. Agents/OAuth/jailed actors and agent-owned
+  // workspaces still never receive escrow (guards below).
+  if (!agentBoundWorkspace) {
     const managed = await resolveManagedConvenienceMekForActor(actor, {
       allowProvision: opts?.allowProvision === true,
     });
@@ -765,7 +775,6 @@ export const ApiResources = {
       tier,
       quotas: {
         isPro,
-        maxCollaboratorsPerResource: isPro ? 100 : 8,
         exportAllowed: true,
         aiRateLimitMultiplier: isPro ? 5 : 1,
       },
@@ -3004,11 +3013,6 @@ export const ApiResources = {
       throw new WorkspaceJailError('Jailed workspace actors cannot create new workspaces');
     }
 
-    const { getUserSubscriptionTierServer } = await import('@/lib/services/internal/subscription-entitlement');
-    const tier = await getUserSubscriptionTierServer(actor.userId);
-    if (tier === 'FREE') {
-      throw new Error('The Free plan includes only your personal workspace. Upgrade to Pro to create custom workspaces.');
-    }
     const title = String(body.title || '').trim();
     if (!title) badRequest('title required');
     const now = new Date().toISOString();
@@ -3449,6 +3453,35 @@ export const ApiResources = {
     const { FlowInstallService } = await import('@/lib/services/flow-installs');
     const rows = await FlowInstallService.listForInstaller(actor.userId);
     return rows.map((r: any) => shapeFlowInstallListItem(r));
+  },
+
+  /**
+   * Read-only keychain posture for the signed-in human. Reports which unlock
+   * path exists so the CLI can explain whether an unlock is needed — it never
+   * returns key material and never provisions or mints anything.
+   */
+  async getVaultKeychainStatus(actor: ApiActor) {
+    requireScope(actor, 'vault:read');
+    const userId = String(actor.userId);
+    const { hasPersonalKeychain, isConvenienceEnabled, resolveManagedMek } = await import('@/lib/security/seal-keys');
+    const [personalKeychain, managedEnabled] = await Promise.all([
+      hasPersonalKeychain(userId).catch(() => false),
+      isConvenienceEnabled(userId).catch(() => false),
+    ]);
+    let managedAvailable = false;
+    if (managedEnabled) {
+      const resolved = await resolveManagedMek(userId).catch(() => null);
+      if (resolved) {
+        managedAvailable = true;
+        resolved.mek.fill(0);
+      }
+    }
+    return {
+      managedEnabled,
+      managedAvailable,
+      personalKeychain,
+      mode: managedAvailable ? 'managed' : personalKeychain ? 'personal' : 'none',
+    };
   },
 
   async listVaultItems(

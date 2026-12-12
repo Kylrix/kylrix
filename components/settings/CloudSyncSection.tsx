@@ -293,7 +293,7 @@ export function CloudSyncSection() {
                     {config.cloudAccount.tier} PLAN
                   </span>
                   <span className="text-[10px] text-white/40 font-mono">
-                    • Max Collabs: {config.cloudAccount.quotas.maxCollaboratorsPerResource ?? 8}
+                    • Collaborators: Unlimited
                   </span>
                   <span className="text-[10px] text-white/40 font-mono">
                     • AI: {config.cloudAccount.quotas.aiRateLimitMultiplier}x
