@@ -2146,7 +2146,7 @@ export default function ConnectTopbar({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflowX: 'hidden' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5, width: '100%', minWidth: 0 }}>
           <Typography sx={{ fontFamily: 'var(--font-clash)', fontWeight: 800, color: '#9B9691', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-            Workspaces
+            Agent Workspaces
           </Typography>
           <Button
             size="small"
@@ -2169,12 +2169,12 @@ export default function ConnectTopbar({
         {workspaces.map((w) => {
           const isActive = activeWorkspace?.id === w.id;
           const subtitle = w.isPersonal
-            ? 'Default workspace'
+            ? 'Default agent workspace'
             : w.isAgentic
               ? 'Agent workspace'
               : w.isShared
                 ? (w.role ? `Shared (${w.role})` : 'Shared with you')
-                : 'Workspace';
+                : 'Agent workspace';
 
           return (
             <Box
@@ -2224,68 +2224,64 @@ export default function ConnectTopbar({
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, flexGrow: 0 }}>
-                {!w.isPersonal && (
-                  <>
-                    <IconButton
-                      size="small"
-                      onClick={(e: MouseEvent) => {
-                        e.stopPropagation();
-                        handleCloseAll();
-                        markWorkspacePublic(w.id);
-                        void executeInstantShare('project', w.id, {
-                          resourceTitle: w.title,
-                          isPublic: true,
-                          isGuest: true,
-                        });
-                        openUnified('share-context', {
-                          resourceType: 'project',
-                          resourceId: w.id,
-                          resourceTitle: w.title,
-                          isPublic: true,
-                          isGuest: true,
-                          accentColor: '#10B981',
-                        });
-                      }}
-                      sx={{
-                        color: w.isPublic ? '#10B981' : 'rgba(255, 255, 255, 0.35)',
-                        bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
-                        p: 0.75,
-                        borderRadius: '8px',
-                        transition: 'all 0.2s ease',
-                        '&:hover': {
-                          color: w.isPublic ? '#10B981' : '#6366F1',
-                          bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.22)' : 'rgba(99, 102, 241, 0.15)',
-                          transform: 'scale(1.08)',
-                        },
-                      }}
-                      title={w.isPublic ? 'Public sharing enabled (click to manage)' : 'Share workspace'}
-                    >
-                      <ShareIcon size={14} />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={(e: MouseEvent) => {
-                        e.stopPropagation();
-                        handleCloseAll();
-                        openUnified('workspace-options', { workspace: w });
-                      }}
-                      sx={{
-                        color: 'rgba(255, 255, 255, 0.35)',
-                        p: 0.75,
-                        borderRadius: '8px',
-                        transition: 'all 0.2s ease',
-                        '&:hover': {
-                          color: '#FFFFFF',
-                          bgcolor: 'rgba(255, 255, 255, 0.1)',
-                          transform: 'scale(1.08)',
-                        },
-                      }}
-                      title="Workspace settings"
-                    >
-                      <MoreIcon size={14} />
-                    </IconButton>
-                  </>
-                )}
+                <IconButton
+                  size="small"
+                  onClick={(e: MouseEvent) => {
+                    e.stopPropagation();
+                    handleCloseAll();
+                    markWorkspacePublic(w.id);
+                    void executeInstantShare('project', w.id, {
+                      resourceTitle: w.title,
+                      isPublic: true,
+                      isGuest: true,
+                    });
+                    openUnified('share-context', {
+                      resourceType: 'project',
+                      resourceId: w.id,
+                      resourceTitle: w.title,
+                      isPublic: true,
+                      isGuest: true,
+                      accentColor: '#10B981',
+                    });
+                  }}
+                  sx={{
+                    color: w.isPublic ? '#10B981' : 'rgba(255, 255, 255, 0.35)',
+                    bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+                    p: 0.75,
+                    borderRadius: '8px',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                      color: w.isPublic ? '#10B981' : '#6366F1',
+                      bgcolor: w.isPublic ? 'rgba(16, 185, 129, 0.22)' : 'rgba(99, 102, 241, 0.15)',
+                      transform: 'scale(1.08)',
+                    },
+                  }}
+                  title={w.isPublic ? 'Public sharing enabled (click to manage)' : 'Share agent workspace'}
+                >
+                  <ShareIcon size={14} />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={(e: MouseEvent) => {
+                    e.stopPropagation();
+                    handleCloseAll();
+                    openUnified('workspace-options', { workspace: w });
+                  }}
+                  sx={{
+                    color: 'rgba(255, 255, 255, 0.35)',
+                    p: 0.75,
+                    borderRadius: '8px',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                      color: '#FFFFFF',
+                      bgcolor: 'rgba(255, 255, 255, 0.1)',
+                      transform: 'scale(1.08)',
+                    },
+                  }}
+                  title="Agent workspace settings"
+                >
+                  <MoreIcon size={14} />
+                </IconButton>
                 {isActive ? (
                   <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: w.isAgentic ? '#818CF8' : '#6366F1', boxShadow: `0 0 8px ${w.isAgentic ? '#818CF8' : '#6366F1'}`, flexShrink: 0 }} />
                 ) : null}

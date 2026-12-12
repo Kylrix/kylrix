@@ -470,9 +470,9 @@ export function CreatePatDrawer({
       setStep('done');
       try {
         await navigator.clipboard.writeText(res.token);
-        toast.success('Token created and copied');
+        toast.success('Agent key created and copied');
       } catch {
-        toast.success('Token created — copy it now');
+        toast.success('Agent key created — copy it now');
       }
       onCreated?.();
     } catch (err: any) {
@@ -655,12 +655,12 @@ export function CreatePatDrawer({
               <div className="p-3.5 rounded-2xl bg-[#0A0908] border border-white/[0.08] space-y-1.5">
                 <p className="text-xs font-bold text-indigo-400 font-mono">Step 2: Security & Expiry Policy</p>
                 <p className="text-xs text-white/50">
-                  Configure token TTL expiration and access limits.
+                  Configure agent key expiry and access limits.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold text-white/80 block">Token Expiration Policy</label>
+                <label className="text-xs font-bold text-white/80 block">Agent Key Expiration Policy</label>
                 <select
                   value={aetExpiryDays}
                   onChange={(e) => setAetExpiryDays(Number(e.target.value))}
@@ -1032,7 +1032,7 @@ export function CreatePatDrawer({
                   {token}
                 </code>
                 <p className="text-[10px] text-white/40">
-                  You won&apos;t be able to view this full token string again after closing this drawer.
+                  You won&apos;t be able to view this full agent key again after closing this drawer.
                 </p>
               </div>
               <button

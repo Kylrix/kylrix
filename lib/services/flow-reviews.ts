@@ -1,6 +1,7 @@
 import { ulid } from '@/lib/utils/ulid';
 import { detectFlowPii } from '@/lib/flows/pii';
 import { WorkflowDbService } from '@/lib/services/workflows';
+import { canAccessObject } from '@/lib/access/object-access';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, desc } from 'drizzle-orm';
@@ -66,7 +67,14 @@ export const FlowReviewService = {
 
     const wf = await WorkflowDbService.getByWorkflowId(params.flowId);
     if (!wf) throw new Error('Flow not found');
-    if ((wf as any).ownerId !== params.actorId) throw new Error('Forbidden');
+    const canPublish = await canAccessObject({
+      actorId: params.actorId,
+      kind: 'flow',
+      id: params.flowId,
+      action: 'update',
+      row: { ...(wf as any), id: params.flowId },
+    });
+    if (!canPublish) throw new Error('Forbidden');
 
     const tier = (wf as any).toolTierMax || 'general';
     if (tier === 'system') {
@@ -131,7 +139,9 @@ export const FlowReviewService = {
     await WorkflowDbService.setPublishState(params.flowId, {
       isPublic: true,
       isGuest: true,
-      actorId: params.actorId,
+      // setPublishState keys off the flow's row owner; co-builders publish on
+      // the owner's behalf after the oracle above authorized them.
+      actorId: String((wf as any).ownerId || params.actorId),
       reviewStatus: 'approved',
     });
 

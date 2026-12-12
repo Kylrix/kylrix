@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Trash2,
   X,
@@ -22,6 +23,7 @@ import {
 import toast from 'react-hot-toast';
 import { CreateFlowDrawer } from '@/components/flows/CreateFlowDrawer';
 import { VerifiedMark } from '@/components/flows/FlowDetailDrawer';
+import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { listFlowMarketplaceSecure, listFlowRunsSecure } from '@/lib/actions/flow-plugins';
 import { flowRuntime } from '@/lib/flows/runtime';
 import { useFlowVersion } from '@/lib/flows/use-flows';
@@ -75,6 +77,7 @@ type RunRow = {
 
 export default function FlowsMarketplacePage() {
   const router = useRouter();
+  const { open: openUnified } = useUnifiedDrawer();
   useFlowVersion();
 
   const [flows, setFlows] = useState<DiscoverFlow[]>([]);
@@ -467,6 +470,19 @@ export default function FlowsMarketplacePage() {
                   <Download size={13} /> Install flow
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() =>
+                  openUnified('share-note', {
+                    resourceType: 'flow',
+                    resourceId: selected.id,
+                    resourceTitle: selected.name,
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white/70 transition hover:bg-white/10"
+              >
+                <Share2 size={12} /> Share
+              </button>
             </div>
 
             <section className="mt-6">

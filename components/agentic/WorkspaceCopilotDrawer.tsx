@@ -32,6 +32,7 @@ import { useNotes } from '@/context/NotesContext';
 import { useTask } from '@/context/TaskContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { AgenticMarkdown } from '@/components/agentic/AgenticMarkdown';
+import { CollaboratorsButton } from '@/components/collaboration/CollaboratorsButton';
 import { formatRelativeTime } from '@/lib/utils/relative-time';
 import {
   executeDualPathAgent,
@@ -884,6 +885,9 @@ export function WorkspaceCopilotDrawer({
             <span className="hidden sm:inline">Offline</span>
           </div>
         )}
+        {view === 'chat' && activeSessionId ? (
+          <CollaboratorsButton resourceType="agent_session" resourceId={activeSessionId} title="This chat" />
+        ) : null}
         {view === 'chat' && (
           <>
             <button

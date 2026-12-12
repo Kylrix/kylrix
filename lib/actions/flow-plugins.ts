@@ -6,6 +6,7 @@ import * as schema from '@/lib/db/schema';
 import { getProductName } from '@/lib/config/product';
 import { ulid } from '@/lib/utils/ulid';
 import { getActor } from '@/lib/actions/secure-ops';
+import { canAccessObject, listAccessibleForeignObjectIds } from '@/lib/access/object-access';
 import { FlowInstallService } from '@/lib/services/flow-installs';
 import { FlowBindingService, type FlowBindingRow, type FlowBindingScopeType } from '@/lib/services/flow-bindings';
 import { WorkflowDbService, type StoredWorkflow } from '@/lib/services/workflows';
@@ -104,8 +105,22 @@ export async function listFlowMarketplaceSecure(jwt?: string) {
         installed: installedIds.has(builtin.id),
       });
     }
+    let sharedIds = new Set<string>();
+    if (actor?.$id) {
+      sharedIds = new Set(
+        await listAccessibleForeignObjectIds({ actorId: actor.$id, kind: 'flow', limit: 200 }),
+      );
+    }
     for (const row of [...publicRows, ...ownRows]) {
-      if (actor?.$id && row.ownerId && row.ownerId !== actor.$id && !row.isPublic) continue;
+      if (
+        actor?.$id &&
+        row.ownerId &&
+        row.ownerId !== actor.$id &&
+        !row.isPublic &&
+        !sharedIds.has(row.id)
+      ) {
+        continue;
+      }
       byId.set(row.id, storedToDiscover(row, installedIds.has(row.id)));
     }
 
@@ -440,7 +455,16 @@ export async function getFlowPluginSecure(flowId: string, jwt?: string) {
     const actor = await getActor(jwt).catch(() => null);
     const row = await WorkflowDbService.getByWorkflowId(id);
     if (!row) return { success: false as const, error: 'Flow not found', data: null };
-    if (!row.isPublic && (!actor?.$id || row.ownerId !== actor.$id)) {
+    const allowed = actor?.$id
+      ? await canAccessObject({
+          actorId: actor.$id,
+          kind: 'flow',
+          id,
+          action: 'read',
+          row: { ...(row as any), id },
+        })
+      : false;
+    if (!row.isPublic && !allowed) {
       return { success: false as const, error: 'This flow is private', data: null };
     }
     return { success: true as const, data: storedToDiscover(row, false) };

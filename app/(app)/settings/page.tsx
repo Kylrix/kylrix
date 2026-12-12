@@ -548,10 +548,10 @@ function SettingsPageInner() {
         { id: 'general', label: 'General', icon: RootAccountIcon },
         { id: 'security', label: 'Security & 2FA', icon: SecurityIcon },
         { id: 'identities', label: 'Connected Apps', icon: Fingerprint },
-        { id: 'workspace', label: 'Workspace', icon: WorkspaceIcon },
+        { id: 'workspace', label: 'Agent Workspace', icon: WorkspaceIcon },
         { id: 'teams', label: 'Teams & Collaborators', icon: Users },
         { id: 'agents', label: 'Smart Agents', icon: Bot },
-        { id: 'developers', label: 'Developers', icon: DevelopersIcon },
+        { id: 'developers', label: 'Agent Keys', icon: DevelopersIcon },
         { id: 'billing', label: 'Billing & Plans', icon: BillingIcon },
     ];
     if (isAdmin) {

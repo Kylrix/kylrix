@@ -649,7 +649,7 @@ export function UnifiedLeftSidebar() {
         active={workspacePanelOpen}
         sidebarKey={WORKSPACE_SIDEBAR_KEY}
         width={NATIVE_SIDEBAR_WIDTHS.compact}
-        title="Workspaces"
+        title="Agent Workspaces"
       >
         <WorkspaceSwitcherPanel onClose={() => setWorkspacePanelOpen(false)} />
       </NativeSidebarMount>

@@ -116,8 +116,8 @@ export function WorkspaceOptionsDrawer({
               <Settings size={16} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold text-white font-clash">Workspace Settings</div>
-              <div className="text-[11px] text-white/40 truncate">Title, description, visibility, and API keys</div>
+              <div className="text-xs font-bold text-white font-clash">Agent Workspace Settings</div>
+              <div className="text-[11px] text-white/40 truncate">Title, description, visibility, and agent keys</div>
             </div>
           </button>
 
@@ -138,7 +138,7 @@ export function WorkspaceOptionsDrawer({
               <UserPlus size={16} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold text-white font-clash">Share Workspace</div>
+              <div className="text-xs font-bold text-white font-clash">Share Agent Workspace</div>
               <div className="text-[11px] text-white/40 truncate">Manage members and collaborator permissions</div>
             </div>
           </button>

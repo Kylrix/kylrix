@@ -301,8 +301,8 @@ export function DevelopersTab() {
     openDrawer('delete-confirm', {
       title: `Revoke “${pat.name}”?`,
       description:
-        'This personal access token will stop working immediately. Anything using it will lose access.',
-      confirmLabel: 'Revoke token',
+        'This agent key will stop working immediately. Anything using it will lose access.',
+      confirmLabel: 'Revoke agent key',
       resourceName: pat.name,
       onConfirm: async () => {
         await revokePat(pat.id);
@@ -316,7 +316,7 @@ export function DevelopersTab() {
 
   return (
     <div className="space-y-4 pb-24 w-full max-w-[1440px] font-satoshi">
-      <h2 className="text-xl font-black font-clash text-white tracking-tight">Developers</h2>
+      <h2 className="text-xl font-black font-clash text-white tracking-tight">Agent Keys</h2>
 
       <Section
         title="API usage"
@@ -576,7 +576,7 @@ export function DevelopersTab() {
                         onClick={() => confirmRevokePat(pat)}
                         className="px-3 py-2 rounded-xl text-[11px] font-extrabold bg-[#161412] border border-red-500/25 text-red-300 cursor-pointer"
                       >
-                        {isCli ? 'Revoke session' : 'Revoke token'}
+                        {isCli ? 'Revoke session' : 'Revoke key'}
                       </button>
                     </div>
                   )}

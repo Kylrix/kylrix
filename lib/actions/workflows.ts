@@ -3,8 +3,27 @@
 import { WorkflowDbService } from '@/lib/services/workflows';
 import { WorkflowChain } from '@/lib/workflow-engine';
 import { getActor } from '@/lib/actions/secure-ops';
+import { canAccessObject, listAccessibleForeignObjectIds } from '@/lib/access/object-access';
 import { getBuiltinFlow } from '@/lib/flows/builtins';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
+
+async function flowAccess(
+  flowId: string,
+  actorId: string,
+  action: 'read' | 'update' | 'delete',
+) {
+  const row = await WorkflowDbService.getByWorkflowId(flowId);
+  if (!row) return null;
+  if (String((row as any).ownerId || '') === actorId) return row;
+  const allowed = await canAccessObject({
+    actorId,
+    kind: 'flow',
+    id: flowId,
+    action,
+    row: { ...(row as any), id: flowId },
+  });
+  return allowed ? row : null;
+}
 
 /**
  * Server action to securely save/sync a workflow chain to the database
@@ -19,8 +38,15 @@ export async function saveWorkflowAction(wf: WorkflowChain, jwt?: string) {
     const userId = actor.$id;
 
     if (!wf || !wf.id) throw new Error('Invalid workflow chain');
-    
-    await WorkflowDbService.saveWorkflow(wf, userId);
+
+    const existing = await WorkflowDbService.getByWorkflowId(wf.id);
+    if (existing) {
+      const accessible = await flowAccess(wf.id, userId, 'update');
+      if (!accessible) throw new Error('Forbidden');
+      await WorkflowDbService.saveWorkflow(wf, String((existing as any).ownerId || userId));
+    } else {
+      await WorkflowDbService.saveWorkflow(wf, userId);
+    }
     return { success: true };
   } catch (err: any) {
     console.error('[saveWorkflowAction] Exception saving workflow:', err);
@@ -36,8 +62,14 @@ export async function listWorkflowsAction(jwt?: string) {
     const actor = await getActor(jwt);
     if (!actor?.$id) throw new Error('Unauthorized');
 
-    const list = await WorkflowDbService.listWorkflows(actor.$id);
-    return { success: true, data: list };
+    const own = await WorkflowDbService.listWorkflows(actor.$id);
+    const ownIds = new Set(own.map((wf) => String(wf.id)));
+    const foreignIds = (await listAccessibleForeignObjectIds({ actorId: actor.$id, kind: 'flow' }))
+      .filter((id) => !ownIds.has(String(id)));
+    const shared = foreignIds.length
+      ? await WorkflowDbService.listByWorkflowIds(foreignIds)
+      : [];
+    return { success: true, data: [...own, ...shared] };
   } catch (err: any) {
     console.error('[listWorkflowsAction] Exception:', err);
     return { success: false, error: 'Failed to retrieve workflows', data: [] };
@@ -76,23 +108,19 @@ export async function getFlowAction(workflowId: string, jwt?: string) {
     const row = await WorkflowDbService.getByWorkflowId(id);
     if (!row) return { success: false, error: 'Flow not found', data: null };
 
-    const perms = (row as any).$permissions || [];
-    const isOwner =
-      !!actor?.$id &&
-      perms.some(
-        (p: string) =>
-          p.includes(`user:${actor.$id}`) &&
-          (p.startsWith('write(') || p.startsWith('update(') || p.startsWith('read('))
-      );
+    const canEdit = actor?.$id
+      ? Boolean(await flowAccess(id, actor.$id, 'update'))
+      : false;
+    const canRead = Boolean(row.isPublic) || canEdit;
 
-    if (!row.isPublic && !isOwner) {
+    if (!canRead) {
       return { success: false, error: 'This flow is private', data: null };
     }
 
     return {
       success: true,
       data: row,
-      isOwner,
+      isOwner: canEdit,
       shareUrl: buildPublicResourceUrl('flow', id),
     };
   } catch (err: any) {
@@ -144,10 +172,12 @@ export async function unpublishFlowAction(workflowId: string, jwt?: string) {
     const actor = await getActor(jwt);
     if (!actor?.$id) throw new Error('Unauthorized');
     const id = String(workflowId || '').trim();
+    const row = await flowAccess(id, actor.$id, 'update');
+    if (!row) throw new Error('Flow not found or unauthorized');
     await WorkflowDbService.setPublishState(id, {
       isPublic: false,
       isGuest: false,
-      actorId: actor.$id,
+      actorId: String((row as any).ownerId || actor.$id),
     });
     return { success: true, isPublic: false };
   } catch (err: any) {
@@ -167,8 +197,11 @@ export async function deleteWorkflowAction(workflowId: string, jwt?: string) {
     const id = String(workflowId || '').trim();
     if (!id) throw new Error('workflowId is required');
 
-    // Ownership is enforced at the query layer: only the owner's row is deleted.
-    await WorkflowDbService.deleteWorkflow(id, actor.$id);
+    // Authorization is enforced by the object oracle: owner or collaborating
+    // editor/admin can delete.
+    const row = await flowAccess(id, actor.$id, 'delete');
+    if (!row) throw new Error('Flow not found or unauthorized');
+    await WorkflowDbService.deleteWorkflow(id);
     return { success: true };
   } catch (err: any) {
     console.error('[deleteWorkflowAction] Exception:', err);

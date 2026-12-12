@@ -15,11 +15,11 @@ function workspaceSubtitle(w: {
   isShared?: boolean;
   role?: string | null;
 }): string {
-  if (w.isPersonal) return 'Default workspace';
+  if (w.isPersonal) return 'Default agent workspace';
   if (w.isAgentic) return 'Agent workspace';
-  if (w.isExternal) return `External workspace (${w.externalClient || 'CLI'})`;
+  if (w.isExternal) return `External agent workspace (${w.externalClient || 'CLI'})`;
   if (w.isShared) return w.role ? `Shared (${w.role})` : 'Shared with you';
-  return 'Workspace';
+  return 'Agent workspace';
 }
 
 export default function WorkspaceSwitcherPanel({ onClose }: { onClose?: () => void }) {
@@ -56,7 +56,7 @@ export default function WorkspaceSwitcherPanel({ onClose }: { onClose?: () => vo
     <div className="flex h-full min-h-0 flex-col bg-[#161412]">
       <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4 shrink-0">
         <div className="min-w-0">
-          <h2 className="m-0 text-base font-black font-clash text-white leading-tight">Workspaces</h2>
+          <h2 className="m-0 text-base font-black font-clash text-white leading-tight">Agent Workspaces</h2>
           <p className="mt-0.5 text-[11px] font-semibold text-[#8E8A86]">
             {workspaces.length} available — switch, create, or manage
           </p>
@@ -105,8 +105,7 @@ export default function WorkspaceSwitcherPanel({ onClose }: { onClose?: () => vo
                 {isActive && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
               </button>
 
-              {!w.isPersonal && (
-                <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
+              <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
                   <button
                     type="button"
                     onClick={(e) => handleShare(e, w)}
@@ -131,7 +130,6 @@ export default function WorkspaceSwitcherPanel({ onClose }: { onClose?: () => vo
                     Settings
                   </button>
                 </div>
-              )}
             </div>
           );
         })}
@@ -147,7 +145,7 @@ export default function WorkspaceSwitcherPanel({ onClose }: { onClose?: () => vo
           className="flex w-full items-center justify-center gap-2 h-10 rounded-xl bg-white text-black text-xs font-black hover:bg-white/90 transition-colors"
         >
           <Plus size={14} />
-          New workspace
+          New agent workspace
         </button>
       </div>
     </div>

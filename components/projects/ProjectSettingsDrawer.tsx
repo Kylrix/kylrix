@@ -193,10 +193,10 @@ export default function ProjectSettingsDrawer({
               <div className="flex items-center justify-between">
                 <div>
                   <label className="text-xs font-bold text-[#9B9691] tracking-wider uppercase font-clash">
-                    Workspace Keys (PATs)
+                    Agent Keys
                   </label>
                   <p className="text-[11px] text-white/40 font-satoshi mt-0.5">
-                    Personal Access Tokens scoped exclusively to build with this workspace.
+                    Agent keys scoped exclusively to build with this agent workspace.
                   </p>
                 </div>
                 <button

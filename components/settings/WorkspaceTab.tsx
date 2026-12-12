@@ -86,7 +86,7 @@ export function WorkspaceTab() {
 
   const saveAppearance = useCallback(
     async (next: { accentColor?: string; icon?: string }) => {
-      if (!activeWorkspace?.id || activeWorkspace.isPersonal) return;
+      if (!activeWorkspace?.id) return;
       const prevTheme = getWorkspaceTheme(activeWorkspace);
       const accent = next.accentColor !== undefined ? next.accentColor : prevTheme.accentColor;
       const icon = next.icon !== undefined ? next.icon || undefined : prevTheme.icon;
@@ -94,6 +94,11 @@ export function WorkspaceTab() {
       setWorkspaceIcon(icon);
       setSavingAppearance(true);
       try {
+        // Personal workspaces are materialized on demand; updateProjectSecure
+        // requires the row to exist before it can stamp metadata.
+        if (activeWorkspace.isPersonal) {
+          await ProjectsService.ensurePersonalWorkspace().catch(() => null);
+        }
         let existing: Record<string, any> = {};
         try {
           const raw = (activeWorkspace as any)?.metadata;
@@ -114,6 +119,7 @@ export function WorkspaceTab() {
   // Global Inbound Invites & Sent Requests across ALL workspaces
   const [globalInvites, setGlobalInvites] = useState<any[]>([]);
   const [globalRequests, setGlobalRequests] = useState<any[]>([]);
+  const [resourceInvites, setResourceInvites] = useState<any[]>([]);
   const [loadingGlobalInvites, setLoadingGlobalInvites] = useState(false);
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
 
@@ -127,6 +133,7 @@ export function WorkspaceTab() {
       if (cached) {
         if (Array.isArray(cached.invites)) setGlobalInvites(cached.invites);
         if (Array.isArray(cached.requests)) setGlobalRequests(cached.requests);
+        if (Array.isArray(cached.resourceInvites)) setResourceInvites(cached.resourceInvites);
       }
     } catch {}
 
@@ -146,11 +153,27 @@ export function WorkspaceTab() {
           invitedAt: entry.invitedAt,
         }));
       const requests: any[] = [];
+      const sharedInvites = entries
+        .filter(
+          (entry: any) =>
+            entry.resourceType !== 'workspace' &&
+            !entry.accepted &&
+            entry.status !== 'declined',
+        )
+        .map((entry: any) => ({
+          id: entry.id,
+          resourceId: entry.resourceId,
+          resourceType: entry.resourceType,
+          title: entry.title || '',
+          permission: entry.permission,
+          invitedAt: entry.invitedAt,
+        }));
 
       setGlobalInvites(invites);
       setGlobalRequests(requests);
+      setResourceInvites(sharedInvites);
 
-      void LocalEngine.cacheSet(cacheKey, { invites, requests });
+      void LocalEngine.cacheSet(cacheKey, { invites, requests, resourceInvites: sharedInvites });
     } catch (err) {
       console.warn('[WorkspaceTab] Failed to fetch global invites:', err);
     } finally {
@@ -217,6 +240,29 @@ export function WorkspaceTab() {
     }
   };
 
+  const handleRespondResourceInvite = async (invite: any, accept: boolean) => {
+    if (!invite?.resourceId || !user?.$id) return;
+    setProcessingInviteId(invite.id);
+    try {
+      const res = await respondToCollaborationInviteSecure({
+        resourceType: invite.resourceType,
+        resourceId: invite.resourceId,
+        accept,
+      });
+      if (!res.success) throw new Error(res.error || 'Failed to respond to invite');
+      if (accept) {
+        toast.success(`Access granted to "${invite.title || 'shared item'}"`);
+      } else {
+        toast.success('Invite declined');
+      }
+      void loadGlobalInvitesAndRequests();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to respond to invite');
+    } finally {
+      setProcessingInviteId(null);
+    }
+  };
+
   // Form states initialized optimistically from activeWorkspace
   const [title, setTitle] = useState(activeWorkspace?.title || '');
   const [summary, setSummary] = useState((activeWorkspace as any)?.summary || '');
@@ -251,10 +297,10 @@ export function WorkspaceTab() {
   const handleRevokePat = async (patId: string) => {
     try {
       await revokePat(patId);
-      toast.success('Workspace key revoked');
+      toast.success('Agent key revoked');
       if (activeWorkspace?.id) void loadWorkspacePats(activeWorkspace.id);
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to revoke key');
+      toast.error(err?.message || 'Failed to revoke agent key');
     }
   };
 
@@ -548,23 +594,81 @@ export function WorkspaceTab() {
   };
 
   const renderGlobalInvitesSection = () => {
-    if (globalInvites.length === 0 && globalRequests.length === 0) return null;
+    if (globalInvites.length === 0 && globalRequests.length === 0 && resourceInvites.length === 0) {
+      return null;
+    }
 
     return (
       <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-indigo-500/30 shadow-xl space-y-5">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 className="text-base md:text-lg font-black text-white font-clash m-0 flex items-center gap-2">
-              <span>Workspace Invites & Requests</span>
+              <span>Invites & Requests</span>
               {loadingGlobalInvites && <RefreshCw size={14} className="animate-spin text-[#6366F1]" />}
             </h2>
             <p className="text-xs text-white/50 mt-0.5 m-0">
-              Workspaces you have been invited to or requested to join across the ecosystem
+              Agent workspaces and shared objects you have been invited to across the ecosystem
             </p>
           </div>
         </div>
 
-        {/* Inbound Pending Invites */}
+        {/* Pending invitations to individual objects (flows, sessions, notes…) */}
+        {resourceInvites.length > 0 && (
+          <div className="space-y-3 p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/25">
+            <span className="text-xs font-black uppercase tracking-wider text-emerald-300 font-clash flex items-center gap-1.5">
+              <UserPlus size={14} />
+              Shared With You ({resourceInvites.length})
+            </span>
+
+            <div className="space-y-2.5">
+              {resourceInvites.map((invite) => {
+                const isProcessing = processingInviteId === invite.id;
+                return (
+                  <div
+                    key={invite.id}
+                    className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl bg-[#0A0908] border border-emerald-500/20 hover:border-emerald-500/40 transition-colors gap-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-white font-clash">
+                          {invite.title || invite.resourceType}
+                        </span>
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                          {invite.resourceType.replace('_', ' ')} · {invite.permission || 'viewer'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-white/50 mt-1 m-0">
+                        You were invited to collaborate on this item.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => void handleRespondResourceInvite(invite, true)}
+                        className="px-4 py-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-md border border-emerald-400/40 disabled:opacity-50"
+                      >
+                        {isProcessing ? <RefreshCw size={13} className="animate-spin" /> : <UserCheck size={13} />}
+                        <span>Accept</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => void handleRespondResourceInvite(invite, false)}
+                        className="px-3 py-2 text-xs font-bold text-white/50 hover:text-red-400 hover:bg-red-500/10 border border-white/10 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Inbound Pending Workspace Invites */}
         {globalInvites.length > 0 && (
           <div className="space-y-3 p-4 rounded-2xl bg-[#6366F1]/10 border border-[#6366F1]/30">
             <span className="text-xs font-black uppercase tracking-wider text-[#818CF8] font-clash flex items-center gap-1.5">
@@ -600,7 +704,7 @@ export function WorkspaceTab() {
                         className="px-4 py-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-md border border-emerald-400/40 disabled:opacity-50"
                       >
                         {isProcessing ? <RefreshCw size={13} className="animate-spin" /> : <UserCheck size={13} />}
-                        <span>Accept Workspace</span>
+                        <span>Accept Agent Workspace</span>
                       </button>
 
                       <button
@@ -676,7 +780,7 @@ export function WorkspaceTab() {
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Workspace Settings</h2>
+              <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Agent Workspace Settings</h2>
               {loading && <RefreshCw size={14} className="animate-spin text-[#6366F1]" />}
             </div>
             <p className="text-xs text-white/40 mt-0.5 m-0">Manage details and visibility for &quot;{activeWorkspace.title}&quot;</p>
@@ -692,13 +796,13 @@ export function WorkspaceTab() {
 
         <form onSubmit={handleSaveDetails} className="space-y-5">
           <div className="space-y-1.5">
-            <label className="text-[11px] font-mono font-bold text-white/60 uppercase tracking-wider">Workspace Title</label>
+            <label className="text-[11px] font-mono font-bold text-white/60 uppercase tracking-wider">Agent Workspace Title</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full h-11 px-3.5 rounded-xl bg-[#0A0908] border-2 border-white/15 text-white placeholder:text-white/30 focus:outline-none focus:border-[#6366F1] text-xs font-medium transition-colors"
-              placeholder="Workspace Name"
+              placeholder="Agent Workspace Name"
               required
             />
           </div>
@@ -756,7 +860,7 @@ export function WorkspaceTab() {
           </div>
 
           {/* Workspace Appearance */}
-          {!activeWorkspace?.isPersonal && (
+          {Boolean(activeWorkspace?.id) && (
             <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0908] border-2 border-white/15 flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div
@@ -774,7 +878,7 @@ export function WorkspaceTab() {
                   )}
                 </div>
                 <div className="space-y-0.5">
-                  <span className="text-xs font-bold text-white font-clash">Workspace Appearance</span>
+                  <span className="text-xs font-bold text-white font-clash">Agent Workspace Appearance</span>
                   <p className="text-[11px] text-white/40 leading-relaxed m-0 max-w-lg">
                     Tint the sidebar, create button, and presence colors for this workspace.
                   </p>
@@ -840,7 +944,7 @@ export function WorkspaceTab() {
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-white font-clash">Workspace Privacy Mode</span>
+                  <span className="text-xs font-bold text-white font-clash">Agent Workspace Privacy Mode</span>
                   <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md font-bold uppercase ${
                     privacyMode 
                       ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
@@ -879,7 +983,7 @@ export function WorkspaceTab() {
               className="inline-flex items-center gap-2 px-5 h-10 bg-[#6366F1] hover:bg-[#5254E8] text-white font-bold text-xs rounded-xl transition-all disabled:opacity-50 cursor-pointer border-2 border-[#6366F1] shadow-md"
             >
               {saving ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
-              <span>{saving ? 'Saving...' : 'Save Workspace Changes'}</span>
+              <span>{saving ? 'Saving...' : 'Save Agent Workspace Changes'}</span>
             </button>
           </div>
         </form>
@@ -919,7 +1023,7 @@ export function WorkspaceTab() {
               </div>
               <div>
                 <div className="text-xs font-bold text-white font-clash flex items-center gap-2">
-                  <span>Workspace Invite Link</span>
+                  <span>Agent Workspace Invite Link</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold uppercase">
                     Auto-Join
                   </span>
@@ -1223,8 +1327,8 @@ export function WorkspaceTab() {
       <div className="p-6 md:p-8 rounded-[24px] bg-[#161412] border-2 border-white/20 shadow-xl space-y-5">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Workspace Agent Keys</h2>
-            <p className="text-xs text-white/40 mt-0.5 m-0">Agent keys scoped exclusively to this workspace — for you or your agent</p>
+            <h2 className="text-base md:text-lg font-black text-white font-clash m-0">Agent Keys</h2>
+            <p className="text-xs text-white/40 mt-0.5 m-0">Agent keys scoped exclusively to this agent workspace</p>
           </div>
           <button
             type="button"
@@ -1232,19 +1336,19 @@ export function WorkspaceTab() {
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold transition-all cursor-pointer border-2 border-[#6366F1] shadow-md"
           >
             <Plus size={13} />
-            <span>Create Key</span>
+            <span>Create Agent Key</span>
           </button>
         </div>
 
         {loadingPats ? (
           <div className="py-6 flex justify-center text-white/40 text-xs">
-            <RefreshCw size={16} className="animate-spin text-[#6366F1] mr-2" /> Loading keys...
+            <RefreshCw size={16} className="animate-spin text-[#6366F1] mr-2" /> Loading agent keys...
           </div>
         ) : pats.length === 0 ? (
           <div className="p-6 rounded-2xl bg-[#0A0908] border-2 border-dashed border-white/15 text-center">
             <KeyRound className="h-6 w-6 text-white/20 mx-auto mb-2" />
-            <p className="text-xs font-bold text-white/70 m-0">No workspace keys yet</p>
-            <p className="text-xs text-white/40 mt-1 m-0">Create a key to interact with this workspace via the API</p>
+            <p className="text-xs font-bold text-white/70 m-0">No agent keys yet</p>
+            <p className="text-xs text-white/40 mt-1 m-0">Create an agent key to interact with this agent workspace via the API</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -1270,7 +1374,7 @@ export function WorkspaceTab() {
                     type="button"
                     onClick={() => handleRevokePat(p.id)}
                     className="shrink-0 p-1.5 text-white/40 hover:text-red-400 hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-                    title="Revoke key"
+                    title="Revoke agent key"
                   >
                     <Trash2 size={13} />
                   </button>

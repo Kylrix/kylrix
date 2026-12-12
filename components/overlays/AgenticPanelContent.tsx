@@ -90,6 +90,7 @@ import { useHintEngine } from '@/hooks/useHintEngine';
 import { AgenticMessageBody } from '@/components/agentic/AgenticMessageBody';
 import { AgenticMessageActions } from '@/components/agentic/AgenticMessageActions';
 import { AgenticSessionHistoryPanel, type AgenticSessionRow } from '@/components/agentic/AgenticSessionHistoryPanel';
+import { CollaboratorsButton } from '@/components/collaboration/CollaboratorsButton';
 import { NativeSidebarMount } from '@/components/layout/NativeSidebarMount';
 import { NATIVE_SIDEBAR_WIDTHS } from '@/context/RightRailContext';
 import {
@@ -1620,6 +1621,13 @@ export function AgenticPanelContent({ onClose, isDesktop }: AgenticPanelContentP
               {agentCount > 0 ? ` · ${agentCount} helper${agentCount === 1 ? '' : 's'}` : ''}
             </p>
           </div>
+          {activeSessionId ? (
+            <CollaboratorsButton
+              resourceType="agent_session"
+              resourceId={activeSessionId}
+              title="This chat"
+            />
+          ) : null}
           <button
             type="button"
             onClick={handleOpenSessions}

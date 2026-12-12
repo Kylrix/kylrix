@@ -101,3 +101,15 @@ Hand-off between harnesses (Claude Code ↔ Codex ↔ this app ↔ phone) syncs 
 3. Let resume fold checkpoints; never hand-edit brief snapshots and never expose a summarize step to harnesses.
 4. Keep continuity in checkpoints, not ideas/goals/notes — those have their own sync paths.
 5. One Kylrix workspace per codebase; multiple sessions per workspace is the expected shape.
+
+## Shared Agent Sessions (Collaboration)
+
+Agent sessions are first-class shareable objects (`resourceType: 'agent_session'`, canonical alias `agentsession`/`session`). Sharing goes through the universal `collaborators` table and the single oracle in `lib/access/object-access.ts`.
+
+- Viewer: read session + messages/checkpoints/brief. Editor: post messages and checkpoints, rename/pin. Admin: delete. Owner is `agentic_sessions.user_id`; collaborators never become the owner.
+- `lib/actions/agent-sessions.ts` resolves sessions with `canAccessObject` (`fetchAccessibleSession`) and `listAgentSessionsSecure` unions `listAccessibleForeignObjectIds({kind:'agent_session'})` with the actor's own rows, filtered by scope and `isMemory`.
+- `lib/actions/agentic.ts` `listAgentSessions` (used by the Kylie sidebar) does the same union; without it, shared sessions were invisible outside the copilot drawer.
+- REST `ApiResources` uses the same oracle for get/list/update/delete/messages/checkpoints/brief/resume, so REST/MCP/CLI/web see identical access.
+- Workspace join rows (`entity_kind = 'agent_session'`) still provide inheritance; `workspace-payloads.ts` maps `agent_session`/`agentsession`/`agentic_session` → `schema.agenticSessions`.
+- UI: `CollaboratorsButton` renders in `WorkspaceCopilotDrawer`, `AgenticPanelContent`, and the agent drawer. `ShareNoteDrawer` has an `agent_session` config (Collaborator/Viewer/Editor/Admin).
+- Invites resolve titles from `sessionTitle || context`; CTA deep-links to `/agents/session/<id>`.

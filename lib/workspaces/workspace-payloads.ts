@@ -11,6 +11,8 @@ const KIND_ALIASES: Record<string, string[]> = {
   totp: ['totp', 'totp_secret', 'totp_secrets'],
   event: ['event', 'events', 'calendar_event'],
   form: ['form', 'forms'],
+  flow: ['flow', 'workflow', 'flows', 'workflows'],
+  agent_session: ['agent_session', 'agentsession', 'agent-session', 'session', 'agent_sessions'],
 };
 
 export function getWorkspaceKindAliases(entityKind: string): string[] {
@@ -95,6 +97,16 @@ export async function listSharedWorkspaceEntities(workspaceId: string, entityKin
         case 'totp_secret':
         case 'totp_secrets':
           return schema.totpSecrets;
+        case 'agent_session':
+        case 'agentsession':
+        case 'agentic_session':
+        case 'agentic_sessions':
+          return schema.agenticSessions;
+        case 'flow':
+        case 'workflow':
+        case 'flows':
+        case 'workflows':
+          return schema.workflows;
         default:
           return null;
       }

@@ -450,9 +450,18 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
   const { upsertNoteTurso, getNoteTurso } = await import('@/lib/actions/turso-ops');
   const now = new Date().toISOString();
   const existingRow = (await getNoteTurso(noteId))?.row || null;
-  // Ownership is required for mutations; public/shared visibility must never authorize writes.
-  if (existingRow && existingRow.userId && existingRow.userId !== actor.$id) {
-    throw new Error('Not found or unauthorized');
+  let ownerId = actor.$id;
+  if (existingRow) {
+    const { canAccessObject } = await import('@/lib/access/object-access');
+    const allowed = await canAccessObject({
+      actorId: actor.$id,
+      kind: 'note',
+      id: noteId,
+      action: 'update',
+      row: { ...(existingRow as any), id: noteId },
+    });
+    if (!allowed) throw new Error('Not found or unauthorized');
+    ownerId = String((existingRow as any).userId || actor.$id);
   }
 
   if (data.title !== undefined) {
@@ -479,7 +488,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
   }
 
   // Partial patch: omit undefined fields so an edit never blanks title/content or resets createdAt.
-  const patch: Record<string, any> = { id: noteId, userId: actor.$id, updatedAt: now };
+  const patch: Record<string, any> = { id: noteId, userId: ownerId, updatedAt: now };
   if (data.title !== undefined) patch.title = data.title;
   if (data.content !== undefined) patch.content = String(data.content || '');
   if (data.summary !== undefined) patch.summary = data.summary;
@@ -521,7 +530,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
   const updatedNote = {
     $id: noteId,
     id: noteId,
-    userId: actor.$id,
+    userId: ownerId,
     ...data,
     updatedAt: now,
   };
@@ -531,7 +540,7 @@ export async function updateNoteSecure(noteId: string, data: any, jwt?: string):
     rowId: noteId,
     action: 'update',
     payload: updatedNote,
-    userId: actor.$id,
+    userId: ownerId,
   });
 
   return JSON.parse(JSON.stringify(updatedNote));
@@ -545,8 +554,16 @@ export async function deleteNoteSecure(noteId: string, jwt?: string) {
 
   const { deleteNoteTurso, getNoteTurso } = await import('@/lib/actions/turso-ops');
   const existing = (await getNoteTurso(noteId))?.row || null;
-  if (existing && existing.userId && existing.userId !== actor.$id) {
-    throw new Error('Not found or unauthorized');
+  if (existing) {
+    const { canAccessObject } = await import('@/lib/access/object-access');
+    const allowed = await canAccessObject({
+      actorId: actor.$id,
+      kind: 'note',
+      id: noteId,
+      action: 'delete',
+      row: { ...(existing as any), id: noteId },
+    });
+    if (!allowed) throw new Error('Not found or unauthorized');
   }
   await deleteNoteTurso(noteId);
 

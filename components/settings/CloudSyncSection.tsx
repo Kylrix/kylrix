@@ -149,7 +149,7 @@ export function CloudSyncSection() {
 
   const handleTestAndSaveConnection = async () => {
     if (!tokenInput.trim()) {
-      toast.error('Please provide a Personal Access Token (PAT).');
+      toast.error('Please provide an agent key.');
       return;
     }
     setTesting(true);
@@ -455,7 +455,7 @@ export function CloudSyncSection() {
 
           <div>
             <label className="text-[11px] font-bold text-white/70 block mb-1.5 font-mono flex items-center justify-between">
-              <span>Personal Access Token (PAT) / Punch Token</span>
+              <span>Agent key</span>
               {isConnected && (
                 <span className="text-[10px] text-emerald-400 font-normal">● Token active</span>
               )}

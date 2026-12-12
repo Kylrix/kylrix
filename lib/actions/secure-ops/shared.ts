@@ -4,6 +4,27 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { systemTables } from '@/lib/data/system-tables';
 import { q } from '@/lib/data/queries';
 import { Registry } from '@/lib/core/di/registry';
+import {
+  canAccessObject,
+  type ObjectKind,
+} from '@/lib/access/object-access';
+
+const OBJECT_KIND_BY_TABLE: Record<string, ObjectKind> = {
+  ideas: 'note',
+  notes: 'note',
+  goals: 'goal',
+  tasks: 'goal',
+  events: 'event',
+  forms: 'form',
+  vault_items: 'vault',
+  credentials: 'vault',
+  totp_secrets: 'totp',
+  workflows: 'flow',
+  flows: 'flow',
+  agentic_sessions: 'agent_session',
+  workspaces: 'workspace',
+  projects: 'workspace',
+};
 
 export const rowCache = new Map<string, { row: any; timestamp: number }>();
 const CACHE_TTL_MS = 30000; // 30 seconds
@@ -228,6 +249,18 @@ export async function verifyResourcePermissionSecure(params: {
 
   if (isOwner) {
     return true;
+  }
+
+  const objectKind = tableId ? OBJECT_KIND_BY_TABLE[String(tableId).toLowerCase()] : undefined;
+  if (objectKind && rowId && action !== 'create') {
+    const allowed = await canAccessObject({
+      actorId,
+      kind: objectKind,
+      id: rowId,
+      action,
+      row,
+    });
+    if (allowed) return true;
   }
 
   if (actorId && row.resourceType === 'project' && row.resourceId) {

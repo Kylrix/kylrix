@@ -95,6 +95,34 @@ const getResourceConfig = (type: string) => {
           admin: { title: 'Admin', desc: 'Full administrator access to manage settings and collaborators.' }
         }
       };
+    case 'flow':
+    case 'workflow':
+      return {
+        labelSingular: 'Co-builder',
+        labelPlural: 'Co-builders',
+        brandColor: '#F59E0B',
+        allowedPermissions: ['viewer', 'editor', 'admin'],
+        addOnlyViewer: false,
+        permissionDetails: {
+          viewer: { title: 'Viewer', desc: 'Can run the flow and inspect its steps and history.' },
+          editor: { title: 'Co-builder', desc: 'Can edit steps, run the flow, and publish changes.' },
+          admin: { title: 'Admin', desc: 'Full admin access, including sharing and deletion.' }
+        }
+      };
+    case 'agent_session':
+    case 'session':
+      return {
+        labelSingular: 'Collaborator',
+        labelPlural: 'Collaborators',
+        brandColor: '#818CF8',
+        allowedPermissions: ['viewer', 'editor', 'admin'],
+        addOnlyViewer: false,
+        permissionDetails: {
+          viewer: { title: 'Viewer', desc: 'Can read the shared conversation and checkpoints.' },
+          editor: { title: 'Editor', desc: 'Can post messages and checkpoints to this agent session.' },
+          admin: { title: 'Admin', desc: 'Full admin access, including sharing and deletion.' }
+        }
+      };
     case 'note':
     default:
       return {
@@ -167,7 +195,18 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
     if (resourceType === 'goal' || resourceType === 'task') {
       return `${window.location.origin}/goal/${activeResourceId}`;
     }
-    return `${window.location.origin}/shared/${resourceType}/${activeResourceId}`;
+    if (resourceType === 'flow' || resourceType === 'workflow') {
+      return `${window.location.origin}/flow/${activeResourceId}`;
+    }
+    if (resourceType === 'agent_session' || resourceType === 'session') {
+      return `${window.location.origin}/agents/session/${activeResourceId}`;
+    }
+    if (resourceType === 'event') return `${window.location.origin}/events/${activeResourceId}`;
+    if (resourceType === 'form') return `${window.location.origin}/forms/${activeResourceId}`;
+    if (resourceType === 'vault' || resourceType === 'credential' || resourceType === 'secret') {
+      return `${window.location.origin}/vault/${activeResourceId}`;
+    }
+    return `${window.location.origin}/app`;
   }, [resourceType, activeResourceId, joinInviteUrl]);
 
   useEffect(() => {

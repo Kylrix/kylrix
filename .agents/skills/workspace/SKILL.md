@@ -35,7 +35,7 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - `WorkspaceTab` calls `ensurePersonalWorkspace` before loading details and before privacy updates; `rotateWorkspaceInviteCodeSecure` ensures the row when `workspaceId === actor.$id`.
 - Personal workspaces are editable and collaborative, but destructive Archive/Purge actions are hidden for them (the row doubles as the account's default scope).
 - Joining by invite code validates the stored code exactly, short-circuits owners, and writes a `collaborators` row (`resourceType: 'project'`, `status: 'accepted'`, `accepted: true`) for everyone else.
-- Personal items remain `isWorkspace !== true` unless explicitly attached, so sharing a personal workspace exposes the workspace shell, settings, and collaborators but does not retroactively share every personal item.
+- Personal items remain `isWorkspace !== true` unless explicitly attached, but a personal workspace is a real shareable workspace: collaborators on `resourceId === ownerId` inherit access to that owner's unlinked objects through `lib/access/object-access.ts` (see the collaboration skill). The row still doubles as the account's default scope.
 
 ## 6. Attachment Cost Guards (Do Not Regress)
 - `addObjectToProjectSecure` is idempotent: it SELECTs `(workspace_id, entity_kind, entity_id)` and returns the existing join row before inserting. It must never mint a fresh `ulid()` per call — autosave invokes it repeatedly and that duplicated `workspace_objects` rows.
@@ -54,6 +54,6 @@ description: Workspaces architecture, projects table, project_objects join mappi
 
 ## Workspace Switcher (desktop, v0.48)
 - Desktop `UnifiedLeftSidebar` workspace header toggles a `NativeSidebarMount` (`sidebarKey: 'workspace-switcher'`, `NATIVE_SIDEBAR_WIDTHS.compact`) rendering `components/workspace/WorkspaceSwitcherPanel.tsx` in the real pushed right rail (below the topbar, `GlobalShell` margins `<main>`). Never route it through `RightSidebar`'s MUI Drawer or the old inline dropdown.
-- The panel owns switch (closes on select), create (`openUnified('new-project')`), share (`executeInstantShare('project', …)` + `openUnified('share-context')`) and settings (`openUnified('workspace-options', { workspace })`). Personal workspaces expose no share/settings actions.
+- The panel owns switch (closes on select), create (`openUnified('new-project')`), share (`executeInstantShare('project', …)` + `openUnified('share-context')`) and settings (`openUnified('workspace-options', { workspace })`). Every workspace — including the personal one — exposes the same share/settings actions, and the surface is labelled "Agent Workspaces" (same language in `ConnectTopbar` and `ContextMenuContext`).
 - Local open state syncs to the shared rail: another surface taking `activeKey`, a route change, or the user's own collapsed-nav preference closes the panel. Do NOT key dismissal off the effective `isCollapsed` — opening any native rail sets `isRightRailPushing` and forces `isCollapsed` true (the left nav contracts by design), which instantly reclosed this panel and produced an open/close pop loop. Use `userCollapsed` from `useSidebar()`.
 - Mobile keeps the topbar ecosystem drawer (`ConnectTopbar` workspaceSwitcher path); `UnifiedLeftSidebar` is `display: { xs: 'none', md: 'block' }`.

@@ -132,7 +132,7 @@ export function AgentActionDrawer({
         setNewlyMintedToken(res.token);
         setNewTokenName('');
         setIsCreatingToken(false);
-        toast.success('Agentic PAT minted');
+        toast.success('Agent key minted');
         void loadTokens();
       } else {
         toast.error('Could not create token');
@@ -145,14 +145,14 @@ export function AgentActionDrawer({
   };
 
   const handleRevokeToken = async (patId: string) => {
-    if (!confirm('Revoke this agent token?')) return;
+    if (!confirm('Revoke this agent key?')) return;
     try {
       const { revokePat } = await import('@/lib/actions/client-ops');
       await revokePat(patId);
-      toast.success('Token revoked');
+      toast.success('Agent key revoked');
       setAgentTokens((prev) => prev.filter((t: any) => (t.$id || t.id) !== patId));
     } catch {
-      toast.error('Failed to revoke token');
+      toast.error('Failed to revoke agent key');
     }
   };
 
@@ -297,7 +297,7 @@ export function AgentActionDrawer({
               <div className="flex items-center gap-2">
                 <Key size={14} className="text-[#6366F1]" />
                 <span className="text-[10px] font-mono uppercase tracking-wider text-white/50 font-bold">
-                  Runtime Tokens & API Keys
+                  Agent Keys
                 </span>
               </div>
               <button
@@ -305,20 +305,20 @@ export function AgentActionDrawer({
                 onClick={() => setIsCreatingToken((prev) => !prev)}
                 className="text-[11px] font-mono font-bold text-[#6366F1] hover:underline flex items-center gap-1 cursor-pointer"
               >
-                <Plus size={12} /> Mint Token
+                <Plus size={12} /> Mint Key
               </button>
             </div>
 
-            {/* Token Minting Input */}
+            {/* Key Minting Input */}
             {isCreatingToken && (
               <div className="p-3 rounded-xl bg-[#161412] border border-[#6366F1]/30 space-y-2">
                 <span className="text-[10px] font-mono uppercase text-white/40 font-bold block">
-                  Mint New Agentic PAT
+                  Mint New Agent Key
                 </span>
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="Token label (e.g. CI Runner, Superteam)"
+                    placeholder="Key label (e.g. CI Runner, Superteam)"
                     value={newTokenName}
                     onChange={(e) => setNewTokenName(e.target.value)}
                     className="flex-1 h-9 px-3 rounded-lg bg-[#0A0908] border border-white/10 text-xs text-white focus:outline-none focus:border-[#6366F1]"
@@ -339,7 +339,7 @@ export function AgentActionDrawer({
             {newlyMintedToken && (
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5 animate-fadeIn">
                 <div className="flex items-center justify-between text-[11px] text-emerald-400 font-mono font-bold">
-                  <span>Token Created (Copy Now — Won&apos;t be shown again)</span>
+                  <span>Agent Key Created (Copy Now — Won&apos;t be shown again)</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#0A0908] border border-emerald-500/20">
                   <span className="text-xs font-mono text-white truncate flex-1 select-all">
@@ -347,7 +347,7 @@ export function AgentActionDrawer({
                   </span>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(newlyMintedToken, 'Token', 'minted')}
+                    onClick={() => copyToClipboard(newlyMintedToken, 'Agent key', 'minted')}
                     className="p-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 transition-colors cursor-pointer shrink-0"
                   >
                     {copiedKey === 'minted' ? <Check size={12} /> : <Copy size={12} />}
@@ -356,14 +356,14 @@ export function AgentActionDrawer({
               </div>
             )}
 
-            {/* Active PATs List */}
+            {/* Active Agent Keys List */}
             {loadingTokens ? (
               <div className="text-center py-3 text-xs text-white/40 font-mono">
-                Loading tokens…
+                Loading agent keys…
               </div>
             ) : agentTokens.length === 0 ? (
               <div className="p-3 rounded-xl bg-[#161412] border border-white/[0.04] text-center">
-                <p className="text-xs text-white/40 font-mono m-0">No active PAT tokens minted for this agent.</p>
+                <p className="text-xs text-white/40 font-mono m-0">No active agent keys minted for this agent.</p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -375,7 +375,7 @@ export function AgentActionDrawer({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-white truncate block">
-                          {tok.name || 'Agent PAT'}
+                          {tok.name || 'Agent key'}
                         </span>
                         <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-white/5 text-white/50 font-bold">
                           {tok.category || 'agentic_pat'}
@@ -389,7 +389,7 @@ export function AgentActionDrawer({
                       type="button"
                       onClick={() => handleRevokeToken(tok.$id || tok.id)}
                       className="p-1.5 rounded-lg text-white/30 hover:text-red-400 hover:bg-white/5 transition-colors cursor-pointer shrink-0"
-                      title="Revoke Token"
+                      title="Revoke agent key"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -484,8 +484,8 @@ export function AgentActionDrawer({
                     <Key size={15} />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-white m-0">Manage Agentic PATs & Keys</h4>
-                    <p className="text-[11px] text-white/40 m-0">Mint or inspect tokens with <code className="text-emerald-400">kyl_apat_</code> scope</p>
+                    <h4 className="text-xs font-bold text-white m-0">Manage Agent Keys</h4>
+                    <p className="text-[11px] text-white/40 m-0">Mint or inspect keys with <code className="text-emerald-400">kyl_apat_</code> scope</p>
                   </div>
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-400">Keys</span>

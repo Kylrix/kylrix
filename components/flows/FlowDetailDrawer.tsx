@@ -22,6 +22,7 @@ import {
   saveWorkflowAction,
 } from '@/lib/actions/workflows';
 import toast from 'react-hot-toast';
+import { CollaboratorsButton } from '@/components/collaboration/CollaboratorsButton';
 
 export function VerifiedMark({ kind }: { kind: FlowVerifyKind }) {
   if (!kind) return null;
@@ -166,6 +167,7 @@ export function FlowDetailDrawer({
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <CollaboratorsButton resourceType="flow" resourceId={local.id} title={local.name} />
           <button
             type="button"
             onClick={() => {

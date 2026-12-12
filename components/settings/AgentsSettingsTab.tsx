@@ -175,7 +175,7 @@ export function AgentsSettingsTab() {
               For autonomous agents that run in their own workspace. The agent uses this key once to provision itself and mint its own token.
             </p>
             <p className="text-white/35 text-xs m-0">
-              For IDE tools or scripts on <span className="text-white/50">your</span> workspace, use a PAT in Developers instead.
+              For IDE tools or scripts on <span className="text-white/50">your</span> workspace, mint an agent key in Agent Keys instead.
             </p>
           </div>
           <button

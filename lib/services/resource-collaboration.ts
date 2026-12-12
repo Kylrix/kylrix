@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { ulid } from '@/lib/utils/ulid';
+import { normalizeCollaboratorPermission } from '@/lib/access/object-access';
 import {
   createConversationTransactionalInternal,
   createMessageInternal,
@@ -37,6 +38,9 @@ const RESOURCE_TABLES: Record<string, any> = {
   project: schema.workspaces,
   flow: schema.workflows,
   workflow: schema.workflows,
+  agent_session: schema.agenticSessions,
+  agentsession: schema.agenticSessions,
+  session: schema.agenticSessions,
 };
 
 const CANONICAL_TYPE: Record<string, string> = {
@@ -46,6 +50,8 @@ const CANONICAL_TYPE: Record<string, string> = {
   credential: 'vault',
   project: 'workspace',
   workflow: 'flow',
+  agentsession: 'agent_session',
+  session: 'agent_session',
 };
 
 export function normalizeCollabResourceType(resourceType: string): string {
@@ -54,7 +60,7 @@ export function normalizeCollabResourceType(resourceType: string): string {
 }
 
 function normalizePermission(value: unknown): CollabPermission {
-  return value === 'admin' || value === 'editor' || value === 'viewer' ? value : 'viewer';
+  return normalizeCollaboratorPermission(value);
 }
 
 type ResolvedResource = { title: string; ownerId: string | null; inviteCode: string | null };
@@ -62,12 +68,14 @@ type ResolvedResource = { title: string; ownerId: string | null; inviteCode: str
 async function resolveResource(resourceType: string, resourceId: string): Promise<ResolvedResource | null> {
   const table = RESOURCE_TABLES[resourceType];
   if (!table) return null;
+  // Flows are addressed by their public workflow id, not the row primary key.
+  const idColumn = resourceType === 'flow' ? table.workflowId : table.id;
   try {
-    const rows = await db.select().from(table).where(eq(table.id, resourceId)).limit(1);
+    const rows = await db.select().from(table).where(eq(idColumn, resourceId)).limit(1);
     const row: any = rows[0];
     if (!row) return null;
     const ownerId = row.userId || row.creatorId || row.ownerId || null;
-    const title = row.title || row.name || '';
+    const title = row.title || row.name || row.sessionTitle || row.context || '';
     const inviteCode = row.inviteCode ? String(row.inviteCode) : null;
     return { title: String(title || ''), ownerId: ownerId ? String(ownerId) : null, inviteCode };
   } catch {
@@ -84,6 +92,8 @@ function collaborationCtaUrl(resourceType: string, resourceId: string, inviteCod
   }
   if (resourceType === 'note') return `${base}/idea/${resourceId}`;
   if (resourceType === 'goal') return `${base}/goal/${resourceId}`;
+  if (resourceType === 'agent_session') return `${base}/agents/session/${resourceId}`;
+  if (resourceType === 'flow') return `${base}/flows?flowId=${resourceId}`;
   return `${base}/app`;
 }
 
@@ -254,6 +264,7 @@ export async function inviteCollaborator(input: {
 
   const existing = await getCollaboratorRow(resourceId, targetUserId);
   const now = new Date().toISOString();
+  const inviteExpiry = input.autoAccept ? null : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   let alreadyCollaborator = false;
   let wasAccepted = false;
 
@@ -272,21 +283,40 @@ export async function inviteCollaborator(input: {
         status: nextAccepted ? 'accepted' : 'pending',
         accepted: nextAccepted,
         invitedAt: existing.invitedAt || now,
+        expiresAt: nextAccepted ? null : inviteExpiry,
       })
       .where(eq(schema.collaborators.id, existing.id));
   } else {
     const acceptedNow = Boolean(input.autoAccept);
-    await db.insert(schema.collaborators).values({
-      id: ulid(),
-      resourceId,
-      resourceType,
-      userId: targetUserId,
-      permission,
-      inviterId: input.actorId,
-      status: acceptedNow ? 'accepted' : 'pending',
-      accepted: acceptedNow,
-      invitedAt: now,
-    });
+    try {
+      await db.insert(schema.collaborators).values({
+        id: ulid(),
+        resourceId,
+        resourceType,
+        userId: targetUserId,
+        permission,
+        inviterId: input.actorId,
+        status: acceptedNow ? 'accepted' : 'pending',
+        accepted: acceptedNow,
+        invitedAt: now,
+        expiresAt: acceptedNow ? null : inviteExpiry,
+      });
+    } catch (err: any) {
+      // Two invites can race the (resource_id, user_id) unique index; the
+      // loser should update the winner's row instead of failing the request.
+      const raced = await getCollaboratorRow(resourceId, targetUserId);
+      if (!raced) throw err;
+      await db
+        .update(schema.collaborators)
+        .set({
+          permission,
+          inviterId: input.actorId,
+          status: acceptedNow ? 'accepted' : (raced.status || 'pending'),
+          accepted: acceptedNow || Boolean(raced.accepted),
+          expiresAt: acceptedNow ? null : (raced.expiresAt || inviteExpiry),
+        })
+        .where(eq(schema.collaborators.id, raced.id));
+    }
   }
 
   if (resourceType === 'workspace') {
@@ -298,20 +328,27 @@ export async function inviteCollaborator(input: {
     const inviterName = await displayName(input.actorId);
     const label = resource.title || resourceType;
     const access = permissionLabel(permission);
+    const hasAccessNow = Boolean(input.autoAccept) || wasAccepted;
     await notifyInbox(
       input.actorId,
       targetUserId,
-      `${inviterName} shared “${label}” with you — you can now ${access} it.`,
+      hasAccessNow
+        ? `${inviterName} shared “${label}” with you — you can now ${access} it.`
+        : `${inviterName} invited you to collaborate on “${label}” (${access} access). Accept it in Settings → Agent Workspace.`,
     );
     if (!existing || !wasAccepted) {
       const { notifyUser } = await import('@/lib/services/internal/notify-user');
       void notifyUser({
         userId: targetUserId,
         title: `${inviterName} invited you to “${label}”`,
-        body: `${inviterName} shared “${label}” with you on ${getProductName()}. You have ${permission} access.`,
+        body: `${inviterName} shared “${label}” with you on ${getProductName()}. ${
+          hasAccessNow ? `You have ${permission} access.` : 'Accept the invite to start collaborating.'
+        }`,
         type: 'collaboration',
-        ctaUrl: collaborationCtaUrl(resourceType, resourceId, resource.inviteCode),
-        ctaText: resourceType === 'workspace' ? 'Join workspace' : 'Open',
+        ctaUrl: resourceType === 'workspace' || hasAccessNow
+          ? collaborationCtaUrl(resourceType, resourceId, resource.inviteCode)
+          : `${notificationAppBaseUrl()}/settings?tab=workspace`,
+        ctaText: resourceType === 'workspace' ? 'Join workspace' : hasAccessNow ? 'Open' : 'Review invite',
         channels: ['email'],
       }).catch((err: any) =>
         console.warn('[collaboration] invite email failed:', err?.message || err),
@@ -406,12 +443,16 @@ export async function respondToInvite(input: {
   const resourceId = String(input.resourceId || '').trim();
   const row = await getCollaboratorRow(resourceId, input.actorId);
   if (!row) return { success: false, error: 'Invite not found' };
+  if (row.expiresAt && new Date(String(row.expiresAt)).getTime() < Date.now()) {
+    return { success: false, error: 'This invite has expired. Ask the owner to resend it.' };
+  }
 
   await db
     .update(schema.collaborators)
     .set({
       status: input.accept ? 'accepted' : 'declined',
       accepted: input.accept,
+      expiresAt: input.accept ? null : row.expiresAt,
     })
     .where(eq(schema.collaborators.id, row.id));
 
@@ -451,10 +492,12 @@ export async function listSharedWithMe(actorId: string) {
     Array.from(byType.entries()).map(async ([type, ids]) => {
       const table = RESOURCE_TABLES[type];
       if (!table) return;
+      const idColumn = type === 'flow' ? table.workflowId : table.id;
       try {
-        const found = await db.select().from(table).where(inArray(table.id, ids)).limit(200);
+        const found = await db.select().from(table).where(inArray(idColumn, ids)).limit(200);
         for (const row of found as any[]) {
-          titles.set(String(row.id), String(row.title || row.name || ''));
+          const key = String(row.workflowId || row.id);
+          titles.set(key, String(row.title || row.name || row.sessionTitle || row.context || ''));
         }
       } catch {}
     }),

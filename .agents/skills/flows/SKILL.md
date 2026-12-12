@@ -48,3 +48,16 @@ Presets: `nav.link`, `capture.quick`, `flow.run`, `sidekick.open`, `markdown.mat
 - Marketplace: `app/(app)/flows/page.tsx` (discover/installed, detail drawer, surface/config controls, recent runs).
 - MCP tools: `list_flow_plugins`, `install_flow`, `uninstall_flow`, `set_flow_binding`, `run_flow`, `list_flow_runs` (`lib/mcp/dispatch.ts`, catalog in `sdk/contracts/flows.ts`).
 - Schedule wiring: `lib/flows/schedule.ts` + `flow.run` branch in `lib/scheduler/service.ts`.
+
+## Flow Co-Building (Collaboration)
+
+Flows are ordinary objects in the collaboration system: `resourceType: 'flow'` with the **public workflow id** (`local.id` / `workflowId`) as `resourceId` — never the `workflows.id` primary key. The `collaborators` table grants viewer/editor/admin.
+
+- Authorization is the shared oracle `lib/access/object-access.ts` with `kind: 'flow'` and a row override (`{ ...wf, id: workflowId }`) because flows are keyed by `workflowId` in the service layer. Never compare `ownerId` directly.
+- `FlowReviewService.requestPublishReview` allows editors to publish; `setPublishState` still filters by the row owner, so co-builders publish/pass the owner id (see `publishFlow`/`unpublishFlowAction`). Delete requires admin.
+- `lib/actions/workflows.ts`: `getFlowAction` returns `isOwner: canEdit` (edit controls for co-builders), `saveWorkflowAction` authorizes `update` and saves under the existing owner id, `unpublishFlowAction` authorizes `update`, `deleteWorkflowAction` authorizes `delete`.
+- `listFlowMarketplaceSecure`/`getFlowPluginSecure` include private flows shared with the caller via `listAccessibleForeignObjectIds` + `canAccessObject`.
+- `lib/services/resource-collaboration.ts` resolves flow titles/owners via `table.workflowId`; `listFlows` (REST) unions foreign ids through `WorkflowDbService.getByWorkflowId`.
+- `listWorkflowsAction` (FlowsDrawer) merges `listAccessibleForeignObjectIds({kind:'flow'})` + `listByWorkflowIds`, so shared flows are listed for co-builders.
+- UI: `FlowDetailDrawer` header renders `<CollaboratorsButton resourceType="flow" resourceId={local.id} />`; the `/flows` detail panel also has a Share action opening the generic share drawer with `resourceType:'flow'`.
+- Revoking from the share drawer goes through `revokePermissionSecure` → `removeCollaborator` (owner/admin). Its previous `assertCanManageResource` flow branch queried `workflows.id`, which never matched a workflowId — keep flow lookups keyed by `workflowId`.

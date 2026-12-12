@@ -4,7 +4,7 @@ import { systemTables } from '@/lib/data/system-tables';
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { dispatchEmail } from '@/lib/services/internal/emailDispatch';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
 import { PublicResourceType } from '@/lib/share/resource-types';
@@ -636,15 +636,20 @@ export async function toggleResourcePublicGuestSecure(params: {
       payloadPatch = { isPublic, isGuest, updatedAt: now };
     } else if (kind === 'workflow' || kind === 'flow') {
       const rows = await db
-        .select({ ownerId: schema.workflows.ownerId })
+        .select({ id: schema.workflows.id, ownerId: schema.workflows.ownerId })
         .from(schema.workflows)
-        .where(eq(schema.workflows.id, resourceId))
+        .where(
+          or(
+            eq(schema.workflows.workflowId, resourceId),
+            eq(schema.workflows.id, resourceId),
+          ),
+        )
         .limit(1);
       if (!rows[0] || rows[0].ownerId !== actor.$id) throw new Error('Forbidden');
       await db.update(schema.workflows).set({
         isPublic,
         isGuest,
-      }).where(eq(schema.workflows.id, resourceId));
+      }).where(eq(schema.workflows.id, rows[0].id));
       payloadPatch = { isPublic, isGuest, updatedAt: now };
       cachePrefix = 'workflows';
       cacheUserId = actor.$id;
@@ -758,7 +763,12 @@ export async function getResourcePublicGuestSecure(params: {
         };
       }
     } else if (kind === 'workflow' || kind === 'flow') {
-      const rows = await db.select().from(schema.workflows).where(eq(schema.workflows.id, resourceId));
+      const rows = await db.select().from(schema.workflows).where(
+        or(
+          eq(schema.workflows.workflowId, resourceId),
+          eq(schema.workflows.id, resourceId),
+        ),
+      );
       if (rows.length > 0) {
         const row = rows[0];
         return {

@@ -105,6 +105,13 @@ import * as schema from '@/lib/db/schema';
 import { and, asc, eq } from 'drizzle-orm';
 import { ensureInboxSchema } from '@/lib/services/internal/inbox-schema';
 import { createMessageInternal } from '@/lib/services/internal/chat';
+import {
+  canAccessObject,
+  loadObjectRow,
+  listAccessibleForeignObjectIds,
+  type AccessAction,
+  type ObjectKind,
+} from '@/lib/access/object-access';
 
 const DB = KYLRIX_CONFIG.DATABASES.NOTE;
 const NOTES = KYLRIX_CONFIG.TABLES.NOTE?.NOTES || KYLRIX_CONFIG.TABLES.NOTES;
@@ -196,6 +203,36 @@ async function assertWorkspaceWriteAccess(actor: ApiActor, workspaceId: string |
   const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
   const canEdit = await verifyProjectPermission(workspaceId, actor.userId, 'editor').catch(() => false);
   if (!canEdit) forbidden('Insufficient permissions on workspace');
+}
+
+/**
+ * One API-side authorization gate. Mirrors the UI/server-action oracle so a
+ * collaborator sees the same object through REST, MCP, CLI, and the web app.
+ */
+async function requireObjectAccess(
+  actor: ApiActor,
+  kind: ObjectKind,
+  id: string,
+  action: AccessAction,
+  message?: string,
+  knownRow?: Record<string, any> | null,
+): Promise<Record<string, any>> {
+  const row = knownRow !== undefined ? knownRow : await loadObjectRow(kind, id);
+  if (!row || !(await canAccessObject({ actorId: actor.userId, kind, id, action, row }))) {
+    notFound(message || `${kind.replace('_', ' ')} not found`);
+  }
+  return row!;
+}
+
+async function hasObjectAccess(
+  actor: ApiActor,
+  kind: ObjectKind,
+  id: string,
+  action: AccessAction,
+  row?: Record<string, any> | null,
+): Promise<boolean> {
+  if (!id) return false;
+  return canAccessObject({ actorId: actor.userId, kind, id, action, row });
 }
 
 /**
@@ -291,53 +328,28 @@ async function assertCloudSyncPaidActor(actor: ApiActor) {
   }
 }
 
-async function assertOwnedNote(tables: SystemTablesPort, actor: ApiActor, id: string) {
-  const row = (await tables
-    .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
-    .catch(() => null)) as any;
-  if (!row || (row.userId !== actor.userId && !row.isPublic && !row.isGuest && !row.isPublished)) {
-    notFound('Idea not found');
+/** Rows shared with the actor (collaborator or personal-workspace inheritance). */
+async function listForeignObjectRows(
+  tables: SystemTablesPort,
+  actor: ApiActor,
+  kind: ObjectKind,
+  databaseId: string,
+  tableId: string,
+  limit: number,
+  usable: (row: any) => boolean,
+): Promise<any[]> {
+  const ids = await listAccessibleForeignObjectIds({ actorId: actor.userId, kind, limit });
+  const rows: any[] = [];
+  for (const id of ids) {
+    if (rows.length >= limit) break;
+    const row = (await tables
+      .getRow({ databaseId, tableId, rowId: id })
+      .catch(() => null)) as any;
+    if (!row || row.userId === actor.userId || !usable(row)) continue;
+    if (!(await hasObjectAccess(actor, kind, id, 'read', row))) continue;
+    rows.push(row);
   }
-  if (row.userId === actor.userId) {
-    await assertObjectInWorkspace(tables, actor, 'note', id, row);
-  }
-  return row;
-}
-
-async function assertOwnedGoal(tables: SystemTablesPort, actor: ApiActor, id: string) {
-  const row = (await tables
-    .getRow({ databaseId: FLOW_DB, tableId: TASKS, rowId: id })
-    .catch(() => null)) as any;
-  if (!row || (row.userId !== actor.userId && !row.isPublic && !row.isGuest)) {
-    notFound('Goal not found');
-  }
-  if (row.userId === actor.userId) {
-    await assertObjectInWorkspace(tables, actor, 'goal', id, row);
-  }
-  return row;
-}
-
-/** Strict owner assertion for mutations. Shared/public visibility must never authorize writes. */
-async function assertNoteOwner(tables: SystemTablesPort, actor: ApiActor, id: string) {
-  const row = (await tables
-    .getRow({ databaseId: DB, tableId: NOTES, rowId: id })
-    .catch(() => null)) as any;
-  if (!row || row.userId !== actor.userId) {
-    notFound('Idea not found');
-  }
-  await assertObjectInWorkspace(tables, actor, 'note', id, row);
-  return row;
-}
-
-async function assertGoalOwner(tables: SystemTablesPort, actor: ApiActor, id: string) {
-  const row = (await tables
-    .getRow({ databaseId: FLOW_DB, tableId: TASKS, rowId: id })
-    .catch(() => null)) as any;
-  if (!row || row.userId !== actor.userId) {
-    notFound('Goal not found');
-  }
-  await assertObjectInWorkspace(tables, actor, 'goal', id, row);
-  return row;
+  return rows;
 }
 
 async function assertTrashItemOwner(
@@ -804,6 +816,7 @@ export const ApiResources = {
       throw new WorkspaceJailError('Personal workspace access is forbidden for jailed workspace actors');
     }
 
+    const cap = Math.min(100, Math.max(1, limit));
     try {
       const { listNotesTurso } = await import('@/lib/actions/turso-ops');
       const tursoRes = await listNotesTurso(actor.userId);
@@ -815,7 +828,21 @@ export const ApiResources = {
           rows = rows.filter((r: any) => !r.projectId && !r.workspaceId && !r.isWorkspace);
         }
         if (rows.length > 0) {
-          return rows.slice(0, Math.min(100, Math.max(1, limit))).map(shapeNote);
+          if (!wsId) {
+            const { isExcludedNote } = await import('@/lib/data');
+            const ownIds = new Set(rows.map((r: any) => String(r.id || r.$id)));
+            const foreign = await listForeignObjectRows(
+              systemTables(),
+              actor,
+              'note',
+              DB,
+              NOTES,
+              cap,
+              (r) => !isExcludedNote(r) && r.isTrash !== true && r.isDeleted !== true,
+            );
+            rows = [...rows, ...foreign.filter((r: any) => !ownIds.has(String(r.id || r.$id)))];
+          }
+          return rows.slice(0, cap).map(shapeNote);
         }
       }
     } catch {}
@@ -835,12 +862,12 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: DB, tableId: NOTES, rowId: nid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && !isExcludedNote(row) && row.isTrash !== true && row.isDeleted !== true) {
+        if (row && (await hasObjectAccess(actor, 'note', nid, 'read', row)) && !isExcludedNote(row) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeNote(row));
         }
       }
 
-      return rows.slice(0, Math.min(100, Math.max(1, limit)));
+      return rows.slice(0, cap);
     }
 
     // Personal workspace: strictly exclude items belonging to ANY real workspace
@@ -853,28 +880,21 @@ export const ApiResources = {
         Query.equal('isTrash', false),
         ...ideaListExclusionQueries(),
         Query.orderDesc('$updatedAt'),
-        Query.limit(Math.min(100, Math.max(1, limit))),
+        Query.limit(cap),
       ],
     });
-    return res.rows
-      .filter((r: any) => !isExcludedNote(r) && !linkedIds.has(r.$id))
-      .map(shapeNote);
+    const ownRows = res.rows.filter((r: any) => !isExcludedNote(r) && !linkedIds.has(r.$id));
+    const foreign = await listForeignObjectRows(tables, actor, 'note', DB, NOTES, cap, (r) =>
+      !isExcludedNote(r) && r.isTrash !== true && r.isDeleted !== true,
+    );
+    return [...ownRows, ...foreign.slice(0, Math.max(0, cap - ownRows.length))].map(shapeNote);
   },
 
   async getNote(actor: ApiActor, id: string) {
     requireScope(actor, 'notes:read');
-    try {
-      const { getNoteTurso } = await import('@/lib/actions/turso-ops');
-      const tursoRes = await getNoteTurso(id);
-      if (tursoRes.success && tursoRes.row) {
-        const row = tursoRes.row as any;
-        if (row.userId === actor.userId || row.isPublished || row.isPublic) {
-          return shapeNote(row);
-        }
-      }
-    } catch {}
     const tables = systemTables();
-    const row = await assertOwnedNote(tables, actor, id);
+    const row = await requireObjectAccess(actor, 'note', id, 'read', 'Idea not found');
+    await assertObjectInWorkspace(tables, actor, 'note', id, row);
     return shapeNote(row);
   },
 
@@ -988,7 +1008,9 @@ export const ApiResources = {
     const requestedWs = body?.workspaceId || body?.projectId ? String(body.workspaceId || body.projectId) : null;
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
-    await assertNoteOwner(tables, actor, id);
+    const current = await requireObjectAccess(actor, 'note', id, 'update', 'Idea not found');
+    await assertObjectInWorkspace(tables, actor, 'note', id, current);
+    const ownerId = String(current.userId || actor.userId);
 
     const patch: Record<string, unknown> = {
       updatedAt: new Date().toISOString(),
@@ -1041,7 +1063,7 @@ export const ApiResources = {
       const keepWorkspace = Boolean(nextWorkspaceId);
       upsertNoteTurso({
         id,
-        userId: actor.userId,
+        userId: ownerId,
         title: (row as any).title || '',
         content: (row as any).content || '',
         isLocked: Boolean((row as any).isLocked),
@@ -1059,14 +1081,16 @@ export const ApiResources = {
     }).catch(() => {});
 
     const shapedNote = shapeNote(row);
-    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote, userId: actor.userId });
+    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'update', payload: shapedNote, userId: ownerId });
     return shapedNote;
   },
 
   async deleteNote(actor: ApiActor, id: string) {
     requireScope(actor, 'notes:write');
     const tables = systemTables();
-    await assertNoteOwner(tables, actor, id);
+    const current = await requireObjectAccess(actor, 'note', id, 'delete', 'Idea not found');
+    await assertObjectInWorkspace(tables, actor, 'note', id, current);
+    const ownerId = String(current.userId || actor.userId);
     await tables.updateRow({
       databaseId: DB,
       tableId: NOTES,
@@ -1083,7 +1107,7 @@ export const ApiResources = {
       deleteNoteTurso(id).catch((e) => console.warn('[turso] ApiResources deleteNote mirror warning:', e));
     }).catch(() => {});
 
-    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true }, userId: actor.userId });
+    await broadcastRealtimeEvent({ tableId: NOTES, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true }, userId: ownerId });
     return { id, deleted: true, trashed: true };
   },
 
@@ -1114,6 +1138,20 @@ export const ApiResources = {
           rows = rows.filter((g: any) => g.status === statusFilter);
         }
         if (rows.length > 0) {
+          if (!wsId) {
+            const ownIds = new Set(rows.map((g: any) => String(g.id || g.$id)));
+            const foreign = await listForeignObjectRows(
+              systemTables(),
+              actor,
+              'goal',
+              FLOW_DB,
+              TASKS,
+              cap,
+              (g) => g.isTrash !== true && g.isDeleted !== true && g.status !== 'trash',
+            );
+            rows = [...rows, ...foreign.filter((g: any) => !ownIds.has(String(g.id || g.$id)))];
+            if (statusFilter) rows = rows.filter((g: any) => g.status === statusFilter);
+          }
           return rows.slice(0, cap).map(shapeGoal);
         }
       }
@@ -1138,7 +1176,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: TASKS, rowId: gid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest)) {
+        if (row && (await hasObjectAccess(actor, 'goal', gid, 'read', row))) {
           rows.push(shapeGoal(row));
         }
       }
@@ -1161,27 +1199,20 @@ export const ApiResources = {
       tableId: TASKS,
       queries,
     });
+    const ownRows = res.rows.filter((r: any) => !linkedIds.has(r.$id));
+    const foreign = await listForeignObjectRows(tables, actor, 'goal', FLOW_DB, TASKS, cap, (g) =>
+      g.isTrash !== true && g.isDeleted !== true && g.status !== 'trash',
+    );
     return applyFilters(
-      res.rows
-        .filter((r: any) => !linkedIds.has(r.$id))
-        .map(shapeGoal),
+      [...ownRows, ...foreign.slice(0, Math.max(0, cap - ownRows.length))].map(shapeGoal),
     );
   },
 
   async getGoal(actor: ApiActor, id: string) {
     requireScope(actor, 'goals:read');
-    try {
-      const { getGoalTurso } = await import('@/lib/actions/turso-ops');
-      const tursoRes = await getGoalTurso(id);
-      if (tursoRes.success && tursoRes.row) {
-        const row = tursoRes.row;
-        if (row.userId === actor.userId) {
-          return shapeGoal(row);
-        }
-      }
-    } catch {}
     const tables = systemTables();
-    const row = await assertOwnedGoal(tables, actor, id);
+    const row = await requireObjectAccess(actor, 'goal', id, 'read', 'Goal not found');
+    await assertObjectInWorkspace(tables, actor, 'goal', id, row);
     return shapeGoal(row);
   },
 
@@ -1270,7 +1301,9 @@ export const ApiResources = {
     }
     enforceWorkspaceJailing(actor, requestedWs);
     const tables = systemTables();
-    const before = await assertGoalOwner(tables, actor, id);
+    const before = (await requireObjectAccess(actor, 'goal', id, 'update', 'Goal not found')) as any;
+    await assertObjectInWorkspace(tables, actor, 'goal', id, before);
+    const ownerId = String(before.userId || actor.userId);
     const patch = buildGoalUpdatePatch(body);
     if (requestedWs) {
       patch.isWorkspace = true;
@@ -1295,7 +1328,7 @@ export const ApiResources = {
       ) {
         const { syncGoalReminder } = await import('@/lib/scheduler/reminders');
         await syncGoalReminder({
-          userId: actor.userId,
+          userId: ownerId,
           goalId: id,
           title: (patch.title as string) || (before as any).title,
           dueDate: patch.dueDate !== undefined ? (patch.dueDate as any) : (before as any).dueDate,
@@ -1315,7 +1348,7 @@ export const ApiResources = {
     void import('@/lib/actions/turso-ops').then(({ upsertGoalTurso }) => {
       upsertGoalTurso({
         id,
-        userId: actor.userId,
+        userId: ownerId,
         title: (patch.title as string) || (row as any).title,
         description: patch.description !== undefined ? String(patch.description) : (row as any).description,
         status: (patch.status as string) || (row as any).status,
@@ -1327,14 +1360,16 @@ export const ApiResources = {
     }).catch((e) => console.warn('[turso] ApiResources updateGoal mirror warning:', e));
 
     const shapedGoal = shapeGoal(row);
-    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'update', payload: shapedGoal });
+    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'update', payload: shapedGoal, userId: ownerId });
     return shapedGoal;
   },
 
   async deleteGoal(actor: ApiActor, id: string) {
     requireScope(actor, 'goals:write');
     const tables = systemTables();
-    await assertGoalOwner(tables, actor, id);
+    const current = (await requireObjectAccess(actor, 'goal', id, 'delete', 'Goal not found')) as any;
+    await assertObjectInWorkspace(tables, actor, 'goal', id, current);
+    const ownerId = String(current.userId || actor.userId);
     await tables.updateRow({
       databaseId: FLOW_DB,
       tableId: TASKS,
@@ -1350,19 +1385,20 @@ export const ApiResources = {
 
     try {
       const { cancelReminderJob } = await import('@/lib/scheduler/reminders');
-      await cancelReminderJob(actor.userId, `goal:${id}`);
+      await cancelReminderJob(ownerId, `goal:${id}`);
     } catch {}
 
     void import('@/lib/actions/turso-ops').then(({ deleteGoalTurso }) => {
       deleteGoalTurso(id).catch((e) => console.warn('[turso] ApiResources deleteGoal mirror warning:', e));
     });
 
-    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true, status: 'trash' } });
+    await broadcastRealtimeEvent({ tableId: TASKS, rowId: id, action: 'delete', payload: { id, $id: id, isTrash: true, isDeleted: true, status: 'trash' }, userId: ownerId });
     return { id, deleted: true, trashed: true };
   },
 
   async listFlows(actor: ApiActor, limit = 25) {
     requireScope(actor, 'flows:read');
+    const cap = Math.min(100, Math.max(1, limit));
     const tables = systemTables();
     const res = await tables.listRows({
       databaseId: FLOW_DB,
@@ -1370,10 +1406,22 @@ export const ApiResources = {
       queries: [
         Query.equal('ownerId', actor.userId),
         Query.orderDesc('$createdAt'),
-        Query.limit(Math.min(100, Math.max(1, limit))),
+        Query.limit(cap),
       ],
     });
-    return res.rows.map((r: any) => shapeFlowListItem(r));
+    const own = res.rows.map((r: any) => shapeFlowListItem(r));
+    const seen = new Set(own.map((f: any) => String(f.id)));
+    const foreignIds = await listAccessibleForeignObjectIds({ actorId: actor.userId, kind: 'flow', limit: cap });
+    const shared: any[] = [];
+    for (const flowId of foreignIds) {
+      if (seen.has(String(flowId))) continue;
+      const wf = await WorkflowDbService.getByWorkflowId(flowId).catch(() => null);
+      if (!wf) continue;
+      if (!(await hasObjectAccess(actor, 'flow', flowId, 'read', { ...(wf as any), id: flowId }))) continue;
+      shared.push(shapeFlowListItem(wf as any));
+      if (own.length + shared.length >= cap) break;
+    }
+    return [...own, ...shared].slice(0, cap);
   },
 
   async createFlow(actor: ApiActor, body: Record<string, unknown>) {
@@ -1402,15 +1450,16 @@ export const ApiResources = {
     requireScope(actor, 'flows:read');
     const wf = await WorkflowDbService.getByWorkflowId(id);
     if (!wf) badRequest('Flow not found');
-    const w = wf as any;
-    if (w.ownerId !== actor.userId && !w.isPublic && !w.isGuest) {
-      notFound('Flow not found');
-    }
+    const allowed = await hasObjectAccess(actor, 'flow', id, 'read', { ...(wf as any), id });
+    if (!allowed) notFound('Flow not found');
     return wf;
   },
 
   async publishFlow(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'flows:write');
+    const wf = await WorkflowDbService.getByWorkflowId(id);
+    if (!wf) badRequest('Flow not found');
+    await requireObjectAccess(actor, 'flow', id, 'update', 'Flow not found', { ...(wf as any), id });
     const { requestFlowPublishSecure } = await import('@/lib/actions/secure-ops/flows');
     const res = await requestFlowPublishSecure({
       flowId: id,
@@ -1432,8 +1481,8 @@ export const ApiResources = {
     requireScope(actor, 'flows:write');
     const wf = await WorkflowDbService.getByWorkflowId(id);
     if (!wf) badRequest('Flow not found');
-    if ((wf as any).ownerId !== actor.userId) badRequest('Flow not found');
-    await WorkflowDbService.deleteWorkflow(id, actor.userId);
+    await requireObjectAccess(actor, 'flow', id, 'delete', 'Flow not found', { ...(wf as any), id });
+    await WorkflowDbService.deleteWorkflow(id);
     return { id, deleted: true };
   },
 
@@ -1827,9 +1876,31 @@ export const ApiResources = {
       const { listWorkspacesTurso } = await import('@/lib/actions/turso-ops');
       const tursoRes = await listWorkspacesTurso(actor.userId);
       if (tursoRes.success && tursoRes.rows && tursoRes.rows.length > 0) {
-        return tursoRes.rows.slice(0, Math.min(100, Math.max(1, limit))).map((r: any) =>
-          shapeWorkspace(r, { isShared: false, role: r.creatorId === actor.userId || r.ownerId === actor.userId ? 'owner' : 'member' })
-        );
+        const cap = Math.min(100, Math.max(1, limit));
+        let collabRows: any[] = [];
+        try {
+          collabRows = await db
+            .select()
+            .from(schema.collaborators)
+            .where(eq(schema.collaborators.userId, actor.userId));
+        } catch {}
+        const sharedRoles = new Map<string, string>();
+        for (const row of collabRows) {
+          const kind = String(row.resourceType || '').toLowerCase();
+          if (kind !== 'workspace' && kind !== 'project') continue;
+          const status = String(row.status || '').toLowerCase();
+          if (status === 'pending' || status === 'declined' || status === 'revoked') continue;
+          sharedRoles.set(String(row.resourceId), String(row.permission || 'viewer'));
+        }
+        return tursoRes.rows.slice(0, cap).map((r: any) => {
+          const isOwner = r.creatorId === actor.userId || r.ownerId === actor.userId;
+          const sharedRole = sharedRoles.get(String(r.id || r.$id));
+          if (isOwner) return shapeWorkspace(r, { isShared: false, role: 'owner' });
+          return shapeWorkspace(r, {
+            isShared: Boolean(sharedRole),
+            role: sharedRole || 'viewer',
+          });
+        });
       }
     } catch {}
 
@@ -1864,12 +1935,14 @@ export const ApiResources = {
     const sharedList: any[] = [];
     for (const c of collabRes.rows) {
       if (ownedList.some((w) => w.id === c.resourceId)) continue;
+      const kind = String(c.resourceType || '').toLowerCase();
+      if (kind && kind !== 'workspace' && kind !== 'project') continue;
       const ws = (await tables
         .getRow({ databaseId: FLOW_DB, tableId: 'projects', rowId: c.resourceId })
         .catch(() => null)) as any;
       if (ws && isWorkspaceRecord(ws)) {
         sharedList.push(
-          shapeWorkspace(ws, { isShared: true, role: c.permission || 'writer' }),
+          shapeWorkspace(ws, { isShared: true, role: String(c.permission || 'viewer') }),
         );
       }
     }
@@ -1891,14 +1964,23 @@ export const ApiResources = {
       if (tursoRes.success && tursoRes.workspace) {
         const row = tursoRes.workspace;
         const isOwner = row.creatorId === actor.userId || row.ownerId === actor.userId;
-        if (!isOwner && !row.isPublic) {
+        let sharedRole: string | null = null;
+        if (!isOwner) {
           const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
           const canView = await verifyProjectPermission(id, actor.userId, 'viewer').catch(() => false);
-          if (!canView) notFound('Workspace not found');
+          if (!canView && !row.isPublic) notFound('Workspace not found');
+          try {
+            const [collab] = await db
+              .select()
+              .from(schema.collaborators)
+              .where(and(eq(schema.collaborators.resourceId, id), eq(schema.collaborators.userId, actor.userId)))
+              .limit(1);
+            if (collab) sharedRole = String(collab.permission || 'viewer');
+          } catch {}
         }
         return shapeWorkspace(row, {
           isShared: !isOwner,
-          role: isOwner ? 'owner' : 'viewer',
+          role: isOwner ? 'owner' : sharedRole || 'viewer',
         });
       }
     } catch {}
@@ -1934,95 +2016,41 @@ export const ApiResources = {
   async addWorkspaceCollaborator(actor: ApiActor, workspaceId: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
     const workspace = await this.getWorkspace(actor, workspaceId);
-    const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
-    const canManage = await verifyProjectPermission(workspaceId, actor.userId, 'admin').catch(() => false);
-    if (!canManage) forbidden('Only workspace owners and admins can manage collaborators');
     const targetUserId = String(body.userId || body.agentId || '').trim();
     if (!targetUserId) badRequest('userId or agentId required');
-    const permission = String(body.permission || 'write').toLowerCase();
-    if (!['read', 'write', 'admin'].includes(permission)) {
-      badRequest('permission must be read, write, or admin');
+    const rawPermission = String(body.permission || 'editor').toLowerCase();
+    if (!['read', 'write', 'editor', 'viewer', 'admin'].includes(rawPermission)) {
+      badRequest('permission must be read, write, editor, viewer, or admin');
     }
+    const permission =
+      rawPermission === 'admin' ? 'admin' : rawPermission === 'read' || rawPermission === 'viewer' ? 'viewer' : 'editor';
 
-    const tables = systemTables();
-    const FLOW_DATABASE_ID = FLOW_DB;
-    const COLLABORATORS_TABLE = KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators';
-    const now = new Date().toISOString();
-
-    // Check existing
-    const existing = await tables.listRows({
-      databaseId: FLOW_DATABASE_ID,
-      tableId: COLLABORATORS_TABLE,
-      queries: [
-        Query.equal('resourceId', workspaceId),
-        Query.equal('userId', targetUserId),
-      ],
-    }).catch(() => ({ rows: [] as any[] }));
-
-    if (existing.rows.length > 0) {
-      const updated = await tables.updateRow({
-        databaseId: FLOW_DATABASE_ID,
-        tableId: COLLABORATORS_TABLE,
-        rowId: existing.rows[0].$id,
-        data: {
-          permission,
-          status: 'accepted',
-          updatedAt: now,
-        },
-      });
-      return {
-        id: (updated as any).$id,
-        workspaceId,
-        userId: targetUserId,
-        permission,
-        status: 'accepted',
-      };
-    }
-
-    const created = await tables.createRow({
-      databaseId: FLOW_DATABASE_ID,
-      tableId: COLLABORATORS_TABLE,
-      rowId: ulid(),
-      data: {
-        resourceId: workspaceId,
-        resourceType: 'workspace',
-        userId: targetUserId,
-        permission,
-        inviterId: actor.userId,
-        status: 'accepted',
-        invitedAt: now,
-      },
-      permissions: [
-        Permission.read(Role.user(actor.userId)),
-        Permission.read(Role.user(targetUserId)),
-      ],
+    const { inviteCollaborator, listResourceCollaborators } = await import('@/lib/services/resource-collaboration');
+    const result = await inviteCollaborator({
+      actorId: actor.userId,
+      resourceType: 'workspace',
+      resourceId: workspaceId,
+      targetUserId,
+      permission,
+      autoAccept: true,
     });
-
-    void import('@/lib/services/internal/notify-user')
-      .then(async ({ notifyUser }) => {
-        const { notificationAppBaseUrl } = await import('@/lib/notifications/urls');
-        const base = notificationAppBaseUrl();
-        const joinUrl = workspace.inviteCode
-          ? `${base}/workspace/${workspaceId}/${workspace.inviteCode}`
-          : `${base}/settings?tab=workspace`;
-        await notifyUser({
-          userId: targetUserId,
-          title: `You were added to “${workspace.title}”`,
-          body: `You now have ${permission} access to the workspace “${workspace.title}”.`,
-          type: 'collaboration',
-          ctaUrl: joinUrl,
-          ctaText: 'Open workspace',
-          channels: ['email'],
-        });
-      })
-      .catch(() => {});
-
+    if (!result.success) {
+      if (result.error === 'Resource not found') notFound('Workspace not found');
+      forbidden(result.error || 'Failed to add collaborator');
+    }
+    const { collaborators } = await listResourceCollaborators({
+      actorId: actor.userId,
+      resourceType: 'workspace',
+      resourceId: workspaceId,
+    });
+    const row = collaborators.find((c) => c.userId === targetUserId);
     return {
-      id: (created as any).$id,
+      id: targetUserId,
       workspaceId,
       userId: targetUserId,
-      permission,
-      status: 'accepted',
+      permission: row?.permission || permission,
+      status: row?.status || 'accepted',
+      title: workspace.title,
     };
   },
 
@@ -2055,6 +2083,18 @@ export const ApiResources = {
         let rows = tursoRes.rows;
         if (wsId) {
           rows = rows.filter((e: any) => e.workspaceId === wsId || e.projectId === wsId);
+        } else {
+          const ownIds = new Set(rows.map((e: any) => String(e.id || e.$id)));
+          const foreign = await listForeignObjectRows(
+            systemTables(),
+            actor,
+            'event',
+            FLOW_DB,
+            'events',
+            Math.min(100, Math.max(1, limit)),
+            (e) => e.isTrash !== true && e.isDeleted !== true,
+          );
+          rows = [...rows, ...foreign.filter((e: any) => !ownIds.has(String(e.id || e.$id)))];
         }
         return rows.slice(0, Math.min(100, Math.max(1, limit))).map(shapeEventListItem);
       }
@@ -2073,7 +2113,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: 'events', rowId: eid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && row.isTrash !== true && row.isDeleted !== true) {
+        if (row && (await hasObjectAccess(actor, 'event', eid, 'read', row)) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeEventListItem(row));
         }
       }
@@ -2091,9 +2131,11 @@ export const ApiResources = {
         Query.limit(Math.min(100, Math.max(1, limit))),
       ],
     });
-    return res.rows
-      .filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id))
-      .map((r: any) => shapeEventListItem(r));
+    const ownRows = res.rows.filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id));
+    const foreign = await listForeignObjectRows(tables, actor, 'event', FLOW_DB, 'events', Math.min(100, Math.max(1, limit)), (e) =>
+      e.isTrash !== true && e.isDeleted !== true,
+    );
+    return [...ownRows, ...foreign.slice(0, Math.max(0, Math.min(100, Math.max(1, limit)) - ownRows.length))].map((r: any) => shapeEventListItem(r));
   },
 
   async listForms(actor: ApiActor, limit = 25, opts?: { workspaceId?: string | null }) {
@@ -2110,6 +2152,18 @@ export const ApiResources = {
         let rows = tursoRes.rows;
         if (wsId) {
           rows = rows.filter((f: any) => f.workspaceId === wsId || f.projectId === wsId);
+        } else {
+          const ownIds = new Set(rows.map((f: any) => String(f.id || f.$id)));
+          const foreign = await listForeignObjectRows(
+            systemTables(),
+            actor,
+            'form',
+            FLOW_DB,
+            'forms',
+            Math.min(100, Math.max(1, limit)),
+            (f) => f.isTrash !== true && f.isDeleted !== true,
+          );
+          rows = [...rows, ...foreign.filter((f: any) => !ownIds.has(String(f.id || f.$id)))];
         }
         return rows.slice(0, Math.min(100, Math.max(1, limit))).map(shapeFormListItem);
       }
@@ -2128,7 +2182,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: 'forms', rowId: fid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest) && row.isTrash !== true && row.isDeleted !== true) {
+        if (row && (await hasObjectAccess(actor, 'form', fid, 'read', row)) && row.isTrash !== true && row.isDeleted !== true) {
           rows.push(shapeFormListItem(row));
         }
       }
@@ -2146,9 +2200,11 @@ export const ApiResources = {
         Query.limit(Math.min(100, Math.max(1, limit))),
       ],
     });
-    return res.rows
-      .filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id))
-      .map((r: any) => shapeFormListItem(r));
+    const ownRows = res.rows.filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id));
+    const foreign = await listForeignObjectRows(tables, actor, 'form', FLOW_DB, 'forms', Math.min(100, Math.max(1, limit)), (f) =>
+      f.isTrash !== true && f.isDeleted !== true,
+    );
+    return [...ownRows, ...foreign.slice(0, Math.max(0, Math.min(100, Math.max(1, limit)) - ownRows.length))].map((r: any) => shapeFormListItem(r));
   },
 
   async listAgentSessions(
@@ -2175,7 +2231,7 @@ export const ApiResources = {
         const row = (await tables
           .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: sid })
           .catch(() => null)) as any;
-        if (row && (row.userId === actor.userId || row.isPublic || row.isGuest)) {
+        if (row && (await hasObjectAccess(actor, 'agent_session', sid, 'read', row))) {
           rows.push(shapeAgentSessionListItem(row));
         }
       }
@@ -2204,8 +2260,19 @@ export const ApiResources = {
 
     if (requestedScope === 'all') {
       // Full personal account view: every session this human owns, including
-      // sessions stamped to workspaces they may have switched away from.
-      return res.rows
+      // sessions stamped to workspaces they may have switched away from, plus
+      // sessions shared with them by collaborators.
+      const ownIds = new Set(res.rows.map((r: any) => String(r.$id || r.id)));
+      const foreign = await listForeignObjectRows(
+        tables,
+        actor,
+        'agent_session',
+        FLOW_DB,
+        'agentic_sessions',
+        Math.min(100, Math.max(1, limit)),
+        (r) => !r.isMemory && r.isDeleted !== true && r.isTrash !== true,
+      );
+      return [...res.rows, ...foreign.filter((r: any) => !ownIds.has(String(r.$id || r.id)))]
         .filter((r: any) => !r.isMemory)
         .sort((a: any, b: any) => {
           if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
@@ -2216,9 +2283,11 @@ export const ApiResources = {
     }
 
     const linkedIds = await getAllLinkedWorkspaceObjectIds(tables, 'agent_session');
-    return res.rows
-      .filter((r: any) => !r.isWorkspace && !r.projectId && !r.workspaceId && !linkedIds.has(r.$id))
-      .map((r: any) => shapeAgentSessionListItem(r));
+    const ownRows = res.rows.filter((r: any) => !r.isWorkspace && !r.projectId && !r.workspaceId && !linkedIds.has(r.$id));
+    const foreign = await listForeignObjectRows(tables, actor, 'agent_session', FLOW_DB, 'agentic_sessions', Math.min(100, Math.max(1, limit)), (r) =>
+      !r.isMemory && r.isDeleted !== true && r.isTrash !== true,
+    );
+    return [...ownRows, ...foreign.slice(0, Math.max(0, Math.min(100, Math.max(1, limit)) - ownRows.length))].map((r: any) => shapeAgentSessionListItem(r));
   },
 
   async createAgentSession(actor: ApiActor, body: Record<string, unknown>) {
@@ -2284,10 +2353,7 @@ export const ApiResources = {
   async updateAgentSession(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'agents:write');
     const tables = systemTables();
-    const existing = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
-      .catch(() => null)) as any;
-    if (!existing || existing.userId !== actor.userId) notFound('Session not found');
+    const existing = await requireObjectAccess(actor, 'agent_session', id, 'update', 'Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', id, existing);
 
     const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
@@ -2316,10 +2382,7 @@ export const ApiResources = {
   async listAgentSessionMessages(actor: ApiActor, id: string, limit = 200, opts?: { since?: string | null }) {
     requireScope(actor, 'agents:read');
     const tables = systemTables();
-    const row = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
-      .catch(() => null)) as any;
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    const row = await requireObjectAccess(actor, 'agent_session', id, 'read', 'Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', id, row);
     if (row.harness) requireScope(actor, 'agents:harness');
     return listSessionMessagesForSession(row, { since: opts?.since, limit });
@@ -2328,10 +2391,7 @@ export const ApiResources = {
   async postAgentSessionMessage(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'agents:write');
     const tables = systemTables();
-    const row = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
-      .catch(() => null)) as any;
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    const row = await requireObjectAccess(actor, 'agent_session', id, 'update', 'Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', id, row);
     if (row.harness) requireScope(actor, 'agents:harness');
 
@@ -2358,7 +2418,7 @@ export const ApiResources = {
   ) {
     requireScope(actor, 'agents:read');
     const row = await getAgentSessionRow(id);
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    if (!row || !(await hasObjectAccess(actor, 'agent_session', id, 'read', row))) notFound('Session not found');
     await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
     return listSessionCheckpoints(id, { sinceSeq: opts.sinceSeq, limit: opts.limit });
   },
@@ -2366,7 +2426,7 @@ export const ApiResources = {
   async createAgentSessionCheckpoint(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'agents:write');
     const row = await getAgentSessionRow(id);
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    if (!row || !(await hasObjectAccess(actor, 'agent_session', id, 'update', row))) notFound('Session not found');
     await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
     if (row.harness) requireScope(actor, 'agents:harness');
 
@@ -2412,7 +2472,7 @@ export const ApiResources = {
   async getAgentSessionBrief(actor: ApiActor, id: string) {
     requireScope(actor, 'agents:read');
     const row = await getAgentSessionRow(id);
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    if (!row || !(await hasObjectAccess(actor, 'agent_session', id, 'read', row))) notFound('Session not found');
     await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
     const brief = getSessionBrief(row);
     return { sessionId: id, brief, checkpointsThrough: brief?.throughSeq ?? 0 };
@@ -2454,7 +2514,7 @@ export const ApiResources = {
     if (!sessionId) notFound('No agent session found for this repo or workspace');
 
     let row = await getAgentSessionRow(sessionId);
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    if (!row || !(await hasObjectAccess(actor, 'agent_session', sessionId, 'read', row))) notFound('Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', sessionId, row);
 
     // The application owns checkpoint consolidation: resuming folds anything
@@ -3158,10 +3218,7 @@ export const ApiResources = {
   async getEvent(actor: ApiActor, id: string) {
     requireScope(actor, 'events:read');
     const tables = systemTables();
-    const row = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'events', rowId: id })
-      .catch(() => null)) as any;
-    if (!row || row.userId !== actor.userId) notFound('Event not found');
+    const row = await requireObjectAccess(actor, 'event', id, 'read', 'Event not found');
     await assertObjectInWorkspace(tables, actor, 'event', id, row);
     return shapeEventDetail(row);
   },
@@ -3257,8 +3314,11 @@ export const ApiResources = {
 
   async updateEvent(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'events:write');
-    await this.getEvent(actor, id);
+    const current = await requireObjectAccess(actor, 'event', id, 'update', 'Event not found');
+    const targetWs = (body.workspaceId || body.projectId) as string | undefined;
+    if (targetWs) await assertWorkspaceWriteAccess(actor, targetWs);
     const tables = systemTables();
+    await assertObjectInWorkspace(tables, actor, 'event', id, current);
     const patch: Record<string, unknown> = {};
     if (body.description !== undefined) {
       assertContentLimit(body.description, CONTENT_LIMITS.eventDescription, 'Event description');
@@ -3267,7 +3327,6 @@ export const ApiResources = {
       if (body[k] !== undefined) patch[k] = body[k] == null ? null : String(body[k]);
     }
     if (body.isPublic !== undefined) patch.isPublic = !!body.isPublic;
-    const targetWs = (body.workspaceId || body.projectId) as string | undefined;
     if (targetWs) {
       patch.isWorkspace = true;
       patch.projectId = targetWs;
@@ -3279,14 +3338,15 @@ export const ApiResources = {
       });
     }
     const evt = await this.getEvent(actor, id);
-    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'update', payload: evt });
+    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'update', payload: evt, userId: String(current.userId || actor.userId) });
     return evt;
   },
 
   async deleteEvent(actor: ApiActor, id: string) {
     requireScope(actor, 'events:write');
-    await this.getEvent(actor, id);
+    const current = await requireObjectAccess(actor, 'event', id, 'delete', 'Event not found');
     const tables = systemTables();
+    await assertObjectInWorkspace(tables, actor, 'event', id, current);
     await tables.updateRow({
       databaseId: FLOW_DB,
       tableId: 'events',
@@ -3297,19 +3357,15 @@ export const ApiResources = {
         updatedAt: new Date().toISOString(),
       },
     });
-    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
+    await broadcastRealtimeEvent({ tableId: 'events', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true }, userId: String(current.userId || actor.userId) });
     return { id, deleted: true, trashed: true };
   },
 
   async getForm(actor: ApiActor, id: string) {
     requireScope(actor, 'forms:read');
     const tables = systemTables();
-    const row = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'forms', rowId: id })
-      .catch(() => null)) as any;
-    if (!row || row.isDeleted) notFound('Form not found');
-    const isPublic = row.isPublic === true || row.isGuest === true || row.status === 'published';
-    if (row.userId !== actor.userId && !isPublic) notFound('Form not found');
+    const row = await requireObjectAccess(actor, 'form', id, 'read', 'Form not found');
+    if (row.isDeleted) notFound('Form not found');
     await assertObjectInWorkspace(tables, actor, 'form', id, row);
     return shapeFormDetail(row);
   },
@@ -3383,8 +3439,11 @@ export const ApiResources = {
 
   async updateForm(actor: ApiActor, id: string, body: Record<string, unknown>) {
     requireScope(actor, 'forms:write');
-    await this.getForm(actor, id);
+    const current = await requireObjectAccess(actor, 'form', id, 'update', 'Form not found');
     const tables = systemTables();
+    await assertObjectInWorkspace(tables, actor, 'form', id, current);
+    const targetWs = (body.workspaceId || body.projectId) as string | undefined;
+    if (targetWs) await assertWorkspaceWriteAccess(actor, targetWs);
     const patch: Record<string, unknown> = {};
     if (body.title !== undefined) patch.title = String(body.title).trim().slice(0, 255);
     if (body.description !== undefined) {
@@ -3408,7 +3467,6 @@ export const ApiResources = {
     if (body.isGuest !== undefined) patch.isGuest = !!body.isGuest;
     if (body.isMultiple !== undefined) patch.isMultiple = !!body.isMultiple;
     if (body.isPinned !== undefined) patch.isPinned = !!body.isPinned;
-    const targetWs = (body.workspaceId || body.projectId) as string | undefined;
     if (targetWs) {
       patch.isWorkspace = true;
     }
@@ -3419,14 +3477,15 @@ export const ApiResources = {
       });
     }
     const frm = await this.getForm(actor, id);
-    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'update', payload: frm });
+    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'update', payload: frm, userId: String(current.userId || actor.userId) });
     return frm;
   },
 
   async deleteForm(actor: ApiActor, id: string) {
     requireScope(actor, 'forms:write');
-    await this.getForm(actor, id);
+    const current = await requireObjectAccess(actor, 'form', id, 'delete', 'Form not found');
     const tables = systemTables();
+    await assertObjectInWorkspace(tables, actor, 'form', id, current);
     await tables.updateRow({
       databaseId: FLOW_DB,
       tableId: 'forms',
@@ -3437,7 +3496,7 @@ export const ApiResources = {
         updatedAt: new Date().toISOString(),
       },
     });
-    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true } });
+    await broadcastRealtimeEvent({ tableId: 'forms', rowId: id, action: 'delete', payload: { id, $id: id, isDeleted: true, isTrash: true }, userId: String(current.userId || actor.userId) });
     return { id, deleted: true, trashed: true };
   },
 
@@ -3535,7 +3594,7 @@ export const ApiResources = {
           })
           .catch(() => null)) as any;
 
-        if (row && row.userId === actor.userId && !row.isDeleted) {
+        if (row && (row.userId === actor.userId || (await hasObjectAccess(actor, 'vault', String(cid), 'read', row))) && !row.isDeleted) {
           rows.push(row);
         }
       }
@@ -3554,6 +3613,17 @@ export const ApiResources = {
       });
 
       rows = res.rows.filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id));
+      const foreign = await listForeignObjectRows(
+        tables,
+        actor,
+        'vault',
+        KYLRIX_CONFIG.DATABASES.VAULT,
+        KYLRIX_CONFIG.TABLES.VAULT.CREDENTIALS || 'credentials',
+        lim,
+        (r) => !r.isDeleted && !r.isTrash && !r.isTrashed,
+      );
+      const seenIds = new Set(rows.map((r: any) => String(r.$id || r.id)));
+      rows = [...rows, ...foreign.filter((r: any) => !seenIds.has(String(r.$id || r.id)))].slice(0, lim);
     }
 
     const enclave = getEnclave(actor);
@@ -3615,11 +3685,10 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (
-      !r ||
-      (r.userId !== actor.userId && !r.isPublic && !r.isGuest) ||
-      r.isDeleted || r.isTrash || r.isTrashed
-    ) {
+    const allowed = r
+      ? await hasObjectAccess(actor, 'vault', id, 'read', r)
+      : false;
+    if (!allowed || r.isDeleted || r.isTrash || r.isTrashed) {
       notFound('Vault item not found');
     }
     if (r.userId === actor.userId) {
@@ -4012,6 +4081,9 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
+    // Encrypted vault fields are sealed under the owner's key material; a
+    // collaborator without that key would re-seal (and corrupt) ciphertext.
+    // Keep field updates owner-only until per-collaborator keys exist.
     if (!existing || existing.userId !== actor.userId) notFound('Vault item not found');
 
     if (body.notes !== undefined) {
@@ -4148,7 +4220,7 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!existing || existing.userId !== actor.userId) notFound('Vault item not found');
+    if (!existing || !(await hasObjectAccess(actor, 'vault', id, 'delete', existing))) notFound('Vault item not found');
 
     await tables.updateRow({
       databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
@@ -4202,7 +4274,7 @@ export const ApiResources = {
           })
           .catch(() => null)) as any;
 
-        if (row && row.userId === actor.userId && !row.isDeleted) {
+        if (row && (row.userId === actor.userId || (await hasObjectAccess(actor, 'totp', String(tid), 'read', row))) && !row.isDeleted) {
           rows.push(row);
         }
       }
@@ -4221,6 +4293,17 @@ export const ApiResources = {
       });
 
       rows = res.rows.filter((r: any) => !r.isWorkspace && !r.projectId && !linkedIds.has(r.$id));
+      const foreign = await listForeignObjectRows(
+        tables,
+        actor,
+        'totp',
+        KYLRIX_CONFIG.DATABASES.VAULT,
+        KYLRIX_CONFIG.TABLES.VAULT.TOTP_SECRETS || 'totpSecrets',
+        lim,
+        (r) => !r.isDeleted && !r.isTrash && !r.isTrashed,
+      );
+      const seenIds = new Set(rows.map((r: any) => String(r.$id || r.id)));
+      rows = [...rows, ...foreign.filter((r: any) => !seenIds.has(String(r.$id || r.id)))].slice(0, lim);
     }
 
     const enclave = getEnclave(actor);
@@ -4272,10 +4355,13 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!r || r.userId !== actor.userId || r.isDeleted || r.isTrash || r.isTrashed) {
+    const allowed = r ? await hasObjectAccess(actor, 'totp', id, 'read', r) : false;
+    if (!allowed || r.isDeleted || r.isTrash || r.isTrashed) {
       notFound('TOTP secret not found');
     }
-    await assertObjectInWorkspace(tables, actor, 'totp', id, r);
+    if (r.userId === actor.userId) {
+      await assertObjectInWorkspace(tables, actor, 'totp', id, r);
+    }
 
     if (opts?.sealed) {
       return shapeSealedTotpSecret(r, VAULT_ENCRYPTED_FIELDS.totpSecrets);
@@ -4594,7 +4680,7 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    if (!existing || existing.userId !== actor.userId) notFound('TOTP secret not found');
+    if (!existing || !(await hasObjectAccess(actor, 'totp', id, 'delete', existing))) notFound('TOTP secret not found');
 
     await tables.updateRow({
       databaseId: KYLRIX_CONFIG.DATABASES.VAULT,
@@ -5000,13 +5086,13 @@ export const ApiResources = {
   async ensureNoteDiscussion(actor: ApiActor, noteId: string) {
     requireScope(actor, 'chats:write');
     requireScope(actor, 'notes:read');
-    await assertOwnedNote(systemTables(), actor, noteId);
+    const note = await requireObjectAccess(actor, 'note', noteId, 'read', 'Idea not found');
     const { ThreadService } = await import('@/lib/services/threads');
     return ThreadService.getOrCreate({
       parentKind: 'note',
       parentId: noteId,
       channel: ThreadService.CHANNEL_DISCUSS,
-      ownerId: actor.userId,
+      ownerId: String(note.userId || actor.userId),
       title: 'Discussion',
     });
   },
@@ -5014,13 +5100,13 @@ export const ApiResources = {
   async ensureGoalDiscussion(actor: ApiActor, goalId: string) {
     requireScope(actor, 'chats:write');
     requireScope(actor, 'goals:read');
-    await assertOwnedGoal(systemTables(), actor, goalId);
+    const goal = await requireObjectAccess(actor, 'goal', goalId, 'read', 'Goal not found');
     const { ThreadService } = await import('@/lib/services/threads');
     return ThreadService.getOrCreate({
       parentKind: 'goal',
       parentId: goalId,
       channel: ThreadService.CHANNEL_DISCUSS,
-      ownerId: actor.userId,
+      ownerId: String(goal.userId || actor.userId),
       title: 'Goal discussion',
     });
   },
@@ -5124,10 +5210,7 @@ export const ApiResources = {
   async getAgentSession(actor: ApiActor, id: string) {
     requireScope(actor, 'agents:read');
     const tables = systemTables();
-    const row = (await tables
-      .getRow({ databaseId: FLOW_DB, tableId: 'agentic_sessions', rowId: id })
-      .catch(() => null)) as any;
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    const row = await requireObjectAccess(actor, 'agent_session', id, 'read', 'Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', id, row);
     if (row.harness) requireScope(actor, 'agents:harness');
     return shapeAgentSessionDetail(row);
@@ -5135,8 +5218,9 @@ export const ApiResources = {
 
   async deleteAgentSession(actor: ApiActor, id: string) {
     requireScope(actor, 'agents:write');
-    await this.getAgentSession(actor, id);
+    const current = await requireObjectAccess(actor, 'agent_session', id, 'delete', 'Session not found');
     const tables = systemTables();
+    await assertObjectInWorkspace(tables, actor, 'agent_session', id, current);
     try {
       const { ensureAgentSessionSchema } = await import('@/lib/services/internal/agent-session-schema');
       await ensureAgentSessionSchema();

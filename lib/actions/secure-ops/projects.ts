@@ -9,6 +9,7 @@ import {
 } from '@/lib/validations/schemas';
 import { filterRootWorkspaceProjects } from '@/lib/projects/sub-projects';
 import { ulid } from '@/lib/utils/ulid';
+import { canAccessObject, type AccessAction, type ObjectKind } from '@/lib/access/object-access';
 import { DEFAULT_FEEDBACK_FORM_ID, DEFAULT_FEEDBACK_FORM_ROW } from '@/constants/forms';
 
 const {
@@ -29,6 +30,27 @@ async function assertRowOwner(
   if (rows.length > 0 && rows[0].userId !== userId) {
     throw new Error(`${label} not found`);
   }
+}
+
+/**
+ * Collaboration-aware gate for existing rows. Returns the row owner so callers
+ * persist under the owner's id instead of silently reassigning ownership.
+ * Missing rows keep the historical create-or-update behavior.
+ */
+async function assertRowAccess(
+  table: typeof schema.forms | typeof schema.events | typeof schema.goals,
+  kind: ObjectKind,
+  id: string,
+  userId: string,
+  action: AccessAction,
+  label: string,
+): Promise<string> {
+  const rows = await db.select().from(table as any).where(eq((table as any).id, id)).limit(1);
+  const row = rows[0] as any;
+  if (!row) return userId;
+  const allowed = await canAccessObject({ actorId: userId, kind, id, action, row });
+  if (!allowed) throw new Error(`${label} not found`);
+  return String(row.userId || userId);
 }
 
 async function assertWorkspaceOwner(workspaceId: string, userId: string) {
@@ -770,7 +792,7 @@ export async function listUserFormsSecure(userId?: string, jwt?: string) {
 export async function updateFormSecure(formId: string, data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.forms, formId, actor.$id, 'Form');
+  const ownerId = await assertRowAccess(schema.forms, 'form', formId, actor.$id, 'update', 'Form');
 
   const { upsertFormTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -780,7 +802,7 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
   const now = new Date().toISOString();
 
   // Partial patches (close form, toggle visibility...) must not reset title or schema.
-  const patch: Record<string, any> = { id: formId, userId: actor.$id, updatedAt: now };
+  const patch: Record<string, any> = { id: formId, userId: ownerId, updatedAt: now };
   for (const key of [
     'title', 'description', 'schema', 'settings', 'status', 'visibility',
     'isPublic', 'isClosed', 'isPublished', 'fields', 'isPinned', 'isTrash',
@@ -818,7 +840,7 @@ export async function updateFormSecure(formId: string, data: any, jwt?: string) 
 export async function deleteFormSecure(formId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.forms, formId, actor.$id, 'Form');
+  const ownerId = await assertRowAccess(schema.forms, 'form', formId, actor.$id, 'delete', 'Form');
 
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('forms', undefined, formId);
@@ -835,8 +857,8 @@ export async function deleteFormSecure(formId: string, jwt?: string) {
       tableId: 'forms',
       rowId: formId,
       action: 'delete',
-      payload: { $id: formId, id: formId, isTrash: true, isDeleted: true, userId: actor.$id, updatedAt },
-      userId: actor.$id,
+      payload: { $id: formId, id: formId, isTrash: true, isDeleted: true, userId: ownerId, updatedAt },
+      userId: ownerId,
     }).catch(() => {});
   } catch {}
 
@@ -892,7 +914,7 @@ export async function createEventSecure(data: any, jwt?: string) {
 export async function updateEventSecure(eventId: string, data: any, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.events, eventId, actor.$id, 'Event');
+  const ownerId = await assertRowAccess(schema.events, 'event', eventId, actor.$id, 'update', 'Event');
 
   const { upsertEventTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -902,7 +924,7 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
   const now = new Date().toISOString();
 
   // Partial patches (RSVP, description, color...) must not reset title or times to defaults.
-  const patch: Record<string, any> = { id: eventId, userId: actor.$id, updatedAt: now };
+  const patch: Record<string, any> = { id: eventId, userId: ownerId, updatedAt: now };
   for (const key of [
     'title', 'description', 'startTime', 'endTime', 'location', 'isAllDay',
     'isPublic', 'isWorkspace', 'workspaceId', 'calendarId', 'meetingUrl',
@@ -926,7 +948,7 @@ export async function updateEventSecure(eventId: string, data: any, jwt?: string
 export async function deleteEventSecure(eventId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.events, eventId, actor.$id, 'Event');
+  const ownerId = await assertRowAccess(schema.events, 'event', eventId, actor.$id, 'delete', 'Event');
 
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
   await invalidateResourceCache('events', undefined, eventId);
@@ -943,8 +965,8 @@ export async function deleteEventSecure(eventId: string, jwt?: string) {
       tableId: 'events',
       rowId: eventId,
       action: 'delete',
-      payload: { $id: eventId, id: eventId, isTrash: true, isDeleted: true, userId: actor.$id, updatedAt },
-      userId: actor.$id,
+      payload: { $id: eventId, id: eventId, isTrash: true, isDeleted: true, userId: ownerId, updatedAt },
+      userId: ownerId,
     }).catch(() => {});
   } catch {}
 
@@ -1062,7 +1084,7 @@ export async function createGoalSecure(data: any, jwt?: string): Promise<any> {
 export async function updateGoalSecure(goalId: string, data: any, jwt?: string): Promise<any> {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.goals, goalId, actor.$id, 'Goal');
+  const ownerId = await assertRowAccess(schema.goals, 'goal', goalId, actor.$id, 'update', 'Goal');
 
   const { upsertGoalTurso } = await import('@/lib/actions/turso-ops');
   if (data?.description !== undefined) {
@@ -1070,7 +1092,7 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
     assertContentLimit(data.description, CONTENT_LIMITS.goalDescription, 'Goal description');
   }
   // Partial patches (status toggle, priority change...) must not reset title/description.
-  const patch: Record<string, any> = { id: goalId, userId: actor.$id };
+  const patch: Record<string, any> = { id: goalId, userId: ownerId };
   for (const key of [
     'title', 'description', 'status', 'priority', 'dueDate', 'completedAt',
     'projectId', 'workspaceId', 'isWorkspace', 'tags', 'labels', 'order',
@@ -1102,13 +1124,13 @@ export async function updateGoalSecure(goalId: string, data: any, jwt?: string):
 
   await upsertGoalTurso(patch as any);
 
-  return { $id: goalId, id: goalId, userId: actor.$id, ...data };
+  return { $id: goalId, id: goalId, userId: ownerId, ...data };
 }
 
 export async function deleteGoalSecure(goalId: string, jwt?: string): Promise<void> {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
-  await assertRowOwner(schema.goals, goalId, actor.$id, 'Goal');
+  await assertRowAccess(schema.goals, 'goal', goalId, actor.$id, 'delete', 'Goal');
 
   const { deleteGoalTurso } = await import('@/lib/actions/turso-ops');
   await deleteGoalTurso(goalId);

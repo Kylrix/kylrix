@@ -716,10 +716,10 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                   <div>
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono m-0 flex items-center gap-1.5">
                       <Key size={13} className="text-[#10B981]" />
-                      <span>Agentic PATs (Operational Tokens)</span>
+                      <span>Agent Keys (Operational)</span>
                     </h4>
                     <p className="text-[11px] text-white/40 m-0 mt-0.5">
-                      Scoped tokens starting with <code className="text-emerald-400 font-mono">kyl_apat_</code> used exclusively by this agent.
+                      Scoped agent keys starting with <code className="text-emerald-400 font-mono">kyl_apat_</code> used exclusively by this agent.
                     </p>
                   </div>
                 </div>
@@ -729,14 +729,14 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                   <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 font-mono">
-                        <Check size={13} /> Token Generated (Shown Once)
+                        <Check size={13} /> Agent Key Generated (Shown Once)
                       </span>
                       <button
                         type="button"
                         onClick={async () => {
                           await navigator.clipboard.writeText(newlyCreatedToken);
                           setCopiedToken(true);
-                          toast.success('Agentic PAT copied');
+                          toast.success('Agent key copied');
                           setTimeout(() => setCopiedToken(false), 2000);
                         }}
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:text-white cursor-pointer"
@@ -749,7 +749,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                       {newlyCreatedToken}
                     </code>
                     <p className="text-[10px] text-emerald-400/80 m-0">
-                      Copy this token now. It will not be shown again.
+                      Copy this agent key now. It will not be shown again.
                     </p>
                   </div>
                 )}
@@ -760,7 +760,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                     <input
                       value={newAgentPatName}
                       onChange={(e) => setNewAgentPatName(e.target.value)}
-                      placeholder="e.g. Prod Runner PAT"
+                      placeholder="e.g. Prod Runner Key"
                       className="flex-1 h-9 rounded-xl bg-[#0A0908] border border-white/[0.06] px-3 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#10B981]/40"
                     />
                     <button
@@ -770,7 +770,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                       className="h-9 px-3.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-black font-extrabold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                     >
                       {creatingAgentPat ? <RefreshCw size={12} className="animate-spin" /> : <Plus size={12} />}
-                      <span>Mint Token</span>
+                      <span>Mint Key</span>
                     </button>
                   </div>
                 </div>
@@ -779,11 +779,11 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                 <div className="space-y-2">
                   {loadingAgentPats ? (
                     <div className="p-4 rounded-xl bg-[#161412] text-xs text-white/40 flex items-center justify-center">
-                      <RefreshCw size={13} className="animate-spin mr-2" /> Loading tokens...
+                      <RefreshCw size={13} className="animate-spin mr-2" /> Loading agent keys...
                     </div>
                   ) : agentPats.length === 0 ? (
                     <div className="p-4 rounded-xl bg-[#161412] text-center text-xs text-white/35">
-                      No operational tokens minted for this agent yet.
+                      No operational agent keys minted for this agent yet.
                     </div>
                   ) : (
                     agentPats.map((pat) => (
@@ -806,7 +806,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                           type="button"
                           onClick={() => handleRevokeAgentPat(pat.id)}
                           className="p-1.5 rounded-lg text-white/30 hover:text-red-400 hover:bg-white/[0.04] transition-colors cursor-pointer"
-                          title="Revoke Token"
+                          title="Revoke agent key"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -1216,7 +1216,7 @@ export function AgenticSettingsDrawer({ mode, onClose }: AgenticDrawerProps) {
                 </div>
               </div>
               <p className="text-xs text-white/35 m-0">
-                For tools on your personal workspace, use a PAT from Developers instead of an agent key.
+                For tools on your personal agent workspace, mint an agent key from Agent Keys instead.
               </p>
             </div>
           </div>

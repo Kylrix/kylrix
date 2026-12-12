@@ -1,9 +1,10 @@
 'use server';
 
-import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
+import { canAccessObject, listAccessibleForeignObjectIds, type AccessAction } from '@/lib/access/object-access';
 import {
   listSessionMessagesForSession,
   recordSessionMessage,
@@ -28,13 +29,25 @@ function trueFlag(column: any) {
   return or(eq(column, true), isNull(column));
 }
 
-async function fetchOwnedSession(sessionId: string, userId: string) {
+async function fetchAccessibleSession(
+  sessionId: string,
+  actorId: string,
+  action: AccessAction = 'read',
+) {
   const [session] = await db
     .select()
     .from(schema.agenticSessions)
-    .where(and(eq(schema.agenticSessions.id, sessionId), eq(schema.agenticSessions.userId, userId)))
+    .where(eq(schema.agenticSessions.id, sessionId))
     .limit(1);
-  return session ?? null;
+  if (!session) return null;
+  const allowed = await canAccessObject({
+    actorId,
+    kind: 'agent_session',
+    id: sessionId,
+    action,
+    row: session as any,
+  });
+  return allowed ? session : null;
 }
 
 export async function listAgentSessionsSecure(opts: {
@@ -76,7 +89,35 @@ export async function listAgentSessionsSecure(opts: {
     .orderBy(desc(schema.agenticSessions.isPinned), desc(schema.agenticSessions.updatedAt))
     .limit(Math.min(Math.max(Number(opts.limit) || 200, 1), 500));
 
-  return rows.map(shapeAgentSessionSummary);
+  const limit = Math.min(Math.max(Number(opts.limit) || 200, 1), 500);
+  const ownIds = new Set(rows.map((row) => String(row.id)));
+  const foreignIds = (await listAccessibleForeignObjectIds({
+    actorId: actor.$id,
+    kind: 'agent_session',
+    limit,
+  })).filter((id) => !ownIds.has(String(id)));
+
+  let foreign: typeof rows = [];
+  if (foreignIds.length > 0) {
+    foreign = await db
+      .select()
+      .from(schema.agenticSessions)
+      .where(inArray(schema.agenticSessions.id, foreignIds))
+      .orderBy(desc(schema.agenticSessions.isPinned), desc(schema.agenticSessions.updatedAt))
+      .limit(limit);
+    foreign = foreign.filter((row) => {
+      if (row.isMemory) return false;
+      if (scope === 'workspace') {
+        return Boolean(workspaceId) && (row.projectId === workspaceId || row.workspaceId === workspaceId);
+      }
+      if (scope === 'personal') {
+        return !row.projectId && !row.workspaceId;
+      }
+      return true;
+    });
+  }
+
+  return [...rows, ...foreign].map(shapeAgentSessionSummary);
 }
 
 export async function createAgentSessionSecure(opts: {
@@ -213,7 +254,7 @@ export async function updateAgentSessionSecure(
 ) {
   const actor = await requireActor(jwt);
   const sessionId = IDSchema.parse(id);
-  const session = await fetchOwnedSession(sessionId, actor.$id);
+  const session = await fetchAccessibleSession(sessionId, actor.$id, 'update');
   if (!session) throw new Error('Session not found');
 
   const update: {
@@ -243,7 +284,7 @@ export async function updateAgentSessionSecure(
 export async function deleteAgentSessionSecure(id: string, jwt?: string) {
   const actor = await requireActor(jwt);
   const sessionId = IDSchema.parse(id);
-  const session = await fetchOwnedSession(sessionId, actor.$id);
+  const session = await fetchAccessibleSession(sessionId, actor.$id, 'delete');
   if (!session) return { success: false, error: 'Session not found' };
   await ensureAgentSessionSchema();
   await db
@@ -259,7 +300,7 @@ export async function listAgentSessionMessagesSecure(
 ) {
   const actor = await requireActor(opts.jwt);
   const id = IDSchema.parse(sessionId);
-  const session = await fetchOwnedSession(id, actor.$id);
+  const session = await fetchAccessibleSession(id, actor.$id);
   if (!session) return [];
   return listSessionMessagesForSession(session, { since: opts.since, limit: opts.limit });
 }
@@ -279,7 +320,7 @@ export async function appendAgentSessionMessageSecure(
   const sessionId = IDSchema.parse(input.sessionId);
   const content = String(input.content || '').trim();
   if (!content) throw new Error('Message content is required');
-  const session = await fetchOwnedSession(sessionId, actor.$id);
+  const session = await fetchAccessibleSession(sessionId, actor.$id, 'update');
   if (!session) throw new Error('Session not found');
 
   return recordSessionMessage({

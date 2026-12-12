@@ -3,7 +3,7 @@
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, or } from 'drizzle-orm';
 import { PermissionChangeInput } from './shared';
 import { ulid } from '@/lib/utils/ulid';
 
@@ -33,9 +33,21 @@ async function assertCanManageResource(userId: string, resourceType: string, res
       .where(eq(schema.totpSecrets.id, resourceId)).limit(1);
     if (rows[0]?.userId === userId) return;
   } else if (kind === 'flow' || kind === 'workflow') {
-    const rows = await db.select({ ownerId: schema.workflows.ownerId }).from(schema.workflows)
-      .where(eq(schema.workflows.id, resourceId)).limit(1);
+    const rows = await db
+      .select({ ownerId: schema.workflows.ownerId })
+      .from(schema.workflows)
+      .where(
+        or(
+          eq(schema.workflows.workflowId, resourceId),
+          eq(schema.workflows.id, resourceId),
+        ),
+      )
+      .limit(1);
     if (rows[0]?.ownerId === userId) return;
+  } else if (kind === 'agent_session' || kind === 'agentsession' || kind === 'session') {
+    const rows = await db.select({ userId: schema.agenticSessions.userId }).from(schema.agenticSessions)
+      .where(eq(schema.agenticSessions.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId) return;
   } else if (kind === 'project' || kind === 'workspace' || kind === 'form') {
     const projects = await db
       .select({ creatorId: schema.projects.creatorId, ownerId: schema.projects.ownerId })
@@ -125,21 +137,17 @@ export async function revokePermissionSecure(input: {
 }) {
   const requester = await getActor(input.jwt);
   if (!requester) throw new Error('Unauthorized');
-  await assertCanManageResource(requester.$id, input.resourceType, input.resourceId);
-
-  try {
-    await db
-      .delete(schema.collaborators)
-      .where(
-        and(
-          eq(schema.collaborators.resourceId, input.resourceId),
-          eq(schema.collaborators.userId, input.targetUserId)
-        )
-      );
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
+  // One pipeline for every object kind: owners and admin collaborators can
+  // remove people, and flow ids resolve through their public workflow id.
+  const { removeCollaborator } = await import('@/lib/services/resource-collaboration');
+  const result = await removeCollaborator({
+    actorId: requester.$id,
+    resourceType: input.resourceType,
+    resourceId: input.resourceId,
+    targetUserId: input.targetUserId,
+  });
+  if (!result.success) throw new Error(result.error || 'Forbidden');
+  return { success: true };
 }
 
 export async function getResourceCollaboratorsSecure(input: {

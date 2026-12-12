@@ -989,7 +989,27 @@ export async function listAgentSessions(jwt?: string, projectId?: string) {
     tableId: 'agentic_sessions',
     queries
   });
-  return res.rows.map((row: any) => ({
+
+  // Shared agent sessions: collaborator rows (and inherited personal-workspace
+  // shares) must surface alongside the actor's own sessions.
+  const { listAccessibleForeignObjectIds } = await import('@/lib/access/object-access');
+  const ownIds = new Set(res.rows.map((row: any) => String(row.$id)));
+  const foreignIds = (await listAccessibleForeignObjectIds({
+    actorId: user.$id,
+    kind: 'agent_session',
+    limit: 100,
+  })).filter((id) => !ownIds.has(String(id)));
+  const foreign: any[] = [];
+  for (const id of foreignIds) {
+    const row = (await tables
+      .getRow({ databaseId: 'passwordManagerDb', tableId: 'agentic_sessions', rowId: id })
+      .catch(() => null)) as any;
+    if (!row || row.isMemory === true) continue;
+    if (projectId && row.projectId !== projectId) continue;
+    foreign.push(row);
+  }
+
+  return [...res.rows, ...foreign].map((row: any) => ({
     id: row.$id,
     userId: row.userId || user.$id,
     context: row.context || '',
