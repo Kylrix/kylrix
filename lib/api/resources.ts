@@ -3823,6 +3823,7 @@ export const ApiResources = {
         const { syncMasterPasswordToBetterAuth } = await import('@/lib/security/masterpass-account-sync');
         await syncMasterPasswordToBetterAuth(String(actor.userId), opts.masterPassword, {
           allowLegacyShort: true,
+          unlockProven: true,
         });
       } catch {}
     }

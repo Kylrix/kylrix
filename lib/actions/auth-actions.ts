@@ -17,7 +17,7 @@ import {
 import { auth } from '@/lib/auth/better-auth';
 import { createReadCache } from '@/lib/server/read-cache';
 import { headers } from 'next/headers';
-import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
+import { validateAccountPassword } from '@/lib/security/password-policy';
 
 const logReadCache = createReadCache(60_000);
 
@@ -800,8 +800,9 @@ export async function selfHostedSignUpAction(payload: {
       return { success: false, error: 'Please enter a valid email address.' };
     }
 
-    if (!password || password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
-      return { success: false, error: `Password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.` };
+    const passwordProblem = validateAccountPassword(password, { email, name });
+    if (passwordProblem) {
+      return { success: false, error: passwordProblem };
     }
 
     const existing = await db

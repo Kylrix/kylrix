@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { PatService } from '@/lib/services/pats';
 import { PAT_SCOPES } from '@/lib/api/scopes';
 import { isEmailPasswordSignupEnabled } from '@/lib/config/auth-methods';
-import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
+import { validateAccountPassword } from '@/lib/security/password-policy';
 import {
   enforceAuthAttemptShield,
   enforceAuthSignupShield,
@@ -53,13 +53,14 @@ export async function handleAuthUnauthenticated(req: NextRequest, parts: string[
         );
       }
 
-      if (!password || password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+      const passwordProblem = validateAccountPassword(password, { email, name });
+      if (passwordProblem) {
         return NextResponse.json(
           {
             ok: false,
             error: {
               code: 'invalid_password',
-              message: `Password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters long.`,
+              message: passwordProblem,
             },
           },
           { status: 400 }

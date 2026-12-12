@@ -20,7 +20,7 @@ import toast from "react-hot-toast";
 import { getAppTone, type KylrixApp } from "@/sdk/design";
 import { masterPassCrypto } from "@/lib/masterpass-crypto";
 import { initializeMasterPassVault } from "@/lib/vault/initialize-masterpass";
-import { ACCOUNT_PASSWORD_MIN_LENGTH } from "@/lib/security/password-policy";
+import { validateAccountPassword } from "@/lib/security/password-policy";
 import { useDrawerState } from "@/components/ui/DrawerStateContext";
 import { useAppwriteVault } from "@/context/appwrite-context";
 
@@ -514,28 +514,18 @@ export default function SudoModal({
         }
     };
 
-    const validateMasterPassword = (pwd: string, usernameOrEmail?: string | null): string | null => {
-        if (!pwd || pwd.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
-            return `Master password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`;
-        }
-        const trimmed = pwd.trim().toLowerCase();
-        if (["password", "12345678", "qwertyui", "masterpassword", "admin123"].includes(trimmed)) {
-            return "Password is too common or easy to guess.";
-        }
-        if (usernameOrEmail) {
-            const cleanTarget = usernameOrEmail.toLowerCase().replace(/[@._-]/g, '');
-            if (cleanTarget.length >= 3 && trimmed.includes(cleanTarget)) {
-                return "Password must not contain your username or email.";
-            }
-        }
-        return null;
-    };
+    const validateMasterPassword = (pwd: string): string | null =>
+        validateAccountPassword(pwd, {
+            email: user?.email,
+            username: (user as any)?.username,
+            name: user?.name,
+        });
 
     const handleInitialize = async (e: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!user?.$id || !user.email) return;
         
-        const valError = validateMasterPassword(password, user.name ?? user.email);
+        const valError = validateMasterPassword(password);
         if (valError) {
             toast.error(valError);
             return;
@@ -573,7 +563,7 @@ export default function SudoModal({
             toast.error("Please enter your current master password.");
             return;
         }
-        const valError = validateMasterPassword(password, user.name || user.email);
+        const valError = validateMasterPassword(password);
         if (valError) {
             toast.error(valError);
             return;

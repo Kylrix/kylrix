@@ -13,12 +13,52 @@ import {
   isAuthPasswordlessModeEnabled,
   isEmailPasswordSignupEnabled,
 } from '@/lib/config/auth-methods';
+import { createAuthMiddleware, getSessionFromCtx, APIError } from 'better-auth/api';
 import { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
-import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
+import { ACCOUNT_PASSWORD_MIN_LENGTH, validateAccountPassword } from '@/lib/security/password-policy';
 
 export { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
 
 type OtpDeliveryChannel = 'telegram' | 'email' | 'auto';
+
+// Better Auth enforces length natively; identity-similarity rules need a hook.
+const PASSWORD_SETTING_PATHS = new Set([
+  '/sign-up/email',
+  '/change-password',
+  '/set-password',
+  '/reset-password',
+]);
+
+async function enforcePasswordSimilarity(ctx: any): Promise<void> {
+  const path = String(ctx?.path || '').toLowerCase();
+  if (!PASSWORD_SETTING_PATHS.has(path) && !path.endsWith('/reset-password')) return;
+
+  const body = (ctx?.body && typeof ctx.body === 'object' ? ctx.body : {}) as Record<string, unknown>;
+  const password =
+    typeof body.password === 'string'
+      ? body.password
+      : typeof body.newPassword === 'string'
+        ? body.newPassword
+        : '';
+  if (!password) return;
+
+  let email = typeof body.email === 'string' ? body.email : '';
+  let name = typeof body.name === 'string' ? body.name : '';
+  let username = typeof body.username === 'string' ? body.username : '';
+
+  if (!email) {
+    try {
+      const session = await getSessionFromCtx(ctx);
+      const sessionUser = session?.user as Record<string, unknown> | undefined;
+      email = email || (typeof sessionUser?.email === 'string' ? sessionUser.email : '');
+      name = name || (typeof sessionUser?.name === 'string' ? sessionUser.name : '');
+      username = username || (typeof sessionUser?.username === 'string' ? sessionUser.username : '');
+    } catch {}
+  }
+
+  const problem = validateAccountPassword(password, { email, name, username });
+  if (problem) throw new APIError('BAD_REQUEST', { message: problem });
+}
 
 function readHeader(headers: unknown, name: string): string {
   if (!headers) return '';
@@ -143,6 +183,9 @@ export const auth = betterAuth({
     'http://localhost:5003',
     'http://127.0.0.1:5003',
   ].map((origin) => origin.trim().replace(/\/+$/, '')).filter(Boolean))),
+  hooks: {
+    before: createAuthMiddleware(enforcePasswordSimilarity),
+  },
   socialProviders: {
     ...(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
       ? {

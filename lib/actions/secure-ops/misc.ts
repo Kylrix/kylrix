@@ -863,6 +863,9 @@ export async function syncMasterpassToAccountPasswordAction(payload: {
   // an existing unlockable password, it does not create a new one.
   return syncMasterPasswordToBetterAuth(payload.userId, payload.masterpass, {
     allowLegacyShort: true,
+    // The client only calls this after it successfully unwrapped the vault
+    // locally; a marker hit skips re-proof but never bypasses a needed write.
+    unlockProven: true,
   });
 }
 

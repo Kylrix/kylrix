@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
@@ -14,6 +15,84 @@ import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
 const attemptBuckets = new Map<string, { count: number; resetAt: number }>();
 const ATTEMPT_WINDOW_MS = 60_000;
 const ATTEMPT_MAX_PER_WINDOW = 20;
+
+function parseKeychainMetadata(raw: unknown): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === 'object') return { ...(raw as Record<string, any>) };
+  const text = String(raw);
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? parsed : { params: text };
+  } catch {
+    return { params: text };
+  }
+}
+
+/**
+ * Binds the credential hash to one exact keychain wrapping. Rotating the
+ * masterpass rewrites the wrapped key/salt, which changes the fingerprint and
+ * invalidates a stale "synced" marker without any explicit cleanup.
+ */
+function authSyncFingerprint(
+  credentialHash: string,
+  row: { encryptedPayload: string; nonce: string | null },
+): string {
+  return createHash('sha256')
+    .update(`${credentialHash}\u0000${row.encryptedPayload}\u0000${row.nonce || ''}`)
+    .digest('hex');
+}
+
+async function passwordKeychainRows(userId: string) {
+  return db
+    .select({
+      id: schema.keychain.id,
+      encryptedPayload: schema.keychain.encryptedPayload,
+      nonce: schema.keychain.nonce,
+      metadata: schema.keychain.metadata,
+    })
+    .from(schema.keychain)
+    .where(and(eq(schema.keychain.userId, userId), eq(schema.keychain.type, 'password')));
+}
+
+/** True when some password row already carries a matching `authSync` marker. */
+async function isCredentialSynced(userId: string, credentialHash: string): Promise<boolean> {
+  const rows = await passwordKeychainRows(userId);
+  return rows.some((row) => {
+    if (!row.encryptedPayload) return false;
+    const marker = parseKeychainMetadata(row.metadata).authSync;
+    return (
+      marker &&
+      typeof marker.fingerprint === 'string' &&
+      marker.fingerprint === authSyncFingerprint(credentialHash, row)
+    );
+  });
+}
+
+/**
+ * Stamps every password row with the current sync fingerprint. Best-effort:
+ * losing the marker only costs one extra scrypt verify on the next unlock.
+ */
+async function recordCredentialSync(userId: string, credentialHash: string): Promise<void> {
+  try {
+    const rows = await passwordKeychainRows(userId);
+    if (!rows.length) return;
+    const now = new Date();
+    await Promise.all(
+      rows.map((row) => {
+        if (!row.encryptedPayload) return Promise.resolve();
+        const metadata = parseKeychainMetadata(row.metadata);
+        metadata.authSync = {
+          fingerprint: authSyncFingerprint(credentialHash, row),
+          at: now.toISOString(),
+        };
+        return db
+          .update(schema.keychain)
+          .set({ metadata: JSON.stringify(metadata), updatedAt: now })
+          .where(eq(schema.keychain.id, row.id));
+      }),
+    );
+  } catch {}
+}
 
 function consumeAttempt(userId: string): boolean {
   const now = Date.now();
@@ -64,7 +143,7 @@ export type MasterpassSyncResult = { success: true; changed: boolean };
 export async function syncMasterPasswordToBetterAuth(
   userId: string,
   password: string,
-  opts: { allowLegacyShort?: boolean } = {},
+  opts: { allowLegacyShort?: boolean; unlockProven?: boolean } = {},
 ): Promise<MasterpassSyncResult> {
   if (!userId || !password) throw new Error('INVALID_MASTER_PASSWORD');
   if (!opts.allowLegacyShort && password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
@@ -82,13 +161,26 @@ export async function syncMasterPasswordToBetterAuth(
     .limit(1);
   const credential = credentialRows[0] || null;
 
-  // Cheap steady state: a matching hash means there is nothing to update and
-  // no reason to pay for a second Argon2 unwrap.
-  if (credential?.password) {
+  const currentHash = credential?.password || null;
+
+  // Fast steady state: after a caller-proven unlock, a matching sync marker
+  // (credential hash bound to this exact keychain wrapping) means neither an
+  // Argon2 unwrap nor a scrypt verify is needed.
+  if (currentHash && opts.unlockProven) {
+    const synced = await isCredentialSynced(userId, currentHash).catch(() => false);
+    if (synced) return { success: true, changed: false };
+  }
+
+  // Cheap fallback: a matching credential hash confirms the password without
+  // touching the keychain, and heals the marker for the next unlock.
+  if (currentHash) {
     const matches = await ctx.password
-      .verify({ hash: credential.password, password })
+      .verify({ hash: currentHash, password })
       .catch(() => false);
-    if (matches) return { success: true, changed: false };
+    if (matches) {
+      await recordCredentialSync(userId, currentHash);
+      return { success: true, changed: false };
+    }
   }
 
   // Any write requires proof that this password actually opens the vault.
@@ -112,5 +204,6 @@ export async function syncMasterPasswordToBetterAuth(
       password: passwordHash,
     });
   }
+  await recordCredentialSync(userId, passwordHash);
   return { success: true, changed: true };
 }
