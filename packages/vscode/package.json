@@ -622,5 +622,5 @@
     "tsup": "^8.4.0",
     "typescript": "^5.9.3"
   },
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-only"
 }

@@ -92,7 +92,7 @@
     "vite": "^8.4.1",
     "vitest": "^4.1.12"
   },
-  "license": "AGPL-3.0-or-later",
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@9.15.9",
   "pnpm": {
     "overrides": {

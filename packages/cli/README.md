@@ -235,4 +235,4 @@ const goal = await client.goals.create({
 
 ## 📜 License
 
-AGPL-3.0-or-later © Kylrix
+AGPL-3.0-only © Kylrix
