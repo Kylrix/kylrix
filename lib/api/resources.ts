@@ -25,6 +25,18 @@ import {
   type AgentSessionMessageRole,
 } from '@/lib/agentic/session-messages';
 import {
+  buildHandoffMarkdown,
+  createSessionCheckpoint,
+  findLatestSessionIdForRepo,
+  getAgentSessionRow,
+  getSessionBrief,
+  listRecentSessionCheckpoints,
+  listSessionCheckpoints,
+  normalizeCheckpointKind,
+  summarizeSessionCheckpoints,
+  type CheckpointState,
+} from '@/lib/agentic/session-checkpoints';
+import {
   generateRandomVaultSecret,
   parseMekToBytes,
   sealRowFields,
@@ -2298,6 +2310,165 @@ export const ApiResources = {
     return message;
   },
 
+  async listAgentSessionCheckpoints(
+    actor: ApiActor,
+    id: string,
+    opts: { sinceSeq?: number | null; limit?: number } = {}
+  ) {
+    requireScope(actor, 'agents:read');
+    const row = await getAgentSessionRow(id);
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
+    return listSessionCheckpoints(id, { sinceSeq: opts.sinceSeq, limit: opts.limit });
+  },
+
+  async createAgentSessionCheckpoint(actor: ApiActor, id: string, body: Record<string, unknown>) {
+    requireScope(actor, 'agents:write');
+    const row = await getAgentSessionRow(id);
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
+    if (row.harness) requireScope(actor, 'agents:harness');
+
+    const summary = String(body.summary ?? body.content ?? body.message ?? '').trim();
+    if (!summary) badRequest('summary required');
+
+    const rawState = body.state && typeof body.state === 'object' ? (body.state as CheckpointState) : {};
+    const state: CheckpointState = {
+      ...rawState,
+      ...(body.status ? { status: String(body.status).slice(0, 64) } : {}),
+      ...(body.next ? { next: String(body.next).slice(0, 2_000) } : {}),
+      ...(body.decisions ? { decisions: Array.isArray(body.decisions) ? body.decisions as string[] : [] } : {}),
+      ...(body.open ? { open: Array.isArray(body.open) ? body.open as string[] : [] } : {}),
+      ...(body.blockers ? { blockers: Array.isArray(body.blockers) ? body.blockers as string[] : [] } : {}),
+      ...(body.files ? { files: Array.isArray(body.files) ? body.files as string[] : [] } : {}),
+      ...(body.tests ? { tests: String(body.tests).slice(0, 1_000) } : {}),
+      ...(body.repo ? { repo: String(body.repo).slice(0, 300) } : {}),
+      ...(body.branch ? { branch: String(body.branch).slice(0, 200) } : {}),
+      ...(body.commit ? { commit: String(body.commit).slice(0, 100) } : {}),
+    };
+    const hasState = Object.keys(state).length > 0;
+
+    const { checkpoint } = await createSessionCheckpoint({
+      sessionId: id,
+      userId: actor.userId,
+      workspaceId: (row.workspaceId as string) || (row.projectId as string) || null,
+      kind: normalizeCheckpointKind(body.kind),
+      title: body.title ? String(body.title) : null,
+      summary,
+      state: hasState ? state : null,
+      refs: body.refs && typeof body.refs === 'object' ? (body.refs as Record<string, unknown>) : null,
+      repo: body.repo ? String(body.repo) : state.repo || null,
+      branch: body.branch ? String(body.branch) : state.branch || null,
+      commit: body.commit ? String(body.commit) : state.commit || null,
+      harness: body.harness ? String(body.harness) : (row.harness as string) || null,
+      author: body.author ? String(body.author) : null,
+      dedupeKey: body.dedupeKey ?? body.dedupe_key ? String(body.dedupeKey ?? body.dedupe_key) : null,
+    });
+
+    if (body.summarize === true || body.autoSummarize === true) {
+      const result = await summarizeSessionCheckpoints(row);
+      return { checkpoint, brief: result.brief };
+    }
+    return { checkpoint };
+  },
+
+  async getAgentSessionBrief(actor: ApiActor, id: string) {
+    requireScope(actor, 'agents:read');
+    const row = await getAgentSessionRow(id);
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
+    const brief = getSessionBrief(row);
+    return { sessionId: id, brief, checkpointsThrough: brief?.throughSeq ?? 0 };
+  },
+
+  async summarizeAgentSession(actor: ApiActor, id: string) {
+    requireScope(actor, 'agents:write');
+    const row = await getAgentSessionRow(id);
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
+    const result = await summarizeSessionCheckpoints(row);
+    return {
+      sessionId: id,
+      created: result.created,
+      summarizedCount: result.summarized.length,
+      brief: result.brief,
+    };
+  },
+
+  async resumeAgentSession(
+    actor: ApiActor,
+    opts: {
+      sessionId?: string | null;
+      repo?: string | null;
+      workspaceId?: string | null;
+      sinceSeq?: number | null;
+      autoSummarize?: boolean;
+    } = {}
+  ) {
+    requireScope(actor, 'agents:read');
+    const tables = systemTables();
+
+    let sessionId = opts.sessionId ? String(opts.sessionId) : null;
+    if (!sessionId && opts.repo) sessionId = await findLatestSessionIdForRepo(actor.userId, String(opts.repo));
+
+    if (!sessionId) {
+      const wsId = opts.workspaceId ? enforceWorkspaceJailing(actor, opts.workspaceId) : null;
+      if (!wsId && isWorkspaceJailed(actor)) {
+        throw new WorkspaceJailError('Personal workspace access is forbidden for jailed workspace actors');
+      }
+      const rows = await db
+        .select()
+        .from(schema.agenticSessions)
+        .where(
+          wsId
+            ? and(eq(schema.agenticSessions.userId, actor.userId), eq(schema.agenticSessions.workspaceId, wsId))
+            : eq(schema.agenticSessions.userId, actor.userId)
+        )
+        .orderBy(asc(schema.agenticSessions.updatedAt))
+        .limit(50);
+      sessionId = rows.filter((row) => !row.isMemory).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]?.id || null;
+    }
+
+    if (!sessionId) notFound('No agent session found for this repo or workspace');
+
+    let row = await getAgentSessionRow(sessionId);
+    if (!row || row.userId !== actor.userId) notFound('Session not found');
+    await assertObjectInWorkspace(tables, actor, 'agent_session', sessionId, row);
+
+    let brief = getSessionBrief(row);
+    let delta: Awaited<ReturnType<typeof listSessionCheckpoints>> = [];
+    if (opts.autoSummarize !== false) {
+      const result = await summarizeSessionCheckpoints(row);
+      if (result.brief) brief = result.brief;
+      delta = result.summarized;
+      if (result.created) row = (await getAgentSessionRow(sessionId)) || row;
+    }
+    if (!delta.length) {
+      const sinceSeq = Number(opts.sinceSeq) > 0 ? Number(opts.sinceSeq) : brief?.throughSeq ?? 0;
+      delta = await listSessionCheckpoints(sessionId, { sinceSeq, limit: 50 });
+    }
+
+    const recent = await listRecentSessionCheckpoints(sessionId, 10);
+    let workspaceTitle: string | null = null;
+    const wsId = (row.workspaceId as string) || (row.projectId as string) || null;
+    if (wsId) {
+      const [ws] = await db
+        .select({ title: schema.workspaces.title, name: schema.workspaces.name })
+        .from(schema.workspaces)
+        .where(eq(schema.workspaces.id, wsId))
+        .limit(1);
+      workspaceTitle = ws?.title || ws?.name || null;
+    }
+
+    return {
+      session: shapeAgentSessionSummary(row),
+      brief,
+      checkpoints: delta,
+      recent,
+      workspace: wsId ? { id: wsId, title: workspaceTitle } : null,
+      handoff: buildHandoffMarkdown({ session: row, brief, checkpoints: delta.length ? delta : recent, workspaceTitle }),
+    };
+  },
 
   async createHarnessSession(actor: ApiActor, body: Record<string, unknown>) {
     requireScope(actor, 'agents:harness');

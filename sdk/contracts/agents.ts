@@ -137,6 +137,83 @@ export const MCP_AGENT_SESSION_MESSAGES_LIST_INPUT = {
 } as const;
 export const MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT = mcpItemsOutput(AGENT_SESSION_MESSAGE_SCHEMA);
 
+export const AGENT_SESSION_CHECKPOINT_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    sessionId: { type: 'string' },
+    seq: { type: 'number' },
+    kind: { type: 'string' },
+    title: { type: 'string', nullable: true },
+    summary: { type: 'string' },
+    repo: { type: 'string', nullable: true },
+    branch: { type: 'string', nullable: true },
+    commit: { type: 'string', nullable: true },
+    createdAt: { type: 'string', nullable: true },
+  },
+} as const;
+
+export const MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Agent session ID' },
+    sinceSeq: { type: 'number', description: 'Only checkpoints with seq greater than this' },
+    limit: { type: 'number', description: 'Max checkpoints to return (default: 100)' },
+  },
+  required: ['id'],
+} as const;
+export const MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT = mcpItemsOutput(AGENT_SESSION_CHECKPOINT_SCHEMA);
+
+export const MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Agent session ID' },
+    summary: { type: 'string', description: 'What changed since the last checkpoint — terse and concrete' },
+    kind: {
+      type: 'string',
+      enum: ['progress', 'decision', 'handoff', 'milestone', 'blocker', 'note'],
+      description: 'Checkpoint kind (default: progress)',
+    },
+    title: { type: 'string', description: 'Optional short label' },
+    status: { type: 'string', description: 'Current status, e.g. in_progress, blocked, done' },
+    next: { type: 'string', description: 'The single next step a fresh agent should take' },
+    decisions: { type: 'array', items: { type: 'string' }, description: 'Decisions made that should not be re-litigated' },
+    open: { type: 'array', items: { type: 'string' }, description: 'Open threads to pick up' },
+    blockers: { type: 'array', items: { type: 'string' }, description: 'Current blockers' },
+    files: { type: 'array', items: { type: 'string' }, description: 'Files or paths touched' },
+    tests: { type: 'string', description: 'Test/verification state' },
+    repo: { type: 'string', description: 'Repository URL or slug; enables repo-based resume' },
+    branch: { type: 'string' },
+    commit: { type: 'string' },
+    harness: { type: 'string', description: 'Who wrote it: claude-code, codex, cursor, kylrix...' },
+    author: { type: 'string' },
+    refs: { type: 'object', description: 'Ids of notes/goals/ideas this checkpoint refers to' },
+    dedupeKey: { type: 'string', description: 'Idempotency key; retries return the existing checkpoint' },
+  },
+  required: ['id', 'summary'],
+} as const;
+
+export const MCP_AGENT_SESSION_BRIEF_INPUT = MCP_ID_INPUT('Agent session ID');
+
+export const MCP_AGENT_SESSION_SUMMARIZE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Agent session ID' },
+  },
+  required: ['id'],
+} as const;
+
+export const MCP_AGENT_SESSION_RESUME_INPUT = {
+  type: 'object',
+  properties: {
+    sessionId: { type: 'string', description: 'Explicit session id (optional)' },
+    repo: { type: 'string', description: 'Repo URL/slug — resumes the latest session that worked on it' },
+    workspaceId: { type: 'string', description: 'Workspace fallback when no repo/session is given' },
+    sinceSeq: { type: 'number', description: 'Return checkpoints after this sequence (default: after the brief watermark)' },
+    autoSummarize: { type: 'boolean', description: 'Fold new checkpoints into a fresh brief before returning (default true)' },
+  },
+} as const;
+
 export const MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT = {
   type: 'object',
   properties: {

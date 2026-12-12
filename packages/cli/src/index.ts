@@ -108,6 +108,11 @@ import {
   startAgentSessionCommand,
   deleteAgentSessionCommand,
   connectAgentCommand,
+  checkpointAgentSessionCommand,
+  listAgentSessionCheckpointsCommand,
+  summarizeAgentSessionCommand,
+  resumeAgentSessionCommand,
+  getAgentSessionBriefCommand,
 } from './commands/agents';
 import { searchCommand } from './commands/search';
 import { shareCommand } from './commands/share';
@@ -660,6 +665,61 @@ agents
   .command('delete <id>')
   .description('Delete an agent session')
   .action((id, cmdOpts) => deleteAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
+
+agents
+  .command('checkpoint <id> [summary]')
+  .description('Write a portable progress checkpoint into a session')
+  .option('-m, --message <text>', 'Checkpoint summary (alternative to the positional argument)')
+  .option('-f, --file <path>', 'Read the summary from a file')
+  .option('-k, --kind <kind>', 'progress | decision | handoff | milestone | blocker | note')
+  .option('-t, --title <title>', 'Short label')
+  .option('--status <status>', 'Current status (in_progress, blocked, done...)')
+  .option('--next <step>', 'The single next step a fresh agent should take')
+  .option('--decisions <items>', 'Comma-separated decisions made')
+  .option('--open <items>', 'Comma-separated open threads')
+  .option('--blockers <items>', 'Comma-separated blockers')
+  .option('--files <items>', 'Comma-separated files or paths touched')
+  .option('--tests <state>', 'Test or verification state')
+  .option('--repo <repo>', 'Repo URL/slug (auto-detected from git origin when omitted)')
+  .option('--branch <branch>', 'Current git branch')
+  .option('--commit <sha>', 'Current commit')
+  .option('--harness <name>', 'Who wrote it (claude-code, codex, cursor, kylrix...)')
+  .option('--dedupe-key <key>', 'Idempotency key; retries return the existing checkpoint')
+  .option('--refs <json>', 'JSON object of related note/goal/idea ids')
+  .option('--json', 'Output raw JSON')
+  .action((id, summary, cmdOpts) =>
+    checkpointAgentSessionCommand(id, summary, { ...program.opts(), ...cmdOpts }));
+
+agents
+  .command('checkpoints <id>')
+  .description('List checkpoints for a session')
+  .option('--since-seq <number>', 'Only checkpoints after this sequence')
+  .option('-l, --limit <number>', 'Max checkpoints (default: 100)')
+  .option('--json', 'Output raw JSON')
+  .action((id, cmdOpts) =>
+    listAgentSessionCheckpointsCommand(id, { ...program.opts(), ...cmdOpts }));
+
+agents
+  .command('resume')
+  .description('Resume a session by id or repo and print a handoff prompt')
+  .option('--session <id>', 'Explicit session id')
+  .option('--repo <repo>', 'Repo URL/slug (auto-detected from git origin when omitted)')
+  .option('--since-seq <number>', 'Return checkpoints after this sequence')
+  .option('--no-summarize', 'Do not fold new checkpoints into the brief first')
+  .option('--json', 'Output raw JSON')
+  .action((cmdOpts) => resumeAgentSessionCommand({ ...program.opts(), ...cmdOpts }));
+
+agents
+  .command('brief <id>')
+  .description('Show the current compact brief (session memory)')
+  .option('--json', 'Output raw JSON')
+  .action((id, cmdOpts) => getAgentSessionBriefCommand(id, { ...program.opts(), ...cmdOpts }));
+
+agents
+  .command('summarize <id>')
+  .description('Fold new checkpoints into a fresh brief version')
+  .option('--json', 'Output raw JSON')
+  .action((id, cmdOpts) => summarizeAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 
 agents
   .command('connect [command...]')

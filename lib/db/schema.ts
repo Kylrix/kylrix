@@ -639,6 +639,30 @@ export const agenticSessionMessages = sqliteTable('agentic_session_messages', {
   index('idx_agentic_session_messages_user').on(table.userId, table.createdAt),
 ]);
 
+export const agenticSessionCheckpoints = sqliteTable('agentic_session_checkpoints', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull(),
+  userId: text('user_id').notNull(),
+  workspaceId: text('workspace_id'),
+  seq: integer('seq').notNull(),
+  kind: text('kind').default('progress'),
+  title: text('title'),
+  summary: text('summary').notNull(),
+  state: text('state'),
+  refs: text('refs'),
+  repo: text('repo'),
+  branch: text('branch'),
+  commitRef: text('commit_ref'),
+  harness: text('harness'),
+  author: text('author'),
+  dedupeKey: text('dedupe_key'),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
+}, (table) => [
+  index('idx_agentic_session_checkpoints_session').on(table.sessionId, table.createdAt),
+  index('idx_agentic_session_checkpoints_repo').on(table.userId, table.repo, table.createdAt),
+]);
+
 export const toolCalls = sqliteTable('tool_calls', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),

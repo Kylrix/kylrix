@@ -11,11 +11,20 @@ var __require = /* @__PURE__ */ ((x2) => typeof require !== "undefined" ? requir
   if (typeof require !== "undefined") return require.apply(this, arguments);
   throw Error('Dynamic require of "' + x2 + '" is not supported');
 });
-var __esm = (fn, res) => function __init() {
-  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e2) {
+    throw err = [e2], e2;
+  }
 };
 var __commonJS = (cb, mod) => function __require2() {
-  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e2) {
+    throw mod = 0, e2;
+  }
 };
 var __export = (target, all) => {
   for (var name in all)
@@ -723,6 +732,21 @@ var init_client = __esm({
         }),
         appendHarnessMirror: (sessionId, data) => this.request("POST", `/agents/sessions/${sessionId}/mirror`, { body: data }),
         deleteSession: (id) => this.request("DELETE", `/agents/sessions/${id}`),
+        listCheckpoints: (id, opts = {}) => this.request("GET", `/agents/sessions/${id}/checkpoints`, {
+          query: { since_seq: opts.sinceSeq, limit: opts.limit }
+        }),
+        createCheckpoint: (id, data) => this.request("POST", `/agents/sessions/${id}/checkpoints`, { body: data }),
+        getBrief: (id) => this.request("GET", `/agents/sessions/${id}/brief`),
+        summarize: (id) => this.request("POST", `/agents/sessions/${id}/summarize`, { body: {} }),
+        resume: (opts = {}) => this.request("GET", "/agents/resume", {
+          query: {
+            sessionId: opts.sessionId,
+            repo: opts.repo,
+            workspaceId: opts.workspaceId || this.activeWorkspaceId,
+            since_seq: opts.sinceSeq,
+            auto_summarize: opts.autoSummarize === false ? "0" : void 0
+          }
+        }),
         createKey: (data) => this.request("POST", "/agents/keys", { body: data }),
         provision: (data) => this.request("POST", "/agents/provision", { body: data })
       };
@@ -8694,7 +8718,8 @@ async function deleteTotpCommand(id, opts) {
 
 // src/commands/agents.ts
 init_zero_knowledge();
-import { spawn as spawn3 } from "child_process";
+import { readFileSync as readFileSync11 } from "fs";
+import { spawn as spawn3, spawnSync as spawnSync2 } from "child_process";
 import pc22 from "picocolors";
 init_client2();
 init_formatter();
@@ -8833,6 +8858,147 @@ async function startAgentSessionCommand(title, opts) {
     printSuccess(`Started agent session "${pc22.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err) {
     printError("Failed to start agent session", err);
+    process.exit(1);
+  }
+}
+function detectGitRepo() {
+  try {
+    const out = spawnSync2("git", ["remote", "get-url", "origin"], { encoding: "utf8" });
+    return out.status === 0 ? out.stdout.trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+function csv(value) {
+  if (!value) return void 0;
+  const items = value.split(",").map((entry) => entry.trim()).filter(Boolean);
+  return items.length ? items : void 0;
+}
+async function checkpointAgentSessionCommand(id, summaryArg, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const summary = (summaryArg || opts.message || (opts.file ? readFileSync11(opts.file, "utf8") : "")).trim();
+    if (!summary) {
+      printError("A checkpoint summary is required (positional text, --message, or --file).");
+      process.exit(1);
+    }
+    const refs = opts.refs ? JSON.parse(opts.refs) : void 0;
+    const result = await client.agents.createCheckpoint(id, {
+      summary,
+      kind: opts.kind,
+      title: opts.title,
+      status: opts.status,
+      next: opts.next,
+      decisions: csv(opts.decisions),
+      open: csv(opts.open),
+      blockers: csv(opts.blockers),
+      files: csv(opts.files),
+      tests: opts.tests,
+      repo: opts.repo || detectGitRepo() || void 0,
+      branch: opts.branch,
+      commit: opts.commit,
+      harness: opts.harness,
+      dedupeKey: opts.dedupeKey,
+      refs
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const checkpoint = result?.checkpoint || result;
+    printSuccess(`Checkpoint #${checkpoint.seq} saved for session ${id}`);
+  } catch (err) {
+    printError("Failed to write checkpoint", err);
+    process.exit(1);
+  }
+}
+async function listAgentSessionCheckpointsCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const items = await client.agents.listCheckpoints(id, {
+      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : void 0,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100
+    });
+    if (opts.json) {
+      printJson(items);
+      return;
+    }
+    const rows = (items || []).map((checkpoint) => ({
+      seq: checkpoint.seq,
+      kind: checkpoint.kind,
+      title: checkpoint.title || "",
+      summary: String(checkpoint.summary || "").replace(/\s+/g, " ").slice(0, 80),
+      createdAt: checkpoint.createdAt || ""
+    }));
+    printTable(rows, ["seq", "kind", "title", "summary", "createdAt"]);
+  } catch (err) {
+    printError("Failed to list checkpoints", err);
+    process.exit(1);
+  }
+}
+async function summarizeAgentSessionCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const result = await client.agents.summarize(id);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    if (!result?.created) {
+      printInfo("No new checkpoints since the last brief.");
+      return;
+    }
+    const brief = result.brief;
+    printSuccess(`Session brief v${brief?.version} updated through checkpoint #${brief?.throughSeq}`);
+    if (brief?.summary) console.log(brief.summary);
+  } catch (err) {
+    printError("Failed to summarize session", err);
+    process.exit(1);
+  }
+}
+async function resumeAgentSessionCommand(opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const repo = opts.repo || detectGitRepo() || void 0;
+    const result = await client.agents.resume({
+      sessionId: opts.session,
+      repo,
+      workspaceId: opts.workspace,
+      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : void 0,
+      autoSummarize: opts.noSummarize ? false : true
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    console.log(result.handoff);
+  } catch (err) {
+    printError("Failed to resume agent session", err);
+    process.exit(1);
+  }
+}
+async function getAgentSessionBriefCommand(id, opts) {
+  try {
+    const client = requireAuthClient(opts);
+    const result = await client.agents.getBrief(id);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const brief = result?.brief;
+    if (!brief) {
+      printInfo("No brief yet. Post checkpoints, then run `kylrix agents summarize <id>`.");
+      return;
+    }
+    console.log(pc22.bold(`Brief v${brief.version} \u2014 through checkpoint #${brief.throughSeq}`));
+    console.log(`Status: ${brief.status || "unknown"}`);
+    if (brief.next) console.log(`Next:   ${brief.next}`);
+    if (brief.summary) {
+      console.log(pc22.dim("\u2500".repeat(40)));
+      console.log(brief.summary);
+    }
+  } catch (err) {
+    printError("Failed to read session brief", err);
     process.exit(1);
   }
 }
@@ -9263,7 +9429,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.37";
+var CURRENT_VERSION = "1.0.38";
 var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
@@ -30280,6 +30446,77 @@ var MCP_AGENT_SESSION_MESSAGES_LIST_INPUT = {
   required: ["id"]
 };
 var MCP_AGENT_SESSION_MESSAGES_LIST_OUTPUT = mcpItemsOutput(AGENT_SESSION_MESSAGE_SCHEMA);
+var AGENT_SESSION_CHECKPOINT_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    sessionId: { type: "string" },
+    seq: { type: "number" },
+    kind: { type: "string" },
+    title: { type: "string", nullable: true },
+    summary: { type: "string" },
+    repo: { type: "string", nullable: true },
+    branch: { type: "string", nullable: true },
+    commit: { type: "string", nullable: true },
+    createdAt: { type: "string", nullable: true }
+  }
+};
+var MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" },
+    sinceSeq: { type: "number", description: "Only checkpoints with seq greater than this" },
+    limit: { type: "number", description: "Max checkpoints to return (default: 100)" }
+  },
+  required: ["id"]
+};
+var MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT = mcpItemsOutput(AGENT_SESSION_CHECKPOINT_SCHEMA);
+var MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" },
+    summary: { type: "string", description: "What changed since the last checkpoint \u2014 terse and concrete" },
+    kind: {
+      type: "string",
+      enum: ["progress", "decision", "handoff", "milestone", "blocker", "note"],
+      description: "Checkpoint kind (default: progress)"
+    },
+    title: { type: "string", description: "Optional short label" },
+    status: { type: "string", description: "Current status, e.g. in_progress, blocked, done" },
+    next: { type: "string", description: "The single next step a fresh agent should take" },
+    decisions: { type: "array", items: { type: "string" }, description: "Decisions made that should not be re-litigated" },
+    open: { type: "array", items: { type: "string" }, description: "Open threads to pick up" },
+    blockers: { type: "array", items: { type: "string" }, description: "Current blockers" },
+    files: { type: "array", items: { type: "string" }, description: "Files or paths touched" },
+    tests: { type: "string", description: "Test/verification state" },
+    repo: { type: "string", description: "Repository URL or slug; enables repo-based resume" },
+    branch: { type: "string" },
+    commit: { type: "string" },
+    harness: { type: "string", description: "Who wrote it: claude-code, codex, cursor, kylrix..." },
+    author: { type: "string" },
+    refs: { type: "object", description: "Ids of notes/goals/ideas this checkpoint refers to" },
+    dedupeKey: { type: "string", description: "Idempotency key; retries return the existing checkpoint" }
+  },
+  required: ["id", "summary"]
+};
+var MCP_AGENT_SESSION_BRIEF_INPUT = MCP_ID_INPUT("Agent session ID");
+var MCP_AGENT_SESSION_SUMMARIZE_INPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Agent session ID" }
+  },
+  required: ["id"]
+};
+var MCP_AGENT_SESSION_RESUME_INPUT = {
+  type: "object",
+  properties: {
+    sessionId: { type: "string", description: "Explicit session id (optional)" },
+    repo: { type: "string", description: "Repo URL/slug \u2014 resumes the latest session that worked on it" },
+    workspaceId: { type: "string", description: "Workspace fallback when no repo/session is given" },
+    sinceSeq: { type: "number", description: "Return checkpoints after this sequence (default: after the brief watermark)" },
+    autoSummarize: { type: "boolean", description: "Fold new checkpoints into a fresh brief before returning (default true)" }
+  }
+};
 var MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT = {
   type: "object",
   properties: {
@@ -31013,6 +31250,41 @@ var MCP_TOOL_ENTRIES = [
     outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
     annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.9 }
   },
+  {
+    name: "resume_agent_session",
+    description: "Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.",
+    inputSchema: MCP_AGENT_SESSION_RESUME_INPUT,
+    outputSchema: { type: "object" },
+    annotations: { audience: ["user", "assistant"], readOnly: false, priority: 0.95 }
+  },
+  {
+    name: "checkpoint_agent_session",
+    description: "Record a portable progress checkpoint in a session: what changed, the next step, decisions, blockers, repo/branch/commit. Checkpoints are immutable and summarized later by sequence watermark, so post after milestones \u2014 not every message.",
+    inputSchema: MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT,
+    outputSchema: AGENT_SESSION_CHECKPOINT_SCHEMA,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.9 }
+  },
+  {
+    name: "list_agent_session_checkpoints",
+    description: "List immutable checkpoints for a session, optionally after a sequence number.",
+    inputSchema: MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT,
+    outputSchema: MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.8 }
+  },
+  {
+    name: "get_agent_session_brief",
+    description: "Read the current compact brief (session memory) for a session without mutating anything.",
+    inputSchema: MCP_AGENT_SESSION_BRIEF_INPUT,
+    outputSchema: { type: "object" },
+    annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.8 }
+  },
+  {
+    name: "summarize_agent_session",
+    description: "Fold every checkpoint after the brief watermark into a new brief version. Safe to call repeatedly: the seq watermark guarantees no checkpoint is summarized twice.",
+    inputSchema: MCP_AGENT_SESSION_SUMMARIZE_INPUT,
+    outputSchema: { type: "object" },
+    annotations: { audience: ["user", "assistant"], readOnly: false, priority: 0.75 }
+  },
   // ── 13. Trash & Recovery ──
   {
     name: "list_trash",
@@ -31434,6 +31706,11 @@ agents.command("list").alias("sessions").description("List agent execution sessi
 agents.command("get <id>").description("Get agent session execution logs and status").action((id, cmdOpts) => getAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 agents.command("start <title>").description("Start a new autonomous agent session").option("-p, --prompt <prompt>", "Initial task prompt").option("--harness <harness>", "Harness runner", "gemini").action((title, cmdOpts) => startAgentSessionCommand(title, { ...program.opts(), ...cmdOpts }));
 agents.command("delete <id>").description("Delete an agent session").action((id, cmdOpts) => deleteAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
+agents.command("checkpoint <id> [summary]").description("Write a portable progress checkpoint into a session").option("-m, --message <text>", "Checkpoint summary (alternative to the positional argument)").option("-f, --file <path>", "Read the summary from a file").option("-k, --kind <kind>", "progress | decision | handoff | milestone | blocker | note").option("-t, --title <title>", "Short label").option("--status <status>", "Current status (in_progress, blocked, done...)").option("--next <step>", "The single next step a fresh agent should take").option("--decisions <items>", "Comma-separated decisions made").option("--open <items>", "Comma-separated open threads").option("--blockers <items>", "Comma-separated blockers").option("--files <items>", "Comma-separated files or paths touched").option("--tests <state>", "Test or verification state").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--branch <branch>", "Current git branch").option("--commit <sha>", "Current commit").option("--harness <name>", "Who wrote it (claude-code, codex, cursor, kylrix...)").option("--dedupe-key <key>", "Idempotency key; retries return the existing checkpoint").option("--refs <json>", "JSON object of related note/goal/idea ids").option("--json", "Output raw JSON").action((id, summary, cmdOpts) => checkpointAgentSessionCommand(id, summary, { ...program.opts(), ...cmdOpts }));
+agents.command("checkpoints <id>").description("List checkpoints for a session").option("--since-seq <number>", "Only checkpoints after this sequence").option("-l, --limit <number>", "Max checkpoints (default: 100)").option("--json", "Output raw JSON").action((id, cmdOpts) => listAgentSessionCheckpointsCommand(id, { ...program.opts(), ...cmdOpts }));
+agents.command("resume").description("Resume a session by id or repo and print a handoff prompt").option("--session <id>", "Explicit session id").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--since-seq <number>", "Return checkpoints after this sequence").option("--no-summarize", "Do not fold new checkpoints into the brief first").option("--json", "Output raw JSON").action((cmdOpts) => resumeAgentSessionCommand({ ...program.opts(), ...cmdOpts }));
+agents.command("brief <id>").description("Show the current compact brief (session memory)").option("--json", "Output raw JSON").action((id, cmdOpts) => getAgentSessionBriefCommand(id, { ...program.opts(), ...cmdOpts }));
+agents.command("summarize <id>").description("Fold new checkpoints into a fresh brief version").option("--json", "Output raw JSON").action((id, cmdOpts) => summarizeAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 agents.command("connect [command...]").description("Check an agent key and start Claude Code, Cursor, or any command with it loaded").option("--claude-code", "Start Claude Code (claude) with the agent key").option("--cursor", "Start Cursor Agent (cursor-agent) with the agent key").option("--check", "Only check the agent key and show what it can open").allowUnknownOption().action((command, cmdOpts) => {
   const rawArgs = process.argv.slice(process.argv.indexOf("connect") + 2);
   const cmd = rawArgs.includes("--") ? rawArgs.slice(rawArgs.indexOf("--") + 1) : command || [];

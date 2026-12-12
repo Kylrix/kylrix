@@ -66,6 +66,31 @@ CREATE TABLE agentic_session_messages (
   updated_at TEXT
 );
 
+CREATE TABLE agentic_session_checkpoints (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  seq INTEGER NOT NULL,
+  kind TEXT DEFAULT 'progress',
+  title TEXT,
+  summary TEXT NOT NULL,
+  state TEXT,
+  refs TEXT,
+  repo TEXT,
+  branch TEXT,
+  commit_ref TEXT,
+  harness TEXT,
+  author TEXT,
+  dedupe_key TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agentic_session_checkpoints_seq ON agentic_session_checkpoints (session_id, seq);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agentic_session_checkpoints_dedupe ON agentic_session_checkpoints (session_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_agentic_session_checkpoints_session ON agentic_session_checkpoints (session_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_agentic_session_checkpoints_repo ON agentic_session_checkpoints (user_id, repo, created_at);
+
 CREATE TABLE agentic_telemetry (
   id TEXT PRIMARY KEY,
   user_id TEXT,

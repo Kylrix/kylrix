@@ -457,6 +457,39 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
   if (a === S.agents && b === SUB.sessions && c && d === SUB.mirror && method === 'POST') {
     return jsonOk(await ApiResources.appendHarnessMirror(actor, c, await readBody()));
   }
+  if (a === S.agents && b === SUB.sessions && c && d === SUB.checkpoints) {
+    if (method === 'GET') {
+      const sinceRaw = params.get('since_seq') || params.get('sinceSeq') || params.get('since') || '';
+      return jsonOk(
+        await ApiResources.listAgentSessionCheckpoints(actor, c, {
+          sinceSeq: sinceRaw ? Number(sinceRaw) : null,
+          limit: Number(params.get('limit') || 0) || undefined,
+        }),
+      );
+    }
+    if (method === 'POST') {
+      return jsonOk(await ApiResources.createAgentSessionCheckpoint(actor, c, await readBody()));
+    }
+  }
+  if (a === S.agents && b === SUB.sessions && c && d === SUB.brief && method === 'GET') {
+    return jsonOk(await ApiResources.getAgentSessionBrief(actor, c));
+  }
+  if (a === S.agents && b === SUB.sessions && c && d === SUB.summarize && method === 'POST') {
+    return jsonOk(await ApiResources.summarizeAgentSession(actor, c));
+  }
+  if (a === S.agents && b === SUB.resume && method === 'GET') {
+    const auto = params.get('auto_summarize') || params.get('autoSummarize');
+    const sinceRaw = params.get('since_seq') || params.get('sinceSeq') || '';
+    return jsonOk(
+      await ApiResources.resumeAgentSession(actor, {
+        sessionId: params.get('sessionId') || params.get('session_id') || params.get('id'),
+        repo: params.get('repo'),
+        workspaceId: workspaceIdParam(params),
+        sinceSeq: sinceRaw ? Number(sinceRaw) : null,
+        autoSummarize: auto === null ? true : !['0', 'false', 'no'].includes(auto.toLowerCase()),
+      }),
+    );
+  }
 
   // Vault
   const { shareKeyHeader, masterPassHeader, formatParam, pureParam } = ctx;

@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import pc from 'picocolors';
 import { isAgentEnclaveToken, zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-knowledge';
 import { openEnclave, type OpenEnclave } from '../enclave';
@@ -181,6 +182,197 @@ export async function startAgentSessionCommand(
     printSuccess(`Started agent session "${pc.bold(item.title || item.id)}" (ID: ${item.id})`);
   } catch (err: any) {
     printError('Failed to start agent session', err);
+    process.exit(1);
+  }
+}
+
+function detectGitRepo(): string | null {
+  try {
+    const out = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' });
+    return out.status === 0 ? out.stdout.trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+
+function csv(value?: string): string[] | undefined {
+  if (!value) return undefined;
+  const items = value.split(',').map((entry) => entry.trim()).filter(Boolean);
+  return items.length ? items : undefined;
+}
+
+export async function checkpointAgentSessionCommand(
+  id: string,
+  summaryArg: string | undefined,
+  opts: {
+    url?: string;
+    token?: string;
+    message?: string;
+    file?: string;
+    kind?: string;
+    title?: string;
+    status?: string;
+    next?: string;
+    decisions?: string;
+    open?: string;
+    blockers?: string;
+    files?: string;
+    tests?: string;
+    repo?: string;
+    branch?: string;
+    commit?: string;
+    harness?: string;
+    dedupeKey?: string;
+    refs?: string;
+    json?: boolean;
+  }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const summary = (summaryArg || opts.message || (opts.file ? readFileSync(opts.file, 'utf8') : '')).trim();
+    if (!summary) {
+      printError('A checkpoint summary is required (positional text, --message, or --file).');
+      process.exit(1);
+    }
+    const refs = opts.refs ? JSON.parse(opts.refs) : undefined;
+    const result = await client.agents.createCheckpoint(id, {
+      summary,
+      kind: opts.kind,
+      title: opts.title,
+      status: opts.status,
+      next: opts.next,
+      decisions: csv(opts.decisions),
+      open: csv(opts.open),
+      blockers: csv(opts.blockers),
+      files: csv(opts.files),
+      tests: opts.tests,
+      repo: opts.repo || detectGitRepo() || undefined,
+      branch: opts.branch,
+      commit: opts.commit,
+      harness: opts.harness,
+      dedupeKey: opts.dedupeKey,
+      refs,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const checkpoint = result?.checkpoint || result;
+    printSuccess(`Checkpoint #${checkpoint.seq} saved for session ${id}`);
+  } catch (err: any) {
+    printError('Failed to write checkpoint', err);
+    process.exit(1);
+  }
+}
+
+export async function listAgentSessionCheckpointsCommand(
+  id: string,
+  opts: { url?: string; token?: string; sinceSeq?: string; limit?: string; json?: boolean }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const items = await client.agents.listCheckpoints(id, {
+      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : undefined,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    });
+    if (opts.json) {
+      printJson(items);
+      return;
+    }
+    const rows = (items || []).map((checkpoint: any) => ({
+      seq: checkpoint.seq,
+      kind: checkpoint.kind,
+      title: checkpoint.title || '',
+      summary: String(checkpoint.summary || '').replace(/\s+/g, ' ').slice(0, 80),
+      createdAt: checkpoint.createdAt || '',
+    }));
+    printTable(rows, ['seq', 'kind', 'title', 'summary', 'createdAt']);
+  } catch (err: any) {
+    printError('Failed to list checkpoints', err);
+    process.exit(1);
+  }
+}
+
+export async function summarizeAgentSessionCommand(
+  id: string,
+  opts: { url?: string; token?: string; json?: boolean }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const result = await client.agents.summarize(id);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    if (!result?.created) {
+      printInfo('No new checkpoints since the last brief.');
+      return;
+    }
+    const brief = result.brief;
+    printSuccess(`Session brief v${brief?.version} updated through checkpoint #${brief?.throughSeq}`);
+    if (brief?.summary) console.log(brief.summary);
+  } catch (err: any) {
+    printError('Failed to summarize session', err);
+    process.exit(1);
+  }
+}
+
+export async function resumeAgentSessionCommand(opts: {
+  url?: string;
+  token?: string;
+  workspace?: string;
+  session?: string;
+  repo?: string;
+  sinceSeq?: string;
+  json?: boolean;
+  noSummarize?: boolean;
+}) {
+  try {
+    const client = requireAuthClient(opts);
+    const repo = opts.repo || detectGitRepo() || undefined;
+    const result = await client.agents.resume({
+      sessionId: opts.session,
+      repo,
+      workspaceId: opts.workspace,
+      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : undefined,
+      autoSummarize: opts.noSummarize ? false : true,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    console.log(result.handoff);
+  } catch (err: any) {
+    printError('Failed to resume agent session', err);
+    process.exit(1);
+  }
+}
+
+export async function getAgentSessionBriefCommand(
+  id: string,
+  opts: { url?: string; token?: string; json?: boolean }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const result = await client.agents.getBrief(id);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const brief = result?.brief;
+    if (!brief) {
+      printInfo('No brief yet. Post checkpoints, then run `kylrix agents summarize <id>`.');
+      return;
+    }
+    console.log(pc.bold(`Brief v${brief.version} — through checkpoint #${brief.throughSeq}`));
+    console.log(`Status: ${brief.status || 'unknown'}`);
+    if (brief.next) console.log(`Next:   ${brief.next}`);
+    if (brief.summary) {
+      console.log(pc.dim('─'.repeat(40)));
+      console.log(brief.summary);
+    }
+  } catch (err: any) {
+    printError('Failed to read session brief', err);
     process.exit(1);
   }
 }

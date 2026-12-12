@@ -399,6 +399,27 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
       source: args.source,
       author: args.author,
     }),
+  resume_agent_session: (actor, args) =>
+    ApiResources.resumeAgentSession(actor, {
+      sessionId: args.sessionId || args.session_id || null,
+      repo: args.repo || null,
+      workspaceId: args.workspaceId || null,
+      sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
+      autoSummarize: args.autoSummarize !== false,
+    }),
+  checkpoint_agent_session: async (actor, args) => {
+    const result = await ApiResources.createAgentSessionCheckpoint(actor, String(args.id), args);
+    return result.checkpoint;
+  },
+  list_agent_session_checkpoints: async (actor, args) =>
+    mcpListResult(
+      await ApiResources.listAgentSessionCheckpoints(actor, String(args.id), {
+        sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
+        limit: getLimit(args, 100),
+      }),
+    ),
+  get_agent_session_brief: (actor, args) => ApiResources.getAgentSessionBrief(actor, String(args.id)),
+  summarize_agent_session: (actor, args) => ApiResources.summarizeAgentSession(actor, String(args.id)),
 
   list_trash: async (actor, args) =>
     mcpListResult(await ApiResources.listTrash(actor, getLimit(args, 50), { kind: args.kind })),

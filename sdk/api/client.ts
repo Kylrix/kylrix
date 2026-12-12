@@ -553,6 +553,24 @@ export class KylrixClient {
     appendHarnessMirror: (sessionId: string, data: { transcript?: any; log?: string }) =>
       this.request<any>('POST', `/agents/sessions/${sessionId}/mirror`, { body: data }),
     deleteSession: (id: string) => this.request('DELETE', `/agents/sessions/${id}`),
+    listCheckpoints: (id: string, opts: { sinceSeq?: number; limit?: number } = {}) =>
+      this.request<any[]>('GET', `/agents/sessions/${id}/checkpoints`, {
+        query: { since_seq: opts.sinceSeq, limit: opts.limit },
+      }),
+    createCheckpoint: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/sessions/${id}/checkpoints`, { body: data }),
+    getBrief: (id: string) => this.request<any>('GET', `/agents/sessions/${id}/brief`),
+    summarize: (id: string) => this.request<any>('POST', `/agents/sessions/${id}/summarize`, { body: {} }),
+    resume: (opts: { sessionId?: string; repo?: string; workspaceId?: string; sinceSeq?: number; autoSummarize?: boolean } = {}) =>
+      this.request<any>('GET', '/agents/resume', {
+        query: {
+          sessionId: opts.sessionId,
+          repo: opts.repo,
+          workspaceId: opts.workspaceId || this.activeWorkspaceId,
+          since_seq: opts.sinceSeq,
+          auto_summarize: opts.autoSummarize === false ? '0' : undefined,
+        },
+      }),
     createKey: (data: { agentId: string; workspaceId?: string; scopes?: string[] }) =>
       this.request<any>('POST', '/agents/keys', { body: data }),
     provision: (data: any) => this.request<any>('POST', '/agents/provision', { body: data }),

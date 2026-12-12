@@ -70,3 +70,34 @@ description: In-app agent runtime, agentic sessions and session messages, extern
 - Conversations paint from LocalEngine (`AgenticSessionLocalStore.getSession` chat history, else the `f_agent_msgs_<id>` cache) and reconcile with the server silently; the 9s external-agent poll refreshes both state and cache.
 - History lives behind the header `History` icon (`Session history` view with Workspace/Personal/All tabs). The `New` action reuses an existing empty chat in scope before creating a row, and new sessions are created with `targetType/targetId = null` so they are general sessions shared with the Kylie sidebar.
 - Opening/deleting a session writes the per-workspace active id (`setActiveSessionId(uid, id, scope)`) and, on delete, resolves the default instead of dumping the user back into the list.
+
+## 9. Cross-Harness Continuity: Checkpoints, Briefs, Resume (v0.1)
+Hand-off between harnesses (Claude Code ↔ Codex ↔ this app ↔ phone) syncs **checkpoints**, never transcripts. External tool transcripts stay external; the shared session is the rendezvous point.
+
+### Schema
+- `agentic_session_checkpoints`: `id`, `session_id`, `user_id`, `workspace_id`, `seq` (monotonic per session, `COALESCE(MAX(seq),0)+1`), `kind` (`progress|decision|handoff|milestone|blocker|note`), `title`, `summary` (required, ≤8000), `state` JSON (≤24000: `status`, `next`, `decisions[]`, `open[]`, `blockers[]`, `files[]`, `tests`), `refs` JSON, `repo`, `branch`, `commit_ref`, `harness`, `author`, `dedupe_key`, timestamps.
+- Unique indexes: `(session_id, seq)` and partial `(session_id, dedupe_key) WHERE dedupe_key IS NOT NULL`. `createSessionCheckpoint` retries 3× on seq collision and returns the existing row on dedupe.
+- DDL lives in `turso-schema.sql` **and** `ensureAgentSessionSchema()` (`lib/services/internal/agent-session-schema.ts`) so fresh and old DBs converge. `ensureAgentSessionSchema` is process-cached: a long-lived process won't create the new table until restart.
+- Core module: `lib/agentic/session-checkpoints.ts` (shape/list/create/summarize/resume helpers).
+
+### Watermark, not timestamps
+- Summary position is `throughSeq` (highest checkpoint `seq` folded into the current brief). Timestamps are unreliable under clock skew, reordering, and backfilled checkpoints; seq is total-ordered per session.
+- `summarizeSessionCheckpoints` only reads `seq > brief.throughSeq`, so repeated calls are idempotent-ish (no new checkpoints → `created:false`), and insert-only checkpoints can never be double-counted.
+- Brief versions are immutable snapshots in `contexts` (`type='agent_session_brief'`, metadata `{sessionId, version, throughSeq}`). Never overwrite an old version — that is how prior context survives app changes.
+- Current brief pointer is cached in `agentic_sessions.metadata.agentBrief` / `agentBriefContextId` / `agentBriefVersion`.
+
+### Resume resolution order
+`resumeAgentSession`: explicit `sessionId` → latest session for `repo` (git origin, `findLatestSessionIdForRepo` over checkpoints) → latest workspace session. Auto-summarizes unless `autoSummarize:false`, then returns `{session, brief, checkpoints, recent, workspace, handoff}` where `handoff` is markdown with Start here / Brief / Open threads / Blockers / Decisions / Recent checkpoints / Resume protocol.
+
+### Surfaces (keep in parity)
+- REST: `GET|POST /api/v1/agents/sessions/:id/checkpoints`, `GET .../brief`, `POST .../summarize`, `GET /agents/resume`.
+- MCP: `resume_agent_session`, `checkpoint_agent_session`, `list_agent_session_checkpoints`, `get_agent_session_brief`, `summarize_agent_session`.
+- CLI: `kylrix agents checkpoint <id> [summary] [--kind --next --decisions --open --blockers --files --tests --repo --branch --commit --dedupe-key --refs --json]`, `agents checkpoints <id>`, `agents brief <id>`, `agents summarize <id>`, `agents resume [--session --repo --since-seq --no-summarize --json]`.
+- `detectGitRepo()` uses `git remote get-url origin`; prefer explicit `--repo` when HEAD has no origin.
+
+### Agent protocol
+1. On pickup: `kylrix agents resume` first; do not re-read full chats.
+2. Write a checkpoint at every milestone, decision, blocker; make `summary` concrete and `next` a single actionable step.
+3. `summarize` when many checkpoints accumulate (or let resume auto-summarize); don't hand-edit brief snapshots.
+4. Keep continuity in checkpoints, not ideas/goals/notes — those have their own sync paths.
+5. One Kylrix workspace per codebase; multiple sessions per workspace is the expected shape.

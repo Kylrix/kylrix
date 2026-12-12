@@ -13,6 +13,24 @@
 1. You are an autonomous software engineering agent tasked with maintaining the [Project Name] ecosystem.
 2. Your development workflow is strictly governed by financial and performance budgets detailed in `TOKENS.md`.
 
+## 🐕 Dogfooder Role (This Repository Only — Do Not Template)
+
+Kylrix is officially dogfed in this workspace. That changes the job: you are not only a user of Kylrix, you are its maintainer while using it.
+
+1. **Use it for real work.** Persist plans, goals, decisions, and discoveries through the CLI/MCP (`kylrix ...`) as described in the sections below — not in scratch markdown.
+2. **Fix what breaks, without asking.** When a product path you are actively using misbehaves (wrong shape, missing field, broken filtering, silent empty list), fix the root cause in this repo as part of the same task, and document the quirk in the matching `.agents/skills/<topic>/SKILL.md`. This licence applies only to Kylrix itself.
+3. **One workspace per codebase.** A workspace is a project. Keep one Kylrix workspace for a given repository and open multiple agent sessions inside it rather than minting one workspace per session or multiple workspaces per repo. Exceptions are fine when a genuinely separate project shares the repo tree.
+4. **This section is not portable.** Do not copy this "dogfood Kylrix" instruction block into unrelated projects that merely consume Kylrix; several rules here are specific to this organization and repo.
+
+## 🔁 Cross-Harness Session Continuity
+
+A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to pick up where the last one stopped without replaying transcripts.
+
+1. **Resume first:** `kylrix agents resume` (or MCP `resume_agent_session`) with `--repo` derived from `git remote get-url origin`. It resolves session by id → repo → workspace and returns a handoff brief.
+2. **Checkpoint early and often:** `kylrix agents checkpoint <session> "<what changed>" --kind progress --next "<single next step>"` at milestones, decisions, and blockers. Checkpoints are the sync unit; chat transcripts are not.
+3. **Summarize at thresholds:** `kylrix agents summarize <session>` folds only checkpoints after the brief watermark — never re-summarize old ones.
+4. **Ideas, goals, events, notes keep their own sync.** Do not route agent continuity through them, and do not store session continuity in them.
+
 ## Execution Lifecycle
 *   **Phase 1 (Bootstrap):** On initialization, read `TOKENS.md` once to configure your output parser and tool-selection priority weights. For domain work, read `.agents/skills/SKILLS.md` first (catalog of every skill), then open only the matching skill — do not scan skills one-by-one. For **architecture, vendor choice, or long-term stack** decisions, read `.agents/skills/kylrix/SKILL.md` before proposing dependencies.
 *   **Phase 2 (Execution):** Maintain those constraints across all loop iterations. If your context window approaches 80% capacity, execute a self-directed context summary pass using the guidelines in `TOKENS.md`.

@@ -1,6 +1,13 @@
 import {
+  AGENT_SESSION_CHECKPOINT_SCHEMA,
   AGENT_SESSION_JSON_SCHEMA,
   AGENT_SESSION_MESSAGE_SCHEMA,
+  MCP_AGENT_SESSION_BRIEF_INPUT,
+  MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT,
+  MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT,
+  MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT,
+  MCP_AGENT_SESSION_RESUME_INPUT,
+  MCP_AGENT_SESSION_SUMMARIZE_INPUT,
   CHAT_MESSAGE_JSON_SCHEMA,
   CHAT_RECORD_JSON_SCHEMA,
   EVENT_RECORD_JSON_SCHEMA,
@@ -583,6 +590,45 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
     inputSchema: MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT,
     outputSchema: AGENT_SESSION_MESSAGE_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },
+  },
+
+  {
+    name: 'resume_agent_session',
+    description:
+      'Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.',
+    inputSchema: MCP_AGENT_SESSION_RESUME_INPUT,
+    outputSchema: { type: 'object' } as const,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, priority: 0.95 },
+  },
+  {
+    name: 'checkpoint_agent_session',
+    description:
+      'Record a portable progress checkpoint in a session: what changed, the next step, decisions, blockers, repo/branch/commit. Checkpoints are immutable and summarized later by sequence watermark, so post after milestones — not every message.',
+    inputSchema: MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT,
+    outputSchema: AGENT_SESSION_CHECKPOINT_SCHEMA,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },
+  },
+  {
+    name: 'list_agent_session_checkpoints',
+    description: 'List immutable checkpoints for a session, optionally after a sequence number.',
+    inputSchema: MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT,
+    outputSchema: MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.8 },
+  },
+  {
+    name: 'get_agent_session_brief',
+    description: 'Read the current compact brief (session memory) for a session without mutating anything.',
+    inputSchema: MCP_AGENT_SESSION_BRIEF_INPUT,
+    outputSchema: { type: 'object' } as const,
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.8 },
+  },
+  {
+    name: 'summarize_agent_session',
+    description:
+      'Fold every checkpoint after the brief watermark into a new brief version. Safe to call repeatedly: the seq watermark guarantees no checkpoint is summarized twice.',
+    inputSchema: MCP_AGENT_SESSION_SUMMARIZE_INPUT,
+    outputSchema: { type: 'object' } as const,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, priority: 0.75 },
   },
 
   // ── 13. Trash & Recovery ──
