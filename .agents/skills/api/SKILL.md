@@ -15,6 +15,7 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## 3. Endpoints & Resource Coverage
 - Complete REST coverage for notes, goals, workspaces, events, forms, moments, threads, feeds, and tokens.
+- `GET /objects` (unified graph) must read `workspace_objects`, joined to workspaces visible through `listWorkspacesTurso(actor.userId)`. The Appwrite-era `objects` table is dead and frozen at 2026-10-09; reading it reports 94 stale joins and makes every recent create look unlinked.
 
 ## 4. Device Pairing (/api/v1/pairing)
 - Flow: `POST /pairing/request` → user approves at `/pair?code=...` → client polls `POST /pairing/exchange`.

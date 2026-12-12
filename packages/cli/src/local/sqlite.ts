@@ -255,9 +255,7 @@ function initSqliteSchema(db: any) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ideas_updated ON ideas(updated_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_ideas_workspace ON ideas(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_goals_status ON goals(status);
-    CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_client ON external_contexts(client);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_dir ON external_contexts(directory);
   `);
