@@ -591,6 +591,8 @@ envCmd
   .option('-f, --file <filepath>', 'Source .env file path', '.env')
   .option('--names-only', 'After pushing, rewrite the file to KEY= placeholders plus SECRETS_ID=<id>')
   .option('--public', 'Mark secret as publicly accessible via share link')
+  .option('--new', 'Create a new bundle even when this repository already has one')
+  .option('--prune', 'Delete remote keys that are no longer in the local file (otherwise they are kept)')
   .action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
 
 envCmd

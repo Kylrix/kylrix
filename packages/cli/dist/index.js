@@ -297,18 +297,18 @@ var init_pairing_client = __esm({
             };
           }
           if (res.status === 428 || json2?.error?.code === "authorization_pending") {
-            await new Promise((resolve7) => setTimeout(resolve7, interval));
+            await new Promise((resolve8) => setTimeout(resolve8, interval));
             continue;
           }
           if (res.status === 429 || json2?.error?.code === "slow_down" || json2?.error === "edge_rate_limited" || json2?.error === "rate_limit_exceeded") {
             const retryHeader = res.headers?.get?.("retry-after");
             const retrySec = Number(retryHeader || json2?.retry_after || 5);
             const delay = Math.max(retrySec * 1e3, interval + 2e3);
-            await new Promise((resolve7) => setTimeout(resolve7, delay));
+            await new Promise((resolve8) => setTimeout(resolve8, delay));
             continue;
           }
           if (res.status >= 500 && res.status < 600) {
-            await new Promise((resolve7) => setTimeout(resolve7, interval));
+            await new Promise((resolve8) => setTimeout(resolve8, interval));
             continue;
           }
           throw new Error(json2?.error?.message || `Pairing rejected or failed: HTTP ${res.status}`);
@@ -396,8 +396,8 @@ var init_client = __esm({
       getBaseUrl() {
         return this.baseUrl;
       }
-      async request(method, path13, options = {}) {
-        const cleanPath = path13.startsWith("/") ? path13 : `/${path13}`;
+      async request(method, path14, options = {}) {
+        const cleanPath = path14.startsWith("/") ? path14 : `/${path14}`;
         const url2 = new URL(`${this.baseUrl}${cleanPath}`);
         if (options.query) {
           for (const [key, val] of Object.entries(options.query)) {
@@ -2394,6 +2394,37 @@ var init_store = __esm({
         store.vault.unshift(item);
         saveFallback(store);
         return item;
+      },
+      updateVault(id, data) {
+        const db = getDatabase();
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        const customFieldsStr = typeof data.customFields === "object" ? JSON.stringify(data.customFields) : data.customFields || "";
+        const existing = this.getVault(id);
+        const merged = { ...existing, ...data, updatedAt: now };
+        if (db) {
+          db.prepare(`
+        UPDATE vault
+        SET name = ?, username = ?, password = ?, url = ?, notes = ?, is_env = ?, custom_fields = ?, item_type = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+            merged.name,
+            merged.username || "",
+            merged.password || "",
+            merged.url || "",
+            merged.notes || "",
+            merged.isEnv ? 1 : 0,
+            customFieldsStr,
+            merged.itemType || (merged.isEnv ? "env" : "login"),
+            now,
+            id
+          );
+          return { ...merged, id, customFields: data.customFields, isLocal: existing.isLocal };
+        }
+        const store = loadFallback();
+        const idx = store.vault.findIndex((v3) => v3.id === id);
+        if (idx !== -1) store.vault[idx] = { ...store.vault[idx], ...data, updatedAt: now };
+        saveFallback(store);
+        return store.vault[idx] || merged;
       },
       deleteVault(id) {
         const db = getDatabase();
@@ -4712,7 +4743,7 @@ async function waitForHealth(baseUrl, timeoutMs = 12e4) {
       if (res.ok) return true;
     } catch {
     }
-    await new Promise((resolve7) => setTimeout(resolve7, 1500));
+    await new Promise((resolve8) => setTimeout(resolve8, 1500));
   }
   return false;
 }
@@ -8103,11 +8134,186 @@ async function deleteVaultCommand(id, opts) {
 init_client2();
 init_config();
 init_formatter();
-import * as fs13 from "fs";
-import * as path11 from "path";
-import { spawn, execFileSync } from "child_process";
+import * as fs14 from "fs";
+import * as path12 from "path";
+import { spawn, execFileSync as execFileSync2 } from "child_process";
 import pc19 from "picocolors";
 init_store();
+
+// src/commands/env-sync.ts
+import * as fs13 from "fs";
+import * as path11 from "path";
+import { execFileSync } from "child_process";
+var META_LINE = /^\s*#\s*kylrix:(repo|repo-path|repo-alias)\s*=\s*(.*)$/i;
+function normalizeRepoUri(raw) {
+  let value = String(raw || "").trim();
+  if (!value) return null;
+  value = value.replace(/^git\+/i, "");
+  const scp = /^(?:[^@/\s]+@)?([^:/\s]+):(.+)$/.exec(value);
+  if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+    value = `https://${scp[1]}/${scp[2]}`;
+  }
+  value = value.replace(/^(ssh|git):\/\//i, "https://");
+  try {
+    const url2 = new URL(value);
+    const pathname = url2.pathname.replace(/\/+$/, "").replace(/\.git$/i, "");
+    if (!pathname) return null;
+    return `${url2.hostname.toLowerCase()}${pathname.toLowerCase()}`;
+  } catch {
+    const cleaned = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/+$/, "").replace(/\.git$/i, "").replace(/^[^@/]+@/, "");
+    return cleaned ? cleaned.toLowerCase() : null;
+  }
+}
+function readGit(cwd, args) {
+  try {
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+function resolveRepoIdentity(cwd = process.cwd()) {
+  const root = readGit(cwd, ["rev-parse", "--show-toplevel"]);
+  const aliases = [];
+  let repoUri = null;
+  if (root) {
+    repoUri = normalizeRepoUri(readGit(cwd, ["config", "--get", "remote.origin.url"]));
+    for (const remote of ["upstream", "origin"]) {
+      const normalized = normalizeRepoUri(readGit(cwd, ["config", "--get", `remote.${remote}.url`]));
+      if (normalized && normalized !== repoUri && !aliases.includes(normalized)) {
+        aliases.push(normalized);
+      }
+    }
+    try {
+      const pkgPath = path11.join(root, "package.json");
+      if (fs13.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs13.readFileSync(pkgPath, "utf-8"));
+        const repository = typeof pkg?.repository === "string" ? pkg.repository : pkg?.repository?.url;
+        const normalized = normalizeRepoUri(repository);
+        if (normalized && normalized !== repoUri && !aliases.includes(normalized)) {
+          aliases.push(normalized);
+        }
+      }
+    } catch {
+    }
+    if (!repoUri && aliases.length > 0) repoUri = aliases.shift() || null;
+  }
+  let repoPath = "";
+  if (root) {
+    const relative3 = path11.relative(root, path11.resolve(cwd)).split(path11.sep).join("/");
+    repoPath = relative3 === "." ? "" : relative3.replace(/\/+$/, "");
+  }
+  return { repoUri, repoPath, aliases, root };
+}
+function parseRepoSyncMeta(raw) {
+  const meta3 = { repoUri: null, repoPath: "", aliases: [] };
+  if (typeof raw !== "string" || !raw) return meta3;
+  for (const line of raw.split(/\r?\n/)) {
+    const match = META_LINE.exec(line);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    const value = match[2].trim();
+    if (key === "repo") {
+      meta3.repoUri = normalizeRepoUri(value) || value || null;
+    } else if (key === "repo-path") {
+      meta3.repoPath = value.replace(/^\/+|\/+$/g, "");
+    } else if (key === "repo-alias" && value) {
+      const normalized = normalizeRepoUri(value) || value;
+      if (normalized && normalized !== meta3.repoUri && !meta3.aliases.includes(normalized)) {
+        meta3.aliases.push(normalized);
+      }
+    }
+  }
+  return meta3;
+}
+function stripRepoSyncMeta(raw) {
+  return raw.split(/\r?\n/).filter((line) => !META_LINE.test(line)).join("\n");
+}
+function withRepoSyncMeta(content, meta3) {
+  const body = stripRepoSyncMeta(content).replace(/\s+$/, "");
+  if (!meta3.repoUri) return body ? `${body}
+` : "";
+  const lines = [`# kylrix:repo=${meta3.repoUri}`];
+  if (meta3.repoPath) lines.push(`# kylrix:repo-path=${meta3.repoPath}`);
+  for (const alias of meta3.aliases) {
+    if (alias && alias !== meta3.repoUri) lines.push(`# kylrix:repo-alias=${alias}`);
+  }
+  return [lines.join("\n"), body].filter(Boolean).join("\n") + "\n";
+}
+function normalizeSecretName(value) {
+  return String(value || "").trim().replace(/^@[^/]+\//, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function isEnvItem(item) {
+  return Boolean(item?.isEnv || item?.itemType === "env");
+}
+function diffEnvMaps(local, remote) {
+  const added = Object.keys(local).filter((key) => !(key in remote));
+  const updated = Object.keys(local).filter(
+    (key) => key in remote && remote[key] !== local[key]
+  );
+  const unchanged = Object.keys(local).filter(
+    (key) => key in remote && remote[key] === local[key]
+  );
+  const remoteOnly = Object.keys(remote).filter((key) => !(key in local));
+  return { added, updated, unchanged, remoteOnly };
+}
+function matchEnvSyncTarget(items, identity, secretName) {
+  const candidates = (items || []).filter(isEnvItem);
+  const wanted = identity.repoUri;
+  if (wanted) {
+    const annotated = candidates.map((item) => ({
+      item,
+      meta: parseRepoSyncMeta(envTextOf(item))
+    }));
+    const exact = annotated.filter(
+      ({ meta: meta3 }) => meta3.repoUri === wanted && meta3.repoPath === identity.repoPath
+    );
+    if (exact.length > 0) {
+      return { item: exact[0].item, reason: "repo-path", ...exact.length > 1 ? { ambiguous: exact.length } : {} };
+    }
+    const sameRepo = annotated.filter(({ meta: meta3 }) => meta3.repoUri === wanted);
+    if (sameRepo.length > 0) {
+      const rootMatch = sameRepo.find(({ meta: meta3 }) => !meta3.repoPath);
+      return {
+        item: (rootMatch || sameRepo[0]).item,
+        reason: "repo",
+        ...sameRepo.length > 1 ? { ambiguous: sameRepo.length } : {}
+      };
+    }
+    const aliased = annotated.filter(
+      ({ meta: meta3 }) => meta3.aliases.includes(wanted) || meta3.repoUri && identity.aliases.includes(meta3.repoUri)
+    );
+    if (aliased.length > 0) {
+      return {
+        item: aliased[0].item,
+        reason: "repo-alias",
+        ...aliased.length > 1 ? { ambiguous: aliased.length } : {}
+      };
+    }
+  }
+  const wantedName = normalizeSecretName(secretName);
+  if (!wantedName) return null;
+  const named = candidates.filter((item) => normalizeSecretName(item?.name || item?.title) === wantedName);
+  if (named.length > 0) {
+    return { item: named[0], reason: "name", ...named.length > 1 ? { ambiguous: named.length } : {} };
+  }
+  return null;
+}
+function envTextOf(item) {
+  const custom2 = item?.customFields;
+  if (typeof custom2 === "string") return custom2;
+  if (custom2 && typeof custom2 === "object") return JSON.stringify(custom2);
+  return String(item?.envText || item?.password || "");
+}
+function looksLikeCiphertext(raw) {
+  const value = String(raw || "").trim();
+  return value.length >= 40 && !/[\s.]/.test(value) && /^[A-Za-z0-9+/=_-]+$/.test(value);
+}
+
+// src/commands/envs.ts
 function parseEnvContent(raw) {
   const result = {};
   if (!raw) return result;
@@ -8130,35 +8336,35 @@ function parseEnvContent(raw) {
     if (!trimmedLine || trimmedLine.startsWith("#")) continue;
     const eqIndex = trimmedLine.indexOf("=");
     if (eqIndex === -1) continue;
-    const key = trimmedLine.slice(0, eqIndex).trim();
+    const key = trimmedLine.slice(0, eqIndex).trim().replace(/^export\s+/, "").trim();
     let val = trimmedLine.slice(eqIndex + 1).trim();
     if (val.startsWith('"') && val.endsWith('"') || val.startsWith("'") && val.endsWith("'")) {
       val = val.slice(1, -1);
     }
-    if (key) {
+    if (key && key !== "SECRETS_ID") {
       result[key] = val;
     }
   }
   return result;
 }
 function resolveProjectName(cwd = process.cwd()) {
-  let dir = path11.resolve(cwd);
+  let dir = path12.resolve(cwd);
   for (; ; ) {
-    const pkgPath = path11.join(dir, "package.json");
-    if (fs13.existsSync(pkgPath)) {
+    const pkgPath = path12.join(dir, "package.json");
+    if (fs14.existsSync(pkgPath)) {
       try {
-        const pkg = JSON.parse(fs13.readFileSync(pkgPath, "utf-8"));
+        const pkg = JSON.parse(fs14.readFileSync(pkgPath, "utf-8"));
         const raw = typeof pkg?.name === "string" ? pkg.name.trim() : "";
         if (raw) return raw.replace(/^@[^/]+\//, "");
       } catch {
       }
     }
-    const parent = path11.dirname(dir);
+    const parent = path12.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
   try {
-    const remote = execFileSync("git", ["config", "--get", "remote.origin.url"], {
+    const remote = execFileSync2("git", ["config", "--get", "remote.origin.url"], {
       cwd,
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"]
@@ -8167,7 +8373,7 @@ function resolveProjectName(cwd = process.cwd()) {
     if (base) return base;
   } catch {
   }
-  return path11.basename(path11.resolve(cwd)) || "env";
+  return path12.basename(path12.resolve(cwd)) || "env";
 }
 function rewriteEnvNamesOnly(raw, secretsId) {
   const out = [];
@@ -8206,7 +8412,7 @@ function rewriteEnvNamesOnly(raw, secretsId) {
 }
 function readSecretsIdFromFile(filePath) {
   try {
-    const raw = fs13.readFileSync(filePath, "utf-8");
+    const raw = fs14.readFileSync(filePath, "utf-8");
     for (const line of raw.split(/\r?\n/)) {
       const m3 = /^\s*(?:export\s+)?SECRETS_ID\s*=\s*(.*)$/.exec(line);
       if (!m3) continue;
@@ -8224,7 +8430,7 @@ function resolveSecretsId(cwd = process.cwd()) {
   const fromProcess = (process.env.SECRETS_ID || "").trim();
   if (fromProcess) return fromProcess;
   for (const file2 of [".env.local", ".env"]) {
-    const fromFile = readSecretsIdFromFile(path11.join(cwd, file2));
+    const fromFile = readSecretsIdFromFile(path12.join(cwd, file2));
     if (fromFile) return fromFile;
   }
   return null;
@@ -8345,24 +8551,51 @@ async function getEnvCommand(idOrUrl, opts) {
 }
 async function pullEnvCommand(idOrUrl, opts = {}) {
   try {
-    const targetFile = path11.resolve(process.cwd(), opts.file || ".env");
+    const targetFile = path12.resolve(process.cwd(), opts.file || ".env");
+    const identity = resolveRepoIdentity();
     let varsToPull = {};
     let secretName = "Active Environment";
+    let remoteRaw = "";
+    let matchedRepo = false;
     if (idOrUrl) {
       const resolved = await resolveEnvSource(idOrUrl, opts);
       varsToPull = resolved.variables;
+      remoteRaw = resolved.rawText;
       secretName = resolved.name || idOrUrl;
     } else {
       const isAuthed = hasAuth(opts);
-      const items = isAuthed ? await getClient(opts).vault.list({ limit: 100 }) : LocalStore.listVault();
-      const envItems = (items || []).filter((v3) => v3.isEnv || v3.itemType === "env");
+      const session = getVaultSession();
+      const items = isAuthed ? await getClient(opts).vault.list({
+        limit: 100,
+        workspaceId: opts.workspace,
+        mek: session?.mekHex
+      }) : LocalStore.listVault();
+      const envItems = (items || []).filter(isEnvItem);
       if (envItems.length === 0) {
         throw new Error("No environment secrets found in the current workspace. Provide a secret ID or public share link.");
       }
-      for (const item of envItems) {
+      let selected = envItems;
+      if (identity.repoUri) {
+        const match = matchEnvSyncTarget(envItems, identity);
+        if (match) {
+          selected = [match.item];
+          matchedRepo = true;
+        }
+      }
+      for (const item of selected) {
         try {
+          const text = envTextOf(item);
+          if (looksLikeCiphertext(text)) {
+            const isMine = !item.userId || String(item.userId) === String(resolveEnvironment(opts).userId || "");
+            printWarning(
+              isMine ? `Skipping "${item.name || item.id}": locked with your personal key. Run \`kylrix vault unlock\` and retry.` : `Skipping "${item.name || item.id}": encrypted with the owner's personal key.`
+            );
+            continue;
+          }
           const res = await resolveEnvSource(item.id, opts);
           Object.assign(varsToPull, res.variables);
+          remoteRaw = res.rawText;
+          secretName = res.name || item.name || item.id;
         } catch {
         }
       }
@@ -8373,22 +8606,31 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
       return;
     }
     let existingVars = {};
-    if (fs13.existsSync(targetFile) && opts.append) {
-      const existingRaw = fs13.readFileSync(targetFile, "utf-8");
+    if (fs14.existsSync(targetFile) && opts.append) {
+      const existingRaw = fs14.readFileSync(targetFile, "utf-8");
       existingVars = parseEnvContent(existingRaw);
     }
     const merged = { ...existingVars, ...varsToPull };
-    const content = formatEnvLines(merged, false) + "\n";
-    fs13.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
+    let content = formatEnvLines(merged, false) + "\n";
+    const remoteMeta = parseRepoSyncMeta(remoteRaw);
+    if (remoteMeta.repoUri) {
+      content = withRepoSyncMeta(content, remoteMeta);
+    }
+    fs14.writeFileSync(targetFile, content, { encoding: "utf-8", mode: 384 });
     if (opts.json) {
       printJson({
         file: targetFile,
         count: keyCount,
-        keys: Object.keys(varsToPull)
+        keys: Object.keys(varsToPull),
+        repo: remoteMeta.repoUri,
+        matchedRepo
       });
       return;
     }
-    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc19.bold(secretName)}" into ${pc19.cyan(path11.relative(process.cwd(), targetFile) || targetFile)}`);
+    printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc19.bold(secretName)}" into ${pc19.cyan(path12.relative(process.cwd(), targetFile) || targetFile)}`);
+    if (remoteMeta.repoUri) {
+      console.log(pc19.dim(`Repo: ${remoteMeta.repoUri}${remoteMeta.repoPath ? ` (${remoteMeta.repoPath})` : " (root)"}${matchedRepo ? " \xB7 matched this checkout" : ""}`));
+    }
     console.log(pc19.dim(`Keys loaded: ${Object.keys(varsToPull).join(", ")}`));
   } catch (err) {
     printError("Failed to pull environment variables", err);
@@ -8396,11 +8638,20 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
   }
 }
 async function runEnvCommand(idOrUrl, commandArgs, opts) {
-  const target = (idOrUrl || "").trim() || resolveSecretsId();
+  let target = (idOrUrl || "").trim() || resolveSecretsId();
   try {
     if (!commandArgs || commandArgs.length === 0) {
       printError("Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`");
       process.exit(1);
+    }
+    if (!target) {
+      const identity = resolveRepoIdentity();
+      if (identity.repoUri) {
+        const session = getVaultSession();
+        const items = hasAuth(opts) ? await getClient(opts).vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex }).then((listed) => listed?.items || (Array.isArray(listed) ? listed : [])).catch(() => []) : LocalStore.listVault();
+        const match = matchEnvSyncTarget(items, identity);
+        if (match) target = match.item.id;
+      }
     }
     if (!target) {
       printError("No secret specified. Pass an id or public link, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).");
@@ -8430,11 +8681,11 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
 }
 async function pushEnvCommand(name, opts) {
   try {
-    const filePath = path11.resolve(process.cwd(), opts.file || ".env");
-    if (!fs13.existsSync(filePath)) {
+    const filePath = path12.resolve(process.cwd(), opts.file || ".env");
+    if (!fs14.existsSync(filePath)) {
       throw new Error(`Environment file not found: ${filePath}`);
     }
-    const raw = fs13.readFileSync(filePath, "utf-8");
+    const raw = fs14.readFileSync(filePath, "utf-8");
     const existingId = readSecretsIdFromFile(filePath) || (process.env.SECRETS_ID || "").trim() || null;
     const content = raw.split(/\r?\n/).filter((line) => !/^\s*(?:export\s+)?SECRETS_ID\s*=/.test(line)).join("\n");
     const parsed = parseEnvContent(content);
@@ -8446,47 +8697,103 @@ async function pushEnvCommand(name, opts) {
     if (populated === 0) {
       throw new Error(`${filePath} looks name-only (all values empty). Run \`kylrix env pull ${resolveSecretsId() || "<id>"}\` first.`);
     }
+    const identity = resolveRepoIdentity();
     const isAuthed = hasAuth(opts);
-    const session = getVaultSession();
-    const secretName = (name || "").trim() || resolveProjectName();
-    const payload = {
-      name: secretName,
-      customFields: content,
-      isEnv: true,
-      itemType: "env",
-      isPublic: Boolean(opts.isPublic)
-    };
-    let item = null;
     const client = isAuthed ? getClient(opts) : null;
-    if (client && existingId) {
-      try {
-        item = await client.vault.update(existingId, payload, { mek: session?.mekHex });
-      } catch {
-      }
-    }
-    if (!item && client) {
-      try {
-        const listed = await client.vault.list({ limit: 100, workspaceId: opts.workspace });
-        const rows = listed?.items || (Array.isArray(listed) ? listed : []);
-        const match = rows.find(
-          (row) => (row?.isEnv || row?.itemType === "env") && String(row?.name || row?.title || "") === secretName
-        );
-        const matchId = match?.id || match?.$id;
-        if (matchId) {
-          item = await client.vault.update(matchId, payload, { mek: session?.mekHex });
+    const session = getVaultSession();
+    const requestedName = (name || "").trim();
+    const secretName = requestedName || resolveProjectName();
+    const envItems = client ? await client.vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex }).then((listed) => (listed?.items || (Array.isArray(listed) ? listed : [])).filter(isEnvItem)).catch(() => []) : LocalStore.listVault().filter(isEnvItem);
+    let existingItem = null;
+    let matchedBy = null;
+    let ambiguous;
+    if (existingId) {
+      existingItem = envItems.find((item2) => String(item2.id) === existingId) || null;
+      if (existingItem) {
+        matchedBy = "id";
+      } else if (client) {
+        try {
+          const fetched = await client.vault.get(existingId, { mek: session?.mekHex });
+          if (isEnvItem(fetched)) {
+            existingItem = fetched;
+            matchedBy = "id";
+          }
+        } catch {
         }
-      } catch {
       }
     }
-    if (!item) {
-      item = client ? await client.vault.create(payload, {
-        mek: session?.mekHex,
-        workspaceId: opts.workspace
-      }) : LocalStore.createVault(payload);
+    if (!existingItem) {
+      const match = matchEnvSyncTarget(envItems, identity, secretName);
+      if (match) {
+        existingItem = match.item;
+        matchedBy = match.reason;
+        ambiguous = match.ambiguous;
+      }
+    }
+    if (existingItem && opts.new) {
+      printWarning(
+        `This repository already has an env bundle ("${existingItem.name}" \xB7 ${existingItem.id}). Creating a duplicate because --new was passed.`
+      );
+      existingItem = null;
+      matchedBy = null;
+    } else if (existingItem && requestedName && normalizeSecretName(requestedName) !== normalizeSecretName(existingItem.name || existingItem.title)) {
+      printWarning(
+        `This repository is already synced as "${existingItem.name}" (${existingItem.id}). Updating that bundle instead of creating "${requestedName}". Pass --new to force a duplicate.`
+      );
+    }
+    if (existingItem && ambiguous && ambiguous > 1 && matchedBy !== "id") {
+      printWarning(
+        `Multiple env bundles match this repository; using "${existingItem.name}" (${existingItem.id}).`
+      );
+    }
+    const remoteRaw = existingItem ? envTextOf(existingItem) : "";
+    if (existingItem && looksLikeCiphertext(remoteRaw)) {
+      const isMine = !existingItem.userId || String(existingItem.userId) === String(resolveEnvironment(opts).userId || "");
+      throw new Error(
+        isMine ? `"${existingItem.name}" is locked with your personal key. Run \`kylrix vault unlock\` and retry, or enable managed keys in Settings \u2192 Security.` : `"${existingItem.name}" is encrypted with the owner's personal key, so it cannot be diffed. Ask the owner to enable managed keys or update it from their account.`
+      );
+    }
+    const remoteVars = existingItem ? parseEnvContent(stripRepoSyncMeta(remoteRaw)) : {};
+    const diff = diffEnvMaps(parsed, remoteVars);
+    const merged = opts.prune ? { ...parsed } : { ...remoteVars, ...parsed };
+    const existingMeta = parseRepoSyncMeta(remoteRaw);
+    const meta3 = identity.repoUri ? {
+      repoUri: identity.repoUri,
+      repoPath: identity.repoPath,
+      aliases: Array.from(/* @__PURE__ */ new Set([...identity.aliases, ...existingMeta.aliases])).filter(
+        (alias) => alias !== identity.repoUri
+      )
+    } : existingMeta;
+    const storedContent = withRepoSyncMeta(formatEnvLines(merged, true), meta3);
+    const payload = {
+      name: requestedName || existingItem?.name || secretName,
+      customFields: storedContent,
+      isEnv: true,
+      itemType: "env"
+    };
+    if (identity.repoUri) payload.url = `https://${identity.repoUri}`;
+    if (opts.isPublic) payload.isPublic = true;
+    let item = null;
+    let created = false;
+    if (client) {
+      if (existingItem?.id) {
+        item = await client.vault.update(existingItem.id, payload, { mek: session?.mekHex });
+      } else {
+        item = await client.vault.create(payload, {
+          mek: session?.mekHex,
+          workspaceId: opts.workspace
+        });
+        created = true;
+      }
+    } else if (existingItem?.id) {
+      item = LocalStore.updateVault(existingItem.id, payload);
+    } else {
+      item = LocalStore.createVault(payload);
+      created = true;
     }
     let rewritten = false;
     if (opts.namesOnly && item?.id) {
-      fs13.writeFileSync(filePath, rewriteEnvNamesOnly(content, item.id), {
+      fs14.writeFileSync(filePath, rewriteEnvNamesOnly(storedContent, item.id), {
         encoding: "utf-8",
         mode: 384
       });
@@ -8495,14 +8802,32 @@ async function pushEnvCommand(name, opts) {
     if (opts.json) {
       printJson({
         ...item,
-        file: path11.relative(process.cwd(), filePath) || filePath,
-        namesOnly: rewritten
+        file: path12.relative(process.cwd(), filePath) || filePath,
+        namesOnly: rewritten,
+        created,
+        matchedBy,
+        repo: identity,
+        diff
       });
       return;
     }
     printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc19.dim(opts.file || ".env")} to secret "${pc19.bold(item.name || item.id)}" (ID: ${pc19.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
+    if (identity.repoUri) {
+      const where = identity.repoPath ? ` (${identity.repoPath})` : " (root)";
+      console.log(pc19.dim(`Repo: ${identity.repoUri}${where}${matchedBy ? ` \xB7 matched by ${matchedBy}` : " \xB7 new bundle"}`));
+    }
+    const summary = [
+      `+${diff.added.length} added`,
+      `~${diff.updated.length} updated`,
+      `=${diff.unchanged.length} unchanged`
+    ];
+    if (diff.remoteOnly.length) summary.push(`!${diff.remoteOnly.length} remote-only kept`);
+    console.log(pc19.dim(summary.join(" \xB7 ")));
+    if (diff.remoteOnly.length && !opts.prune) {
+      console.log(pc19.dim("Remote-only keys were kept. Pass --prune to remove them."));
+    }
     if (rewritten) {
-      console.log(pc19.dim(`Rewrote ${path11.relative(process.cwd(), filePath) || filePath} to name-only placeholders; values now load only via \`kylrix env run -- <command>\`.`));
+      console.log(pc19.dim(`Rewrote ${path12.relative(process.cwd(), filePath) || filePath} to name-only placeholders; values now load only via \`kylrix env run -- <command>\`.`));
     } else {
       console.log(pc19.dim(`Tip: re-run with --names-only to strip values from the file and keep only SECRETS_ID.`));
     }
@@ -8514,10 +8839,15 @@ async function pushEnvCommand(name, opts) {
 async function listEnvsCommand(opts) {
   try {
     const isAuthed = hasAuth(opts);
+    const session = getVaultSession();
     const limit = opts.all || opts.limit === "0" ? 0 : opts.limit ? parseInt(opts.limit, 10) : 50;
     const page = opts.page ? Math.max(1, parseInt(opts.page, 10)) : 1;
-    const allItems = isAuthed ? await getClient(opts).vault.list({ limit: 100, workspaceId: opts.workspace }) : LocalStore.listVault();
-    const envItems = (allItems || []).filter((v3) => v3.isEnv || v3.itemType === "env");
+    const allItems = isAuthed ? await getClient(opts).vault.list({
+      limit: 100,
+      workspaceId: opts.workspace,
+      mek: session?.mekHex
+    }) : LocalStore.listVault();
+    const envItems = (allItems || []).filter(isEnvItem);
     const total = envItems.length;
     let sliced = envItems;
     if (limit > 0) {
@@ -8528,15 +8858,19 @@ async function listEnvsCommand(opts) {
       printJson({ items: sliced, total, page, limit });
       return;
     }
-    const rows = sliced.map((v3) => ({
-      id: v3.id,
-      name: v3.name,
-      variables: v3.customFields ? Object.keys(parseEnvContent(typeof v3.customFields === "string" ? v3.customFields : JSON.stringify(v3.customFields))).length : "-",
-      access: v3.isPublic ? pc19.green("public") : pc19.dim("private"),
-      mode: isAuthed ? v3.workspaceId || "cloud" : pc19.dim("local"),
-      updatedAt: v3.updatedAt?.substring(0, 10) || ""
-    }));
-    printTable(rows, ["id", "name", "variables", "access", "mode", "updatedAt"]);
+    const rows = sliced.map((v3) => {
+      const meta3 = parseRepoSyncMeta(envTextOf(v3));
+      return {
+        id: v3.id,
+        name: v3.name,
+        repo: meta3.repoUri ? `${meta3.repoUri}${meta3.repoPath ? `/${meta3.repoPath}` : ""}` : "-",
+        variables: v3.customFields ? Object.keys(parseEnvContent(envTextOf(v3))).length : "-",
+        access: v3.isPublic ? pc19.green("public") : pc19.dim("private"),
+        mode: isAuthed ? v3.workspaceId || "cloud" : pc19.dim("local"),
+        updatedAt: v3.updatedAt?.substring(0, 10) || ""
+      };
+    });
+    printTable(rows, ["id", "name", "repo", "variables", "access", "mode", "updatedAt"]);
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;
       const end = limit > 0 ? Math.min(page * limit, total) : total;
@@ -8595,10 +8929,10 @@ init_formatter();
 var MAX_SEALED_ROWS = 500;
 var ENV_FIELDS = ["name", "username", "password", "url", "notes", "customFields"];
 function resolveExecArgs(idOrUrl, commandArgs, rawArgs, aetMode) {
-  const sep2 = rawArgs.indexOf("--");
-  if (sep2 >= 0) {
-    const before = rawArgs.slice(0, sep2).filter((a2) => !a2.startsWith("-"));
-    return { idOrUrl: before[0] ?? (idOrUrl || void 0), command: rawArgs.slice(sep2 + 1) };
+  const sep3 = rawArgs.indexOf("--");
+  if (sep3 >= 0) {
+    const before = rawArgs.slice(0, sep3).filter((a2) => !a2.startsWith("-"));
+    return { idOrUrl: before[0] ?? (idOrUrl || void 0), command: rawArgs.slice(sep3 + 1) };
   }
   if (commandArgs && commandArgs.length > 0) {
     return { idOrUrl, command: commandArgs };
@@ -8940,7 +9274,7 @@ async function deleteTotpCommand(id, opts) {
 
 // src/commands/agents.ts
 init_zero_knowledge();
-import { readFileSync as readFileSync11 } from "fs";
+import { readFileSync as readFileSync12 } from "fs";
 import { spawn as spawn3, spawnSync as spawnSync2 } from "child_process";
 import pc22 from "picocolors";
 init_client2();
@@ -9099,7 +9433,7 @@ function csv(value) {
 async function checkpointAgentSessionCommand(id, summaryArg, opts) {
   try {
     const client = requireAuthClient(opts);
-    const summary = (summaryArg || opts.message || (opts.file ? readFileSync11(opts.file, "utf8") : "")).trim();
+    const summary = (summaryArg || opts.message || (opts.file ? readFileSync12(opts.file, "utf8") : "")).trim();
     if (!summary) {
       printError("A checkpoint summary is required (positional text, --message, or --file).");
       process.exit(1);
@@ -9609,7 +9943,7 @@ async function purgeTrashCommand(kind, id, opts) {
 init_client2();
 init_formatter();
 import { writeFileSync as writeFileSync8 } from "fs";
-import { resolve as resolve6 } from "path";
+import { resolve as resolve7 } from "path";
 import pc28 from "picocolors";
 var ALL_CATEGORIES = [
   "notes",
@@ -9645,7 +9979,7 @@ async function exportDataCommand(opts) {
     }
     const date5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const fileName = opts.out || `kylrix_export_${date5}.json`;
-    const filePath = resolve6(process.cwd(), fileName);
+    const filePath = resolve7(process.cwd(), fileName);
     writeFileSync8(filePath, `${JSON.stringify(bundle, null, 2)}
 `, "utf8");
     printSuccess(`Exported ${categories.length} categories to ${pc28.bold(filePath)}`);
@@ -9662,15 +9996,15 @@ async function exportDataCommand(opts) {
 import pc30 from "picocolors";
 
 // src/updater/index.ts
-import * as fs14 from "fs";
-import * as path12 from "path";
+import * as fs15 from "fs";
+import * as path13 from "path";
 import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.42";
-var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
-var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
+var CURRENT_VERSION = "1.0.43";
+var CACHE_DIR = path13.join(os6.homedir(), ".kylrix");
+var CACHE_FILE = path13.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
   const clean1 = v1.replace(/^v/, "").split("-")[0];
   const clean2 = v22.replace(/^v/, "").split("-")[0];
@@ -9702,14 +10036,14 @@ async function fetchLatestVersion(timeoutMs = 2500) {
 }
 function writeCachedUpdate(latestVersion) {
   try {
-    if (!fs14.existsSync(CACHE_DIR)) {
-      fs14.mkdirSync(CACHE_DIR, { recursive: true });
+    if (!fs15.existsSync(CACHE_DIR)) {
+      fs15.mkdirSync(CACHE_DIR, { recursive: true });
     }
     const cache = {
       latestVersion,
       lastChecked: Date.now()
     };
-    fs14.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
+    fs15.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2), { encoding: "utf-8", mode: 384 });
   } catch {
   }
 }
@@ -9732,12 +10066,12 @@ async function executeUpgrade(targetVersion = "latest", opts = {}) {
     bun: ["add", "-g", `${PACKAGE_NAME}@${targetVersion}`]
   };
   const args = installArgs[pm] || installArgs.npm;
-  return new Promise((resolve7, reject) => {
+  return new Promise((resolve8, reject) => {
     const child = spawn4(pm, args, { stdio: opts.silent ? "ignore" : "inherit" });
     child.on("close", (code) => {
       if (code === 0) {
         writeCachedUpdate(targetVersion === "latest" ? CURRENT_VERSION : targetVersion);
-        resolve7();
+        resolve8();
       } else {
         reject(new Error(`Command "${pm} ${args.join(" ")}" exited with code ${code}`));
       }
@@ -10869,10 +11203,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path13) {
-  if (!path13)
+function getElementAtPath(obj, path14) {
+  if (!path14)
     return obj;
-  return path13.reduce((acc, key) => acc?.[key], obj);
+  return path14.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11212,11 +11546,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path13, issues) {
+function prefixIssues(path14, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path13);
+    iss.path.unshift(path14);
     return iss;
   });
 }
@@ -11678,16 +12012,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path13 = []) => {
+  const processError = (error63, path14 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path14, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path14, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path14, ...issue2.path]);
       } else {
-        const fullpath = [...path13, ...issue2.path];
+        const fullpath = [...path14, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -11726,17 +12060,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path13 = []) => {
+  const processError = (error63, path14 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path14, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path14, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path14, ...issue2.path]);
       } else {
-        const fullpath = [...path13, ...issue2.path];
+        const fullpath = [...path14, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -11775,8 +12109,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path13 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path13) {
+  const path14 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path14) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -15119,7 +15453,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve7) {
+function isRecursive(inst, stack, resolve8) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -15129,7 +15463,7 @@ function isRecursive(inst, stack, resolve7) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve7);
+      const answer = isRecursive(child, stack, resolve8);
       if (answer > result)
         result = answer;
     }
@@ -15140,7 +15474,7 @@ function isRecursive(inst, stack, resolve7) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve8) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -15204,7 +15538,7 @@ function isRecursive(inst, stack, resolve7) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve8 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -28914,13 +29248,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path13 = ref.slice(1).split("/").filter(Boolean);
-  if (path13.length === 0) {
+  const path14 = ref.slice(1).split("/").filter(Boolean);
+  if (path14.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path13[0] === defsKey) {
-    const key = path13[1] === void 0 ? void 0 : decodeJSONPointerSegment(path13[1]);
+  if (path14[0] === defsKey) {
+    const key = path14[1] === void 0 ? void 0 : decodeJSONPointerSegment(path14[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -31956,7 +32290,7 @@ envCmd.command("run [idOrUrl] [command...]").description("Inject environment var
   const argsToRun = rawArgs.includes("--") ? rawArgs.slice(rawArgs.indexOf("--") + 1) : commandArgs && commandArgs.length > 0 ? commandArgs : rawArgs.filter((a2) => !a2.startsWith("-") && a2 !== idOrUrl);
   return runEnvCommand(idOrUrl, argsToRun, { ...program.opts(), ...cmdOpts });
 });
-envCmd.command("push [name]").description("Push a local .env file into an encrypted vault secret (name defaults to the project name)").option("-f, --file <filepath>", "Source .env file path", ".env").option("--names-only", "After pushing, rewrite the file to KEY= placeholders plus SECRETS_ID=<id>").option("--public", "Mark secret as publicly accessible via share link").action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
+envCmd.command("push [name]").description("Push a local .env file into an encrypted vault secret (name defaults to the project name)").option("-f, --file <filepath>", "Source .env file path", ".env").option("--names-only", "After pushing, rewrite the file to KEY= placeholders plus SECRETS_ID=<id>").option("--public", "Mark secret as publicly accessible via share link").option("--new", "Create a new bundle even when this repository already has one").option("--prune", "Delete remote keys that are no longer in the local file (otherwise they are kept)").action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
 envCmd.command("list").description("List all project environment variable bundles in the active workspace").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listEnvsCommand({ ...program.opts(), ...cmdOpts }));
 program.command("exec [idOrUrl] [command...]").description("Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit (defaults to SECRETS_ID)").option("--share-key <key>", "Decryption share key for public vault link").option("--token <token>", "Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode").option("--json", "Print loaded item names as JSON").allowUnknownOption().action((idOrUrl, commandArgs, cmdOpts) => {
   const rawArgs = process.argv.slice(process.argv.indexOf("exec") + 2);

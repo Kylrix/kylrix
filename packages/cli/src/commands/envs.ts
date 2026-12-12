@@ -7,6 +7,20 @@ import { resolveEnvironment } from '../config';
 import { printError, printInfo, printJson, printSuccess, printTable, printWarning } from '../formatter';
 import { getVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
+import {
+  diffEnvMaps,
+  envTextOf,
+  isEnvItem,
+  looksLikeCiphertext,
+  matchEnvSyncTarget,
+  normalizeSecretName,
+  parseRepoSyncMeta,
+  resolveRepoIdentity,
+  stripRepoSyncMeta,
+  withRepoSyncMeta,
+  type EnvMatch,
+  type RepoSyncMeta,
+} from './env-sync';
 
 export function parseEnvContent(raw: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -35,14 +49,15 @@ export function parseEnvContent(raw: string): Record<string, string> {
     const eqIndex = trimmedLine.indexOf('=');
     if (eqIndex === -1) continue;
 
-    const key = trimmedLine.slice(0, eqIndex).trim();
+    const key = trimmedLine.slice(0, eqIndex).trim().replace(/^export\s+/, '').trim();
     let val = trimmedLine.slice(eqIndex + 1).trim();
 
     if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1);
     }
 
-    if (key) {
+    // SECRETS_ID points at the vault row; it must never be synced as a value.
+    if (key && key !== 'SECRETS_ID') {
       result[key] = val;
     }
   }
@@ -304,6 +319,7 @@ export async function pullEnvCommand(
   opts: {
     url?: string;
     token?: string;
+    workspace?: string;
     file?: string;
     append?: boolean;
     overwrite?: boolean;
@@ -313,29 +329,61 @@ export async function pullEnvCommand(
 ) {
   try {
     const targetFile = path.resolve(process.cwd(), opts.file || '.env');
+    const identity = resolveRepoIdentity();
     let varsToPull: Record<string, string> = {};
     let secretName = 'Active Environment';
+    let remoteRaw = '';
+    let matchedRepo = false;
 
     if (idOrUrl) {
       const resolved = await resolveEnvSource(idOrUrl, opts);
       varsToPull = resolved.variables;
+      remoteRaw = resolved.rawText;
       secretName = resolved.name || idOrUrl;
     } else {
-      // Pull all env-tagged secrets from current workspace
+      // Pull all env-tagged secrets from current workspace. Inside a repo,
+      // prefer the bundle that belongs to this repository over the whole set.
       const isAuthed = hasAuth(opts);
+      const session = getVaultSession();
       const items = isAuthed
-        ? await getClient(opts).vault.list({ limit: 100 })
+        ? await getClient(opts).vault.list({
+            limit: 100,
+            workspaceId: opts.workspace,
+            mek: session?.mekHex,
+          })
         : LocalStore.listVault();
 
-      const envItems = (items || []).filter((v: any) => v.isEnv || v.itemType === 'env');
+      const envItems = (items || []).filter(isEnvItem);
       if (envItems.length === 0) {
         throw new Error('No environment secrets found in the current workspace. Provide a secret ID or public share link.');
       }
 
-      for (const item of envItems) {
+      let selected = envItems;
+      if (identity.repoUri) {
+        const match = matchEnvSyncTarget(envItems, identity);
+        if (match) {
+          selected = [match.item];
+          matchedRepo = true;
+        }
+      }
+
+      for (const item of selected) {
         try {
+          const text = envTextOf(item);
+          if (looksLikeCiphertext(text)) {
+            const isMine =
+              !item.userId || String(item.userId) === String(resolveEnvironment(opts).userId || '');
+            printWarning(
+              isMine
+                ? `Skipping "${item.name || item.id}": locked with your personal key. Run \`kylrix vault unlock\` and retry.`
+                : `Skipping "${item.name || item.id}": encrypted with the owner's personal key.`,
+            );
+            continue;
+          }
           const res = await resolveEnvSource(item.id, opts);
           Object.assign(varsToPull, res.variables);
+          remoteRaw = res.rawText;
+          secretName = res.name || item.name || item.id;
         } catch {}
       }
     }
@@ -353,7 +401,14 @@ export async function pullEnvCommand(
     }
 
     const merged = { ...existingVars, ...varsToPull };
-    const content = formatEnvLines(merged, false) + '\n';
+    let content = formatEnvLines(merged, false) + '\n';
+
+    // Carry repo identity into pulled files so a later push from a workstation
+    // without git metadata still attaches to the same bundle.
+    const remoteMeta = parseRepoSyncMeta(remoteRaw);
+    if (remoteMeta.repoUri) {
+      content = withRepoSyncMeta(content, remoteMeta);
+    }
 
     fs.writeFileSync(targetFile, content, { encoding: 'utf-8', mode: 0o600 });
 
@@ -362,11 +417,16 @@ export async function pullEnvCommand(
         file: targetFile,
         count: keyCount,
         keys: Object.keys(varsToPull),
+        repo: remoteMeta.repoUri,
+        matchedRepo,
       });
       return;
     }
 
     printSuccess(`Pulled ${keyCount} environment variable(s) from "${pc.bold(secretName)}" into ${pc.cyan(path.relative(process.cwd(), targetFile) || targetFile)}`);
+    if (remoteMeta.repoUri) {
+      console.log(pc.dim(`Repo: ${remoteMeta.repoUri}${remoteMeta.repoPath ? ` (${remoteMeta.repoPath})` : ' (root)'}${matchedRepo ? ' · matched this checkout' : ''}`));
+    }
     console.log(pc.dim(`Keys loaded: ${Object.keys(varsToPull).join(', ')}`));
   } catch (err: any) {
     printError('Failed to pull environment variables', err);
@@ -380,14 +440,30 @@ export async function runEnvCommand(
   opts: {
     url?: string;
     token?: string;
+    workspace?: string;
     shareKey?: string;
   }
 ) {
-  const target = (idOrUrl || '').trim() || resolveSecretsId();
+  let target = (idOrUrl || '').trim() || resolveSecretsId();
   try {
     if (!commandArgs || commandArgs.length === 0) {
       printError('Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`');
       process.exit(1);
+    }
+    if (!target) {
+      // No SECRETS_ID in the file: fall back to the bundle tracking this repo.
+      const identity = resolveRepoIdentity();
+      if (identity.repoUri) {
+        const session = getVaultSession();
+        const items = hasAuth(opts)
+          ? await getClient(opts)
+              .vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex })
+              .then((listed: any) => listed?.items || (Array.isArray(listed) ? listed : []))
+              .catch(() => [])
+          : LocalStore.listVault();
+        const match = matchEnvSyncTarget(items, identity);
+        if (match) target = match.item.id;
+      }
     }
     if (!target) {
       printError('No secret specified. Pass an id or public link, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).');
@@ -433,6 +509,8 @@ export async function pushEnvCommand(
     isPublic?: boolean;
     namesOnly?: boolean;
     json?: boolean;
+    new?: boolean;
+    prune?: boolean;
   }
 ) {
   try {
@@ -458,54 +536,130 @@ export async function pushEnvCommand(
       throw new Error(`${filePath} looks name-only (all values empty). Run \`kylrix env pull ${resolveSecretsId() || '<id>'}\` first.`);
     }
 
+    const identity = resolveRepoIdentity();
     const isAuthed = hasAuth(opts);
+    const client = isAuthed ? getClient(opts) : null;
     const session = getVaultSession();
-    const secretName = (name || '').trim() || resolveProjectName();
+    const requestedName = (name || '').trim();
+    const secretName = requestedName || resolveProjectName();
 
-    const payload = {
-      name: secretName,
-      customFields: content,
+    const envItems: any[] = client
+      ? await client.vault
+          .list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex })
+          .then((listed: any) => (listed?.items || (Array.isArray(listed) ? listed : [])).filter(isEnvItem))
+          .catch(() => [])
+      : LocalStore.listVault().filter(isEnvItem);
+
+    let existingItem: any = null;
+    let matchedBy: EnvMatch['reason'] | 'id' | null = null;
+    let ambiguous: number | undefined;
+
+    if (existingId) {
+      existingItem = envItems.find((item) => String(item.id) === existingId) || null;
+      if (existingItem) {
+        matchedBy = 'id';
+      } else if (client) {
+        try {
+          const fetched = await client.vault.get(existingId, { mek: session?.mekHex });
+          if (isEnvItem(fetched)) {
+            existingItem = fetched;
+            matchedBy = 'id';
+          }
+        } catch {}
+      }
+    }
+
+    if (!existingItem) {
+      const match = matchEnvSyncTarget(envItems, identity, secretName);
+      if (match) {
+        existingItem = match.item;
+        matchedBy = match.reason;
+        ambiguous = match.ambiguous;
+      }
+    }
+
+    if (existingItem && opts.new) {
+      printWarning(
+        `This repository already has an env bundle ("${existingItem.name}" · ${existingItem.id}). Creating a duplicate because --new was passed.`,
+      );
+      existingItem = null;
+      matchedBy = null;
+    } else if (
+      existingItem &&
+      requestedName &&
+      normalizeSecretName(requestedName) !== normalizeSecretName(existingItem.name || existingItem.title)
+    ) {
+      printWarning(
+        `This repository is already synced as "${existingItem.name}" (${existingItem.id}). Updating that bundle instead of creating "${requestedName}". Pass --new to force a duplicate.`,
+      );
+    }
+
+    if (existingItem && ambiguous && ambiguous > 1 && matchedBy !== 'id') {
+      printWarning(
+        `Multiple env bundles match this repository; using "${existingItem.name}" (${existingItem.id}).`,
+      );
+    }
+
+    const remoteRaw = existingItem ? envTextOf(existingItem) : '';
+    if (existingItem && looksLikeCiphertext(remoteRaw)) {
+      const isMine =
+        !existingItem.userId ||
+        String(existingItem.userId) === String(resolveEnvironment(opts).userId || '');
+      throw new Error(
+        isMine
+          ? `"${existingItem.name}" is locked with your personal key. Run \`kylrix vault unlock\` and retry, or enable managed keys in Settings → Security.`
+          : `"${existingItem.name}" is encrypted with the owner's personal key, so it cannot be diffed. Ask the owner to enable managed keys or update it from their account.`,
+      );
+    }
+
+    const remoteVars = existingItem ? parseEnvContent(stripRepoSyncMeta(remoteRaw)) : {};
+    const diff = diffEnvMaps(parsed, remoteVars);
+    // Local wins on conflicts; remote-only keys survive unless --prune is explicit.
+    const merged = opts.prune ? { ...parsed } : { ...remoteVars, ...parsed };
+
+    const existingMeta = parseRepoSyncMeta(remoteRaw);
+    const meta: RepoSyncMeta = identity.repoUri
+      ? {
+          repoUri: identity.repoUri,
+          repoPath: identity.repoPath,
+          aliases: Array.from(new Set([...identity.aliases, ...existingMeta.aliases])).filter(
+            (alias) => alias !== identity.repoUri,
+          ),
+        }
+      : existingMeta;
+    const storedContent = withRepoSyncMeta(formatEnvLines(merged, true), meta);
+
+    const payload: Record<string, any> = {
+      name: requestedName || existingItem?.name || secretName,
+      customFields: storedContent,
       isEnv: true,
       itemType: 'env',
-      isPublic: Boolean(opts.isPublic),
     };
+    if (identity.repoUri) payload.url = `https://${identity.repoUri}`;
+    if (opts.isPublic) payload.isPublic = true;
 
     let item: any = null;
-    const client = isAuthed ? getClient(opts) : null;
-    if (client && existingId) {
-      try {
-        item = await client.vault.update(existingId, payload, { mek: session?.mekHex });
-      } catch {}
-    }
-    if (!item && client) {
-      // Idempotency: a cleaned file may have lost SECRETS_ID. Reuse the env row
-      // with the same project name instead of minting a duplicate.
-      try {
-        const listed: any = await client.vault.list({ limit: 100, workspaceId: opts.workspace });
-        const rows: any[] = listed?.items || (Array.isArray(listed) ? listed : []);
-        const match = rows.find(
-          (row) =>
-            (row?.isEnv || row?.itemType === 'env') &&
-            String(row?.name || row?.title || '') === secretName
-        );
-        const matchId = match?.id || match?.$id;
-        if (matchId) {
-          item = await client.vault.update(matchId, payload, { mek: session?.mekHex });
-        }
-      } catch {}
-    }
-    if (!item) {
-      item = client
-        ? await client.vault.create(payload, {
-            mek: session?.mekHex,
-            workspaceId: opts.workspace,
-          })
-        : LocalStore.createVault(payload);
+    let created = false;
+    if (client) {
+      if (existingItem?.id) {
+        item = await client.vault.update(existingItem.id, payload, { mek: session?.mekHex });
+      } else {
+        item = await client.vault.create(payload, {
+          mek: session?.mekHex,
+          workspaceId: opts.workspace,
+        });
+        created = true;
+      }
+    } else if (existingItem?.id) {
+      item = LocalStore.updateVault(existingItem.id, payload);
+    } else {
+      item = LocalStore.createVault(payload);
+      created = true;
     }
 
     let rewritten = false;
     if (opts.namesOnly && item?.id) {
-      fs.writeFileSync(filePath, rewriteEnvNamesOnly(content, item.id), {
+      fs.writeFileSync(filePath, rewriteEnvNamesOnly(storedContent, item.id), {
         encoding: 'utf-8',
         mode: 0o600,
       });
@@ -517,11 +671,30 @@ export async function pushEnvCommand(
         ...item,
         file: path.relative(process.cwd(), filePath) || filePath,
         namesOnly: rewritten,
+        created,
+        matchedBy,
+        repo: identity,
+        diff,
       });
       return;
     }
 
     printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc.dim(opts.file || '.env')} to secret "${pc.bold(item.name || item.id)}" (ID: ${pc.cyan(item.id)}) [${isAuthed ? 'Cloud' : 'Local'}]`);
+
+    if (identity.repoUri) {
+      const where = identity.repoPath ? ` (${identity.repoPath})` : ' (root)';
+      console.log(pc.dim(`Repo: ${identity.repoUri}${where}${matchedBy ? ` · matched by ${matchedBy}` : ' · new bundle'}`));
+    }
+    const summary = [
+      `+${diff.added.length} added`,
+      `~${diff.updated.length} updated`,
+      `=${diff.unchanged.length} unchanged`,
+    ];
+    if (diff.remoteOnly.length) summary.push(`!${diff.remoteOnly.length} remote-only kept`);
+    console.log(pc.dim(summary.join(' · ')));
+    if (diff.remoteOnly.length && !opts.prune) {
+      console.log(pc.dim('Remote-only keys were kept. Pass --prune to remove them.'));
+    }
 
     if (rewritten) {
       console.log(pc.dim(`Rewrote ${path.relative(process.cwd(), filePath) || filePath} to name-only placeholders; values now load only via \`kylrix env run -- <command>\`.`));
@@ -545,14 +718,19 @@ export async function listEnvsCommand(opts: {
 }) {
   try {
     const isAuthed = hasAuth(opts);
+    const session = getVaultSession();
     const limit = opts.all || opts.limit === '0' ? 0 : (opts.limit ? parseInt(opts.limit, 10) : 50);
     const page = opts.page ? Math.max(1, parseInt(opts.page, 10)) : 1;
 
     const allItems = isAuthed
-      ? await getClient(opts).vault.list({ limit: 100, workspaceId: opts.workspace })
+      ? await getClient(opts).vault.list({
+          limit: 100,
+          workspaceId: opts.workspace,
+          mek: session?.mekHex,
+        })
       : LocalStore.listVault();
 
-    const envItems = (allItems || []).filter((v: any) => v.isEnv || v.itemType === 'env');
+    const envItems = (allItems || []).filter(isEnvItem);
     const total = envItems.length;
 
     let sliced = envItems;
@@ -566,16 +744,20 @@ export async function listEnvsCommand(opts: {
       return;
     }
 
-    const rows = sliced.map((v: any) => ({
-      id: v.id,
-      name: v.name,
-      variables: v.customFields ? Object.keys(parseEnvContent(typeof v.customFields === 'string' ? v.customFields : JSON.stringify(v.customFields))).length : '-',
-      access: v.isPublic ? pc.green('public') : pc.dim('private'),
-      mode: isAuthed ? (v.workspaceId || 'cloud') : pc.dim('local'),
-      updatedAt: v.updatedAt?.substring(0, 10) || '',
-    }));
+    const rows = sliced.map((v: any) => {
+      const meta = parseRepoSyncMeta(envTextOf(v));
+      return {
+        id: v.id,
+        name: v.name,
+        repo: meta.repoUri ? `${meta.repoUri}${meta.repoPath ? `/${meta.repoPath}` : ''}` : '-',
+        variables: v.customFields ? Object.keys(parseEnvContent(envTextOf(v))).length : '-',
+        access: v.isPublic ? pc.green('public') : pc.dim('private'),
+        mode: isAuthed ? (v.workspaceId || 'cloud') : pc.dim('local'),
+        updatedAt: v.updatedAt?.substring(0, 10) || '',
+      };
+    });
 
-    printTable(rows, ['id', 'name', 'variables', 'access', 'mode', 'updatedAt']);
+    printTable(rows, ['id', 'name', 'repo', 'variables', 'access', 'mode', 'updatedAt']);
 
     if (total > sliced.length) {
       const start = limit > 0 ? (page - 1) * limit + 1 : 1;

@@ -599,6 +599,46 @@ async function resolveManagedConvenienceMekForActor(
 }
 
 /**
+ * Managed-only collaborator escrow: the row is sealed under the OWNER's key,
+ * so a shared reader/editor is served by unwrapping the owner's managed MEK
+ * server-side. Personal (unmanaged) keychains stay owner-only — callers get an
+ * explicit `owner_key_required` instead of corrupting ciphertext.
+ */
+async function resolveOwnerEscrowMek(
+  requester: Partial<ApiActor>,
+  ownerId: string | null | undefined,
+): Promise<Uint8Array | null> {
+  if (!ownerId) return null;
+  const actor = requester as ApiActor;
+  if (actor?.isAgent || actor?.kind === 'oauth') return null;
+  try {
+    const { resolveManagedMek } = await import('@/lib/security/seal-keys');
+    const resolved = await resolveManagedMek(String(ownerId));
+    if (!resolved) return null;
+    const bytes = new Uint8Array(resolved.mek);
+    resolved.mek.fill(0);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function hasPlaintextField(unsealed: Record<string, any>, fields: readonly string[]): boolean {
+  return fields.some(
+    (field) => typeof unsealed?.[field] === 'string' && unsealed[field].trim() && !looksEncrypted(unsealed[field]),
+  );
+}
+
+function lockedSecretError(): never {
+  const err = new Error(
+    "This secret is locked with the owner's personal key. Ask the owner to enable managed keys or share it via a share link (kylrix env pull <url>).",
+  );
+  (err as any).status = 403;
+  (err as any).code = 'owner_key_required';
+  throw err;
+}
+
+/**
  * Metadata JSON is a merge target for vault/totp rows: it stores share flags,
  * wrapped DEKs and field ciphertext (v1). Partial updates must overlay the
  * stored object, never replace it with only the patched keys.
@@ -3645,9 +3685,24 @@ export const ApiResources = {
             )) || {};
         }
 
+        let ownerEscrow = false;
+        const publicRead = r.isPublic === true || r.isGuest === true || r.isPublished === true;
+        if (
+          !opts?.sealed &&
+          !publicRead &&
+          r.userId !== actor.userId &&
+          !hasPlaintextField(unsealed, VAULT_ENCRYPTED_FIELDS.credentials)
+        ) {
+          const escrow = await resolveOwnerEscrowMek(actor, r.userId);
+          if (escrow) {
+            unsealed = await unsealRowFields(r, VAULT_ENCRYPTED_FIELDS.credentials, escrow);
+            ownerEscrow = hasPlaintextField(unsealed, VAULT_ENCRYPTED_FIELDS.credentials);
+          }
+        }
+
         return shapeVaultItem(r, {
           unsealed,
-          hasMek: !!mekBytes || (enclave && Object.keys(unsealed).length > 0),
+          hasMek: !!mekBytes || ownerEscrow || (enclave && Object.keys(unsealed).length > 0),
           looksEncrypted,
         });
       }),
@@ -3745,15 +3800,36 @@ export const ApiResources = {
       if (viaEnclave) unsealed = viaEnclave;
     }
 
+    let ownerEscrow = false;
+    const publicRead = r.isPublic === true || r.isGuest === true || r.isPublished === true;
+    if (
+      !publicRead &&
+      r.userId !== actor.userId &&
+      !hasPlaintextField(unsealed, VAULT_ENCRYPTED_FIELDS.credentials)
+    ) {
+      const escrow = await resolveOwnerEscrowMek(actor, r.userId);
+      if (escrow) {
+        unsealed = await unsealRowFields(r, VAULT_ENCRYPTED_FIELDS.credentials, escrow);
+        ownerEscrow = hasPlaintextField(unsealed, VAULT_ENCRYPTED_FIELDS.credentials);
+      }
+    }
+
     const shaped = shapeVaultItem(r, {
       unsealed,
-      hasMek: !!keyUsed || !!mekBytes || (enclave && Object.keys(unsealed).length > 0),
+      hasMek: !!keyUsed || !!mekBytes || ownerEscrow || (enclave && Object.keys(unsealed).length > 0),
       looksEncrypted,
     });
 
     const envText = formatVaultSecretToEnv(unsealed, { pure: opts?.pure, fallbackTitle: r.name });
 
     if (opts?.format === 'env' || opts?.format === 'dotenv') {
+      const locked =
+        r.userId !== actor.userId &&
+        !keyUsed &&
+        !ownerEscrow &&
+        !hasPlaintextField(unsealed, VAULT_ENCRYPTED_FIELDS.credentials) &&
+        [r.customFields, r.password, r.notes].some((value) => typeof value === 'string' && looksEncrypted(value));
+      if (locked) lockedSecretError();
       return {
         ...shaped,
         format: 'env',
@@ -4081,10 +4157,14 @@ export const ApiResources = {
       })
       .catch(() => null)) as any;
 
-    // Encrypted vault fields are sealed under the owner's key material; a
-    // collaborator without that key would re-seal (and corrupt) ciphertext.
-    // Keep field updates owner-only until per-collaborator keys exist.
-    if (!existing || existing.userId !== actor.userId) notFound('Vault item not found');
+    // Encrypted vault fields are sealed under the owner's key material. Shared
+    // editors are served by the owner's managed escrow; personal (unmanaged)
+    // keychains stay owner-only so ciphertext is never re-sealed to a stranger.
+    if (!existing) notFound('Vault item not found');
+    const isOwner = existing.userId === actor.userId;
+    if (!isOwner && !(await hasObjectAccess(actor, 'vault', id, 'update', existing))) {
+      notFound('Vault item not found');
+    }
 
     if (body.notes !== undefined) {
       assertContentLimit(body.notes, CONTENT_LIMITS.vaultNotes, 'Secret notes');
@@ -4124,14 +4204,17 @@ export const ApiResources = {
 
     let sealedFields: Record<string, string | null> | null = null;
     if (hasEncryptedField) {
-      const mekBytes = await resolveWorkspaceMekBytes(tables, actor, {
-        workspaceId: (body.workspaceId || body.projectId || opts?.workspaceId) as string,
-        agentId: (body.agentId || opts?.agentId) as string,
-        mek: opts?.mek || (body.mek as string),
-        allowProvision: true,
-      });
+      const mekBytes = isOwner
+        ? await resolveWorkspaceMekBytes(tables, actor, {
+            workspaceId: (body.workspaceId || body.projectId || opts?.workspaceId) as string,
+            agentId: (body.agentId || opts?.agentId) as string,
+            mek: opts?.mek || (body.mek as string),
+            allowProvision: true,
+          })
+        : await resolveOwnerEscrowMek(actor, existing.userId);
 
       if (!mekBytes) {
+        if (!isOwner) lockedSecretError();
         badRequest('Updating encrypted vault fields requires MEK header X-Kylrix-MEK, mek body property, or agentic workspace context');
       }
 
@@ -4195,7 +4278,7 @@ export const ApiResources = {
       data: patch as any,
     });
 
-    if (targetWs) {
+    if (targetWs && isOwner) {
       await linkObjectToWorkspace(tables, targetWs, 'credential', id, actor.userId, {
         title: (body.name as string) || (existing.name as string),
       });

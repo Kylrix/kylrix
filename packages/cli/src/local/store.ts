@@ -635,6 +635,38 @@ export const LocalStore = {
     return item;
   },
 
+  updateVault(id: string, data: any): any {
+    const db = getDatabase();
+    const now = new Date().toISOString();
+    const customFieldsStr = typeof data.customFields === 'object' ? JSON.stringify(data.customFields) : data.customFields || '';
+    const existing = this.getVault(id);
+    const merged = { ...existing, ...data, updatedAt: now };
+    if (db) {
+      db.prepare(`
+        UPDATE vault
+        SET name = ?, username = ?, password = ?, url = ?, notes = ?, is_env = ?, custom_fields = ?, item_type = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        merged.name,
+        merged.username || '',
+        merged.password || '',
+        merged.url || '',
+        merged.notes || '',
+        merged.isEnv ? 1 : 0,
+        customFieldsStr,
+        merged.itemType || (merged.isEnv ? 'env' : 'login'),
+        now,
+        id
+      );
+      return { ...merged, id, customFields: data.customFields, isLocal: existing.isLocal };
+    }
+    const store = loadFallback();
+    const idx = store.vault.findIndex((v: any) => v.id === id);
+    if (idx !== -1) store.vault[idx] = { ...store.vault[idx], ...data, updatedAt: now };
+    saveFallback(store);
+    return store.vault[idx] || merged;
+  },
+
   deleteVault(id: string): { success: boolean } {
     const db = getDatabase();
     if (db) {

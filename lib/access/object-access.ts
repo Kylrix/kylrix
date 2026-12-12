@@ -46,9 +46,10 @@ const TABLES: Record<ObjectKind, any> = {
   workspace: schema.workspaces,
 };
 
-// Secrets do not inherit from a workspace share: they are encrypted per item
-// and must be handed out explicitly (direct collaborator or public share key).
-const NO_WORKSPACE_INHERITANCE = new Set<ObjectKind>(['vault', 'totp']);
+// Secrets inherit team roles when they are linked to a workspace (viewer reads,
+// editor updates, admin deletes). They do NOT inherit from the owner's personal
+// workspace: unlinked personal vault rows stay private to the owner.
+const NO_PERSONAL_INHERITANCE = new Set<ObjectKind>(['vault', 'totp']);
 
 const RESOURCE_TYPE_TO_KIND: Record<string, ObjectKind> = {
   idea: 'note',
@@ -179,14 +180,14 @@ export async function canAccessObject(input: {
   if (permissionAllows(direct, action)) return true;
 
   const workspaceId = String(row.workspaceId || row.projectId || '').trim();
-  if (workspaceId && !NO_WORKSPACE_INHERITANCE.has(kind)) {
+  if (workspaceId) {
     const role = await workspaceRole(workspaceId, actorId);
     if (permissionAllows(role, action)) return true;
   }
 
   // Join-only rows (legacy or attach-then-move) may not carry workspaceId on
   // the row itself; fall back to workspace_objects placement.
-  if (!workspaceId && !NO_WORKSPACE_INHERITANCE.has(kind)) {
+  if (!workspaceId) {
     try {
       const joins = await db
         .select({ workspaceId: schema.workspaceObjects.workspaceId })
@@ -206,8 +207,8 @@ export async function canAccessObject(input: {
   }
 
   // Personal agent workspace inheritance: unlinked objects belong to the
-  // owner's personal workspace, whose id is the owner id.
-  if (!workspaceId && ownerId && ownerId !== actorId && !NO_WORKSPACE_INHERITANCE.has(kind)) {
+  // owner's personal workspace, whose id is the owner id. Secrets opt out.
+  if (!workspaceId && ownerId && ownerId !== actorId && !NO_PERSONAL_INHERITANCE.has(kind)) {
     const personalRole = await collaboratorRole(ownerId, actorId);
     if (permissionAllows(personalRole, action)) return true;
   }
@@ -287,7 +288,7 @@ export async function listAccessibleForeignObjectIds(input: {
       .filter((row) => objectKindForResourceType(row.resourceType) === 'workspace')
       .map((row) => String(row.resourceId));
 
-    if (kind !== 'workspace' && !NO_WORKSPACE_INHERITANCE.has(kind)) {
+    if (kind !== 'workspace') {
       for (const workspaceId of workspaceIds) {
         try {
           const joins = await db
@@ -304,21 +305,23 @@ export async function listAccessibleForeignObjectIds(input: {
         } catch {}
       }
 
-      const table = TABLES[kind] as any;
-      if (table) {
-        for (const workspaceId of workspaceIds) {
-          const workspace = await loadObjectRow('workspace', workspaceId);
-          const ownerId = objectOwnerId(workspace);
-          if (!workspace || !ownerId || String(workspace.id) !== ownerId) continue;
-          const ownerField = table.userId ? table.userId : table.ownerId ? table.ownerId : table.creatorId;
-          if (!ownerField) continue;
-          try {
-            const owned = await db.select().from(table).where(eq(ownerField, ownerId)).limit(limit);
-            for (const row of owned as Record<string, any>[]) {
-              const linked = String(row.workspaceId || row.projectId || '').trim();
-              if (!linked) ids.add(String(row.id));
-            }
-          } catch {}
+      if (!NO_PERSONAL_INHERITANCE.has(kind)) {
+        const table = TABLES[kind] as any;
+        if (table) {
+          for (const workspaceId of workspaceIds) {
+            const workspace = await loadObjectRow('workspace', workspaceId);
+            const ownerId = objectOwnerId(workspace);
+            if (!workspace || !ownerId || String(workspace.id) !== ownerId) continue;
+            const ownerField = table.userId ? table.userId : table.ownerId ? table.ownerId : table.creatorId;
+            if (!ownerField) continue;
+            try {
+              const owned = await db.select().from(table).where(eq(ownerField, ownerId)).limit(limit);
+              for (const row of owned as Record<string, any>[]) {
+                const linked = String(row.workspaceId || row.projectId || '').trim();
+                if (!linked) ids.add(String(row.id));
+              }
+            } catch {}
+          }
         }
       }
     }
