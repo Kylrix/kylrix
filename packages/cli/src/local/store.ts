@@ -51,10 +51,16 @@ function goalFromRow(r: any): any {
 
 /**
  * Cloud rows use `projectId` for workspace links while local rows use
- * `workspaceId`. Prefer whatever the row already carries, then the
- * row being replaced, then the active CLI workspace.
+ * `workspaceId`. When the payload explicitly carries either key (even null),
+ * trust it: a null link means a personal row and must never be adopted into
+ * whichever workspace the CLI happens to have active. Only payloads without
+ * any link key fall back to the existing row, then the active workspace.
  */
 function resolveWorkspaceId(item: any, existing: any, cliOptions?: any): string | null {
+  if (item && ('workspaceId' in item || 'projectId' in item)) {
+    const explicit = item.workspaceId || item.projectId;
+    return explicit ? String(explicit) : null;
+  }
   const candidate =
     item?.workspaceId ||
     item?.projectId ||
@@ -203,7 +209,7 @@ export const LocalStore = {
         (existing?.category as string) ||
         'general';
       const tagsJson = JSON.stringify(tags);
-      const workspaceId = resolveWorkspaceId(item, existing, cliOptions);
+      const workspaceId = resolveWorkspaceId(item, existing);
       if (existing) {
         db.prepare(`
           UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
@@ -228,7 +234,7 @@ export const LocalStore = {
       categoryFromTags(tags) ||
       existing?.category ||
       'general';
-    const enriched = { ...item, category, tags, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const enriched = { ...item, category, tags, workspaceId: resolveWorkspaceId(item, existing), syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.ideas[idx] = { ...store.ideas[idx], ...enriched };
     } else {
@@ -415,7 +421,7 @@ export const LocalStore = {
     const completedAt = item.completedAt ?? null;
     if (db) {
       const existing = db.prepare('SELECT * FROM goals WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
-      const workspaceId = resolveWorkspaceId(item, existing, cliOptions);
+      const workspaceId = resolveWorkspaceId(item, existing);
       if (existing) {
         db.prepare(`
           UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
@@ -464,7 +470,7 @@ export const LocalStore = {
     const store = loadFallback();
     const idx = store.goals.findIndex((g: any) => g.id === item.id || g.cloudId === item.id);
     const existing = idx !== -1 ? store.goals[idx] : null;
-    const enriched = { ...item, priority, dueDate, tags, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const enriched = { ...item, priority, dueDate, tags, workspaceId: resolveWorkspaceId(item, existing), syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.goals[idx] = { ...store.goals[idx], ...enriched };
     } else {

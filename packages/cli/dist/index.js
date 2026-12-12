@@ -1850,6 +1850,10 @@ function goalFromRow(r2) {
   };
 }
 function resolveWorkspaceId(item, existing, cliOptions) {
+  if (item && ("workspaceId" in item || "projectId" in item)) {
+    const explicit = item.workspaceId || item.projectId;
+    return explicit ? String(explicit) : null;
+  }
   const candidate = item?.workspaceId || item?.projectId || existing?.workspace_id || existing?.workspaceId || cliOptions?.workspace || null;
   return candidate ? String(candidate) : null;
 }
@@ -1985,7 +1989,7 @@ var init_store = __esm({
           const tags3 = item.tags !== void 0 ? parseTags(item.tags) : existingTags;
           const category2 = item.category && String(item.category).trim() || categoryFromTags(tags3) || existing2?.category || "general";
           const tagsJson = JSON.stringify(tags3);
-          const workspaceId = resolveWorkspaceId(item, existing2, cliOptions);
+          const workspaceId = resolveWorkspaceId(item, existing2);
           if (existing2) {
             db.prepare(`
           UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
@@ -2006,7 +2010,7 @@ var init_store = __esm({
         const existing = idx !== -1 ? store.ideas[idx] : null;
         const tags2 = item.tags !== void 0 ? parseTags(item.tags) : parseTags(existing?.tags);
         const category = item.category && String(item.category).trim() || categoryFromTags(tags2) || existing?.category || "general";
-        const enriched = { ...item, category, tags: tags2, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const enriched = { ...item, category, tags: tags2, workspaceId: resolveWorkspaceId(item, existing), syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.ideas[idx] = { ...store.ideas[idx], ...enriched };
         } else {
@@ -2184,7 +2188,7 @@ var init_store = __esm({
         const completedAt = item.completedAt ?? null;
         if (db) {
           const existing2 = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
-          const workspaceId = resolveWorkspaceId(item, existing2, cliOptions);
+          const workspaceId = resolveWorkspaceId(item, existing2);
           if (existing2) {
             db.prepare(`
           UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
@@ -2233,7 +2237,7 @@ var init_store = __esm({
         const store = loadFallback();
         const idx = store.goals.findIndex((g2) => g2.id === item.id || g2.cloudId === item.id);
         const existing = idx !== -1 ? store.goals[idx] : null;
-        const enriched = { ...item, priority, dueDate, tags: tags2, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const enriched = { ...item, priority, dueDate, tags: tags2, workspaceId: resolveWorkspaceId(item, existing), syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.goals[idx] = { ...store.goals[idx], ...enriched };
         } else {
