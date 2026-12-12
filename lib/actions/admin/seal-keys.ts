@@ -7,11 +7,9 @@ import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { ulid } from '@/lib/utils/ulid';
 import {
-  disableManagedKeys,
   finalizeSealRotation,
   getSealRootStatus,
   importOperatorRoot,
-  listManagedSealUsers,
   rotateEnvRoot,
 } from '@/lib/security/seal-keys';
 
@@ -71,9 +69,7 @@ async function auditRootOp(
 
 export async function getSealKeyStatusAction(jwt?: string) {
   await requireAdminActor(jwt);
-  const status = await getSealRootStatus();
-  const recentManagedUsers = await listManagedSealUsers(25);
-  return { ...status, recentManagedUsers };
+  return getSealRootStatus();
 }
 
 /**
@@ -130,23 +126,4 @@ export async function finalizeSealRotationAction(confirmation: string, jwt?: str
   const result = await finalizeSealRotation();
   await auditRootOp(actor.$id, 'admin.seal_root.finalize', { removed: result.removed });
   return result;
-}
-
-export async function listManagedKeyUsersAction(jwt?: string, limit = 100) {
-  await requireAdminActor(jwt);
-  return listManagedSealUsers(limit);
-}
-
-/**
- * Revokes a user's managed wrapper and turns convenience mode off for them, so
- * the wrapper is not silently re-minted on their next unlock.
- */
-export async function revokeManagedKeyForUserAction(userId: string, jwt?: string) {
-  const actor = await requireAdminActor(jwt);
-  enforceRootOpRateLimit(actor.$id, 'revoke');
-  const target = String(userId || '').trim();
-  if (!target) throw new Error('userId is required');
-  await disableManagedKeys(target);
-  await auditRootOp(actor.$id, 'admin.seal_root.revoke_user', { userId: target });
-  return { success: true, userId: target };
 }

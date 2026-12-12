@@ -3,28 +3,20 @@
 import { getPublicProductName } from '@/lib/config/product-client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, Lock, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import SudoModal from '@/components/overlays/SudoModal';
 import {
   finalizeSealRotationAction,
   getSealKeyStatusAction,
   importSealRootKeyAction,
-  revokeManagedKeyForUserAction,
   rotateSealKeyAction,
 } from '@/lib/actions/admin/seal-keys';
 
 type ConfirmAction =
   | { kind: 'import' }
   | { kind: 'rotate' }
-  | { kind: 'finalize' }
-  | { kind: 'revoke'; userId: string };
-
-type ManagedUser = {
-  userId: string;
-  createdAt: string;
-  rotatedAt: string | null;
-  lastUsedAt: string | null;
-};
+  | { kind: 'finalize' };
 
 type SealStatus = {
   version: number | null;
@@ -37,7 +29,6 @@ type SealStatus = {
   supersededRoots: number;
   managedUsers: number;
   sealKeyUsers: number;
-  recentManagedUsers: ManagedUser[];
 };
 
 const EMPTY_STATUS: SealStatus = {
@@ -51,7 +42,6 @@ const EMPTY_STATUS: SealStatus = {
   supersededRoots: 0,
   managedUsers: 0,
   sealKeyUsers: 0,
-  recentManagedUsers: [],
 };
 
 export default function SealKeyManager() {
@@ -63,6 +53,8 @@ export default function SealKeyManager() {
   const [importing, setImporting] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [sudoOpen, setSudoOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -113,13 +105,10 @@ export default function SealKeyManager() {
         const res = await rotateSealKeyAction('ROTATE');
         setNewEnvKey(res.newEnvKey);
         toast.success(`Root version ${res.version} prepared. Update KYLRIX_MEK, then finalize.`);
-      } else if (action.kind === 'finalize') {
+      } else {
         const res = await finalizeSealRotationAction('FINALIZE');
         setNewEnvKey(null);
         toast.success(`Finalized. Removed ${res.removed} superseded root(s).`);
-      } else {
-        await revokeManagedKeyForUserAction(action.userId);
-        toast.success('Managed key revoked');
       }
       setConfirmAction(null);
       await load();
@@ -129,9 +118,7 @@ export default function SealKeyManager() {
           ? 'Failed to store root key'
           : action.kind === 'rotate'
             ? 'Rotation failed'
-            : action.kind === 'finalize'
-              ? 'Finalize failed'
-              : 'Revoke failed';
+            : 'Finalize failed';
       toast.error(err?.message || fallback);
     } finally {
       setImporting(false);
@@ -184,20 +171,16 @@ export default function SealKeyManager() {
               iconClass: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
               icon: <AlertTriangle size={16} />,
             }
-          : confirmAction?.kind === 'revoke'
-            ? {
-                title: 'Revoke managed unlock',
-                body: `User ${confirmAction.userId} loses zero-prompt vault access and must unlock with their master password or passkey from now on.`,
-                note: 'Their saved provider keys are kept.',
-                confirmLabel: 'Revoke',
-                confirmClass: 'bg-rose-500 text-white hover:bg-rose-400',
-                iconClass: 'text-rose-300 border-rose-500/30 bg-rose-500/10',
-                icon: <Trash2 size={16} />,
-              }
-            : null;
+          : null;
 
   return (
-    <div className="space-y-5 max-w-4xl">
+    <div className="relative max-w-4xl">
+      <div
+        className={`space-y-5 transition-all duration-300 ${
+          unlocked ? '' : 'blur-[3px] saturate-50 pointer-events-none select-none'
+        }`}
+        aria-hidden={!unlocked}
+      >
       <div>
         <h2 className="text-xl font-black font-clash text-white tracking-tight flex items-center gap-2">
           <KeyRound size={18} /> Seal Keys
@@ -336,40 +319,45 @@ export default function SealKeyManager() {
           </div>
         )}
       </div>
-
-      <div className="rounded-[20px] bg-[#161412] border border-white/[0.06] p-4">
-        <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-white/55 mb-2">
-          Recent managed wrappers
-        </h3>
-        {status.recentManagedUsers.length === 0 ? (
-          <p className="text-[11px] text-white/30 font-bold">No managed keys yet.</p>
-        ) : (
-          <div className="space-y-1.5">
-            {status.recentManagedUsers.map((row) => (
-              <div
-                key={row.userId}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[#0A0908] border border-white/[0.04] px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-[11px] font-mono text-white/70 truncate">{row.userId}</p>
-                  <p className="text-[9px] font-bold text-white/30">
-                    created {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : '—'}
-                    {row.lastUsedAt ? ` · last used ${new Date(row.lastUsedAt).toLocaleDateString()}` : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction({ kind: 'revoke', userId: row.userId })}
-                  className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 cursor-pointer"
-                  title="Revoke managed key"
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+
+      {!unlocked && (
+        <div className="absolute inset-0 z-20 flex items-start justify-center px-4 pt-24">
+          <div className="w-full max-w-sm rounded-[20px] bg-[#161412] border border-white/[0.08] p-6 text-center space-y-3 shadow-2xl">
+            <div className="mx-auto w-11 h-11 rounded-2xl bg-[#6366F1]/10 border border-[#6366F1]/30 flex items-center justify-center">
+              <Lock size={18} className="text-[#A5B4FC]" />
+            </div>
+            <h3 className="text-sm font-black font-clash text-white">Unlock to manage seal keys</h3>
+            <p className="text-[11px] font-bold text-white/40 leading-relaxed">
+              Seal roots reshape every vault wrapper. Confirm with your master password — this is
+              required even while your vault is already unlocked.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSudoOpen(true)}
+              className="w-full py-2.5 rounded-xl text-[12px] font-extrabold bg-[#6366F1] text-white hover:bg-[#5254E8] cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Lock size={13} /> Unlock to manage
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sudoOpen && (
+        <SudoModal
+          isOpen={sudoOpen}
+          intent="confirm"
+          app="vault"
+          presentation="overlay"
+          onSuccess={() => {
+            setUnlocked(true);
+            setSudoOpen(false);
+            void load();
+          }}
+          onCancel={() => setSudoOpen(false)}
+          onClose={() => setSudoOpen(false)}
+        />
+      )}
 
       {confirmAction && confirmMeta && (
         <div

@@ -30,7 +30,7 @@ interface SudoModalProps {
     onSuccess: () => void;
     onCancel?: () => void;
     onClose?: () => void;
-    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass";
+    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm";
     app?: KylrixApp;
     /**
      * push — desktop native right rail (default on md+).
@@ -377,6 +377,11 @@ export default function SudoModal({
                     setResetStep(1);
                 } else if (intent === "upgrade") {
                     setMode("password");
+                } else if (intent === "confirm") {
+                    // Confirmation gate: always require the master password,
+                    // even if the vault is already unlocked or managed-unlock
+                    // would otherwise satisfy an `unlock` intent.
+                    setMode("password");
                 } else if (pending) {
                     setMode("password");
                 } else if (passkeyAllowed && usePasskeysByDefault) {
@@ -392,7 +397,8 @@ export default function SudoModal({
                     !passkeyTriggeredRef.current &&
                     intent !== "change-masterpass" &&
                     intent !== "initialize" &&
-                    intent !== "reset"
+                    intent !== "reset" &&
+                    intent !== "confirm"
                 ) {
                     passkeyTriggeredRef.current = true;
                     // Run async to avoid blocking
@@ -443,6 +449,8 @@ export default function SudoModal({
             void import('@/lib/security/enclave').then(({ SecurityEnclave }) => SecurityEnclave.hydrateFromRemote(user.$id, { force: true }).catch(() => {}));
             // Still attempt unlock if password provided — decouple from stale probe (masterpass-crypto SoT). Only redirect to setup if unlock+verified zero rows.
             if (!password) {
+                // A confirmation gate must never fall through to vault setup.
+                if (intent === "confirm") return;
                 handleRedirectToVaultSetup();
                 return;
             }

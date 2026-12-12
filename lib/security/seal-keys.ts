@@ -720,26 +720,6 @@ export async function getSealRootStatus(): Promise<SealRootStatus> {
   };
 }
 
-export async function listManagedSealUsers(limit = 25): Promise<Array<{
-  userId: string;
-  createdAt: string;
-  rotatedAt: string | null;
-  lastUsedAt: string | null;
-}>> {
-  await ensureSealTables();
-  const rows = await db
-    .select({
-      userId: schema.managedKeySeals.userId,
-      createdAt: schema.managedKeySeals.createdAt,
-      rotatedAt: schema.managedKeySeals.rotatedAt,
-      lastUsedAt: schema.managedKeySeals.lastUsedAt,
-    })
-    .from(schema.managedKeySeals)
-    .orderBy(desc(schema.managedKeySeals.createdAt))
-    .limit(Math.max(1, Math.min(100, limit)));
-  return rows;
-}
-
 export interface ImportOperatorRootResult {
   version: number;
   fingerprint: string;
