@@ -548,28 +548,9 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
     }
   }, [searchParams, router, requireUnlock]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleVaultChange = async () => {
-      const userId = user?.id || user?.$id;
-      const wsId = activeWorkspace && !activeWorkspace.isPersonal ? activeWorkspace.id : null;
-      if (userId) {
-        import('@/lib/actions/client-ops').then(({ listVaultTotps }) =>
-          listVaultTotps(userId, wsId).then((res) =>
-            setTotpCodes((res.rows || []).map((row: any) => ({ ...row, $id: row.$id || row.id }))),
-          ),
-        ).catch(() => {});
-      }
-    };
-
-    window.addEventListener('vault-unlocked', handleVaultChange);
-    window.addEventListener('vault-locked', handleVaultChange);
-    return () => {
-      window.removeEventListener('vault-unlocked', handleVaultChange);
-      window.removeEventListener('vault-locked', handleVaultChange);
-    };
-  }, [user?.id, user?.$id, activeWorkspace?.id, activeWorkspace?.isPersonal]);
+  // Unlocking does not change the encrypted rows: the cards decrypt in place on
+  // the unlock event. Never refetch the list on unlock/lock — it re-hit the DB
+  // on every landing.
 
   useEffect(() => {
     const authUid = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '') || '';
@@ -590,11 +571,17 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
       // Immediate local cache check for 0ms initial render
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const cached = (await LocalEngine.cacheGet<any[]>(cacheKey)) ||
+        const primaryCache = await LocalEngine.cacheGet<any[]>(cacheKey);
+        const cached = primaryCache ||
           (currentWsId === 'personal' ? await LocalEngine.cacheGet<any[]>(`vault_totp_${activeUserId}`) : null) ||
+          (activeUserId !== 'guest' ? await LocalEngine.cacheGet<any[]>(`f_vault_totp_${activeUserId}`) : null) ||
+          (await LocalEngine.cacheGet<any[]>('f_vault_totp')) ||
           (activeUserId !== 'guest' ? await LocalEngine.cacheGet<any[]>(guestFallbackKey) : null);
         if (cached && Array.isArray(cached) && cached.length > 0 && !isCancelled) {
           setTotpCodes(cached as any);
+          // Seed the primary lane from a write-through lane so this landing
+          // does not hit the database again.
+          if (!primaryCache) void LocalEngine.cacheSet(cacheKey, cached as any);
           setLoading(false);
         }
 

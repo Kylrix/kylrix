@@ -30,6 +30,7 @@ class MasterPassCrypto {
   private onMigrationStart?: () => void;
   private onMigrationEnd?: (success: boolean) => void;
   private ensureReadyInflight: Promise<boolean> | null = null;
+  private serviceWorkerRecoveryInflight: Promise<boolean> | null = null;
 
   setMigrationCallbacks(start: () => void, end: (success: boolean) => void) {
       this.onMigrationStart = start;
@@ -131,14 +132,21 @@ class MasterPassCrypto {
     if (typeof window === 'undefined' || typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !navigator.serviceWorker?.controller) {
       return false;
     }
+    if (this.serviceWorkerRecoveryInflight) return this.serviceWorkerRecoveryInflight;
 
-    return new Promise((resolve) => {
-      if (!navigator.serviceWorker?.controller) {
-        resolve(false);
-        return;
-      }
+    this.serviceWorkerRecoveryInflight = new Promise((resolve) => {
+      let settled = false;
+      const finish = (value: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      // A sleeping Service Worker can hold the reply for seconds. Managed
+      // accounts must not wait on it: fall through to the server unlock.
+      const timer = setTimeout(() => finish(false), 600);
       const channel = new MessageChannel();
       channel.port1.onmessage = async (event) => {
+        clearTimeout(timer);
         if (event.data.type === 'CONTEXT_RECOVERED' && event.data.payload) {
           try {
             const rawMek = event.data.payload as ArrayBuffer;
@@ -146,18 +154,22 @@ class MasterPassCrypto {
             await ecosystemSecurity.importMasterKey(rawMek);
             await this.unlockWithImportedKey();
             console.log('[MasterPass] Successfully recovered MEK from Service Worker.');
-            resolve(true);
+            finish(true);
           } catch (err) {
             console.error('[MasterPass] Failed to import recovered MEK:', err);
-            resolve(false);
+            finish(false);
           }
         } else {
-          resolve(false);
+          finish(false);
         }
       };
 
-      navigator.serviceWorker.controller.postMessage({ type: 'RECOVER_CONTEXT' }, [channel.port2]);
+      navigator.serviceWorker.controller?.postMessage({ type: 'RECOVER_CONTEXT' }, [channel.port2]);
+    }).finally(() => {
+      this.serviceWorkerRecoveryInflight = null;
     });
+
+    return this.serviceWorkerRecoveryInflight;
   }
 
   /**

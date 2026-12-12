@@ -368,6 +368,9 @@ export async function mintManagedKey(userId: string, mek: Buffer): Promise<{ key
   if (!mek || mek.length !== 32) {
     throw new Error('Invalid MEK length for managed key');
   }
+  // The wrapper is being (re)written: any cached unwrap may belong to the
+  // previous MEK, and the keychain id is deterministic so it cannot tell them apart.
+  invalidateManagedMekCache(userId);
 
   const managedPassword = generateManagedPassword();
   const salt = crypto.randomBytes(32);
@@ -435,6 +438,44 @@ export async function mintManagedKey(userId: string, mek: Buffer): Promise<{ key
   return { keychainId };
 }
 
+/**
+ * Short-lived in-process cache of unwrapped managed MEKs. Managed unlock is
+ * server-recoverable by design; this only skips the Argon2id unwrap for repeat
+ * unlocks on the same instance. The key lives in process memory only, expires
+ * quickly, and is wiped on mint/disable.
+ */
+const MANAGED_MEK_CACHE_TTL_MS = 5 * 60_000;
+const managedMekCache = new Map<string, { mek: Buffer; keychainId: string; expiresAt: number }>();
+
+function readCachedManagedMek(userId: string, keychainId: string): Buffer | null {
+  const entry = managedMekCache.get(userId);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now() || entry.keychainId !== keychainId) {
+    managedMekCache.delete(userId);
+    entry.mek.fill(0);
+    return null;
+  }
+  // Hand out a copy: callers zero the buffer after encoding it.
+  return Buffer.from(entry.mek);
+}
+
+function cacheManagedMek(userId: string, keychainId: string, mek: Buffer): void {
+  const previous = managedMekCache.get(userId);
+  if (previous) previous.mek.fill(0);
+  managedMekCache.set(userId, {
+    mek: Buffer.from(mek),
+    keychainId,
+    expiresAt: Date.now() + MANAGED_MEK_CACHE_TTL_MS,
+  });
+}
+
+function invalidateManagedMekCache(userId: string): void {
+  const entry = managedMekCache.get(userId);
+  if (!entry) return;
+  entry.mek.fill(0);
+  managedMekCache.delete(userId);
+}
+
 export async function resolveManagedMek(userId: string): Promise<{ mek: Buffer; source: 'managed' | 'legacy' } | null> {
   await ensureSealTables();
   if (!(await isConvenienceEnabled(userId))) return null;
@@ -458,11 +499,14 @@ export async function resolveManagedMek(userId: string): Promise<{ mek: Buffer; 
       // will not silently mint a fresh MEK over unreadable vault rows.
       return null;
     }
+    const cachedMek = readCachedManagedMek(userId, seal.keychainId);
+    if (cachedMek) return { mek: cachedMek, source: 'managed' };
     try {
       const password = await openForUser(userId, seal.encryptedPassword);
       const kek = await deriveArgonKey(password, Buffer.from(row.nonce, 'base64'));
       const mek = unwrapMekForServer(row.encryptedPayload, kek);
       if (mek.length !== 32) return null;
+      cacheManagedMek(userId, seal.keychainId, mek);
       await db
         .update(schema.managedKeySeals)
         .set({ lastUsedAt: new Date().toISOString() })
@@ -614,6 +658,7 @@ export async function disableManagedKeys(userId: string): Promise<void> {
     await db.delete(schema.keychain).where(inArray(schema.keychain.id, keychainIds));
   }
 
+  invalidateManagedMekCache(userId);
   const { invalidateKeychainReadCache } = await import('@/lib/actions/turso-ops');
   await invalidateKeychainReadCache().catch(() => {});
 }

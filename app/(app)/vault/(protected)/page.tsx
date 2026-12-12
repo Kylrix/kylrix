@@ -184,7 +184,8 @@ function DashboardPageContent() {
     if (!cursorToUse && !force) {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const cachedRows = (await LocalEngine.cacheGet<any[]>(cacheKey)) ||
+        const primaryCache = await LocalEngine.cacheGet<any[]>(cacheKey);
+        const cachedRows = primaryCache ||
           (currentWsId === 'personal' ? await LocalEngine.cacheGet<any[]>(`vault_credentials_${activeUserId}`) : null) ||
           (activeUserId !== 'guest' ? await LocalEngine.cacheGet<any[]>(`f_vault_creds_${activeUserId}`) : null) ||
           (await LocalEngine.cacheGet<any[]>('f_vault_creds')) ||
@@ -192,7 +193,11 @@ function DashboardPageContent() {
         if (cachedRows && Array.isArray(cachedRows) && cachedRows.length > 0) {
           const unique = dedupeCredentialsById(cachedRows as Credentials[]);
           setAllCredentials(unique);
-          if (unique.length !== cachedRows.length) {
+          // Seed the primary lane from a fallback write-through lane so the
+          // next landing paints and gates fresh here instead of refetching.
+          if (!primaryCache && unique.length > 0) {
+            void LocalEngine.cacheSet(cacheKey, unique);
+          } else if (unique.length !== cachedRows.length) {
             void LocalEngine.cacheSet(cacheKey, unique);
           }
           setLoading(false);
