@@ -82,7 +82,7 @@ import {
   getRemovedObjectBlocks,
   serializeObjectBlock,
   type ParsedObjectBlock} from '@/lib/note-object-secondary';
-import CommentsSection from '@/app/(app)/app/(app)/notes/Comments';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 export type NoteAccessRole = 'owner' | 'write-collab' | 'read-collab' | 'guest' | 'public';
 
@@ -1439,7 +1439,7 @@ export function NoteDetailSidebar({
         {/* Comments section — only for notes that are made public or published */}
         {(getNotePublicState(liveNote) === true || liveNote?.isPublic === true || (liveNote as any)?.published === true) && (
           <div className="pt-4 border-t border-white/10 shrink-0">
-            <CommentsSection noteId={liveNote.$id} decryptionKey={decryptionKey} />
+            <ObjectComments resourceType="note" resourceId={liveNote.$id} decryptionKey={decryptionKey} />
           </div>
         )}
       </div>

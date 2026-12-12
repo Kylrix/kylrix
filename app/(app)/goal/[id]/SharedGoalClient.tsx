@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Flag, Calendar, Lock, AlertTriangle } from 'lucide-react';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 type PublicGoal = {
   id: string;
@@ -327,6 +328,8 @@ export default function SharedGoalClient({
         ) : (
           <p className="text-sm text-[#9B9691]">No description was added to this goal.</p>
         )}
+
+        <ObjectComments resourceType="goal" resourceId={view.id} className="mt-10 border-t border-[#2C2A28] pt-6" />
 
         <p className="mt-8 text-xs text-[#6B6762]">
           Read-only view. Sign in to collaborate if you were invited.

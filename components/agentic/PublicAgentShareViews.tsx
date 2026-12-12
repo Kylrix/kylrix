@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Bot, Lock, MessageSquare } from 'lucide-react';
 import { AgenticMarkdown } from '@/components/agentic/AgenticMarkdown';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 export type PublicAgentMessage = {
   id: string;
@@ -97,10 +98,12 @@ export function PublicAgentUnavailable({ kind }: { kind: 'session' | 'message' }
 export function PublicAgentSessionView({
   title,
   messages,
-  updatedAt}: {
+  updatedAt,
+  sessionId}: {
   title: string;
   messages: PublicAgentMessage[];
   updatedAt?: string;
+  sessionId?: string;
 }) {
   const sessionContent = messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n\n');
 
@@ -163,6 +166,10 @@ export function PublicAgentSessionView({
             )}
           </div>
         </div>
+
+        {sessionId ? (
+          <ObjectComments resourceType="agent_session" resourceId={sessionId} className="mt-8" />
+        ) : null}
 
         <p className="mt-8 text-xs text-[#6B6762] font-satoshi leading-relaxed">
           Read-only view. Sign in to start your own chat with Kylie.

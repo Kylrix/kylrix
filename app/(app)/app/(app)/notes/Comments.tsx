@@ -6,20 +6,22 @@ import { Reply as ReplyIcon, ExpandMore, ExpandLess, Edit as EditIcon, Delete as
 import { TargetType } from './NoteReactions';
 import { getEffectiveDisplayName, getEffectiveUsername, getUserProfilePicId } from '@/lib/utils';
 import { useAuth } from '@/context/auth/AuthContext';
-import { useDataNexus } from '@/context/DataNexusContext';
 import { getEcosystemUrl } from '@/constants/ecosystem';
 import { Menu, MenuItem, ListItemIcon } from '@/lib/openbricks/primitives';
 import NoteReactions from './NoteReactions';
-import { ulid } from '@/lib/utils/ulid';
 
 export interface Comments {
   $id: string;
   userId: string;
-  noteId: string;
+  noteId?: string | null;
+  resourceId?: string;
+  resourceType?: string;
   parentCommentId?: string | null;
   content: string;
   isEncrypted?: boolean;
   isVoiceNote?: boolean;
+  isGuest?: boolean;
+  guestName?: string | null;
   metadata?: string | null;
   $createdAt?: string;
   $updatedAt?: string;
@@ -37,54 +39,34 @@ export interface Users {
   email?: string;
 }
 
-async function listComments(noteId: string): Promise<{ rows: Comments[] }> {
-  const { getPublicNoteCommentsSecure } = await import('@/lib/actions/secure-ops');
-  const res = await getPublicNoteCommentsSecure(noteId);
-  return { rows: (res.rows || []) as unknown as Comments[] };
-}
+import {
+  createObjectCommentAction,
+  deleteObjectCommentAction,
+  getObjectCommentsAction,
+  updateObjectCommentAction,
+} from '@/lib/actions/comments';
 
-async function createComment(
-  noteId: string,
-  content: string,
-  parentCommentId?: string | null,
-  metadata?: string | null,
-  _isVoiceNote?: boolean,
-  isEncrypted?: boolean,
-): Promise<Comments> {
-  return {
-    $id: ulid(),
-    userId: 'guest',
-    noteId,
-    parentCommentId,
-    content,
-    isEncrypted,
-    metadata,
-    $createdAt: new Date().toISOString(),
-  };
-}
-
-async function getUsersByIds(_ids: string[]): Promise<Users[]> {
-  return [];
-}
-
-async function updateComment(_id: string, _patch: Partial<Comments>): Promise<boolean> {
-  return true;
-}
-
-async function deleteComment(_id: string): Promise<boolean> {
-  return true;
+async function getUsersByIds(ids: string[]): Promise<Users[]> {
+  if (!ids.length) return [];
+  const { getSharedProfilesSecure } = await import('@/lib/actions/secure-ops');
+  const profilesRes = await getSharedProfilesSecure(ids);
+  return ((profilesRes.rows as any) || []) as Users[];
 }
 
 async function deleteReactionsForTarget(_targetType: any, _targetId: string): Promise<boolean> {
   return true;
 }
+
 import { fetchProfilePreview, getCachedProfilePreview } from '@/lib/profile-preview';
 import { getCachedCommentIdentity, getCachedCommentIdentities, upsertCommentIdentity, upsertCommentIdentities } from '@/lib/commentIdentityCache';
 import { searchGlobalUsers } from '@/lib/ecosystem/identity';
 import { encryptThreadData, decryptThreadData } from '@/lib/encryption/thread-crypto';
 
 interface CommentsProps {
-  noteId: string;
+  /** Legacy note-only prop; prefer resourceType/resourceId. */
+  noteId?: string;
+  resourceId?: string;
+  resourceType?: string;
   decryptionKey?: string;
 }
 
@@ -528,8 +510,10 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
     ? 'Deleted' 
     : isDeviceOwner 
       ? 'You' 
-      : getEffectiveDisplayName(commentUser);
-  const username = isDeleted ? null : getEffectiveUsername(commentUser);
+      : comment.isGuest
+        ? (comment.guestName || 'Guest')
+        : getEffectiveDisplayName(commentUser);
+  const username = isDeleted || comment.isGuest ? null : getEffectiveUsername(commentUser);
   const profileLink = username ? `${getEcosystemUrl('connect')}/u/${username}` : '#';
 
   const handleReplySubmit = async () => {
@@ -790,13 +774,57 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
   );
 }
 
-export default function CommentsSection({ noteId, decryptionKey }: CommentsProps) {
+export default function CommentsSection({ noteId, resourceId, resourceType, decryptionKey }: CommentsProps) {
   const { user } = useAuth();
-  const { fetchOptimized } = useDataNexus();
+  const targetType = resourceType || 'note';
+  const targetId = resourceId || noteId || '';
+  const storageKey = `kylrix_my_comments_${targetType}_${targetId}`;
+
   const [comments, setComments] = useState<Comments[]>([]);
   const [newComment, setNewComment] = useState('');
+  const [guestName, setGuestName] = useState('');
   const [userMap, setUserMap] = useState<Record<string, Users>>({});
   const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [isPosting, setIsPosting] = useState(false);
+
+  useEffect(() => {
+    try {
+      setGuestName(localStorage.getItem('kylrix_guest_comment_name') || '');
+    } catch {}
+  }, []);
+
+  const rememberLocalComment = useCallback((id: string, token?: string) => {
+    try {
+      const key = storageKey;
+      const stored = localStorage.getItem(key);
+      const list = stored ? JSON.parse(stored) : [];
+      if (!list.includes(id)) list.push(id);
+      localStorage.setItem(key, JSON.stringify(list));
+
+      // CommentItem's ownership check reads the legacy global list.
+      const legacyStored = localStorage.getItem('kylrix_my_comments');
+      const legacyList = legacyStored ? JSON.parse(legacyStored) : [];
+      if (!legacyList.includes(id)) legacyList.push(id);
+      localStorage.setItem('kylrix_my_comments', JSON.stringify(legacyList));
+
+      if (token) {
+        const tokensRaw = localStorage.getItem('kylrix_guest_comment_tokens');
+        const tokens = tokensRaw ? JSON.parse(tokensRaw) : {};
+        tokens[id] = token;
+        localStorage.setItem('kylrix_guest_comment_tokens', JSON.stringify(tokens));
+      }
+    } catch {}
+  }, [storageKey]);
+
+  const guestTokenFor = useCallback((id: string): string | undefined => {
+    try {
+      const tokensRaw = localStorage.getItem('kylrix_guest_comment_tokens');
+      const tokens = tokensRaw ? JSON.parse(tokensRaw) : {};
+      return tokens[id];
+    } catch {
+      return undefined;
+    }
+  }, []);
 
   const normalizeUsersForComments = useCallback(async (users: Users[]) => {
     const normalized = await Promise.all(
@@ -848,32 +876,19 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
   }, [normalizeUsersForComments]);
 
   const fetchComments = useCallback(async () => {
+    if (!targetId) return;
     setCommentsError(null);
     try {
-      const docs = await fetchOptimized<Comments[]>(
-        `note_comments_${noteId}`,
-        async () => {
-          try {
-            const res = await listComments(noteId);
-            return res.rows as unknown as Comments[];
-          } catch (_sdkError) {
-            console.warn('Comments fetch: SDK path failed, trying shared API fallback');
-            const { getPublicNoteCommentsSecure } = await import('@/lib/actions/secure-ops');
-            const res = await getPublicNoteCommentsSecure(noteId);
-            return (res.rows || []) as unknown as Comments[];
-          }
-        },
-        1000 * 60 * 10
-      );
-
-      // Sort by date ascending
+      const res = await getObjectCommentsAction({ resourceType: targetType, resourceId: targetId });
+      const docs = (res.rows || []) as unknown as Comments[];
       const sorted = [...docs].sort(
         (a, b) => new Date(a.$createdAt || 0).getTime() - new Date(b.$createdAt || 0).getTime()
       );
       setComments(sorted);
 
-      // Fetch user profiles for all unique userIds
-      const uniqueUserIds = Array.from(new Set(docs.map(c => c.userId)));
+      const uniqueUserIds = Array.from(
+        new Set(docs.filter((c) => !c.isGuest && c.userId && c.userId !== 'guest').map((c) => c.userId))
+      );
       if (uniqueUserIds.length > 0) {
         const cachedUsers = getCachedCommentIdentities(uniqueUserIds);
         const cachedUserList = Object.values(cachedUsers);
@@ -881,23 +896,18 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
           await normalizeAndStoreUsers(cachedUserList);
         }
 
-        let users: Users[] = [];
         try {
-          users = await getUsersByIds(uniqueUserIds);
-        } catch (_sdkError) {
-          console.warn('Comments fetch: SDK profile resolution failed, trying shared API fallback');
-          const { getSharedProfilesSecure } = await import('@/lib/actions/secure-ops');
-          const profilesRes = await getSharedProfilesSecure(uniqueUserIds);
-          users = (profilesRes.rows as any) || [];
+          const users = await getUsersByIds(uniqueUserIds);
+          await normalizeAndStoreUsers(users);
+        } catch (err) {
+          console.warn('Comments fetch: profile resolution failed', err);
         }
-
-        await normalizeAndStoreUsers(users);
       }
     } catch (error: any) {
       console.error('Failed to fetch comments:', error);
-      setCommentsError('Comments are unavailable right now.');
+      setCommentsError(error?.message || 'Comments are unavailable right now.');
     }
-  }, [noteId, normalizeAndStoreUsers, fetchOptimized]);
+  }, [targetId, targetType, normalizeAndStoreUsers]);
 
   useEffect(() => {
     fetchComments();
@@ -905,53 +915,58 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
 
   const handleAddComment = async (parentId: string | null = null, content: string = newComment) => {
     const text = parentId ? content : newComment;
-    if (!text.trim()) return;
+    if (!text.trim() || !targetId) return;
 
+    setIsPosting(true);
+    setCommentsError(null);
     try {
       let finalContent = text;
       let isEncrypted = false;
       let finalMetadata: string | null = null;
       let isVoiceNote = false;
 
-      // Extract voiceFileId from plaintext BEFORE encryption for cleanup integrity
       if (text.startsWith('__voice_note__:') || text.includes('"voiceFileId"')) {
         isVoiceNote = true;
-        let voiceFileId = null;
+        let voiceFileId: string | null = null;
         if (text.startsWith('__voice_note__:')) {
           voiceFileId = text.substring('__voice_note__:'.length);
         } else {
-            try {
-                const parsed = JSON.parse(text);
-                if (parsed.voiceFileId) voiceFileId = parsed.voiceFileId;
-            } catch {}
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed.voiceFileId) voiceFileId = parsed.voiceFileId;
+          } catch {}
         }
         if (voiceFileId) {
-            finalMetadata = JSON.stringify({ voiceFileId });
+          finalMetadata = JSON.stringify({ voiceFileId });
         }
       }
-      
+
       if (decryptionKey) {
         const encrypted = await encryptThreadData(text, decryptionKey);
         finalContent = encrypted.encrypted;
         isEncrypted = true;
       }
 
-      const comment = await createComment(noteId, finalContent, parentId, finalMetadata, isVoiceNote, isEncrypted);
-      const newCommentDoc = comment as unknown as Comments;
-      setComments(prev => [...prev, newCommentDoc]);
-
-      // Track created comment ID locally on this device for ephemeral access control
-      try {
-        const stored = localStorage.getItem('kylrix_my_comments');
-        const list = stored ? JSON.parse(stored) : [];
-        list.push(newCommentDoc.$id);
-        localStorage.setItem('kylrix_my_comments', JSON.stringify(list));
-      } catch (e) {
-        console.warn('Failed to save comment ID to local storage:', e);
+      const savedName = guestName.trim();
+      if (!user?.$id && savedName) {
+        try { localStorage.setItem('kylrix_guest_comment_name', savedName); } catch {}
       }
 
-      // If the user who commented isn't in userMap, we might want to refresh or add them
-      // For now, we refresh to be safe or just wait for the user to be there
+      const result = await createObjectCommentAction({
+        resourceType: targetType,
+        resourceId: targetId,
+        content: finalContent,
+        parentCommentId: parentId,
+        metadata: finalMetadata,
+        isEncrypted,
+        isVoiceNote,
+        guestName: savedName || undefined,
+      });
+
+      const newCommentDoc = result.comment as unknown as Comments;
+      setComments((prev) => [...prev, newCommentDoc]);
+      rememberLocalComment(newCommentDoc.$id, result.guestToken);
+
       if (user?.$id) {
         upsertCommentIdentity(user as unknown as Users);
         setUserMap((prev) => ({
@@ -960,13 +975,13 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
             ...(prev[user.$id] || {}),
             ...(user as unknown as Users)}}));
       }
-      if (!userMap[newCommentDoc.userId]) {
-        fetchComments();
-      }
 
       if (!parentId) setNewComment('');
     } catch (error: any) {
       console.error('Failed to add comment:', error);
+      setCommentsError(error?.message || 'Could not post your comment. Try again.');
+    } finally {
+      setIsPosting(false);
     }
   };
 
@@ -977,51 +992,65 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
         const encrypted = await encryptThreadData(content, decryptionKey);
         finalContent = encrypted.encrypted;
       }
-      await updateComment(commentId, { content: finalContent });
+      const result = await updateObjectCommentAction({
+        commentId,
+        content: finalContent,
+        guestToken: guestTokenFor(commentId),
+      });
       setComments(prev =>
-        prev.map(c => c.$id === commentId ? { ...c, content: finalContent } as Comments : c)
+        prev.map(c => c.$id === commentId ? { ...c, ...(result.comment as unknown as Comments) } as Comments : c)
       );
     } catch (error: any) {
       console.error('Failed to update comment:', error);
+      setCommentsError(error?.message || 'Could not update your comment.');
     }
   };
 
   const handleDeleteComment = async (commentId: string) => {
     try {
       const hasChildren = comments.some(c => c.parentCommentId === commentId);
-
       if (hasChildren) {
-        // Soft delete: preservation of tree structure for Reddit-like behavior
-        // We redact the content to [Deleted] instead of hard-deleting the document
-        await updateComment(commentId, { content: '[Deleted]' });
-        await deleteReactionsForTarget(TargetType.COMMENT, commentId);
+        await deleteObjectCommentAction({ commentId, guestToken: guestTokenFor(commentId) });
         setComments(prev =>
           prev.map(c => c.$id === commentId ? { ...c, content: '[Deleted]' } as Comments : c)
         );
       } else {
-        // Hard delete: No children, safe to remove completely
-        await deleteReactionsForTarget(TargetType.COMMENT, commentId);
-        await deleteComment(commentId);
+        await deleteObjectCommentAction({ commentId, guestToken: guestTokenFor(commentId) });
         setComments(prev => prev.filter(c => c.$id !== commentId));
       }
+      void deleteReactionsForTarget(TargetType.COMMENT, commentId);
     } catch (error: any) {
       console.error('Failed to delete comment:', error);
+      setCommentsError(error?.message || 'Could not delete your comment.');
     }
   };
 
   const commentTree = useMemo(() => buildCommentTree(comments), [comments]);
 
+  if (!targetId) return null;
+
   return (
     <Box sx={{ mt: 4 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>Comments ({comments.length})</Typography>
       <Box sx={{ mb: 3 }}>
+        {!user && (
+          <TextField
+            fullWidth
+            size="small"
+            label="Your name (optional)"
+            value={guestName}
+            onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setGuestName(e.target.value.slice(0, 60))}
+            sx={{ mb: 1.5 }}
+          />
+        )}
         <MentionComposer
           value={newComment}
           onChange={setNewComment}
           onSubmit={() => handleAddComment(null)}
           placeholder="Share your thoughts..."
-          submitLabel="Post Comment"
+          submitLabel={isPosting ? 'Posting…' : 'Post Comment'}
           minRows={3}
+          disabled={isPosting}
         />
       </Box>
       <Divider />
@@ -1039,7 +1068,7 @@ export default function CommentsSection({ noteId, decryptionKey }: CommentsProps
               onUpdate={handleUpdateComment}
               onDelete={handleDeleteComment}
               userMap={userMap}
-              noteId={noteId}
+              noteId={targetId}
               decryptionKey={decryptionKey}
             />
             <Divider variant="fullWidth" sx={{ my: 1 }} />

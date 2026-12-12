@@ -13,6 +13,7 @@ import { installFlowLocal, isFlowInstalled } from '@/lib/flows/installed';
 import { installFlow } from '@/lib/actions/client-ops';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
 import toast from 'react-hot-toast';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 function resolvePublisher(flow: WorkflowChain, builtin: boolean): FlowPublisher {
   if (builtin) return KYLRIX_PUBLISHER;
@@ -232,6 +233,12 @@ export default function FlowSharePage({ params }: { params: Promise<{ id: string
                 </div>
               ))}
             </section>
+
+            <ObjectComments
+              resourceType="flow"
+              resourceId={id}
+              className="rounded-[22px] bg-[#161412] border-2 border-white/20 p-5"
+            />
           </>
         )}
       </div>

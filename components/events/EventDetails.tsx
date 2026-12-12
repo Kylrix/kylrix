@@ -21,6 +21,7 @@ import { EventDateTimePickerDrawer } from './drawers/EventDateTimePickerDrawer';
 import { EventLocationDrawer } from './drawers/EventLocationDrawer';
 import { EventVisibilityDrawer } from './drawers/EventVisibilityDrawer';
 import { useAuth } from '@/context/auth/AuthContext';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 import toast from 'react-hot-toast';
 
@@ -661,6 +662,12 @@ export default function EventDetails({ eventId, initialData, onBack, onClose, hi
             <span>Export Calendar Event (.ICS)</span>
           </button>
         </div>
+
+        {isPublic && (
+          <div className="pt-4 border-t border-white/10">
+            <ObjectComments resourceType="event" resourceId={eventIdValue} />
+          </div>
+        )}
       </div>
 
       {/* Drawers */}

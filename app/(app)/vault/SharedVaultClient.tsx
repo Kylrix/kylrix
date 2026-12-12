@@ -22,6 +22,7 @@ import {
   Lock,
   AlertTriangle} from 'lucide-react';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 interface SharedVaultClientProps {
   credentialId: string;
@@ -572,6 +573,9 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
             {getPublicProductName()} Vault
           </a>
         </div>
+      </div>
+      <div className="w-full max-w-[480px] mt-8">
+        <ObjectComments resourceType="vault" resourceId={credentialId} />
       </div>
       <style>{sharedVaultStyles}</style>
     </div>

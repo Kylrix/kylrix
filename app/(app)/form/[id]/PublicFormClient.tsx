@@ -8,6 +8,7 @@ import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fie
 import { GhostFieldsNotice } from '@/components/forms/GhostFieldsNotice';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
+import ObjectComments from '@/components/comments/ObjectComments';
 import toast from 'react-hot-toast';
 
 // Everything below is imported lazily on demand. The public form page must not
@@ -799,6 +800,16 @@ export default function PublicFormClient({
                     </div>
                 )}
             </div>
+
+            {form && !preview && (
+                <div className="w-full max-w-2xl mx-auto px-6 pb-6 z-10 relative">
+                    <ObjectComments
+                        resourceType="form"
+                        resourceId={String(form.$id || (form as any).id || formId)}
+                        className="rounded-3xl border border-white/5 bg-[#161412] p-5"
+                    />
+                </div>
+            )}
 
             {/* Bottom Footer Info */}
             <div className="w-full py-8 text-center shrink-0">

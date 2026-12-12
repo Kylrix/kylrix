@@ -32,6 +32,7 @@ export default async function PublicAgentSessionPage({
       title={session.title}
       messages={session.messages}
       updatedAt={session.updatedAt}
+      sessionId={id}
     />
   );
 }

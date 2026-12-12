@@ -50,7 +50,7 @@ CREATE TABLE agentic_sessions (
   project_id TEXT,
   created_at TEXT,
   updated_at TEXT
-, agent_id TEXT, agentic_meta TEXT, session_title TEXT, status TEXT, workspace_id TEXT, metadata TEXT);
+, agent_id TEXT, agentic_meta TEXT, session_title TEXT, status TEXT, workspace_id TEXT, metadata TEXT, comments_enabled INTEGER DEFAULT 1);
 
 CREATE TABLE agentic_session_messages (
   id TEXT PRIMARY KEY,
@@ -322,7 +322,7 @@ CREATE TABLE events (
     metadata TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , status TEXT, meeting_url TEXT, visibility TEXT, cover_image_id TEXT, recurrence_rule TEXT, calendar_id TEXT, is_deleted INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, attendee_count INTEGER DEFAULT 0, is_pinned TEXT, source TEXT, dek TEXT);
+  , status TEXT, meeting_url TEXT, visibility TEXT, cover_image_id TEXT, recurrence_rule TEXT, calendar_id TEXT, is_deleted INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, attendee_count INTEGER DEFAULT 0, is_pinned TEXT, source TEXT, dek TEXT, comments_enabled INTEGER DEFAULT 1);
 
 CREATE TABLE external_contexts (
   id TEXT PRIMARY KEY,
@@ -410,7 +410,7 @@ CREATE TABLE forms (
     workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, metadata TEXT, status TEXT, settings TEXT);
+  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, metadata TEXT, status TEXT, settings TEXT, comments_enabled INTEGER DEFAULT 1);
 
 CREATE TABLE goals (
     id TEXT PRIMARY KEY,
@@ -426,7 +426,7 @@ CREATE TABLE goals (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0);
+  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0, comments_enabled INTEGER DEFAULT 1);
 
 CREATE TABLE ideas (
     id TEXT PRIMARY KEY,
@@ -444,7 +444,7 @@ CREATE TABLE ideas (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT, format TEXT, is_public INTEGER DEFAULT 0, is_encrypted INTEGER DEFAULT 0, is_agentic INTEGER DEFAULT 0, dek TEXT, article TEXT, crdt TEXT, attachments TEXT, parent_note_id TEXT, status TEXT);
+  , project_id TEXT, metadata TEXT, format TEXT, is_public INTEGER DEFAULT 0, is_encrypted INTEGER DEFAULT 0, is_agentic INTEGER DEFAULT 0, dek TEXT, article TEXT, crdt TEXT, attachments TEXT, parent_note_id TEXT, status TEXT, comments_enabled INTEGER DEFAULT 1);
 
 CREATE TABLE join_requests (
     id TEXT PRIMARY KEY,
@@ -854,7 +854,8 @@ CREATE TABLE totp_secrets (
     account TEXT NOT NULL,
     encrypted_secret TEXT NOT NULL,
     metadata TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    comments_enabled INTEGER DEFAULT 1
   );
 
 CREATE TABLE two_factor (
@@ -954,7 +955,8 @@ CREATE TABLE vault_items (
     cardholder_name TEXT,
     card_expiry TEXT,
     card_cvv TEXT,
-    card_pin TEXT
+    card_pin TEXT,
+    comments_enabled INTEGER DEFAULT 1
   );
 
 CREATE TABLE `verification` (
@@ -990,7 +992,8 @@ CREATE TABLE workflows (
   surfaces TEXT DEFAULT '["web","mcp","api"]',
   triggers TEXT DEFAULT '[]',
   created_at TEXT,
-  updated_at TEXT
+  updated_at TEXT,
+  comments_enabled INTEGER DEFAULT 1
 );
 
 CREATE TABLE workspace_members (
@@ -1024,7 +1027,7 @@ CREATE TABLE workspaces (
     metadata TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , title TEXT, owner_id TEXT, summary TEXT, status TEXT, visibility TEXT, parent_project_id TEXT, kind TEXT, dek TEXT);
+  , title TEXT, owner_id TEXT, summary TEXT, status TEXT, visibility TEXT, parent_project_id TEXT, kind TEXT, dek TEXT, comments_enabled INTEGER DEFAULT 1);
 
 -- ==========================================
 -- INDEXES (88)

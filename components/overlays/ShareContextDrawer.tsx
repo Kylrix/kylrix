@@ -21,6 +21,7 @@ import { LocalEngine } from '@/lib/services/LocalEngine';
 import { account } from '@/lib/data';
 import { getPublicProductName } from '@/lib/config/product-client';
 import { exportToMarkdown, exportToICS } from '@/lib/utils/export';
+import { getObjectCommentsStateAction, setObjectCommentsEnabledAction } from '@/lib/actions/comments';
 import toast from 'react-hot-toast';
 
 export interface ShareContextData {
@@ -270,6 +271,40 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
   const [shareLive, setShareLive] = useState<boolean>(true);
   const [methodOrder, setMethodOrder] = useState<string[]>(['copy', 'copyText', 'download', 'whatsapp', 'telegram', 'x', 'zup', 'native']);
   const [showQR, setShowQR] = useState(false);
+  const [commentsState, setCommentsState] = useState<{ enabled: boolean; canModerate: boolean } | null>(null);
+  const [isTogglingComments, setIsTogglingComments] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!resourceId) {
+      setCommentsState(null);
+      return () => { active = false; };
+    }
+    getObjectCommentsStateAction({ resourceType, resourceId })
+      .then((next) => {
+        if (active) setCommentsState({ enabled: Boolean(next.enabled), canModerate: Boolean(next.canModerate) });
+      })
+      .catch(() => {
+        if (active) setCommentsState(null);
+      });
+    return () => { active = false; };
+  }, [resourceType, resourceId]);
+
+  const handleToggleComments = async () => {
+    if (!commentsState || isTogglingComments) return;
+    const next = !commentsState.enabled;
+    setIsTogglingComments(true);
+    setCommentsState((prev) => (prev ? { ...prev, enabled: next } : prev));
+    try {
+      await setObjectCommentsEnabledAction({ resourceType, resourceId, enabled: next });
+      toast.success(next ? 'Comments enabled' : 'Comments disabled');
+    } catch (err: any) {
+      setCommentsState((prev) => (prev ? { ...prev, enabled: !next } : prev));
+      toast.error(err?.message || 'Could not update comments');
+    } finally {
+      setIsTogglingComments(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -781,8 +816,43 @@ export function ShareContextDrawer({ data: propsData, onClose: propsOnClose }: {
         </div>
       )}
 
+      {/* Comments permission */}
+      {commentsState?.canModerate && (
+        <div className="px-6 pt-4 shrink-0">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#0A0908] border border-white/10 px-3.5 py-3">
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-white block">Allow comments</span>
+              <p className="text-[11px] text-white/40 m-0 mt-0.5 leading-relaxed">
+                {commentsState.enabled
+                  ? 'People with the link can comment on this item.'
+                  : 'Comments are turned off for this item.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={commentsState.enabled}
+              aria-label="Allow comments on this shared item"
+              onClick={() => void handleToggleComments()}
+              disabled={isTogglingComments}
+              className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
+                commentsState.enabled
+                  ? 'bg-[#10B981] border-[#10B981]'
+                  : 'bg-white/10 border-white/15'
+              }`}
+            >
+              <span
+                className={`absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow transition-transform ${
+                  commentsState.enabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Footer Status */}
-      <div className="px-6 pt-4 mt-auto flex items-center justify-center gap-2 text-[11px] text-white/40 border-t border-white/5 font-sans shrink-0">
+      <div className="px-6 pt-4 mt-auto flex items-center justify-center gap-2 text-[11px] text-white/40 border-t border-white/5 shrink-0">
         <Globe size={13} className="text-[#10B981]" />
         <span>Anyone with this link can view this {resourceType}</span>
       </div>

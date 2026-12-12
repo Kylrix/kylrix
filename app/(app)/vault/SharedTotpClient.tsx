@@ -16,6 +16,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Shield, Copy, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { SharedWorkspaceBar } from '@/components/common/SharedWorkspaceBar';
 import { getPublicProductName } from '@/lib/config/product-client';
+import ObjectComments from '@/components/comments/ObjectComments';
 
 interface SharedTotpClientProps {
   totpId: string;
@@ -457,6 +458,11 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
           </a>
         </div>
       </div>
+      {!state.isTemp && (
+        <div className="w-full max-w-[400px] mt-8">
+          <ObjectComments resourceType="totp" resourceId={totpId} />
+        </div>
+      )}
       <style>{styles}</style>
     </div>
   );
