@@ -16,6 +16,8 @@ import {
   ArrowUpCircle,
   Clock,
   KeyRound,
+  RefreshCw,
+  CheckCircle2,
 } from 'lucide-react';
 import { RememberUnlockSettings } from '@/components/settings/RememberUnlockSettings';
 import { AgentByokSettings } from '@/components/settings/AgentByokSettings';
@@ -26,6 +28,8 @@ import { formatDateWithFallback } from '@/lib/date-utils';
 import { useAppwriteVault } from '@/context/appwrite-context';
 import { useAuth } from '@/lib/auth';
 import { useDevMode } from '@/lib/dev-mode';
+import { useSudo } from '@/context/SudoContext';
+import { getMasterpassSyncStatusAction } from '@/lib/actions/secure-ops';
 import { toast } from 'react-hot-toast';
 
 function BareBonesMasterpassUnlock() {
@@ -487,6 +491,112 @@ function Row({
   );
 }
 
+type MasterpassSyncStatus = {
+  hasVault: boolean;
+  hasCredential: boolean;
+  synced: boolean;
+};
+
+/**
+ * Dual-use password: the vault master password doubles as the account
+ * sign-in password. It is always on; this section is purely informational
+ * until the credential row needs syncing.
+ */
+function AccountPasswordSection() {
+  const { requestSudo } = useSudo();
+  const [status, setStatus] = useState<MasterpassSyncStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = React.useCallback(async () => {
+    try {
+      setStatus(await getMasterpassSyncStatusAction());
+    } catch {
+      setStatus(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const synced = Boolean(status?.synced);
+  const hasVault = Boolean(status?.hasVault);
+  const canSync = hasVault && !synced;
+
+  const title = loading
+    ? 'Checking account password…'
+    : !status
+      ? 'Account password status unavailable'
+      : synced
+        ? 'Sign-in password synced'
+        : hasVault
+          ? 'Sign-in password not synced'
+          : 'No vault password yet';
+
+  const meta = loading
+    ? 'Comparing your vault password with your sign-in password.'
+    : !status
+      ? 'Reconnect to check whether your sign-in password matches your vault.'
+      : synced
+        ? 'Your vault password and account password are the same. Nothing to do.'
+        : hasVault
+          ? 'Confirm your master password once to make it your sign-in password.'
+          : 'Set up a vault password first; it becomes your sign-in password too.';
+
+  return (
+    <Section title="Account password">
+      <Row
+        icon={<KeyRound className="w-4 h-4" />}
+        title="One password for vault and sign-in"
+        meta="The password that unlocks your vault is the same one that signs you in. Always on — it cannot be turned off."
+        trailing={
+          <span className="shrink-0 text-[10px] font-bold text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+            Always on
+          </span>
+        }
+      />
+      <Row
+        icon={
+          synced ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          ) : (
+            <ShieldAlert className="w-4 h-4 text-amber-400" />
+          )
+        }
+        title={title}
+        meta={meta}
+        trailing={
+          loading ? (
+            <RefreshCw className="w-4 h-4 animate-spin text-white/30 shrink-0" />
+          ) : synced ? (
+            <span className="shrink-0 text-[10px] font-bold text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+              Synced
+            </span>
+          ) : canSync ? (
+            <button
+              type="button"
+              onClick={() =>
+                requestSudo({
+                  intent: 'sync-password',
+                  purpose:
+                    'Confirm your master password to make it your account sign-in password. Only the master password can complete this sync.',
+                  forcePrompt: true,
+                  onSuccess: () => void load(),
+                })
+              }
+              className="shrink-0 py-1.5 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer border border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1] hover:bg-[#6366F1]/20 transition-all"
+            >
+              Unlock to sync
+            </button>
+          ) : null
+        }
+      />
+    </Section>
+  );
+}
+
 export function SecurityTab({
   isUnlocked,
   hasMasterpass,
@@ -725,6 +835,8 @@ export function SecurityTab({
           />
         )}
       </Section>
+
+      <AccountPasswordSection />
 
       {/* First-principles direct unlock diagnostic */}
       {devMode && <BareBonesMasterpassUnlock />}

@@ -14,7 +14,8 @@ import { useUnlockOnDemand } from '@/hooks/useUnlockOnDemand';
 interface SudoOptions {
     onSuccess: () => void;
     onCancel?: () => void;
-    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass";
+    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm" | "sync-password";
+    purpose?: string;
     forcePrompt?: boolean;
     /**
      * Navigation / tab / open-surface auto prompts.
@@ -26,7 +27,7 @@ interface SudoOptions {
 interface SudoContextType {
     requestSudo: (options: SudoOptions) => void;
     promptSudo: (
-        intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass",
+        intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm" | "sync-password",
         forcePrompt?: boolean,
         auto?: boolean
     ) => Promise<boolean>;
@@ -144,7 +145,9 @@ export function SudoProvider({ children }: { children: ReactNode }) {
             options.intent !== "upgrade" &&
             options.intent !== "change-masterpass" &&
             options.intent !== "initialize" &&
-            options.intent !== "reset"
+            options.intent !== "reset" &&
+            options.intent !== "confirm" &&
+            options.intent !== "sync-password"
         ) {
             options.onSuccess();
             return;
@@ -170,13 +173,13 @@ export function SudoProvider({ children }: { children: ReactNode }) {
     }, [isUnlocked, canSilentUnlock, trySilentUnlock]);
 
     const promptSudo = useCallback((
-        intent: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" = "unlock",
+        intent: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm" | "sync-password" = "unlock",
         forcePrompt = false,
         auto = false
     ) => {
         if (auto && unlockOnDemandRef.current) return Promise.resolve(false);
 
-        if (isUnlocked && !forcePrompt && intent !== "upgrade" && intent !== "change-masterpass" && intent !== "reset") return Promise.resolve(true);
+        if (isUnlocked && !forcePrompt && intent !== "upgrade" && intent !== "change-masterpass" && intent !== "reset" && intent !== "confirm" && intent !== "sync-password") return Promise.resolve(true);
 
         const openPrompt = () => new Promise<boolean>((resolve) => {
             setSudoPromise({ resolve });
@@ -249,11 +252,12 @@ export function SudoProvider({ children }: { children: ReactNode }) {
                 onSuccess={() => successRef.current()}
                 onCancel={() => cancelRef.current()}
                 intent={pendingAction?.intent}
+                purpose={pendingAction?.purpose}
                 app={sudoApp}
             />,
             { key: 'sudo', width: 420 },
         );
-    }, [isSudoOpen, isDesktop, pendingAction?.intent, sudoApp, openRightRail, closeRightRail]);
+    }, [isSudoOpen, isDesktop, pendingAction?.intent, pendingAction?.purpose, sudoApp, openRightRail, closeRightRail]);
 
     const contextValue = useMemo<SudoContextType>(
         () => ({ requestSudo, promptSudo, isUnlocked, hasMasterpass, hasPasskey, unlockOnDemand }),
@@ -270,6 +274,7 @@ export function SudoProvider({ children }: { children: ReactNode }) {
                     onSuccess={handleSuccess}
                     onCancel={handleCancel}
                     intent={pendingAction?.intent}
+                    purpose={pendingAction?.purpose}
                     app={sudoApp}
                 />
             )}

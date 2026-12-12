@@ -883,6 +883,17 @@ export async function syncMasterpassToAccountPasswordAction(payload: {
   });
 }
 
+/**
+ * Read-only sync probe for Settings. Marker-based (SHA-256 only), so it never
+ * triggers an Argon2 unwrap or a password verification.
+ */
+export async function getMasterpassSyncStatusAction() {
+  const actor = await getActor();
+  if (!actor?.$id) throw new Error('Unauthorized');
+  const { getMasterpassSyncStatus } = await import('@/lib/security/masterpass-account-sync');
+  return getMasterpassSyncStatus(actor.$id);
+}
+
 export async function upgradeKeychainToArgonAction(payload: {
   userId: string;
   wrappedKey: string;

@@ -30,7 +30,9 @@ interface SudoModalProps {
     onSuccess: () => void;
     onCancel?: () => void;
     onClose?: () => void;
-    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm";
+    intent?: "unlock" | "initialize" | "reset" | "upgrade" | "change-masterpass" | "confirm" | "sync-password";
+    /** Optional one-line reminder of why the gate was opened. */
+    purpose?: string;
     app?: KylrixApp;
     /**
      * push — desktop native right rail (default on md+).
@@ -69,6 +71,7 @@ export default function SudoModal({
     onCancel,
     onClose,
     intent,
+    purpose,
     app = "note",
     presentation: presentationProp}: SudoModalProps) {
     const { setIsDrawerOpen } = useDrawerState();
@@ -382,6 +385,11 @@ export default function SudoModal({
                     // even if the vault is already unlocked or managed-unlock
                     // would otherwise satisfy an `unlock` intent.
                     setMode("password");
+                } else if (intent === "sync-password") {
+                    // Syncing the account password needs the actual master
+                    // password; passkeys and managed unlock carry no password
+                    // to mirror, so they must not satisfy this gate.
+                    setMode("password");
                 } else if (pending) {
                     setMode("password");
                 } else if (passkeyAllowed && usePasskeysByDefault) {
@@ -398,7 +406,8 @@ export default function SudoModal({
                     intent !== "change-masterpass" &&
                     intent !== "initialize" &&
                     intent !== "reset" &&
-                    intent !== "confirm"
+                    intent !== "confirm" &&
+                    intent !== "sync-password"
                 ) {
                     passkeyTriggeredRef.current = true;
                     // Run async to avoid blocking
@@ -449,8 +458,8 @@ export default function SudoModal({
             void import('@/lib/security/enclave').then(({ SecurityEnclave }) => SecurityEnclave.hydrateFromRemote(user.$id, { force: true }).catch(() => {}));
             // Still attempt unlock if password provided — decouple from stale probe (masterpass-crypto SoT). Only redirect to setup if unlock+verified zero rows.
             if (!password) {
-                // A confirmation gate must never fall through to vault setup.
-                if (intent === "confirm") return;
+                // Confirmation and sync gates must never fall through to vault setup.
+                if (intent === "confirm" || intent === "sync-password") return;
                 handleRedirectToVaultSetup();
                 return;
             }
@@ -489,6 +498,27 @@ export default function SudoModal({
                     }
                 } catch (syncErr) {
                     console.warn('[SudoModal] Password sync to Better Auth warning:', syncErr);
+                }
+
+                if (intent === "sync-password") {
+                    // Only a real master password can be mirrored to the
+                    // sign-in credential; this branch is unreachable from the
+                    // passkey or managed paths by design.
+                    try {
+                        const { syncMasterpassToAccountPassword } = await import('@/lib/actions/client-ops');
+                        const result = await syncMasterpassToAccountPassword(user.$id, password);
+                        if (result?.success) {
+                            toast.success(
+                                result.changed
+                                    ? 'Account password synced'
+                                    : 'Account password already synced',
+                            );
+                        } else {
+                            toast.error('Password verified, but the account sync did not complete');
+                        }
+                    } catch (syncErr: any) {
+                        toast.error(syncErr?.message || 'Password verified, but the account sync failed');
+                    }
                 }
 
                 // IF MIGRATING: Don't call handleSuccessWithSync yet.
@@ -1126,6 +1156,15 @@ export default function SudoModal({
                                             A previous cryptographic transition was interrupted. Please enter your master password to stabilize and finalize your T5 Core upgrade.
                                         </p>
                                     </div>
+                                </div>
+                            )}
+
+                            {purpose && (
+                                <div className="p-3 bg-[#6366F1]/5 border border-[#6366F1]/20 rounded-xl flex gap-2.5 items-start">
+                                    <Shield className="w-4 h-4 text-[#A5B4FC] mt-0.5 shrink-0" />
+                                    <p className="text-[11px] font-semibold text-white/60 leading-relaxed">
+                                        {purpose}
+                                    </p>
                                 </div>
                             )}
 

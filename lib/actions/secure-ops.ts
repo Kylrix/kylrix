@@ -126,6 +126,7 @@ import {
   getProfilePicturePreviewSecure,
   getObjectsByParentSecure,
   syncMasterpassToAccountPasswordAction,
+  getMasterpassSyncStatusAction,
   upgradeKeychainToArgonAction,
   createStandaloneTagSecure,
   toggleTaskReminderSecure,
@@ -299,6 +300,7 @@ export {
   getProfilePicturePreviewSecure,
   getObjectsByParentSecure,
   syncMasterpassToAccountPasswordAction,
+  getMasterpassSyncStatusAction,
   upgradeKeychainToArgonAction,
   
   createStandaloneTagSecure,
