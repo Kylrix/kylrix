@@ -1069,9 +1069,9 @@ export const ProjectsService = {
     const { addProjectCollaboratorSecure } = await import('@/lib/actions/secure-ops/permissions');
     return addProjectCollaboratorSecure(workspaceId, targetUserId, role === 'member' ? 'editor' : role);
   },
-  async rotateInviteCode(workspaceId: string, explicitCode?: string): Promise<any> {
+  async rotateInviteCode(workspaceId: string): Promise<any> {
     const { rotateWorkspaceInviteCodeSecure } = await import('@/lib/actions/secure-ops/projects');
-    return rotateWorkspaceInviteCodeSecure(workspaceId, undefined, explicitCode);
+    return rotateWorkspaceInviteCodeSecure(workspaceId);
   },
   async listProjectCollaborators(workspaceId: string): Promise<any> {
     const { getResourceCollaboratorsSecure } = await import('@/lib/actions/secure-ops');

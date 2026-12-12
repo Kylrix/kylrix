@@ -9,13 +9,15 @@ import {
 import { UsersService } from '@/lib/services/users';
 import { getProductName } from '@/lib/config/product';
 import { recordTeamAuditEvent } from '@/lib/services/internal/team-audit';
+import { notificationAppBaseUrl } from '@/lib/notifications/urls';
 
 /**
  * Universal collaboration layer.
  * Collaborators attach to any resource via the polymorphic `collaborators`
  * table (resource_type + resource_id), so notes, goals, events, forms, vault
  * items, flows and workspaces all share one invite/accept/remove pipeline.
- * Notifications go to the Kylrix inbox only — never email/Telegram directly.
+ * New invitations land in the recipient's inbox and mailbox; permission-only
+ * adjustments stay silent unless a caller explicitly asks to notify.
  */
 
 export type CollabPermission = 'viewer' | 'editor' | 'admin';
@@ -30,6 +32,7 @@ const RESOURCE_TABLES: Record<string, any> = {
   vault: schema.vaultItems,
   secret: schema.vaultItems,
   credential: schema.vaultItems,
+  totp: schema.totpSecrets,
   workspace: schema.workspaces,
   project: schema.workspaces,
   flow: schema.workflows,
@@ -54,7 +57,7 @@ function normalizePermission(value: unknown): CollabPermission {
   return value === 'admin' || value === 'editor' || value === 'viewer' ? value : 'viewer';
 }
 
-type ResolvedResource = { title: string; ownerId: string | null };
+type ResolvedResource = { title: string; ownerId: string | null; inviteCode: string | null };
 
 async function resolveResource(resourceType: string, resourceId: string): Promise<ResolvedResource | null> {
   const table = RESOURCE_TABLES[resourceType];
@@ -65,10 +68,29 @@ async function resolveResource(resourceType: string, resourceId: string): Promis
     if (!row) return null;
     const ownerId = row.userId || row.creatorId || row.ownerId || null;
     const title = row.title || row.name || '';
-    return { title: String(title || ''), ownerId: ownerId ? String(ownerId) : null };
+    const inviteCode = row.inviteCode ? String(row.inviteCode) : null;
+    return { title: String(title || ''), ownerId: ownerId ? String(ownerId) : null, inviteCode };
   } catch {
     return null;
   }
+}
+
+function collaborationCtaUrl(resourceType: string, resourceId: string, inviteCode?: string | null): string {
+  const base = notificationAppBaseUrl();
+  if (resourceType === 'workspace') {
+    return inviteCode
+      ? `${base}/workspace/${resourceId}/${inviteCode}`
+      : `${base}/settings?tab=workspace`;
+  }
+  if (resourceType === 'note') return `${base}/idea/${resourceId}`;
+  if (resourceType === 'goal') return `${base}/goal/${resourceId}`;
+  return `${base}/app`;
+}
+
+function permissionLabel(permission: CollabPermission): string {
+  if (permission === 'admin') return 'admin';
+  if (permission === 'editor') return 'edit';
+  return 'view';
 }
 
 async function getCollaboratorRow(resourceId: string, userId: string) {
@@ -159,15 +181,12 @@ export async function listResourceCollaborators(input: {
     return { collaborators: [], canManage: false };
   }
 
+  // Resource ids are unique ULIDs and legacy writers used different
+  // resourceType spellings, so only the id is a reliable join key.
   const rows = await db
     .select()
     .from(schema.collaborators)
-    .where(
-      and(
-        eq(schema.collaborators.resourceId, resourceId),
-        eq(schema.collaborators.resourceType, resourceType),
-      ),
-    );
+    .where(eq(schema.collaborators.resourceId, resourceId));
 
   const collaborators = await Promise.all(
     rows.map(async (row) => {
@@ -195,6 +214,10 @@ export async function inviteCollaborator(input: {
   resourceId: string;
   targetUserId: string;
   permission?: CollabPermission;
+  /** Direct adds grant access immediately instead of waiting for acceptance. */
+  autoAccept?: boolean;
+  /** Suppress inbox/email for permission-only adjustments. */
+  silent?: boolean;
 }): Promise<{ success: boolean; error?: string; alreadyCollaborator?: boolean }> {
   const resourceType = normalizeCollabResourceType(input.resourceType);
   const resourceId = String(input.resourceId || '').trim();
@@ -219,25 +242,40 @@ export async function inviteCollaborator(input: {
   const profile = await UsersService.getProfileById(targetUserId).catch(() => null);
   if (!profile) return { success: false, error: 'Recipient not found' };
 
+  // Invite emails for workspaces must carry a working join link.
+  if (resourceType === 'workspace' && !resource.inviteCode) {
+    const code = ulid();
+    await db
+      .update(schema.workspaces)
+      .set({ inviteCode: code, updatedAt: new Date().toISOString() })
+      .where(eq(schema.workspaces.id, resourceId));
+    resource.inviteCode = code;
+  }
+
   const existing = await getCollaboratorRow(resourceId, targetUserId);
   const now = new Date().toISOString();
   let alreadyCollaborator = false;
+  let wasAccepted = false;
 
   if (existing) {
-    alreadyCollaborator =
-      existing.status === 'accepted' && normalizePermission(existing.permission) === permission;
+    // An accepted collaborator changing permission is an adjustment, not a new
+    // invitation: never send them back to pending or ask them to accept again.
+    wasAccepted = existing.status === 'accepted' || Boolean(existing.accepted);
+    const samePermission = normalizePermission(existing.permission) === permission;
+    const nextAccepted = Boolean(input.autoAccept) || wasAccepted;
+    alreadyCollaborator = wasAccepted && samePermission;
     await db
       .update(schema.collaborators)
       .set({
-        resourceType,
         permission,
         inviterId: input.actorId,
-        status: alreadyCollaborator ? existing.status : 'pending',
-        accepted: alreadyCollaborator ? Boolean(existing.accepted) : false,
+        status: nextAccepted ? 'accepted' : 'pending',
+        accepted: nextAccepted,
         invitedAt: existing.invitedAt || now,
       })
       .where(eq(schema.collaborators.id, existing.id));
   } else {
+    const acceptedNow = Boolean(input.autoAccept);
     await db.insert(schema.collaborators).values({
       id: ulid(),
       resourceId,
@@ -245,20 +283,40 @@ export async function inviteCollaborator(input: {
       userId: targetUserId,
       permission,
       inviterId: input.actorId,
-      status: 'pending',
-      accepted: false,
+      status: acceptedNow ? 'accepted' : 'pending',
+      accepted: acceptedNow,
       invitedAt: now,
     });
   }
 
-  if (!alreadyCollaborator) {
+  if (resourceType === 'workspace') {
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    await invalidateResourceCache('workspaces').catch(() => {});
+  }
+
+  if (!alreadyCollaborator && !input.silent) {
     const inviterName = await displayName(input.actorId);
     const label = resource.title || resourceType;
+    const access = permissionLabel(permission);
     await notifyInbox(
       input.actorId,
       targetUserId,
-      `${inviterName} shared “${label}” with you as ${permission}. Open ${getProductName()} to review it.`,
+      `${inviterName} shared “${label}” with you — you can now ${access} it.`,
     );
+    if (!existing || !wasAccepted) {
+      const { notifyUser } = await import('@/lib/services/internal/notify-user');
+      void notifyUser({
+        userId: targetUserId,
+        title: `${inviterName} invited you to “${label}”`,
+        body: `${inviterName} shared “${label}” with you on ${getProductName()}. You have ${permission} access.`,
+        type: 'collaboration',
+        ctaUrl: collaborationCtaUrl(resourceType, resourceId, resource.inviteCode),
+        ctaText: resourceType === 'workspace' ? 'Join workspace' : 'Open',
+        channels: ['email'],
+      }).catch((err: any) =>
+        console.warn('[collaboration] invite email failed:', err?.message || err),
+      );
+    }
   }
 
   void recordTeamAuditEvent({
@@ -290,10 +348,13 @@ export async function removeCollaborator(input: {
       .where(
         and(
           eq(schema.collaborators.resourceId, resourceId),
-          eq(schema.collaborators.resourceType, resourceType),
           eq(schema.collaborators.userId, input.actorId),
         ),
       );
+    if (resourceType === 'workspace') {
+      const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+      await invalidateResourceCache('workspaces').catch(() => {});
+    }
     void recordTeamAuditEvent({
       userId: input.actorId,
       action: 'collaborator.removed',
@@ -317,10 +378,13 @@ export async function removeCollaborator(input: {
     .where(
       and(
         eq(schema.collaborators.resourceId, resourceId),
-        eq(schema.collaborators.resourceType, resourceType),
         eq(schema.collaborators.userId, targetUserId),
       ),
     );
+  if (resourceType === 'workspace') {
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    await invalidateResourceCache('workspaces').catch(() => {});
+  }
   void recordTeamAuditEvent({
     userId: input.actorId,
     action: 'collaborator.removed',
@@ -346,11 +410,15 @@ export async function respondToInvite(input: {
   await db
     .update(schema.collaborators)
     .set({
-      resourceType,
       status: input.accept ? 'accepted' : 'declined',
       accepted: input.accept,
     })
     .where(eq(schema.collaborators.id, row.id));
+
+  if (resourceType === 'workspace') {
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    await invalidateResourceCache('workspaces').catch(() => {});
+  }
 
   void recordTeamAuditEvent({
     userId: input.actorId,

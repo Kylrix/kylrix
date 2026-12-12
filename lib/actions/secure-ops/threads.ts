@@ -58,7 +58,6 @@ async function parentReadableBy(actorId: string, thread: any): Promise<boolean> 
       .from(schema.collaborators)
       .where(and(
         eq(schema.collaborators.resourceId, parentId),
-        eq(schema.collaborators.resourceType, 'project'),
         eq(schema.collaborators.userId, actorId),
       ));
     return collaborators.some((c) => {

@@ -329,9 +329,9 @@ export async function removeProjectCollaborator(projectId: string, userId: strin
   return removeProjectCollaboratorSecure(projectId, userId, jwt);
 }
 
-export async function rotateWorkspaceInviteCode(projectId: string, explicitCode?: string) {
+export async function rotateWorkspaceInviteCode(projectId: string) {
   const jwt = await getJwt();
-  return rotateWorkspaceInviteCodeSecure(projectId, jwt, explicitCode);
+  return rotateWorkspaceInviteCodeSecure(projectId, jwt);
 }
 
 export async function joinWorkspaceByInviteCode(projectId: string, inviteCode: string) {

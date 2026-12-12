@@ -1,5 +1,4 @@
 'use client';
-import { ulid } from '@/lib/utils/ulid';
 
 import React, { useState } from 'react';
 import { Settings, UserPlus, Link2, LogOut, Check, X } from 'lucide-react';
@@ -8,7 +7,7 @@ import { toast } from 'react-hot-toast';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/auth/AuthContext';
-import { ProjectsService } from '@/lib/data';
+import { ensureWorkspaceInviteCodeSecure } from '@/lib/actions/secure-ops';
 
 interface WorkspaceOptionsDrawerProps {
   isOpen: boolean;
@@ -39,11 +38,13 @@ export function WorkspaceOptionsDrawer({
   const handleCopyInviteLink = async () => {
     let code = workspace.inviteCode;
     if (!code) {
-      code = ulid();
-      workspace.inviteCode = code;
-      void ProjectsService.rotateInviteCode(wsId, code).catch((err) => {
-        console.warn('[WorkspaceOptionsDrawer] Failed to sync generated inviteCode:', err);
+      const res = await ensureWorkspaceInviteCodeSecure(wsId).catch((err) => {
+        toast.error(err?.message || 'Only workspace owners and admins can share invite links');
+        return null;
       });
+      if (!res?.inviteCode) return;
+      code = res.inviteCode;
+      workspace.inviteCode = code;
     }
 
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kylrix.space';

@@ -1,5 +1,4 @@
 'use client';
-import { ulid } from '@/lib/utils/ulid';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
@@ -57,9 +56,10 @@ import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { listPats, revokePat } from '@/lib/actions/client-ops';
 import { CreatePatDrawer } from '@/components/settings/CreatePatDrawer';
 import UserSearch from '@/components/UserSearch';
+import { listSharedWithMeSecure, respondToCollaborationInviteSecure } from '@/lib/actions/collaboration';
 import { IdentityAvatar } from '@/components/common/IdentityBadge';
 import { LocalEngine } from '@/lib/services/LocalEngine';
-import { acceptProjectInviteSecure } from '@/lib/actions/secure-ops';
+import { acceptProjectInviteSecure, ensureWorkspaceInviteCodeSecure } from '@/lib/actions/secure-ops';
 
 export function WorkspaceTab() {
   const { activeWorkspace, refreshWorkspaces, updateWorkspacePrivacyMode } = useWorkspace();
@@ -132,9 +132,20 @@ export function WorkspaceTab() {
 
     setLoadingGlobalInvites(true);
     try {
-      const remoteProjects = await ProjectsService.fetchRemoteProjects();
-      const invites = remoteProjects.filter((p: any) => p.isPending || p.collabStatus === 'pending');
-      const requests = remoteProjects.filter((p: any) => p.isRequested || p.collabStatus === 'requested');
+      const res = await listSharedWithMeSecure();
+      const entries = res.success ? res.data : [];
+      const invites = entries
+        .filter((entry: any) => entry.resourceType === 'workspace' && entry.status !== 'accepted' && entry.status !== 'declined')
+        .map((entry: any) => ({
+          $id: entry.resourceId,
+          id: entry.resourceId,
+          title: entry.title || 'Workspace',
+          permission: entry.permission,
+          role: entry.permission,
+          collabStatus: 'pending',
+          invitedAt: entry.invitedAt,
+        }));
+      const requests: any[] = [];
 
       setGlobalInvites(invites);
       setGlobalRequests(requests);
@@ -177,7 +188,11 @@ export function WorkspaceTab() {
     if (!project?.$id || !user?.$id) return;
     setProcessingInviteId(project.$id);
     try {
-      await ProjectsService.removeCollaborator(project.$id, user.$id);
+      await respondToCollaborationInviteSecure({
+        resourceType: 'workspace',
+        resourceId: project.$id,
+        accept: false,
+      });
       toast.success(`Declined invite to "${project.title}"`);
       void refreshWorkspaces();
       void loadGlobalInvitesAndRequests();
@@ -293,15 +308,15 @@ export function WorkspaceTab() {
       let rows: any[] = [];
       if (data) {
         let code = data.inviteCode || activeWorkspace.inviteCode;
-        if (!code) {
-          // If empty, generate code on the fly, first to local sync engine, then rapidly syncing
-          code = ulid();
-          data.inviteCode = code;
-          void ProjectsService.rotateInviteCode(activeWorkspace.id, code).catch((err) => {
-            console.warn('[WorkspaceTab] Failed to sync generated inviteCode:', err);
-          });
+        if (!code && isOwnerOrAdmin) {
+          // The join link must carry the code the server actually stored.
+          const ensured = await ensureWorkspaceInviteCodeSecure(activeWorkspace.id).catch(() => null);
+          if (ensured?.inviteCode) {
+            code = ensured.inviteCode;
+            data.inviteCode = code;
+          }
         }
-        setInviteCode(code);
+        if (code) setInviteCode(code);
         setProject(data);
         setTitle(data.title || '');
         setSummary(data.summary || '');
@@ -351,14 +366,18 @@ export function WorkspaceTab() {
   const handleCopyInviteLink = async () => {
     let code = inviteCode || activeWorkspace?.inviteCode || '';
     if (!code) {
-      code = ulid();
+      const ensured = await ensureWorkspaceInviteCodeSecure(activeWorkspace.id).catch((err) => {
+        toast.error(err?.message || 'Failed to create invite link');
+        return null;
+      });
+      if (!ensured?.inviteCode) return;
+      code = ensured.inviteCode;
       setInviteCode(code);
       if (_project) {
         const updated = { ..._project, inviteCode: code };
         setProject(updated);
         void LocalEngine.cacheSet(`ws_details_${activeWorkspace.id}`, { project: updated, collaborators });
       }
-      void ProjectsService.rotateInviteCode(activeWorkspace.id, code);
     }
     const url = getInviteUrl(code);
     try {
@@ -374,15 +393,16 @@ export function WorkspaceTab() {
   const handleRotateInviteCode = async () => {
     if (!isOwnerOrAdmin || rotatingInviteCode) return;
     setRotatingInviteCode(true);
-    const newCode = ulid();
-    setInviteCode(newCode);
-    if (_project) {
-      const updated = { ..._project, inviteCode: newCode };
-      setProject(updated);
-      void LocalEngine.cacheSet(`ws_details_${activeWorkspace.id}`, { project: updated, collaborators });
-    }
     try {
-      await ProjectsService.rotateInviteCode(activeWorkspace.id, newCode);
+      const result = await ProjectsService.rotateInviteCode(activeWorkspace.id);
+      const newCode = result?.inviteCode;
+      if (!newCode) throw new Error('Failed to rotate invite link');
+      setInviteCode(newCode);
+      if (_project) {
+        const updated = { ..._project, inviteCode: newCode };
+        setProject(updated);
+        void LocalEngine.cacheSet(`ws_details_${activeWorkspace.id}`, { project: updated, collaborators });
+      }
       toast.success('Invite link rotated! Old link is now expired.');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to rotate invite link');

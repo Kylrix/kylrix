@@ -183,7 +183,7 @@ async function accessibleWorkspaceIds(userId: string): Promise<string[]> {
   const collab = await db
     .select({ id: schema.collaborators.resourceId })
     .from(schema.collaborators)
-    .where(and(inArray(schema.collaborators.userId, allIds), eq(schema.collaborators.resourceType, 'project')))
+    .where(and(inArray(schema.collaborators.userId, allIds), inArray(schema.collaborators.resourceType, ['project', 'workspace'])))
     .limit(2_000)
     .catch(() => [] as Array<{ id: string }>);
   return Array.from(new Set([...owned.map((r) => r.id), ...collab.map((r) => r.id)])).filter(Boolean);

@@ -1856,7 +1856,6 @@ export const ApiResources = {
       tableId: KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
       queries: [
         Query.equal('userId', actor.userId),
-        Query.equal('resourceType', 'project'),
         Query.equal('status', 'accepted'),
         Query.limit(Math.min(100, Math.max(1, limit))),
       ],
@@ -1934,7 +1933,7 @@ export const ApiResources = {
 
   async addWorkspaceCollaborator(actor: ApiActor, workspaceId: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
-    await this.getWorkspace(actor, workspaceId);
+    const workspace = await this.getWorkspace(actor, workspaceId);
     const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
     const canManage = await verifyProjectPermission(workspaceId, actor.userId, 'admin').catch(() => false);
     if (!canManage) forbidden('Only workspace owners and admins can manage collaborators');
@@ -1956,7 +1955,6 @@ export const ApiResources = {
       tableId: COLLABORATORS_TABLE,
       queries: [
         Query.equal('resourceId', workspaceId),
-        Query.equal('resourceType', 'project'),
         Query.equal('userId', targetUserId),
       ],
     }).catch(() => ({ rows: [] as any[] }));
@@ -1987,7 +1985,7 @@ export const ApiResources = {
       rowId: ulid(),
       data: {
         resourceId: workspaceId,
-        resourceType: 'project',
+        resourceType: 'workspace',
         userId: targetUserId,
         permission,
         inviterId: actor.userId,
@@ -1999,6 +1997,25 @@ export const ApiResources = {
         Permission.read(Role.user(targetUserId)),
       ],
     });
+
+    void import('@/lib/services/internal/notify-user')
+      .then(async ({ notifyUser }) => {
+        const { notificationAppBaseUrl } = await import('@/lib/notifications/urls');
+        const base = notificationAppBaseUrl();
+        const joinUrl = workspace.inviteCode
+          ? `${base}/workspace/${workspaceId}/${workspace.inviteCode}`
+          : `${base}/settings?tab=workspace`;
+        await notifyUser({
+          userId: targetUserId,
+          title: `You were added to “${workspace.title}”`,
+          body: `You now have ${permission} access to the workspace “${workspace.title}”.`,
+          type: 'collaboration',
+          ctaUrl: joinUrl,
+          ctaText: 'Open workspace',
+          channels: ['email'],
+        });
+      })
+      .catch(() => {});
 
     return {
       id: (created as any).$id,
@@ -2018,7 +2035,6 @@ export const ApiResources = {
       tableId: KYLRIX_CONFIG.TABLES.FLOW.COLLABORATORS || 'Collaborators',
       queries: [
         Query.equal('resourceId', workspaceId),
-        Query.equal('resourceType', 'project'),
       ],
     }).catch(() => ({ rows: [] as any[] }));
 
@@ -3108,7 +3124,7 @@ export const ApiResources = {
   async listWorkspaceProjects(actor: ApiActor, workspaceId: string, _limit = 25) {
     requireScope(actor, 'workspaces:read');
     await assertActorFeatureAccess(actor.userId, 'projects');
-    await this.getWorkspace(actor, workspaceId);
+    const workspace = await this.getWorkspace(actor, workspaceId);
     const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
     const canView = await verifyProjectPermission(workspaceId, actor.userId, 'viewer');
     if (!canView) forbidden('Insufficient permissions on workspace');
@@ -3140,7 +3156,7 @@ export const ApiResources = {
   async attachObjectToWorkspace(actor: ApiActor, workspaceId: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
     requireScope(actor, 'objects:write');
-    await this.getWorkspace(actor, workspaceId);
+    const workspace = await this.getWorkspace(actor, workspaceId);
     const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
     const canEdit = await verifyProjectPermission(workspaceId, actor.userId, 'editor').catch(() => false);
     if (!canEdit) forbidden('Insufficient permissions on workspace');

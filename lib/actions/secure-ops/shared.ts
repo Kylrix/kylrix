@@ -63,36 +63,21 @@ export const isViewerTokenValid = (token: string) => {
 
 export type PermissionLevel = 'viewer' | 'editor' | 'admin';
 
-function resolveCollaboratorTypeFilter(tableId?: string) {
-  if (!tableId) return null;
-  if (tableId === 'ideas' || tableId === 'notes') {
-    return q.equal('resourceType', 'note');
-  }
-  if (tableId === 'projects' || tableId === 'workspaces') {
-    return q.equal('resourceType', 'project');
-  }
-  if (tableId === 'events') {
-    return q.equal('resourceType', 'event');
-  }
-  if (tableId === 'forms') {
-    return q.equal('resourceType', 'form');
-  }
-  if (tableId === 'credentials' || tableId === 'vault_items') {
-    return q.equal('resourceType', 'secret');
-  }
-  if (tableId === 'totpSecrets' || tableId === 'totp_secrets') {
-    return q.equal('resourceType', 'totp');
-  }
-  if (tableId === 'tasks' || tableId === 'goals') {
-    return q.equal('resourceType', 'task');
-  }
-  return null;
-}
-
 export interface PermissionChangeInput {
   userId: string;
   resourceId: string;
-  resourceType: 'note' | 'task' | 'project' | 'secret' | 'totp';
+  resourceType:
+    | 'note'
+    | 'goal'
+    | 'task'
+    | 'project'
+    | 'workspace'
+    | 'event'
+    | 'form'
+    | 'vault'
+    | 'secret'
+    | 'totp'
+    | 'flow';
   resourceTitle: string;
   targetUserId: string;
   targetEmail?: string;
@@ -292,19 +277,13 @@ export async function verifyResourcePermissionSecure(params: {
   if (actorId && rowId) {
     try {
       const tables = systemTables();
-      const resourceTypeFilter = resolveCollaboratorTypeFilter(tableId);
-      const collabQueries = [
-        q.equal('resourceId', rowId),
-        q.equal('userId', actorId),
-      ] as any[];
-      if (resourceTypeFilter) {
-        collabQueries.push(resourceTypeFilter);
-      }
-      
+      // Resource ids are globally unique ULIDs, and legacy writers disagreed on
+      // resourceType ('workspace' vs 'project', 'goal' vs 'task', 'vault' vs
+      // 'secret'). Filtering by id alone is the only vocabulary-proof lookup.
       const collabsRes = await tables.listRows({
         databaseId: 'turso',
         tableId: 'collaborators',
-        queries: collabQueries
+        queries: [q.equal('resourceId', rowId), q.equal('userId', actorId)] as any[],
       });
       
       if (collabsRes.rows.length > 0) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Lock, ArrowRight, UserPlus, LogIn } from 'lucide-react';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -30,15 +30,18 @@ export default function WorkspaceInvitePage() {
     isUnauthenticated?: boolean;
   } | null>(null);
   const [loading, setLoading] = useState(true);
-  const inFlightRef = useRef(false);
 
   useEffect(() => {
     if (!id || !inviteCode) {
       router.replace('/app');
       return;
     }
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
+
+    // Re-runs after sign-in: never leave the visitor stranded on the
+    // "sign in" card once the session exists.
+    let cancelled = false;
+    setLoading(true);
+    setDeniedInfo(null);
 
     void (async () => {
       try {
@@ -52,8 +55,9 @@ export default function WorkspaceInvitePage() {
         } catch {}
 
         if (!jwt && (!user || user.$id === 'guest')) {
+          if (cancelled) return;
           setDeniedInfo({
-            message: 'Please sign in to join this workspace.',
+            message: 'Please sign in to join this workspace. The invite link stays valid.',
             isUnauthenticated: true,
           });
           setLoading(false);
@@ -61,6 +65,7 @@ export default function WorkspaceInvitePage() {
         }
 
         const res = await joinWorkspaceByInviteCodeSecure(id, inviteCode, jwt);
+        if (cancelled) return;
 
         if (res.success && res.workspace) {
           try {
@@ -92,11 +97,24 @@ export default function WorkspaceInvitePage() {
           return;
         }
 
+        if ((res as any).requiresAuth) {
+          setDeniedInfo({
+            message: 'Sign in to join this workspace. The invite link stays valid.',
+            isUnauthenticated: true,
+          });
+          setLoading(false);
+          return;
+        }
+
         setDeniedInfo({
-          message: 'Invalid or expired invite link. Please ask the owner for a new invite link.',
+          message:
+            res.error === 'Workspace not found'
+              ? 'This workspace no longer exists.'
+              : 'Invalid or expired invite link. Please ask the owner for a new invite link.',
         });
         setLoading(false);
       } catch (err: any) {
+        if (cancelled) return;
         console.error('[WorkspaceInvitePage] Error joining workspace:', err);
         setDeniedInfo({
           message: err?.message || 'Invalid or expired invite link. Please ask the owner for a new invite link.',
@@ -104,6 +122,10 @@ export default function WorkspaceInvitePage() {
         setLoading(false);
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, inviteCode, user, setActiveWorkspaceId, registerSharedWorkspace, refreshWorkspaces, router]);
 
   const handleReturnToApp = () => {

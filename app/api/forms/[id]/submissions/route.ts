@@ -57,7 +57,6 @@ export async function GET(
         .where(
           and(
             eq(schema.collaborators.resourceId, form.workspaceId),
-            eq(schema.collaborators.resourceType, 'project'),
             eq(schema.collaborators.userId, actorId),
           ),
         );

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X, ArrowLeft, Trash2, ChevronDown, ShieldCheck, Link, Copy, Check, Info } from 'lucide-react';
 import { useDrawerState } from '@/components/ui/DrawerStateContext';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
-import { grantPermissionSecure, getResourceCollaboratorsSecure, revokePermissionSecure, PermissionLevel } from '@/lib/actions/secure-ops';
+import { ensureWorkspaceInviteCodeSecure, grantPermissionSecure, getResourceCollaboratorsSecure, revokePermissionSecure, PermissionLevel } from '@/lib/actions/secure-ops';
 import UserSearch from '@/components/UserSearch';
 import { useAuth } from '@/context/auth/AuthContext';
 import { account } from '@/lib/data';
@@ -132,7 +132,8 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
 
   // Dynamic Invite Link parameters
   const [copiedLink, setCopiedLink] = useState(false);
-  const [showInviteSection, setShowInviteSection] = useState(false);
+  const [showInviteSection, setShowInviteSection] = useState(true);
+  const [joinInviteUrl, setJoinInviteUrl] = useState('');
   
   // Edit specific collaborator state
   const [editingCollaborator, setEditingCollaborator] = useState<any | null>(null);
@@ -159,13 +160,35 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
 
   const inviteUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    if (resourceType === 'project') return `${window.location.origin}/project/${activeResourceId}`;
+    if (resourceType === 'project') {
+      return joinInviteUrl || `${window.location.origin}/workspace/${activeResourceId}`;
+    }
     if (resourceType === 'note') return `${window.location.origin}/idea/${activeResourceId}`;
     if (resourceType === 'goal' || resourceType === 'task') {
       return `${window.location.origin}/goal/${activeResourceId}`;
     }
     return `${window.location.origin}/shared/${resourceType}/${activeResourceId}`;
-  }, [resourceType, activeResourceId]);
+  }, [resourceType, activeResourceId, joinInviteUrl]);
+
+  useEffect(() => {
+    if (!isOpen || resourceType !== 'project' || !activeResourceId) {
+      setJoinInviteUrl('');
+      return;
+    }
+    let cancelled = false;
+    void ensureWorkspaceInviteCodeSecure(activeResourceId)
+      .then((res) => {
+        if (!cancelled && res?.inviteCode && typeof window !== 'undefined') {
+          setJoinInviteUrl(
+            `${window.location.origin}/workspace/${activeResourceId}/${res.inviteCode}`,
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, resourceType, activeResourceId]);
 
   const fetchExistingCollaborators = useCallback(async () => {
     if (!activeResourceId) return;
@@ -189,6 +212,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
   useEffect(() => {
     setIsDrawerOpen(isOpen);
     if (isOpen) {
+        setShowInviteSection(true);
         if (activeResourceId) {
           fetchExistingCollaborators();
 
@@ -210,6 +234,29 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
 
   const handleCopyLink = async () => {
     try {
+      if (resourceType === 'project') {
+        let url = joinInviteUrl;
+        if (!url) {
+          const ensured = await ensureWorkspaceInviteCodeSecure(activeResourceId).catch(() => null);
+          if (ensured?.inviteCode && typeof window !== 'undefined') {
+            url = `${window.location.origin}/workspace/${activeResourceId}/${ensured.inviteCode}`;
+            setJoinInviteUrl(url);
+          }
+        }
+        if (!url) {
+          toast.error('Only workspace owners and admins can share this link');
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        setCopiedLink(true);
+        toast.success('Workspace join link copied!');
+        setTimeout(() => {
+          setCopiedLink(false);
+          onClose();
+        }, 400);
+        return;
+      }
+
       const { executeInstantShare } = await import('@/lib/share/instant-share');
       const res = await executeInstantShare((resourceType === 'goal' ? 'task' : resourceType) as any, activeResourceId, {
         resourceTitle: activeResourceTitle,
@@ -420,6 +467,56 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
 
       return (
         <div className="flex flex-col gap-6">
+          {/* 5. Collapsible Invite Link & Claim Code Section */}
+          <div className="border border-[#1C1A18] rounded-2xl bg-[#0A0908] overflow-hidden">
+            <button 
+              type="button"
+              onClick={() => setShowInviteSection(!showInviteSection)}
+              className="p-4 w-full flex items-center justify-between hover:bg-white/[0.01] transition duration-200 select-none text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Link size={16} style={{ color: config.brandColor }} />
+                <span className="font-extrabold text-sm text-white font-satoshi">
+                  {resourceType === 'project' ? 'Join Link' : 'Invite Link'}
+                </span>
+              </div>
+              <ChevronDown 
+                size={16} 
+                className={`text-white/40 transition duration-200 ${showInviteSection ? 'rotate-180' : ''}`} 
+              />
+            </button>
+            {showInviteSection && (
+              <div className="p-4 pt-0 border-t border-white/[0.02] flex flex-col gap-4">
+                <div className="mt-2">
+                  <span className="text-[9px] font-black text-white/30 tracking-wider uppercase block mb-1.5 font-satoshi">
+                    {resourceType === 'project' ? 'WORKSPACE JOIN LINK' : 'SECURE INVITE URL'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0 bg-[#161412] border border-white/5 rounded-xl px-3 py-2 text-xs font-mono text-white/60 truncate select-all">
+                      {resourceType === 'project' && !joinInviteUrl ? 'Generating secure join link…' : inviteUrl}
+                    </div>
+                    <button 
+                      type="button"
+                      onClick={handleCopyLink} 
+                      style={{ color: copiedLink ? '#10B981' : undefined }}
+                      className="p-2.5 rounded-xl bg-[#161412] border border-white/5 hover:border-white/10 hover:bg-white/5 transition flex items-center justify-center text-white flex-shrink-0"
+                    >
+                      {copiedLink ? <Check size={16} /> : <Copy size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 p-3.5 rounded-xl bg-white/[0.01] border border-dashed border-white/10 mt-1">
+                  <Info size={14} style={{ color: config.brandColor }} className="flex-shrink-0 mt-0.5" />
+                  <p className="text-[10px] text-white/45 leading-relaxed font-satoshi">
+                    {resourceType === 'project'
+                      ? 'Share this link to add people to the workspace instantly — no approval needed. Everyone joins as an editor; you can fine-tune each person\u2019s access below.'
+                      : 'Distribute this link. Anyone accessing this link will be added contextually as an active resource participant with the set default permissions.'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
           {/* 1. Existing Workspace Collaborators List */}
           {collaboratorProfiles.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -518,54 +615,6 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
             )}
           </button>
 
-          {/* 5. Collapsible Invite Link & Claim Code Section */}
-          <div className="border border-[#1C1A18] rounded-2xl bg-[#0A0908] overflow-hidden">
-            <button 
-              type="button"
-              onClick={() => setShowInviteSection(!showInviteSection)}
-              className="p-4 w-full flex items-center justify-between hover:bg-white/[0.01] transition duration-200 select-none text-left"
-            >
-              <div className="flex items-center gap-3">
-                <Link size={16} style={{ color: config.brandColor }} />
-                <span className="font-extrabold text-sm text-white font-satoshi">
-                  Invite Link
-                </span>
-              </div>
-              <ChevronDown 
-                size={16} 
-                className={`text-white/40 transition duration-200 ${showInviteSection ? 'rotate-180' : ''}`} 
-              />
-            </button>
-            {showInviteSection && (
-              <div className="p-4 pt-0 border-t border-white/[0.02] flex flex-col gap-4">
-                <div className="mt-2">
-                  <span className="text-[9px] font-black text-white/30 tracking-wider uppercase block mb-1.5 font-satoshi">
-                    SECURE INVITE URL
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 min-w-0 bg-[#161412] border border-white/5 rounded-xl px-3 py-2 text-xs font-mono text-white/60 truncate select-all">
-                      {inviteUrl}
-                    </div>
-                    <button 
-                      type="button"
-                      onClick={handleCopyLink} 
-                      style={{ color: copiedLink ? '#10B981' : undefined }}
-                      className="p-2.5 rounded-xl bg-[#161412] border border-white/5 hover:border-white/10 hover:bg-white/5 transition flex items-center justify-center text-white flex-shrink-0"
-                    >
-                      {copiedLink ? <Check size={16} /> : <Copy size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex gap-3 p-3.5 rounded-xl bg-white/[0.01] border border-dashed border-white/10 mt-1">
-                  <Info size={14} style={{ color: config.brandColor }} className="flex-shrink-0 mt-0.5" />
-                  <p className="text-[10px] text-white/45 leading-relaxed font-satoshi">
-                    Distribute this link. Anyone accessing this link will be added contextually as an active resource participant with the set default permissions.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
         </div>
       );
   };

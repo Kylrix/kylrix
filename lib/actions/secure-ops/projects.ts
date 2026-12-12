@@ -529,7 +529,37 @@ export async function acceptProjectInviteSecure(projectId: string, jwt?: string)
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized');
   }
-  return { success: true };
+
+  const now = new Date().toISOString();
+  const existing = await db
+    .select()
+    .from(schema.collaborators)
+    .where(
+      and(
+        eq(schema.collaborators.resourceId, projectId),
+        eq(schema.collaborators.userId, actor.$id),
+      ),
+    )
+    .limit(1);
+
+  if (existing.length === 0) {
+    throw new Error('No invitation found for this workspace');
+  }
+
+  await db
+    .update(schema.collaborators)
+    .set({ status: 'accepted', accepted: true })
+    .where(eq(schema.collaborators.id, existing[0].id));
+
+  const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+  await invalidateResourceCache('workspaces');
+
+  return {
+    success: true,
+    projectId,
+    permission: existing[0].permission || 'editor',
+    acceptedAt: now,
+  };
 }
 
 export async function addObjectToProjectSecure(
@@ -1170,7 +1200,7 @@ export async function resolveWorkspaceShareAccessSecure(workspaceId: string, jwt
   };
 }
 
-export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?: string, _explicitCode?: string) {
+export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) throw new Error('Unauthorized');
 
@@ -1191,16 +1221,56 @@ export async function rotateWorkspaceInviteCodeSecure(workspaceId: string, jwt?:
   return { success: true, inviteCode: newCode, projectId: workspaceId };
 }
 
+/** Returns the workspace's join code, minting one on first share. Owners/admins only. */
+export async function ensureWorkspaceInviteCodeSecure(workspaceId: string, jwt?: string) {
+  const actor = await getActor(jwt);
+  if (!actor || !actor.$id) throw new Error('Unauthorized');
+
+  const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
+  const canShare = await verifyProjectPermission(workspaceId, actor.$id, 'admin').catch(() => false);
+  if (!canShare) throw new Error('Only workspace owners and admins can share invite links');
+
+  const rows = await db
+    .select({
+      inviteCode: schema.projects.inviteCode,
+      name: schema.projects.name,
+      title: schema.projects.title,
+    })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, workspaceId))
+    .limit(1);
+  const workspace = rows[0];
+  if (!workspace) throw new Error('Workspace not found');
+
+  let inviteCode = String(workspace.inviteCode || '').trim();
+  if (!inviteCode) {
+    inviteCode = ulid();
+    await db
+      .update(schema.projects)
+      .set({ inviteCode, updatedAt: new Date().toISOString() })
+      .where(eq(schema.projects.id, workspaceId));
+  }
+
+  return {
+    success: true as const,
+    inviteCode,
+    projectId: workspaceId,
+    title: workspace.name || workspace.title || 'Workspace',
+  };
+}
+
 export async function joinWorkspaceByInviteCodeSecure(
   workspaceId: string,
   inviteCode: string,
   jwt?: string,
 ): Promise<
   | { success: true; workspace: { id: string; title: string; ownerId: string; isPublic: boolean; isAgentic: boolean; role: string } }
-  | { success: false; error: string }
+  | { success: false; error: string; requiresAuth?: boolean }
 > {
   const actor = await getActor(jwt);
-  if (!actor || !actor.$id) throw new Error('Unauthorized');
+  if (!actor || !actor.$id) {
+    return { success: false, error: 'AUTH_REQUIRED', requiresAuth: true };
+  }
 
   // Read directly: the invite-code lookup intentionally precedes membership.
   const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
@@ -1235,19 +1305,16 @@ export async function joinWorkspaceByInviteCodeSecure(
 
     const now = new Date().toISOString();
     if (existing.length > 0) {
+      // Rejoining by link must never downgrade an existing role.
       await db
         .update(schema.collaborators)
-        .set({
-          resourceType: 'project',
-          status: 'accepted',
-          accepted: true,
-        })
+        .set({ status: 'accepted', accepted: true })
         .where(eq(schema.collaborators.id, existing[0].id));
     } else {
       await db.insert(schema.collaborators).values({
         id: ulid(),
         resourceId: workspaceId,
-        resourceType: 'project',
+        resourceType: 'workspace',
         userId: actor.$id,
         permission: 'editor',
         inviterId: ownerId || null,

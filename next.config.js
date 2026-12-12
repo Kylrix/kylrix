@@ -248,7 +248,7 @@ const _nextConfig = {
       },
       {
         source: '/projects/:projectId/:path+',
-        destination: '/workspace/:projectId',
+        destination: '/workspace/:projectId/:path+',
         permanent: true,
       },
       {
@@ -258,7 +258,7 @@ const _nextConfig = {
       },
       {
         source: '/project/:projectId/:path+',
-        destination: '/workspace/:projectId',
+        destination: '/workspace/:projectId/:path+',
         permanent: true,
       },
       {
@@ -273,17 +273,12 @@ const _nextConfig = {
       },
       {
         source: '/workspaces/:projectId/:path+',
-        destination: '/workspace/:projectId',
+        destination: '/workspace/:projectId/:path+',
         permanent: true,
       },
       {
         source: '/workspace',
         destination: '/app',
-        permanent: true,
-      },
-      {
-        source: '/workspace/:projectId/:path+',
-        destination: '/workspace/:projectId',
         permanent: true,
       },
       {

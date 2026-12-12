@@ -1473,10 +1473,7 @@ export async function deleteWorkspaceTurso(workspaceId: string) {
     await db.delete(schema.projectObjects).where(eq(schema.projectObjects.workspaceId, workspaceId)).catch(() => {});
     await db.delete(schema.workspaceMembers).where(eq(schema.workspaceMembers.workspaceId, workspaceId)).catch(() => {});
     await db.delete(schema.collaborators).where(
-      and(
-        eq(schema.collaborators.resourceId, workspaceId),
-        eq(schema.collaborators.resourceType, 'project')
-      )
+      eq(schema.collaborators.resourceId, workspaceId)
     ).catch(() => {});
     await db.delete(schema.projects).where(eq(schema.projects.id, workspaceId));
     return { success: true };
@@ -1519,7 +1516,8 @@ export const listWorkspacesTurso = cache(async function listWorkspacesTurso(user
         .where(
           and(
             inArray(schema.collaborators.userId, allUserIds),
-            eq(schema.collaborators.resourceType, 'project')
+            inArray(schema.collaborators.resourceType, ['project', 'workspace']),
+            or(eq(schema.collaborators.status, 'accepted'), eq(schema.collaborators.accepted, true))
           )
         )
         .limit(2_000),
@@ -1581,8 +1579,8 @@ export async function getWorkspaceTurso(id: string) {
           .from(schema.collaborators)
           .where(and(
             eq(schema.collaborators.resourceId, id),
-            eq(schema.collaborators.resourceType, 'project'),
             eq(schema.collaborators.userId, callerId),
+            or(eq(schema.collaborators.status, 'accepted'), eq(schema.collaborators.accepted, true)),
           ))
           .limit(1)
           .catch(() => []);

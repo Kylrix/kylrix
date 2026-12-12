@@ -1,6 +1,6 @@
 # Collaboration — Universal Resource Sharing
 
-One invite/accept/remove pipeline for every resource kind, backed by the polymorphic `collaborators` table. No per-entity sharing tables, no email/Telegram delivery — notifications land in the Kylrix inbox (conversations/messages).
+One invite/accept/remove pipeline for every resource kind, backed by the polymorphic `collaborators` table. No per-entity sharing tables. New invitations land in the recipient's direct inbox **and** mailbox (`notifyUser` channel `email`); permission-only adjustments stay silent and never require re-acceptance.
 
 ## Non-negotiables
 
@@ -9,16 +9,17 @@ One invite/accept/remove pipeline for every resource kind, backed by the polymor
 3. **Canonical resource types** — always normalize before storage/query:
    `idea→note`, `task→goal`, `secret→vault`, `credential→vault`, `project→workspace`, `workflow→flow`.
    Supported: `note`, `goal`, `event`, `form`, `vault`, `workspace`, `flow`.
-4. **Pending ≠ access.** `verifyResourcePermissionSecure` (`lib/actions/secure-ops/shared.ts`) ignores invites with status `pending`/`declined`/`revoked`, and treats `accepted === false` as no access unless `status === 'accepted'`. Do not regress this.
-5. **Owner detection** is field-order based: `userId || creatorId || ownerId` on the resource row.
-6. **Manage rights**: owner, or a collaborator whose permission is `admin`. Viewers/editors cannot invite or remove others. Self-leave is always allowed.
-7. **Permission vocabulary**: `viewer` | `editor` | `admin` at the API surface; legacy `read`/`write` are still mapped in the permission checker (`read→viewer`, `write→editor`).
+4. **Look collaborators up by `resource_id` only.** Resource ids are globally unique ULIDs and legacy writers used three different `resource_type` vocabularies (`project`/`workspace`, `task`/`goal`, `secret`/`vault`). Adding a type filter to reads silently hides real collaborators; the query layer has no OR/IN over resourceType anyway. Write canonical types, read by id.
+5. **Pending ≠ access.** `verifyResourcePermissionSecure` (`lib/actions/secure-ops/shared.ts`) ignores invites with status `pending`/`declined`/`revoked`, and treats `accepted === false` as no access unless `status === 'accepted'`. Do not regress this.
+6. **Owner detection** is field-order based: `userId || creatorId || ownerId` on the resource row.
+7. **Manage rights**: owner, or a collaborator whose permission is `admin`. Viewers/editors cannot invite or remove others. Self-leave is always allowed.
+8. **Permission vocabulary**: `viewer` | `editor` | `admin` at the API surface; legacy `read`/`write` are still mapped in the permission checker (`read→viewer`, `write→editor`).
 
 ## Module map
 
 | Layer | File |
 |---|---|
-| Service (DB + inbox notify) | `lib/services/resource-collaboration.ts` |
+| Service (DB + inbox/email notify) | `lib/services/resource-collaboration.ts` |
 | Server actions (`'use server'`) | `lib/actions/collaboration.ts` |
 | UI popover | `components/collaboration/CollaboratorsButton.tsx` |
 | Detail drawer wiring | `components/objects/ObjectDetailShell.tsx` (`COLLABORATOR_TYPE`) |
@@ -56,15 +57,18 @@ Failures are swallowed with a console warning — sharing must still succeed if 
 
 1. Add the table to `RESOURCE_TABLES` (alias entries → same table).
 2. Add any alias → canonical mapping in `CANONICAL_TYPE`.
-3. Add `resolveCollaboratorTypeFilter` mapping in `lib/actions/secure-ops/shared.ts` if the tableId differs.
-4. Add the kind to `COLLABORATOR_TYPE` in `ObjectDetailShell.tsx` if it renders through the shared detail shell.
-5. No migration needed — `collaborators` is polymorphic.
+3. Add the kind to `COLLABORATOR_TYPE` in `ObjectDetailShell.tsx` if it renders through the shared detail shell.
+4. No migration needed — `collaborators` is polymorphic.
 
 ## Gotchas
 
 - `listSharedWithMe` resolves titles with `inArray(table.id, ids)` per type; unknown types are skipped silently.
 - Inviting an already-accepted collaborator with the same permission does **not** re-notify (`alreadyCollaborator: true` returned).
-- Re-inviting with a different permission resets `status` to `pending` and `accepted` to `false` — access is revoked until they accept again.
+- Adjusting an accepted collaborator's permission keeps `status='accepted'`/`accepted=true`. Never bounce them back to pending: only genuinely new recipients or pending invites notify.
+- Direct adds (`grantPermissionSecure`) delegate to `inviteCollaborator({ autoAccept: true })`; `skipEmail: true` marks a permission tweak and suppresses inbox/email.
+- Invite emails for workspaces point at `/workspace/<id>/<inviteCode>` (minted by `ensureWorkspaceInviteCodeSecure`); without a code the CTA falls back to `/settings?tab=workspace` where pending invites are listed via `listSharedWithMeSecure`.
+- Invite codes are server-minted only. UI must `await ensureWorkspaceInviteCodeSecure` / `rotateWorkspaceInviteCodeSecure` and copy the returned `inviteCode`; locally generated codes are invalid because the server never stored them.
+- `/workspace/:id/:inviteCode` must stay reachable: `next.config.js` must never redirect `/workspace/:projectId/:path+` to the workspace root, and legacy aliases must forward the subpath.
 
 ## Plan seat caps (2026-12)
 

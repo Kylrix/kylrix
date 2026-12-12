@@ -20,6 +20,22 @@ async function assertCanManageResource(userId: string, resourceType: string, res
     const rows = await db.select({ userId: schema.goals.userId }).from(schema.goals)
       .where(eq(schema.goals.id, resourceId)).limit(1);
     if (rows[0]?.userId === userId) return;
+  } else if (kind === 'event') {
+    const rows = await db.select({ userId: schema.events.userId, creatorId: schema.events.creatorId }).from(schema.events)
+      .where(eq(schema.events.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId || rows[0]?.creatorId === userId) return;
+  } else if (kind === 'vault' || kind === 'secret' || kind === 'credential') {
+    const rows = await db.select({ userId: schema.vaultItems.userId }).from(schema.vaultItems)
+      .where(eq(schema.vaultItems.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId) return;
+  } else if (kind === 'totp') {
+    const rows = await db.select({ userId: schema.totpSecrets.userId }).from(schema.totpSecrets)
+      .where(eq(schema.totpSecrets.id, resourceId)).limit(1);
+    if (rows[0]?.userId === userId) return;
+  } else if (kind === 'flow' || kind === 'workflow') {
+    const rows = await db.select({ ownerId: schema.workflows.ownerId }).from(schema.workflows)
+      .where(eq(schema.workflows.id, resourceId)).limit(1);
+    if (rows[0]?.ownerId === userId) return;
   } else if (kind === 'project' || kind === 'workspace' || kind === 'form') {
     const projects = await db
       .select({ creatorId: schema.projects.creatorId, ownerId: schema.projects.ownerId })
@@ -44,55 +60,66 @@ export async function grantPermissionSecure(input: PermissionChangeInput) {
   if (!requester) {
     throw new Error('Unauthorized');
   }
-  await assertCanManageResource(requester.$id, input.resourceType, input.resourceId);
 
-  const id = ulid();
-  const now = new Date().toISOString();
+  const { inviteCollaborator } = await import('@/lib/services/resource-collaboration');
+  const permission =
+    input.permission === 'admin' || input.permission === 'editor' ? input.permission : 'viewer';
 
-  try {
+  // One pipeline for add and update: accepted collaborators keep their access
+  // on a permission tweak (no re-accept), and new recipients get notified.
+  const result = await inviteCollaborator({
+    actorId: requester.$id,
+    resourceType: input.resourceType,
+    resourceId: input.resourceId,
+    targetUserId: input.targetUserId,
+    permission,
+    autoAccept: true,
+    silent: Boolean(input.skipEmail),
+  });
+
+  if (result.success) return { success: true };
+
+  // Resource kinds without a canonical table mapping (e.g. huddles, calls)
+  // keep the historical direct-grant behaviour.
+  if (result.error === 'Resource not found') {
+    await assertCanManageResource(requester.$id, input.resourceType, input.resourceId).catch(() => {
+      throw new Error('Forbidden');
+    });
     const existing = await db
       .select()
       .from(schema.collaborators)
-      .where(
-        and(
-          eq(schema.collaborators.resourceId, input.resourceId),
-          eq(schema.collaborators.userId, input.targetUserId)
-        )
-      )
+      .where(and(
+        eq(schema.collaborators.resourceId, input.resourceId),
+        eq(schema.collaborators.userId, input.targetUserId),
+      ))
       .limit(1);
-
     if (existing.length > 0) {
       await db
         .update(schema.collaborators)
-        .set({
-          permission: input.permission,
-          status: 'accepted',
-          accepted: true,
-        })
+        .set({ permission, status: 'accepted', accepted: true })
         .where(eq(schema.collaborators.id, existing[0].id));
     } else {
       await db.insert(schema.collaborators).values({
-        id,
+        id: ulid(),
         resourceId: input.resourceId,
         resourceType: input.resourceType,
         userId: input.targetUserId,
-        permission: input.permission,
+        permission,
         inviterId: requester.$id,
         status: 'accepted',
         accepted: true,
-        invitedAt: now,
+        invitedAt: new Date().toISOString(),
       });
     }
     return { success: true };
-  } catch (err: any) {
-    console.error('grantPermissionSecure error:', err);
-    return { success: false, error: err.message };
   }
+
+  return { success: false, error: result.error || 'Failed to add collaborator' };
 }
 
 export async function revokePermissionSecure(input: {
   resourceId: string;
-  resourceType: 'note' | 'task' | 'project';
+  resourceType: string;
   targetUserId: string;
   jwt?: string;
 }) {
@@ -195,7 +222,7 @@ export async function addFormCollaboratorSecure(formId: string, targetUserId: st
   return grantPermissionSecure({
     userId: targetUserId,
     resourceId: formId,
-    resourceType: 'project',
+    resourceType: 'form',
     resourceTitle: 'Form',
     targetUserId,
     permission: permissionLevel as any,
@@ -207,7 +234,7 @@ export async function addFormCollaboratorSecure(formId: string, targetUserId: st
 export async function removeFormCollaboratorSecure(formId: string, targetUserId: string, jwt?: string) {
   return revokePermissionSecure({
     resourceId: formId,
-    resourceType: 'project',
+    resourceType: 'form',
     targetUserId,
     jwt,
   });
