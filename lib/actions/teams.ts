@@ -3,13 +3,7 @@ import { ulid } from '@/lib/utils/ulid';
 
 import { createSystemClient } from '@/lib/data';
 import { Query } from '@/lib/data';
-import { resolveEffectiveBillingTier } from '@/lib/entitlements/policy';
 import { getActor } from './secure-ops/shared';
-
-function isTeamsTierAllowed(prefs: Record<string, unknown> | null | undefined): boolean {
-  const tier = resolveEffectiveBillingTier(prefs);
-  return tier === 'TEAMS' || tier === 'ORG' || tier === 'LIFETIME';
-}
 
 async function getTeamRoles(teams: any, teamId: string, userId: string): Promise<string[]> {
   const res = await teams.listMemberships(teamId);
@@ -36,10 +30,6 @@ export async function listMyTeamsSecure(jwt?: string) {
     throw new Error('Unauthorized');
   }
 
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
-  }
-
   const { teams } = createSystemClient();
   try {
     const res = await teams.list([Query.orderDesc('$createdAt'), Query.limit(100)]);
@@ -59,10 +49,6 @@ export async function createNativeTeamSecure(name: string, roles?: string[], jwt
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized');
-  }
-
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
   }
 
   if (!name || !name.trim()) {
@@ -87,10 +73,6 @@ export async function deleteNativeTeamSecure(teamId: string, jwt?: string) {
     throw new Error('Unauthorized');
   }
 
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
-  }
-
   const { teams } = createSystemClient();
   try {
     await requireTeamRole(teams, teamId, actor.$id, ['owner']);
@@ -106,10 +88,6 @@ export async function getTeamMembershipsSecure(teamId: string, jwt?: string) {
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized');
-  }
-
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
   }
 
   const { teams } = createSystemClient();
@@ -139,10 +117,6 @@ export async function addTeamMemberSecure(input: {
     throw new Error('Unauthorized');
   }
 
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
-  }
-
   const { teams } = createSystemClient();
   try {
     const callerRoles = await requireTeamRole(teams, input.teamId, actor.$id, ['owner', 'admin']);
@@ -168,10 +142,6 @@ export async function removeTeamMemberSecure(teamId: string, membershipId: strin
   const actor = await getActor(jwt);
   if (!actor || !actor.$id) {
     throw new Error('Unauthorized');
-  }
-
-  if (!isTeamsTierAllowed(actor.prefs)) {
-    throw new Error('Forbidden: Teams feature is exclusively available on the Teams plan.');
   }
 
   const { teams } = createSystemClient();

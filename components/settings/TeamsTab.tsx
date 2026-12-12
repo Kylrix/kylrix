@@ -8,14 +8,9 @@ import {
   UserPlus,
   Shield,
   Loader2,
-  Sparkles,
   ChevronDown,
-  ChevronUp,
-  Lock
+  ChevronUp
 } from 'lucide-react';
-import { useSubscription } from '@/context/subscription/SubscriptionContext';
-import { billingTierLabel } from '@/lib/subscription/tier-resolution';
-import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 import {
   listMyTeamsSecure,
   createNativeTeamSecure,
@@ -24,7 +19,6 @@ import {
   addTeamMemberSecure,
   removeTeamMemberSecure
 } from '@/lib/actions/teams';
-import { BillingDrawer } from '@/components/overlays/BillingDrawer';
 import AuditLogPanel from '@/components/admin/AuditLogPanel';
 import toast from 'react-hot-toast';
 
@@ -46,10 +40,6 @@ interface TeamMember {
 }
 
 export function TeamsTab() {
-  const { currentTier, isLoading: subscriptionLoading } = useSubscription();
-  const isTeamsTier = currentTier === 'TEAMS' || currentTier === 'ORG' || currentTier === 'LIFETIME' || isSelfHostedDeployment();
-
-  const [billingDrawerOpen, setBillingDrawerOpen] = useState(false);
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -68,10 +58,6 @@ export function TeamsTab() {
   const [submittingInvite, setSubmittingInvite] = useState(false);
 
   const fetchTeams = useCallback(async () => {
-    if (!isTeamsTier) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
       const res = await listMyTeamsSecure();
@@ -83,7 +69,7 @@ export function TeamsTab() {
     } finally {
       setLoading(false);
     }
-  }, [isTeamsTier]);
+  }, []);
 
   useEffect(() => {
     fetchTeams();
@@ -189,79 +175,6 @@ export function TeamsTab() {
       toast.error(err?.message || 'Failed to remove member');
     }
   };
-
-  if (!isTeamsTier) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h2 className="text-xl font-black font-clash text-white tracking-tight flex items-center gap-2">
-            <Users className="text-[#6366F1]" size={22} />
-            <span>Teams</span>
-          </h2>
-          <p className="text-xs text-white/40 font-semibold mt-1">
-            Govern organization-level collaboration, workspaces, and system permissions across your company using organization teams.
-          </p>
-        </div>
-
-        {/* Upgrade Banner for Non-Teams Tier */}
-        <div className="bg-[#000000] border-2 border-white/20 rounded-[28px] p-6 md:p-8 shadow-2xl relative overflow-hidden">
-          <div className="absolute -top-16 -right-16 w-48 h-48 bg-[#6366F1]/10 rounded-full pointer-events-none" />
-
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-            <div className="space-y-3 max-w-xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#6366F1]/10 border border-[#6366F1]/30 text-[#818CF8] text-[10px] font-mono font-bold uppercase tracking-wider">
-                <Lock size={12} />
-                <span>Teams Plan Exclusive</span>
-              </div>
-
-              <h3 className="text-lg font-black text-white font-clash tracking-tight">
-                Native Teams Governance is locked
-              </h3>
-
-              <p className="text-xs text-white/60 leading-relaxed font-medium">
-                Teams exist to govern collaboration across workspaces and organizational domains. Organization Teams functionality is strictly reserved for the <span className="text-white font-bold">Teams Plan</span>. Note that object-level collaborator sharing remains completely free and available across all plans!
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="flex items-start gap-2 text-xs text-white/70">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#6366F1] mt-1.5 shrink-0" />
-                  <span>Create and manage organization teams</span>
-                </div>
-                <div className="flex items-start gap-2 text-xs text-white/70">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#6366F1] mt-1.5 shrink-0" />
-                  <span>Invite members with specific organizational roles</span>
-                </div>
-                <div className="flex items-start gap-2 text-xs text-white/70">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#6366F1] mt-1.5 shrink-0" />
-                  <span>Centralized access control across workspaces</span>
-                </div>
-                <div className="flex items-start gap-2 text-xs text-white/70">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#6366F1] mt-1.5 shrink-0" />
-                  <span>Unlimited object-level collaborators on all tiers</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-center gap-3 w-full md:w-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => setBillingDrawerOpen(true)}
-                className="w-full md:w-auto h-12 px-6 rounded-xl bg-[#6366F1] hover:bg-[#5254E8] text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-[0_0_20px_rgba(99,102,241,0.35)] border-2 border-[#6366F1]"
-              >
-                <Sparkles size={16} />
-                <span>Upgrade to Teams Plan</span>
-              </button>
-              <span className="text-[10px] text-white/40 font-mono">Current Plan: {subscriptionLoading ? 'Resolving…' : billingTierLabel(currentTier)}</span>
-            </div>
-          </div>
-        </div>
-
-        {billingDrawerOpen && (
-          <BillingDrawer isOpen={billingDrawerOpen} onClose={() => setBillingDrawerOpen(false)} />
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">

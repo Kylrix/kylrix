@@ -87,6 +87,7 @@ Everything is an object: collaboration grants apply identically to notes, goals,
 
 ## Plan seat caps (2026-12)
 
+- Native Teams (Settings → Teams & Collaborators: create/manage teams, members, team audit log) is **unlocked on every tier**. Never reintroduce a plan gate in `TeamsTab`, `lib/actions/teams.ts`, or `listTeamAuditEvents`; tier only affects seat caps and rate limits, not access.
 - Public share links are **unrestricted on every plan** — never gate `ShareLockButton`, `AccessControlMenuItems`, or the share drawer on `hasPaidKylrixPlan`.
 - Explicit collaborators are capped per resource/workspace in `inviteCollaborator` (`lib/services/resource-collaboration.ts`) using `maxExternalCollaboratorsForTier` from `lib/entitlements/limits.ts`: Free 3 total (owner + 2), Pro 5 total (owner + 4), Teams unlimited. Owner holds one seat.
 - Pending invites hold a seat; `declined` and `revoked` rows do not. Re-inviting the same target is allowed even when full.
