@@ -406,10 +406,11 @@ const ideas = program.command('ideas').aliases(['idea']).description('Manage you
 ideas
   .command('list')
   .description('List ideas in active workspace or personal store')
+  .option('-w, --workspace <id>', 'Only list ideas linked to this workspace')
   .option('-l, --limit <number>', 'Number of records (default: 50, 0 for all)', '50')
   .option('-a, --all', 'List all records without limit')
   .option('--page <number>', 'Page number (default: 1)', '1')
-  .action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
+  .action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts, workspace: cmdOpts.workspace || program.opts().workspace }));
 
 ideas
   .command('get <id>')
@@ -450,11 +451,12 @@ const goals = program.command('goals').aliases(['g', 'goal']).description('Track
 goals
   .command('list')
   .description('List goals')
+  .option('-w, --workspace <id>', 'Only list goals linked to this workspace')
   .option('-s, --status <status>', 'Filter by status (not_started, in_progress, completed, paused)')
   .option('-l, --limit <number>', 'Limit count (default: 50, 0 for all)', '50')
   .option('-a, --all', 'List all records without limit')
   .option('--page <number>', 'Page number (default: 1)', '1')
-  .action((cmdOpts) => listGoalsCommand({ ...program.opts(), ...cmdOpts }));
+  .action((cmdOpts) => listGoalsCommand({ ...program.opts(), ...cmdOpts, workspace: cmdOpts.workspace || program.opts().workspace }));
 
 goals
   .command('get <id>')

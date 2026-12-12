@@ -738,18 +738,20 @@ var init_client = __esm({
         }),
         createCheckpoint: (id, data) => this.request("POST", `/agents/sessions/${id}/checkpoints`, { body: data }),
         getBrief: (id) => this.request("GET", `/agents/sessions/${id}/brief`),
-        summarize: (id) => this.request("POST", `/agents/sessions/${id}/summarize`, { body: {} }),
         resume: (opts = {}) => this.request("GET", "/agents/resume", {
           query: {
             sessionId: opts.sessionId,
             repo: opts.repo,
             workspaceId: opts.workspaceId || this.activeWorkspaceId,
-            since_seq: opts.sinceSeq,
-            auto_summarize: opts.autoSummarize === false ? "0" : void 0
+            since_seq: opts.sinceSeq
           }
         }),
         createKey: (data) => this.request("POST", "/agents/keys", { body: data }),
         provision: (data) => this.request("POST", "/agents/provision", { body: data })
+      };
+      // ── 14b. Public Feedback / Bug Reports ──
+      feedback = {
+        submit: (data) => this.request("POST", "/feedback", { body: data })
       };
       // ── 15. Billing & Subscription ──
       billing = {
@@ -1551,6 +1553,7 @@ function initSqliteSchema(db) {
       content TEXT,
       category TEXT DEFAULT 'general',
       tags TEXT,
+      workspace_id TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -1570,6 +1573,7 @@ function initSqliteSchema(db) {
       due_date TEXT,
       tags TEXT,
       completed_at TEXT,
+      workspace_id TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -1684,7 +1688,9 @@ function initSqliteSchema(db) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ideas_updated ON ideas(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_ideas_workspace ON ideas(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_goals_status ON goals(status);
+    CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_client ON external_contexts(client);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_dir ON external_contexts(directory);
   `);
@@ -1694,6 +1700,14 @@ function initSqliteSchema(db) {
   }
   try {
     db.exec("ALTER TABLE ideas ADD COLUMN cloud_id TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE ideas ADD COLUMN workspace_id TEXT");
+  } catch {
+  }
+  try {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_ideas_workspace ON ideas(workspace_id)");
   } catch {
   }
   try {
@@ -1718,6 +1732,14 @@ function initSqliteSchema(db) {
   }
   try {
     db.exec("ALTER TABLE goals ADD COLUMN completed_at TEXT");
+  } catch {
+  }
+  try {
+    db.exec("ALTER TABLE goals ADD COLUMN workspace_id TEXT");
+  } catch {
+  }
+  try {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id)");
   } catch {
   }
   try {
@@ -1821,12 +1843,22 @@ function goalFromRow(r2) {
     dueDate: r2.due_date || null,
     tags: parseJsonTags(r2.tags),
     completedAt: r2.completed_at || null,
+    workspaceId: r2.workspace_id || null,
     isLocal: Boolean(r2.is_local),
     syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
     cloudId: r2.cloud_id || null,
     createdAt: r2.created_at,
     updatedAt: r2.updated_at
   };
+}
+function resolveWorkspaceId(item, existing, cliOptions) {
+  const candidate = item?.workspaceId || item?.projectId || existing?.workspace_id || existing?.workspaceId || cliOptions?.workspace || null;
+  return candidate ? String(candidate) : null;
+}
+function filterByWorkspace(items, cliOptions) {
+  const workspace = cliOptions?.workspace;
+  if (!workspace) return items;
+  return items.filter((item) => item?.workspaceId === workspace);
 }
 function saveFallback(data) {
   try {
@@ -1851,13 +1883,15 @@ var init_store = __esm({
       listIdeas(cliOptions) {
         const db = getDatabase(void 0, cliOptions);
         if (db) {
-          const stmt = db.prepare("SELECT * FROM ideas ORDER BY updated_at DESC");
-          const rows = stmt.all().map((r2) => ({
+          const workspace = cliOptions?.workspace;
+          const stmt = workspace ? db.prepare("SELECT * FROM ideas WHERE workspace_id = ? ORDER BY updated_at DESC") : db.prepare("SELECT * FROM ideas ORDER BY updated_at DESC");
+          const rows = (workspace ? stmt.all(workspace) : stmt.all()).map((r2) => ({
             id: r2.id,
             title: r2.title,
             content: r2.content,
             category: r2.category,
             tags: r2.tags ? JSON.parse(r2.tags) : [],
+            workspaceId: r2.workspace_id || null,
             isLocal: Boolean(r2.is_local),
             syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
             cloudId: r2.cloud_id || null,
@@ -1867,7 +1901,8 @@ var init_store = __esm({
           return { items: rows, count: rows.length };
         }
         const store = loadFallback();
-        return { items: store.ideas || [], count: store.ideas?.length || 0 };
+        const items = filterByWorkspace(store.ideas || [], cliOptions);
+        return { items, count: items.length };
       },
       getIdea(id, cliOptions) {
         const db = getDatabase(void 0, cliOptions);
@@ -1881,6 +1916,7 @@ var init_store = __esm({
             content: r2.content,
             category: r2.category,
             tags: r2.tags ? JSON.parse(r2.tags) : [],
+            workspaceId: r2.workspace_id || null,
             isLocal: Boolean(r2.is_local),
             syncStatus: r2.sync_status || (r2.cloud_id ? "synced" : "unsynced"),
             cloudId: r2.cloud_id || null,
@@ -1898,19 +1934,21 @@ var init_store = __esm({
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const syncStatus = data.syncStatus || "unsynced";
         const cloudId = data.cloudId || null;
+        const workspaceId = resolveWorkspaceId(data, null, cliOptions);
         const db = getDatabase(void 0, cliOptions);
         if (db) {
           const stmt = db.prepare(`
-        INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO ideas (id, title, content, category, tags, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
-          stmt.run(id, data.title, data.content || "", data.category || "general", JSON.stringify(data.tags || []), syncStatus, cloudId, now, now);
+          stmt.run(id, data.title, data.content || "", data.category || "general", JSON.stringify(data.tags || []), workspaceId, syncStatus, cloudId, now, now);
           return {
             id,
             title: data.title,
             content: data.content || "",
             category: data.category || "general",
             tags: data.tags || [],
+            workspaceId,
             isLocal: true,
             syncStatus,
             cloudId,
@@ -1919,7 +1957,7 @@ var init_store = __esm({
           };
         }
         const store = loadFallback();
-        const item = { id, title: data.title, content: data.content || "", category: data.category || "general", tags: data.tags || [], isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
+        const item = { id, title: data.title, content: data.content || "", category: data.category || "general", tags: data.tags || [], workspaceId, isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
         store.ideas.unshift(item);
         saveFallback(store);
         return item;
@@ -1949,19 +1987,20 @@ var init_store = __esm({
           const tags3 = item.tags !== void 0 ? parseTags(item.tags) : existingTags;
           const category2 = item.category && String(item.category).trim() || categoryFromTags(tags3) || existing2?.category || "general";
           const tagsJson = JSON.stringify(tags3);
+          const workspaceId = resolveWorkspaceId(item, existing2, cliOptions);
           if (existing2) {
             db.prepare(`
-          UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
-        `).run(item.title, item.content || "", category2, tagsJson, item.id, updatedAt, existing2.id);
+        `).run(item.title, item.content || "", category2, tagsJson, workspaceId, item.id, updatedAt, existing2.id);
             const { id: _unusedId, ...itemRest } = item;
-            return { ...itemRest, id: existing2.id, category: category2, tags: tags3, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { ...itemRest, id: existing2.id, category: category2, tags: tags3, workspaceId, syncStatus: "synced", cloudId: item.id, isLocal: true };
           } else {
             db.prepare(`
-          INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
-        `).run(item.id, item.title, item.content || "", category2, tagsJson, item.id, createdAt, updatedAt);
-            return { ...item, category: category2, tags: tags3, syncStatus: "synced", cloudId: item.id, isLocal: true };
+          INSERT INTO ideas (id, title, content, category, tags, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+        `).run(item.id, item.title, item.content || "", category2, tagsJson, workspaceId, item.id, createdAt, updatedAt);
+            return { ...item, category: category2, tags: tags3, workspaceId, syncStatus: "synced", cloudId: item.id, isLocal: true };
           }
         }
         const store = loadFallback();
@@ -1969,7 +2008,7 @@ var init_store = __esm({
         const existing = idx !== -1 ? store.ideas[idx] : null;
         const tags2 = item.tags !== void 0 ? parseTags(item.tags) : parseTags(existing?.tags);
         const category = item.category && String(item.category).trim() || categoryFromTags(tags2) || existing?.category || "general";
-        const enriched = { ...item, category, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const enriched = { ...item, category, tags: tags2, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.ideas[idx] = { ...store.ideas[idx], ...enriched };
         } else {
@@ -2040,12 +2079,14 @@ var init_store = __esm({
       listGoals(cliOptions) {
         const db = getDatabase(void 0, cliOptions);
         if (db) {
-          const stmt = db.prepare("SELECT * FROM goals ORDER BY updated_at DESC");
-          const rows = stmt.all().map(goalFromRow);
+          const workspace = cliOptions?.workspace;
+          const stmt = workspace ? db.prepare("SELECT * FROM goals WHERE workspace_id = ? ORDER BY updated_at DESC") : db.prepare("SELECT * FROM goals ORDER BY updated_at DESC");
+          const rows = (workspace ? stmt.all(workspace) : stmt.all()).map(goalFromRow);
           return { items: rows, count: rows.length };
         }
         const store = loadFallback();
-        return { items: store.goals || [], count: store.goals?.length || 0 };
+        const items = filterByWorkspace(store.goals || [], cliOptions);
+        return { items, count: items.length };
       },
       getGoal(id, cliOptions) {
         const db = getDatabase(void 0, cliOptions);
@@ -2066,10 +2107,11 @@ var init_store = __esm({
         const cloudId = data.cloudId || null;
         const db = getDatabase(void 0, cliOptions);
         const tags2 = parseJsonTags(data.tags);
+        const workspaceId = resolveWorkspaceId(data, null, cliOptions);
         if (db) {
           const stmt = db.prepare(`
-        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
           stmt.run(
             id,
@@ -2083,6 +2125,7 @@ var init_store = __esm({
             data.dueDate || null,
             JSON.stringify(tags2),
             data.completedAt || null,
+            workspaceId,
             syncStatus,
             cloudId,
             now,
@@ -2100,6 +2143,7 @@ var init_store = __esm({
             dueDate: data.dueDate || null,
             tags: tags2,
             completedAt: data.completedAt || null,
+            workspaceId,
             isLocal: true,
             syncStatus,
             cloudId,
@@ -2120,6 +2164,7 @@ var init_store = __esm({
           dueDate: data.dueDate || null,
           tags: tags2,
           completedAt: data.completedAt || null,
+          workspaceId,
           isLocal: true,
           syncStatus,
           cloudId,
@@ -2140,31 +2185,33 @@ var init_store = __esm({
         const dueDate = item.dueDate ?? null;
         const completedAt = item.completedAt ?? null;
         if (db) {
-          const existing = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
-          if (existing) {
+          const existing2 = db.prepare("SELECT * FROM goals WHERE id = ? OR cloud_id = ?").get(item.id, item.id);
+          const workspaceId = resolveWorkspaceId(item, existing2, cliOptions);
+          if (existing2) {
             db.prepare(`
-          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
               item.title,
               item.description || "",
-              item.targetValue ?? existing.target_value ?? 100,
-              item.currentValue ?? existing.current_value ?? 0,
-              item.unit || existing.unit || "%",
+              item.targetValue ?? existing2.target_value ?? 100,
+              item.currentValue ?? existing2.current_value ?? 0,
+              item.unit || existing2.unit || "%",
               item.status || "todo",
               priority,
               dueDate,
               JSON.stringify(tags2),
               completedAt,
+              workspaceId,
               item.id,
               updatedAt,
-              existing.id
+              existing2.id
             );
-            return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags2), completed_at: completedAt, status: item.status || "todo" }), id: existing.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { ...goalFromRow({ ...existing2, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags2), completed_at: completedAt, status: item.status || "todo", workspace_id: workspaceId }), id: existing2.id, syncStatus: "synced", cloudId: item.id, isLocal: true };
           } else {
             db.prepare(`
-          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
         `).run(
               item.id,
               item.title,
@@ -2177,16 +2224,18 @@ var init_store = __esm({
               dueDate,
               JSON.stringify(tags2),
               completedAt,
+              workspaceId,
               item.id,
               createdAt,
               updatedAt
             );
-            return { id: item.id, ...item, priority, dueDate, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
+            return { id: item.id, ...item, priority, dueDate, tags: tags2, workspaceId, syncStatus: "synced", cloudId: item.id, isLocal: true };
           }
         }
         const store = loadFallback();
         const idx = store.goals.findIndex((g2) => g2.id === item.id || g2.cloudId === item.id);
-        const enriched = { ...item, priority, dueDate, tags: tags2, syncStatus: "synced", cloudId: item.id, isLocal: true };
+        const existing = idx !== -1 ? store.goals[idx] : null;
+        const enriched = { ...item, priority, dueDate, tags: tags2, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: "synced", cloudId: item.id, isLocal: true };
         if (idx !== -1) {
           store.goals[idx] = { ...store.goals[idx], ...enriched };
         } else {
@@ -6103,11 +6152,13 @@ async function createIdeaCommand(title, opts) {
     }
     const uniqueTags = [...new Set(tags2)];
     let syncStatus = isAuthed ? "unsynced" : "local";
+    let syncWarning = null;
     const item = LocalStore.createIdea({
       title: ideaTitle,
       content,
       category: finalCategory,
       tags: uniqueTags.length > 0 ? uniqueTags : void 0,
+      workspaceId: opts.workspace,
       syncStatus
     });
     if (isAuthed) {
@@ -6126,15 +6177,19 @@ async function createIdeaCommand(title, opts) {
         item.category = cloudItem.category || finalCategory;
         item.tags = cloudItem.tags || uniqueTags;
         syncStatus = "synced";
-      } catch {
+      } catch (err) {
+        syncWarning = err?.message || "Cloud copy was not created; the idea is stored locally only";
       }
     }
     if (opts.json) {
-      printJson(item);
+      printJson({ ...item, ...syncWarning ? { warning: syncWarning } : {} });
       return;
     }
     const badge = syncStatus === "synced" ? pc10.green("\u25CF synced") : syncStatus === "unsynced" ? pc10.yellow("\u25CB unsynced") : pc10.dim("\u{1F4BB} local");
     printSuccess(`Created idea "${pc10.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    if (syncWarning) {
+      console.log(pc10.yellow(`\u26A0 ${syncWarning}`));
+    }
   } catch (err) {
     printError("Failed to create idea", err);
     process.exit(1);
@@ -6398,6 +6453,7 @@ async function createGoalCommand(title, opts) {
     const tags2 = splitTags(opts.tags);
     const description = opts.description || opts.summary;
     let syncStatus = isAuthed ? "unsynced" : "local";
+    let syncWarning = null;
     const item = LocalStore.createGoal({
       title,
       description,
@@ -6407,6 +6463,7 @@ async function createGoalCommand(title, opts) {
       priority: opts.priority?.trim().toLowerCase(),
       dueDate: opts.dueDate,
       tags: tags2,
+      workspaceId: opts.workspace,
       syncStatus
     });
     if (isAuthed) {
@@ -6429,15 +6486,19 @@ async function createGoalCommand(title, opts) {
         item.dueDate = cloudItem.dueDate ?? item.dueDate;
         item.tags = cloudItem.tags || item.tags;
         syncStatus = "synced";
-      } catch {
+      } catch (err) {
+        syncWarning = err?.message || "Cloud copy was not created; the goal is stored locally only";
       }
     }
     if (opts.json) {
-      printJson(item);
+      printJson({ ...item, ...syncWarning ? { warning: syncWarning } : {} });
       return;
     }
     const badge = syncStatus === "synced" ? pc11.green("\u25CF synced") : syncStatus === "unsynced" ? pc11.yellow("\u25CB unsynced") : pc11.dim("\u{1F4BB} local");
     printSuccess(`Created goal "${pc11.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    if (syncWarning) {
+      console.log(pc11.yellow(`\u26A0 ${syncWarning}`));
+    }
   } catch (err) {
     printError("Failed to create goal", err);
     process.exit(1);
@@ -8900,7 +8961,7 @@ async function listAgentSessionsCommand(opts) {
       title: s.title || "(Untitled Session)",
       harness: s.harness || "gemini",
       status: s.status || "idle",
-      workspace: s.workspaceId || "personal",
+      workspace: s.workspaceId || s.projectId || "personal",
       createdAt: s.createdAt?.substring(0, 10) || ""
     }));
     printTable(rows, ["id", "title", "harness", "status", "workspace", "createdAt"]);
@@ -8983,7 +9044,7 @@ async function getAgentSessionCommand(id, opts) {
     console.log(`ID:        ${item.id}`);
     console.log(`Harness:   ${item.harness || "gemini"}`);
     console.log(`Status:    ${item.status || "idle"}`);
-    console.log(`Workspace: ${item.workspaceId || "personal"}`);
+    console.log(`Workspace: ${item.workspaceId || item.projectId || "personal"}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || "N/A"}`);
     if (item.prompt) {
       console.log(pc22.dim("\u2500".repeat(40)));
@@ -9095,26 +9156,6 @@ async function listAgentSessionCheckpointsCommand(id, opts) {
     process.exit(1);
   }
 }
-async function summarizeAgentSessionCommand(id, opts) {
-  try {
-    const client = requireAuthClient(opts);
-    const result = await client.agents.summarize(id);
-    if (opts.json) {
-      printJson(result);
-      return;
-    }
-    if (!result?.created) {
-      printInfo("No new checkpoints since the last brief.");
-      return;
-    }
-    const brief = result.brief;
-    printSuccess(`Session brief v${brief?.version} updated through checkpoint #${brief?.throughSeq}`);
-    if (brief?.summary) console.log(brief.summary);
-  } catch (err) {
-    printError("Failed to summarize session", err);
-    process.exit(1);
-  }
-}
 async function resumeAgentSessionCommand(opts) {
   try {
     const client = requireAuthClient(opts);
@@ -9123,8 +9164,7 @@ async function resumeAgentSessionCommand(opts) {
       sessionId: opts.session,
       repo,
       workspaceId: opts.workspace,
-      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : void 0,
-      autoSummarize: opts.noSummarize ? false : true
+      sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : void 0
     });
     if (opts.json) {
       printJson(result);
@@ -9146,7 +9186,7 @@ async function getAgentSessionBriefCommand(id, opts) {
     }
     const brief = result?.brief;
     if (!brief) {
-      printInfo("No brief yet. Post checkpoints, then run `kylrix agents summarize <id>`.");
+      printInfo("No brief yet. Checkpoints fold into a brief automatically the next time this session is resumed.");
       return;
     }
     console.log(pc22.bold(`Brief v${brief.version} \u2014 through checkpoint #${brief.throughSeq}`));
@@ -9172,6 +9212,44 @@ async function deleteAgentSessionCommand(id, opts) {
     printSuccess(`Deleted agent session "${id}"`);
   } catch (err) {
     printError(`Failed to delete agent session "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+// src/commands/feedback.ts
+init_client2();
+init_formatter();
+async function submitFeedbackCommand(message, opts) {
+  const details = (opts.details || message || "").trim();
+  if (!details) {
+    printError('Describe the bug or request: `kylrix feedback submit "<details>"` (or --details).');
+    process.exit(1);
+  }
+  const title = (opts.title || details.split("\n")[0]).replace(/\s+/g, " ").slice(0, 120);
+  try {
+    const client = getClient(opts);
+    const result = await client.feedback.submit({
+      details,
+      title,
+      category: opts.category,
+      module: opts.module,
+      source: "cli",
+      metadata: {
+        surface: "cli",
+        cliVersion: process.env.KYLRIX_CLI_VERSION || void 0,
+        platform: process.platform,
+        arch: process.arch,
+        node: process.version
+      }
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(`Feedback submitted (${String(result.id).slice(-8)})`);
+    printInfo("It landed in the same feedback form as Settings \u2192 General.");
+  } catch (err) {
+    printError("Failed to submit feedback", err);
     process.exit(1);
   }
 }
@@ -9588,7 +9666,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.40";
+var CURRENT_VERSION = "1.0.42";
 var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
@@ -30659,21 +30737,13 @@ var MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT = {
   required: ["id", "summary"]
 };
 var MCP_AGENT_SESSION_BRIEF_INPUT = MCP_ID_INPUT("Agent session ID");
-var MCP_AGENT_SESSION_SUMMARIZE_INPUT = {
-  type: "object",
-  properties: {
-    id: { type: "string", description: "Agent session ID" }
-  },
-  required: ["id"]
-};
 var MCP_AGENT_SESSION_RESUME_INPUT = {
   type: "object",
   properties: {
     sessionId: { type: "string", description: "Explicit session id (optional)" },
     repo: { type: "string", description: "Repo URL/slug \u2014 resumes the latest session that worked on it" },
     workspaceId: { type: "string", description: "Workspace fallback when no repo/session is given" },
-    sinceSeq: { type: "number", description: "Return checkpoints after this sequence (default: after the brief watermark)" },
-    autoSummarize: { type: "boolean", description: "Fold new checkpoints into a fresh brief before returning (default true)" }
+    sinceSeq: { type: "number", description: "Return checkpoints after this sequence (default: after the brief watermark)" }
   }
 };
 var MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT = {
@@ -30690,6 +30760,42 @@ var MCP_AGENT_SESSION_MESSAGE_CREATE_INPUT = {
     author: { type: "string", description: "Optional display name for the author" }
   },
   required: ["id", "content"]
+};
+
+// ../../sdk/contracts/feedback.ts
+var FEEDBACK_CATEGORY_VALUES = [
+  "Bug Report",
+  "Feature Request",
+  "General Feedback",
+  "Performance Issue"
+];
+var MCP_FEEDBACK_SUBMIT_INPUT = {
+  type: "object",
+  properties: {
+    details: {
+      type: "string",
+      description: "What went wrong or what you want to see: steps, expected vs actual, context. Required."
+    },
+    title: { type: "string", description: "Short one-line summary (derived from details when omitted)" },
+    category: {
+      type: "string",
+      enum: FEEDBACK_CATEGORY_VALUES,
+      description: "Bug Report, Feature Request, General Feedback, or Performance Issue"
+    },
+    module: { type: "string", description: "Affected area, e.g. Vault, Sync, CLI, Agents, Forms" },
+    metadata: {
+      type: "object",
+      description: "Optional environment details (versions, surface, repro context)"
+    }
+  },
+  required: ["details"]
+};
+var MCP_FEEDBACK_SUBMIT_OUTPUT = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    formId: { type: "string" }
+  }
 };
 
 // ../../sdk/contracts/trash.ts
@@ -31411,7 +31517,7 @@ var MCP_TOOL_ENTRIES = [
   },
   {
     name: "resume_agent_session",
-    description: "Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.",
+    description: "Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief automatically, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.",
     inputSchema: MCP_AGENT_SESSION_RESUME_INPUT,
     outputSchema: { type: "object" },
     annotations: { audience: ["user", "assistant"], readOnly: false, priority: 0.95 }
@@ -31438,11 +31544,11 @@ var MCP_TOOL_ENTRIES = [
     annotations: { audience: ["user", "assistant"], readOnly: true, idempotent: true, priority: 0.8 }
   },
   {
-    name: "summarize_agent_session",
-    description: "Fold every checkpoint after the brief watermark into a new brief version. Safe to call repeatedly: the seq watermark guarantees no checkpoint is summarized twice.",
-    inputSchema: MCP_AGENT_SESSION_SUMMARIZE_INPUT,
-    outputSchema: { type: "object" },
-    annotations: { audience: ["user", "assistant"], readOnly: false, priority: 0.75 }
+    name: "submit_feedback",
+    description: "Report a bug or send product feedback to the Kylrix team. The report lands in the same feedback form linked from Settings \u2192 General; use it when something breaks or a capability is missing instead of leaving the issue in chat.",
+    inputSchema: MCP_FEEDBACK_SUBMIT_INPUT,
+    outputSchema: MCP_FEEDBACK_SUBMIT_OUTPUT,
+    annotations: { audience: ["user", "assistant"], readOnly: false, destructive: false, priority: 0.55 }
   },
   // ── 13. Trash & Recovery ──
   {
@@ -31816,14 +31922,14 @@ setup.command("agent [tool]").alias("agents").description(
   "Configure MCP, agent instructions, and the local skill for Claude, Cursor, Gemini, VS Code, Windsurf, or auto-detected tools"
 ).option("-d, --directory <dir>", "Project directory (defaults to the current working directory)").option("-g, --global", "Write to user-level config paths where supported (Cursor, Gemini)").option("--no-skill", "Skip installing the local kylrix-mcp skill").option("--no-block", "Skip the managed AGENTS.md/CLAUDE.md/GEMINI.md instruction block").action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
 var ideas = program.command("ideas").aliases(["idea"]).description("Manage your ideas");
-ideas.command("list").description("List ideas in active workspace or personal store").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts }));
+ideas.command("list").description("List ideas in active workspace or personal store").option("-w, --workspace <id>", "Only list ideas linked to this workspace").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listIdeasCommand({ ...program.opts(), ...cmdOpts, workspace: cmdOpts.workspace || program.opts().workspace }));
 ideas.command("get <id>").description("Get full idea content and metadata").action((id, cmdOpts) => getIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("create [title]").description("Create a new idea (title, or a markdown/text file path)").option("-c, --content <text>", "Idea body content").option("-f, --file <path>", "Import an idea from a markdown or text file").option("--category <category>", "Idea category").option("--tags <tags>", "Comma-separated tag list").action((title, cmdOpts) => createIdeaCommand(title, { ...program.opts(), ...cmdOpts }));
 ideas.command("update <id>").description("Update an existing idea").option("--title <title>", "New idea title").option("-c, --content <text>", "New content").option("--category <category>", "New category").option("--tags <tags>", "Comma-separated tag list").action((id, cmdOpts) => updateIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("delete <id>").description("Delete an idea by ID").action((id, cmdOpts) => deleteIdeaCommand(id, { ...program.opts(), ...cmdOpts }));
 ideas.command("articles").description("List long-form articles").action((cmdOpts) => listArticlesCommand({ ...program.opts(), ...cmdOpts }));
 var goals = program.command("goals").aliases(["g", "goal"]).description("Track goals, objectives, and habits");
-goals.command("list").description("List goals").option("-s, --status <status>", "Filter by status (not_started, in_progress, completed, paused)").option("-l, --limit <number>", "Limit count (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listGoalsCommand({ ...program.opts(), ...cmdOpts }));
+goals.command("list").description("List goals").option("-w, --workspace <id>", "Only list goals linked to this workspace").option("-s, --status <status>", "Filter by status (not_started, in_progress, completed, paused)").option("-l, --limit <number>", "Limit count (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listGoalsCommand({ ...program.opts(), ...cmdOpts, workspace: cmdOpts.workspace || program.opts().workspace }));
 goals.command("get <id>").description("Get goal details").action((id, cmdOpts) => getGoalCommand(id, { ...program.opts(), ...cmdOpts }));
 goals.command("create <title>").description("Create a new goal").option("-d, --description <text>", "Description").option("--summary <text>", "Alias for --description").option("--target <value>", "Target numeric value", "100").option("--unit <unit>", "Unit (%, days, hours, etc.)", "%").option("--status <status>", "Status (todo, in_progress, done, blocked)", "todo").option("-p, --priority <level>", "Priority (low, medium, high, urgent)", "medium").option("--due-date <date>", "Due date (ISO 8601)").option("--tags <tags>", "Comma-separated tag list").action(
   (title, cmdOpts) => createGoalCommand(title, { ...program.opts(), ...cmdOpts, targetValue: cmdOpts.target })
@@ -31865,16 +31971,17 @@ agents.command("list").alias("sessions").description("List agent execution sessi
 agents.command("get <id>").description("Get agent session execution logs and status").action((id, cmdOpts) => getAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 agents.command("start <title>").description("Start a new autonomous agent session").option("-p, --prompt <prompt>", "Initial task prompt").option("--harness <harness>", "Harness runner", "gemini").action((title, cmdOpts) => startAgentSessionCommand(title, { ...program.opts(), ...cmdOpts }));
 agents.command("delete <id>").description("Delete an agent session").action((id, cmdOpts) => deleteAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
-agents.command("checkpoint <id> [summary]").description("Write a portable progress checkpoint into a session").option("-m, --message <text>", "Checkpoint summary (alternative to the positional argument)").option("-f, --file <path>", "Read the summary from a file").option("-k, --kind <kind>", "progress | decision | handoff | milestone | blocker | note").option("-t, --title <title>", "Short label").option("--status <status>", "Current status (in_progress, blocked, done...)").option("--next <step>", "The single next step a fresh agent should take").option("--decisions <items>", "Comma-separated decisions made").option("--open <items>", "Comma-separated open threads").option("--blockers <items>", "Comma-separated blockers").option("--files <items>", "Comma-separated files or paths touched").option("--tests <state>", "Test or verification state").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--branch <branch>", "Current git branch").option("--commit <sha>", "Current commit").option("--harness <name>", "Who wrote it (claude-code, codex, cursor, kylrix...)").option("--dedupe-key <key>", "Idempotency key; retries return the existing checkpoint").option("--refs <json>", "JSON object of related note/goal/idea ids").option("--json", "Output raw JSON").action((id, summary, cmdOpts) => checkpointAgentSessionCommand(id, summary, { ...program.opts(), ...cmdOpts }));
+agents.command("checkpoint <id> [summary]").description("Write a portable progress checkpoint into a session").option("-m, --message <text>", "Checkpoint summary (alternative to the positional argument)").option("-f, --file <path>", "Read the summary from a file").option("-k, --kind <kind>", "progress | decision | handoff | milestone | blocker | note").option("--title <title>", "Short label").option("--status <status>", "Current status (in_progress, blocked, done...)").option("--next <step>", "The single next step a fresh agent should take").option("--decisions <items>", "Comma-separated decisions made").option("--open <items>", "Comma-separated open threads").option("--blockers <items>", "Comma-separated blockers").option("--files <items>", "Comma-separated files or paths touched").option("--tests <state>", "Test or verification state").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--branch <branch>", "Current git branch").option("--commit <sha>", "Current commit").option("--harness <name>", "Who wrote it (claude-code, codex, cursor, kylrix...)").option("--dedupe-key <key>", "Idempotency key; retries return the existing checkpoint").option("--refs <json>", "JSON object of related note/goal/idea ids").option("--json", "Output raw JSON").action((id, summary, cmdOpts) => checkpointAgentSessionCommand(id, summary, { ...program.opts(), ...cmdOpts }));
 agents.command("checkpoints <id>").description("List checkpoints for a session").option("--since-seq <number>", "Only checkpoints after this sequence").option("-l, --limit <number>", "Max checkpoints (default: 100)").option("--json", "Output raw JSON").action((id, cmdOpts) => listAgentSessionCheckpointsCommand(id, { ...program.opts(), ...cmdOpts }));
-agents.command("resume").description("Resume a session by id or repo and print a handoff prompt").option("--session <id>", "Explicit session id").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--since-seq <number>", "Return checkpoints after this sequence").option("--no-summarize", "Do not fold new checkpoints into the brief first").option("--json", "Output raw JSON").action((cmdOpts) => resumeAgentSessionCommand({ ...program.opts(), ...cmdOpts }));
+agents.command("resume").description("Resume a session by id or repo and print a handoff prompt").option("--session <id>", "Explicit session id").option("--repo <repo>", "Repo URL/slug (auto-detected from git origin when omitted)").option("--since-seq <number>", "Return checkpoints after this sequence").option("--json", "Output raw JSON").action((cmdOpts) => resumeAgentSessionCommand({ ...program.opts(), ...cmdOpts }));
 agents.command("brief <id>").description("Show the current compact brief (session memory)").option("--json", "Output raw JSON").action((id, cmdOpts) => getAgentSessionBriefCommand(id, { ...program.opts(), ...cmdOpts }));
-agents.command("summarize <id>").description("Fold new checkpoints into a fresh brief version").option("--json", "Output raw JSON").action((id, cmdOpts) => summarizeAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 agents.command("connect [command...]").description("Check an agent key and start Claude Code, Cursor, or any command with it loaded").option("--claude-code", "Start Claude Code (claude) with the agent key").option("--cursor", "Start Cursor Agent (cursor-agent) with the agent key").option("--check", "Only check the agent key and show what it can open").allowUnknownOption().action((command, cmdOpts) => {
   const rawArgs = process.argv.slice(process.argv.indexOf("connect") + 2);
   const cmd = rawArgs.includes("--") ? rawArgs.slice(rawArgs.indexOf("--") + 1) : command || [];
   return connectAgentCommand(cmd, { ...program.opts(), ...cmdOpts });
 });
+var feedback = program.command("feedback").description("Report a bug or send feedback to the Kylrix team (works without login)");
+feedback.command("submit [message]").alias("report").description("Submit a bug report, feature request, or general feedback").option("--title <title>", "Short one-line summary").option("--details <details>", "Full details (alternative to the positional message)").option("--category <category>", "Bug Report | Feature Request | General Feedback | Performance Issue").option("--module <module>", "Affected area, e.g. Vault, Sync, CLI, Agents, Forms").option("--json", "Output raw JSON").action((message, cmdOpts) => submitFeedbackCommand(message, { ...program.opts(), ...cmdOpts }));
 program.command("search <query>").alias("s").description("Unified search across ideas, goals, events, forms, flows, and secrets").option("-l, --limit <number>", "Number of results (default: 50, 0 for all)", "50").option("-a, --all", "Return all results without limit").action((query, cmdOpts) => searchCommand(query, { ...program.opts(), ...cmdOpts }));
 program.command("share <kind> <id>").description("Generate a share link for a resource (idea, goal, vault, form, flow)").action((kind, id, cmdOpts) => shareCommand(kind, id, { ...program.opts(), ...cmdOpts }));
 var events = program.command("events").description("Manage calendar events and schedules");

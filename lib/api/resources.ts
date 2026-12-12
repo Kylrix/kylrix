@@ -5187,23 +5187,31 @@ export const ApiResources = {
 
   async listObjects(actor: ApiActor, limit = 50) {
     requireScope(actor, 'objects:read');
-    const tables = systemTables();
-    const res = await tables.listRows({
-      databaseId: FLOW_DB,
-      tableId: KYLRIX_CONFIG.TABLES.FLOW.OBJECTS || 'objects',
-      queries: [
-        Query.equal('userId', actor.userId),
-        Query.orderDesc('$createdAt'),
-        Query.limit(Math.min(200, Math.max(1, limit))),
-      ],
-    });
-    return res.rows.map((r: any) => ({
-      id: r.$id,
-      parentKind: r.parentKind || null,
-      parentId: r.parentId || null,
-      childKind: r.childKind || null,
-      childId: r.childId || null,
-      createdAt: r.$createdAt || r.createdAt || null,
+    // Appwrite-era `objects` is dead. Object links live in `workspace_objects`
+    // and are only meaningful inside a workspace the actor can actually see.
+    const { db } = await import('@/lib/db');
+    const schema = await import('@/lib/db/schema');
+    const { desc, inArray } = await import('drizzle-orm');
+    const { listWorkspacesTurso } = await import('@/lib/actions/turso-ops');
+
+    const workspaces = await listWorkspacesTurso(actor.userId).catch(() => ({ rows: [] as any[] }));
+    const workspaceIds = (workspaces.rows || []).map((w: any) => String(w.id)).filter(Boolean);
+    if (!workspaceIds.length) return [];
+
+    const rows = await db
+      .select()
+      .from(schema.workspaceObjects)
+      .where(inArray(schema.workspaceObjects.workspaceId, workspaceIds))
+      .orderBy(desc(schema.workspaceObjects.createdAt))
+      .limit(Math.min(200, Math.max(1, limit)));
+
+    return rows.map((r: any) => ({
+      id: r.id,
+      parentKind: 'workspace',
+      parentId: r.workspaceId,
+      childKind: r.entityKind,
+      childId: r.entityId,
+      createdAt: r.createdAt || null,
     }));
   },
 

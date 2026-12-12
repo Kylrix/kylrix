@@ -40,12 +40,35 @@ function goalFromRow(r: any): any {
     dueDate: r.due_date || null,
     tags: parseJsonTags(r.tags),
     completedAt: r.completed_at || null,
+    workspaceId: r.workspace_id || null,
     isLocal: Boolean(r.is_local),
     syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
     cloudId: r.cloud_id || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
+}
+
+/**
+ * Cloud rows use `projectId` for workspace links while local rows use
+ * `workspaceId`. Prefer whatever the row already carries, then the
+ * row being replaced, then the active CLI workspace.
+ */
+function resolveWorkspaceId(item: any, existing: any, cliOptions?: any): string | null {
+  const candidate =
+    item?.workspaceId ||
+    item?.projectId ||
+    existing?.workspace_id ||
+    existing?.workspaceId ||
+    cliOptions?.workspace ||
+    null;
+  return candidate ? String(candidate) : null;
+}
+
+function filterByWorkspace(items: any[], cliOptions?: any): any[] {
+  const workspace = cliOptions?.workspace;
+  if (!workspace) return items;
+  return items.filter((item) => item?.workspaceId === workspace);
 }
 
 function saveFallback(data: any): void {
@@ -65,13 +88,17 @@ export const LocalStore = {
   listIdeas(cliOptions?: any): { items: any[]; count: number } {
     const db = getDatabase(undefined, cliOptions);
     if (db) {
-      const stmt = db.prepare('SELECT * FROM ideas ORDER BY updated_at DESC');
-      const rows = stmt.all().map((r: any) => ({
+      const workspace = cliOptions?.workspace;
+      const stmt = workspace
+        ? db.prepare('SELECT * FROM ideas WHERE workspace_id = ? ORDER BY updated_at DESC')
+        : db.prepare('SELECT * FROM ideas ORDER BY updated_at DESC');
+      const rows = (workspace ? stmt.all(workspace) : stmt.all()).map((r: any) => ({
         id: r.id,
         title: r.title,
         content: r.content,
         category: r.category,
         tags: r.tags ? JSON.parse(r.tags) : [],
+        workspaceId: r.workspace_id || null,
         isLocal: Boolean(r.is_local),
         syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
         cloudId: r.cloud_id || null,
@@ -81,7 +108,8 @@ export const LocalStore = {
       return { items: rows, count: rows.length };
     }
     const store = loadFallback();
-    return { items: store.ideas || [], count: store.ideas?.length || 0 };
+    const items = filterByWorkspace(store.ideas || [], cliOptions);
+    return { items, count: items.length };
   },
 
   getIdea(id: string, cliOptions?: any): any {
@@ -96,6 +124,7 @@ export const LocalStore = {
         content: r.content,
         category: r.category,
         tags: r.tags ? JSON.parse(r.tags) : [],
+        workspaceId: r.workspace_id || null,
         isLocal: Boolean(r.is_local),
         syncStatus: r.sync_status || (r.cloud_id ? 'synced' : 'unsynced'),
         cloudId: r.cloud_id || null,
@@ -109,24 +138,26 @@ export const LocalStore = {
     return item;
   },
 
-  createIdea(data: { id?: string; title: string; content?: string; category?: string; tags?: string[]; syncStatus?: string; cloudId?: string }, cliOptions?: any): any {
+  createIdea(data: { id?: string; title: string; content?: string; category?: string; tags?: string[]; workspaceId?: string; syncStatus?: string; cloudId?: string }, cliOptions?: any): any {
     const id = data.id || generateLocalId('idea');
     const now = new Date().toISOString();
     const syncStatus = data.syncStatus || 'unsynced';
     const cloudId = data.cloudId || null;
+    const workspaceId = resolveWorkspaceId(data, null, cliOptions);
     const db = getDatabase(undefined, cliOptions);
     if (db) {
       const stmt = db.prepare(`
-        INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO ideas (id, title, content, category, tags, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
-      stmt.run(id, data.title, data.content || '', data.category || 'general', JSON.stringify(data.tags || []), syncStatus, cloudId, now, now);
+      stmt.run(id, data.title, data.content || '', data.category || 'general', JSON.stringify(data.tags || []), workspaceId, syncStatus, cloudId, now, now);
       return {
         id,
         title: data.title,
         content: data.content || '',
         category: data.category || 'general',
         tags: data.tags || [],
+        workspaceId,
         isLocal: true,
         syncStatus,
         cloudId,
@@ -135,13 +166,13 @@ export const LocalStore = {
       };
     }
     const store = loadFallback();
-    const item = { id, title: data.title, content: data.content || '', category: data.category || 'general', tags: data.tags || [], isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
+    const item = { id, title: data.title, content: data.content || '', category: data.category || 'general', tags: data.tags || [], workspaceId, isLocal: true, syncStatus, cloudId, createdAt: now, updatedAt: now };
     store.ideas.unshift(item);
     saveFallback(store);
     return item;
   },
 
-  upsertIdeaFromCloud(item: { id: string; title: string; content?: string; category?: string; tags?: string[]; createdAt?: string; updatedAt?: string }, cliOptions?: any): any {
+  upsertIdeaFromCloud(item: { id: string; title: string; content?: string; category?: string; tags?: string[]; workspaceId?: string; projectId?: string; createdAt?: string; updatedAt?: string }, cliOptions?: any): any {
     const db = getDatabase(undefined, cliOptions);
     const now = new Date().toISOString();
     const createdAt = item.createdAt || now;
@@ -172,19 +203,20 @@ export const LocalStore = {
         (existing?.category as string) ||
         'general';
       const tagsJson = JSON.stringify(tags);
+      const workspaceId = resolveWorkspaceId(item, existing, cliOptions);
       if (existing) {
         db.prepare(`
-          UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE ideas SET title = ?, content = ?, category = ?, tags = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
-        `).run(item.title, item.content || '', category, tagsJson, item.id, updatedAt, existing.id);
+        `).run(item.title, item.content || '', category, tagsJson, workspaceId, item.id, updatedAt, existing.id);
         const { id: _unusedId, ...itemRest } = item;
-        return { ...itemRest, id: existing.id, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { ...itemRest, id: existing.id, category, tags, workspaceId, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
-          INSERT INTO ideas (id, title, content, category, tags, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
-        `).run(item.id, item.title, item.content || '', category, tagsJson, item.id, createdAt, updatedAt);
-        return { ...item, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+          INSERT INTO ideas (id, title, content, category, tags, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+        `).run(item.id, item.title, item.content || '', category, tagsJson, workspaceId, item.id, createdAt, updatedAt);
+        return { ...item, category, tags, workspaceId, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
@@ -196,7 +228,7 @@ export const LocalStore = {
       categoryFromTags(tags) ||
       existing?.category ||
       'general';
-    const enriched = { ...item, category, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const enriched = { ...item, category, tags, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.ideas[idx] = { ...store.ideas[idx], ...enriched };
     } else {
@@ -271,12 +303,16 @@ export const LocalStore = {
   listGoals(cliOptions?: any): { items: any[]; count: number } {
     const db = getDatabase(undefined, cliOptions);
     if (db) {
-      const stmt = db.prepare('SELECT * FROM goals ORDER BY updated_at DESC');
-      const rows = stmt.all().map(goalFromRow);
+      const workspace = cliOptions?.workspace;
+      const stmt = workspace
+        ? db.prepare('SELECT * FROM goals WHERE workspace_id = ? ORDER BY updated_at DESC')
+        : db.prepare('SELECT * FROM goals ORDER BY updated_at DESC');
+      const rows = (workspace ? stmt.all(workspace) : stmt.all()).map(goalFromRow);
       return { items: rows, count: rows.length };
     }
     const store = loadFallback();
-    return { items: store.goals || [], count: store.goals?.length || 0 };
+    const items = filterByWorkspace(store.goals || [], cliOptions);
+    return { items, count: items.length };
   },
 
   getGoal(id: string, cliOptions?: any): any {
@@ -299,10 +335,11 @@ export const LocalStore = {
     const cloudId = data.cloudId || null;
     const db = getDatabase(undefined, cliOptions);
     const tags = parseJsonTags(data.tags);
+    const workspaceId = resolveWorkspaceId(data, null, cliOptions);
     if (db) {
       const stmt = db.prepare(`
-        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `);
       stmt.run(
         id,
@@ -316,6 +353,7 @@ export const LocalStore = {
         data.dueDate || null,
         JSON.stringify(tags),
         data.completedAt || null,
+        workspaceId,
         syncStatus,
         cloudId,
         now,
@@ -333,6 +371,7 @@ export const LocalStore = {
         dueDate: data.dueDate || null,
         tags,
         completedAt: data.completedAt || null,
+        workspaceId,
         isLocal: true,
         syncStatus,
         cloudId,
@@ -353,6 +392,7 @@ export const LocalStore = {
       dueDate: data.dueDate || null,
       tags,
       completedAt: data.completedAt || null,
+      workspaceId,
       isLocal: true,
       syncStatus,
       cloudId,
@@ -375,9 +415,10 @@ export const LocalStore = {
     const completedAt = item.completedAt ?? null;
     if (db) {
       const existing = db.prepare('SELECT * FROM goals WHERE id = ? OR cloud_id = ?').get(item.id, item.id) as any;
+      const workspaceId = resolveWorkspaceId(item, existing, cliOptions);
       if (existing) {
         db.prepare(`
-          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
+          UPDATE goals SET title = ?, description = ?, target_value = ?, current_value = ?, unit = ?, status = ?, priority = ?, due_date = ?, tags = ?, completed_at = ?, workspace_id = ?, sync_status = 'synced', cloud_id = ?, updated_at = ?
           WHERE id = ?
         `).run(
           item.title,
@@ -390,15 +431,16 @@ export const LocalStore = {
           dueDate,
           JSON.stringify(tags),
           completedAt,
+          workspaceId,
           item.id,
           updatedAt,
           existing.id
         );
-        return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags), completed_at: completedAt, status: item.status || 'todo' }), id: existing.id, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { ...goalFromRow({ ...existing, ...item, priority, due_date: dueDate, tags: JSON.stringify(tags), completed_at: completedAt, status: item.status || 'todo', workspace_id: workspaceId }), id: existing.id, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       } else {
         db.prepare(`
-          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, is_local, sync_status, cloud_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
+          INSERT INTO goals (id, title, description, target_value, current_value, unit, status, priority, due_date, tags, completed_at, workspace_id, is_local, sync_status, cloud_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'synced', ?, ?, ?)
         `).run(
           item.id,
           item.title,
@@ -411,16 +453,18 @@ export const LocalStore = {
           dueDate,
           JSON.stringify(tags),
           completedAt,
+          workspaceId,
           item.id,
           createdAt,
           updatedAt
         );
-        return { id: item.id, ...item, priority, dueDate, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+        return { id: item.id, ...item, priority, dueDate, tags, workspaceId, syncStatus: 'synced', cloudId: item.id, isLocal: true };
       }
     }
     const store = loadFallback();
     const idx = store.goals.findIndex((g: any) => g.id === item.id || g.cloudId === item.id);
-    const enriched = { ...item, priority, dueDate, tags, syncStatus: 'synced', cloudId: item.id, isLocal: true };
+    const existing = idx !== -1 ? store.goals[idx] : null;
+    const enriched = { ...item, priority, dueDate, tags, workspaceId: resolveWorkspaceId(item, existing, cliOptions), syncStatus: 'synced', cloudId: item.id, isLocal: true };
     if (idx !== -1) {
       store.goals[idx] = { ...store.goals[idx], ...enriched };
     } else {

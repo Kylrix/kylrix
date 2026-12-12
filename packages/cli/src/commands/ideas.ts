@@ -185,6 +185,7 @@ export async function createIdeaCommand(
     const uniqueTags = [...new Set(tags)];
 
     let syncStatus = isAuthed ? 'unsynced' : 'local';
+    let syncWarning: string | null = null;
 
     // 1. Always create locally first (instant local persistence)
     const item = LocalStore.createIdea({
@@ -192,6 +193,7 @@ export async function createIdeaCommand(
       content,
       category: finalCategory,
       tags: uniqueTags.length > 0 ? uniqueTags : undefined,
+      workspaceId: opts.workspace,
       syncStatus,
     });
 
@@ -212,13 +214,15 @@ export async function createIdeaCommand(
         item.category = cloudItem.category || finalCategory;
         item.tags = cloudItem.tags || uniqueTags;
         syncStatus = 'synced';
-      } catch {
-        // Keeps local item with syncStatus = 'unsynced' for next sync pass
+      } catch (err: any) {
+        // Keep the local row unsynced, but never hide the failure: the user
+        // needs to know a cloud copy was not created and can retry.
+        syncWarning = err?.message || 'Cloud copy was not created; the idea is stored locally only';
       }
     }
 
     if (opts.json) {
-      printJson(item);
+      printJson({ ...item, ...(syncWarning ? { warning: syncWarning } : {}) });
       return;
     }
 
@@ -230,6 +234,9 @@ export async function createIdeaCommand(
           : pc.dim('💻 local');
 
     printSuccess(`Created idea "${pc.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    if (syncWarning) {
+      console.log(pc.yellow(`⚠ ${syncWarning}`));
+    }
   } catch (err: any) {
     printError('Failed to create idea', err);
     process.exit(1);

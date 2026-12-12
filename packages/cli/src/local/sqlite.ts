@@ -120,6 +120,7 @@ function initSqliteSchema(db: any) {
       content TEXT,
       category TEXT DEFAULT 'general',
       tags TEXT,
+      workspace_id TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -139,6 +140,7 @@ function initSqliteSchema(db: any) {
       due_date TEXT,
       tags TEXT,
       completed_at TEXT,
+      workspace_id TEXT,
       is_local INTEGER DEFAULT 1,
       sync_status TEXT DEFAULT 'unsynced',
       cloud_id TEXT,
@@ -253,7 +255,9 @@ function initSqliteSchema(db: any) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ideas_updated ON ideas(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_ideas_workspace ON ideas(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_goals_status ON goals(status);
+    CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_client ON external_contexts(client);
     CREATE INDEX IF NOT EXISTS idx_ext_ctx_dir ON external_contexts(directory);
   `);
@@ -261,12 +265,16 @@ function initSqliteSchema(db: any) {
   // Migrate existing tables if sync_status or cloud_id columns are missing
   try { db.exec("ALTER TABLE ideas ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE ideas ADD COLUMN cloud_id TEXT"); } catch {}
+  try { db.exec("ALTER TABLE ideas ADD COLUMN workspace_id TEXT"); } catch {}
+  try { db.exec("CREATE INDEX IF NOT EXISTS idx_ideas_workspace ON ideas(workspace_id)"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN priority TEXT DEFAULT 'medium'"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN due_date TEXT"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN tags TEXT"); } catch {}
   try { db.exec("ALTER TABLE goals ADD COLUMN completed_at TEXT"); } catch {}
+  try { db.exec("ALTER TABLE goals ADD COLUMN workspace_id TEXT"); } catch {}
+  try { db.exec("CREATE INDEX IF NOT EXISTS idx_goals_workspace ON goals(workspace_id)"); } catch {}
   try { db.exec("ALTER TABLE vault ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}
   try { db.exec("ALTER TABLE vault ADD COLUMN cloud_id TEXT"); } catch {}
   try { db.exec("ALTER TABLE totp ADD COLUMN sync_status TEXT DEFAULT 'unsynced'"); } catch {}

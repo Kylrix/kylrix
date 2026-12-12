@@ -1,20 +1,20 @@
 <p align="center">
-  <img src="public/logo.svg" width="120" alt="Kylrix logo">
+  <img src="public/logo.svg" width="110" alt="Kylrix logo">
 </p>
 
-<h1 align="center">Zero-Knowledge Secrets and Persistent Memory for Agents</h1>
+<h1 align="center">Kylrix</h1>
 
 <p align="center">
-  <strong>Give every agent a private vault and a shared memory — without handing over your keys or your plaintext.</strong><br>
-  <em>Secrets unlock only on your machine (Argon2id + AES-256-GCM), and one session memory follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
-</p>
-
-<p align="center">
-  Open source · Self-hostable · Local-first · Nothing readable on our servers
+  <strong>A private workspace your agents can actually remember.</strong><br>
+  <em>Give every AI assistant one shared memory and a vault only you can open. Your passwords and notes are locked on your device before they are saved, and the same conversation follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
 </p>
 
 <p align="center">
-  <a href="LICENSE">AGPL-3.0-or-later</a> ·
+  Open source · Self-hostable · Local-first · Your data stays yours
+</p>
+
+<p align="center">
+  <a href="LICENSE">AGPL-3.0</a> ·
   <a href="https://kylrix.github.io/kylrix/">Documentation</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
   <a href="https://kylrix.space">kylrix.space</a>
@@ -36,13 +36,13 @@
 
 ## What it does
 
-Kylrix gives autonomous agents two things they normally lack: scoped access to your secrets and one memory that survives across tools. Both work across the CLI, Claude Code, Codex, Cursor, VS Code, MCP, WebMCP, and the REST API.
+Kylrix gives you and your agents two things that are usually missing: safe access to your secrets, and one memory that survives when you switch tools. Both work across the CLI, Claude Code, Codex, Cursor, VS Code, MCP, WebMCP, and the REST API.
 
-- **Zero-knowledge vault.** Credentials and 2FA secrets are encrypted on your device with Argon2id and AES-256-GCM. The server stores ciphertext only.
-- **Dual-wrapped agent tokens.** Unwrap keys stay on your machine. The server never sees the unwrap secret or the Master Encryption Key.
-- **Transient decryption.** Secrets are decrypted in volatile process memory during a command and zero-cleared immediately afterwards.
-- **Shared agent memory.** Every agent session is a durable thread, personal or workspace-scoped. Any connected agent can read and reply in-thread — only session info and messages cross the boundary, never full tool transcripts.
-- **Algorithmic context.** Lossless session memory and cross-object relationships without summarization latency, hallucinations, or token burn.
+- **A vault only you can open.** Passwords and 2FA codes are locked on your device before they are saved. The server stores scrambled copies it cannot read.
+- **Your keys never leave your machine.** An assistant can use a secret when you allow it, but the key that unlocks it is never sent anywhere.
+- **Secrets are opened only while in use.** A password is unlocked in memory for the moment you need it, then wiped straight away.
+- **One memory across every tool.** Every agent session is a saved conversation, personal or shared with a workspace. Any connected tool can read it and reply in the same thread — only the conversation is shared, never the full tool history.
+- **Picks up where you left off.** Your history and the links between your notes are kept intact, so assistants continue the work instead of re-reading everything, burning tokens, or making things up.
 
 ---
 
@@ -95,7 +95,7 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 | **Goals** | Milestones, target metrics, and focus tracking |
 | **Events** | Calendar scheduling and shared timelines |
 | **Forms** | Structured data schemas and inputs |
-| **Vault** | Client-encrypted zero-knowledge credentials (Argon2id + AES-256-GCM) |
+| **Vault** | Passwords and 2FA codes, locked on your device before they are saved |
 | **Agent Sessions** | Personal or per-workspace memory readable and writable by Claude Code, Codex, MCP, and the web app |
 | **Sidekick and Copilot** | Chat with agents about a single object or an entire workspace, with every turn saved to session memory |
 | **Workspaces** | Multi-agent coordination, permissions, and collaborator sharing |
@@ -107,7 +107,7 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 
 | Tier | Price | Highlights |
 |---|---|---|
-| **Free** | **$0** | Universal cloud sync, zero-knowledge vault, local MCP server, unlimited workspaces, unlimited collaborators, 30 API requests/min (500/day) |
+| **Free** | **$0** | Universal cloud sync, private vault, local MCP server, unlimited workspaces, unlimited collaborators, 30 API requests/min (500/day) |
 | **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
 | **Pro** | **$10/mo** | 20× API speed (600/min, 50k/day), unlimited agent keys, AI Sidekick, 2-hour Sudo window |
 | **Teams** | **$50/mo flat** | Everything in Pro plus shared vaults, team audit logs, group hangouts, and 3,000 API requests/min (500k/day) — unlimited seats and collaborators, never per-seat |

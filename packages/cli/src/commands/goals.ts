@@ -193,6 +193,7 @@ export async function createGoalCommand(
     const description = opts.description || opts.summary;
 
     let syncStatus = isAuthed ? 'unsynced' : 'local';
+    let syncWarning: string | null = null;
 
     // 1. Create locally first
     const item = LocalStore.createGoal({
@@ -204,6 +205,7 @@ export async function createGoalCommand(
       priority: opts.priority?.trim().toLowerCase(),
       dueDate: opts.dueDate,
       tags,
+      workspaceId: opts.workspace,
       syncStatus,
     });
 
@@ -228,11 +230,15 @@ export async function createGoalCommand(
         item.dueDate = cloudItem.dueDate ?? item.dueDate;
         item.tags = cloudItem.tags || item.tags;
         syncStatus = 'synced';
-      } catch {}
+      } catch (err: any) {
+        // Keep the local row unsynced, but surface the failure so it is not
+        // mistaken for a successful cloud write.
+        syncWarning = err?.message || 'Cloud copy was not created; the goal is stored locally only';
+      }
     }
 
     if (opts.json) {
-      printJson(item);
+      printJson({ ...item, ...(syncWarning ? { warning: syncWarning } : {}) });
       return;
     }
 
@@ -244,6 +250,9 @@ export async function createGoalCommand(
           : pc.dim('💻 local');
 
     printSuccess(`Created goal "${pc.bold(item.title || item.id)}" (ID: ${item.id}) [${badge}]`);
+    if (syncWarning) {
+      console.log(pc.yellow(`⚠ ${syncWarning}`));
+    }
   } catch (err: any) {
     printError('Failed to create goal', err);
     process.exit(1);
