@@ -3165,7 +3165,7 @@ export const ApiResources = {
   async listWorkspaceProjects(actor: ApiActor, workspaceId: string, _limit = 25) {
     requireScope(actor, 'workspaces:read');
     await assertActorFeatureAccess(actor.userId, 'projects');
-    const workspace = await this.getWorkspace(actor, workspaceId);
+    await this.getWorkspace(actor, workspaceId);
     const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
     const canView = await verifyProjectPermission(workspaceId, actor.userId, 'viewer');
     if (!canView) forbidden('Insufficient permissions on workspace');
@@ -3197,7 +3197,7 @@ export const ApiResources = {
   async attachObjectToWorkspace(actor: ApiActor, workspaceId: string, body: Record<string, unknown>) {
     requireScope(actor, 'workspaces:write');
     requireScope(actor, 'objects:write');
-    const workspace = await this.getWorkspace(actor, workspaceId);
+    await this.getWorkspace(actor, workspaceId);
     const { verifyProjectPermission } = await import('@/lib/actions/secure-ops/shared');
     const canEdit = await verifyProjectPermission(workspaceId, actor.userId, 'editor').catch(() => false);
     if (!canEdit) forbidden('Insufficient permissions on workspace');

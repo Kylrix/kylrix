@@ -186,7 +186,7 @@ export async function canAccessObject(input: {
 
   // Join-only rows (legacy or attach-then-move) may not carry workspaceId on
   // the row itself; fall back to workspace_objects placement.
-  if (!workspaceId && kind !== 'workspace' && !NO_WORKSPACE_INHERITANCE.has(kind)) {
+  if (!workspaceId && !NO_WORKSPACE_INHERITANCE.has(kind)) {
     try {
       const joins = await db
         .select({ workspaceId: schema.workspaceObjects.workspaceId })

@@ -125,7 +125,7 @@ async function recordCredentialSync(userId: string, credentialHash: string): Pro
         };
         return db
           .update(schema.keychain)
-          .set({ metadata: JSON.stringify(metadata), updatedAt: now })
+          .set({ metadata: JSON.stringify(metadata), updatedAt: now.toISOString() })
           .where(eq(schema.keychain.id, row.id));
       }),
     );

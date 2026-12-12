@@ -163,8 +163,8 @@ export const FormsService = {
       });
     }
 
-    const { submitFormResponse } = await import('@/lib/services/form-responses');
-    const result = await submitFormResponse({
+    const { submitFormResponseAction } = await import('@/lib/actions/form-responses');
+    const result = await submitFormResponseAction({
       formId,
       payload,
       submitterId: userId || null,

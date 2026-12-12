@@ -14,6 +14,16 @@ export interface ProfileRecord {
     maxCollaboratorsPerResource?: number;
     exportAllowed?: boolean;
     aiRateLimitMultiplier?: number;
+    api?: {
+      tier?: string;
+      perMinute?: number;
+      perDay?: number;
+      remainingMinute?: number;
+      remainingDay?: number;
+      resetMinuteEpoch?: number;
+      resetDayEpoch?: number;
+      warning?: string | null;
+    };
   };
 }
 

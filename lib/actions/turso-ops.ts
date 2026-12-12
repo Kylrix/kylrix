@@ -173,7 +173,17 @@ export async function consolidateUserByEmail(
       THEN CASE WHEN CAST(created_at AS INTEGER) > 100000000000 THEN CAST(created_at AS INTEGER) / 1000 ELSE CAST(created_at AS INTEGER) END
     ELSE strftime('%s', created_at)
   END AS INTEGER)`;
-  const mapIdentityRow = (row: any) => ({
+  type IdentityRow = {
+    id: string;
+    name: string;
+    email: string;
+    emailVerified: boolean;
+    image: string | null;
+    username: string | null;
+    displayUsername: string | null;
+    createdAt: Date;
+  };
+  const mapIdentityRow = (row: any): IdentityRow => ({
     id: String(row.id),
     name: row.name || '',
     email: row.email || '',
@@ -183,12 +193,12 @@ export async function consolidateUserByEmail(
     displayUsername: row.display_username || null,
     createdAt: new Date((Number(row.created_s) || Math.floor(Date.now() / 1000)) * 1000),
   });
-  const readIdentityRows = async (whereSql: string, args: any[]) => {
-    const res = await client.execute({
+  const readIdentityRows = async (whereSql: string, args: any[]): Promise<IdentityRow[]> => {
+    const res: any = await client.execute({
       sql: `SELECT id, name, email, email_verified, image, username, display_username, ${userCreatedSeconds} AS created_s FROM user WHERE ${whereSql}`,
       args,
     });
-    return res.rows.map(mapIdentityRow);
+    return (res?.rows || []).map(mapIdentityRow);
   };
 
   try {

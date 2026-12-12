@@ -67,52 +67,53 @@ export default function WorkspaceInvitePage() {
         const res = await joinWorkspaceByInviteCodeSecure(id, inviteCode, jwt);
         if (cancelled) return;
 
-        if (res.success && res.workspace) {
-          try {
-            await registerSharedWorkspace({
-              id: res.workspace.id,
-              title: res.workspace.title,
-              ownerId: res.workspace.ownerId,
-              isPublic: res.workspace.isPublic,
-              role: res.workspace.role || 'editor',
+        if (!res.success) {
+          if ((res as any).requiresAuth) {
+            setDeniedInfo({
+              message: 'Sign in to join this workspace. The invite link stays valid.',
+              isUnauthenticated: true,
             });
-          } catch {}
+            setLoading(false);
+            return;
+          }
 
-          try {
-            await refreshWorkspaces();
-          } catch {}
-
-          try {
-            setActiveWorkspaceId(res.workspace.id);
-          } catch {}
-
-          toast.success(`Joined "${res.workspace.title}"!`);
-          router.replace('/app');
-
-          setTimeout(() => {
-            if (typeof window !== 'undefined' && window.location.pathname.startsWith('/workspace/')) {
-              window.location.replace('/app');
-            }
-          }, 500);
-          return;
-        }
-
-        if ((res as any).requiresAuth) {
           setDeniedInfo({
-            message: 'Sign in to join this workspace. The invite link stays valid.',
-            isUnauthenticated: true,
+            message:
+              res.error === 'Workspace not found'
+                ? 'This workspace no longer exists.'
+                : 'Invalid or expired invite link. Please ask the owner for a new invite link.',
           });
           setLoading(false);
           return;
         }
 
-        setDeniedInfo({
-          message:
-            res.error === 'Workspace not found'
-              ? 'This workspace no longer exists.'
-              : 'Invalid or expired invite link. Please ask the owner for a new invite link.',
-        });
-        setLoading(false);
+        try {
+          await registerSharedWorkspace({
+            id: res.workspace.id,
+            title: res.workspace.title,
+            ownerId: res.workspace.ownerId,
+            isPublic: res.workspace.isPublic,
+            role: res.workspace.role || 'editor',
+          });
+        } catch {}
+
+        try {
+          await refreshWorkspaces();
+        } catch {}
+
+        try {
+          setActiveWorkspaceId(res.workspace.id);
+        } catch {}
+
+        toast.success(`Joined "${res.workspace.title}"!`);
+        router.replace('/app');
+
+        setTimeout(() => {
+          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/workspace/')) {
+            window.location.replace('/app');
+          }
+        }, 500);
+        return;
       } catch (err: any) {
         if (cancelled) return;
         console.error('[WorkspaceInvitePage] Error joining workspace:', err);
