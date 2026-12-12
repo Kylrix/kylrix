@@ -15,9 +15,9 @@ import {
   getAuthMethodPolicy,
 } from '@/lib/config/auth-methods';
 import { auth } from '@/lib/auth/better-auth';
-import { deriveMekFromMasterPassword } from '@/lib/api/vault-crypto';
 import { createReadCache } from '@/lib/server/read-cache';
 import { headers } from 'next/headers';
+import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
 
 const logReadCache = createReadCache(60_000);
 
@@ -763,70 +763,15 @@ export async function provisionVaultPasswordAction(payload: {
       return { success: false, error: genericError };
     }
 
-    const credentialRows = await db
-      .select({ password: schema.account.password })
-      .from(schema.account)
-      .where(and(
-        eq(schema.account.userId, userId),
-        eq(schema.account.providerId, 'credential'),
-      ))
-      .limit(1);
-    const credential = credentialRows[0] || null;
-
-    const keychainRows = await db
-      .select({
-        encryptedPayload: schema.keychain.encryptedPayload,
-        nonce: schema.keychain.nonce,
-        metadata: schema.keychain.metadata,
-      })
-      .from(schema.keychain)
-      .where(and(
-        eq(schema.keychain.userId, userId),
-        eq(schema.keychain.type, 'password'),
-      ));
-
-    let unlocked = false;
-    for (const row of keychainRows) {
-      if (!row.encryptedPayload || !row.nonce) continue;
-      const mek = await deriveMekFromMasterPassword({
-        password,
-        salt: row.nonce,
-        wrappedKey: row.encryptedPayload,
-        params: row.metadata,
-      }).catch(() => null);
-      if (mek) {
-        mek.fill(0);
-        unlocked = true;
-        break;
-      }
-    }
-
-    if (!unlocked) {
+    // One canonical sync path: vault unwrap is the proof, the credential row is
+    // updated (or created) to the same password. Legacy short vault passwords
+    // stay loginable even though new passwords require 16+ characters.
+    try {
+      const { syncMasterPasswordToBetterAuth } = await import('@/lib/security/masterpass-account-sync');
+      await syncMasterPasswordToBetterAuth(userId, password, { allowLegacyShort: true });
+    } catch {
       recordVaultPasswordFailure(email);
       return { success: false, error: genericError };
-    }
-
-    const ctx = await auth.$context;
-    if (credential?.password) {
-      const matchesExisting = await ctx.password
-        .verify({ hash: credential.password, password })
-        .catch(() => false);
-      if (matchesExisting) {
-        vaultPasswordAttempts.delete(email);
-        return { success: true };
-      }
-    }
-
-    const passwordHash = await ctx.password.hash(password);
-    if (credential) {
-      await ctx.internalAdapter.updatePassword(userId, passwordHash);
-    } else {
-      await ctx.internalAdapter.createAccount({
-        userId,
-        providerId: 'credential',
-        accountId: userId,
-        password: passwordHash,
-      });
     }
 
     vaultPasswordAttempts.delete(email);
@@ -855,8 +800,8 @@ export async function selfHostedSignUpAction(payload: {
       return { success: false, error: 'Please enter a valid email address.' };
     }
 
-    if (!password || password.length < 8) {
-      return { success: false, error: 'Password must be at least 8 characters.' };
+    if (!password || password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+      return { success: false, error: `Password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.` };
     }
 
     const existing = await db

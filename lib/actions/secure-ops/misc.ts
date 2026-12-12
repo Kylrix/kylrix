@@ -858,15 +858,12 @@ export async function syncMasterpassToAccountPasswordAction(payload: {
     throw new Error('Unauthorized');
   }
 
-  const { hashPassword } = await import('better-auth/crypto');
-  const hashedPassword = await hashPassword(payload.masterpass);
-
-  await db
-    .update(schema.account)
-    .set({ password: hashedPassword, updatedAt: new Date() })
-    .where(eq(schema.account.userId, payload.userId));
-
-  return { success: true };
+  const { syncMasterPasswordToBetterAuth } = await import('@/lib/security/masterpass-account-sync');
+  // Legacy vault passwords may predate the 16-char floor; this action mirrors
+  // an existing unlockable password, it does not create a new one.
+  return syncMasterPasswordToBetterAuth(payload.userId, payload.masterpass, {
+    allowLegacyShort: true,
+  });
 }
 
 export async function upgradeKeychainToArgonAction(payload: {

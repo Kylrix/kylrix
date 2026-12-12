@@ -1,6 +1,7 @@
 import { logDebug, logError } from '@/lib/logger';
 import { markSudoActive, resetSudo } from '@/lib/sudo-mode';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
+import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
 
 // Enhanced crypto configuration for maximum security with optimal performance
 class MasterPassCrypto {
@@ -335,18 +336,18 @@ class MasterPassCrypto {
         await ecosystemSecurity.importMasterKey(rawMek);
         void this.ensureManagedConvenience(rawMek);
 
-        // Check if we need to silently synchronize MasterPass with account password
+        // The self-provisioned master password IS the account password. Every
+        // successful unlock re-checks the Better Auth credential and updates it
+        // if they diverged. The server verifies the vault unwrap before writing.
         try {
-          const { SecurityEnclave } = await import("@/lib/security/enclave");
-          const entry = await SecurityEnclave.getPasswordEntry(userId);
-          if (entry && !entry.authPass) {
-            const { syncMasterpassToAccountPassword } = await import("./actions/client-ops");
-            syncMasterpassToAccountPassword(userId, masterPassword)
-              .then(() => console.log('[Vault] Silently synchronized masterpass to account password.'))
-              .catch((err: any) => console.error('[Vault] Masterpass sync failed:', err));
-          }
+          const { syncMasterpassToAccountPassword } = await import("./actions/client-ops");
+          await syncMasterpassToAccountPassword(userId, masterPassword)
+            .then((res: any) => {
+              if (res?.changed) console.log('[Vault] Synced masterpass to account password.');
+            })
+            .catch((err: any) => console.warn('[Vault] Masterpass sync deferred:', err?.message || err));
         } catch (e) {
-          console.warn('[Vault] Failed to check keychain entry for authPass sync:', e);
+          console.warn('[Vault] Failed to trigger masterpass auth sync:', e);
         }
 
         this.markAsUnlocked();
@@ -366,6 +367,9 @@ class MasterPassCrypto {
 
   /** First-time vault setup: creates encrypted keychain entry and unlocks in memory (offline-first). */
   async setupVault(masterPassword: string, userId: string): Promise<void> {
+    if (masterPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+      throw new Error(`Master password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`);
+    }
     try {
       const { SecurityEnclave } = await import('@/lib/security/enclave');
       const localEntries = (await SecurityEnclave.getKeychain(userId).catch(() => [])) || [];
@@ -439,6 +443,9 @@ class MasterPassCrypto {
     if (!this.masterKey) {
       throw new Error("Vault is locked");
     }
+    if (newPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+      throw new Error(`Master password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`);
+    }
 
     const rawMek = await crypto.subtle.exportKey("raw", this.masterKey);
     const freshSalt = crypto.getRandomValues(new Uint8Array(MasterPassCrypto.SALT_SIZE));
@@ -492,18 +499,12 @@ class MasterPassCrypto {
       await this.createKeychainEntry(this.masterKey, newPassword, userId);
     }
 
-    // Trigger password sync silently if masterpass_for_login_enabled is active
+    // A masterpass change IS an account password change: mirror it immediately.
     try {
-      const { account } = await import("@/lib/data");
-      const userPrefs = await account.getPrefs().catch(() => ({})) as any;
-      const masterpassForLoginEnabled = userPrefs?.masterpass_for_login_enabled !== false;
-
-      if (masterpassForLoginEnabled) {
-        const { syncMasterpassToAccountPassword } = await import("./actions/client-ops");
-        await syncMasterpassToAccountPassword(userId, newPassword)
-          .then(() => console.log('[Vault] Silently synchronized masterpass to account password on masterpass change.'))
-          .catch((err: any) => console.error('[Vault] Masterpass sync failed on change:', err));
-      }
+      const { syncMasterpassToAccountPassword } = await import("./actions/client-ops");
+      await syncMasterpassToAccountPassword(userId, newPassword)
+        .then(() => console.log('[Vault] Synced masterpass change to account password.'))
+        .catch((err: any) => console.warn('[Vault] Masterpass sync on change deferred:', err?.message || err));
     } catch (e) {
       console.warn('[Vault] Failed to trigger masterpass auth sync on change:', e);
     }

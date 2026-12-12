@@ -20,6 +20,7 @@ import toast from "react-hot-toast";
 import { getAppTone, type KylrixApp } from "@/sdk/design";
 import { masterPassCrypto } from "@/lib/masterpass-crypto";
 import { initializeMasterPassVault } from "@/lib/vault/initialize-masterpass";
+import { ACCOUNT_PASSWORD_MIN_LENGTH } from "@/lib/security/password-policy";
 import { useDrawerState } from "@/components/ui/DrawerStateContext";
 import { useAppwriteVault } from "@/context/appwrite-context";
 
@@ -514,8 +515,8 @@ export default function SudoModal({
     };
 
     const validateMasterPassword = (pwd: string, usernameOrEmail?: string | null): string | null => {
-        if (!pwd || pwd.length < 8) {
-            return "Master password must be at least 8 characters.";
+        if (!pwd || pwd.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+            return `Master password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`;
         }
         const trimmed = pwd.trim().toLowerCase();
         if (["password", "12345678", "qwertyui", "masterpassword", "admin123"].includes(trimmed)) {

@@ -14,6 +14,7 @@ import {
   isEmailPasswordSignupEnabled,
 } from '@/lib/config/auth-methods';
 import { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
+import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
 
 export { KYLRIX_OAUTH_SCOPES } from '@/lib/auth/oauth-scopes';
 
@@ -88,6 +89,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: !isAuthPasswordlessModeEnabled(),
     disableSignUp: !isEmailPasswordSignupEnabled(),
+    // The self-provisioned vault master password is the account password.
+    minPasswordLength: ACCOUNT_PASSWORD_MIN_LENGTH,
   },
   account: {
     accountLinking: {

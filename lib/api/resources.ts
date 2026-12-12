@@ -3815,6 +3815,18 @@ export const ApiResources = {
       throw err;
     }
 
+    // A self-provisioned master password is also the Better Auth password.
+    // The successful unwrap above is the proof; keep the credential in sync
+    // for CLI/API unlocks too (never for agents/OAuth, whose escrow differs).
+    if (kc.type === 'password' && !actor.isAgent && actor.kind !== 'oauth') {
+      try {
+        const { syncMasterPasswordToBetterAuth } = await import('@/lib/security/masterpass-account-sync');
+        await syncMasterPasswordToBetterAuth(String(actor.userId), opts.masterPassword, {
+          allowLegacyShort: true,
+        });
+      } catch {}
+    }
+
     return {
       success: true,
       unlocked: true,
