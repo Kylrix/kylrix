@@ -6,7 +6,8 @@ import { isEmailInAdminList } from '@/lib/services/internal/admin';
 
 /**
  * Team audit log read path. Admins see the full trail; everyone else needs an
- * active Teams/Org/Lifetime plan and only sees their own workspaces.
+ * active Teams/Org plan (LIFETIME is Pro-equivalent) and only sees their own
+ * workspaces.
  */
 export async function getTeamAuditLogsAction(
   params: {

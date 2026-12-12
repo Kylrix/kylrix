@@ -2,6 +2,7 @@ import { client, db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { ulid } from '@/lib/utils/ulid';
+import { isSelfHostedDeployment } from '@/lib/deployment/surface';
 
 let schemaReady: Promise<void> | null = null;
 
@@ -190,8 +191,9 @@ async function accessibleWorkspaceIds(userId: string): Promise<string[]> {
 }
 
 /**
- * Read audit events. Admins see everything. Non-admins only see events for
- * their own workspaces plus their own account-level events.
+ * Read audit events. Admins see everything. Non-admins must be on a Teams/Org
+ * plan (LIFETIME is Pro-equivalent and excluded; self-hosted has no tiers) and
+ * only see events for their own workspaces plus their own account-level events.
  */
 export async function listTeamAuditEvents(input: {
   userId: string;
@@ -209,6 +211,14 @@ export async function listTeamAuditEvents(input: {
 
     let scopeIds: string[] | null = null;
     if (!input.isAdmin) {
+      if (!isSelfHostedDeployment()) {
+        const { getVerifiedProEntitlementForUser } = await import('@/lib/services/internal/subscription-entitlement');
+        const ent = await getVerifiedProEntitlementForUser(input.userId).catch(() => null);
+        const allowedTier = ['TEAMS', 'ORG'].includes(String(ent?.uiTier || '').toUpperCase());
+        if (!ent?.active || !allowedTier) {
+          return { ...empty, reason: 'upgrade_required' };
+        }
+      }
       scopeIds = await accessibleWorkspaceIds(input.userId);
       if (input.workspaceId && !scopeIds.includes(input.workspaceId)) {
         return { ...empty, reason: 'forbidden' };

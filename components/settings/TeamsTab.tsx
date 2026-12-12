@@ -19,7 +19,6 @@ import {
   addTeamMemberSecure,
   removeTeamMemberSecure
 } from '@/lib/actions/teams';
-import AuditLogPanel from '@/components/admin/AuditLogPanel';
 import toast from 'react-hot-toast';
 
 interface TeamItem {
@@ -432,8 +431,6 @@ export function TeamsTab() {
           })}
         </div>
       )}
-
-      <AuditLogPanel title="Team Audit Log" />
     </div>
   );
 }
