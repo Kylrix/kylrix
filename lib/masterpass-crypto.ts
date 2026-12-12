@@ -134,7 +134,7 @@ class MasterPassCrypto {
     }
     if (this.serviceWorkerRecoveryInflight) return this.serviceWorkerRecoveryInflight;
 
-    this.serviceWorkerRecoveryInflight = new Promise((resolve) => {
+    const recovery = new Promise<boolean>((resolve) => {
       let settled = false;
       const finish = (value: boolean) => {
         if (settled) return;
@@ -165,11 +165,14 @@ class MasterPassCrypto {
       };
 
       navigator.serviceWorker.controller?.postMessage({ type: 'RECOVER_CONTEXT' }, [channel.port2]);
-    }).finally(() => {
-      this.serviceWorkerRecoveryInflight = null;
     });
 
-    return this.serviceWorkerRecoveryInflight;
+    this.serviceWorkerRecoveryInflight = recovery;
+    try {
+      return await recovery;
+    } finally {
+      this.serviceWorkerRecoveryInflight = null;
+    }
   }
 
   /**
