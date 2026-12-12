@@ -110,6 +110,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [hasMasterpass, setHasMasterpass] = useState(false);
   const [hasPassword, setHasPassword] = useState(false);
+  const [vaultSynced, setVaultSynced] = useState(false);
   const [userExists, setUserExists] = useState<boolean | null>(null);
   const [telegramAvailable, setTelegramAvailable] = useState(false);
   const [otpChannel, setOtpChannel] = useState<'telegram' | 'email'>('email');
@@ -153,6 +154,7 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
     setUserExists(null);
     setHasMasterpass(false);
     setHasPassword(false);
+    setVaultSynced(false);
     setTelegramAvailable(false);
     setOtpChannel('email');
     setCheckingEmail(true);
@@ -175,10 +177,12 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
           });
           setHasMasterpass(Boolean(res.exists && res.hasMasterpass));
           setHasPassword(Boolean(res.exists && res.hasPassword));
+          setVaultSynced(Boolean(res.exists && res.vaultSynced));
         } else {
           setUserExists(null);
           setHasMasterpass(false);
           setHasPassword(false);
+          setVaultSynced(false);
           setTelegramAvailable(false);
           setOtpChannel('email');
         }
@@ -629,13 +633,17 @@ export function LoginDrawer({ inline = false }: { inline?: boolean } = {}) {
 
       case 'email':
         const policy = authPolicy;
+        // A vault without a matching authSync marker means the Better Auth
+        // credential was never proven equal to the vault password — do not offer
+        // the field. Accounts with a credential but no vault can still sign in
+        // and initialize the vault from that password.
         const canUsePasswordSignin =
           userExists === true &&
           policy.emailPasswordSignin &&
-          (hasMasterpass || hasPassword);
+          (vaultSynced || (hasPassword && !hasMasterpass));
         const showPasswordField = !policy.passwordless && canUsePasswordSignin;
         const canSendTelegram = userExists === true && telegramAvailable;
-        const passwordPlaceholder = hasMasterpass ? 'Enter your vault password' : 'Enter your account password';
+        const passwordPlaceholder = vaultSynced ? 'Enter your vault password' : 'Enter your account password';
 
         const submitHandler = showPasswordField
           ? handlePasswordSubmit

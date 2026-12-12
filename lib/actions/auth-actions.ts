@@ -5,7 +5,7 @@ import { ulid } from '@/lib/utils/ulid';
 import { getProductName } from '@/lib/config/product';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { resolvePasskeyRpId } from '@/lib/passkey-webauthn-options';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { isSelfHostedDeployment } from '@/lib/deployment/surface';
@@ -618,6 +618,8 @@ export type EmailAuthStatusResult =
       exists: boolean;
       hasMasterpass: boolean;
       hasPassword: boolean;
+      /** Vault exists AND its master password is bound to the Better Auth credential. */
+      vaultSynced: boolean;
       telegramAvailable: boolean;
       userId?: string;
     } & ReturnType<typeof getAuthMethodPolicy>)
@@ -632,10 +634,12 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
       return { success: false, error: 'Too many attempts. Please wait a minute and try again.' };
     }
 
+    // Explicit columns only: full-row selects trip Drizzle's timestamp mapper
+    // on imported users whose created_at is an ISO string.
     const usersList = await db
-      .select()
+      .select({ id: schema.user.id })
       .from(schema.user)
-      .where(eq(schema.user.email, cleanEmail))
+      .where(sql`lower(${schema.user.email}) = ${cleanEmail}`)
       .limit(1);
 
     if (usersList.length === 0) {
@@ -644,6 +648,7 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
         exists: false,
         hasMasterpass: false,
         hasPassword: false,
+        vaultSynced: false,
         telegramAvailable: false,
         ...authPolicy,
       };
@@ -652,6 +657,7 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
     const userId = usersList[0].id;
     let hasMasterpass = false;
     let hasPassword = false;
+    let vaultSynced = false;
     let telegramAvailable = false;
 
     try {
@@ -669,33 +675,19 @@ export async function checkEmailAuthStatusAction(email: string): Promise<EmailAu
     }
 
     try {
-      const credentialRows = await db
-        .select({ password: schema.account.password })
-        .from(schema.account)
-        .where(and(
-          eq(schema.account.userId, userId),
-          eq(schema.account.providerId, 'credential'),
-        ))
-        .limit(1);
-      hasPassword = Boolean(credentialRows[0]?.password);
+      // Cheap marker-based probe (SHA-256 only): `vaultSynced` is true only when
+      // a password keychain row carries an authSync fingerprint matching the
+      // current credential hash. Presence alone must not unlock the field.
+      const { getMasterpassSyncStatus } = await import('@/lib/security/masterpass-account-sync');
+      const status = await getMasterpassSyncStatus(userId);
+      hasMasterpass = status.hasVault;
+      hasPassword = status.hasCredential;
+      vaultSynced = status.synced;
     } catch (e) {
-      console.warn('Error checking credential password:', e);
+      console.warn('Error checking masterpass sync status:', e);
     }
 
-    try {
-      const keychainRows = await db
-        .select()
-        .from(schema.keychain)
-        .where(and(eq(schema.keychain.userId, userId), eq(schema.keychain.type, 'password')));
-
-      if (keychainRows.length > 0) {
-        hasMasterpass = true;
-      }
-    } catch (e) {
-      console.warn('Error checking keychain table for masterpass:', e);
-    }
-
-    return { success: true, exists: true, hasMasterpass, hasPassword, telegramAvailable, userId, ...authPolicy };
+    return { success: true, exists: true, hasMasterpass, hasPassword, vaultSynced, telegramAvailable, userId, ...authPolicy };
   } catch (error: any) {
     console.error('Error checking email auth status action:', error);
     return { success: false, error: error.message };
@@ -755,7 +747,7 @@ export async function provisionVaultPasswordAction(payload: {
     const usersList = await db
       .select({ id: schema.user.id })
       .from(schema.user)
-      .where(eq(schema.user.email, email))
+      .where(sql`lower(${schema.user.email}) = ${email}`)
       .limit(1);
     const userId = usersList[0]?.id;
     if (!userId) {

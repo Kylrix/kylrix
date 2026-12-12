@@ -54,9 +54,10 @@ async function passwordKeychainRows(userId: string) {
     .where(and(eq(schema.keychain.userId, userId), eq(schema.keychain.type, 'password')));
 }
 
-/** True when some password row already carries a matching `authSync` marker. */
-async function isCredentialSynced(userId: string, credentialHash: string): Promise<boolean> {
-  const rows = await passwordKeychainRows(userId);
+function matchesSyncMarker(
+  rows: Awaited<ReturnType<typeof passwordKeychainRows>>,
+  credentialHash: string,
+): boolean {
   return rows.some((row) => {
     if (!row.encryptedPayload) return false;
     const marker = parseKeychainMetadata(row.metadata).authSync;
@@ -66,6 +67,43 @@ async function isCredentialSynced(userId: string, credentialHash: string): Promi
       marker.fingerprint === authSyncFingerprint(credentialHash, row)
     );
   });
+}
+
+/** True when some password row already carries a matching `authSync` marker. */
+async function isCredentialSynced(userId: string, credentialHash: string): Promise<boolean> {
+  return matchesSyncMarker(await passwordKeychainRows(userId), credentialHash);
+}
+
+export type MasterpassSyncStatus = {
+  /** A `password` keychain row exists — the user has a personal vault. */
+  hasVault: boolean;
+  /** A Better Auth credential row exists — password sign-in is possible. */
+  hasCredential: boolean;
+  /** The credential hash and the current keychain wrapping share an authSync fingerprint. */
+  synced: boolean;
+};
+
+/**
+ * Login-time probe. One credential read + one keychain read + SHA-256 only —
+ * never Argon2/scrypt — so it is safe on every email-check debounce. `synced`
+ * means the vault master password is provably the same as the account password.
+ */
+export async function getMasterpassSyncStatus(userId: string): Promise<MasterpassSyncStatus> {
+  if (!userId) return { hasVault: false, hasCredential: false, synced: false };
+  const [credentialRows, rows] = await Promise.all([
+    db
+      .select({ password: schema.account.password })
+      .from(schema.account)
+      .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, 'credential')))
+      .limit(1),
+    passwordKeychainRows(userId),
+  ]);
+  const credentialHash = credentialRows[0]?.password || null;
+  return {
+    hasVault: rows.length > 0,
+    hasCredential: Boolean(credentialHash),
+    synced: Boolean(credentialHash) && matchesSyncMarker(rows, credentialHash as string),
+  };
 }
 
 /**
