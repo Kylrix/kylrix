@@ -777,6 +777,22 @@ export const ApiResources = {
         isPro,
         exportAllowed: true,
         aiRateLimitMultiplier: isPro ? 5 : 1,
+        api: {
+          tier: actor.rateLimits?.tier || tier,
+          perMinute: actor.rateLimits?.perMinute,
+          perDay: actor.rateLimits?.perDay,
+          remainingMinute: actor.rateLimits?.remainingMinute,
+          remainingDay: actor.rateLimits?.remainingDay,
+          resetMinuteEpoch: actor.rateLimits?.resetMinuteEpoch,
+          resetDayEpoch: actor.rateLimits?.resetDayEpoch,
+          // Cheap "are we near the wall?" signal for client-side warning UI.
+          warning:
+            actor.rateLimits && actor.rateLimits.remainingMinute <= Math.ceil(actor.rateLimits.perMinute * 0.2)
+              ? 'near_minute_limit'
+              : actor.rateLimits && actor.rateLimits.remainingDay <= Math.ceil(actor.rateLimits.perDay * 0.2)
+                ? 'near_day_limit'
+                : null,
+        },
       },
     });
   },

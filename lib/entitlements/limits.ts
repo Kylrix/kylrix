@@ -8,8 +8,10 @@ import type { BillingUiTier } from '@/lib/subscription/tier-resolution';
  */
 export const PLAN_LIMITS = {
   FREE: {
-    apiPerMinute: 5,
-    apiPerDay: 50,
+    // Enough headroom for one agent loop (bursty tool calls) plus a full day
+    // of real work; sustained throughput is what Pro sells.
+    apiPerMinute: 30,
+    apiPerDay: 500,
   },
   PRO: {
     apiPerMinute: 600,

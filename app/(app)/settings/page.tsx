@@ -68,6 +68,7 @@ import UsersManagement from '@/components/admin/UsersManagement';
 import EmailOrchestrator from '@/components/admin/EmailOrchestrator';
 import AdminCouponsPage from '@/components/admin/AdminCoupons';
 import SealKeyManager from '@/components/admin/SealKeyManager';
+import AuditLogPanel from '@/components/admin/AuditLogPanel';
 import { PasskeySetup } from '@/components/overlays/PasskeySetup';
 import { useOverlay } from '@/components/ui/OverlayContext';
 import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
@@ -120,7 +121,7 @@ function SettingsPageInner() {
     const [mfaFactors, setMfaFactors] = useState<any>(null);
     const [accountMfaEnabled, setAccountMfaEnabled] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
-    const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'users' | 'email' | 'coupons' | 'seal'>('dashboard');
+    const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'users' | 'email' | 'coupons' | 'seal' | 'audit'>('dashboard');
 
     useEffect(() => {
         const section = (searchParams.get('section') || '').toLowerCase();
@@ -132,6 +133,7 @@ function SettingsPageInner() {
             else if (section.includes('email')) setAdminSubTab('email');
             else if (section.includes('coupon')) setAdminSubTab('coupons');
             else if (section.includes('seal')) setAdminSubTab('seal');
+            else if (section.includes('audit')) setAdminSubTab('audit');
             else setAdminSubTab('dashboard');
             return;
         }
@@ -1270,6 +1272,17 @@ function SettingsPageInner() {
                             </button>
                             <button
                                 type="button"
+                                onClick={() => setAdminSubTab('audit')}
+                                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all text-left w-full cursor-pointer ${
+                                    adminSubTab === 'audit'
+                                        ? 'bg-[#6366F1] text-white border-2 border-[#6366F1] shadow-[0_0_12px_rgba(99,102,241,0.35)]'
+                                        : 'text-white/70 hover:text-white hover:bg-white/[0.06] border-2 border-transparent hover:border-white/20'
+                                }`}
+                            >
+                                Audit Log
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => setAdminSubTab('seal')}
                                 className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all text-left w-full cursor-pointer ${
                                     adminSubTab === 'seal'
@@ -1287,6 +1300,7 @@ function SettingsPageInner() {
                             {adminSubTab === 'email' && <EmailOrchestrator />}
                             {adminSubTab === 'coupons' && <AdminCouponsPage />}
                             {adminSubTab === 'seal' && <SealKeyManager />}
+                            {adminSubTab === 'audit' && <AuditLogPanel title="Team Audit Log" />}
                         </div>
                     </div>
                 )}

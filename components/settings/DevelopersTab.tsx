@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, KeyRound, BookOpen, AppWindow, Plus, Terminal } from 'lucide-react';
+import { Copy, KeyRound, BookOpen, AppWindow, Plus, Terminal, Gauge } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { useWebMcpContext } from '@/context/WebMcpContext';
@@ -12,6 +12,9 @@ import {
   KYLRIX_AGENTS_SKILL_INSTALL,
 } from '@/lib/api/public';
 import { listPats, revokePat } from '@/lib/actions/client-ops';
+import { getMyApiUsageAction } from '@/lib/actions/api-usage';
+
+type ApiUsageSnapshot = Awaited<ReturnType<typeof getMyApiUsageAction>>;
 import { account } from '@/lib/data';
 import { listMyApps, type OauthApp } from '@/lib/oauth2/apps';
 import { CreatePatDrawer } from '@/components/settings/CreatePatDrawer';
@@ -110,6 +113,55 @@ import { LocalEngine } from '@/lib/services/LocalEngine';
 export const WEBMCP_TOPBAR_STORAGE_KEY = 'setting_show_webmcp_topbar';
 export const WEBMCP_TOPBAR_EVENT = 'kylrix:webmcp-topbar-changed';
 
+function formatEta(epoch: number, nowMs: number): string {
+  const secs = Math.max(0, epoch - Math.floor(nowMs / 1000));
+  if (secs <= 0) return 'now';
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m ${secs % 60}s`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+
+function UsageMeter({
+  label,
+  used,
+  limit,
+  resetEpoch,
+  nowMs,
+}: {
+  label: string;
+  used: number;
+  limit: number;
+  resetEpoch: number;
+  nowMs: number;
+}) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const near = pct >= 80;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/50">{label}</span>
+        <span className="text-[11px] font-mono text-white/70">
+          <span className={near ? 'text-amber-400 font-bold' : 'text-white'}>{used.toLocaleString('en-US')}</span>
+          <span className="text-white/40"> / {limit.toLocaleString('en-US')}</span>
+          <span className="text-white/30"> · resets in {formatEta(resetEpoch, nowMs)}</span>
+        </span>
+      </div>
+      <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${near ? 'bg-amber-400' : 'bg-[#6366F1]'}`}
+          style={{ width: pct > 0 ? `${Math.max(2, pct)}%` : '0%' }}
+        />
+      </div>
+      {near && (
+        <p className="text-[10px] font-bold text-amber-400/90">
+          {pct >= 100 ? 'Limit reached — further requests wait for the reset.' : 'Approaching your limit.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function DevelopersTab() {
   const PRODUCT_NAME = getPublicProductName();
   const { user: authUser } = useAuth();
@@ -129,6 +181,9 @@ export function DevelopersTab() {
   const [oauthDrawerOpen, setOauthDrawerOpen] = useState(false);
   const [manageAppId, setManageAppId] = useState<string | null>(null);
   const [tokenFilter, setTokenFilter] = useState<'all' | 'pats' | 'cli'>('all');
+  const [usage, setUsage] = useState<ApiUsageSnapshot | null>(null);
+  const [usageLoaded, setUsageLoaded] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const handleOpenOauthSetup = () => {
     if (!isTeams) {
@@ -190,6 +245,30 @@ export function DevelopersTab() {
     void refreshApps();
   }, [refreshPats, refreshApps]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      getMyApiUsageAction()
+        .then((snapshot) => {
+          if (!cancelled) setUsage(snapshot);
+        })
+        .catch(() => {
+          if (!cancelled) setUsage(null);
+        })
+        .finally(() => {
+          if (!cancelled) setUsageLoaded(true);
+        });
+    };
+    load();
+    const refresh = setInterval(load, 30_000);
+    const tick = setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => {
+      cancelled = true;
+      clearInterval(refresh);
+      clearInterval(tick);
+    };
+  }, []);
+
   const toggleDeveloperMode = async () => {
     try {
       const prefs = (await account.getPrefs().catch(() => ({}))) as Record<string, unknown>;
@@ -238,6 +317,52 @@ export function DevelopersTab() {
   return (
     <div className="space-y-4 pb-24 w-full max-w-[1440px] font-satoshi">
       <h2 className="text-xl font-black font-clash text-white tracking-tight">Developers</h2>
+
+      <Section
+        title="API usage"
+        action={
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/40">
+            {usage ? `${usage.tier.toLowerCase()} plan` : '—'}
+          </span>
+        }
+      >
+        {usage ? (
+          <>
+            <div className="flex items-center gap-2 px-0.5">
+              <Gauge size={14} className="text-[#818CF8]" />
+              <p className="text-[11px] text-white/40">
+                Requests through the HTTP API, CLI, and MCP count toward these buckets.
+              </p>
+            </div>
+            <UsageMeter
+              label="This minute"
+              used={usage.usedMinute}
+              limit={usage.perMinute}
+              resetEpoch={usage.resetMinuteEpoch}
+              nowMs={nowMs}
+            />
+            <UsageMeter
+              label="Today"
+              used={usage.usedDay}
+              limit={usage.perDay}
+              resetEpoch={usage.resetDayEpoch}
+              nowMs={nowMs}
+            />
+            {usage.tier === 'FREE' && (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#818CF8] hover:text-white transition-colors"
+              >
+                Need more headroom? Pro gives 20× the speed →
+              </Link>
+            )}
+          </>
+        ) : (
+          <p className="text-xs text-white/40 px-1">
+            {usageLoaded ? 'Usage is unavailable right now.' : 'Loading usage…'}
+          </p>
+        )}
+      </Section>
 
       <Section title="Agent skills">
         <SkillRow

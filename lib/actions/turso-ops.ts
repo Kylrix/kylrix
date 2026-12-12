@@ -1,7 +1,7 @@
 'use server';
 
 import { cache } from 'react';
-import { db } from '@/lib/db';
+import { client, db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { eq, and, or, inArray, desc, isNull } from 'drizzle-orm';
 import { invalidateRowCache, getActor } from '@/lib/actions/secure-ops/shared';
@@ -165,25 +165,41 @@ export async function consolidateUserByEmail(
   const normalizedEmail = String(email || '').trim().toLowerCase();
   if (!normalizedEmail) return null;
 
+  // Imported rows carry ISO-string created_at while Better Auth writes integer
+  // epochs; drizzle's timestamp mapper throws on the mix. Read identity rows raw
+  // and normalize so consolidation works for every legacy account.
+  const userCreatedSeconds = `CAST(CASE
+    WHEN typeof(created_at) IN ('integer', 'real') OR created_at GLOB '[0-9]*'
+      THEN CASE WHEN CAST(created_at AS INTEGER) > 100000000000 THEN CAST(created_at AS INTEGER) / 1000 ELSE CAST(created_at AS INTEGER) END
+    ELSE strftime('%s', created_at)
+  END AS INTEGER)`;
+  const mapIdentityRow = (row: any) => ({
+    id: String(row.id),
+    name: row.name || '',
+    email: row.email || '',
+    emailVerified: Boolean(Number(row.email_verified) || row.email_verified === 'true'),
+    image: row.image || null,
+    username: row.username || null,
+    displayUsername: row.display_username || null,
+    createdAt: new Date((Number(row.created_s) || Math.floor(Date.now() / 1000)) * 1000),
+  });
+  const readIdentityRows = async (whereSql: string, args: any[]) => {
+    const res = await client.execute({
+      sql: `SELECT id, name, email, email_verified, image, username, display_username, ${userCreatedSeconds} AS created_s FROM user WHERE ${whereSql}`,
+      args,
+    });
+    return res.rows.map(mapIdentityRow);
+  };
+
   try {
-    let matchingUsers = await db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.email, normalizedEmail));
+    let matchingUsers = await readIdentityRows('LOWER(email) = ?', [normalizedEmail]);
 
     if (candidateData?.id) {
-      const userById = await db
-        .select()
-        .from(schema.user)
-        .where(eq(schema.user.id, candidateData.id))
-        .limit(1);
-
-      if (userById.length > 0) {
-        const u = userById[0];
-        if (u.email && u.email.trim().toLowerCase() === normalizedEmail) {
-          if (!matchingUsers.some((x) => x.id === u.id)) {
-            matchingUsers.push(u);
-          }
+      const byId = await readIdentityRows('id = ? LIMIT 1', [candidateData.id]);
+      const u = byId[0];
+      if (u && u.email.trim().toLowerCase() === normalizedEmail) {
+        if (!matchingUsers.some((x) => x.id === u.id)) {
+          matchingUsers.push(u);
         }
       }
     }
@@ -214,11 +230,7 @@ export async function consolidateUserByEmail(
         createdAt: now,
         updatedAt: now,
       }).onConflictDoNothing();
-      const candidateUser = await db
-        .select()
-        .from(schema.user)
-        .where(eq(schema.user.id, candidateData.id))
-        .limit(1);
+      const candidateUser = await readIdentityRows('id = ? LIMIT 1', [candidateData.id]);
       if (candidateUser.length > 0) matchingUsers.push(candidateUser[0]);
     }
 
@@ -244,7 +256,7 @@ export async function consolidateUserByEmail(
 
       for (const dupId of duplicateIds) {
         const dupAccounts = await db
-          .select()
+          .select({ id: schema.account.id, providerId: schema.account.providerId })
           .from(schema.account)
           .where(eq(schema.account.userId, dupId));
 
@@ -300,6 +312,99 @@ export async function consolidateUserByEmail(
         await db.update(schema.profiles).set({ userId: canonicalId }).where(inArray(schema.profiles.userId, duplicateIds)).catch(() => {});
       }
 
+      // Re-point every remaining user-owned table before the duplicate `user`
+      // rows are deleted. Skipping this would orphan (or cascade-delete) API
+      // keys, passkeys, messages and billing history — a real risk when an
+      // imported account is merged into a fresh OAuth sign-up.
+      const placeholders = duplicateIds.map(() => '?').join(', ');
+      const plainColumns: Array<[string, string]> = [
+        ['apikey', 'user_id'],
+        ['passkey', 'user_id'],
+        ['two_factor', 'user_id'],
+        ['oauth_client', 'user_id'],
+        ['oauth_refresh_token', 'user_id'],
+        ['oauth_access_token', 'user_id'],
+        ['oauth_consent', 'user_id'],
+        ['identities', 'user_id'],
+        ['agent_byok_keys', 'user_id'],
+        ['user_convenience_sessions', 'user_id'],
+        ['telegram_connections', 'user_id'],
+        ['security_logs', 'user_id'],
+        ['team_audit_logs', 'user_id'],
+        ['key_mapping', 'user_id'],
+        ['activity_log', 'user_id'],
+        ['compute_ledger', 'user_id'],
+        ['billing_transactions', 'user_id'],
+        ['sponsorships', 'user_id'],
+        ['referrals', 'user_id'],
+        ['workspaces', 'owner_id'],
+        ['external_contexts', 'user_id'],
+        ['threads', 'creator_id'],
+        ['thread_messages', 'sender_id'],
+        ['form_submissions', 'user_id'],
+        ['calendars', 'user_id'],
+        ['event_guests', 'user_id'],
+        ['agentic_session_messages', 'user_id'],
+        ['agentic_session_checkpoints', 'user_id'],
+        ['tool_calls', 'user_id'],
+        ['agentic_telemetry', 'user_id'],
+        ['flow_installs', 'installer_id'],
+        ['flow_installs', 'user_id'],
+        ['flow_reviews', 'actor_id'],
+        ['flow_bindings', 'user_id'],
+        ['flow_runs', 'user_id'],
+        ['workflows', 'owner_id'],
+        ['tags', 'user_id'],
+        ['contexts', 'user_id'],
+        ['knowledge_graph', 'user_id'],
+        ['patterns', 'user_id'],
+        ['comments', 'user_id'],
+        ['extensions', 'user_id'],
+        ['messages', 'sender_id'],
+        ['inbox_channels', 'created_by'],
+        ['unorganic_emails', 'actor_id'],
+        ['unorganic_emails', 'recipient_id'],
+        ['epochs', 'created_by'],
+      ];
+      for (const [table, column] of plainColumns) {
+        await client
+          .execute({
+            sql: `UPDATE ${table} SET ${column} = ? WHERE ${column} IN (${placeholders})`,
+            args: [canonicalId, ...duplicateIds],
+          })
+          .catch(() => {});
+      }
+
+      // Pair-unique tables: merging may collide with an existing row the
+      // canonical user already owns, so ignore conflicts and drop leftovers.
+      const uniqueColumns: Array<[string, string]> = [
+        ['user_resource_pins', 'user_id'],
+        ['user_badges', 'user_id'],
+        ['conversation_members', 'user_id'],
+        ['workspace_members', 'user_id'],
+        ['account_ledger', 'user_id'],
+        ['reactions', 'user_id'],
+        ['resource_tags', 'user_id'],
+        ['session_objects', 'user_id'],
+        ['follows', 'follower_id'],
+        ['follows', 'following_id'],
+        ['join_requests', 'requester_id'],
+      ];
+      for (const [table, column] of uniqueColumns) {
+        await client
+          .execute({
+            sql: `UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} IN (${placeholders})`,
+            args: [canonicalId, ...duplicateIds],
+          })
+          .catch(() => {});
+        await client
+          .execute({
+            sql: `DELETE FROM ${table} WHERE ${column} IN (${placeholders})`,
+            args: duplicateIds,
+          })
+          .catch(() => {});
+      }
+
       await db
         .update(schema.user)
         .set({
@@ -325,7 +430,7 @@ export async function consolidateUserByEmail(
         .where(eq(schema.user.id, canonicalId));
     }
 
-    const freshRows = await db.select().from(schema.user).where(eq(schema.user.id, canonicalId)).limit(1);
+    const freshRows = await readIdentityRows('id = ? LIMIT 1', [canonicalId]);
     return freshRows[0] || canonicalUser;
   } catch (err: any) {
     console.error('[turso-ops] consolidateUserByEmail error:', err);

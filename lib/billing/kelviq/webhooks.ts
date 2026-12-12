@@ -375,6 +375,24 @@ async function handleCheckoutCompleted(event: KelviqWebhookEvent) {
     active: true,
   });
 
+  void import('@/lib/services/internal/team-audit')
+    .then(({ recordTeamAuditEvent }) =>
+      recordTeamAuditEvent({
+        userId: row.userId,
+        action: 'plan.changed',
+        resourceType: 'subscription',
+        resourceId: row.id,
+        metadata: {
+          tier: mapping.tier,
+          planId: appPlanId,
+          months: mapping.months,
+          periodEnd: currentPeriodEnd,
+          provider: 'kelviq',
+        },
+      }),
+    )
+    .catch(() => {});
+
   const amount = Number(object.amount ?? remote?.amount ?? metadata.expectedAmountUsd ?? 0);
   const normalizedAmount = Number.isFinite(amount) ? amount : 0;
   const now = new Date().toISOString();

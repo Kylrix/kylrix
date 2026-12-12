@@ -18,12 +18,12 @@ export const FEATURE_CATALOG: Record<string, string> = {
   projects: 'Projects & team workspaces',
   api_limits: 'Higher API rate limits',
   group_hangouts: 'Group hangouts & channels',
-  high_speed_api: '10x API Speed (600 RPM, 50k calls/day)',
+  high_speed_api: '20x API Speed (600/min, 50k calls/day)',
   unlimited_agent_keys: 'Unlimited Agent Keys',
   sudo_window: '2-Hour Sudo Window',
-  team_roles: 'Team Roles & Collaboration',
+  team_roles: 'Unlimited team roles & collaborators',
   shared_vaults: 'Shared Zero-Knowledge Vaults',
-  audit_logs: 'Full Audit Logs',
+  audit_logs: 'Team audit logs',
 };
 
 export type PricingPlan = {
@@ -90,7 +90,7 @@ function defaultCloudPlans(): PricingPlan[] {
     {
       index: 2,
       name: 'Pro',
-      description: '10x API Speed, In-App AI Agents & Unlimited Agent Keys',
+      description: '20x API speed, in-app AI agents & unlimited agent keys',
       priceUsd: 10,
       ledgerKey: 'PRO',
       exclusiveFeatures: [...PRO_VS_FREE],
@@ -98,7 +98,7 @@ function defaultCloudPlans(): PricingPlan[] {
     {
       index: 3,
       name: 'Teams',
-      description: '3,000 RPM, Team Roles, Shared Vaults & Audit Logs',
+      description: 'Flat $50/mo for the whole team — unlimited seats, 3,000/min, audit logs',
       priceUsd: 50,
       ledgerKey: 'TEAMS',
       exclusiveFeatures: [...TEAMS_VS_FREE],

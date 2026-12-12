@@ -1362,6 +1362,26 @@ CREATE TABLE IF NOT EXISTS security_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_security_logs_user ON security_logs (user_id, created_at);
 
+-- Team audit trail: workspace-scoped activity readable by admins and
+-- Teams-tier owners. Kept separate from security_logs on purpose.
+CREATE TABLE IF NOT EXISTS team_audit_logs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT,
+  user_id TEXT NOT NULL,
+  actor_email TEXT,
+  action TEXT NOT NULL,
+  resource_type TEXT,
+  resource_id TEXT,
+  status TEXT DEFAULT 'success',
+  ip TEXT,
+  user_agent TEXT,
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_team_audit_workspace ON team_audit_logs (workspace_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_team_audit_user ON team_audit_logs (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_team_audit_action ON team_audit_logs (action, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS extensions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

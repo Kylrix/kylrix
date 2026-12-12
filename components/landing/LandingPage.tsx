@@ -63,7 +63,7 @@ const PLANS = [
   {
     name: 'Pro',
     price: '$10',
-    detail: '10× API speed, unlimited workspaces & agent keys',
+    detail: '20× API speed, unlimited workspaces & agent keys',
     accent: ACCENT.indigo,
     tag: 'most popular',
     featured: true,
@@ -71,9 +71,9 @@ const PLANS = [
   {
     name: 'Teams',
     price: '$50',
-    detail: '3,000 RPM, team roles, shared vaults, audit logs',
+    detail: 'Flat for the whole team — unlimited seats & collaborators, audit logs',
     accent: ACCENT.amber,
-    tag: 'for groups',
+    tag: 'unlimited seats',
   },
 ];
 

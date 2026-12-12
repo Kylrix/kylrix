@@ -7,7 +7,8 @@ import {
   Mail,
   ShieldCheck,
   ChevronRight,
-  Ticket
+  Ticket,
+  ScrollText
 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import Logo from '@/components/Logo';
@@ -16,6 +17,7 @@ import AdminGuard from './AdminGuard';
 const menuItems = [
   { label: 'Dashboard', icon: LayoutDashboard, href: '/settings?section=admin' },
   { label: 'Users', icon: Users, href: '/settings?section=admin-users' },
+  { label: 'Audit Log', icon: ScrollText, href: '/settings?section=admin-audit' },
   { label: 'Email Center', icon: Mail, href: '/settings?section=admin-emails' },
   { label: 'Coupons', icon: Ticket, href: '/settings?section=admin-coupons' }
 ];

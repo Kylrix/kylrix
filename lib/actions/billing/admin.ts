@@ -4,7 +4,7 @@ import { getActor } from '@/lib/actions/secure-ops';
 import { getAdminStats, listAdminUsers, requireAdmin } from '@/lib/services/internal/admin';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, like, or } from 'drizzle-orm';
+import { eq, like, or, sql } from 'drizzle-orm';
 
 export async function getAdminStatsAction(jwt?: string) {
   const user = await getActor(jwt);
@@ -35,7 +35,13 @@ export async function getAdminUserByIdAction(userId: string, jwt?: string) {
     throw new Error('Unauthorized');
   }
   requireAdmin(user);
-  const rows = await db.select().from(schema.user).where(eq(schema.user.id, userId)).limit(1);
+  // Select explicit columns: full-row selects trip drizzle's timestamp mapper
+  // on imported ISO `created_at` values.
+  const rows = await db
+    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId))
+    .limit(1);
   if (rows.length === 0) throw new Error('User not found');
   const targetUser = rows[0];
   return {
@@ -50,7 +56,11 @@ export async function searchAdminUserByIdAction(userId: string, jwt?: string) {
   if (!user) throw new Error('Unauthorized');
   requireAdmin(user);
 
-  const foundUsers = await db.select().from(schema.user).where(eq(schema.user.id, userId)).limit(1);
+  const foundUsers = await db
+    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId))
+    .limit(1);
   if (!foundUsers.length) throw new Error('User not found');
   const u = foundUsers[0];
 
@@ -79,7 +89,11 @@ export async function searchAdminUserByEmailAction(email: string, jwt?: string) 
   requireAdmin(user);
 
   const cleanEmail = email.trim().toLowerCase();
-  const foundUsers = await db.select().from(schema.user).where(eq(schema.user.email, cleanEmail)).limit(1);
+  const foundUsers = await db
+    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+    .from(schema.user)
+    .where(sql`LOWER(${schema.user.email}) = ${cleanEmail}`)
+    .limit(1);
   if (!foundUsers.length) return null;
   const u = foundUsers[0];
 
@@ -127,7 +141,7 @@ export async function searchGlobalProfilesAction(query: string, limit = 8, jwt?:
   }
 
   const foundUsers = await db
-    .select()
+    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
     .from(schema.user)
     .where(or(like(schema.user.name, searchPattern), like(schema.user.email, searchPattern)))
     .limit(limit);
@@ -139,4 +153,22 @@ export async function searchGlobalProfilesAction(query: string, limit = 8, jwt?:
     displayName: u.name || 'User',
     email: u.email,
   }));
+}
+
+/**
+ * Manual repair hatch for accounts that ended up split across providers before
+ * the create hook landed. Re-links resources onto one canonical user id.
+ */
+export async function consolidateAdminUserByEmailAction(email: string, jwt?: string) {
+  const user = await getActor(jwt);
+  if (!user) throw new Error('Unauthorized');
+  requireAdmin(user);
+
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) throw new Error('Email is required');
+
+  const { consolidateUserByEmail } = await import('@/lib/actions/turso-ops');
+  const consolidated = await consolidateUserByEmail(cleanEmail);
+  if (!consolidated) throw new Error('User not found');
+  return { id: consolidated.id, email: consolidated.email };
 }

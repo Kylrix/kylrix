@@ -1122,6 +1122,26 @@ export const securityLogs = sqliteTable('security_logs', {
   createdAt: text('created_at').notNull(),
 });
 
+/**
+ * Team-facing audit trail. Written best-effort by server mutations and read
+ * back by admins and Teams-tier workspace owners. Separate from security_logs
+ * so account security telemetry never mixes with team activity.
+ */
+export const teamAuditLogs = sqliteTable('team_audit_logs', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id'),
+  userId: text('user_id').notNull(),
+  actorEmail: text('actor_email'),
+  action: text('action').notNull(),
+  resourceType: text('resource_type'),
+  resourceId: text('resource_id'),
+  status: text('status').default('success'),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
+  metadata: text('metadata'),
+  createdAt: text('created_at').notNull(),
+});
+
 export const identities = sqliteTable('identities', {
   id: text('id').primaryKey(),
   userId: text('user_id')

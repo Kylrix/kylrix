@@ -40,8 +40,9 @@ export default function PricingPage() {
             Simple plans for private, local-first work
           </h1>
           <p className="text-sm sm:text-base leading-relaxed text-white/60">
-            {productName} is free to start. Paid plans unlock higher API limits, more workspaces and team features.
-            Every paid plan is a recurring monthly subscription and access is delivered instantly after payment.
+            {productName} is free to start. Paid plans unlock higher API limits, team roles, shared vaults and audit
+            logs. Teams is a flat $50/month for the whole team — unlimited seats and collaborators, never priced per
+            user. Every paid plan is a recurring monthly subscription and access is delivered instantly after payment.
           </p>
         </header>
 
@@ -67,7 +68,13 @@ export default function PricingPage() {
                 </div>
                 <div className="mt-4 flex items-baseline gap-1">
                   <span className="font-clash text-3xl font-semibold text-white">{formatPrice(plan.priceUsd)}</span>
-                  <span className="text-xs text-white/50">{isPaid ? 'USD / month' : 'forever'}</span>
+                  <span className="text-xs text-white/50">
+                    {!isPaid
+                      ? 'forever'
+                      : plan.ledgerKey === 'TEAMS'
+                        ? 'USD / month · flat, unlimited seats'
+                        : 'USD / month'}
+                  </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-white/55">{plan.description}</p>
 
@@ -99,9 +106,10 @@ export default function PricingPage() {
           <div className="rounded-2xl border border-white/[0.08] bg-[#141312] p-6">
             <h2 className="font-clash text-base font-semibold text-white mb-2">What you pay for</h2>
             <p className="text-xs leading-relaxed text-white/60">
-              Paid plans are monthly subscriptions for hosted software access: faster API limits, additional
-              workspaces, team roles, shared vaults, audit logs and AI features. Access is delivered digitally
-              and immediately after a successful payment. Prices are shown in US dollars.
+              Paid plans are monthly subscriptions for hosted software access: faster API limits, team roles, shared
+              vaults, audit logs and AI features. Teams is a single flat $50/month for every member — add as many
+              seats and collaborators as you need at no extra charge. Access is delivered digitally and immediately
+              after a successful payment. Prices are shown in US dollars.
             </p>
           </div>
           <div className="rounded-2xl border border-white/[0.08] bg-[#141312] p-6">

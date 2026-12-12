@@ -391,6 +391,9 @@ export async function createProjectSecure(data: any, jwt?: string) {
     throw new Error('Forbidden');
   }
 
+  const { enforceWorkspaceCreationRail } = await import('@/lib/security/abuse-rails');
+  await enforceWorkspaceCreationRail(actor.$id);
+
   const { upsertProjectTurso } = await import('@/lib/actions/turso-ops');
   await upsertProjectTurso({
     id: projectId,
@@ -401,6 +404,16 @@ export async function createProjectSecure(data: any, jwt?: string) {
     inviteCode: validated.inviteCode || ulid(),
     createdAt: now,
     updatedAt: now,
+  });
+
+  const { recordTeamAuditEvent } = await import('@/lib/services/internal/team-audit');
+  void recordTeamAuditEvent({
+    userId: actor.$id,
+    action: 'workspace.created',
+    workspaceId: projectId,
+    resourceType: 'workspace',
+    resourceId: projectId,
+    metadata: { name: validated.title },
   });
 
   return JSON.parse(JSON.stringify({ $id: projectId, id: projectId, creatorId: actor.$id, name: validated.title, title: validated.title, createdAt: now, updatedAt: now }));
@@ -490,6 +503,15 @@ export async function deleteProjectSecure(
 
   const { deleteWorkspaceTurso } = await import('@/lib/actions/turso-ops');
   await deleteWorkspaceTurso(projectId);
+
+  const { recordTeamAuditEvent } = await import('@/lib/services/internal/team-audit');
+  void recordTeamAuditEvent({
+    userId: actor.$id,
+    action: 'workspace.deleted',
+    workspaceId: projectId,
+    resourceType: 'workspace',
+    resourceId: projectId,
+  });
 
   return { success: true, id: projectId, isTrash: true };
 }

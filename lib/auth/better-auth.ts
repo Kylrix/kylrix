@@ -186,6 +186,32 @@ export const auth = betterAuth({
   hooks: {
     before: createAuthMiddleware(enforcePasswordSimilarity),
   },
+  databaseHooks: {
+    user: {
+      create: {
+        /**
+         * One coherent user id per human. Better Auth mints a fresh id for
+         * every provider sign-up; this hook folds any pre-existing row with the
+         * same email (CSV imports, older Appwrite rows, email/password users)
+         * into the new id so Google/GitHub/email all converge on one account.
+         */
+        after: async (createdUser: any) => {
+          try {
+            const { ensureBetterAuthUserTurso } = await import('@/lib/actions/turso-ops');
+            await ensureBetterAuthUserTurso({
+              id: createdUser.id,
+              email: createdUser.email,
+              name: createdUser.name,
+              emailVerified: Boolean(createdUser.emailVerified),
+              image: createdUser.image ?? null,
+            });
+          } catch (err: any) {
+            console.warn('[Auth] User consolidation hook failed:', err?.message || err);
+          }
+        },
+      },
+    },
+  },
   socialProviders: {
     ...(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
       ? {

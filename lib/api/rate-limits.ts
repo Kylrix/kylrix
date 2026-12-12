@@ -1,6 +1,7 @@
 import { Permission, Query, Role } from '@/lib/data';
 import { systemTables } from '@/lib/data/system-tables';
 import { KYLRIX_CONFIG } from '@/lib/data';
+import { client } from '@/lib/db';
 import { PLAN_LIMITS } from '@/lib/entitlements/limits';
 import { getVerifiedProEntitlementForUser } from '@/lib/services/internal/subscription-entitlement';
 import { BillingUiTier } from '@/lib/subscription/tier-resolution';
@@ -78,40 +79,86 @@ class RateLimitError extends Error {
   resetAt: number;
   retryAfterSec: number;
   tier?: BillingUiTier;
+  /** The cap that was hit, and which bucket enforced it. */
+  limit: number;
+  scope: 'pat' | 'user' | 'ip';
 
-  constructor(message: string, type: 'per_minute' | 'per_day', resetAt: number, tier: BillingUiTier = 'FREE') {
+  constructor(
+    message: string,
+    type: 'per_minute' | 'per_day',
+    resetAt: number,
+    tier: BillingUiTier = 'FREE',
+    limit = 0,
+    scope: 'pat' | 'user' | 'ip' = 'pat',
+  ) {
     super(message);
     this.type = type;
     this.resetAt = resetAt;
     this.retryAfterSec = Math.max(1, Math.ceil(resetAt - Date.now() / 1000));
     this.tier = tier;
+    this.limit = limit;
+    this.scope = scope;
   }
+}
+
+function rejectRateLimit(opts: {
+  userId: string;
+  rowId: string;
+  max: number;
+  type: 'per_minute' | 'per_day';
+  resetAt: number;
+  tier?: BillingUiTier;
+  scope?: 'pat' | 'user' | 'ip';
+}): never {
+  const timeframe = opts.type === 'per_minute' ? '1-minute' : '24-hour';
+  void import('@/lib/services/internal/team-audit')
+    .then(({ recordTeamAuditEvent }) =>
+      recordTeamAuditEvent({
+        userId: opts.userId,
+        action: 'rate_limit.hit',
+        resourceType: 'api',
+        resourceId: opts.rowId,
+        status: 'denied',
+        metadata: { scope: opts.scope || 'pat', window: opts.type, limit: opts.max, tier: opts.tier || 'FREE' },
+      }),
+    )
+    .catch(() => {});
+  throw new RateLimitError(
+    `You have exceeded your rolling ${timeframe} limit of ${opts.max} requests.`,
+    opts.type,
+    opts.resetAt,
+    opts.tier || 'FREE',
+    opts.max,
+    opts.scope || 'pat',
+  );
 }
 
 async function bumpCounter(opts: {
   tableId: string;
   rowId: string;
+  userId: string;
   column: 'minuteCount' | 'hourCount';
   max: number;
   type: 'per_minute' | 'per_day';
   resetAt: number;
   tier?: BillingUiTier;
+  scope?: 'pat' | 'user' | 'ip';
 }) {
-  const tables = systemTables();
+  const column = opts.column === 'minuteCount' ? 'minute_count' : 'hour_count';
   try {
-    await tables.incrementRowColumn({
-      databaseId: DB,
-      tableId: opts.tableId,
-      rowId: opts.rowId,
-      column: opts.column,
-      value: 1,
-      max: opts.max,
-    } as any);
+    // Conditional atomic increment: the cap is enforced inside the UPDATE, so
+    // concurrent requests cannot race past it. The generic adapter's
+    // incrementRowColumn ignores `max` and would silently allow overshoot.
+    const res = await client.execute({
+      sql: `UPDATE ${opts.tableId} SET ${column} = COALESCE(${column}, 0) + 1, updated_at = ? WHERE id = ? AND COALESCE(${column}, 0) < ?`,
+      args: [new Date().toISOString(), opts.rowId, opts.max],
+    });
+    if (!res.rowsAffected) rejectRateLimit(opts);
   } catch (err: any) {
+    if (err instanceof RateLimitError) throw err;
     const msg = String(err?.message || err || '');
     if (/max|maximum|limit/i.test(msg) || err?.code === 400) {
-      const timeframe = opts.type === 'per_minute' ? '1-minute' : '24-hour';
-      throw new RateLimitError(`You have exceeded your rolling ${timeframe} limit of ${opts.max} requests.`, opts.type, opts.resetAt, opts.tier || 'FREE');
+      rejectRateLimit(opts);
     }
     throw err;
   }
@@ -195,6 +242,7 @@ async function ensureUserRateRow(userId: string) {
 async function rollAndBump(opts: {
   tableId: string;
   row: any;
+  userId: string;
   limits: { tier: BillingUiTier; perMinute: number; perDay: number };
 }): Promise<{ remainingMinute: number; remainingDay: number; resetMinuteEpoch: number; resetDayEpoch: number }> {
   const tables = systemTables();
@@ -233,24 +281,29 @@ async function rollAndBump(opts: {
 
   const resetMinuteEpoch = Math.floor((Math.floor(now.getTime() / 60000) * 60000 + 60000) / 1000);
   const resetDayEpoch = Math.floor((Math.floor(now.getTime() / 86400000) * 86400000 + 86400000) / 1000);
+  const scope: 'pat' | 'user' = opts.tableId === USER_RATE ? 'user' : 'pat';
 
   await bumpCounter({
     tableId: opts.tableId,
     rowId,
+    userId: opts.userId,
     column: 'minuteCount',
     max: opts.limits.perMinute,
     type: 'per_minute',
     resetAt: resetMinuteEpoch,
     tier: opts.limits.tier,
+    scope,
   });
   await bumpCounter({
     tableId: opts.tableId,
     rowId,
+    userId: opts.userId,
     column: 'hourCount',
     max: opts.limits.perDay,
     type: 'per_day',
     resetAt: resetDayEpoch,
     tier: opts.limits.tier,
+    scope,
   });
 
   return {
@@ -263,7 +316,12 @@ async function rollAndBump(opts: {
 
 const memoryBuckets = new Map<string, { count: number; resetAt: number }>();
 
-function checkMemoryBurst(key: string, limit: number, tier: BillingUiTier = 'FREE'): { count: number; resetAt: number } {
+function checkMemoryBurst(
+  key: string,
+  limit: number,
+  tier: BillingUiTier = 'FREE',
+  scope: 'pat' | 'user' | 'ip' = 'pat',
+): { count: number; resetAt: number } {
   const now = Date.now();
   const existing = memoryBuckets.get(key);
   if (!existing || now >= existing.resetAt) {
@@ -278,7 +336,9 @@ function checkMemoryBurst(key: string, limit: number, tier: BillingUiTier = 'FRE
       `You have exceeded your rolling 1-minute limit of ${limit} requests.`,
       'per_minute',
       resetEpoch,
-      tier
+      tier,
+      limit,
+      scope,
     );
   }
   return existing;
@@ -294,14 +354,14 @@ export async function enforceApiRateLimits(params: {
   const baseLimits = await resolveApiRateLimits(params.userId);
 
   // Fast in-memory shield: reject burst traffic without hitting the database cluster
-  checkMemoryBurst(`pat:${params.patId}`, baseLimits.perMinute, baseLimits.tier);
-  checkMemoryBurst(`user:${params.userId}`, baseLimits.perMinute, baseLimits.tier);
+  checkMemoryBurst(`pat:${params.patId}`, baseLimits.perMinute, baseLimits.tier, 'pat');
+  checkMemoryBurst(`user:${params.userId}`, baseLimits.perMinute, baseLimits.tier, 'user');
 
   const patRow = await ensurePatRateRow(params.patId, params.userId);
-  const patStats = await rollAndBump({ tableId: PAT_RATE, row: patRow, limits: baseLimits });
+  const patStats = await rollAndBump({ tableId: PAT_RATE, row: patRow, userId: params.userId, limits: baseLimits });
 
   const userRow = await ensureUserRateRow(params.userId);
-  const userStats = await rollAndBump({ tableId: USER_RATE, row: userRow, limits: baseLimits });
+  const userStats = await rollAndBump({ tableId: USER_RATE, row: userRow, userId: params.userId, limits: baseLimits });
 
   return {
     limits: {

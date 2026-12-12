@@ -69,7 +69,7 @@ Query parameters use **snake_case** (`parent_kind`, `parent_id`, `workspace_id`)
 
 | Tier | Burst (1 min) | Daily ceiling |
 | --- | --- | --- |
-| **Free** | 5 req / min | 50 req / day |
+| **Free** | 30 req / min | 500 req / day |
 | **Pro** | 600 req / min | 50,000 req / day |
 | **Teams** | 3,000 req / min | 500,000 req / day |
 
@@ -81,9 +81,18 @@ HTTP 429 response structure:
 ```json
 {
   "error": "rate_limit_exceeded",
-  "message": "You have exceeded your rolling 1-minute limit of 5 requests.",
+  "message": "You have exceeded your rolling 1-minute limit of 30 requests.",
   "type": "per_minute",
-  "reset_at": 1722676643
+  "tier": "FREE",
+  "limit": 30,
+  "window": "minute",
+  "remaining": 0,
+  "scope": "user",
+  "reset_at": 1722676643,
+  "reset_at_iso": "2024-08-03T12:17:23.000Z",
+  "retry_after_sec": 42,
+  "upgrade_url": "https://kylrix.space/pricing",
+  "hint": "Free includes 30 requests/min. Pro raises this to 600/min and 50,000/day."
 }
 ```
 

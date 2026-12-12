@@ -107,10 +107,10 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 
 | Tier | Price | Highlights |
 |---|---|---|
-| **Free** | **$0** | Universal cloud sync, zero-knowledge vault, local MCP server, personal workspace only, unlimited ideas, goals, and agent sessions |
+| **Free** | **$0** | Universal cloud sync, zero-knowledge vault, local MCP server, unlimited workspaces, unlimited collaborators, 30 API requests/min (500/day) |
 | **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
-| **Pro** | **$10/mo** | 10× API speed, unlimited workspaces and agent keys, AI Sidekick, 2-hour Sudo window |
-| **Teams** | **$50/mo** | Everything in Pro plus projects, team roles, shared vaults, audit logs, group hangouts, and higher API limits |
+| **Pro** | **$10/mo** | 20× API speed (600/min, 50k/day), unlimited agent keys, AI Sidekick, 2-hour Sudo window |
+| **Teams** | **$50/mo flat** | Everything in Pro plus shared vaults, team audit logs, group hangouts, and 3,000 API requests/min (500k/day) — unlimited seats and collaborators, never per-seat |
 
 ---
 

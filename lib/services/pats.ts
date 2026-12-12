@@ -4,6 +4,7 @@ import * as schema from '@/lib/db/schema';
 import { eq, and, or, desc } from 'drizzle-orm';
 import { normalizeScopes, type PatScope } from '@/lib/api/scopes';
 import { AET_BEARER_REGEX, toBearerCredential, validateAetEnvelope, type AetEnvelope } from '@/lib/security/zero-knowledge';
+import { recordTeamAuditEvent } from '@/lib/services/internal/team-audit';
 
 export type PatCategory = 'user_pat' | 'agent_provisioning_key' | 'agentic_pat' | 'workspace_pat' | 'punch_token' | 'agent_enclave_token';
 
@@ -198,6 +199,10 @@ export const PatService = {
     const name = String(params.name || '').trim().slice(0, 128);
     if (!name) throw new Error('Name is required');
 
+    // Rail against scripted key minting; far above normal rotation volume.
+    const { enforcePatCreationRail } = await import('@/lib/security/abuse-rails');
+    await enforcePatCreationRail(params.userId);
+
     let category: PatCategory = params.keyCategory || 'user_pat';
     if (!params.keyCategory) {
       if (params.isWorkspace) category = 'workspace_pat';
@@ -273,6 +278,15 @@ export const PatService = {
       createdAt: now.toISOString(),
     };
 
+    void recordTeamAuditEvent({
+      userId: params.userId,
+      action: 'pat.created',
+      workspaceId: params.isWorkspace ? params.workspaceId || null : null,
+      resourceType: 'pat',
+      resourceId: id,
+      metadata: { category, name, scopes: scopes.length },
+    });
+
     return { pat: publicPat, token };
   },
 
@@ -318,6 +332,13 @@ export const PatService = {
       .where(eq(schema.apikey.id, params.patId));
 
     this.invalidateVerificationCache(params.patId);
+    void recordTeamAuditEvent({
+      userId: params.userId,
+      action: 'pat.revoked',
+      resourceType: 'pat',
+      resourceId: params.patId,
+      metadata: { name: (row as any).name || null },
+    });
     return { success: true };
   },
 

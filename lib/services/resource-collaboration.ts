@@ -8,6 +8,7 @@ import {
 } from '@/lib/services/internal/chat';
 import { UsersService } from '@/lib/services/users';
 import { getProductName } from '@/lib/config/product';
+import { recordTeamAuditEvent } from '@/lib/services/internal/team-audit';
 
 /**
  * Universal collaboration layer.
@@ -260,6 +261,15 @@ export async function inviteCollaborator(input: {
     );
   }
 
+  void recordTeamAuditEvent({
+    userId: input.actorId,
+    action: existing ? 'collaborator.resend' : 'collaborator.invited',
+    workspaceId: resourceType === 'workspace' ? resourceId : null,
+    resourceType,
+    resourceId,
+    metadata: { targetUserId, permission, alreadyCollaborator },
+  });
+
   return { success: true, alreadyCollaborator };
 }
 
@@ -284,6 +294,14 @@ export async function removeCollaborator(input: {
           eq(schema.collaborators.userId, input.actorId),
         ),
       );
+    void recordTeamAuditEvent({
+      userId: input.actorId,
+      action: 'collaborator.removed',
+      workspaceId: resourceType === 'workspace' ? resourceId : null,
+      resourceType,
+      resourceId,
+      metadata: { targetUserId, self: true },
+    });
     return { success: true };
   }
 
@@ -303,6 +321,14 @@ export async function removeCollaborator(input: {
         eq(schema.collaborators.userId, targetUserId),
       ),
     );
+  void recordTeamAuditEvent({
+    userId: input.actorId,
+    action: 'collaborator.removed',
+    workspaceId: resourceType === 'workspace' ? resourceId : null,
+    resourceType,
+    resourceId,
+    metadata: { targetUserId },
+  });
   return { success: true };
 }
 
@@ -325,6 +351,14 @@ export async function respondToInvite(input: {
       accepted: input.accept,
     })
     .where(eq(schema.collaborators.id, row.id));
+
+  void recordTeamAuditEvent({
+    userId: input.actorId,
+    action: input.accept ? 'collaborator.joined' : 'collaborator.declined',
+    workspaceId: resourceType === 'workspace' ? resourceId : null,
+    resourceType,
+    resourceId,
+  });
 
   return { success: true };
 }

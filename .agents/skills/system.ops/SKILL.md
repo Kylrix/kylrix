@@ -50,3 +50,9 @@ description: System operations, dependency injection registry, Server SDK action
 - **Drizzle metadata objects:** `let metaObj: Record<string, any> | null` assigned inside `try/catch` still reads as possibly-null afterwards; add `if (!metaObj) metaObj = {};` before writing fields (vault/TOTP upserts).
 - **SDK contracts may omit Appwrite fields:** `NoteRecord` has `id` but no `$id`; cast at legacy call sites (`(created as any)?.$id`) instead of widening the SDK contract.
 - **Lint cleanliness is not type cleanliness:** `pnpm lint` can pass while `pnpm build` fails in the tsc stage — run `npx tsc --noEmit` for a fast (~20s) gate before a full build.
+
+## 7. Admin metrics (2026-12-12)
+- `getAdminStats` counts the `user` table (not Better Auth sessions) and uses raw SQL with a normalizing `created_s` expression because imported rows carry ISO `created_at` while Better Auth writes integer epochs. The old `totalUsers: 1` fallback and fabricated `activeNow`/`analytics` are gone — never reintroduce hardcoded numbers.
+- Returned shape: `totalUsers`, `newUsers7d`, `newUsers30d`, `activeSessions` (= live, unexpired), `workspaces`, `workspaceObjects`, `notes`, `goals`, `events`, `forms`, `vaultItems`, `apiRequestsToday` (sum of `api_user_rate_state.hourCount` for today), `auditEvents24h`, `proUsers`, `teamsUsers`, `paidUsers`, real daily `analytics` (7 days of signups), and `growth` vs the previous 30-day window.
+- Each aggregate runs in `Promise.allSettled`-style isolation (`scalar()` catches per-query), so a missing optional table (e.g. `subscriptions`, `team_audit_logs`) yields 0 instead of blanking the dashboard.
+- `listAdminUsers` filters in SQL (search/verified) with a real `rawTotal`; it no longer loads `limit` rows then filters, which hid older matches.

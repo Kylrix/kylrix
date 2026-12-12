@@ -205,5 +205,15 @@ export async function syncMasterPasswordToBetterAuth(
     });
   }
   await recordCredentialSync(userId, passwordHash);
+  void import('@/lib/services/internal/team-audit')
+    .then(({ recordTeamAuditEvent }) =>
+      recordTeamAuditEvent({
+        userId,
+        action: 'masterpass.rotated',
+        resourceType: 'account',
+        resourceId: userId,
+      }),
+    )
+    .catch(() => {});
   return { success: true, changed: true };
 }

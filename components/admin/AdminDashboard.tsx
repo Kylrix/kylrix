@@ -18,6 +18,14 @@ import { useAuth } from '@/context/auth/AuthContext';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { getAdminStatsCacheKey } from '@/lib/admin/admin-cache';
 
+function formatCount(value: unknown): string {
+  const n = Number(value || 0);
+  if (!Number.isFinite(n)) return '0';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString('en-US');
+}
+
 export default function AdminDashboard() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -50,11 +58,56 @@ export default function AdminDashboard() {
   }, [fetchStats]);
 
   const statCards = [
-    { label: 'Total Users', value: stats?.totalUsers || '0', icon: Users, color: 'text-[#818CF8]', bgColor: 'bg-[#6366F1]/15 border-2 border-[#6366F1]/30', borderColor: 'hover:border-[#6366F1]/60', trend: stats?.growth || '+0%' },
-    { label: 'Active Sessions', value: stats?.activeNow || '0', icon: Activity, color: 'text-emerald-400', bgColor: 'bg-emerald-500/15 border-2 border-emerald-500/30', borderColor: 'hover:border-emerald-500/60', trend: '+5%' },
-    { label: 'API Requests', value: '48.2k', icon: Zap, color: 'text-amber-400', bgColor: 'bg-amber-500/15 border-2 border-amber-500/30', borderColor: 'hover:border-amber-500/60', trend: '+18%' },
-    { label: 'System Health', value: stats?.systemHealth || '99.9%', icon: Cpu, color: 'text-pink-400', bgColor: 'bg-pink-500/15 border-2 border-pink-500/30', borderColor: 'hover:border-pink-500/60', trend: 'Stable' }
+    {
+      label: 'Total Users',
+      value: stats ? formatCount(stats.totalUsers) : '0',
+      icon: Users,
+      color: 'text-[#818CF8]',
+      bgColor: 'bg-[#6366F1]/15 border-2 border-[#6366F1]/30',
+      borderColor: 'hover:border-[#6366F1]/60',
+      trend: stats ? `+${formatCount(stats.newUsers7d)} · 7d` : '+0 · 7d',
+    },
+    {
+      label: 'Active Sessions',
+      value: stats ? formatCount(stats.activeSessions) : '0',
+      icon: Activity,
+      color: 'text-emerald-400',
+      bgColor: 'bg-emerald-500/15 border-2 border-emerald-500/30',
+      borderColor: 'hover:border-emerald-500/60',
+      trend: 'live',
+    },
+    {
+      label: 'API Requests Today',
+      value: stats ? formatCount(stats.apiRequestsToday) : '0',
+      icon: Zap,
+      color: 'text-amber-400',
+      bgColor: 'bg-amber-500/15 border-2 border-amber-500/30',
+      borderColor: 'hover:border-amber-500/60',
+      trend: stats ? `${formatCount(stats.auditEvents24h)} audit · 24h` : '0 audit · 24h',
+    },
+    {
+      label: 'Paid Accounts',
+      value: stats ? formatCount(stats.paidUsers) : '0',
+      icon: Cpu,
+      color: 'text-pink-400',
+      bgColor: 'bg-pink-500/15 border-2 border-pink-500/30',
+      borderColor: 'hover:border-pink-500/60',
+      trend: stats ? `${formatCount(stats.proUsers)} pro · ${formatCount(stats.teamsUsers)} teams` : '0 pro · 0 teams',
+    },
   ];
+
+  const detailCards = stats
+    ? [
+        { label: 'Workspaces', value: stats.workspaces },
+        { label: 'Workspace objects', value: stats.workspaceObjects },
+        { label: 'Notes', value: stats.notes },
+        { label: 'Goals', value: stats.goals },
+        { label: 'Events', value: stats.events },
+        { label: 'Forms', value: stats.forms },
+        { label: 'Vault items', value: stats.vaultItems },
+        { label: 'New users · 30d', value: stats.newUsers30d },
+      ]
+    : [];
 
   return (
     <AdminLayout>
@@ -113,12 +166,27 @@ export default function AdminDashboard() {
         ))}
       </div>
 
+      {detailCards.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+          {detailCards.map((item) => (
+            <div key={item.label} className="p-4 rounded-2xl bg-[#000000] border-2 border-white/10">
+              <span className="text-[9px] font-black font-mono text-white/40 uppercase tracking-wider block mb-1">
+                {item.label}
+              </span>
+              <span className="text-xl font-black text-white font-satoshi tracking-tight">
+                {formatCount(item.value)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Analytics Chart */}
         <div className="lg:col-span-2 p-6 md:p-8 rounded-[28px] bg-[#000000] border-2 border-white/20 flex flex-col gap-6 min-h-[400px] shadow-2xl">
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-black font-clash text-white tracking-tight leading-tight">
-              Ecosystem Activity
+              Daily Signups · Last 7 Days
             </h3>
             <button 
               type="button"
@@ -130,9 +198,9 @@ export default function AdminDashboard() {
           </div>
           
           <div className="h-[280px] w-full flex items-end justify-between p-4 border-2 border-white/15 rounded-2xl bg-[#000000] gap-2">
-            {stats?.analytics ? stats.analytics.map((day: any, i: number) => {
-              const max = Math.max(...stats.analytics.map((d: any) => d.users));
-              const height = (day.users / max) * 100;
+            {stats?.analytics?.length ? stats.analytics.map((day: any, i: number) => {
+              const peak = Math.max(1, ...stats.analytics.map((d: any) => Number(d.users) || 0));
+              const height = ((Number(day.users) || 0) / peak) * 100;
               return (
                 <div key={i} className="flex flex-col items-center gap-2 flex-1 h-full justify-end">
                   <div className="group relative w-full flex items-end justify-center h-[90%]">
@@ -143,7 +211,7 @@ export default function AdminDashboard() {
                       style={{ height: `${Math.max(12, height)}%` }}
                     />
                     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-[#000000] border-2 border-white/20 text-white text-xs px-2.5 py-1.5 rounded-xl whitespace-nowrap shadow-2xl z-20 font-black">
-                      {day.users} active
+                      {formatCount(day.users)} signups
                     </div>
                   </div>
                   <span className="text-[10px] text-white/50 font-black font-mono uppercase tracking-wider block">

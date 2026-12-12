@@ -5,6 +5,7 @@ import {
   assertShieldAllowed,
   EdgeShieldError,
   enforceApiAnonShield,
+  enforceApiIpShield,
   enforcePatBurstShield,
 } from '@/lib/api/edge-shield';
 import { assertScope, type PatScope } from '@/lib/api/scopes';
@@ -78,6 +79,9 @@ function httpError(status: number, code: string, message: string): never {
 }
 
 export async function resolveApiActor(req: NextRequest): Promise<ApiActor> {
+  // Coarse per-IP ceiling applies before any credential hashing.
+  assertShieldAllowed(enforceApiIpShield(req));
+
   // Server-assisted AET unlock (opt-in): the full agent key arrives in the
   // header; the etk lives in a WeakMap for exactly one request.
   const agentHeader = req.headers.get('x-kylrix-agent-token');
@@ -276,9 +280,13 @@ export function jsonErr(err: unknown) {
   if (e instanceof RateLimitError || e?.code === 'rate_limit_exceeded') {
     const retryAfter = String(e.retryAfterSec || 60);
     const tier = String(e?.tier || 'FREE');
+    const limit = Number(e?.limit || 0);
+    const window = e?.type === 'per_day' ? 'day' : 'minute';
+    const resetAt = e?.resetAt || Math.floor((Date.now() + 60000) / 1000);
     headers['Retry-After'] = retryAfter;
     headers['RateLimit-Remaining'] = '0';
     headers['RateLimit-Reset'] = retryAfter;
+    if (limit > 0) headers['X-RateLimit-Limit'] = String(limit);
     headers['X-RateLimit-Tier'] = tier;
     return NextResponse.json(
       {
@@ -286,8 +294,19 @@ export function jsonErr(err: unknown) {
         message: e?.message || 'Rate limit exceeded.',
         type: e?.type || 'per_minute',
         tier,
-        reset_at: e?.resetAt || Math.floor((Date.now() + 60000) / 1000),
+        // Machine-usable context so a 429 reads as a quota, not a bug.
+        limit: limit || undefined,
+        window,
+        remaining: 0,
+        scope: e?.scope || 'pat',
+        reset_at: resetAt,
+        reset_at_iso: new Date(resetAt * 1000).toISOString(),
+        retry_after_sec: Number(retryAfter),
         upgrade_url: 'https://kylrix.space/pricing',
+        hint:
+          tier === 'FREE'
+            ? 'Free includes 30 requests/min. Pro raises this to 600/min and 50,000/day.'
+            : 'Back off until reset_at, or contact support for an enterprise volume.',
       },
       { status: 429, headers }
     );

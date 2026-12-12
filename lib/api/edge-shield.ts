@@ -20,10 +20,10 @@ const SHIELD_PRESETS = {
   /** Coarse IP ceiling for all /api/v1 traffic (middleware + guard). */
   apiIp: {
     windowMs: 60_000,
-    max: 100,
+    max: 1_000,
     burstWindowMs: 5_000,
-    burstMax: 30,
-    blockMs: 180_000,
+    burstMax: 200,
+    blockMs: 60_000,
   },
   /** Unauthenticated API probes (missing/invalid bearer). */
   apiAnon: {
