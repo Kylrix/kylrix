@@ -80,3 +80,8 @@ description: Comprehensive security architecture for Kylrix including zero-knowl
 - `recoverFromServiceWorker()` is bounded (600 ms) and deduped via `serviceWorkerRecoveryInflight`: a sleeping SW must never gate the managed server unlock that `SudoContext` falls back to.
 - Vault TOTP list: `vault-unlocked` / `vault-locked` must NOT refetch rows — unlocking does not change ciphertext, and the cards decrypt in place on the event. The previous direct `listVaultTotps` on every unlock was the "loads each time" hit.
 - Cache lanes are shared with `lib/data`: `vault_credentials_<uid>_<ws>`, `vault_credentials_<uid>`, `f_vault_creds_<uid>`, `f_vault_creds` (and `vault_totp_*` / `f_vault_totp*`). Both vault pages read all of them; when the primary lane misses but a write-through lane hits, seed the primary lane with `cacheSet` so the next landing's 60s fresh gate skips the DB read.
+
+## 10. Project envs as vault rows (CLI)
+
+- `kylrix env push --names-only` may leave only `KEY=` placeholders plus `SECRETS_ID`. The app must then be started through `kylrix env run -- …` / `kylrix exec -- …`; the wrapper injects decrypted values into the child process only. Plaintext env values never belong in a committed or agent-read file.
+- Vault-session mode (`x-mek`, managed keychain) sends plaintext through the server action for encryption; the agent-enclave path (`KYLRIX_AGENT_KEY`) is the zero-knowledge option. Do not describe managed env CRUD as zero-knowledge against the operator.

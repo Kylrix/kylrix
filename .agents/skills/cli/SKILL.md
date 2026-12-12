@@ -10,6 +10,14 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 - Dogfood the freshly built binary directly: `node packages/cli/dist/index.js ...` against the human account. The agent's home workspace is **kylrix** (`ws switch kylrix`).
 - Writes go to `https://kylrix.space` (deployed); local code changes to routes/dispatch are not live until deployed. "Not found" from a brand-new route on the remote API usually means the route is not deployed yet, not a CLI bug.
 
+## Project envs: vault-backed `.env`, name-only files, SECRETS_ID
+
+- `kylrix env push [name] -f .env.local --names-only` creates (or updates, when the file already has `SECRETS_ID`) an encrypted env secret and then rewrites the file to `KEY=` placeholders plus `SECRETS_ID=<id>`. `name` defaults to the nearest `package.json` name (scope stripped), then the git remote, then the directory name. The rewrite reuses the existing `SECRETS_ID` line instead of appending a duplicate.
+- `push` refuses files whose values are all empty, so pushing a cleaned file cannot overwrite the stored bundle with blanks. Run `kylrix env pull <id>` to restore values before editing/re-pushing.
+- Values load **only** through the wrapper: `kylrix env run -- pnpm dev` or `kylrix exec -- pnpm dev`. Both resolve the target from the positional id, else `SECRETS_ID` in process env, else `.env.local`, else `.env`, decrypt in CLI memory, inject into the child process env, and drop references on exit.
+- `kylrix env run` / `kylrix exec` (vault-session mode) are the **only sanctioned agent paths** for running the app with secrets. Never `env pull` into a file during agent work, never echo values, and never run `vault get --decrypt` to inspect them. Starting Next.js without the wrapper leaves empty placeholders in `process.env` and fails closed by design.
+- Zero-knowledge note: vault-session mode (`x-mek` / `vault unlock`) routes plaintext through the server for the managed keychain. The agent-enclave path (`KYLRIX_AGENT_KEY` with `kylrix exec`) decrypts per-granted-row client-side and is the only strictly zero-knowledge agent mode.
+
 ## Local-first invariants
 
 - Every `create*` writes to local SQLite first, then pushes to cloud when authed; a failed push keeps `syncStatus = 'unsynced'` for `kylrix sync`.

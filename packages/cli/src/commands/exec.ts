@@ -8,7 +8,7 @@ import {
 } from '@/lib/security/zero-knowledge';
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { getClient } from '../client';
-import { resolveEnvSource } from './envs';
+import { resolveEnvSource, resolveSecretsId } from './envs';
 import { printError, printJson } from '../formatter';
 
 const MAX_SEALED_ROWS = 500;
@@ -228,20 +228,21 @@ export async function execCommand(
   if (aetMode) {
     return execAetMode(idOrUrl, commandArgs, opts);
   }
-  if (!idOrUrl) {
-    printError('Missing command to execute. Usage: `kylrix exec <id-or-url> -- <command...>`');
+  const target = (idOrUrl || '').trim() || resolveSecretsId();
+  if (!target) {
+    printError('Missing secret id. Pass one, or set SECRETS_ID (e.g. via `kylrix env push --names-only`).');
     process.exit(1);
   }
   try {
     if (!commandArgs || commandArgs.length === 0) {
-      printError('Missing command to execute. Usage: `kylrix exec <id-or-url> -- <command...>`');
+      printError('Missing command to execute. Usage: `kylrix exec [id-or-url] -- <command...>`');
       process.exit(1);
     }
 
-    const resolved = await resolveEnvSource(idOrUrl, opts);
+    const resolved = await resolveEnvSource(target, opts);
     const varCount = Object.keys(resolved.variables).length;
 
-    console.log(pc.dim(`⚡ [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
+    console.log(pc.dim(`⚡ [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || target}" into process RAM`));
 
     // Transient memory allocation for child process env
     const childEnv = { ...process.env, ...resolved.variables };
@@ -267,7 +268,7 @@ export async function execCommand(
       }
     });
   } catch (err: any) {
-    printError(`Failed to execute process wrapper with secret "${idOrUrl}"`, err);
+    printError(`Failed to execute process wrapper with secret "${target}"`, err);
     process.exit(1);
   }
 }

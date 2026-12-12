@@ -8025,7 +8025,7 @@ init_config();
 init_formatter();
 import * as fs13 from "fs";
 import * as path11 from "path";
-import { spawn } from "child_process";
+import { spawn, execFileSync } from "child_process";
 import pc19 from "picocolors";
 init_store();
 function parseEnvContent(raw) {
@@ -8060,6 +8060,94 @@ function parseEnvContent(raw) {
     }
   }
   return result;
+}
+function resolveProjectName(cwd = process.cwd()) {
+  let dir = path11.resolve(cwd);
+  for (; ; ) {
+    const pkgPath = path11.join(dir, "package.json");
+    if (fs13.existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(fs13.readFileSync(pkgPath, "utf-8"));
+        const raw = typeof pkg?.name === "string" ? pkg.name.trim() : "";
+        if (raw) return raw.replace(/^@[^/]+\//, "");
+      } catch {
+      }
+    }
+    const parent = path11.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  try {
+    const remote = execFileSync("git", ["config", "--get", "remote.origin.url"], {
+      cwd,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+    const base = remote.replace(/\.git$/, "").split(/[/:]/).filter(Boolean).pop();
+    if (base) return base;
+  } catch {
+  }
+  return path11.basename(path11.resolve(cwd)) || "env";
+}
+function rewriteEnvNamesOnly(raw, secretsId) {
+  const out = [];
+  let replaced = false;
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      out.push(line);
+      continue;
+    }
+    const eq = line.indexOf("=");
+    if (eq === -1) {
+      out.push(line);
+      continue;
+    }
+    const key = line.slice(0, eq).trim().replace(/^export\s+/, "").trim();
+    if (!key) {
+      out.push(line);
+      continue;
+    }
+    if (key === "SECRETS_ID") {
+      if (!replaced) {
+        out.push(`SECRETS_ID=${secretsId}`);
+        replaced = true;
+      }
+      continue;
+    }
+    out.push(`${key}=`);
+  }
+  while (out.length > 0 && out[out.length - 1].trim() === "") out.pop();
+  if (!replaced) {
+    if (out.length > 0) out.push("");
+    out.push(`SECRETS_ID=${secretsId}`);
+  }
+  return out.join("\n") + "\n";
+}
+function readSecretsIdFromFile(filePath) {
+  try {
+    const raw = fs13.readFileSync(filePath, "utf-8");
+    for (const line of raw.split(/\r?\n/)) {
+      const m3 = /^\s*(?:export\s+)?SECRETS_ID\s*=\s*(.*)$/.exec(line);
+      if (!m3) continue;
+      let value = m3[1].trim();
+      if (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'")) {
+        value = value.slice(1, -1);
+      }
+      return value.trim() || null;
+    }
+  } catch {
+  }
+  return null;
+}
+function resolveSecretsId(cwd = process.cwd()) {
+  const fromProcess = (process.env.SECRETS_ID || "").trim();
+  if (fromProcess) return fromProcess;
+  for (const file2 of [".env.local", ".env"]) {
+    const fromFile = readSecretsIdFromFile(path11.join(cwd, file2));
+    if (fromFile) return fromFile;
+  }
+  return null;
 }
 function formatEnvLines(vars, pure = true) {
   const lines = [];
@@ -8228,14 +8316,19 @@ async function pullEnvCommand(idOrUrl, opts = {}) {
   }
 }
 async function runEnvCommand(idOrUrl, commandArgs, opts) {
+  const target = (idOrUrl || "").trim() || resolveSecretsId();
   try {
     if (!commandArgs || commandArgs.length === 0) {
-      printError("Missing command to execute. Usage: `kylrix env run <id-or-url> -- <command...>`");
+      printError("Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`");
       process.exit(1);
     }
-    const resolved = await resolveEnvSource(idOrUrl, opts);
+    if (!target) {
+      printError("No secret specified. Pass an id or public link, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).");
+      process.exit(1);
+    }
+    const resolved = await resolveEnvSource(target, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc19.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || idOrUrl}" into process memory`));
+    console.log(pc19.dim(`\u26A1 Loaded ${varCount} environment variable(s) from "${resolved.name || target}" into process memory`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn(bin, args, {
@@ -8251,7 +8344,7 @@ async function runEnvCommand(idOrUrl, commandArgs, opts) {
       }
     });
   } catch (err) {
-    printError(`Failed to run command with env "${idOrUrl}"`, err);
+    printError(`Failed to run command with env "${idOrUrl || "SECRETS_ID"}"`, err);
     process.exit(1);
   }
 }
@@ -8261,30 +8354,63 @@ async function pushEnvCommand(name, opts) {
     if (!fs13.existsSync(filePath)) {
       throw new Error(`Environment file not found: ${filePath}`);
     }
-    const content = fs13.readFileSync(filePath, "utf-8");
+    const raw = fs13.readFileSync(filePath, "utf-8");
+    const existingId = readSecretsIdFromFile(filePath) || (process.env.SECRETS_ID || "").trim() || null;
+    const content = raw.split(/\r?\n/).filter((line) => !/^\s*(?:export\s+)?SECRETS_ID\s*=/.test(line)).join("\n");
     const parsed = parseEnvContent(content);
     const keyCount = Object.keys(parsed).length;
     if (keyCount === 0) {
-      printWarning(`Warning: ${filePath} contains no environment variables.`);
+      throw new Error(`${filePath} contains no environment variables. Run \`kylrix env pull\` first if the file was previously cleaned with --names-only.`);
+    }
+    const populated = Object.values(parsed).filter((v3) => v3.trim() !== "").length;
+    if (populated === 0) {
+      throw new Error(`${filePath} looks name-only (all values empty). Run \`kylrix env pull ${resolveSecretsId() || "<id>"}\` first.`);
     }
     const isAuthed = hasAuth(opts);
     const session = getVaultSession();
+    const secretName = (name || "").trim() || resolveProjectName();
     const payload = {
-      name,
+      name: secretName,
       customFields: content,
       isEnv: true,
       itemType: "env",
       isPublic: Boolean(opts.isPublic)
     };
-    const item = isAuthed ? await getClient(opts).vault.create(payload, {
-      mek: session?.mekHex,
-      workspaceId: opts.workspace
-    }) : LocalStore.createVault(payload);
+    let item = null;
+    if (isAuthed && existingId) {
+      try {
+        item = await getClient(opts).vault.update(existingId, payload, { mek: session?.mekHex });
+      } catch {
+      }
+    }
+    if (!item) {
+      item = isAuthed ? await getClient(opts).vault.create(payload, {
+        mek: session?.mekHex,
+        workspaceId: opts.workspace
+      }) : LocalStore.createVault(payload);
+    }
+    let rewritten = false;
+    if (opts.namesOnly && item?.id) {
+      fs13.writeFileSync(filePath, rewriteEnvNamesOnly(content, item.id), {
+        encoding: "utf-8",
+        mode: 384
+      });
+      rewritten = true;
+    }
     if (opts.json) {
-      printJson(item);
+      printJson({
+        ...item,
+        file: path11.relative(process.cwd(), filePath) || filePath,
+        namesOnly: rewritten
+      });
       return;
     }
     printSuccess(`Pushed ${keyCount} environment variable(s) from ${pc19.dim(opts.file || ".env")} to secret "${pc19.bold(item.name || item.id)}" (ID: ${pc19.cyan(item.id)}) [${isAuthed ? "Cloud" : "Local"}]`);
+    if (rewritten) {
+      console.log(pc19.dim(`Rewrote ${path11.relative(process.cwd(), filePath) || filePath} to name-only placeholders; values now load only via \`kylrix env run -- <command>\`.`));
+    } else {
+      console.log(pc19.dim(`Tip: re-run with --names-only to strip values from the file and keep only SECRETS_ID.`));
+    }
   } catch (err) {
     printError("Failed to push environment variables to vault", err);
     process.exit(1);
@@ -8532,18 +8658,19 @@ async function execCommand(idOrUrl, commandArgs, opts) {
   if (aetMode) {
     return execAetMode(idOrUrl, commandArgs, opts);
   }
-  if (!idOrUrl) {
-    printError("Missing command to execute. Usage: `kylrix exec <id-or-url> -- <command...>`");
+  const target = (idOrUrl || "").trim() || resolveSecretsId();
+  if (!target) {
+    printError("Missing secret id. Pass one, or set SECRETS_ID (e.g. via `kylrix env push --names-only`).");
     process.exit(1);
   }
   try {
     if (!commandArgs || commandArgs.length === 0) {
-      printError("Missing command to execute. Usage: `kylrix exec <id-or-url> -- <command...>`");
+      printError("Missing command to execute. Usage: `kylrix exec [id-or-url] -- <command...>`");
       process.exit(1);
     }
-    const resolved = await resolveEnvSource(idOrUrl, opts);
+    const resolved = await resolveEnvSource(target, opts);
     const varCount = Object.keys(resolved.variables).length;
-    console.log(pc20.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || idOrUrl}" into process RAM`));
+    console.log(pc20.dim(`\u26A1 [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || target}" into process RAM`));
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
     const child = spawn2(bin, args, {
@@ -8563,7 +8690,7 @@ async function execCommand(idOrUrl, commandArgs, opts) {
       }
     });
   } catch (err) {
-    printError(`Failed to execute process wrapper with secret "${idOrUrl}"`, err);
+    printError(`Failed to execute process wrapper with secret "${target}"`, err);
     process.exit(1);
   }
 }
@@ -9429,7 +9556,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.38";
+var CURRENT_VERSION = "1.0.39";
 var CACHE_DIR = path12.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path12.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
@@ -31684,14 +31811,14 @@ vault.command("delete <id>").description("Delete a secret by ID").action((id, cm
 var envCmd = program.command("env").description("Manage and inject project environment variables");
 envCmd.command("get <idOrUrl>").description("Fetch and display environment variables from a secret ID or public share link").option("--pure", "Output pure KEY=VALUE lines without headers").option("--json", "Output parsed variables as JSON").option("--share-key <key>", "Decryption share key for public link").action((idOrUrl, cmdOpts) => getEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
 envCmd.command("pull [idOrUrl]").description("Pull environment variables directly into a local .env file").option("-f, --file <filepath>", "Target output file path", ".env").option("--append", "Append new variables without overwriting existing entries").option("--share-key <key>", "Decryption share key for public link").action((idOrUrl, cmdOpts) => pullEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
-envCmd.command("run <idOrUrl> [command...]").description("Inject environment variables from a secret or public link and execute a command").option("--share-key <key>", "Decryption share key for public link").allowUnknownOption().action((idOrUrl, commandArgs, cmdOpts) => {
+envCmd.command("run [idOrUrl] [command...]").description("Inject environment variables from a secret or public link and execute a command (defaults to SECRETS_ID from .env.local/.env)").option("--share-key <key>", "Decryption share key for public link").allowUnknownOption().action((idOrUrl, commandArgs, cmdOpts) => {
   const rawArgs = process.argv.slice(process.argv.indexOf("run") + 2);
   const argsToRun = rawArgs.includes("--") ? rawArgs.slice(rawArgs.indexOf("--") + 1) : commandArgs && commandArgs.length > 0 ? commandArgs : rawArgs.filter((a2) => !a2.startsWith("-") && a2 !== idOrUrl);
   return runEnvCommand(idOrUrl, argsToRun, { ...program.opts(), ...cmdOpts });
 });
-envCmd.command("push <name>").description("Push a local .env file into an encrypted vault secret").option("-f, --file <filepath>", "Source .env file path", ".env").option("--public", "Mark secret as publicly accessible via share link").action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
+envCmd.command("push [name]").description("Push a local .env file into an encrypted vault secret (name defaults to the project name)").option("-f, --file <filepath>", "Source .env file path", ".env").option("--names-only", "After pushing, rewrite the file to KEY= placeholders plus SECRETS_ID=<id>").option("--public", "Mark secret as publicly accessible via share link").action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
 envCmd.command("list").description("List all project environment variable bundles in the active workspace").option("-l, --limit <number>", "Number of records (default: 50, 0 for all)", "50").option("-a, --all", "List all records without limit").option("--page <number>", "Page number (default: 1)", "1").action((cmdOpts) => listEnvsCommand({ ...program.opts(), ...cmdOpts }));
-program.command("exec [idOrUrl] [command...]").description("Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit").option("--share-key <key>", "Decryption share key for public vault link").option("--token <token>", "Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode").option("--json", "Print loaded item names as JSON").allowUnknownOption().action((idOrUrl, commandArgs, cmdOpts) => {
+program.command("exec [idOrUrl] [command...]").description("Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit (defaults to SECRETS_ID)").option("--share-key <key>", "Decryption share key for public vault link").option("--token <token>", "Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode").option("--json", "Print loaded item names as JSON").allowUnknownOption().action((idOrUrl, commandArgs, cmdOpts) => {
   const rawArgs = process.argv.slice(process.argv.indexOf("exec") + 2);
   const { command } = resolveExecArgs(idOrUrl, commandArgs, rawArgs, false);
   return execCommand(idOrUrl, command, { ...program.opts(), ...cmdOpts });

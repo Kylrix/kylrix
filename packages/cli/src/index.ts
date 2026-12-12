@@ -568,8 +568,8 @@ envCmd
   .action((idOrUrl, cmdOpts) => pullEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
 
 envCmd
-  .command('run <idOrUrl> [command...]')
-  .description('Inject environment variables from a secret or public link and execute a command')
+  .command('run [idOrUrl] [command...]')
+  .description('Inject environment variables from a secret or public link and execute a command (defaults to SECRETS_ID from .env.local/.env)')
   .option('--share-key <key>', 'Decryption share key for public link')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
@@ -584,9 +584,10 @@ envCmd
   });
 
 envCmd
-  .command('push <name>')
-  .description('Push a local .env file into an encrypted vault secret')
+  .command('push [name]')
+  .description('Push a local .env file into an encrypted vault secret (name defaults to the project name)')
   .option('-f, --file <filepath>', 'Source .env file path', '.env')
+  .option('--names-only', 'After pushing, rewrite the file to KEY= placeholders plus SECRETS_ID=<id>')
   .option('--public', 'Mark secret as publicly accessible via share link')
   .action((name, cmdOpts) => pushEnvCommand(name, { ...program.opts(), ...cmdOpts, isPublic: cmdOpts.public }));
 
@@ -601,7 +602,7 @@ envCmd
 // ── POSIX Process Wrapper (kylrix exec) ──
 program
   .command('exec [idOrUrl] [command...]')
-  .description('Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit')
+  .description('Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit (defaults to SECRETS_ID)')
   .option('--share-key <key>', 'Decryption share key for public vault link')
   .option('--token <token>', 'Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode')
   .option('--json', 'Print loaded item names as JSON')
