@@ -30,7 +30,6 @@ import {
 } from 'lucide-react';
 import { WorkspaceTab } from '@/components/settings/WorkspaceTab';
 import { AgentsSettingsTab } from '@/components/settings/AgentsSettingsTab';
-import { TeamsTab } from '@/components/settings/TeamsTab';
 import { AuditLogsTab } from '@/components/settings/AuditLogsTab';
 import { SecurityTab } from '@/components/settings/SecurityTab';
 import { PrivacyTab } from '@/components/settings/PrivacyTab';
@@ -117,8 +116,8 @@ function SettingsPageInner() {
     const { isRightRailPushing } = useSidebar();
     const _nativeSidebar = useNativeSidebarOptional();
 
-    // Tab state (9 core domains + admin)
-    const [activeTab, setActiveTab] = useState<'general' | 'security' | 'identities' | 'workspace' | 'teams' | 'audit' | 'agents' | 'developers' | 'billing' | 'admin'>('general');
+    // Tab state (8 core domains + admin)
+    const [activeTab, setActiveTab] = useState<'general' | 'security' | 'identities' | 'workspace' | 'audit' | 'agents' | 'developers' | 'billing' | 'admin'>('general');
     const [billingDrawerOpen, setBillingDrawerOpen] = useState(false);
     const [mfaFactors, setMfaFactors] = useState<any>(null);
     const [accountMfaEnabled, setAccountMfaEnabled] = useState(false);
@@ -128,7 +127,7 @@ function SettingsPageInner() {
     useEffect(() => {
         const section = (searchParams.get('section') || '').toLowerCase();
         const tab = (searchParams.get('tab') || '').toLowerCase();
-        const allowed = new Set(['general', 'security', 'identities', 'workspace', 'teams', 'audit', 'agents', 'developers', 'billing', 'admin']);
+        const allowed = new Set(['general', 'security', 'identities', 'workspace', 'audit', 'agents', 'developers', 'billing', 'admin']);
         if (section.startsWith('admin') || tab === 'admin') {
             setActiveTab('admin');
             if (section.includes('user')) setAdminSubTab('users');
@@ -551,7 +550,6 @@ function SettingsPageInner() {
         { id: 'security', label: 'Security & 2FA', icon: SecurityIcon },
         { id: 'identities', label: 'Connected Apps', icon: Fingerprint },
         { id: 'workspace', label: 'Agent Workspace', icon: WorkspaceIcon },
-        { id: 'teams', label: 'Teams & Collaborators', icon: Users },
         { id: 'audit', label: 'Audit Logs', icon: Activity },
         { id: 'agents', label: 'Smart Agents', icon: Bot },
         { id: 'developers', label: 'Agent Keys', icon: DevelopersIcon },
@@ -671,10 +669,6 @@ function SettingsPageInner() {
 
                 {/* Content — fluid, right-rail aware */}
                 <div className="w-full relative min-h-[400px] min-w-0 overflow-x-hidden col-span-1">
-                {activeTab === 'teams' && (
-                    <TeamsTab />
-                )}
-
                 {activeTab === 'audit' && (
                     <AuditLogsTab />
                 )}

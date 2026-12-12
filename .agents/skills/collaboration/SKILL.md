@@ -87,8 +87,8 @@ Everything is an object: collaboration grants apply identically to notes, goals,
 
 ## Plan seat caps (2026-12)
 
-- Native Teams (Settings → Teams & Collaborators: create/manage teams and members) is **unlocked on every tier**. Never reintroduce a plan gate in `TeamsTab` or `lib/actions/teams.ts`; tier only affects seat caps and rate limits, not access.
-- **Audit Logs** (Settings → Audit Logs, `components/settings/AuditLogsTab.tsx`) is a separate **Teams/Org-only** tab. `listTeamAuditEvents` returns `upgrade_required` for non-admins without `uiTier` TEAMS/ORG; admins and self-hosted installs bypass the tier check but keep workspace scoping. **LIFETIME is Pro-equivalent, not Teams** — never include it in Teams/audit gates.
+- **There is no native team creation.** Collaboration means adding people to specific objects and workspaces; Settings has no Teams tab and no `create team` surface. `components/settings/TeamsTab.tsx` and `lib/actions/teams.ts` were deleted — do not resurrect them. Workspace collaboration lives in Settings → Agent Workspace (`WorkspaceTab`) and per-object sharing via `CollaboratorsButton`.
+- **Audit Logs** (Settings → Audit Logs, `components/settings/AuditLogsTab.tsx`) is a standalone **Teams/Org-only** tab. `listTeamAuditEvents` returns `upgrade_required` for non-admins without `uiTier` TEAMS/ORG; admins and self-hosted installs bypass the tier check but keep workspace scoping. **LIFETIME is Pro-equivalent, not Teams** — never include it in Teams/audit gates.
 - Public share links are **unrestricted on every plan** — never gate `ShareLockButton`, `AccessControlMenuItems`, or the share drawer on `hasPaidKylrixPlan`.
 - Explicit collaborators are capped per resource/workspace in `inviteCollaborator` (`lib/services/resource-collaboration.ts`) using `maxExternalCollaboratorsForTier` from `lib/entitlements/limits.ts`: Free 3 total (owner + 2), Pro 5 total (owner + 4), Teams unlimited. Owner holds one seat.
 - Pending invites hold a seat; `declined` and `revoked` rows do not. Re-inviting the same target is allowed even when full.

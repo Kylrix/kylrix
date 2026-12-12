@@ -27,7 +27,7 @@ description: BlockBee crypto checkout, Kelviq card subscriptions for Pro/Teams, 
 - **`BillingStatusRecord.isPro` is an alias of `active`**; the CLI prints it. Never remove it without updating `packages/cli/src/commands/billing.ts`.
 - **Hydrate contract**: `BillingCacheService.hydrate()` must return `[balance, wallets, entitlement]` in that order. `SubscriptionContext` destructures all three; a 1-element array throws and leaves the billing drawer stuck on FREE (a real regression that shipped once).
 - **Per-user caches**: entitlement memory cache and in-flight request must be keyed by `userId`, otherwise switching accounts briefly reuses the previous account's tier.
-- **No premature FREE**: surfaces that display the plan (`ConnectTopbar` profile card, `UnifiedProfileView`, `ProfileSidebar`, `TeamsTab`, `BillingDrawer`) must use `useSubscription().isLoading` and render a neutral "Resolving…" placeholder instead of "FREE PLAN" while entitlement resolves.
+- **No premature FREE**: surfaces that display the plan (`ConnectTopbar` profile card, `UnifiedProfileView`, `ProfileSidebar`, `AuditLogsTab`, `BillingDrawer`) must use `useSubscription().isLoading` and render a neutral "Resolving…" placeholder instead of "FREE PLAN" while entitlement resolves.
 - **Contributor activity panel**: `getContributorOverviewAction()` (`lib/actions/contributor-overview.ts`, 5-min cache) resolves the linked GitHub account, returns the latest merged PR (fallback: latest commit) plus grace expiry (`subscription.metadata.expiresAt` or `contributorLastCheckedAt + 30d`). Wording stays gentle ("Refreshes in Nd"), never "you have until…".
 
 ## 5. Metered AI vs Plan Gates (v0.48)
