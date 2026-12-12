@@ -10,6 +10,7 @@ import {
   Crown
 } from 'lucide-react';
 import { FormsService } from '@/lib/services/forms';
+import { isFormGuestOpen, isFormLive, parseFormSettings } from '@/lib/forms/access';
 import { GHOST_FIELDS_REGISTRY, getEnabledGhostFields } from '@/lib/forms/ghost-fields';
 import { Forms } from '@/lib/data';
 type FormsStatus = 'draft' | 'published' | 'archived';
@@ -42,22 +43,22 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
 
   useEffect(() => {
     if (form && open) {
-      const live = Boolean(form.isPublic || (form as any).isPublished || form.status === 'published');
-      setStatus(live ? 'published' : ((form.status as any) || 'draft'));
-      let settings: any = {};
-      try {
-        settings = JSON.parse(form.settings || '{}');
-      } catch (_e) {}
-      
-      // Migrate to the new direct column paradigms
-      setAllowAnonymousView(form.isPublic ?? (status === 'published'));
-      setAllowAnonymousFill(form.isGuest ?? settings.allowAnonymousFill ?? false);
+      const settings = parseFormSettings(form.settings);
+      setStatus(isFormLive(form) ? 'published' : ((form.status as any) || 'draft'));
+      setAllowAnonymousView(form.isPublic ?? isFormLive(form));
+      // Public portals are guest-open by default; only an explicit choice (the
+      // isGuest field or the saved setting) turns them closed.
+      const hasExplicitGuest =
+        form.isGuest != null ||
+        (form as any).is_guest != null ||
+        typeof settings.allowAnonymousFill === 'boolean';
+      setAllowAnonymousFill(hasExplicitGuest ? isFormGuestOpen(form) : true);
       setAutoGoalAction(settings.autoGoalAction !== false);
       setAiTriageEnabled(Boolean(settings.aiTriageEnabled));
       setExpiresAt(settings.expiresAt ? settings.expiresAt.slice(0, 16) : '');
       setEnabledGhostFields(getEnabledGhostFields(settings));
     }
-  }, [form, open, status]);
+  }, [form, open]);
 
   if (!open || !form) return null;
 
@@ -75,7 +76,7 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
 
     const settings = {
       ...existingSettings,
-      allowAnonymousView,
+      allowAnonymousView: status === 'published' && allowAnonymousView,
       allowAnonymousFill,
       autoGoalAction,
       aiTriageEnabled: isPaidUser ? aiTriageEnabled : false,
@@ -88,7 +89,7 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
       settings: JSON.stringify(settings),
       isPublic: status === 'published',
       isPublished: status === 'published',
-      isGuest: allowAnonymousFill,
+      isGuest: status === 'published' && allowAnonymousFill,
     };
 
     // Close instantly; persist behind the scenes.
@@ -274,8 +275,9 @@ export default function FormSettingsDialog({ open, onClose, form, onSaved }: For
               <button
                 type="button"
                 onClick={() => setAllowAnonymousFill(!allowAnonymousFill)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0 ${
-                  allowAnonymousFill ? 'bg-[#6366F1]' : 'bg-white/10'
+                disabled={status !== 'published'}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                  allowAnonymousFill && status === 'published' ? 'bg-[#6366F1]' : 'bg-white/10'
                 }`}
               >
                 <span

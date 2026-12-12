@@ -13,6 +13,7 @@ export * from './flows';
 export * from './collaboration';
 export * from './threads';
 export * from './agents';
+export * from './feedback';
 export * from './trash';
 export * from './vault';
 export * from './pairing';

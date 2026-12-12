@@ -73,3 +73,24 @@ see each other's cache).
 
 Never gate the tab on a network read when a cache entry exists, and never write an
 empty array over a good cache on a transient failure.
+
+## 7. Access defaults & the single submission path
+
+- **Public portals are guest-open by default.** A live form (public/published,
+  not closed) accepts anonymous responses unless the owner explicitly turns it
+  off. Guest state lives in `settings.allowAnonymousFill` because `forms` has no
+  `is_guest` column on live Turso; `lib/forms/access.ts` is the only reader
+  (`isFormLive`, `isFormGuestOpen`, `parseFormSettings`). Never re-derive
+  `status === 'published'` inline.
+- **Every surface writes through `submitFormResponse`** (`lib/services/form-responses.ts`):
+  web renderer, public API/CLI/MCP feedback, and server actions. It enforces
+  liveness, expiry, and the guest gate, derives identity server-side, and sends
+  the owner email via `after()`. Adding a second insert path will drift.
+- **The settings drawer and the share lock must persist the same guest value.**
+  `FormSettingsDialog` writes `allowAnonymousFill`; `toggleResourcePublicGuestSecure`
+  (`lib/actions/secure-ops/misc.ts`) merges it into the same settings JSON so a
+  share-toggle cannot silently flip guest access back to default-open.
+- **Feedback is a form, not a table.** `submitFeedback` maps reports onto the
+  built-in feedback form (`constants/forms.ts`) so triage stays in
+  Settings → General; REST `POST /api/v1/feedback`, MCP `submit_feedback`, and
+  `kylrix feedback submit` are all public/anonymous-capable wrappers around it.

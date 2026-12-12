@@ -40,6 +40,7 @@ import { FlowTabTrigger } from '@/components/flows/FlowTabTrigger';
 import { ShareLockButton } from '@/components/share/ShareLockButton';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
 import { FormResponsesWorkflowDrawer } from '@/components/forms/FormResponsesWorkflowDrawer';
+import { isFormGuestOpen, isFormLive } from '@/lib/forms/access';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
@@ -684,8 +685,8 @@ function FormCard({
     const accessControlItems = useAccessControlMenuItems({
         resourceType: 'form',
         resourceId: form.$id,
-        isPublic: !!form.isPublic,
-        isGuest: !!form.isGuest,
+        isPublic: isFormLive(form),
+        isGuest: isFormGuestOpen(form),
         resourceTitle: form.title,
         onUpdate
     });
@@ -825,7 +826,7 @@ function FormCard({
         }
     };
 
-    const isPublished = form.status === 'published';
+    const isPublished = isFormLive(form);
     const fields = parseSchemaSafe(form.schema);
 
     return (
@@ -870,8 +871,8 @@ function FormCard({
                         <ShareLockButton
                             resourceType="form"
                             resourceId={form.$id}
-                            isPublic={Boolean(form.isPublic || form.status === 'published')}
-                            isGuest={Boolean(form.isGuest ?? (form.isPublic || form.status === 'published'))}
+                            isPublic={isPublished}
+                            isGuest={isFormGuestOpen(form)}
                             resourceTitle={form.title}
                             accentColor="#6366F1"
                             onPublished={onUpdate}

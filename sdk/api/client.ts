@@ -567,20 +567,30 @@ export class KylrixClient {
     createCheckpoint: (id: string, data: Record<string, unknown>) =>
       this.request<any>('POST', `/agents/sessions/${id}/checkpoints`, { body: data }),
     getBrief: (id: string) => this.request<any>('GET', `/agents/sessions/${id}/brief`),
-    summarize: (id: string) => this.request<any>('POST', `/agents/sessions/${id}/summarize`, { body: {} }),
-    resume: (opts: { sessionId?: string; repo?: string; workspaceId?: string; sinceSeq?: number; autoSummarize?: boolean } = {}) =>
+    resume: (opts: { sessionId?: string; repo?: string; workspaceId?: string; sinceSeq?: number } = {}) =>
       this.request<any>('GET', '/agents/resume', {
         query: {
           sessionId: opts.sessionId,
           repo: opts.repo,
           workspaceId: opts.workspaceId || this.activeWorkspaceId,
           since_seq: opts.sinceSeq,
-          auto_summarize: opts.autoSummarize === false ? '0' : undefined,
         },
       }),
     createKey: (data: { agentId: string; workspaceId?: string; scopes?: string[] }) =>
       this.request<any>('POST', '/agents/keys', { body: data }),
     provision: (data: any) => this.request<any>('POST', '/agents/provision', { body: data }),
+  };
+
+  // ── 14b. Public Feedback / Bug Reports ──
+  public feedback = {
+    submit: (data: {
+      details: string;
+      title?: string;
+      category?: string;
+      module?: string | string[];
+      metadata?: Record<string, unknown>;
+      source?: string;
+    }) => this.request<{ id: string; formId: string }>('POST', '/feedback', { body: data }),
   };
 
   // ── 15. Billing & Subscription ──

@@ -3,11 +3,12 @@ import {
   AGENT_SESSION_JSON_SCHEMA,
   AGENT_SESSION_MESSAGE_SCHEMA,
   MCP_AGENT_SESSION_BRIEF_INPUT,
+  MCP_FEEDBACK_SUBMIT_INPUT,
+  MCP_FEEDBACK_SUBMIT_OUTPUT,
   MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT,
   MCP_AGENT_SESSION_CHECKPOINTS_LIST_INPUT,
   MCP_AGENT_SESSION_CHECKPOINTS_LIST_OUTPUT,
   MCP_AGENT_SESSION_RESUME_INPUT,
-  MCP_AGENT_SESSION_SUMMARIZE_INPUT,
   CHAT_MESSAGE_JSON_SCHEMA,
   CHAT_RECORD_JSON_SCHEMA,
   EVENT_RECORD_JSON_SCHEMA,
@@ -595,7 +596,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'resume_agent_session',
     description:
-      'Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.',
+      'Start or continue work from a prior agent session. Resolves by explicit session id or repository, folds any new checkpoints into a fresh brief automatically, and returns the brief, the checkpoint delta, and a ready-to-use handoff prompt. Call this first when a new harness picks up a project.',
     inputSchema: MCP_AGENT_SESSION_RESUME_INPUT,
     outputSchema: { type: 'object' } as const,
     annotations: { audience: ['user', 'assistant'], readOnly: false, priority: 0.95 },
@@ -623,12 +624,12 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.8 },
   },
   {
-    name: 'summarize_agent_session',
+    name: 'submit_feedback',
     description:
-      'Fold every checkpoint after the brief watermark into a new brief version. Safe to call repeatedly: the seq watermark guarantees no checkpoint is summarized twice.',
-    inputSchema: MCP_AGENT_SESSION_SUMMARIZE_INPUT,
-    outputSchema: { type: 'object' } as const,
-    annotations: { audience: ['user', 'assistant'], readOnly: false, priority: 0.75 },
+      'Report a bug or send product feedback to the Kylrix team. The report lands in the same feedback form linked from Settings → General; use it when something breaks or a capability is missing instead of leaving the issue in chat.',
+    inputSchema: MCP_FEEDBACK_SUBMIT_INPUT,
+    outputSchema: MCP_FEEDBACK_SUBMIT_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.55 },
   },
 
   // ── 13. Trash & Recovery ──

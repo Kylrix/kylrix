@@ -103,6 +103,52 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path?: string[]
     }
   }
 
+  // Public feedback / bug reports (API, CLI, MCP webhook surfaces). Reports go
+  // to the same feedback form linked from Settings → General. Anonymous is
+  // allowed; a valid bearer only adds attribution.
+  if (path[0] === 'feedback' && !path[1] && req.method === 'POST') {
+    const shareShield = enforcePublicShareShield(req);
+    if (!shareShield.allowed) return publicShareRateLimited(shareShield.retryAfterSec);
+
+    let actorId: string | null = null;
+    if (req.headers.get('authorization')) {
+      const { resolveApiActor } = await import('@/lib/api/guard');
+      const actor = await resolveApiActor(req).catch(() => null);
+      actorId = actor?.userId || null;
+    }
+
+    let body: any = null;
+    try {
+      body = await req.json();
+    } catch {
+      return Response.json(
+        { ok: false, error: { code: 'invalid_body', message: 'Expected a JSON body' } },
+        { status: 400 },
+      );
+    }
+
+    try {
+      const { submitFeedback } = await import('@/lib/services/feedback');
+      const result = await submitFeedback({
+        title: body?.title,
+        details: body?.details,
+        message: body?.message,
+        category: body?.category,
+        modules: body?.modules ?? body?.module,
+        metadata: body?.metadata && typeof body.metadata === 'object' ? body.metadata : null,
+        submitterId: actorId,
+        source: String(body?.source || 'api').slice(0, 48),
+      });
+      const { jsonOk } = await import('@/lib/api/guard');
+      return jsonOk(result);
+    } catch (err: any) {
+      return Response.json(
+        { ok: false, error: { code: 'feedback_failed', message: err?.message || 'Failed to submit feedback' } },
+        { status: 400 },
+      );
+    }
+  }
+
   return withApiGuard(req, (actor) =>
     runWithSurfaceContext({ surface: 'api', userId: actor?.userId || null }, () => dispatchV1(req, path, actor))
   );

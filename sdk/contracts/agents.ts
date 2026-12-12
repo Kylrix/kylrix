@@ -46,9 +46,15 @@ export function shapeAgentSessionDetail(row: Record<string, unknown>) {
     status: r.status || null,
     isPublic: !!r.isPublic,
     isPinned: !!r.isPinned,
+    isWorkspace:
+      r.isWorkspace === true ||
+      r.is_workspace === true ||
+      String(r.isWorkspace ?? r.is_workspace) === 'true',
+    workspaceId: r.workspaceId || r.workspace_id || r.projectId || r.project_id || null,
+    projectId: r.projectId || r.project_id || null,
     history,
     events: history,
-    updatedAt: r.$updatedAt || null,
+    updatedAt: r.$updatedAt || r.updatedAt || null,
   };
 }
 
@@ -195,14 +201,6 @@ export const MCP_AGENT_SESSION_CHECKPOINT_CREATE_INPUT = {
 
 export const MCP_AGENT_SESSION_BRIEF_INPUT = MCP_ID_INPUT('Agent session ID');
 
-export const MCP_AGENT_SESSION_SUMMARIZE_INPUT = {
-  type: 'object',
-  properties: {
-    id: { type: 'string', description: 'Agent session ID' },
-  },
-  required: ['id'],
-} as const;
-
 export const MCP_AGENT_SESSION_RESUME_INPUT = {
   type: 'object',
   properties: {
@@ -210,7 +208,6 @@ export const MCP_AGENT_SESSION_RESUME_INPUT = {
     repo: { type: 'string', description: 'Repo URL/slug — resumes the latest session that worked on it' },
     workspaceId: { type: 'string', description: 'Workspace fallback when no repo/session is given' },
     sinceSeq: { type: 'number', description: 'Return checkpoints after this sequence (default: after the brief watermark)' },
-    autoSummarize: { type: 'boolean', description: 'Fold new checkpoints into a fresh brief before returning (default true)' },
   },
 } as const;
 

@@ -2406,10 +2406,6 @@ export const ApiResources = {
       dedupeKey: body.dedupeKey ?? body.dedupe_key ? String(body.dedupeKey ?? body.dedupe_key) : null,
     });
 
-    if (body.summarize === true || body.autoSummarize === true) {
-      const result = await summarizeSessionCheckpoints(row);
-      return { checkpoint, brief: result.brief };
-    }
     return { checkpoint };
   },
 
@@ -2422,20 +2418,6 @@ export const ApiResources = {
     return { sessionId: id, brief, checkpointsThrough: brief?.throughSeq ?? 0 };
   },
 
-  async summarizeAgentSession(actor: ApiActor, id: string) {
-    requireScope(actor, 'agents:write');
-    const row = await getAgentSessionRow(id);
-    if (!row || row.userId !== actor.userId) notFound('Session not found');
-    await assertObjectInWorkspace(systemTables(), actor, 'agent_session', id, row);
-    const result = await summarizeSessionCheckpoints(row);
-    return {
-      sessionId: id,
-      created: result.created,
-      summarizedCount: result.summarized.length,
-      brief: result.brief,
-    };
-  },
-
   async resumeAgentSession(
     actor: ApiActor,
     opts: {
@@ -2443,7 +2425,6 @@ export const ApiResources = {
       repo?: string | null;
       workspaceId?: string | null;
       sinceSeq?: number | null;
-      autoSummarize?: boolean;
     } = {}
   ) {
     requireScope(actor, 'agents:read');
@@ -2476,14 +2457,14 @@ export const ApiResources = {
     if (!row || row.userId !== actor.userId) notFound('Session not found');
     await assertObjectInWorkspace(tables, actor, 'agent_session', sessionId, row);
 
+    // The application owns checkpoint consolidation: resuming folds anything
+    // the harness recorded since the brief watermark before handing off.
     let brief = getSessionBrief(row);
     let delta: Awaited<ReturnType<typeof listSessionCheckpoints>> = [];
-    if (opts.autoSummarize !== false) {
-      const result = await summarizeSessionCheckpoints(row);
-      if (result.brief) brief = result.brief;
-      delta = result.summarized;
-      if (result.created) row = (await getAgentSessionRow(sessionId)) || row;
-    }
+    const result = await summarizeSessionCheckpoints(row);
+    if (result.brief) brief = result.brief;
+    delta = result.summarized;
+    if (result.created) row = (await getAgentSessionRow(sessionId)) || row;
     if (!delta.length) {
       const sinceSeq = Number(opts.sinceSeq) > 0 ? Number(opts.sinceSeq) : brief?.throughSeq ?? 0;
       delta = await listSessionCheckpoints(sessionId, { sinceSeq, limit: 50 });

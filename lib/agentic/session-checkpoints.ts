@@ -522,7 +522,7 @@ export function buildHandoffMarkdown(params: {
   lines.push('2. Post a checkpoint after each meaningful milestone, not every message:');
   lines.push(`   \`kylrix agents checkpoint ${session.id} "<what changed>" --kind progress --next "<next step>"\``);
   lines.push('3. Keep notes, ideas, and goals in Kylrix separately; put their ids in the checkpoint `refs`.');
-  lines.push(`4. When 8+ checkpoints accumulate, run \`kylrix agents summarize ${session.id}\` to roll them into a new brief version.`);
+  lines.push('4. Briefs roll forward automatically the next time you resume; do not ask the user to run a summarize step.');
   lines.push('');
   return lines.join('\n');
 }

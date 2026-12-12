@@ -110,10 +110,10 @@ import {
   connectAgentCommand,
   checkpointAgentSessionCommand,
   listAgentSessionCheckpointsCommand,
-  summarizeAgentSessionCommand,
   resumeAgentSessionCommand,
   getAgentSessionBriefCommand,
 } from './commands/agents';
+import { submitFeedbackCommand } from './commands/feedback';
 import { searchCommand } from './commands/search';
 import { shareCommand } from './commands/share';
 import {
@@ -673,7 +673,7 @@ agents
   .option('-m, --message <text>', 'Checkpoint summary (alternative to the positional argument)')
   .option('-f, --file <path>', 'Read the summary from a file')
   .option('-k, --kind <kind>', 'progress | decision | handoff | milestone | blocker | note')
-  .option('-t, --title <title>', 'Short label')
+  .option('--title <title>', 'Short label')
   .option('--status <status>', 'Current status (in_progress, blocked, done...)')
   .option('--next <step>', 'The single next step a fresh agent should take')
   .option('--decisions <items>', 'Comma-separated decisions made')
@@ -706,7 +706,6 @@ agents
   .option('--session <id>', 'Explicit session id')
   .option('--repo <repo>', 'Repo URL/slug (auto-detected from git origin when omitted)')
   .option('--since-seq <number>', 'Return checkpoints after this sequence')
-  .option('--no-summarize', 'Do not fold new checkpoints into the brief first')
   .option('--json', 'Output raw JSON')
   .action((cmdOpts) => resumeAgentSessionCommand({ ...program.opts(), ...cmdOpts }));
 
@@ -715,12 +714,6 @@ agents
   .description('Show the current compact brief (session memory)')
   .option('--json', 'Output raw JSON')
   .action((id, cmdOpts) => getAgentSessionBriefCommand(id, { ...program.opts(), ...cmdOpts }));
-
-agents
-  .command('summarize <id>')
-  .description('Fold new checkpoints into a fresh brief version')
-  .option('--json', 'Output raw JSON')
-  .action((id, cmdOpts) => summarizeAgentSessionCommand(id, { ...program.opts(), ...cmdOpts }));
 
 agents
   .command('connect [command...]')
@@ -734,6 +727,22 @@ agents
     const cmd = rawArgs.includes('--') ? rawArgs.slice(rawArgs.indexOf('--') + 1) : command || [];
     return connectAgentCommand(cmd, { ...program.opts(), ...cmdOpts });
   });
+
+// ── 7b. Feedback & Bug Reports ──
+const feedback = program
+  .command('feedback')
+  .description('Report a bug or send feedback to the Kylrix team (works without login)');
+
+feedback
+  .command('submit [message]')
+  .alias('report')
+  .description('Submit a bug report, feature request, or general feedback')
+  .option('--title <title>', 'Short one-line summary')
+  .option('--details <details>', 'Full details (alternative to the positional message)')
+  .option('--category <category>', 'Bug Report | Feature Request | General Feedback | Performance Issue')
+  .option('--module <module>', 'Affected area, e.g. Vault, Sync, CLI, Agents, Forms')
+  .option('--json', 'Output raw JSON')
+  .action((message, cmdOpts) => submitFeedbackCommand(message, { ...program.opts(), ...cmdOpts }));
 
 // ── 8. Global Search ──
 program

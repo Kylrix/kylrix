@@ -33,7 +33,7 @@ export async function listAgentSessionsCommand(opts: {
       title: s.title || '(Untitled Session)',
       harness: s.harness || 'gemini',
       status: s.status || 'idle',
-      workspace: s.workspaceId || 'personal',
+      workspace: s.workspaceId || s.projectId || 'personal',
       createdAt: s.createdAt?.substring(0, 10) || '',
     }));
 
@@ -135,7 +135,7 @@ export async function getAgentSessionCommand(id: string, opts: { url?: string; t
     console.log(`ID:        ${item.id}`);
     console.log(`Harness:   ${item.harness || 'gemini'}`);
     console.log(`Status:    ${item.status || 'idle'}`);
-    console.log(`Workspace: ${item.workspaceId || 'personal'}`);
+    console.log(`Workspace: ${item.workspaceId || item.projectId || 'personal'}`);
     console.log(`Updated:   ${item.updatedAt || item.createdAt || 'N/A'}`);
     if (item.prompt) {
       console.log(pc.dim('─'.repeat(40)));
@@ -293,30 +293,6 @@ export async function listAgentSessionCheckpointsCommand(
   }
 }
 
-export async function summarizeAgentSessionCommand(
-  id: string,
-  opts: { url?: string; token?: string; json?: boolean }
-) {
-  try {
-    const client = requireAuthClient(opts);
-    const result = await client.agents.summarize(id);
-    if (opts.json) {
-      printJson(result);
-      return;
-    }
-    if (!result?.created) {
-      printInfo('No new checkpoints since the last brief.');
-      return;
-    }
-    const brief = result.brief;
-    printSuccess(`Session brief v${brief?.version} updated through checkpoint #${brief?.throughSeq}`);
-    if (brief?.summary) console.log(brief.summary);
-  } catch (err: any) {
-    printError('Failed to summarize session', err);
-    process.exit(1);
-  }
-}
-
 export async function resumeAgentSessionCommand(opts: {
   url?: string;
   token?: string;
@@ -325,7 +301,6 @@ export async function resumeAgentSessionCommand(opts: {
   repo?: string;
   sinceSeq?: string;
   json?: boolean;
-  noSummarize?: boolean;
 }) {
   try {
     const client = requireAuthClient(opts);
@@ -335,7 +310,6 @@ export async function resumeAgentSessionCommand(opts: {
       repo,
       workspaceId: opts.workspace,
       sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : undefined,
-      autoSummarize: opts.noSummarize ? false : true,
     });
     if (opts.json) {
       printJson(result);
@@ -361,7 +335,7 @@ export async function getAgentSessionBriefCommand(
     }
     const brief = result?.brief;
     if (!brief) {
-      printInfo('No brief yet. Post checkpoints, then run `kylrix agents summarize <id>`.');
+      printInfo('No brief yet. Checkpoints fold into a brief automatically the next time this session is resumed.');
       return;
     }
     console.log(pc.bold(`Brief v${brief.version} — through checkpoint #${brief.throughSeq}`));

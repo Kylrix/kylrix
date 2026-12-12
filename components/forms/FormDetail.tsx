@@ -12,6 +12,7 @@ import {
   Wand2
 } from 'lucide-react';
 import { FormsService } from '@/lib/services/forms';
+import { isFormGuestOpen, isFormLive } from '@/lib/forms/access';
 import { Forms } from '@/lib/data';
 import { useDynamicSidebar } from '@/components/ui/DynamicSidebar';
 import { useToast } from '@/components/ui/Toast';
@@ -122,7 +123,8 @@ export function FormDetail({
     );
   }
 
-  const isPublished = form.status === 'published';
+  const isPublished = isFormLive(form);
+  const guestOpen = isFormGuestOpen(form);
 
   return (
     <div className="h-full flex flex-col bg-[#161412] text-white overflow-hidden select-none">
@@ -157,8 +159,8 @@ export function FormDetail({
           <ShareLockButton
             resourceType="form"
             resourceId={form.$id}
-            isPublic={Boolean(form.isPublic || form.status === 'published')}
-            isGuest={Boolean(form.isGuest ?? (form.isPublic || form.status === 'published'))}
+            isPublic={isPublished}
+            isGuest={guestOpen}
             resourceTitle={form.title}
             accentColor="#6366F1"
             onPublished={() => void loadForm()}
@@ -279,7 +281,7 @@ export function FormDetail({
                   Public Intake URL
                 </span>
                 <span className="text-[10px] font-mono text-white opacity-80">
-                  {form.isPublic ? '🌐 Publicly Accessible' : '🔒 Private / Org Only'}
+                  {isPublished ? '🌐 Publicly Accessible' : '🔒 Private / Org Only'}
                 </span>
               </div>
               <div className="flex items-center gap-2 bg-[#161412] border-2 border-white/20 rounded-xl px-3 py-2">
@@ -304,7 +306,7 @@ export function FormDetail({
                   Anonymous Fill
                 </span>
                 <span className="text-xs font-satoshi font-bold text-white">
-                  {form.isGuest ? 'Enabled' : 'Disabled'}
+                  {guestOpen ? 'Enabled' : 'Disabled'}
                 </span>
               </div>
               <div className="p-3.5 bg-[#000000] border-2 border-white/20 rounded-2xl">

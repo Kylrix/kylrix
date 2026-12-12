@@ -1,6 +1,3 @@
-import { ulid } from '@/lib/utils/ulid';
-import { getEcosystemUrl } from '../constants';
-
 export const FormsService = {
   async createForm(userId: string, data: any) {
     let createdForm: any = null;
@@ -166,48 +163,14 @@ export const FormsService = {
       });
     }
 
-    const form = await FormsService.getForm(formId);
-    if (form.status !== 'published' && !form.isPublic && !form.isGuest) {
-      throw new Error('This form is not accepting submissions.');
-    }
-
-    const submissionId = ulid();
-    const nowIso = new Date().toISOString();
-
-    const { db } = await import('@/lib/db');
-    const schema = await import('@/lib/db/schema');
-    await db.insert(schema.formSubmissions).values({
-      id: submissionId,
+    const { submitFormResponse } = await import('@/lib/services/form-responses');
+    const result = await submitFormResponse({
       formId,
-      submitterId: userId || null,
       payload,
+      submitterId: userId || null,
       status: 'unread',
-      isPublic: Boolean(form.isPublic),
-      isGuest: Boolean(form.isGuest),
-      isTrash: false,
-      createdAt: nowIso,
     });
-
-    if (form.userId) {
-      const { sendKylrixEmailNotification } = await import('../email-notifications');
-      void sendKylrixEmailNotification({
-        eventType: 'form_response_submitted',
-        sourceApp: 'flow',
-        actorName: userId || 'Anonymous',
-        recipientIds: [form.userId],
-        resourceId: formId,
-        resourceTitle: form.title || 'Form',
-        resourceType: 'form',
-        templateKey: 'flow:form-response-submitted',
-        ctaUrl: `${getEcosystemUrl('flow')}/form/${formId}?submissionId=${submissionId}`,
-        ctaText: 'View submission detail',
-        metadata: {
-          submissionId,
-        },
-      }).catch((e) => console.error('[Forms] Failed to queue submission email', e));
-    }
-
-    return { $id: submissionId, id: submissionId, formId, submitterId: userId || null, payload };
+    return { $id: result.id, id: result.id, formId, submitterId: result.submitterId, payload };
   },
 
   async listSubmissions(formId: string) {

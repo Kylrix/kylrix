@@ -40,7 +40,7 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 
 ## Useful surfaces
 
-- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
 - `setup agent|--agent` is the onboarding entrypoint: it writes vendor MCP configs, a managed instruction block, and `.agents/skills/kylrix-mcp/SKILL.md`, then prints a full guide (what Kylrix is, quickstart, domains, docs, and which repo skills to install per task). `--no-skill`/`--no-block`/`--json` still apply; `--agent` is the shorthand form.
 
 ## `kylrix selfhost`

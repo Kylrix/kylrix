@@ -16,6 +16,7 @@ import {
 import { FormsService } from '@/lib/services/forms';
 import { Forms } from '@/lib/data';
 import { getEnabledGhostFields, resolveGhostFields } from '@/lib/forms/ghost-fields';
+import { isFormLive } from '@/lib/forms/access';
 import { GhostFieldsNotice } from './GhostFieldsNotice';
 import { useDataNexus } from '@/context/DataNexusContext';
 import { exportToMarkdown, exportToPDF } from '@/lib/utils/export';
@@ -106,7 +107,7 @@ export function UnifiedFormContent({ formId, onClose }: UnifiedFormContentProps)
 
                 const isOwner = user?.$id === data.userId;
 
-                if (!isOwner && data.status !== 'published' && data.isPublic !== true) {
+                if (!isOwner && !isFormLive(data)) {
                     setError('This form is private and not currently accepting submissions.');
                     return;
                 }

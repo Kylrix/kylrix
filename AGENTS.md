@@ -28,7 +28,7 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
 
 1. **Resume first:** `kylrix agents resume` (or MCP `resume_agent_session`) with `--repo` derived from `git remote get-url origin`. It resolves session by id → repo → workspace and returns a handoff brief.
 2. **Checkpoint early and often:** `kylrix agents checkpoint <session> "<what changed>" --kind progress --next "<single next step>"` at milestones, decisions, and blockers. Checkpoints are the sync unit; chat transcripts are not.
-3. **Summarize at thresholds:** `kylrix agents summarize <session>` folds only checkpoints after the brief watermark — never re-summarize old ones.
+3. **Briefs fold automatically:** resuming a session folds only checkpoints after the brief watermark — harnesses never invoke a summarize step themselves.
 4. **Ideas, goals, events, notes keep their own sync.** Do not route agent continuity through them, and do not store session continuity in them.
 
 ## Execution Lifecycle

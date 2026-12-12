@@ -399,13 +399,24 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
       source: args.source,
       author: args.author,
     }),
+  submit_feedback: async (actor, args) => {
+    const { submitFeedback } = await import('@/lib/services/feedback');
+    return submitFeedback({
+      title: args.title ? String(args.title) : undefined,
+      details: args.details ? String(args.details) : undefined,
+      category: args.category ? String(args.category) : undefined,
+      modules: args.module ? String(args.module) : undefined,
+      metadata: args.metadata && typeof args.metadata === 'object' ? (args.metadata as Record<string, unknown>) : null,
+      submitterId: actor?.userId || null,
+      source: 'mcp',
+    });
+  },
   resume_agent_session: (actor, args) =>
     ApiResources.resumeAgentSession(actor, {
       sessionId: args.sessionId || args.session_id || null,
       repo: args.repo || null,
       workspaceId: args.workspaceId || null,
       sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
-      autoSummarize: args.autoSummarize !== false,
     }),
   checkpoint_agent_session: async (actor, args) => {
     const result = await ApiResources.createAgentSessionCheckpoint(actor, String(args.id), args);
@@ -419,7 +430,6 @@ export const mcpToolHandlers: Record<string, McpToolHandler> = {
       }),
     ),
   get_agent_session_brief: (actor, args) => ApiResources.getAgentSessionBrief(actor, String(args.id)),
-  summarize_agent_session: (actor, args) => ApiResources.summarizeAgentSession(actor, String(args.id)),
 
   list_trash: async (actor, args) =>
     mcpListResult(await ApiResources.listTrash(actor, getLimit(args, 50), { kind: args.kind })),

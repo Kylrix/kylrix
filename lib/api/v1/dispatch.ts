@@ -474,11 +474,7 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
   if (a === S.agents && b === SUB.sessions && c && d === SUB.brief && method === 'GET') {
     return jsonOk(await ApiResources.getAgentSessionBrief(actor, c));
   }
-  if (a === S.agents && b === SUB.sessions && c && d === SUB.summarize && method === 'POST') {
-    return jsonOk(await ApiResources.summarizeAgentSession(actor, c));
-  }
   if (a === S.agents && b === SUB.resume && method === 'GET') {
-    const auto = params.get('auto_summarize') || params.get('autoSummarize');
     const sinceRaw = params.get('since_seq') || params.get('sinceSeq') || '';
     return jsonOk(
       await ApiResources.resumeAgentSession(actor, {
@@ -486,7 +482,6 @@ export async function dispatchV1(req: NextRequest, parts: string[], actor: ApiAc
         repo: params.get('repo'),
         workspaceId: workspaceIdParam(params),
         sinceSeq: sinceRaw ? Number(sinceRaw) : null,
-        autoSummarize: auto === null ? true : !['0', 'false', 'no'].includes(auto.toLowerCase()),
       }),
     );
   }

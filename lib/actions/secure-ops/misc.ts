@@ -582,17 +582,21 @@ export async function toggleResourcePublicGuestSecure(params: {
       payloadPatch = { isPublic, isGuest, isShared: isPublic, metadata, updatedAt: now };
       cachePrefix = 'totp';
     } else if (kind === 'form') {
-      const rows = await db.select({ userId: schema.forms.userId, creatorId: schema.forms.creatorId })
+      const rows = await db.select({ userId: schema.forms.userId, creatorId: schema.forms.creatorId, settings: schema.forms.settings })
         .from(schema.forms).where(eq(schema.forms.id, resourceId)).limit(1);
       const owner = rows[0]?.userId || rows[0]?.creatorId;
       if (!rows[0] || owner !== actor.$id) throw new Error('Forbidden');
+      // `forms` has no is_guest column; guest access lives in the settings JSON
+      // so the same value the settings drawer writes is what this toggle flips.
+      const settings = await mergeMetadataFlags(rows[0]?.settings, { allowAnonymousFill: isGuest });
       await db.update(schema.forms).set({
         isPublic,
         isPublished: isPublic,
         status: isPublic ? 'published' : 'draft',
+        settings,
         updatedAt: now,
       }).where(eq(schema.forms.id, resourceId));
-      payloadPatch = { isPublic, isGuest, isPublished: isPublic, status: isPublic ? 'published' : 'draft', updatedAt: now };
+      payloadPatch = { isPublic, isGuest, isPublished: isPublic, status: isPublic ? 'published' : 'draft', settings, updatedAt: now };
       cachePrefix = 'forms';
       cacheUserId = actor.$id;
     } else if (kind === 'event') {
