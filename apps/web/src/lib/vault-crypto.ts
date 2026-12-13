@@ -212,6 +212,25 @@ function paramsIndicateArgon(params: unknown): boolean {
   return false
 }
 
+export async function createMekForPassword(password: string): Promise<{
+  mekBytes: Uint8Array<ArrayBuffer>
+  wrappedKey: string
+  salt: string
+  params: string
+}> {
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const derived = await argon2idAsync(password, salt, { t: 3, m: 65_536, p: 4, dkLen: 32 })
+  const kekKey = await importAesKey(new Uint8Array(derived), ['encrypt', 'decrypt'])
+  const mekBytes = crypto.getRandomValues(new Uint8Array(32))
+  const wrappedKey = await encryptFieldWithKey(bytesToBase64(mekBytes), kekKey)
+  return {
+    mekBytes,
+    wrappedKey,
+    salt: bytesToBase64(salt),
+    params: JSON.stringify({ algo: 'Argon2id', memory: 65_536, iterations: 3, parallelism: 4 }),
+  }
+}
+
 export async function deriveMekFromMasterPassword(input: {
   password: string
   salt: string

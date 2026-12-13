@@ -323,3 +323,40 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
 
     return { id: data.id }
   })
+
+export const createVaultKeychain = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { wrappedKey: string; salt: string; params: string; account?: string }) => ({
+      wrappedKey: String(input.wrappedKey),
+      salt: String(input.salt),
+      params: String(input.params),
+      account: String(input.account ?? 'masterpass').slice(0, 120),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to set up your vault')
+    if (!data.wrappedKey || !data.salt) throw new Error('Missing key material')
+
+    const existing = await db
+      .select({ id: keychain.id })
+      .from(keychain)
+      .where(and(eq(keychain.userId, userId), eq(keychain.type, 'password')))
+      .limit(1)
+    if (existing.length > 0) throw new Error('A master password already exists for this account')
+
+    const now = new Date().toISOString()
+    await db.insert(keychain).values({
+      id: `keychain_${userId}_password`,
+      userId,
+      account: data.account,
+      type: 'password',
+      encryptedPayload: data.wrappedKey,
+      nonce: data.salt,
+      metadata: data.params,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    return { ok: true }
+  })
