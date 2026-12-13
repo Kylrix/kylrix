@@ -32,6 +32,7 @@ import {
   apiGetForm,
   apiGetGoal,
   apiGetTotp,
+  apiEnsureThread,
   apiGetThread,
   apiGetIdea,
   apiUpdateAgentSession,
@@ -471,6 +472,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
             parentId: url.searchParams.get('parentId'),
           }),
         )
+      }
+      if (method === 'POST' && !id) {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiEnsureThread(auth.userId, await bodyOf(request)))
       }
       if (method === 'GET' && id && !segments[2]) {
         requireScope(auth, 'chats', 'read')

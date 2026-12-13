@@ -57,6 +57,8 @@ import {
   apiRespondCollaborator,
   apiResumeAgentSession,
   apiSendChatMessage,
+  apiEnsureThread,
+  apiGetChat,
   apiSendThreadMessage,
   apiSearch,
   apiSubmitFeedback,
@@ -70,6 +72,7 @@ import {
   resolveMek,
   scopeOk,
 } from './api-v1'
+import { exportAccountDataForUser } from './data-transfer'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import {
@@ -113,6 +116,22 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: (auth) => apiProfile(auth.userId, auth),
+  },
+  {
+    name: 'get_my_profile',
+    description: 'Read the signed-in account profile, including public handle.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiProfile(auth.userId, auth),
+  },
+  {
+    name: 'export_user_data',
+    description: 'Export every idea, goal, event, form, flow, vault item, and TOTP row you own.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => exportAccountDataForUser(auth.userId),
   },
   {
     name: 'list_workspaces',
@@ -318,6 +337,18 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiSendChatMessage(auth.userId, String(args.conversationId), { content: args.content }),
+  },
+  {
+    name: 'get_chat',
+    description: 'Read one conversation with its participants and latest message.',
+    resource: 'chats',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { conversationId: stringProp('Conversation id') },
+      required: ['conversationId'],
+    },
+    run: (auth, args) => apiGetChat(auth.userId, String(args.conversationId)),
   },
   {
     name: 'list_forms',
@@ -1103,6 +1134,46 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }),
+  },
+  {
+    name: 'create_thread_message',
+    description: 'Post a message into a discussion thread (alias of send_thread_message).',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        threadId: stringProp('Thread id'),
+        content: stringProp('Message text'),
+      },
+      required: ['threadId', 'content'],
+    },
+    run: (auth, args) =>
+      apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }),
+  },
+  {
+    name: 'ensure_thread',
+    description:
+      'Find or create the discussion thread for an object. parentKind is one of note, goal, workspace, event, form, call, dm, agent, object, user.',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        parentKind: stringProp('Parent object kind'),
+        parentId: stringProp('Parent object id'),
+        channel: stringProp('Optional channel slug (default general)'),
+        title: stringProp('Optional thread title'),
+      },
+      required: ['parentKind', 'parentId'],
+    },
+    run: (auth, args) =>
+      apiEnsureThread(auth.userId, {
+        parentKind: args.parentKind,
+        parentId: args.parentId,
+        channel: args.channel,
+        title: args.title,
+      }),
   },
   {
     name: 'get_token_info',

@@ -38,40 +38,41 @@ export type AccountExport = {
   }
 }
 
+export async function exportAccountDataForUser(userId: string): Promise<AccountExport> {
+  const [ideaRows, goalRows, eventRows, formRows, workflowRows, vaultRows, totpRows] =
+    await Promise.all([
+      db.select().from(ideas).where(eq(ideas.userId, userId)).limit(ROW_LIMIT),
+      db.select().from(goals).where(eq(goals.userId, userId)).limit(ROW_LIMIT),
+      db.select().from(events).where(eq(events.creatorId, userId)).limit(ROW_LIMIT),
+      db.select().from(forms).where(eq(forms.userId, userId)).limit(ROW_LIMIT),
+      db.select().from(workflows).where(eq(workflows.ownerId, userId)).limit(ROW_LIMIT),
+      db.select().from(vaultItems).where(eq(vaultItems.userId, userId)).limit(ROW_LIMIT),
+      db.select().from(totpSecrets).where(eq(totpSecrets.userId, userId)).limit(ROW_LIMIT),
+    ])
+
+  const data: AccountExport['data'] = {
+    ideas: ideaRows,
+    goals: goalRows,
+    events: eventRows,
+    forms: formRows,
+    workflows: workflowRows,
+    vaultItems: vaultRows,
+    totpSecrets: totpRows,
+  }
+
+  return {
+    version: EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    counts: Object.fromEntries(Object.entries(data).map(([key, rows]) => [key, rows.length])),
+    data,
+  }
+}
+
 export const exportAccountData = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AccountExport> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to export your data')
-
-    const [ideaRows, goalRows, eventRows, formRows, workflowRows, vaultRows, totpRows] =
-      await Promise.all([
-        db.select().from(ideas).where(eq(ideas.userId, userId)).limit(ROW_LIMIT),
-        db.select().from(goals).where(eq(goals.userId, userId)).limit(ROW_LIMIT),
-        db.select().from(events).where(eq(events.creatorId, userId)).limit(ROW_LIMIT),
-        db.select().from(forms).where(eq(forms.userId, userId)).limit(ROW_LIMIT),
-        db.select().from(workflows).where(eq(workflows.ownerId, userId)).limit(ROW_LIMIT),
-        db.select().from(vaultItems).where(eq(vaultItems.userId, userId)).limit(ROW_LIMIT),
-        db.select().from(totpSecrets).where(eq(totpSecrets.userId, userId)).limit(ROW_LIMIT),
-      ])
-
-    const data: AccountExport['data'] = {
-      ideas: ideaRows,
-      goals: goalRows,
-      events: eventRows,
-      forms: formRows,
-      workflows: workflowRows,
-      vaultItems: vaultRows,
-      totpSecrets: totpRows,
-    }
-
-    return {
-      version: EXPORT_VERSION,
-      exportedAt: new Date().toISOString(),
-      counts: Object.fromEntries(
-        Object.entries(data).map(([key, rows]) => [key, rows.length]),
-      ),
-      data,
-    }
+    return exportAccountDataForUser(userId)
   },
 )
 

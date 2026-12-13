@@ -1579,6 +1579,49 @@ export async function apiListThreads(
   return rows.map((row) => threadView(row))
 }
 
+export async function apiEnsureThread(userId: string, body: Record<string, unknown>) {
+  const parentKind = (
+    optionalStr(body.parentKind, 40) ??
+    optionalStr(body.parent_kind, 40) ??
+    optionalStr(body.targetKind, 40) ??
+    ''
+  )
+    .trim()
+    .toLowerCase()
+  const parentId = (optionalStr(body.parentId, 191) ?? optionalStr(body.parent_id, 191) ?? '').trim()
+  if (!parentKind || !parentId) throw new ApiError(400, 'parentKind and parentId are required')
+  const channel = ((optionalStr(body.channel, 40) ?? 'general').trim().toLowerCase() || 'general')
+  const scopeKey = `${parentKind}:${parentId}:${channel}`
+  if (scopeKey.length > 191) throw new ApiError(400, 'Thread scope key is too long')
+
+  const existing = await db
+    .select()
+    .from(threadsTable)
+    .where(eq(threadsTable.targetId, scopeKey))
+    .limit(1)
+  if (existing.length > 0) {
+    return { thread: threadView(existing[0]), created: false }
+  }
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  const title =
+    optionalStr(body.title, 255)?.trim() ||
+    `${parentKind} ${channel === 'discuss' ? 'discussion' : 'thread'}`
+  await db.insert(threadsTable).values({
+    id,
+    creatorId: userId,
+    targetKind: parentKind,
+    targetId: scopeKey,
+    title,
+    isLocked: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  const rows = await db.select().from(threadsTable).where(eq(threadsTable.id, id)).limit(1)
+  return { thread: threadView(rows[0]), created: true }
+}
+
 export async function apiGetThread(userId: string, id: string) {
   const rows = await db.select().from(threadsTable).where(eq(threadsTable.id, id)).limit(1)
   const row = rows.at(0)
