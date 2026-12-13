@@ -29,6 +29,7 @@ import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppSponsorRouteImport } from './routes/_app.sponsor'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
@@ -183,6 +184,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSponsorRoute = AppSponsorRouteImport.update({
+  id: '/sponsor',
+  path: '/sponsor',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTagsRoute = AppTagsRouteImport.update({
@@ -471,6 +477,7 @@ export interface FileRoutesByFullPath {
   '/goals': typeof AppGoalsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
@@ -542,6 +549,7 @@ export interface FileRoutesByTo {
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -617,6 +625,7 @@ export interface FileRoutesById {
   '/_app/goals': typeof AppGoalsRouteWithChildren
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/sponsor': typeof AppSponsorRoute
   '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
@@ -693,6 +702,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/search'
     | '/settings'
+    | '/sponsor'
     | '/tags'
     | '/trash'
     | '/vault'
@@ -764,6 +774,7 @@ export interface FileRouteTypes {
     | '/flows'
     | '/search'
     | '/settings'
+    | '/sponsor'
     | '/tags'
     | '/trash'
     | '/api/mcp'
@@ -838,6 +849,7 @@ export interface FileRouteTypes {
     | '/_app/goals'
     | '/_app/search'
     | '/_app/settings'
+    | '/_app/sponsor'
     | '/_app/tags'
     | '/_app/trash'
     | '/_app/vault'
@@ -1076,6 +1088,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sponsor': {
+      id: '/_app/sponsor'
+      path: '/sponsor'
+      fullPath: '/sponsor'
+      preLoaderRoute: typeof AppSponsorRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tags': {
@@ -1539,6 +1558,7 @@ interface AppRouteChildren {
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppSponsorRoute: typeof AppSponsorRoute
   AppTagsRoute: typeof AppTagsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
@@ -1559,6 +1579,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppGoalsRoute: AppGoalsRouteWithChildren,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppSponsorRoute: AppSponsorRoute,
   AppTagsRoute: AppTagsRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,

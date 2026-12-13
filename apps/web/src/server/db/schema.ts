@@ -557,6 +557,42 @@ export const coupons = sqliteTable('coupons', {
   isActive: integer('is_active').default(1),
 })
 
+export const sponsorships = sqliteTable('sponsorships', {
+  id: text('id').primaryKey(),
+  userId: text('user_id'),
+  sponsorName: text('sponsor_name'),
+  sponsorUrl: text('sponsor_url'),
+  sponsorEmail: text('sponsor_email'),
+  sponsorMessage: text('sponsor_message'),
+  amount: text('amount').notNull().default('0'),
+  currency: text('currency').default('USD'),
+  provider: text('provider').default('crypto'),
+  tier: text('tier').notNull().default('supporter'),
+  status: text('status').default('completed'),
+  txHash: text('tx_hash'),
+  isPublic: integer('is_public').default(1),
+  isAnonymous: integer('is_anonymous').default(0),
+  badgeAward: integer('badge_award').default(0),
+  metadata: text('metadata'),
+  createdAt: text('created_at'),
+})
+
+export const userBadges = sqliteTable('user_badges', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  badgeId: text('badge_id').notNull(),
+  badgeType: text('badge_type'),
+  tier: text('tier'),
+  name: text('name').notNull(),
+  description: text('description'),
+  icon: text('icon'),
+  isPublic: integer('is_public').default(1),
+  awardedAt: text('awarded_at'),
+  sponsorshipId: text('sponsorship_id'),
+  metadata: text('metadata'),
+  badgeName: text('badge_name'),
+})
+
 export const verification = sqliteTable(
   'verification',
   {

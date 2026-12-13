@@ -1,5 +1,10 @@
 import { calculateTotalSubscriptionPrice } from './pricing'
-import { acquireCheckoutIpnLock, getPendingCheckout, releaseCheckoutIpnLock } from './pending'
+import {
+  acquireCheckoutIpnLock,
+  getPendingCheckout,
+  markPendingCheckoutConsumed,
+  releaseCheckoutIpnLock,
+} from './pending'
 import {
   fetchBlockBeeCheckoutState,
   shouldVerifyBlockBeeWebhookSignature,
@@ -8,6 +13,17 @@ import {
 import { verifyBachsWebhookSignature } from './bachs-verify'
 import { activatePaidSubscription, logBillingWebhook } from './fulfillment'
 import { consumeCouponForCheckout } from './coupons'
+import { recordCompletedSponsorship } from '../sponsorship'
+
+function parseSponsorshipMeta(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
 
 function parseWebhookParams(rawBody: string): URLSearchParams {
   const trimmed = rawBody.trim()
@@ -127,6 +143,39 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
   if (lock === 'retry') return new Response('retry', { status: 503 })
 
   try {
+    const sponsorMeta = parseSponsorshipMeta(meta.couponId ?? null)
+    if (meta.planId.toUpperCase().startsWith('SPONSOR_') || sponsorMeta.isSponsorship === true) {
+      const tier =
+        String(sponsorMeta.tier ?? meta.planId.replace(/^SPONSOR_/i, '').toLowerCase()) ||
+        'supporter'
+      await recordCompletedSponsorship({
+        userId:
+          meta.payerUserId && meta.payerUserId !== 'guest_sponsor' ? meta.payerUserId : null,
+        sponsorName: meta.giftRecipientName ?? null,
+        sponsorUrl: typeof sponsorMeta.sponsorUrl === 'string' ? sponsorMeta.sponsorUrl : null,
+        sponsorEmail: typeof sponsorMeta.sponsorEmail === 'string' ? sponsorMeta.sponsorEmail : null,
+        sponsorMessage: meta.giftMessage ?? null,
+        amount: valuePaidUsd,
+        provider: 'blockbee',
+        tier,
+        txHash: paymentId,
+        isPublic: sponsorMeta.isPublic !== false,
+        isAnonymous: sponsorMeta.isAnonymous === true,
+        metadata: { blockBeePaymentId: paymentId, paidUsd: valuePaidUsd },
+      })
+
+      await markPendingCheckoutConsumed(paymentId)
+      await logBillingWebhook({
+        paymentId,
+        provider: 'blockbee',
+        payload: rawBody,
+        headers: { signature: signature ?? '' },
+        status: 'success',
+        metadata: { sponsorship: true, tier },
+      })
+      return new Response('*ok*', { status: 200 })
+    }
+
     const result = await activatePaidSubscription({
       paymentId,
       payerUserId: meta.payerUserId,
