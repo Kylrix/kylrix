@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Bot, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bot, Pin, PinOff, Send, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
 import {
@@ -46,6 +46,17 @@ function AgentSessionPage() {
     setBusy(true)
     try {
       await updateAgentSession({ data: { id: sessionId, title: next } })
+      await router.invalidate()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const togglePin = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    try {
+      await updateAgentSession({ data: { id: sessionId, isPinned: !session.isPinned } })
       await router.invalidate()
     } finally {
       setBusy(false)
@@ -156,6 +167,19 @@ function AgentSessionPage() {
             maxLength={120}
             className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none transition-colors hover:border-[var(--ob-border)] focus:border-[var(--ob-primary)] focus:bg-[var(--ob-surface)]"
           />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void togglePin()}
+            aria-label={session?.isPinned ? 'Unpin session' : 'Pin session'}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+              session?.isPinned
+                ? 'text-[var(--ob-primary)]'
+                : 'text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {session?.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
+          </button>
           <button
             type="button"
             disabled={busy}
