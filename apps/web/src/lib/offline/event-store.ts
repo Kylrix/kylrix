@@ -1,13 +1,23 @@
 import type { EventItem } from '../../server/events'
 import { createLocalStore } from './store'
 
-export type LocalEvent = EventItem & { localOnly: true }
+export type LocalEvent = EventItem & {
+  localOnly: true
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  shareChanged?: boolean
+}
 
 const store = createLocalStore<LocalEvent>('events')
 
 export async function listLocalEvents(): Promise<LocalEvent[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.startTime < b.startTime ? -1 : 1))
+}
+
+export async function getLocalEvent(id: string): Promise<LocalEvent | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalEvent(event: LocalEvent): Promise<void> {
@@ -41,5 +51,33 @@ export function buildLocalEvent(input: {
     status: null,
     createdAt: new Date().toISOString(),
     localOnly: true,
+    pendingAction: 'create',
+  }
+}
+
+export function buildPendingEventUpdate(
+  event: EventItem,
+  patch: Partial<
+    Pick<
+      EventItem,
+      'title' | 'description' | 'startTime' | 'endTime' | 'location' | 'meetingUrl' | 'isAllDay' | 'isPublic'
+    >
+  >,
+  shareChanged = false,
+): LocalEvent {
+  return {
+    ...event,
+    ...patch,
+    localOnly: true,
+    pendingAction: 'update',
+    shareChanged,
+  }
+}
+
+export function buildPendingEventDelete(event: EventItem): LocalEvent {
+  return {
+    ...event,
+    localOnly: true,
+    pendingDelete: true,
   }
 }

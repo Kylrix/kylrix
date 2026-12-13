@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CalendarDays, Globe, GlobeLock, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarDays, CloudOff, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
@@ -8,6 +8,15 @@ import type { EventItem } from '../server/events'
 import { deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
 import { readCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
+import {
+  buildPendingEventDelete,
+  buildPendingEventUpdate,
+  deleteLocalEvent,
+  getLocalEvent,
+  saveLocalEvent,
+} from '../lib/offline/event-store'
+import type { LocalEvent } from '../lib/offline/event-store'
+import { useOnlineTick } from '../lib/offline/online'
 
 export const Route = createFileRoute('/_app/events/$id')({
   loader: async ({ params }) => {
@@ -49,17 +58,88 @@ function EventDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
+  const [pendingEvent, setPendingEvent] = useState<LocalEvent | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     if (!offline) return
-    let cancelled = false
-    void readCache<EventItem>('events').then((rows) => {
-      if (!cancelled) setCachedEvent(rows.find((row) => row.id === id) ?? null)
-    })
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalEvent(id)
+      if (state.cancelled) return
+      if (local) {
+        setCachedEvent(local)
+        return
+      }
+      const rows = await readCache<EventItem>('events')
+      setCachedEvent(rows.find((row) => row.id === id) ?? null)
+    })()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [offline, id])
+
+  useEffect(() => {
+    if (offline) return
+    const state = { cancelled: false }
+    void getLocalEvent(id).then((local) => {
+      if (state.cancelled || !local) return
+      setPendingEvent(local)
+      setTitle(local.title)
+      setDescription(local.description)
+      setStartTime(toLocalInput(local.startTime))
+      setEndTime(toLocalInput(local.endTime))
+      setLocation(local.location ?? '')
+      setMeetingUrl(local.meetingUrl ?? '')
+      setIsAllDay(local.isAllDay)
+      setIsPublic(local.isPublic)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline, id])
+
+  useEffect(() => {
+    if (offline || !signedIn || syncing.current) return
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalEvent(id)
+      if (!local) return
+      syncing.current = true
+      try {
+        if (local.pendingDelete) {
+          await deleteEvent({ data: { id: local.id } })
+        } else {
+          await updateEvent({
+            data: {
+              id: local.id,
+              title: local.title,
+              description: local.description,
+              startTime: local.startTime,
+              endTime: local.endTime,
+              location: local.location,
+              meetingUrl: local.meetingUrl,
+              isAllDay: local.isAllDay,
+            },
+          })
+          if (local.shareChanged) {
+            await setEventPublic({ data: { id: local.id, isPublic: local.isPublic } })
+          }
+        }
+        await deleteLocalEvent(id)
+        setPendingEvent(null)
+        await router.invalidate()
+      } catch {
+        // Stays queued for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
     setTitle(event?.title ?? '')
@@ -159,6 +239,7 @@ function EventDetailPage() {
     if (busy || !title.trim() || !startTime) return
     setBusy(true)
     setError(null)
+    const base = pendingEvent ?? event
     try {
       await updateEvent({
         data: {
@@ -172,10 +253,27 @@ function EventDetailPage() {
           isAllDay,
         },
       })
+      await deleteLocalEvent(id)
+      setPendingEvent(null)
       await router.invalidate()
       setSaved(true)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the event')
+    } catch {
+      const local = buildPendingEventUpdate(
+        base,
+        {
+          title,
+          description,
+          startTime: new Date(startTime).toISOString(),
+          endTime: endTime ? new Date(endTime).toISOString() : new Date(startTime).toISOString(),
+          location: location.trim() ? location : null,
+          meetingUrl: meetingUrl.trim() ? meetingUrl : null,
+          isAllDay,
+        },
+        Boolean(pendingEvent?.shareChanged),
+      )
+      await saveLocalEvent(local)
+      setPendingEvent(local)
+      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -184,12 +282,18 @@ function EventDetailPage() {
   const toggleShare = async () => {
     setBusy(true)
     setError(null)
+    const base = pendingEvent ?? event
     try {
       const result = await setEventPublic({ data: { id, isPublic: !isPublic } })
       setIsPublic(result.isPublic)
+      await deleteLocalEvent(id)
+      setPendingEvent(null)
       await router.invalidate()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not change sharing')
+    } catch {
+      const local = buildPendingEventUpdate(base, { isPublic: !isPublic }, true)
+      await saveLocalEvent(local)
+      setPendingEvent(local)
+      setIsPublic(!isPublic)
     } finally {
       setBusy(false)
     }
@@ -199,7 +303,13 @@ function EventDetailPage() {
     setBusy(true)
     try {
       await deleteEvent({ data: { id } })
+      await deleteLocalEvent(id)
       await router.invalidate()
+      await navigate({ to: '/events' })
+    } catch {
+      const local = buildPendingEventDelete(pendingEvent ?? event)
+      await saveLocalEvent(local)
+      setPendingEvent(local)
       await navigate({ to: '/events' })
     } finally {
       setBusy(false)
@@ -267,6 +377,13 @@ function EventDetailPage() {
           </button>
         </div>
       </div>
+
+      {pendingEvent && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-xs text-[var(--ob-text-muted)]">
+          <CloudOff size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Saved on this device. It syncs automatically when you reconnect.</span>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
         <input
@@ -369,7 +486,11 @@ function EventDetailPage() {
             {formatDateLabel(event.startTime)} · {formatTimeLabel(event.startTime, event.isAllDay)}
           </span>
           <div className="flex items-center gap-2">
-            {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
+            {saved && (
+              <span className="text-xs text-[var(--ob-success)]">
+                {pendingEvent ? 'Saved on this device' : 'Saved'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => void save()}

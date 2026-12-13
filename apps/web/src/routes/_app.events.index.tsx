@@ -6,12 +6,17 @@ import { EventComposer } from '../components/events/EventComposer'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
-import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
+import {
+  buildPendingEventDelete,
+  deleteLocalEvent,
+  listLocalEvents,
+  saveLocalEvent,
+} from '../lib/offline/event-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalEvent } from '../lib/offline/event-store'
 import type { EventItem } from '../server/events'
-import { createEvent, deleteEvent, listEvents } from '../server/events'
+import { createEvent, deleteEvent, listEvents, setEventPublic, updateEvent } from '../server/events'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/')({
@@ -27,7 +32,11 @@ export const Route = createFileRoute('/_app/events/')({
   component: EventsPage,
 })
 
-type EventView = EventItem & { localOnly?: boolean; cachedOnly?: boolean }
+type EventView = EventItem & {
+  localOnly?: boolean
+  cachedOnly?: boolean
+  pendingAction?: 'create' | 'update'
+}
 
 function EventsPage() {
   const { signedIn, events, offline } = Route.useLoaderData()
@@ -73,17 +82,37 @@ function EventsPage() {
       const pushed: string[] = []
       try {
         for (const event of localEvents) {
-          await createEvent({
-            data: {
-              title: event.title,
-              description: event.description,
-              location: event.location ?? '',
-              meetingUrl: event.meetingUrl ?? '',
-              startTime: event.startTime,
-              endTime: event.endTime,
-              workspaceId: active?.id ?? null,
-            },
-          })
+          if (event.pendingDelete) {
+            await deleteEvent({ data: { id: event.id } })
+          } else if (event.pendingAction === 'update') {
+            await updateEvent({
+              data: {
+                id: event.id,
+                title: event.title,
+                description: event.description,
+                startTime: event.startTime,
+                endTime: event.endTime,
+                location: event.location,
+                meetingUrl: event.meetingUrl,
+                isAllDay: event.isAllDay,
+              },
+            })
+            if (event.shareChanged) {
+              await setEventPublic({ data: { id: event.id, isPublic: event.isPublic } })
+            }
+          } else {
+            await createEvent({
+              data: {
+                title: event.title,
+                description: event.description,
+                location: event.location ?? '',
+                meetingUrl: event.meetingUrl ?? '',
+                startTime: event.startTime,
+                endTime: event.endTime,
+                workspaceId: active?.id ?? null,
+              },
+            })
+          }
           await deleteLocalEvent(event.id)
           pushed.push(event.id)
         }
@@ -100,19 +129,22 @@ function EventsPage() {
   }, [signedIn, localEvents, active, router, onlineTick])
 
   const allEvents = useMemo<EventView[]>(() => {
+    const localById = new Map(localEvents.map((row) => [row.id, row]))
+    const deletedIds = new Set(localEvents.filter((row) => row.pendingDelete).map((row) => row.id))
     const seen = new Set<string>()
     const merged: EventView[] = []
     for (const event of events) {
+      if (deletedIds.has(event.id)) continue
       seen.add(event.id)
-      merged.push(event)
+      merged.push(localById.get(event.id) ?? event)
     }
     for (const event of cachedEvents) {
-      if (seen.has(event.id)) continue
+      if (seen.has(event.id) || deletedIds.has(event.id)) continue
       seen.add(event.id)
-      merged.push({ ...event, cachedOnly: true })
+      merged.push(localById.get(event.id) ?? { ...event, cachedOnly: true })
     }
     for (const event of localEvents) {
-      if (seen.has(event.id)) continue
+      if (seen.has(event.id) || event.pendingDelete) continue
       seen.add(event.id)
       merged.push(event)
     }
@@ -145,8 +177,18 @@ function EventsPage() {
         await deleteLocalEvent(event.id)
         setLocalEvents((rows) => rows.filter((row) => row.id !== event.id))
       } else {
-        await deleteEvent({ data: { id: event.id } })
-        await router.invalidate()
+        try {
+          await deleteEvent({ data: { id: event.id } })
+          await router.invalidate()
+        } catch {
+          const pending = buildPendingEventDelete(event)
+          await saveLocalEvent(pending)
+          setLocalEvents((rows) =>
+            rows.some((row) => row.id === event.id)
+              ? rows.map((row) => (row.id === event.id ? pending : row))
+              : [pending, ...rows],
+          )
+        }
       }
     } finally {
       setDeletingId(null)
@@ -254,7 +296,7 @@ function EventsPage() {
                     </div>
                     {event.localOnly && (
                       <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                        On this device
+                        {event.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                       </span>
                     )}
                     {event.cachedOnly && (
