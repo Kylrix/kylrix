@@ -5,6 +5,7 @@ import { listObjectComments } from '../server/comments'
 import { getPublicFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
 import { Logo } from '../components/brand/Logo'
+import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/flow/$id')({
   loader: async ({ params }) => {
@@ -28,12 +29,7 @@ function PublicFlowPage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <Link
-            to="/sign-in"
-            className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-          >
-            Sign in
-          </Link>
+          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
         </div>
       </header>
 
