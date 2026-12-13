@@ -177,6 +177,137 @@ export const createForm = createServerFn({ method: 'POST' })
     }
   })
 
+export type FormField = {
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string[]
+}
+
+export type FormDetail = Form & {
+  fields: FormField[]
+}
+
+export type FormResponse = {
+  id: string
+  createdAt: string
+  answers: Record<string, string>
+}
+
+function parseFields(fields: string | null, schemaJson: string | null): FormField[] {
+  for (const raw of [fields, schemaJson]) {
+    if (!raw) continue
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && 'fields' in parsed
+          ? parsed.fields
+          : null
+      if (!Array.isArray(list)) continue
+      return list
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+        .map((entry) => ({
+          id: String(entry.id ?? ''),
+          label: String(entry.label ?? 'Question'),
+          type: String(entry.type ?? 'text'),
+          required: Boolean(entry.required),
+          options: Array.isArray(entry.options)
+            ? entry.options.filter((option): option is string => typeof option === 'string')
+            : [],
+        }))
+    } catch {
+      continue
+    }
+  }
+  return []
+}
+
+export const getFormDetail = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FormDetail | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const rows = await db
+      .select()
+      .from(forms)
+      .where(and(eq(forms.id, data.id), eq(forms.userId, userId), eq(forms.isTrash, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(formResponses)
+      .where(eq(formResponses.formId, row.id))
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      isPublished: Boolean(row.isPublished),
+      isClosed: Boolean(row.isClosed),
+      status: row.status,
+      workspaceId: row.workspaceId,
+      fieldCount: countFields(row.fields, row.schemaJson),
+      responseCount: Number(total),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      fields: parseFields(row.fields, row.schemaJson),
+    }
+  })
+
+export const listFormResponses = createServerFn({ method: 'GET' })
+  .validator((input: { formId: string }) => ({ formId: String(input.formId) }))
+  .handler(async ({ data }): Promise<FormResponse[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const owned = await db
+      .select({ id: forms.id })
+      .from(forms)
+      .where(and(eq(forms.id, data.formId), eq(forms.userId, userId)))
+      .limit(1)
+    if (owned.length === 0) return []
+
+    const rows = await db
+      .select({
+        id: formResponses.id,
+        dataJson: formResponses.dataJson,
+        createdAt: formResponses.createdAt,
+      })
+      .from(formResponses)
+      .where(eq(formResponses.formId, data.formId))
+      .orderBy(desc(formResponses.createdAt))
+      .limit(200)
+
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      answers: parseAnswers(row.dataJson),
+    }))
+  })
+
+function parseAnswers(raw: string | null): Record<string, string> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const answers: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string') answers[key] = value
+      else if (typeof value === 'number' || typeof value === 'boolean') answers[key] = String(value)
+      else if (Array.isArray(value)) answers[key] = value.map((v) => String(v)).join(', ')
+      else if (value && typeof value === 'object') answers[key] = JSON.stringify(value)
+    }
+    return answers
+  } catch {
+    return {}
+  }
+}
+
 export const deleteForm = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {
