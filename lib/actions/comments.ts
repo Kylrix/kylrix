@@ -14,6 +14,7 @@ import {
   type CommentTarget,
 } from '@/lib/comments/object-comments';
 import { ensureCommentsSchema } from '@/lib/comments/schema';
+import { REACTION_EMOJI_SET } from '@/lib/comments/reactions';
 
 /**
  * Public-safe author identity. Never carries email or private profile data.
@@ -516,8 +517,10 @@ export async function deleteObjectCommentAction(params: {
     await client.execute({ sql: 'DELETE FROM comments WHERE id = ?', args: [params.commentId] });
   }
   await client.execute({
-    sql: 'DELETE FROM reactions WHERE target_id = ?',
-    args: [params.commentId],
+    sql: `DELETE FROM reactions
+      WHERE target_id = ?
+        OR (resource_id = ? AND LOWER(COALESCE(resource_type, '')) = 'comment')`,
+    args: [params.commentId, params.commentId],
   }).catch(() => {});
 
   const removed = await attachAuthor(
@@ -525,6 +528,290 @@ export async function deleteObjectCommentAction(params: {
   );
   await broadcastComment(hasChildren ? 'update' : 'delete', removed);
   return { deleted: true, softDeleted: hasChildren };
+}
+
+export type ObjectReactionRow = {
+  $id: string;
+  id: string;
+  resourceId: string;
+  resourceType: string;
+  userId: string;
+  emoji: string;
+  $createdAt: string;
+};
+
+const MAX_COMMENT_REACTION_IDS = 200;
+
+type RawReaction = Record<string, any>;
+
+function reactionToDto(row: RawReaction): ObjectReactionRow {
+  return {
+    $id: String(row.id),
+    id: String(row.id),
+    resourceId: String(row.resource_id || row.target_id || ''),
+    resourceType: String(row.resource_type || row.target_type || '').toLowerCase(),
+    userId: String(row.user_id || ''),
+    emoji: String(row.emoji || row.reaction || ''),
+    $createdAt: String(row.created_at || ''),
+  };
+}
+
+type ReactionContext = {
+  /** Object that owns read/moderation rights for the reaction. */
+  target: CommentTarget;
+  /** Canonical resource type the reaction is stored under. */
+  canonicalType: string;
+  /** Legacy types that must still be read. */
+  legacyTypes: string[];
+  /** Canonical resource id the reaction is stored under. */
+  storageId: string;
+};
+
+/**
+ * Reactions attach to comments as well as to any commentable object. A comment
+ * reaction is readable by whoever can read the comment's owning object.
+ */
+async function resolveReactionContext(
+  resourceType: string,
+  resourceId: string,
+): Promise<ReactionContext | null> {
+  const key = String(resourceType || '').trim().toLowerCase();
+  if (!key || !resourceId) return null;
+
+  if (key === 'comment') {
+    const comment = await loadCommentRow(String(resourceId));
+    if (!comment) return null;
+    const parent = await loadCommentTarget(
+      String(comment.resource_type || comment.target_type || ''),
+      String(comment.resource_id || comment.note_id || comment.target_id || ''),
+    );
+    if (!parent) return null;
+    return { target: parent, canonicalType: 'comment', legacyTypes: ['comment'], storageId: String(comment.id) };
+  }
+
+  const target = await loadCommentTarget(key, resourceId);
+  if (!target) return null;
+  return {
+    target,
+    canonicalType: canonicalCommentResourceType(target.kind),
+    legacyTypes: legacyCommentResourceTypes(target.kind),
+    storageId: target.resourceId,
+  };
+}
+
+function reactionTypeClause(legacyTypes: string[]): { sql: string; args: string[] } {
+  const legacy = Array.from(new Set(legacyTypes.map((type) => type.toLowerCase())));
+  return {
+    sql: `LOWER(COALESCE(target_type, '')) IN (${legacy.map(() => '?').join(', ')})`,
+    args: legacy,
+  };
+}
+
+async function readReactions(
+  storageId: string,
+  canonicalType: string,
+  legacyTypes: string[],
+): Promise<ObjectReactionRow[]> {
+  const legacy = reactionTypeClause(legacyTypes);
+  const res = await client.execute({
+    sql: `SELECT * FROM reactions
+      WHERE (
+        (resource_id = ? AND LOWER(COALESCE(resource_type, '')) = ?)
+        OR (target_id = ? AND ${legacy.sql})
+      )
+      ORDER BY created_at ASC
+      LIMIT 1000`,
+    args: [storageId, canonicalType.toLowerCase(), storageId, ...legacy.args],
+  });
+  return (res.rows as RawReaction[]).map(reactionToDto).filter((row) => Boolean(row.emoji));
+}
+
+async function readReactionsForIds(
+  ids: string[],
+  canonicalType: string,
+  legacyTypes: string[],
+): Promise<ObjectReactionRow[]> {
+  const legacy = reactionTypeClause(legacyTypes);
+  const rows: ObjectReactionRow[] = [];
+  for (const part of chunk(ids, 100)) {
+    const placeholders = part.map(() => '?').join(', ');
+    const res = await client.execute({
+      sql: `SELECT * FROM reactions
+        WHERE (
+          (resource_id IN (${placeholders}) AND LOWER(COALESCE(resource_type, '')) = ?)
+          OR (target_id IN (${placeholders}) AND ${legacy.sql})
+        )
+        ORDER BY created_at ASC
+        LIMIT 1000`,
+      args: [...part, canonicalType.toLowerCase(), ...part, ...legacy.args],
+    });
+    rows.push(...(res.rows as RawReaction[]).map(reactionToDto));
+  }
+  return rows.filter((row) => Boolean(row.emoji));
+}
+
+export async function getObjectReactionsAction(params: {
+  resourceType: string;
+  resourceId: string;
+  jwt?: string;
+}): Promise<{ rows: ObjectReactionRow[] }> {
+  await ensureCommentsSchema();
+  const ctx = await resolveReactionContext(params.resourceType, params.resourceId);
+  if (!ctx) throw new Error('Object not found');
+
+  const actor = await getActor(params.jwt).catch(() => null);
+  const readable = await canReadObject(ctx.target, actor?.$id || null).catch(() => false);
+  if (!readable) throw new Error('Forbidden');
+
+  const rows = await readReactions(ctx.storageId, ctx.canonicalType, ctx.legacyTypes);
+  return { rows };
+}
+
+/** Batched read so a comment list does not issue one request per comment. */
+export async function getObjectCommentReactionsAction(params: {
+  resourceType: string;
+  resourceId: string;
+  commentIds: string[];
+  jwt?: string;
+}): Promise<{ rows: ObjectReactionRow[] }> {
+  await ensureCommentsSchema();
+  const target = await loadCommentTarget(params.resourceType, params.resourceId);
+  if (!target) return { rows: [] };
+
+  const actor = await getActor(params.jwt).catch(() => null);
+  const readable = await canReadObject(target, actor?.$id || null).catch(() => false);
+  if (!readable) throw new Error('Forbidden');
+
+  const ids = Array.from(
+    new Set((params.commentIds || []).map((value) => String(value || '').trim()).filter(Boolean)),
+  ).slice(0, MAX_COMMENT_REACTION_IDS);
+  if (!ids.length) return { rows: [] };
+
+  // Only comments that belong to this object may be read, otherwise a caller
+  // could fish for reactions on private comment ids from other objects.
+  const canonicalType = canonicalCommentResourceType(target.kind);
+  const legacyTypes = legacyCommentResourceTypes(target.kind);
+  const legacyPlaceholders = legacyTypes.map(() => '?').join(', ');
+  const allowed = new Set<string>();
+  for (const part of chunk(ids, 100)) {
+    const placeholders = part.map(() => '?').join(', ');
+    const res = await client.execute({
+      sql: `SELECT id FROM comments
+        WHERE id IN (${placeholders})
+          AND (
+            (resource_id = ? AND resource_type = ?)
+            OR (target_id = ? AND target_type IN (${legacyPlaceholders}))
+          )`,
+      args: [...part, target.resourceId, canonicalType, target.resourceId, ...legacyTypes],
+    }).catch(() => null);
+    for (const row of (res?.rows as RawComment[]) || []) allowed.add(String(row.id));
+  }
+  if (!allowed.size) return { rows: [] };
+
+  const rows = await readReactionsForIds(Array.from(allowed), 'comment', ['comment']);
+  return { rows };
+}
+
+export async function toggleObjectReactionAction(params: {
+  resourceType: string;
+  resourceId: string;
+  emoji: string;
+  jwt?: string;
+}): Promise<{ rows: ObjectReactionRow[]; active: boolean }> {
+  await ensureCommentsSchema();
+  const emoji = String(params.emoji || '').trim();
+  if (!REACTION_EMOJI_SET.has(emoji)) throw new Error('Unsupported reaction');
+
+  const ctx = await resolveReactionContext(params.resourceType, params.resourceId);
+  if (!ctx) throw new Error('Object not found');
+
+  const actor = await getActor(params.jwt).catch(() => null);
+  if (!actor?.$id) throw new Error('Sign in to react');
+
+  const readable = await canReadObject(ctx.target, actor.$id).catch(() => false);
+  if (!readable) throw new Error('Forbidden');
+
+  const legacy = reactionTypeClause(ctx.legacyTypes);
+  const existingRes = await client.execute({
+    sql: `SELECT * FROM reactions
+      WHERE user_id = ? AND (
+        (resource_id = ? AND LOWER(COALESCE(resource_type, '')) = ?)
+        OR (target_id = ? AND ${legacy.sql})
+      )
+      LIMIT 1`,
+    args: [actor.$id, ctx.storageId, ctx.canonicalType.toLowerCase(), ctx.storageId, ...legacy.args],
+  });
+  const existing = (existingRes.rows[0] as RawReaction | undefined) || null;
+
+  let action: 'create' | 'update' | 'delete';
+  let rowId = '';
+  if (existing) {
+    rowId = String(existing.id);
+    const currentEmoji = String(existing.emoji || existing.reaction || '');
+    if (currentEmoji === emoji) {
+      await client.execute({ sql: 'DELETE FROM reactions WHERE id = ?', args: [rowId] });
+      action = 'delete';
+    } else {
+      await client.execute({
+        sql: `UPDATE reactions
+          SET emoji = ?, reaction = ?, resource_id = ?, resource_type = ?, target_id = ?, target_type = ?
+          WHERE id = ?`,
+        args: [
+          emoji,
+          emoji,
+          ctx.storageId,
+          ctx.canonicalType,
+          ctx.storageId,
+          ctx.canonicalType,
+          rowId,
+        ],
+      });
+      action = 'update';
+    }
+  } else {
+    rowId = ulid();
+    await client.execute({
+      sql: `INSERT INTO reactions
+        (id, resource_id, resource_type, target_id, target_type, user_id, emoji, reaction, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        rowId,
+        ctx.storageId,
+        ctx.canonicalType,
+        ctx.storageId,
+        ctx.canonicalType,
+        actor.$id,
+        emoji,
+        emoji,
+        new Date().toISOString(),
+      ],
+    });
+    action = 'create';
+  }
+
+  const rows = await readReactions(ctx.storageId, ctx.canonicalType, ctx.legacyTypes);
+  const mine = rows.find((row) => row.userId === actor.$id) || null;
+
+  try {
+    await broadcastRealtimeEvent({
+      tableId: 'reactions',
+      rowId,
+      action,
+      payload:
+        mine || {
+          $id: rowId,
+          id: rowId,
+          resourceId: ctx.storageId,
+          resourceType: ctx.canonicalType,
+          userId: actor.$id,
+          emoji,
+        },
+    });
+  } catch (err) {
+    console.warn('[comments] reaction broadcast failed:', (err as Error)?.message || err);
+  }
+
+  return { rows, active: Boolean(mine && mine.emoji === emoji) };
 }
 
 export async function setObjectCommentsEnabledAction(params: {

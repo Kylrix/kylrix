@@ -211,6 +211,7 @@ function DashboardPageContent() {
     const currentWsId = activeWorkspace?.isPersonal ? 'personal' : activeWorkspace?.id || 'personal';
     const cacheKey = `vault_credentials_${activeUserId}_${currentWsId}`;
     const guestFallbackKey = `vault_credentials_guest_${currentWsId}`;
+    let paintedFromCache = false;
 
     // Instant local copy read on mount and workspace change for 0ms initial render
     if (!cursorToUse && !force) {
@@ -224,7 +225,10 @@ function DashboardPageContent() {
           (activeUserId !== 'guest' ? await LocalEngine.cacheGet<any[]>(guestFallbackKey) : null);
         if (cachedRows && Array.isArray(cachedRows) && cachedRows.length > 0) {
           const unique = dedupeCredentialsById(cachedRows as Credentials[]);
+          paintedFromCache = true;
           setAllCredentials(unique);
+          setHasMore(unique.length === 50);
+          setNextCursor(unique.length === 50 ? (unique[unique.length - 1] as any).$id : null);
           // Seed the primary lane from a fallback write-through lane so the
           // next landing paints and gates fresh here instead of refetching.
           if (!primaryCache && unique.length > 0) {
@@ -250,37 +254,49 @@ function DashboardPageContent() {
       const { LocalEngine } = await import('@/lib/services/LocalEngine');
 
       if (!cursorToUse) {
-        let rows: Credentials[] = [];
         const targetWsId = activeWorkspace?.isPersonal ? undefined : activeWorkspace?.id;
-        if (activeUserId !== 'guest') {
-          rows = await LocalEngine.query<Credentials[]>(
-            cacheKey,
-            async () => {
-              const { listVaultCredentials } = await import('@/lib/actions/client-ops');
-              const res = await listVaultCredentials(activeUserId, targetWsId);
-              return dedupeCredentialsById(((res?.rows || [])).map((row: any) => ({
-                ...row,
-                $id: row.$id || row.id,
-              })) as Credentials[]);
-            },
-            {
-              ttl: 60_000,
-              force,
-            }
-          );
-        } else {
-          rows = (await LocalEngine.cacheGet<any[]>(guestFallbackKey)) || [];
-        }
 
-        const unique = dedupeCredentialsById(Array.isArray(rows) ? rows : []);
-        if (unique.length !== (Array.isArray(rows) ? rows.length : 0)) {
-          void LocalEngine.cacheSet(cacheKey, unique);
+        const applyRows = (rows: Credentials[]) => {
+          const unique = dedupeCredentialsById(Array.isArray(rows) ? rows : []);
+          if (unique.length !== (Array.isArray(rows) ? rows.length : 0)) {
+            void LocalEngine.cacheSet(cacheKey, unique);
+          }
+          // Never let an empty server response wipe a known-good local list (stale
+          // server caches / transient errors would otherwise blank the vault).
+          setAllCredentials((prev) => (unique.length === 0 && prev.length > 0 ? prev : unique));
+          setHasMore(unique.length === 50);
+          setNextCursor(unique.length === 50 && unique.length ? (unique[unique.length - 1] as any).$id : null);
+        };
+
+        const fetchRows = () => LocalEngine.query<Credentials[]>(
+          cacheKey,
+          async () => {
+            const { listVaultCredentials } = await import('@/lib/actions/client-ops');
+            const res = await listVaultCredentials(activeUserId, targetWsId);
+            return dedupeCredentialsById(((res?.rows || [])).map((row: any) => ({
+              ...row,
+              $id: row.$id || row.id,
+            })) as Credentials[]);
+          },
+          {
+            ttl: 60_000,
+            force,
+          }
+        );
+
+        if (activeUserId === 'guest') {
+          applyRows((await LocalEngine.cacheGet<any[]>(guestFallbackKey)) || []);
+        } else if (paintedFromCache && !force) {
+          // Stale local copy: the grid is already painted from IndexedDB, so
+          // refresh silently and never block the landing on the network.
+          void fetchRows()
+            .then(applyRows)
+            .catch((err) => console.warn('[Vault] Background refresh failed:', err))
+            .finally(() => setLoading(false));
+          return;
+        } else {
+          applyRows(await fetchRows());
         }
-        // Never let an empty server response wipe a known-good local list (stale
-        // server caches / transient errors would otherwise blank the vault).
-        setAllCredentials((prev) => (unique.length === 0 && prev.length > 0 ? prev : unique));
-        setHasMore(unique.length === 50);
-        setNextCursor(unique.length === 50 && unique.length ? (unique[unique.length - 1] as any).$id : null);
       }
     } catch (error: unknown) {
       console.error("[Vault] Failed to load credentials:", error);

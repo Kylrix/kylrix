@@ -46,6 +46,17 @@ export function ensureCommentsSchema(): Promise<void> {
       await addColumn(
         'CREATE INDEX IF NOT EXISTS idx_comments_resource ON comments (resource_id, resource_type, created_at)',
       );
+      // Reactions predate the canonical resource_id/resource_type/emoji triple.
+      await addColumn('ALTER TABLE reactions ADD COLUMN emoji TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN resource_id TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN resource_type TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN target_id TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN target_type TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN reaction TEXT');
+      await addColumn('ALTER TABLE reactions ADD COLUMN metadata TEXT');
+      await addColumn(
+        'CREATE INDEX IF NOT EXISTS idx_reactions_resource ON reactions (resource_id, resource_type, user_id)',
+      );
     })().catch(() => {});
   }
   return ensurePromise;

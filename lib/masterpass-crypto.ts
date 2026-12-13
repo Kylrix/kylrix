@@ -3,6 +3,16 @@ import { markSudoActive, resetSudo } from '@/lib/sudo-mode';
 import { ecosystemSecurity } from '@/lib/ecosystem/security';
 import { ACCOUNT_PASSWORD_MIN_LENGTH } from '@/lib/security/password-policy';
 
+function sameMekBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  const left = new Uint8Array(a);
+  const right = new Uint8Array(b);
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
 // Enhanced crypto configuration for maximum security with optimal performance
 class MasterPassCrypto {
   private static instance: MasterPassCrypto;
@@ -32,6 +42,10 @@ class MasterPassCrypto {
   private onMigrationEnd?: (success: boolean) => void;
   private ensureReadyInflight: Promise<boolean> | null = null;
   private serviceWorkerRecoveryInflight: Promise<boolean> | null = null;
+  // One canonical-key repair per unlock session. A genuinely undecryptable row
+  // (workspace/agent-sealed) must not trigger a server roundtrip per field; a
+  // shared promise makes concurrent field failures wait for one repair.
+  private canonicalRepair: Promise<boolean> | null = null;
 
   setMigrationCallbacks(start: () => void, end: (success: boolean) => void) {
       this.onMigrationStart = start;
@@ -151,6 +165,9 @@ class MasterPassCrypto {
         if (event.data.type === 'CONTEXT_RECOVERED' && event.data.payload) {
           try {
             const rawMek = event.data.payload as ArrayBuffer;
+            // Keep recovery instant: trust the worker copy here and let the
+            // one-shot decrypt heal swap in the canonical managed MEK if the
+            // worker outlived a reset/rotation and its key is stale.
             await this.importKey(rawMek);
             await ecosystemSecurity.importMasterKey(rawMek);
             await this.unlockWithImportedKey();
@@ -266,19 +283,9 @@ class MasterPassCrypto {
         ) as ArrayBuffer;
         bytes.fill(0);
 
-        this.masterKey = await crypto.subtle.importKey(
-          'raw',
-          raw,
-          { name: 'AES-GCM', length: 256 },
-          true,
-          ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey'],
-        );
-        await ecosystemSecurity.importMasterKey(raw);
-        this.markAsUnlocked();
-        // Legacy convenience rows have no managed wrapper yet: mint it once so
-        // later unlocks and agent keys never prompt again.
-        void this.ensureManagedConvenience(raw);
-        await this.syncToServiceWorker();
+        // Legacy convenience rows have no managed wrapper yet: adoptRawMek mints
+        // one so later unlocks and agent keys never prompt again.
+        await this.adoptRawMek(raw);
         return this.isVaultUnlocked();
       } catch {
         return false;
@@ -292,6 +299,7 @@ class MasterPassCrypto {
 
   // Unlock a key has been imported (e.g., from passkey)
   async unlockWithImportedKey(): Promise<boolean> {
+    this.canonicalRepair = null;
     if (!this.masterKey) {
       logError("Cannot unlock with imported key: key is not present");
       return false;
@@ -312,6 +320,7 @@ class MasterPassCrypto {
     masterPassword: string,
     userId: string,
     isFirstTime: boolean = false): Promise<boolean> {
+    this.canonicalRepair = null;
     if (isFirstTime) {
       await this.setupVault(masterPassword, userId);
       return true;
@@ -367,6 +376,7 @@ class MasterPassCrypto {
 
   /** First-time vault setup: creates encrypted keychain entry and unlocks in memory (offline-first). */
   async setupVault(masterPassword: string, userId: string): Promise<void> {
+    this.canonicalRepair = null;
     if (masterPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
       throw new Error(`Master password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`);
     }
@@ -534,6 +544,40 @@ class MasterPassCrypto {
       } catch {
           return new Uint8Array(0);
       }
+  }
+
+  /**
+   * Read the server-canonical managed MEK without minting anything. Used to
+   * validate/repair a browser key that no longer opens the rows (stale service
+   * worker copy after a reset). Never provisions: minting here would create a
+   * fresh MEK over rows sealed with the original one.
+   */
+  private async resolveCanonicalManagedMek(): Promise<ArrayBuffer | null> {
+    try {
+      const { resolveConvenienceMekAction } = await import('@/lib/actions/secure-ops/byok-convenience');
+      const resolved = await resolveConvenienceMekAction();
+      if (!resolved?.active || !resolved.rawUserMekBase64) return null;
+      const bytes = this.decodeBase64(resolved.rawUserMekBase64);
+      if (bytes.length !== 32) return null;
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Install a raw MEK into both unlock layers and persist it for reloads. */
+  private async adoptRawMek(raw: ArrayBuffer, opts?: { mintWrapper?: boolean }): Promise<void> {
+    this.masterKey = await crypto.subtle.importKey(
+      'raw',
+      raw,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey'],
+    );
+    await ecosystemSecurity.importMasterKey(raw);
+    this.markAsUnlocked();
+    if (opts?.mintWrapper !== false) void this.ensureManagedConvenience(raw);
+    await this.syncToServiceWorker();
   }
 
   // Unlock using the Keychain architecture
@@ -1027,6 +1071,61 @@ class MasterPassCrypto {
     }
   }
 
+  private async decryptWithMasterKey(encryptedData: string): Promise<unknown> {
+    // Decode base64
+    const combined = new Uint8Array(
+      atob(encryptedData)
+        .split("")
+        .map((char: any) => char.charCodeAt(0)));
+
+    // Extract IV (now 16 bytes) and encrypted data
+    const iv = combined.slice(0, MasterPassCrypto.IV_SIZE);
+    const encrypted = combined.slice(MasterPassCrypto.IV_SIZE);
+
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: iv },
+      this.masterKey!,
+      encrypted);
+
+    const decoder = new TextDecoder();
+    const plaintext = decoder.decode(decrypted);
+    // Payloads sealed outside encryptData (e.g. vault-crypto wrapped DEKs, whose
+    // plaintext is raw base64 text) are not JSON — return them verbatim instead
+    // of failing the whole decryption. Mirrors decryptDataForWorkspace.
+    try {
+      return JSON.parse(plaintext);
+    } catch {
+      return plaintext;
+    }
+  }
+
+  /**
+   * A browser session can hold a MEK that is no longer the one sealing the rows
+   * (service-worker copy from before a reset/rotation, or a personal keychain
+   * minted around a different key). The managed wrapper is server-recoverable
+   * and canonical for these accounts, so repair once per unlock session and let
+   * the caller retry. Returns false when the canonical key is unavailable or
+   * identical (i.e. the row is sealed under workspace/agent keys instead).
+   */
+  private healWithCanonicalManagedMek(): Promise<boolean> {
+    if (!this.canonicalRepair) {
+      this.canonicalRepair = (async () => {
+        try {
+          const canonical = await this.resolveCanonicalManagedMek();
+          if (!canonical) return false;
+          const current = this.masterKey ? await crypto.subtle.exportKey("raw", this.masterKey) : null;
+          if (current && sameMekBytes(current, canonical)) return false;
+          await this.adoptRawMek(canonical, { mintWrapper: false });
+          console.warn("[MasterPass] Replaced a stale MEK with the canonical managed key.");
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+    }
+    return this.canonicalRepair;
+  }
+
   // Decrypt data received from database
   async decryptData(encryptedData: string): Promise<unknown> {
     if (!this.isVaultUnlocked()) {
@@ -1043,32 +1142,13 @@ class MasterPassCrypto {
     }
 
     try {
-      // Decode base64
-      const combined = new Uint8Array(
-        atob(encryptedData)
-          .split("")
-          .map((char: any) => char.charCodeAt(0)));
-
-      // Extract IV (now 16 bytes) and encrypted data
-      const iv = combined.slice(0, MasterPassCrypto.IV_SIZE);
-      const encrypted = combined.slice(MasterPassCrypto.IV_SIZE);
-
-      const decrypted = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: iv },
-        this.masterKey!,
-        encrypted);
-
-      const decoder = new TextDecoder();
-      const plaintext = decoder.decode(decrypted);
-      // Payloads sealed outside encryptData (e.g. vault-crypto wrapped DEKs, whose
-      // plaintext is raw base64 text) are not JSON — return them verbatim instead
-      // of failing the whole decryption. Mirrors decryptDataForWorkspace.
-      try {
-        return JSON.parse(plaintext);
-      } catch {
-        return plaintext;
-      }
+      return await this.decryptWithMasterKey(encryptedData);
     } catch (error: unknown) {
+      if (await this.healWithCanonicalManagedMek()) {
+        try {
+          return await this.decryptWithMasterKey(encryptedData);
+        } catch {}
+      }
       logError("Decryption failed", error as Error);
       throw new Error("Failed to decrypt data");
     }
@@ -1100,6 +1180,7 @@ class MasterPassCrypto {
     // Clear all decrypted data from memory
     this.masterKey = null;
     this.isUnlocked = false;
+    this.canonicalRepair = null;
     resetSudo();
 
     // Wipe from Service Worker

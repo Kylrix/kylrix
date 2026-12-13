@@ -539,10 +539,13 @@ async function resolveVault(id: string, opts: { includeOwner?: boolean }): Promi
   if (!shared || row.isTrashed === true) return fallbackOgCard('vault');
 
   const typeLabel = vaultTypeLabel(row.type);
+  // Item names are stored in plaintext (only secret fields are encrypted), so
+  // the shared card can say what was shared without touching any secret.
+  const itemTitle = String(row.title || '').trim();
   const card: OgCardData = {
     kind: 'vault',
     shared: true,
-    title: `A ${typeLabel.toLowerCase()} was shared with you`,
+    title: itemTitle ? clamp(itemTitle, 60) : `A ${typeLabel.toLowerCase()} was shared with you`,
     description:
       `Open the ${BRAND} Vault viewer to reveal it. Decryption happens in your browser — the server never sees the secret.`,
     eyebrow: 'Shared credential',
@@ -589,19 +592,20 @@ async function resolveTotp(
   const shared = isFlag(rawMeta.isPublic) || isFlag(rawMeta.isGuest) || isFlag(rawMeta.isShared);
   if (!shared) return fallbackOgCard('totp');
 
-  const issuer = String(rawMeta.issuer || rawMeta.service || '').trim();
+  // Never expose the issuer or account on a public card: a shared link only
+  // proves that an auth code was shared, not which service it belongs to.
   const card: OgCardData = {
     kind: 'totp',
     shared: true,
-    title: issuer ? `${issuer} authenticator shared` : 'An authenticator was shared with you',
+    title: 'An auth code was shared with you',
     description:
       'Open the shared viewer for a live, rotating one-time code. Secrets stay encrypted end to end.',
-    eyebrow: 'Shared authenticator',
+    eyebrow: 'Shared auth code',
     productLabel: KIND_META.totp.productLabel,
     accent: 'rose',
     objectIcon: 'totp',
     objectColor: '#14B8A6',
-    chips: uniqueChips(['Authenticator', 'Rotating codes', 'Encrypted', formatDate(row.createdAt)]),
+    chips: uniqueChips(['Auth code', 'Rotating codes', 'Encrypted']),
     cardType: 'object',
     version: row.createdAt || id,
   };

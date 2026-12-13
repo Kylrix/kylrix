@@ -123,9 +123,12 @@ resolver, not per-route ad-hoc reads:
 - **Shared kinds wired**: idea, goal, form, event, vault, totp, flow, workspace, coupon,
   agent session, agent chat, profile. `/flow/[id]`, `/workspace/[id]` and
   `/billing/coupon/[id]` are client pages, so their metadata lives in a sibling server `layout.tsx`.
-- **Never decrypt for OG**: vault cards show the credential *type* only (plus "end-to-end
-  encrypted"); TOTP shows the issuer when the share metadata already exposes it. Never put
-  ciphertext, plaintext passwords, account names, or coupon `targetUserId` on a card.
+- **Never decrypt for OG**: vault cards use the row's plaintext `title` (item names are stored
+  unencrypted) with the type as a chip, and fall back to "A <type> was shared with you" when the
+  title is empty. TOTP cards stay fully generic — "An auth code was shared with you" — and never
+  reveal the issuer, account, or seed, even when share metadata contains them, because a public
+  link should only prove that a code was shared. Never put ciphertext, plaintext passwords,
+  account names, or coupon `targetUserId` on a card.
 - **Flow cache-busting**: `toggleResourcePublicGuestSecure` does not bump `workflows.updated_at`,
   so `resolveFlow` includes the share flags in the version token. Keep that when editing.
 - **Event OG scope bug** (historical): the old event image referenced `event` outside its `try`

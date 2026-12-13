@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
-import { Box, Typography, TextField, Button, List, ListItem, ListItemText, Divider, IconButton, Collapse, Avatar, Link, Popover, Tooltip, ListItemAvatar, ListItemButton, CircularProgress, alpha } from '@/lib/openbricks/primitives';
-import { Reply as ReplyIcon, ExpandMore, ExpandLess, Edit as EditIcon, Delete as DeleteIcon, MoreVert as MoreIcon, Block as BlockIcon, EmojiEmotionsOutlined } from '@/lib/openbricks/icons';
-import { TargetType } from './NoteReactions';
+import { Box, Typography, TextField, Button, List, ListItem, ListItemText, Divider, IconButton, Collapse, Avatar, Link, Popover, ListItemAvatar, ListItemButton, CircularProgress, alpha } from '@/lib/openbricks/primitives';
+import { Reply as ReplyIcon, ExpandMore, ExpandLess, Edit as EditIcon, Delete as DeleteIcon, MoreVert as MoreIcon, Block as BlockIcon } from '@/lib/openbricks/icons';
+import NoteReactions, { TargetType, type Reactions } from './NoteReactions';
 import { useAuth } from '@/context/auth/AuthContext';
 import { Identicon } from '@/components/Identicon';
 import { Menu, MenuItem, ListItemIcon } from '@/lib/openbricks/primitives';
-import NoteReactions from './NoteReactions';
 
 export interface CommentAuthor {
   username: string | null;
@@ -36,13 +35,12 @@ export interface Comments {
 import {
   createObjectCommentAction,
   deleteObjectCommentAction,
+  getObjectCommentReactionsAction,
   getObjectCommentsAction,
   updateObjectCommentAction,
 } from '@/lib/actions/comments';
 
-async function deleteReactionsForTarget(_targetType: any, _targetId: string): Promise<boolean> {
-  return true;
-}
+const NO_REACTIONS: Reactions[] = [];
 
 import { fetchProfilePreview, getCachedProfilePreview } from '@/lib/profile-preview';
 import { getCachedCommentIdentity, upsertCommentIdentities } from '@/lib/commentIdentityCache';
@@ -424,13 +422,17 @@ interface CommentItemProps {
   onDelete: (commentId: string) => Promise<void>;
   depth?: number;
   noteId: string;
+  reactionRows?: Record<string, Reactions[]>;
+  onReactionsChanged?: (targetId: string, rows: Reactions[]) => void;
 }
 
-function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, decryptionKey }: CommentItemProps & { decryptionKey?: string }) {
+function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, reactionRows, onReactionsChanged, decryptionKey }: CommentItemProps & { decryptionKey?: string }) {
   const { user } = useAuth();
   const [isReplying, setIsReplying] = useState(false);
+  const [isReplyingSubmitting, setIsReplyingSubmitting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [replyContent, setReplyContent] = useState('');
+  const childrenRef = useRef<HTMLDivElement | null>(null);
   const [editContent, setEditContent] = useState(comment.content);
   const [plainContent, setPlainContent] = useState(comment.content);
   const [isDecrypting, setIsDecrypting] = useState(false);
@@ -456,9 +458,6 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
 
   const [showChildren, setShowChildren] = useState(true);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [reactionAnchorEl, setReactionAnchorEl] = useState<null | HTMLElement>(null);
-  const [isReactionsHover, setIsReactionsHover] = useState(false);
-  const closeReactionsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [isDeviceOwner, setIsDeviceOwner] = useState(false);
 
@@ -504,11 +503,20 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
         : username || comment.userId || comment.$id;
 
   const handleReplySubmit = async () => {
-    if (!replyContent.trim()) return;
-    await onReply(comment.$id, replyContent);
-    setReplyContent('');
-    setIsReplying(false);
-    setShowChildren(true);
+    if (!replyContent.trim() || isReplyingSubmitting) return;
+    setIsReplyingSubmitting(true);
+    try {
+      await onReply(comment.$id, replyContent);
+      setReplyContent('');
+      setIsReplying(false);
+      setShowChildren(true);
+      requestAnimationFrame(() => {
+        const last = childrenRef.current?.lastElementChild as HTMLElement | null;
+        last?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    } finally {
+      setIsReplyingSubmitting(false);
+    }
   };
 
   const handleEditSubmit = async () => {
@@ -525,32 +533,9 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
     setAnchorEl(null);
   };
 
-  const isReactionsOpen = Boolean(reactionAnchorEl);
-
-  const openReactions = (event: React.MouseEvent<HTMLElement>) => {
-    if (closeReactionsTimer.current) {
-      clearTimeout(closeReactionsTimer.current);
-      closeReactionsTimer.current = null;
-    }
-    setReactionAnchorEl(event.currentTarget);
-  };
-
-  const closeReactions = () => {
-    setReactionAnchorEl(null);
-  };
-
-  const scheduleCloseReactions = () => {
-    if (closeReactionsTimer.current) {
-      clearTimeout(closeReactionsTimer.current);
-    }
-    closeReactionsTimer.current = setTimeout(() => {
-      if (!isReactionsHover) closeReactions();
-    }, 140);
-  };
-
   return (
     <Box sx={{
-      ml: depth * 3,
+      ml: Math.min(depth, 4) * 3,
       mt: 1,
       borderLeft: depth > 0 ? '1px solid rgba(255, 255, 255, 0.1)' : 'none',
       pl: depth > 0 ? 2 : 0}}>
@@ -682,47 +667,14 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
                 • {new Date(comment.$createdAt || Date.now()).toLocaleString()}
               </Typography>
               {!isDeleted && (
-                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-                  <Tooltip title="Reactions">
-                    <IconButton
-                      size="small"
-                      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-                        if (isReactionsOpen) {
-                          closeReactions();
-                        } else {
-                          openReactions(event);
-                        }
-                      }}
-                      onMouseEnter={openReactions}
-                      onMouseLeave={scheduleCloseReactions}
-                    >
-                      <EmojiEmotionsOutlined fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  <Popover
-                    open={isReactionsOpen}
-                    anchorEl={reactionAnchorEl}
-                    onClose={closeReactions}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                    transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                    PaperProps={{
-                      sx: {
-                        p: 1,
-                        bgcolor: 'rgba(10, 10, 10, 0.9)',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                        boxShadow: '0 12px 40px rgba(0, 0, 0, 0.5)',
-                        backdropFilter: 'blur(12px)'
-                      },
-                      onMouseEnter: () => setIsReactionsHover(true),
-                      onMouseLeave: () => {
-                        setIsReactionsHover(false);
-                        closeReactions();
-                      }
-                    }}
-                  >
-                    <NoteReactions targetId={comment.$id} targetType={TargetType.COMMENT} size="small" noteId={noteId} />
-                  </Popover>
-                </Box>
+                <NoteReactions
+                  targetId={comment.$id}
+                  targetType={TargetType.COMMENT}
+                  size="small"
+                  initialRows={reactionRows?.[comment.$id] || NO_REACTIONS}
+                  skipInitialLoad={Boolean(reactionRows)}
+                  onChange={(rows) => onReactionsChanged?.(comment.$id, rows)}
+                />
               )}
             </Box>
           }
@@ -736,18 +688,19 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
             onChange={setReplyContent}
             onSubmit={handleReplySubmit}
             placeholder={`Reply to ${displayName}...`}
-            submitLabel="Reply"
+            submitLabel={isReplyingSubmitting ? 'Replying…' : 'Reply'}
             minRows={2}
             autoFocus
+            disabled={isReplyingSubmitting}
           />
           <Box sx={{ mt: 1, display: 'flex', gap: 1 }}>
-            <Button size="small" onClick={() => setIsReplying(false)}>Cancel</Button>
+            <Button size="small" onClick={() => setIsReplying(false)} disabled={isReplyingSubmitting}>Cancel</Button>
           </Box>
         </Box>
       )}
 
       <Collapse in={showChildren}>
-        <Box>
+        <Box ref={childrenRef}>
           {comment.children.map((child) => (
             <CommentItem
               key={child.$id}
@@ -757,6 +710,8 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
               onDelete={onDelete}
               depth={depth + 1}
               noteId={noteId}
+              reactionRows={reactionRows}
+              onReactionsChanged={onReactionsChanged}
               decryptionKey={decryptionKey}
             />
           ))}
@@ -778,6 +733,44 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
   const [guestCanComment, setGuestCanComment] = useState(true);
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
+  const [reactionRows, setReactionRows] = useState<Record<string, Reactions[]>>({});
+
+  const handleReactionsChanged = useCallback((commentId: string, rows: Reactions[]) => {
+    setReactionRows((prev) => {
+      const next = { ...prev };
+      if (rows.length) next[commentId] = rows;
+      else delete next[commentId];
+      return next;
+    });
+  }, []);
+
+  /**
+   * One batched call for every comment in the list; mounting a reactions
+   * fetcher per comment would issue N server actions per page load.
+   */
+  const loadReactionRows = useCallback(async (rows: Comments[]) => {
+    const ids = rows.map((row) => row.$id).filter(Boolean);
+    if (!ids.length) {
+      setReactionRows({});
+      return;
+    }
+    try {
+      const res = await getObjectCommentReactionsAction({
+        resourceType: targetType,
+        resourceId: targetId,
+        commentIds: ids,
+      });
+      const map: Record<string, Reactions[]> = {};
+      for (const row of (res.rows || []) as unknown as Reactions[]) {
+        const key = row.resourceId || row.targetId || '';
+        if (!key) continue;
+        (map[key] ||= []).push(row);
+      }
+      setReactionRows(map);
+    } catch (err) {
+      console.warn('Failed to load comment reactions:', err);
+    }
+  }, [targetId, targetType]);
 
   useEffect(() => {
     try {
@@ -829,11 +822,12 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
       );
       setComments(sorted);
       setGuestCanComment(res.guestCanComment !== false);
+      void loadReactionRows(sorted);
     } catch (error: any) {
       console.error('Failed to fetch comments:', error);
       setCommentsError(error?.message || 'Comments are unavailable right now.');
     }
-  }, [targetId, targetType]);
+  }, [targetId, targetType, loadReactionRows]);
 
   useEffect(() => {
     fetchComments();
@@ -935,7 +929,12 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
         await deleteObjectCommentAction({ commentId, guestToken: guestTokenFor(commentId) });
         setComments(prev => prev.filter(c => c.$id !== commentId));
       }
-      void deleteReactionsForTarget(TargetType.COMMENT, commentId);
+      setReactionRows((prev) => {
+        if (!prev[commentId]) return prev;
+        const next = { ...prev };
+        delete next[commentId];
+        return next;
+      });
     } catch (error: any) {
       console.error('Failed to delete comment:', error);
       setCommentsError(error?.message || 'Could not delete your comment.');
@@ -997,6 +996,8 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
               onUpdate={handleUpdateComment}
               onDelete={handleDeleteComment}
               noteId={targetId}
+              reactionRows={reactionRows}
+              onReactionsChanged={handleReactionsChanged}
               decryptionKey={decryptionKey}
             />
             <Divider variant="fullWidth" sx={{ my: 1 }} />

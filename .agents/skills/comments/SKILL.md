@@ -59,6 +59,30 @@ owning object is shared publicly.
 
 `guestToken` is never returned in list payloads (`publicMetadata` strips it).
 
+## Reactions (persisted, one per person)
+
+- Reactions live in the same polymorphic `reactions` table (`resource_id` +
+  `resource_type` + `user_id` + `emoji`, with legacy `target_id`/`target_type`/
+  `reaction` mirrors). Comments are reacted to as `resource_type='comment'` and
+  `resource_id=<comment id>`; every other target uses the object's canonical
+  kind/id. Access is checked against the comment's owning object, so reacting to
+  a comment on a shared note only needs read access to that note.
+- `getObjectReactionsAction` / `getObjectCommentReactionsAction` read;
+  `toggleObjectReactionAction` writes. All require sign-in for writes
+  ("Sign in to react"); guests can read reactions on public objects.
+- **One reaction per person per target.** The toggle deletes when the same emoji
+  is clicked again and replaces the row when a different emoji is chosen.
+  Emoji are restricted to `REACTION_EMOJIS` in `lib/comments/reactions.ts`
+  (shared by server + UI because "use server" modules cannot export constants).
+- Comment lists **batch** reactions: `getObjectCommentReactionsAction` verifies
+  every requested comment belongs to the resource, then does one query. Do not
+  mount a per-comment reactions fetcher — that is N server actions per load.
+- The picker (`NoteReactions.tsx`) is an OpenBricks `Drawer`: bottom sheet on
+  mobile, right sidebar on desktop, conditionally rendered. Selected reactions
+  render as amber chips inline (counts), and toggling is optimistic with
+  rollback. Reactions broadcast on table `reactions`; each mounted chip row only
+  refetches when the broadcast targets its own resource id.
+
 ## Author identity (do not regress)
 
 - Comment DTOs carry a public-safe `author: { username, displayName, isPrivate }`
@@ -88,6 +112,8 @@ owning object is shared publicly.
 | Server actions | `lib/actions/comments.ts` |
 | Generic UI mount | `components/comments/ObjectComments.tsx` |
 | Comment UI | `app/(app)/app/(app)/notes/Comments.tsx` |
+| Reactions UI | `app/(app)/app/(app)/notes/NoteReactions.tsx` |
+| Reaction vocabulary / schema guard | `lib/comments/reactions.ts`, `lib/comments/schema.ts` |
 | Share toggle | `components/overlays/ShareContextDrawer.tsx` |
 
 `ObjectComments` resolves state server-side and renders nothing unless the object
@@ -102,8 +128,12 @@ workspace shell.
 - The old `Comments.tsx` write path was a stub (`createComment` returned a fake
   row, update/delete were no-ops). Any comment surface must call the server
   actions; never re-introduce optimistic fake rows.
-- Reactions remain a separate stub; deleting a comment best-effort deletes its
-  `reactions` rows by `target_id`.
+- Reactions are persistent (see above); the old `listReactions`/`createReaction`
+  stubs that fabricated rows must never come back. Deleting a comment also
+  deletes its reaction rows by canonical `resource_id` **and** legacy `target_id`.
+- Replies use `parent_comment_id`; the composer expands the parent, posts through
+  `createObjectCommentAction`, then inserts the server DTO into the flat list (the
+  tree nests it). Never optimistic-fake a reply id.
 - `getPublicNoteCommentsSecure` only reads `note` rows and remains for legacy
   callers; new UI uses `getObjectCommentsAction`.
 - Share flags are still owned by `toggleResourcePublicGuestSecure`; publishing

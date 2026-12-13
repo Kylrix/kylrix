@@ -566,6 +566,7 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
     let isCancelled = false;
     const cacheKey = `vault_totp_${activeUserId}_${currentWsId}`;
     const guestFallbackKey = `vault_totp_guest_${currentWsId}`;
+    let paintedFromCache = false;
 
     (async () => {
       // Immediate local cache check for 0ms initial render
@@ -578,6 +579,7 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
           (await LocalEngine.cacheGet<any[]>('f_vault_totp')) ||
           (activeUserId !== 'guest' ? await LocalEngine.cacheGet<any[]>(guestFallbackKey) : null);
         if (cached && Array.isArray(cached) && cached.length > 0 && !isCancelled) {
+          paintedFromCache = true;
           setTotpCodes(cached as any);
           // Seed the primary lane from a write-through lane so this landing
           // does not hit the database again.
@@ -587,8 +589,8 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
 
         // Local-first: a copy younger than a minute is authoritative — no DB read.
         const fresh = await LocalEngine.cacheGet<any[]>(cacheKey, 60_000);
-        if (Array.isArray(fresh) && !isCancelled) {
-          if (fresh.length > 0) setTotpCodes(fresh as any);
+        if (Array.isArray(fresh) && fresh.length > 0 && !isCancelled) {
+          setTotpCodes(fresh as any);
           setLoading(false);
           return;
         }
@@ -596,7 +598,7 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
 
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const rows: any[] = await LocalEngine.query<any[]>(
+        const fetchRows = () => LocalEngine.query<any[]>(
           cacheKey,
           async () => {
             const { listVaultTotps } = await import('@/lib/actions/client-ops');
@@ -604,14 +606,32 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
             return (res.rows || []).map((row: any) => ({ ...row, $id: row.$id || row.id }));
           },
           {
+            // Bypass the stale copy we already painted so this call actually
+            // pulls newer rows instead of returning the cache again.
             ttl: 60_000,
+            force: paintedFromCache,
           }
         );
 
-        if (!isCancelled) {
+        const applyRows = (rows: any[]) => {
+          if (isCancelled) return;
           // Never let an empty response wipe a known-good local list.
           setTotpCodes((prev) => (rows.length === 0 && prev.length > 0 ? prev : (rows as any)));
+        };
+
+        if (paintedFromCache) {
+          // The grid is already painted from IndexedDB; refresh silently so a
+          // stale cache never blocks or refetches on every landing.
+          void fetchRows()
+            .then(applyRows)
+            .catch((err) => console.warn('[TOTP] Background refresh failed:', err))
+            .finally(() => {
+              if (!isCancelled) setLoading(false);
+            });
+          return;
         }
+
+        applyRows(await fetchRows());
       } catch (err: any) {
         console.error('[TOTP] Failed to load direct TOTP secrets:', err);
       } finally {
