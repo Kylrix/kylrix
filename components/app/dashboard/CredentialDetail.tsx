@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { storage, deleteCredential } from '@/lib/data';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { storage, deleteCredential, updateCredential } from '@/lib/data';
+import { sealRowFields } from '@/lib/api/vault-crypto';
 import ProjectLinker from '@/components/projects/ProjectLinker';
 type Credentials = any;
 import { useSudo } from '@/context/SudoContext';
@@ -23,54 +24,236 @@ import {
   Check,
   FileCode2,
   Sparkles,
+  Pencil,
+  Plus,
+  Loader2,
 } from 'lucide-react';
 import { buildCredentialShareUrl } from '@/lib/share/vault-share';
 import { toggleResourcePublicGuest } from '@/lib/actions/client-ops';
 import { SyncStatusDot, SyncStatusLabel } from '@/components/ui/SyncStatusDot';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { looksEncrypted } from '@/lib/masterpass-crypto';
-import { normalizeCustomFields, formatEnvText, extractRecoveryCodes } from '@/lib/vault/parse-env';
+import {
+  normalizeCustomFields,
+  formatEnvText,
+  extractRecoveryCodes,
+  measureEnvFieldsJson,
+  ENV_CUSTOM_FIELDS_SOFT_MAX_CHARS,
+  type EnvField,
+} from '@/lib/vault/parse-env';
 import toast from 'react-hot-toast';
 
 const labelClass =
   'text-[0.72rem] font-bold text-white tracking-[0.08em] uppercase font-satoshi';
 
-function FieldValue({
-  children,
+const VAULT_SEAL_FIELDS = [
+  'name',
+  'username',
+  'password',
+  'url',
+  'notes',
+  'customFields',
+  'cardNumber',
+  'cardholderName',
+  'cardExpiry',
+  'cardCVV',
+  'cardPIN',
+] as const;
+
+/**
+ * Inline editor for one vault value. Editing is explicit: clicking the value
+ * opens the draft, and nothing is sealed until the Apply button (or Enter).
+ * Copy stays a separate icon so editing never steals the copy affordance.
+ */
+function EditableField({
+  value,
+  display,
+  multiline = false,
+  inputType = 'text',
   className = '',
-  onClick,
+  ariaLabel = 'Edit value',
+  onCopy,
   isCopied = false,
+  onSave,
+  onStartBlocked,
 }: {
-  children: React.ReactNode;
+  value: string;
+  display?: React.ReactNode;
+  multiline?: boolean;
+  inputType?: 'text' | 'url' | 'password';
   className?: string;
-  onClick?: () => void;
+  ariaLabel?: string;
+  onCopy?: () => void;
   isCopied?: boolean;
+  onSave: (next: string) => Promise<boolean>;
+  onStartBlocked?: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [value, editing]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    if (el instanceof HTMLInputElement) el.setSelectionRange(el.value.length, el.value.length);
+  }, [editing]);
+
+  const start = () => {
+    if (onStartBlocked) {
+      onStartBlocked();
+      return;
+    }
+    setDraft(value);
+    setEditing(true);
+  };
+
+  const commit = async () => {
+    if (savingRef.current) return;
+    if (draft === value) {
+      setEditing(false);
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const ok = await onSave(draft);
+      if (ok) setEditing(false);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <div className="rounded-xl bg-black border border-[#6366F1]/60 p-2.5 flex flex-col gap-2">
+        {multiline ? (
+          <textarea
+            ref={(el) => {
+              inputRef.current = el;
+            }}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditing(false);
+              }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void commit();
+              }
+            }}
+            rows={3}
+            aria-label={ariaLabel}
+            className="w-full resize-y min-h-[72px] bg-transparent border-0 outline-none font-mono text-xs text-white break-all"
+          />
+        ) : (
+          <input
+            ref={(el) => {
+              inputRef.current = el;
+            }}
+            type={inputType}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void commit();
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditing(false);
+              }
+            }}
+            aria-label={ariaLabel}
+            className="w-full bg-transparent border-0 outline-none font-mono text-sm text-white break-all"
+          />
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] text-white/40 font-satoshi">
+            {multiline ? 'Ctrl/⌘ + Enter to apply' : 'Enter to apply'}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              disabled={saving}
+              aria-label="Cancel edit"
+              className="px-2.5 py-1.5 rounded-lg border border-white/20 text-white/70 hover:text-white hover:border-white/40 text-xs font-bold cursor-pointer disabled:opacity-40"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void commit()}
+              disabled={saving}
+              aria-label="Confirm edit"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              Apply
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('a,button')) return;
+        start();
+      }}
       onKeyDown={(e) => {
-        if (onClick && (e.key === 'Enter' || e.key === ' ')) {
+        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('a,button')) {
           e.preventDefault();
-          onClick();
+          start();
         }
       }}
-      className={`relative group p-3.5 rounded-xl bg-black border font-mono text-sm text-white break-all transition-colors ${
-        onClick ? 'cursor-pointer hover:border-white/40' : 'cursor-default'
-      } ${isCopied ? 'border-[#10B981]' : 'border-white/20'} ${className}`}
+      title="Click to edit"
+      aria-label={ariaLabel}
+      className={`relative group p-3.5 rounded-xl bg-black border font-mono text-sm text-white break-all transition-colors cursor-pointer hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+        isCopied ? 'border-[#10B981]' : 'border-white/20'
+      } ${className}`}
     >
-      {children}
-      {onClick && (
-        <span className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity">
-          {isCopied ? (
-            <Check className="w-3.5 h-3.5 text-[#10B981]" />
-          ) : (
-            <Copy className="w-3.5 h-3.5 text-white" />
-          )}
+      {display ?? (value || <span className="text-white/40">Empty — click to add</span>)}
+      <span className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        {onCopy && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopy();
+            }}
+            aria-label="Copy value"
+            title="Copy"
+            className="p-1 rounded-md bg-black text-white hover:bg-white/10 cursor-pointer"
+          >
+            {isCopied ? (
+              <Check className="w-3.5 h-3.5 text-[#10B981]" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+        <span className="p-1 rounded-md bg-black text-white/70" aria-hidden="true">
+          <Pencil className="w-3.5 h-3.5" />
         </span>
-      )}
+      </span>
     </div>
   );
 }
@@ -100,10 +283,29 @@ export default function CredentialDetail({
       return false;
     }
   });
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [editingCustomIndex, setEditingCustomIndex] = useState<number | null>(null);
+  const [customLabelDraft, setCustomLabelDraft] = useState('');
+  const [customValueDraft, setCustomValueDraft] = useState('');
+  const [addingField, setAddingField] = useState(false);
+  const [newFieldLabel, setNewFieldLabel] = useState('');
+  const [newFieldValue, setNewFieldValue] = useState('');
+  const titleBusyRef = useRef(false);
+  const titleCancelRef = useRef(false);
 
   const { requestSudo } = useSudo();
   const { open: openUnified } = useUnifiedDrawer();
   const { activeWorkspace } = useWorkspace();
+
+  const requestUnlockForEdit = useCallback(() => {
+    requestSudo({
+      onSuccess: () => {
+        setIsVaultUnlockedState(true);
+        toast('Vault unlocked. Click the value again to edit it.');
+      },
+    });
+  }, [requestSudo]);
 
   useEffect(() => {
     const syncUnlock = () => {
@@ -143,7 +345,21 @@ export default function CredentialDetail({
         }
 
         const { unwrapCredentialDek, decryptCredentialField } = await import('@/lib/vault/credential-decrypt');
-        const fieldsToDecrypt = ['name', 'username', 'password', 'url', 'notes', 'customFields'];
+        // Card fields are never displayed, but a later edit re-seals the row;
+        // decrypting them here keeps them from being left behind as ciphertext.
+        const fieldsToDecrypt = [
+          'name',
+          'username',
+          'password',
+          'url',
+          'notes',
+          'customFields',
+          'cardNumber',
+          'cardholderName',
+          'cardExpiry',
+          'cardCVV',
+          'cardPIN',
+        ];
         const updated = { ...credential };
         let changed = false;
 
@@ -267,6 +483,190 @@ export default function CredentialDetail({
     () => normalizeCustomFields(liveCredential.customFields),
     [liveCredential.customFields],
   );
+
+  /**
+   * Seals a partial edit back onto the same row (same DEK when it can still be
+   * unwrapped). Plaintext only lives in component state; the cache and server
+   * keep ciphertext. Values the vault could not decrypt are never re-sealed.
+   */
+  const persistVaultFields = useCallback(
+    async (patch: {
+      name?: string;
+      username?: string;
+      password?: string;
+      url?: string;
+      notes?: string;
+      fields?: EnvField[];
+    }): Promise<boolean> => {
+      const { ecosystemSecurity } = await import('@/lib/ecosystem/security');
+      const masterKey = ecosystemSecurity.getMasterKey();
+      if (!masterKey) {
+        requestUnlockForEdit();
+        return false;
+      }
+
+      const nextFields = patch.fields ?? normalizeCustomFields(liveCredential.customFields);
+      if (nextFields.length > 0 && measureEnvFieldsJson(nextFields) > ENV_CUSTOM_FIELDS_SOFT_MAX_CHARS) {
+        toast.error('These fields are too large. Split them into smaller secrets.');
+        return false;
+      }
+
+      // If the field bundle could not be decrypted, leave the column untouched
+      // instead of writing an empty array over it.
+      const rawFields = liveCredential.customFields;
+      const fieldsLocked =
+        typeof rawFields === 'string' && rawFields.trim().length > 0 && looksEncrypted(rawFields);
+      if (fieldsLocked && patch.fields) {
+        requestUnlockForEdit();
+        return false;
+      }
+
+      const rawMasterKey = new Uint8Array(await crypto.subtle.exportKey('raw', masterKey));
+      const plain: Record<string, string> = {
+        name: patch.name ?? (liveCredential.name || ''),
+        username: patch.username ?? (liveCredential.username || ''),
+        password: patch.password ?? (liveCredential.password || ''),
+        url: patch.url ?? (liveCredential.url || ''),
+        notes: patch.notes ?? (liveCredential.notes || ''),
+        customFields: nextFields.length > 0 ? JSON.stringify(nextFields) : '',
+        cardNumber: liveCredential.cardNumber || '',
+        cardholderName: liveCredential.cardholderName || '',
+        cardExpiry: liveCredential.cardExpiry || '',
+        cardCVV: liveCredential.cardCVV || '',
+        cardPIN: liveCredential.cardPIN || '',
+      };
+
+      const payload: Record<string, string> = {};
+      for (const [key, val] of Object.entries(plain)) {
+        if (key === 'customFields' && fieldsLocked) continue;
+        if (looksEncrypted(val)) continue;
+        payload[key] = val;
+      }
+
+      try {
+        const { encryptedFields, wrappedDek } = await sealRowFields(
+          payload,
+          VAULT_SEAL_FIELDS,
+          rawMasterKey,
+          credential.dek,
+        );
+
+        const data: Record<string, unknown> = {
+          storageVersion: 2,
+          dek: wrappedDek,
+        };
+        for (const field of VAULT_SEAL_FIELDS) {
+          if (field in encryptedFields) data[field] = encryptedFields[field];
+        }
+
+        await updateCredential(credential.$id, data);
+
+        setLiveCredential((prev: any) => ({
+          ...prev,
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.username !== undefined ? { username: patch.username } : {}),
+          ...(patch.password !== undefined ? { password: patch.password } : {}),
+          ...(patch.url !== undefined ? { url: patch.url } : {}),
+          ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+          ...(patch.fields ? { customFields: JSON.stringify(patch.fields) } : {}),
+        }));
+
+        window.dispatchEvent(
+          new CustomEvent('kylrix:credential-updated', { detail: { id: credential.$id } }),
+        );
+        toast.success('Saved');
+        return true;
+      } catch (err: any) {
+        toast.error(err?.message || 'Could not save this secret.');
+        return false;
+      }
+    },
+    [credential, liveCredential, requestUnlockForEdit],
+  );
+
+  const startTitleEdit = () => {
+    if (looksEncrypted(liveCredential.name)) {
+      requestUnlockForEdit();
+      return;
+    }
+    setTitleDraft(liveCredential.name || '');
+    setEditingTitle(true);
+  };
+
+  const commitTitle = async () => {
+    if (titleBusyRef.current) return;
+    if (titleCancelRef.current) {
+      titleCancelRef.current = false;
+      setEditingTitle(false);
+      return;
+    }
+    const next = titleDraft.trim();
+    if (!next) {
+      toast.error('Title cannot be empty.');
+      setEditingTitle(false);
+      return;
+    }
+    if (next === (liveCredential.name || '').trim()) {
+      setEditingTitle(false);
+      return;
+    }
+    titleBusyRef.current = true;
+    try {
+      const ok = await persistVaultFields({ name: next });
+      if (ok) setEditingTitle(false);
+    } finally {
+      titleBusyRef.current = false;
+    }
+  };
+
+  const beginCustomEdit = (index: number, field: EnvField) => {
+    if (looksEncrypted(liveCredential.name)) {
+      requestUnlockForEdit();
+      return;
+    }
+    setEditingCustomIndex(index);
+    setCustomLabelDraft(field.label);
+    setCustomValueDraft(field.value);
+  };
+
+  const commitCustomEdit = async (index: number) => {
+    const label = customLabelDraft.trim();
+    if (!label) {
+      toast.error('Give this field a name.');
+      return;
+    }
+    const next = customFields.map((field, i) =>
+      i === index ? { ...field, label, value: customValueDraft } : field,
+    );
+    const ok = await persistVaultFields({ fields: next });
+    if (ok) setEditingCustomIndex(null);
+  };
+
+  const beginAddField = () => {
+    if (looksEncrypted(liveCredential.name)) {
+      requestUnlockForEdit();
+      return;
+    }
+    setAddingField(true);
+  };
+
+  const commitAddField = async () => {
+    const label = newFieldLabel.trim();
+    if (!label) {
+      toast.error('Give this field a name.');
+      return;
+    }
+    const next = [
+      ...customFields,
+      { id: `cf-${Date.now()}`, label, value: newFieldValue },
+    ];
+    const ok = await persistVaultFields({ fields: next });
+    if (ok) {
+      setAddingField(false);
+      setNewFieldLabel('');
+      setNewFieldValue('');
+    }
+  };
 
   const handleCopyAllEnvs = () => {
     if (!customFields.length) {
@@ -484,15 +884,39 @@ export default function CredentialDetail({
         </div>
 
         <div className="w-full min-w-0 flex flex-col gap-1.5 pt-0.5">
-          <h2
-            onClick={() =>
-              handleCopy(looksEncrypted(liveCredential.name) ? '' : liveCredential.name || '', 'title')
-            }
-            title="Click to copy title"
-            className="w-full min-w-0 text-lg md:text-xl font-black font-clash text-white tracking-tight break-words [overflow-wrap:anywhere] cursor-pointer hover:underline"
-          >
-            {looksEncrypted(liveCredential.name) ? 'Encrypted Secret' : liveCredential.name}
-          </h2>
+          {editingTitle ? (
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={() => void commitTitle()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  titleCancelRef.current = true;
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Secret title"
+              placeholder="Secret title"
+              className="w-full min-w-0 text-lg md:text-xl font-black font-clash text-white tracking-tight bg-black border border-white/40 focus:border-[#6366F1] rounded-lg px-2 py-1 outline-none"
+            />
+          ) : (
+            <h2
+              onClick={startTitleEdit}
+              title="Click to rename"
+              className="group w-full min-w-0 text-lg md:text-xl font-black font-clash text-white tracking-tight break-words [overflow-wrap:anywhere] cursor-text hover:text-white/90 inline-flex items-center gap-2"
+            >
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                {looksEncrypted(liveCredential.name) ? 'Encrypted Secret' : liveCredential.name}
+              </span>
+              <Pencil className="w-3.5 h-3.5 text-white/40 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+            </h2>
+          )}
           <div className="flex items-center gap-2 shrink-0">
             <SyncStatusDot
               resourceId={liveCredential.$id}
@@ -516,67 +940,88 @@ export default function CredentialDetail({
       />
 
       <div className="flex-1 overflow-y-auto overscroll-contain p-5 flex flex-col gap-4 font-satoshi">
-        {liveCredential.url && !looksEncrypted(liveCredential.url) && (
-          <div className="p-4 rounded-2xl bg-black border border-white/20 flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#161412] flex items-center justify-center border border-white/20 shrink-0 overflow-hidden">
-              {faviconUrl ? (
-                <img src={faviconUrl} className="w-6 h-6 object-contain" alt="" />
-              ) : (
-                <span className="text-lg font-black text-white font-clash">
-                  {liveCredential.name?.charAt(0)?.toUpperCase() || 'E'}
-                </span>
-              )}
-            </div>
-            <div className="min-w-0 flex-1 flex flex-col gap-1">
-              <span className={labelClass}>Website</span>
-              <a
-                href={liveCredential.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Open website"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
-              >
-                <Globe className="w-3.5 h-3.5 text-[#10B981]" />
-                <span className="truncate">
-                  {(() => {
-                    try {
-                      const u =
-                        liveCredential.url.startsWith('http://') ||
-                        liveCredential.url.startsWith('https://')
-                          ? liveCredential.url
-                          : `https://${liveCredential.url}`;
-                      return new URL(u).hostname;
-                    } catch {
-                      return liveCredential.url;
-                    }
-                  })()}
-                </span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          </div>
+        {!isEnv && (
+          <EditableField
+            value={looksEncrypted(liveCredential.url) ? '' : liveCredential.url || ''}
+            onSave={(next) => persistVaultFields({ url: next.trim() })}
+            onStartBlocked={
+              looksEncrypted(liveCredential.name) || looksEncrypted(liveCredential.url)
+                ? requestUnlockForEdit
+                : undefined
+            }
+            ariaLabel="Edit website URL"
+            inputType="url"
+            className="p-4 rounded-2xl flex items-start gap-3.5"
+            display={
+              <>
+                <div className="w-11 h-11 rounded-xl bg-[#161412] flex items-center justify-center border border-white/20 shrink-0 overflow-hidden">
+                  {faviconUrl ? (
+                    <img src={faviconUrl} className="w-6 h-6 object-contain" alt="" />
+                  ) : (
+                    <span className="text-lg font-black text-white font-clash">
+                      {liveCredential.name?.charAt(0)?.toUpperCase() || 'E'}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 flex flex-col gap-1 pr-10">
+                  <span className={labelClass}>Website</span>
+                  {liveCredential.url && !looksEncrypted(liveCredential.url) ? (
+                    <a
+                      href={liveCredential.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open website"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded font-satoshi"
+                    >
+                      <Globe className="w-3.5 h-3.5 text-[#10B981]" />
+                      <span className="truncate">
+                        {(() => {
+                          try {
+                            const u =
+                              liveCredential.url.startsWith('http://') ||
+                              liveCredential.url.startsWith('https://')
+                                ? liveCredential.url
+                                : `https://${liveCredential.url}`;
+                            return new URL(u).hostname;
+                          } catch {
+                            return liveCredential.url;
+                          }
+                        })()}
+                      </span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <span className="text-xs font-bold text-white/40 font-satoshi">
+                      No website — click to add
+                    </span>
+                  )}
+                </div>
+              </>
+            }
+          />
         )}
 
         <div className="flex flex-col gap-4">
           {!isEnv && (
             <>
-              {(liveCredential.username || !customFields.length) && (
-                <div>
-                  <div className="mb-1.5">
-                    <span className={labelClass}>Username / Email</span>
-                  </div>
-                  <FieldValue
-                    isCopied={copied === 'username'}
-                    onClick={() =>
-                      handleCopy(liveCredential.username || credential.username, 'username')
-                    }
-                  >
-                    {looksEncrypted(liveCredential.username)
-                      ? '••••••••'
-                      : liveCredential.username || '—'}
-                  </FieldValue>
+              <div>
+                <div className="mb-1.5">
+                  <span className={labelClass}>Username / Email</span>
                 </div>
-              )}
+                <EditableField
+                  value={looksEncrypted(liveCredential.username) ? '' : liveCredential.username || ''}
+                  display={looksEncrypted(liveCredential.username) ? '••••••••' : undefined}
+                  onSave={(next) => persistVaultFields({ username: next.trim() })}
+                  onStartBlocked={
+                    looksEncrypted(liveCredential.name) || looksEncrypted(liveCredential.username)
+                      ? requestUnlockForEdit
+                      : undefined
+                  }
+                  onCopy={() => handleCopy(liveCredential.username || credential.username, 'username')}
+                  isCopied={copied === 'username'}
+                  ariaLabel="Edit username or email"
+                />
+              </div>
 
               <div className="flex flex-col">
                 <div className="flex items-center justify-between mb-1.5">
@@ -596,31 +1041,40 @@ export default function CredentialDetail({
                     <span>{showPassword ? 'Hide' : 'Show'}</span>
                   </button>
                 </div>
-                <FieldValue
-                  isCopied={copied === 'password'}
-                  onClick={() =>
+                <EditableField
+                  value={looksEncrypted(liveCredential.password) ? '' : liveCredential.password || ''}
+                  display={
+                    liveCredential.password
+                      ? showPassword
+                        ? undefined
+                        : '••••••••••••••••'
+                      : '—'
+                  }
+                  onSave={(next) => persistVaultFields({ password: next })}
+                  onStartBlocked={
+                    looksEncrypted(liveCredential.name) || looksEncrypted(liveCredential.password)
+                      ? requestUnlockForEdit
+                      : undefined
+                  }
+                  onCopy={() =>
                     requestSudo({
                       onSuccess: () =>
                         handleCopy(liveCredential.password || credential.password, 'password'),
                     })
                   }
-                  className={showPassword ? '' : 'tracking-[0.25em]'}
-                >
-                  {liveCredential.password
-                    ? showPassword
-                      ? liveCredential.password
-                      : '••••••••••••••••'
-                    : '—'}
-                </FieldValue>
+                  isCopied={copied === 'password'}
+                  className={showPassword || !liveCredential.password ? '' : 'tracking-[0.25em]'}
+                  ariaLabel="Edit password"
+                />
               </div>
             </>
           )}
 
-          {customFields.length > 0 && (
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className={labelClass}>{isEnv ? 'Variables' : 'Custom Fields'}</span>
-                {isEnv && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className={labelClass}>{isEnv ? 'Variables' : 'Custom Fields'}</span>
+              <div className="flex items-center gap-1.5">
+                {isEnv && customFields.length > 0 && (
                   <button
                     type="button"
                     onClick={handleCopyAllEnvs}
@@ -639,96 +1093,245 @@ export default function CredentialDetail({
                     <span>{copied === 'all-envs' ? 'Copied .env' : 'Copy .env'}</span>
                   </button>
                 )}
+                {!addingField && (
+                  <button
+                    type="button"
+                    onClick={beginAddField}
+                    aria-label={isEnv ? 'Add variable' : 'Add custom field'}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold font-satoshi bg-black border border-white/20 text-white hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#10B981]" />
+                    <span>{isEnv ? 'Add variable' : 'Add field'}</span>
+                  </button>
+                )}
               </div>
-              <div className="flex flex-col gap-2.5">
-                {customFields.map((field, index) => {
-                  const recoveryCodes = extractRecoveryCodes(field.value);
-                  const isRecovery = recoveryCodes.length > 0;
+            </div>
 
+            {customFields.length === 0 && !addingField && (
+              <p className="text-[11px] text-white/40 font-satoshi">
+                {isEnv
+                  ? 'No variables yet. Add one to start this config bundle.'
+                  : 'No custom fields yet.'}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2.5">
+              {customFields.map((field, index) => {
+                const recoveryCodes = extractRecoveryCodes(field.value);
+                const isRecovery = recoveryCodes.length > 0;
+
+                if (editingCustomIndex === index) {
                   return (
-                    <div key={field.id || index} className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[0.72rem] font-medium text-white tracking-wide font-mono flex items-center gap-1.5">
-                          {field.label || `Field ${index + 1}`}
-                          {isRecovery && (
-                            <span className="text-[0.62rem] px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30 font-sans font-semibold">
-                              Recovery Codes ({recoveryCodes.length})
-                            </span>
-                          )}
-                        </span>
+                    <div
+                      key={field.id || index}
+                      className="flex flex-col gap-2 p-2.5 rounded-xl bg-black border border-[#6366F1]/60"
+                    >
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                          {isEnv ? 'Variable' : 'Field name'}
+                        </label>
+                        <input
+                          autoFocus
+                          value={customLabelDraft}
+                          onChange={(e) => setCustomLabelDraft(e.target.value)}
+                          aria-label="Field name"
+                          className="w-full bg-[#161412] border border-white/20 focus:border-[#6366F1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-white outline-none"
+                        />
                       </div>
-                      {isRecovery ? (
-                        <div className="flex flex-col gap-1.5 p-2 rounded-xl bg-black border border-white/20 font-mono text-xs">
-                          {recoveryCodes.map((code, codeIdx) => {
-                            const fieldId = `custom-${index}-code-${codeIdx}`;
-                            const isFieldCopied = copied === fieldId;
-                            return (
-                              <div
-                                key={codeIdx}
-                                onClick={() => handleCopy(code, fieldId, 'Recovery code copied')}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    handleCopy(code, fieldId, 'Recovery code copied');
-                                  }
-                                }}
-                                className={`flex items-center justify-between p-2 rounded-lg bg-[#161412] border transition-colors cursor-pointer hover:border-white/40 ${
-                                  isFieldCopied ? 'border-[#10B981] text-[#10B981]' : 'border-white/10 text-white'
-                                }`}
-                              >
-                                <span className="tracking-wider text-xs select-all">{code}</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCopy(code, fieldId, 'Recovery code copied');
-                                  }}
-                                  aria-label={isFieldCopied ? 'Recovery code copied' : 'Copy recovery code'}
-                                  className="p-1 rounded text-white/70 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 transition-colors"
-                                  title="Copy recovery code"
-                                >
-                                  {isFieldCopied ? (
-                                    <Check className="w-3.5 h-3.5 text-[#10B981]" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <FieldValue
-                          isCopied={copied === `custom-${index}`}
-                          onClick={() => handleCopy(field.value || '', `custom-${index}`)}
-                          className="text-xs"
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                          Value
+                        </label>
+                        <textarea
+                          value={customValueDraft}
+                          onChange={(e) => setCustomValueDraft(e.target.value)}
+                          rows={2}
+                          aria-label="Field value"
+                          className="w-full resize-y min-h-[56px] bg-[#161412] border border-white/20 focus:border-[#6366F1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-white outline-none break-all"
+                        />
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCustomIndex(null)}
+                          className="px-2.5 py-1.5 rounded-lg border border-white/20 text-white/70 hover:text-white hover:border-white/40 text-xs font-bold cursor-pointer"
                         >
-                          {field.value || 'Empty'}
-                        </FieldValue>
-                      )}
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void commitCustomEdit(index)}
+                          aria-label="Confirm field edit"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Apply
+                        </button>
+                      </div>
                     </div>
                   );
-                })}
-              </div>
-            </div>
-          )}
+                }
 
-          {liveCredential.notes && !looksEncrypted(liveCredential.notes) && (
-            <div>
-              <div className="mb-1.5">
-                <span className={labelClass}>Notes</span>
-              </div>
-              <FieldValue
-                isCopied={copied === 'notes'}
-                onClick={() => handleCopy(liveCredential.notes || credential.notes, 'notes')}
-                className="whitespace-pre-wrap font-sans text-xs leading-relaxed"
-              >
-                {liveCredential.notes}
-              </FieldValue>
+                return (
+                  <div key={field.id || index} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.72rem] font-medium text-white tracking-wide font-mono flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{field.label || `Field ${index + 1}`}</span>
+                        {isRecovery && (
+                          <span className="text-[0.62rem] px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30 font-sans font-semibold shrink-0">
+                            Recovery Codes ({recoveryCodes.length})
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => beginCustomEdit(index, field)}
+                        aria-label={`Edit ${field.label || 'custom field'}`}
+                        title="Edit field"
+                        className="p-1 rounded-md text-white/50 hover:text-white hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {isRecovery ? (
+                      <div className="flex flex-col gap-1.5 p-2 rounded-xl bg-black border border-white/20 font-mono text-xs">
+                        {recoveryCodes.map((code, codeIdx) => {
+                          const fieldId = `custom-${index}-code-${codeIdx}`;
+                          const isFieldCopied = copied === fieldId;
+                          return (
+                            <div
+                              key={codeIdx}
+                              onClick={() => handleCopy(code, fieldId, 'Recovery code copied')}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleCopy(code, fieldId, 'Recovery code copied');
+                                }
+                              }}
+                              className={`flex items-center justify-between p-2 rounded-lg bg-[#161412] border transition-colors cursor-pointer hover:border-white/40 ${
+                                isFieldCopied ? 'border-[#10B981] text-[#10B981]' : 'border-white/10 text-white'
+                              }`}
+                            >
+                              <span className="tracking-wider text-xs select-all">{code}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopy(code, fieldId, 'Recovery code copied');
+                                }}
+                                aria-label={isFieldCopied ? 'Recovery code copied' : 'Copy recovery code'}
+                                className="p-1 rounded text-white/70 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 transition-colors"
+                                title="Copy recovery code"
+                              >
+                                {isFieldCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-[#10B981]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <EditableField
+                        value={field.value || ''}
+                        onSave={(next) => {
+                          const updated = customFields.map((f, i) =>
+                            i === index ? { ...f, value: next } : f,
+                          );
+                          return persistVaultFields({ fields: updated });
+                        }}
+                        onStartBlocked={
+                          looksEncrypted(liveCredential.name) ? requestUnlockForEdit : undefined
+                        }
+                        onCopy={() => handleCopy(field.value || '', `custom-${index}`)}
+                        isCopied={copied === `custom-${index}`}
+                        className="text-xs"
+                        ariaLabel={`Edit ${field.label || 'custom field'} value`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          )}
+
+            {addingField && (
+              <div className="flex flex-col gap-2 p-2.5 rounded-xl bg-black border border-[#6366F1]/60">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                    {isEnv ? 'Variable' : 'Field name'}
+                  </label>
+                  <input
+                    autoFocus
+                    value={newFieldLabel}
+                    onChange={(e) => setNewFieldLabel(e.target.value)}
+                    placeholder={isEnv ? 'API_KEY' : 'Label'}
+                    aria-label="New field name"
+                    className="w-full bg-[#161412] border border-white/20 focus:border-[#6366F1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-white outline-none"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                    Value
+                  </label>
+                  <textarea
+                    value={newFieldValue}
+                    onChange={(e) => setNewFieldValue(e.target.value)}
+                    rows={2}
+                    placeholder="Value"
+                    aria-label="New field value"
+                    className="w-full resize-y min-h-[56px] bg-[#161412] border border-white/20 focus:border-[#6366F1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-white outline-none break-all"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingField(false);
+                      setNewFieldLabel('');
+                      setNewFieldValue('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-white/20 text-white/70 hover:text-white hover:border-white/40 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void commitAddField()}
+                    aria-label={isEnv ? 'Save variable' : 'Save custom field'}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#6366F1] hover:bg-[#5254E8] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {isEnv ? 'Add variable' : 'Add field'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1.5">
+              <span className={labelClass}>Notes</span>
+            </div>
+            <EditableField
+              value={looksEncrypted(liveCredential.notes) ? '' : liveCredential.notes || ''}
+              display={looksEncrypted(liveCredential.notes) ? '••••••••' : undefined}
+              multiline
+              onSave={(next) => persistVaultFields({ notes: next })}
+              onStartBlocked={
+                looksEncrypted(liveCredential.name) || looksEncrypted(liveCredential.notes)
+                  ? requestUnlockForEdit
+                  : undefined
+              }
+              onCopy={() => handleCopy(liveCredential.notes || credential.notes, 'notes')}
+              isCopied={copied === 'notes'}
+              className="whitespace-pre-wrap font-sans text-xs leading-relaxed"
+              ariaLabel="Edit notes"
+            />
+          </div>
 
           {credential.tags && credential.tags.length > 0 && (
             <div>

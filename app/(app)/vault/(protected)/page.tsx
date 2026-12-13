@@ -347,6 +347,16 @@ function DashboardPageContent() {
     return () => window.removeEventListener('kylrix:vault-merge-complete', handleMerged);
   }, [activeWorkspace?.id, activeWorkspace?.isPersonal, loadAllCredentials]);
 
+  // Inline detail edits seal the patch server-side; pull the authoritative row
+  // so the grid title/metadata follow even when a realtime push is missed.
+  useEffect(() => {
+    const handleUpdated = () => {
+      void loadAllCredentials(true, null, true);
+    };
+    window.addEventListener('kylrix:credential-updated', handleUpdated);
+    return () => window.removeEventListener('kylrix:credential-updated', handleUpdated);
+  }, [loadAllCredentials]);
+
   // Realtime live updates for credentials
   useEffect(() => {
     const activeUserId = user?.id || user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.id || getCurrentUserSnapshot()?.$id || '') : '');
