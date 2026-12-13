@@ -249,6 +249,14 @@ export const createAgentSession = createServerFn({ method: 'POST' })
     }
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
+    const existing = await db
+      .select({ userId: agenticSessions.userId })
+      .from(agenticSessions)
+      .where(eq(agenticSessions.id, id))
+      .limit(1)
+    if (existing[0] && existing[0].userId !== userId) {
+      throw new Error('That session id already belongs to another account')
+    }
     await db
       .insert(agenticSessions)
       .values({
