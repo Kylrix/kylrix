@@ -133,6 +133,9 @@ function NewTotp({ mek, onSaved }: { mek: Uint8Array<ArrayBuffer>; onSaved: () =
   const [issuer, setIssuer] = useState('')
   const [accountName, setAccountName] = useState('')
   const [secret, setSecret] = useState('')
+  const [algorithm, setAlgorithm] = useState('SHA1')
+  const [digits, setDigits] = useState('6')
+  const [period, setPeriod] = useState('30')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -157,6 +160,9 @@ function NewTotp({ mek, onSaved }: { mek: Uint8Array<ArrayBuffer>; onSaved: () =
           metadata: JSON.stringify({
             issuer: encryptedFields.issuer ?? null,
             accountName: encryptedFields.accountName ?? null,
+            algorithm,
+            digits: Number(digits),
+            period: Number(period),
             dek: wrappedDek,
           }),
         },
@@ -164,6 +170,9 @@ function NewTotp({ mek, onSaved }: { mek: Uint8Array<ArrayBuffer>; onSaved: () =
       setIssuer('')
       setAccountName('')
       setSecret('')
+      setAlgorithm('SHA1')
+      setDigits('6')
+      setPeriod('30')
       setOpen(false)
       onSaved()
     } catch (caught) {
@@ -211,6 +220,31 @@ function NewTotp({ mek, onSaved }: { mek: Uint8Array<ArrayBuffer>; onSaved: () =
           autoComplete="off"
           className={inputClass}
         />
+        <select
+          value={algorithm}
+          onChange={(event) => setAlgorithm(event.target.value)}
+          className={inputClass}
+        >
+          <option value="SHA1">SHA-1</option>
+          <option value="SHA256">SHA-256</option>
+          <option value="SHA512">SHA-512</option>
+        </select>
+        <select
+          value={digits}
+          onChange={(event) => setDigits(event.target.value)}
+          className={inputClass}
+        >
+          <option value="6">6 digits</option>
+          <option value="8">8 digits</option>
+        </select>
+        <select
+          value={period}
+          onChange={(event) => setPeriod(event.target.value)}
+          className={inputClass}
+        >
+          <option value="30">30 seconds</option>
+          <option value="60">60 seconds</option>
+        </select>
       </div>
       <p className="text-[11px] text-[var(--ob-text-subtle)]">
         Paste the setup key from the service. It is encrypted on this device before saving.
