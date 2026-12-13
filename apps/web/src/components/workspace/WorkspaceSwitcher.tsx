@@ -5,7 +5,13 @@ import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { createWorkspace } from '../../server/workspaces'
 import { useWorkspace } from './WorkspaceProvider'
 
-export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
+export function WorkspaceSwitcher({
+  collapsed,
+  signedIn,
+}: {
+  collapsed: boolean
+  signedIn: boolean
+}) {
   const { workspaces, active, setActive } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
@@ -13,6 +19,7 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -37,6 +44,13 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
     event.preventDefault()
     const trimmed = name.trim()
     if (!trimmed || busy) return
+    setError(null)
+    if (!signedIn) {
+      setCreating(false)
+      setOpen(false)
+      openLogin()
+      return
+    }
     setBusy(true)
     try {
       const { id } = await createWorkspace({ data: { name: trimmed } })
@@ -46,9 +60,7 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
       setCreating(false)
       setOpen(false)
     } catch {
-      setCreating(false)
-      setOpen(false)
-      openLogin()
+      setError('Workspaces need a connection. Try again when you are back online.')
     } finally {
       setBusy(false)
     }
@@ -135,27 +147,33 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
 
           <div className="mt-1 border-t border-[var(--ob-border)] pt-1">
             {creating ? (
-              <form onSubmit={submitCreate} className="flex items-center gap-1.5 px-1 py-1">
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Workspace name"
-                  autoFocus
-                  maxLength={120}
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || !name.trim()}
-                  className="h-8 rounded-lg bg-[var(--ob-primary)] px-2.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
-                >
-                  {busy ? '…' : 'Create'}
-                </button>
+              <form onSubmit={submitCreate} className="flex flex-col gap-1 px-1 py-1">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Workspace name"
+                    autoFocus
+                    maxLength={120}
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !name.trim()}
+                    className="h-8 rounded-lg bg-[var(--ob-primary)] px-2.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
+                  >
+                    {busy ? '…' : 'Create'}
+                  </button>
+                </div>
+                {error && <p className="px-0.5 text-[11px] text-[var(--ob-danger)]">{error}</p>}
               </form>
             ) : (
               <button
                 type="button"
-                onClick={() => setCreating(true)}
+                onClick={() => {
+                  setCreating(true)
+                  setError(null)
+                }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
               >
                 <Plus size={15} />

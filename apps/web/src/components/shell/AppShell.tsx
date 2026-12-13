@@ -534,7 +534,7 @@ export function AppShell({
           }`}
         >
           <div className="pb-3">
-            <WorkspaceSwitcher collapsed={collapsed} />
+            <WorkspaceSwitcher collapsed={collapsed} signedIn={Boolean(user)} />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -574,7 +574,7 @@ export function AppShell({
                   <X size={17} />
                 </button>
               </div>
-              <WorkspaceSwitcher collapsed={false} />
+              <WorkspaceSwitcher collapsed={false} signedIn={Boolean(user)} />
               <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
                 <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
               </div>
