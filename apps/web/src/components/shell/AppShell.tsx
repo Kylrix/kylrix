@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldCheck,
   Target,
+  Trash2,
   Workflow,
   X,
 } from 'lucide-react'
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
   { to: '/vault/totp', label: 'TOTPs', icon: ShieldCheck },
+  { to: '/trash', label: 'Trash', icon: Trash2 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

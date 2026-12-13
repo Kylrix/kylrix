@@ -1,0 +1,138 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, desc, eq, or } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import { events, forms, goals, ideas } from './db/schema'
+
+export type TrashKind = 'idea' | 'goal' | 'event' | 'form'
+
+export type TrashItem = {
+  kind: TrashKind
+  id: string
+  title: string
+  deletedAt: string
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+export const listTrash = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<TrashItem[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const items: TrashItem[] = []
+
+    const ideaRows = await db
+      .select({ id: ideas.id, title: ideas.title, updatedAt: ideas.updatedAt })
+      .from(ideas)
+      .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, true)))
+      .orderBy(desc(ideas.updatedAt))
+      .limit(200)
+    for (const row of ideaRows) {
+      items.push({ kind: 'idea', id: row.id, title: row.title || 'Untitled idea', deletedAt: row.updatedAt })
+    }
+
+    const goalRows = await db
+      .select({ id: goals.id, title: goals.title, updatedAt: goals.updatedAt })
+      .from(goals)
+      .where(and(eq(goals.userId, userId), eq(goals.isTrashed, true)))
+      .orderBy(desc(goals.updatedAt))
+      .limit(200)
+    for (const row of goalRows) {
+      items.push({ kind: 'goal', id: row.id, title: row.title || 'Untitled goal', deletedAt: row.updatedAt })
+    }
+
+    const eventRows = await db
+      .select({ id: events.id, title: events.title, updatedAt: events.updatedAt })
+      .from(events)
+      .where(and(eq(events.creatorId, userId), or(eq(events.isTrash, true), eq(events.isDeleted, true))))
+      .orderBy(desc(events.updatedAt))
+      .limit(200)
+    for (const row of eventRows) {
+      items.push({ kind: 'event', id: row.id, title: row.title || 'Untitled event', deletedAt: row.updatedAt })
+    }
+
+    const formRows = await db
+      .select({ id: forms.id, title: forms.title, updatedAt: forms.updatedAt })
+      .from(forms)
+      .where(and(eq(forms.userId, userId), eq(forms.isTrash, true)))
+      .orderBy(desc(forms.updatedAt))
+      .limit(200)
+    for (const row of formRows) {
+      items.push({ kind: 'form', id: row.id, title: row.title || 'Untitled form', deletedAt: row.updatedAt })
+    }
+
+    return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+  },
+)
+
+export const restoreTrashItem = createServerFn({ method: 'POST' })
+  .validator((input: { kind: TrashKind; id: string }) => ({
+    kind: input.kind,
+    id: String(input.id),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to restore items')
+    const now = new Date().toISOString()
+
+    switch (data.kind) {
+      case 'idea':
+        await db
+          .update(ideas)
+          .set({ isTrashed: false, updatedAt: now })
+          .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+        break
+      case 'goal':
+        await db
+          .update(goals)
+          .set({ isTrashed: false, updatedAt: now })
+          .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+        break
+      case 'event':
+        await db
+          .update(events)
+          .set({ isTrash: false, isDeleted: false, updatedAt: now })
+          .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+        break
+      case 'form':
+        await db
+          .update(forms)
+          .set({ isTrash: false, updatedAt: now })
+          .where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+        break
+    }
+
+    return { kind: data.kind, id: data.id }
+  })
+
+export const purgeTrashItem = createServerFn({ method: 'POST' })
+  .validator((input: { kind: TrashKind; id: string }) => ({
+    kind: input.kind,
+    id: String(input.id),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete items')
+
+    switch (data.kind) {
+      case 'idea':
+        await db.delete(ideas).where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+        break
+      case 'goal':
+        await db.delete(goals).where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+        break
+      case 'event':
+        await db.delete(events).where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+        break
+      case 'form':
+        await db.delete(forms).where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+        break
+    }
+
+    return { kind: data.kind, id: data.id }
+  })

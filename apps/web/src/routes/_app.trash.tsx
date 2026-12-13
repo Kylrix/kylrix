@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { RotateCcw, Trash2 } from 'lucide-react'
+import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { formatRelativeTime } from '../lib/format'
+import { getCurrentSession } from '../server/session'
+import type { TrashItem } from '../server/trash'
+import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
+
+const KIND_LABELS: Record<TrashItem['kind'], string> = {
+  idea: 'Idea',
+  goal: 'Goal',
+  event: 'Event',
+  form: 'Form',
+}
+
+export const Route = createFileRoute('/_app/trash')({
+  loader: async () => {
+    const user = await getCurrentSession()
+    const items = user ? await listTrash() : []
+    return { signedIn: Boolean(user), items }
+  },
+  component: TrashPage,
+})
+
+function TrashPage() {
+  const { signedIn, items } = Route.useLoaderData()
+  const router = useRouter()
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const restore = async (item: TrashItem) => {
+    setBusyId(item.id)
+    try {
+      await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
+      await router.invalidate()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const purge = async (item: TrashItem) => {
+    setBusyId(item.id)
+    try {
+      await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
+      await router.invalidate()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Trash"
+        description="Items you removed stay here until you restore or delete them for good."
+      />
+
+      {!signedIn ? (
+        <EmptyState
+          icon={<Trash2 size={22} />}
+          title="Sign in to see your trash"
+          description="Deleted items belong to your account."
+          action={
+            <Link
+              to="/sign-in"
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+            >
+              Sign in
+            </Link>
+          }
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Trash2 size={22} />}
+          title="Trash is empty"
+          description="Nothing to restore. Items you delete will wait here."
+        />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((item) => (
+            <li
+              key={`${item.kind}-${item.id}`}
+              className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+                <Trash2 size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                  {item.title}
+                </p>
+                <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                  {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={busyId === item.id}
+                  onClick={() => void restore(item)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                >
+                  <RotateCcw size={12} />
+                  Restore
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === item.id}
+                  onClick={() => void purge(item)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                >
+                  <Trash2 size={12} />
+                  Delete forever
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
