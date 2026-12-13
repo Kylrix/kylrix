@@ -35,6 +35,7 @@ import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
@@ -77,6 +78,8 @@ import { Route as AppWorkspacesProjectIdRouteImport } from './routes/_app.worksp
 import { Route as AgentsChatIdRouteImport } from './routes/agents.chat.$id'
 import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiDevLogsRouteImport } from './routes/api/dev/logs'
+import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
@@ -215,6 +218,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncBeaconRoute = ApiSyncBeaconRouteImport.update({
+  id: '/api/sync-beacon',
+  path: '/api/sync-beacon',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
@@ -427,6 +435,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDevLogsRoute = ApiDevLogsRouteImport.update({
+  id: '/api/dev/logs',
+  path: '/api/dev/logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
+  id: '/api/github/webhook',
+  path: '/api/github/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
@@ -489,6 +507,7 @@ export interface FileRoutesByFullPath {
   '/vault': typeof AppVaultRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -523,6 +542,8 @@ export interface FileRoutesByFullPath {
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -561,6 +582,7 @@ export interface FileRoutesByTo {
   '/trash': typeof AppTrashRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -595,6 +617,8 @@ export interface FileRoutesByTo {
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -639,6 +663,7 @@ export interface FileRoutesById {
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -673,6 +698,8 @@ export interface FileRoutesById {
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -717,6 +744,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/api/health'
     | '/api/mcp'
+    | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -751,6 +779,8 @@ export interface FileRouteTypes {
     | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
+    | '/api/dev/logs'
+    | '/api/github/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -789,6 +819,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/api/health'
     | '/api/mcp'
+    | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -823,6 +854,8 @@ export interface FileRouteTypes {
     | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
+    | '/api/dev/logs'
+    | '/api/github/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -866,6 +899,7 @@ export interface FileRouteTypes {
     | '/_app/vault'
     | '/api/health'
     | '/api/mcp'
+    | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -900,6 +934,8 @@ export interface FileRouteTypes {
     | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
+    | '/api/dev/logs'
+    | '/api/github/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -934,6 +970,7 @@ export interface RootRouteChildren {
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiSyncBeaconRoute: typeof ApiSyncBeaconRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
@@ -955,6 +992,8 @@ export interface RootRouteChildren {
   AgentsChatIdRoute: typeof AgentsChatIdRoute
   AgentsSessionIdRoute: typeof AgentsSessionIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiDevLogsRoute: typeof ApiDevLogsRoute
+  ApiGithubWebhookRoute: typeof ApiGithubWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
@@ -1143,6 +1182,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync-beacon': {
+      id: '/api/sync-beacon'
+      path: '/api/sync-beacon'
+      fullPath: '/api/sync-beacon'
+      preLoaderRoute: typeof ApiSyncBeaconRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing/checkout': {
@@ -1439,6 +1485,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/dev/logs': {
+      id: '/api/dev/logs'
+      path: '/api/dev/logs'
+      fullPath: '/api/dev/logs'
+      preLoaderRoute: typeof ApiDevLogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/github/webhook': {
+      id: '/api/github/webhook'
+      path: '/api/github/webhook'
+      fullPath: '/api/github/webhook'
+      preLoaderRoute: typeof ApiGithubWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -1699,6 +1759,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiSyncBeaconRoute: ApiSyncBeaconRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,
   BillingSuccessRoute: BillingSuccessRoute,
@@ -1720,6 +1781,8 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsChatIdRoute: AgentsChatIdRoute,
   AgentsSessionIdRoute: AgentsSessionIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiDevLogsRoute: ApiDevLogsRoute,
+  ApiGithubWebhookRoute: ApiGithubWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
