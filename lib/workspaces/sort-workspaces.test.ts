@@ -10,24 +10,24 @@ describe('sortWorkspacesByActive', () => {
 
   const allWorkspaces = [personalWs, customWs1, customWs2, sharedWs, agentWs];
 
-  it('places personal workspace at top when personal workspace is active', () => {
+  it('places personal workspace at top when personal workspace is active, rest alphabetical', () => {
     const sorted = sortWorkspacesByActive(allWorkspaces, 'user_123', 'user_123');
-    expect(sorted.map((w) => w.id)).toEqual(['user_123', 'ws_1', 'ws_2', 'ws_shared', 'ws_agent']);
+    expect(sorted.map((w) => w.id)).toEqual(['user_123', 'ws_agent', 'ws_shared', 'ws_2', 'ws_1']);
   });
 
-  it('places active custom workspace at top, seconded by personal workspace', () => {
+  it('places active custom workspace at top, seconded by personal workspace, rest alphabetical', () => {
     const sorted = sortWorkspacesByActive(allWorkspaces, 'ws_2', 'user_123');
-    expect(sorted.map((w) => w.id)).toEqual(['ws_2', 'user_123', 'ws_1', 'ws_shared', 'ws_agent']);
+    expect(sorted.map((w) => w.id)).toEqual(['ws_2', 'user_123', 'ws_agent', 'ws_shared', 'ws_1']);
   });
 
-  it('places active shared workspace at top, seconded by personal workspace', () => {
+  it('places active shared workspace at top, seconded by personal workspace, rest alphabetical', () => {
     const sorted = sortWorkspacesByActive(allWorkspaces, 'ws_shared', 'user_123');
-    expect(sorted.map((w) => w.id)).toEqual(['ws_shared', 'user_123', 'ws_1', 'ws_2', 'ws_agent']);
+    expect(sorted.map((w) => w.id)).toEqual(['ws_shared', 'user_123', 'ws_agent', 'ws_2', 'ws_1']);
   });
 
-  it('places active agent workspace at top, seconded by personal workspace', () => {
+  it('places active agent workspace at top, seconded by personal workspace, rest alphabetical', () => {
     const sorted = sortWorkspacesByActive(allWorkspaces, 'ws_agent', 'user_123');
-    expect(sorted.map((w) => w.id)).toEqual(['ws_agent', 'user_123', 'ws_1', 'ws_2', 'ws_shared']);
+    expect(sorted.map((w) => w.id)).toEqual(['ws_agent', 'user_123', 'ws_shared', 'ws_2', 'ws_1']);
   });
 
   it('handles empty or missing workspace list gracefully', () => {

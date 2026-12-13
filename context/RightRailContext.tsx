@@ -22,7 +22,7 @@ import {
   type SidebarMemoryDoc,
   type SidebarRestoreHint,
 } from '@/lib/sidebar/native-sidebar-memory';
-import { getSettings, updateSettings, createSettings } from '@/lib/data';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 
 export type NativeSidebarOpenOptions = {
   key?: string;
@@ -126,7 +126,12 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   const [layers, setLayers] = useState<RailLayer[]>([]);
   const layersRef = useRef<RailLayer[]>([]);
   const memoryRef = useRef<SidebarMemoryDoc>(emptySidebarMemory());
-  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [syncedMemory, setSyncedMemory] = useUserSyncState<SidebarMemoryDoc>(
+    user?.$id,
+    'navigation.sidebar-memory',
+    emptySidebarMemory(),
+    { debounceMs: 500 },
+  );
 
   const setStack = useCallback((next: RailLayer[]) => {
     layersRef.current = next;
@@ -139,30 +144,9 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       const userId = user?.$id;
       if (!userId) return;
       void LocalEngine.cacheSet(SIDEBAR_MEMORY_CACHE_KEY(userId), doc);
-      if (persistTimer.current) clearTimeout(persistTimer.current);
-      persistTimer.current = setTimeout(() => {
-        void (async () => {
-          try {
-            const row = await getSettings(userId);
-            let existing: any = {};
-            if (row?.settings) {
-              try {
-                existing = JSON.parse(row.settings);
-              } catch {
-                existing = {};
-              }
-            }
-            existing.sidebarMemory = doc;
-            const payload = { settings: JSON.stringify(existing) };
-            if (row) await updateSettings(userId, payload);
-            else await createSettings({ userId, settings: payload.settings });
-          } catch {
-            /* offline / first run */
-          }
-        })();
-      }, 800);
+      setSyncedMemory(doc);
     },
-    [user?.$id],
+    [user?.$id, setSyncedMemory],
   );
 
   const writeRouteMemory = useCallback(
@@ -220,41 +204,13 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     [writeRouteMemory, writeAgenticMemory],
   );
 
-  // Hydrate from LocalEngine → settings
+  // Shared memory is authoritative; mirror it into the in-memory ref and the
+  // legacy LocalEngine cache so offline paints keep working.
   useEffect(() => {
-    if (!user?.$id) return;
-    let cancelled = false;
-    (async () => {
-      const local = await LocalEngine.cacheGet<SidebarMemoryDoc>(
-        SIDEBAR_MEMORY_CACHE_KEY(user.$id),
-      );
-      if (local && !cancelled) memoryRef.current = local;
-      try {
-        const row = await getSettings(user.$id);
-        if (!row?.settings || cancelled) return;
-        const config = JSON.parse(row.settings);
-        if (config.sidebarMemory) {
-          memoryRef.current = {
-            ...emptySidebarMemory(),
-            ...config.sidebarMemory,
-            byRoute: {
-              ...(local?.byRoute || {}),
-              ...(config.sidebarMemory.byRoute || {}),
-            },
-          };
-          void LocalEngine.cacheSet(
-            SIDEBAR_MEMORY_CACHE_KEY(user.$id),
-            memoryRef.current,
-          );
-        }
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.$id]);
+    if (!user?.$id || !syncedMemory) return;
+    memoryRef.current = syncedMemory;
+    void LocalEngine.cacheSet(SIDEBAR_MEMORY_CACHE_KEY(user.$id), syncedMemory);
+  }, [syncedMemory, user?.$id]);
 
   const makeLayer = useCallback(
     (content: ReactNode, options?: NativeSidebarOpenOptions): RailLayer => ({
@@ -400,7 +356,6 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return () => {
       for (const entry of layersRef.current) releaseRightRail(entry.key);
-      if (persistTimer.current) clearTimeout(persistTimer.current);
     };
   }, [releaseRightRail]);
 

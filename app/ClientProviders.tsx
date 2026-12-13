@@ -37,6 +37,7 @@ const ClientToaster = dynamic(() => import('@/components/ClientToaster'), { ssr:
 import { WebMcpProvider } from '@/context/WebMcpContext';
 import { WebMcpInspectorDrawer } from '@/components/webmcp/WebMcpInspectorDrawer';
 import { CloudSyncProvider } from '@/components/providers/CloudSyncProvider';
+import { UserPreferencesSync } from '@/components/providers/UserPreferencesSync';
 
 interface ComposeProvidersProps {
   providers: Array<React.ComponentType<{ children: ReactNode }>>;
@@ -82,6 +83,7 @@ const rootProvidersList: Array<React.ComponentType<{ children: ReactNode }>> = [
   LocalContextProvider,
   AppChromeProvider,
   ThemeProvider,
+  UserPreferencesSync,
   ToastProvider,
   UnifiedDrawerProvider,
   ContextMenuProvider,

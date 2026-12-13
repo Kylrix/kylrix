@@ -22,6 +22,7 @@ import {
 import { Tags } from '@/lib/data';
 import { createTag, updateTag } from '@/lib/data';
 import { useAuth } from '@/context/auth/AuthContext';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useSection } from '@/context/SectionContext';
@@ -72,6 +73,12 @@ export function NewTagDrawer() {
     description: '',
     color: '#6366F1'});
   const [isHydrated, setIsHydrated] = useState(false);
+  const [syncedDraft, setSyncedDraft] = useUserSyncState<typeof formData | null>(
+    user?.$id,
+    'draft.tag',
+    null,
+    { debounceMs: 450 },
+  );
 
   // Load draft when drawer opens
   useEffect(() => {
@@ -96,10 +103,20 @@ export function NewTagDrawer() {
     if (!isOpen || typeof window === 'undefined' || !isHydrated || editingTag) return;
     if (formData.name.trim() || formData.description.trim()) {
       localStorage.setItem('kylrix:draft:tag', JSON.stringify(formData));
+      setSyncedDraft(formData);
     } else {
       localStorage.removeItem('kylrix:draft:tag');
     }
-  }, [isOpen, isHydrated, formData, editingTag]);
+  }, [isOpen, isHydrated, formData, editingTag, setSyncedDraft]);
+
+  // Another device's in-progress tag fills an empty form.
+  useEffect(() => {
+    if (!isOpen || editingTag || !syncedDraft) return;
+    if (formData.name.trim() || formData.description.trim()) return;
+    if (!syncedDraft.name.trim() && !syncedDraft.description.trim()) return;
+    setFormData(syncedDraft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editingTag, syncedDraft]);
 
   useEffect(() => {
     if (isOpen) {
@@ -140,6 +157,7 @@ export function NewTagDrawer() {
 
     if (!editingTag && typeof window !== 'undefined') {
       localStorage.removeItem('kylrix:draft:tag');
+      setSyncedDraft(null);
     }
     if (onSuccess) onSuccess();
 

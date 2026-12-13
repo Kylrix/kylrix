@@ -52,6 +52,7 @@ import { SyncStatusDot, SyncStatusLabel } from '@/components/ui/SyncStatusDot';
 import { useTypeIntelligence, useTypeIntelEnabled } from '@/hooks/useTypeIntelligence';
 import { TypeIntelToggle, TypeIntelGhostLayer } from '@/components/agentic/TypeIntelBar';
 import { useContextualAutocomplete } from '@/lib/contextual-engine';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 
 interface CreateNoteFormProps {
   onNoteCreated?: (note: Notes) => void;
@@ -113,6 +114,22 @@ export default function CreateNoteForm({
   const [isHydrated, setIsHydrated] = useState(false);
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState('');
   const [composerKind, setComposerKind] = useState<'note' | 'project'>(noteKind);
+  const canSyncComposeDraft = !noteId && !initialContent?.content && !initialContent?.title;
+  type NoteComposeDraft = {
+    id?: string;
+    title?: string;
+    content?: string;
+    tags?: string[];
+    isPublic?: boolean;
+    isGuest?: boolean;
+  };
+  const [syncedDraft, setSyncedDraft] = useUserSyncState<NoteComposeDraft | null>(
+    canSyncComposeDraft ? user?.$id : null,
+    'draft.note',
+    null,
+    { debounceMs: 450 },
+  );
+  const noteDraftAppliedRef = useRef(false);
   const { ecosystemTags, refreshEcosystemTags } = useTask();
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -143,6 +160,46 @@ export default function CreateNoteForm({
   useEffect(() => { editorStateRef.current.isPublic = isPublic; }, [isPublic]);
   useEffect(() => { editorStateRef.current.isGuest = isGuest; }, [isGuest]);
   useEffect(() => { editorStateRef.current.composerKind = composerKind; }, [composerKind]);
+
+  // Share the unsaved note so another device resumes the same thought.
+  useEffect(() => {
+    if (!canSyncComposeDraft) return;
+    const hasDraft = Boolean(content.trim() || title.trim() || tags.length);
+    setSyncedDraft(
+      hasDraft
+        ? {
+            id: resolvedNoteId || liveDraftIdRef.current,
+            title,
+            content,
+            tags,
+            isPublic,
+            isGuest,
+          }
+        : null,
+    );
+  }, [canSyncComposeDraft, content, title, tags, isPublic, isGuest, resolvedNoteId, setSyncedDraft]);
+
+  useEffect(() => {
+    if (!canSyncComposeDraft || noteDraftAppliedRef.current || !syncedDraft) return;
+    if (content.trim() || title.trim()) return;
+    if (!syncedDraft.content && !syncedDraft.title && !syncedDraft.tags?.length) return;
+    noteDraftAppliedRef.current = true;
+    if (syncedDraft.content) setContent(syncedDraft.content);
+    if (syncedDraft.title) {
+      setTitle(syncedDraft.title);
+      setIsTitleManuallyEdited(true);
+    }
+    if (syncedDraft.tags?.length) setTags(normalizeTags(syncedDraft.tags));
+    if (syncedDraft.isPublic !== undefined) setIsPublic(syncedDraft.isPublic);
+    if (syncedDraft.isGuest !== undefined) setIsGuest(syncedDraft.isGuest);
+    if (syncedDraft.id && !resolvedNoteId) {
+      liveDraftIdRef.current = syncedDraft.id;
+      setResolvedNoteId(syncedDraft.id);
+      registerComposeSession(syncedDraft.id);
+    }
+    // Applied once; subsequent local edits win.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncedDraft]);
   const isPastedRef = useRef(false);
   const pasteTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -880,6 +937,10 @@ export default function CreateNoteForm({
         if (typeof window !== 'undefined') {
           localStorage.removeItem('kylrix:draft:note');
         }
+        if (canSyncComposeDraft) {
+          setSyncedDraft(null);
+          noteDraftAppliedRef.current = false;
+        }
         if (!hasAnnouncedCreateRef.current) {
           hasAnnouncedCreateRef.current = true;
           onNoteCreated?.(saved);
@@ -1032,7 +1093,11 @@ export default function CreateNoteForm({
     if (typeof window !== 'undefined') {
       localStorage.removeItem('kylrix:draft:note');
     }
-  }, [removeNote, resolvedNoteId]);
+    if (canSyncComposeDraft) {
+      setSyncedDraft(null);
+      noteDraftAppliedRef.current = false;
+    }
+  }, [removeNote, resolvedNoteId, canSyncComposeDraft, setSyncedDraft]);
 
   const handleClose = useCallback(() => {
     composeCloseHandledRef.current = true;
@@ -1059,12 +1124,16 @@ export default function CreateNoteForm({
     if (typeof window !== 'undefined') {
       localStorage.removeItem('kylrix:draft:note');
     }
+    if (canSyncComposeDraft) {
+      setSyncedDraft(null);
+      noteDraftAppliedRef.current = false;
+    }
     if (onClose) {
       onClose();
     } else {
       closeOverlay();
     }
-  }, [closeOverlay, flushLiveNoteDraft, isDirty, onClose, onNoteCreated, removeNote, resolvedNoteId, unregisterComposeSession, saveComposerNote]);
+  }, [closeOverlay, flushLiveNoteDraft, isDirty, onClose, onNoteCreated, removeNote, resolvedNoteId, unregisterComposeSession, saveComposerNote, canSyncComposeDraft, setSyncedDraft]);
 
   useEffect(() => {
     onRegisterClose?.(handleClose);

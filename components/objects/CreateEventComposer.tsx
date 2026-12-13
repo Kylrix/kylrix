@@ -17,6 +17,7 @@ import { useContextualAutocomplete } from '@/lib/contextual-engine';
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
 import { ulid } from '@/lib/utils/ulid';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 
 type Props = {
   onClose?: () => void;
@@ -65,6 +66,23 @@ export function CreateEventComposer({
   const cacheKey = 'f_events_list';
 
   const [isDateDrawerOpen, setIsDateDrawerOpen] = useState(false);
+  type EventComposeDraft = {
+    id?: string;
+    content?: string;
+    title?: string;
+    startTime?: string;
+    endTime?: string;
+    location?: string;
+    visibility?: 'public' | 'private';
+    autoCreateCall?: boolean;
+  };
+  const [syncedDraft, setSyncedDraft] = useUserSyncState<EventComposeDraft | null>(
+    ownerId === 'guest' ? null : ownerId,
+    'draft.event',
+    null,
+    { debounceMs: 450 },
+  );
+  const syncedDraftAppliedRef = useRef(false);
   const [content, setContent] = useState(() => String(initialData?.content || initialData?.description || ''));
   const [title, setTitle] = useState(() => String(initialData?.title || ''));
   const [isTitleManuallyEdited, setIsTitleManuallyEdited] = useState(() => Boolean(initialData?.title));
@@ -127,7 +145,10 @@ export function CreateEventComposer({
   }, []);
 
   useEffect(() => {
-    if (!content.trim() && !title.trim()) return;
+    if (!content.trim() && !title.trim()) {
+      setSyncedDraft(null);
+      return;
+    }
     const draft = {
       id: liveIdRef.current || resolvedId,
       content,
@@ -144,7 +165,30 @@ export function CreateEventComposer({
     } catch {
       /* quiet */
     }
-  }, [content, title, startTime, endTime, location, visibility, autoCreateCall, resolvedId, ownerId]);
+    setSyncedDraft(draft);
+  }, [content, title, startTime, endTime, location, visibility, autoCreateCall, resolvedId, ownerId, setSyncedDraft]);
+
+  // Another device's in-progress event fills an empty composer.
+  useEffect(() => {
+    if (syncedDraftAppliedRef.current || !syncedDraft) return;
+    if (content.trim() || title.trim()) return;
+    syncedDraftAppliedRef.current = true;
+    if (syncedDraft.content) setContent(syncedDraft.content);
+    if (syncedDraft.title) {
+      setTitle(syncedDraft.title);
+      setIsTitleManuallyEdited(true);
+    }
+    if (syncedDraft.startTime) setStartTime(syncedDraft.startTime);
+    if (syncedDraft.endTime) setEndTime(syncedDraft.endTime);
+    if (syncedDraft.location) setLocation(syncedDraft.location);
+    if (syncedDraft.visibility) setVisibility(syncedDraft.visibility);
+    if (syncedDraft.autoCreateCall !== undefined) setAutoCreateCall(syncedDraft.autoCreateCall);
+    if (syncedDraft.id) {
+      setResolvedId(syncedDraft.id);
+      liveIdRef.current = syncedDraft.id;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncedDraft]);
 
   useEffect(() => {
     if (isTitleManuallyEdited) return;
@@ -302,7 +346,9 @@ export function CreateEventComposer({
     setAutoCreateCall(false);
     setResolvedId(undefined);
     liveIdRef.current = undefined;
-  }, [cacheKey, ownerId, resolvedId]);
+    setSyncedDraft(null);
+    syncedDraftAppliedRef.current = false;
+  }, [cacheKey, ownerId, resolvedId, setSyncedDraft]);
 
   const handleClose = useCallback(() => {
     const id = liveIdRef.current || resolvedId;
@@ -315,6 +361,8 @@ export function CreateEventComposer({
     } catch {
       /* quiet */
     }
+    setSyncedDraft(null);
+    syncedDraftAppliedRef.current = false;
 
     if (!hasContent && id) {
       autonomicSyncEngine.ack(`event:${id}`);
@@ -345,7 +393,7 @@ export function CreateEventComposer({
         .catch(() => {});
     }
     onClose?.();
-  }, [buildLive, cacheKey, content, onClose, onCommitEvent, ownerId, pushLive, resolvedId, title]);
+  }, [buildLive, cacheKey, content, onClose, onCommitEvent, ownerId, pushLive, resolvedId, title, setSyncedDraft]);
 
   useEffect(() => {
     onRegisterClose?.(handleClose);

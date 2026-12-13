@@ -1,14 +1,30 @@
 export interface SortableWorkspaceItem {
   id: string;
   isPersonal?: boolean;
+  title?: string | null;
+  name?: string | null;
   [key: string]: any;
+}
+
+function workspaceLabel(workspace: SortableWorkspaceItem): string {
+  return String(workspace.title || workspace.name || workspace.id || '');
+}
+
+/** Case-insensitive A→Z, stable on ties. */
+function compareWorkspaces(a: SortableWorkspaceItem, b: SortableWorkspaceItem): number {
+  const byLabel = workspaceLabel(a).localeCompare(workspaceLabel(b), undefined, {
+    sensitivity: 'base',
+    numeric: true,
+  });
+  if (byLabel !== 0) return byLabel;
+  return a.id.localeCompare(b.id);
 }
 
 /**
  * Sorts workspaces so that:
  * 1. The active workspace displays at the very top (index 0).
- * 2. The personal workspace is seconded (index 1), provided it is not already the active workspace.
- * 3. The rest of the workspaces follow in their relative order.
+ * 2. The personal workspace is pinned second, unless it is already active.
+ * 3. Everything else is alphabetical (case-insensitive) by title, then id.
  */
 export function sortWorkspacesByActive<T extends SortableWorkspaceItem>(
   workspaces: T[],
@@ -27,11 +43,13 @@ export function sortWorkspacesByActive<T extends SortableWorkspaceItem>(
     (w) => Boolean(w.isPersonal) || w.id === personalWorkspaceId
   );
 
-  const rest = workspaces.filter((w) => {
-    if (activeItem && w.id === activeItem.id) return false;
-    if (personalItem && w.id === personalItem.id) return false;
-    return true;
-  });
+  const rest = workspaces
+    .filter((w) => {
+      if (activeItem && w.id === activeItem.id) return false;
+      if (personalItem && w.id === personalItem.id) return false;
+      return true;
+    })
+    .sort(compareWorkspaces);
 
   const sorted: T[] = [];
 

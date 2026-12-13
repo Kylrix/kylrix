@@ -11,6 +11,7 @@ import { getSessionProjectsList, projectObjectsCacheKey, projectObjectsKindCache
 import { normalizeProjectsList, warmProjectsList } from '@/lib/projects/warm-projects-list';
 import { isWorkspaceRecord } from '@/lib/projects/sub-projects';
 import { sortWorkspacesByActive } from '@/lib/workspaces/sort-workspaces';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 import type { ProjectObjects } from '@/lib/data';
 
 export interface WorkspaceItem {
@@ -80,11 +81,37 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [userId, personalWorkspaceTitle]
   );
 
-  const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string>(userId);
+  const ACTIVE_WORKSPACE_CACHE_KEY = `kylrix_active_workspace_${userId}`;
+  const ACTIVE_WORKSPACE_SYNC_KEY = 'workspace.active';
+
   const hydratedRef = useRef(false);
   const lastSetIdRef = useRef<string | null>(null);
-  const pendingPrefSyncRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUserIdRef = useRef<string | null>(userId);
+  // A remote active id must survive until the workspace list has actually loaded.
+  const workspaceListReadyRef = useRef(false);
+
+  // Active workspace is shared state for every tier — not a paid perk. The hook
+  // paints from localStorage first, then adopts the authoritative server copy
+  // and applies live writes from other devices.
+  const [activeWorkspaceId, setActiveWorkspaceIdSynced] = useUserSyncState<string>(
+    userId === 'guest' ? null : userId,
+    ACTIVE_WORKSPACE_SYNC_KEY,
+    userId,
+    {
+      debounceMs: 300,
+      onRemoteChange: (next) => {
+        lastSetIdRef.current = next;
+        hydratedRef.current = true;
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('kylrix:workspace-changed', {
+              detail: { previousId: null, workspaceId: next },
+            })
+          );
+        }
+      },
+    },
+  );
   // Guards every async workspace refresh against a user change mid-flight.
   const activeUserIdRef = useRef(userId);
   activeUserIdRef.current = userId;
@@ -241,6 +268,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.warn('[WorkspaceContext] Failed to load workspaces:', err);
     } finally {
+      if (activeUserIdRef.current === requestUserId) {
+        workspaceListReadyRef.current = true;
+      }
       setLoadingWorkspaces(false);
     }
   }, [personalWorkspace, getCachedDataAsync, fetchOptimized, mapProjectRows, userId, persistWorkspacesOffline]);
@@ -299,7 +329,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       // If active workspace was the removed one, reset to personal workspace
       if (activeWorkspaceId === workspaceId) {
-        setActiveWorkspaceIdState(userId);
+        lastSetIdRef.current = userId;
+        setActiveWorkspaceIdSynced(userId);
       }
 
       // 2. Remove from LocalEngine visited cache & purge workspace caches
@@ -331,7 +362,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // 4. Background refresh
       void refreshWorkspaces();
     },
-    [personalWorkspace.id, userId, activeWorkspaceId, persistWorkspacesOffline, setActiveWorkspaceIdState, refreshWorkspaces]
+    [personalWorkspace.id, userId, activeWorkspaceId, persistWorkspacesOffline, setActiveWorkspaceIdSynced, refreshWorkspaces]
   );
 
   const updateWorkspacePrivacyMode = useCallback(
@@ -434,9 +465,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     const handleLogout = () => {
       hydratedRef.current = false;
+      workspaceListReadyRef.current = false;
       lastSetIdRef.current = 'personal';
       lastUserIdRef.current = null;
-      setActiveWorkspaceIdState('personal');
+      setActiveWorkspaceIdSynced('personal');
       setWorkspaces([personalWorkspace]);
       try {
         const { clearSessionProjectsList } = require('@/lib/projects/projects-cache');
@@ -461,9 +493,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const pw = personalWorkspaceRef.current;
     if (lastUserIdRef.current !== userId) {
       hydratedRef.current = false;
+      workspaceListReadyRef.current = false;
       lastSetIdRef.current = userId;
       lastUserIdRef.current = userId;
-      setActiveWorkspaceIdState(userId);
+      setActiveWorkspaceIdSynced(userId);
       // Synchronously load only this user's offline-cached workspaces. Never
       // carry over in-memory state from the previous account.
       const cached = getSynchronousOfflineWorkspaces(userId);
@@ -476,7 +509,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         clearSessionProjectsList();
       } catch {}
     } else {
-      setActiveWorkspaceIdState((prev) => (prev === 'guest' && userId !== 'guest' ? userId : prev));
+      setActiveWorkspaceIdSynced((prev) => (prev === 'guest' && userId !== 'guest' ? userId : prev));
     }
     void refreshWorkspacesRef.current();
   }, [userId, getSynchronousOfflineWorkspaces]);
@@ -520,53 +553,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [personalWorkspace, mapProjectRows, userId, persistWorkspacesOffline]);
 
 
-  const ACTIVE_WORKSPACE_CACHE_KEY = `kylrix_active_workspace_${userId}`;
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { LocalEngine } = await import('@/lib/services/LocalEngine');
-        const saved = await LocalEngine.cacheGet(ACTIVE_WORKSPACE_CACHE_KEY);
-        if (cancelled) return;
-        if (hydratedRef.current) return;
-        if (saved && typeof saved === 'string' && saved.trim()) {
-          const trimmed = saved.trim();
-          hydratedRef.current = true;
-          lastSetIdRef.current = trimmed;
-          setActiveWorkspaceIdState(trimmed);
-          return;
-        }
-        if (user?.prefs?.activeWorkspaceId && typeof user.prefs.activeWorkspaceId === 'string') {
-          const prefId = (user.prefs.activeWorkspaceId as string).trim();
-          if (prefId) {
-            hydratedRef.current = true;
-            lastSetIdRef.current = prefId;
-            setActiveWorkspaceIdState(prefId);
-            try {
-              await LocalEngine.cacheSet(ACTIVE_WORKSPACE_CACHE_KEY, prefId);
-            } catch {}
-            return;
-          }
-        }
-        hydratedRef.current = true;
-      } catch {
-        hydratedRef.current = true;
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, ACTIVE_WORKSPACE_CACHE_KEY]);
-
-  useEffect(() => {
-    return () => {
-      if (pendingPrefSyncRef.current) clearTimeout(pendingPrefSyncRef.current);
-    };
-  }, []);
-
-  const { updatePreferences } = useAuth();
-
   const setActiveWorkspaceId = useCallback((id: string) => {
     const trimmed = String(id || '').trim();
     if (!trimmed) return;
@@ -574,7 +560,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const previousId = lastSetIdRef.current;
     lastSetIdRef.current = trimmed;
     hydratedRef.current = true;
-    setActiveWorkspaceIdState(trimmed);
+    setActiveWorkspaceIdSynced(trimmed);
+    // Legacy mirror for older readers of the LocalEngine cache.
     void (async () => {
       try {
         const { LocalEngine } = await import('@/lib/services/LocalEngine');
@@ -588,18 +575,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         })
       );
     }
-    if (pendingPrefSyncRef.current) clearTimeout(pendingPrefSyncRef.current);
-    pendingPrefSyncRef.current = setTimeout(async () => {
-      if (user?.$id && typeof updatePreferences === 'function') {
-        try {
-          const { effectiveTierHasPaidAccess } = await import('@/lib/entitlements');
-          if (effectiveTierHasPaidAccess(user?.prefs?.tier)) {
-            await updatePreferences({ activeWorkspaceId: trimmed });
-          }
-        } catch {}
-      }
-    }, 800);
-  }, [ACTIVE_WORKSPACE_CACHE_KEY, user?.$id, user?.prefs?.tier, updatePreferences]);
+  }, [ACTIVE_WORKSPACE_CACHE_KEY, setActiveWorkspaceIdSynced]);
 
   // Immediate hydration from LocalEngine and single background warm for active workspace objects
   useEffect(() => {
@@ -758,20 +734,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [refreshWorkspaces]);
 
   useEffect(() => {
+    if (!workspaceListReadyRef.current) return;
     if (!loadingWorkspaces && workspaces.length > 0 && activeWorkspaceId && activeWorkspaceId !== userId && activeWorkspaceId !== 'guest' && activeWorkspaceId !== 'personal') {
       const exists = workspaces.some((w) => w.id === activeWorkspaceId);
       if (!exists) {
-        setActiveWorkspaceIdState(userId);
         lastSetIdRef.current = userId;
-        void (async () => {
-          try {
-            const { LocalEngine } = await import('@/lib/services/LocalEngine');
-            await LocalEngine.cacheSet(ACTIVE_WORKSPACE_CACHE_KEY, userId);
-          } catch {}
-        })();
+        setActiveWorkspaceIdSynced(userId);
       }
     }
-  }, [loadingWorkspaces, workspaces, activeWorkspaceId, userId, ACTIVE_WORKSPACE_CACHE_KEY]);
+  }, [loadingWorkspaces, workspaces, activeWorkspaceId, userId, setActiveWorkspaceIdSynced]);
 
   const sortedWorkspaces = useMemo(
     () => sortWorkspacesByActive(workspaces, activeWorkspaceId, personalWorkspace.id),

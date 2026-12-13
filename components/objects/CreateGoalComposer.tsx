@@ -22,6 +22,7 @@ import { TypeIntelToggle, TypeIntelGhostLayer } from '@/components/agentic/TypeI
 import { useProUpgrade } from '@/context/ProUpgradeContext';
 import { hasPaidKylrixPlan } from '@/lib/utils';
 import { ulid } from '@/lib/utils/ulid';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 
 const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low'];
 
@@ -64,6 +65,21 @@ export function CreateGoalComposer({
   const { closeSidebar } = useDynamicSidebar();
   const { getCachedData, setCachedData } = useDataNexus();
   const draftKey = `kylrix_goal_compose_draft_${ownerId}`;
+
+  type GoalComposeDraft = {
+    id?: string;
+    title?: string;
+    content?: string;
+    priority?: Priority;
+    dueDate?: string;
+  };
+  const [syncedDraft, setSyncedDraft] = useUserSyncState<GoalComposeDraft | null>(
+    ownerId === 'guest' ? null : ownerId,
+    'draft.goal',
+    null,
+    { debounceMs: 450 },
+  );
+  const syncedDraftAppliedRef = useRef(false);
 
   const [content, setContent] = useState(initialContent?.content || '');
   const [title, setTitle] = useState(initialContent?.title || '');
@@ -203,6 +219,38 @@ export function CreateGoalComposer({
       });
     }
   }, [content, title, priority, dueDate, resolvedId, draftKey, setCachedData, draftHydrated]);
+
+  // Mirror the in-progress goal into shared user state so another device (or a
+  // reload) resumes exactly where typing stopped.
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const activeId = liveIdRef.current || resolvedId;
+    const hasDraft = Boolean(content.trim() || title.trim() || dueDate.trim());
+    setSyncedDraft(
+      hasDraft
+        ? { id: activeId, title, content, priority, dueDate }
+        : null,
+    );
+  }, [content, title, priority, dueDate, resolvedId, draftHydrated, setSyncedDraft]);
+
+  useEffect(() => {
+    if (syncedDraftAppliedRef.current || !syncedDraft) return;
+    if (initialContent?.content !== undefined) return;
+    syncedDraftAppliedRef.current = true;
+    if (syncedDraft.id && !liveIdRef.current) {
+      liveIdRef.current = syncedDraft.id;
+      setResolvedId(syncedDraft.id);
+    }
+    if (!content && syncedDraft.content) setContent(syncedDraft.content);
+    if (!title && syncedDraft.title) {
+      setTitle(syncedDraft.title);
+      setIsTitleManuallyEdited(true);
+    }
+    if (syncedDraft.priority) setPriority(syncedDraft.priority);
+    if (!dueDate && syncedDraft.dueDate) setDueDate(syncedDraft.dueDate);
+    // Applied once; local edits afterwards win.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncedDraft]);
 
   useEffect(() => {
     if (isTitleManuallyEdited) return;
@@ -383,7 +431,9 @@ export function CreateGoalComposer({
     setResolvedId(undefined);
     liveIdRef.current = undefined;
     setCachedData(draftKey, null);
-  }, [draftKey, setCachedData]);
+    setSyncedDraft(null);
+    syncedDraftAppliedRef.current = false;
+  }, [draftKey, setCachedData, setSyncedDraft]);
 
   const handleClearAll = useCallback(() => {
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);

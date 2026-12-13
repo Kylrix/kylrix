@@ -76,31 +76,40 @@ const DEFAULT_LAYOUTS: Record<string, PanelType[]> = {
   '/send': ['stash'],
 };
 
-import { getSettings, updateSettings, createSettings } from '@/lib/data';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
+
+const EMPTY_PAGE_STATE: PageState = {
+  activeDetail: null,
+  scrollPositions: {},
+  activeDrawers: {},
+  routePaths: {},
+  extra: {},
+};
 
 export function SectionProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [activeDetail, setActiveDetail] = useState<ActiveDetail | null>(null);
   const { user } = useAuth();
 
-  const [pageState, setPageState] = useState<PageState>({
-    activeDetail: null,
-    scrollPositions: {},
-    activeDrawers: {},
-    routePaths: {},
-    extra: {},
-  });
+  // Navigation state (open object, drawers, scroll) is shared live across
+  // devices; local cache paints first, server copy reconciles after mount.
+  const [pageState, setPageState] = useUserSyncState<PageState>(
+    user?.$id,
+    'navigation.page-state',
+    EMPTY_PAGE_STATE,
+    { debounceMs: 700 },
+  );
 
   const updatePageState = useCallback((updater: Partial<PageState> | ((prev: PageState) => PageState)) => {
     setPageState(prev => (typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }));
-  }, []);
+  }, [setPageState]);
 
   const persistScrollPosition = useCallback((key: string, scrollY: number) => {
     setPageState(prev => ({
       ...prev,
       scrollPositions: { ...prev.scrollPositions, [key]: scrollY },
     }));
-  }, []);
+  }, [setPageState]);
 
   const getScrollPosition = useCallback((key: string) => {
     return pageState.scrollPositions[key] || 0;
@@ -111,83 +120,16 @@ export function SectionProvider({ children }: { children: React.ReactNode }) {
     updatePageState({ activeDetail: detail });
   }, [updatePageState]);
 
-  // Sync cloud pageState to local state when user logs in
+  // Mirror the stored navigation state into the rendered detail track. Secrets
+  // live in the canonical right rail now; never restore a stale 'secret' detail.
   useEffect(() => {
-    if (!user?.$id) return;
-
-    const loadCloudState = async () => {
-      try {
-        const userId = user.$id;
-        const row = await getSettings(userId);
-        if (row && row.settings) {
-          const config = JSON.parse(row.settings);
-          if (config.pageState) {
-            // Secret details live in the canonical right rail now; never restore a
-            // stale 'secret' detail into the legacy grid track.
-            const staleSecret = config.pageState.activeDetail?.type === 'secret';
-            setPageState(prev => {
-              const merged = {
-                ...prev,
-                ...config.pageState,
-                ...(staleSecret ? { activeDetail: null } : {}),
-                scrollPositions: { ...prev.scrollPositions, ...config.pageState.scrollPositions },
-                activeDrawers: { ...prev.activeDrawers, ...config.pageState.activeDrawers },
-                routePaths: { ...prev.routePaths, ...config.pageState.routePaths },
-                extra: { ...prev.extra, ...config.pageState.extra },
-              };
-              return merged;
-            });
-            if (config.pageState.activeDetail && !staleSecret) {
-              setActiveDetail(config.pageState.activeDetail);
-            }
-          }
-        }
-      } catch (_err) {
-        // Safe to ignore
-      }
-    };
-    loadCloudState();
-  }, [user?.$id]);
-
-  // Debounced cloud sync of pageState
-  useEffect(() => {
-    if (!user?.$id) return;
-
-    const handler = setTimeout(async () => {
-      try {
-        const userId = user.$id;
-        let existingConfig: any = {};
-        try {
-          const row = await getSettings(userId);
-          existingConfig = row.settings ? JSON.parse(row.settings) : {};
-        } catch {
-          // Row doesn't exist
-        }
-
-        existingConfig.pageState = pageState;
-
-        try {
-          await updateSettings(userId, { settings: JSON.stringify(existingConfig) });
-        } catch {
-          await createSettings({
-            userId,
-            settings: JSON.stringify(existingConfig)
-          });
-        }
-      } catch (err) {
-        console.error('Failed to sync page state to cloud:', err);
-      }
-    }, 1500);
-
-    return () => clearTimeout(handler);
-  }, [pageState, user?.$id]);
-
-  // Restore initial active detail on mount
-  useEffect(() => {
-    if (pageState.activeDetail) {
-      setActiveDetail(pageState.activeDetail);
+    const detail = pageState.activeDetail;
+    if (!detail || detail.type === 'secret') {
+      setActiveDetail(null);
+      return;
     }
-  }, []);
+    setActiveDetail(detail);
+  }, [pageState.activeDetail]);
   
   const [overrides, setOverrides] = useState<Record<string, Partial<SectionConfig>>>({});
 

@@ -1,0 +1,44 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useAuth } from '@/context/auth/AuthContext';
+import { useTheme } from '@/lib/theme-context';
+import { LocalEngine } from '@/lib/services/LocalEngine';
+import { partyRealtime } from '@/lib/realtime/partykit';
+import { getUserPreferencesAction } from '@/lib/actions/user-settings';
+
+/**
+ * Keeps the shared preference document (theme, notifications, feature flags)
+ * hot on every device: one fetch after sign-in, then live updates from the
+ * user room whenever another device saves a preference.
+ */
+export function UserPreferencesSync({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const { setTheme } = useTheme();
+  const userId = user?.$id;
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void (async () => {
+      const prefs = await getUserPreferencesAction().catch(() => null);
+      if (cancelled || !prefs || typeof prefs !== 'object') return;
+      void LocalEngine.cacheSet('kylrix_user_prefs_cache', prefs);
+      if (typeof prefs.theme === 'string') void setTheme(prefs.theme);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, setTheme]);
+
+  useEffect(() => {
+    return partyRealtime.subscribe('user_settings', (event: any) => {
+      const prefs = event?.payload?.prefs;
+      if (!prefs || typeof prefs !== 'object') return;
+      void LocalEngine.cacheSet('kylrix_user_prefs_cache', prefs);
+      if (typeof prefs.theme === 'string') void setTheme(prefs.theme);
+    });
+  }, [setTheme]);
+
+  return <>{children}</>;
+}

@@ -44,6 +44,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | Skill | Description |
 |---|---|
 | `sync` | Canonical offline-first sync engine: RxDB/IndexedDB substrate (LocalEngine), autonomic sync queue, local-copy merge reconciliation, and read-through caching. |
+| `user-sync` | Cross-device user config/state (`user_sync_state`): active workspace, open object/navigation, sidebar memory, agentic session, typed drafts, search history, live preferences. |
 | `storage` | No file uploads/storage buckets/avatars exist. Rules for keeping attachments and voice notes removed; object linking and data import are the only allowed file-like flows. |
 | `data-transfer` | Universal export/import format (`kylrix-export` v1), category-selective export, opportunistic client-side decryption, encrypted round-trip import, markdown + dependency-free ZIP import, API/MCP export surface. |
 

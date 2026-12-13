@@ -542,6 +542,19 @@ CREATE TABLE notifications (
     created_at TEXT
   );
 
+-- Cross-device user state: active workspace/section, open object, drafts,
+-- search history, active agent session and any other UI preference. Values are
+-- JSON strings; readers treat a missing row as "unset".
+CREATE TABLE user_sync_state (
+  user_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+
+CREATE INDEX idx_user_sync_updated ON user_sync_state (user_id, updated_at);
+
 CREATE TABLE oauth_access_token (
     id TEXT PRIMARY KEY,
     token TEXT UNIQUE,

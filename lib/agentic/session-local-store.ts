@@ -107,6 +107,82 @@ function activeSessionsKey(userId: string) {
   return `f_agent_active_sessions_${userId}`;
 }
 
+const ACTIVE_SESSIONS_SYNC_KEY = 'agentic.active-sessions';
+const hydratedActiveSessionUsers = new Map<string, Promise<void>>();
+const activeSessionRealtimeUsers = new Set<string>();
+
+async function readActiveSessionMap(userId: string): Promise<Record<string, string | null>> {
+  const { LocalEngine } = await import('@/lib/services/LocalEngine');
+  return (await LocalEngine.cacheGet<Record<string, string | null>>(activeSessionsKey(userId))) || {};
+}
+
+async function writeActiveSessionMap(
+  userId: string,
+  map: Record<string, string | null>,
+): Promise<void> {
+  const { LocalEngine } = await import('@/lib/services/LocalEngine');
+  await LocalEngine.cacheSet(activeSessionsKey(userId), map);
+  if (Object.prototype.hasOwnProperty.call(map, 'personal')) {
+    await LocalEngine.cacheSet(activeSessionKey(userId), map.personal ?? null);
+  }
+  emit();
+}
+
+function ensureActiveSessionRealtime(userId: string): void {
+  if (activeSessionRealtimeUsers.has(userId)) return;
+  activeSessionRealtimeUsers.add(userId);
+  void import('@/lib/sync/user-sync-client').then(({ subscribeSyncedKey }) => {
+    subscribeSyncedKey(userId, ACTIVE_SESSIONS_SYNC_KEY, (next) => {
+      if (!next || typeof next !== 'object') return;
+      void (async () => {
+        const current = await readActiveSessionMap(userId);
+        const merged = { ...current, ...(next as Record<string, string | null>) };
+        if (JSON.stringify(merged) !== JSON.stringify(current)) {
+          await writeActiveSessionMap(userId, merged);
+        }
+      })().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
+/** Pull the last-active session per workspace from the shared user state once. */
+async function hydrateActiveSessionsRemote(userId: string): Promise<void> {
+  if (!hydratedActiveSessionUsers.has(userId)) {
+    hydratedActiveSessionUsers.set(
+      userId,
+      (async () => {
+        try {
+          const { fetchSyncedValue } = await import('@/lib/sync/user-sync-client');
+          const local = await readActiveSessionMap(userId);
+          const remote = await fetchSyncedValue<Record<string, string | null>>(
+            userId,
+            ACTIVE_SESSIONS_SYNC_KEY,
+          );
+          if (remote.value && typeof remote.value === 'object') {
+            // The shared map wins, except for scopes the user changed on this
+            // device while the request was in flight.
+            const current = await readActiveSessionMap(userId);
+            const merged = { ...remote.value, ...current };
+            for (const scope of Object.keys(local)) {
+              if (current[scope] === local[scope]) {
+                merged[scope] = (remote.value as Record<string, string | null>)[scope] ?? merged[scope];
+              }
+            }
+            if (JSON.stringify(merged) !== JSON.stringify(current)) {
+              await writeActiveSessionMap(userId, merged);
+            }
+          }
+        } catch {
+          /* offline — local map still wins until the next sync */
+        } finally {
+          ensureActiveSessionRealtime(userId);
+        }
+      })(),
+    );
+  }
+  await hydratedActiveSessionUsers.get(userId);
+}
+
 /** Deterministic Moments voice-twin session id (instant local fetch). */
 export function momentDoppelgangerSessionId(userId: string): string {
   return `moment_doppelganger_${userId}`;
@@ -203,6 +279,10 @@ export const AgenticSessionLocalStore = {
     workspace?: SessionScopeWorkspace): Promise<void> {
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
     const scope = agentSessionScope(workspace);
+    if (!hydratedActiveSessionUsers.has(userId)) {
+      hydratedActiveSessionUsers.set(userId, Promise.resolve());
+    }
+    ensureActiveSessionRealtime(userId);
     const map =
       (await LocalEngine.cacheGet<Record<string, string | null>>(activeSessionsKey(userId))) || {};
     map[scope] = sessionId;
@@ -211,11 +291,16 @@ export const AgenticSessionLocalStore = {
       await LocalEngine.cacheSet(activeSessionKey(userId), sessionId);
     }
     emit();
+    // Mirror the whole per-workspace map so other devices resume the same chat.
+    void import('@/lib/sync/user-sync-client')
+      .then(({ pushSyncedValue }) => pushSyncedValue(userId, ACTIVE_SESSIONS_SYNC_KEY, map))
+      .catch(() => {});
   },
 
   async getActiveSessionId(
     userId: string,
     workspace?: SessionScopeWorkspace): Promise<string | null> {
+    await hydrateActiveSessionsRemote(userId);
     const { LocalEngine } = await import('@/lib/services/LocalEngine');
     const scope = agentSessionScope(workspace);
     const map =

@@ -71,6 +71,20 @@ export async function updateUserPreferencesAction(
     console.warn('[updateUserPreferencesAction] Turso save warning:', err.message);
   }
 
+  // Push the merged preference document to the user's other devices/tabs.
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    await broadcastRealtimeEvent({
+      tableId: 'user_settings',
+      rowId: `settings-${actor.$id}`,
+      action: 'update',
+      userId: actor.$id,
+      payload: { userId: actor.$id, prefs: merged, updatedAt: new Date().toISOString() },
+    });
+  } catch {
+    /* realtime is best-effort */
+  }
+
   return { success: true, prefs: merged };
 }
 

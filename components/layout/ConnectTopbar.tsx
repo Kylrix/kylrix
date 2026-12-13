@@ -23,6 +23,7 @@ import {
 import { isFlowPath } from '@/lib/routing/app-paths';
 import { FlowContributionHost } from '@/components/flows/FlowContributionHost';
 import { searchLocalEngine, type GlobalResult } from '@/lib/search/globalLocalSearch';
+import { useUserSyncState } from '@/lib/sync/use-user-sync';
 import {
   Terminal,
   Copy as CopyIcon,
@@ -186,6 +187,28 @@ export default function ConnectTopbar({
   const [searchShortcutsView, setSearchShortcutsView] = useState(false);
   const [onPageResults, setOnPageResults] = useState<PageMatch[]>([]);
 
+  const [searchHistory, setSearchHistory] = useUserSyncState<string[]>(
+    user?.$id,
+    'search.history',
+    [],
+    { debounceMs: 600 },
+  );
+  const lastRecordedSearchRef = useRef('');
+
+  const recordSearchQuery = useCallback(
+    (raw: string) => {
+      const query = raw.trim();
+      if (query.length < 2) return;
+      if (query.toLowerCase() === lastRecordedSearchRef.current.toLowerCase()) return;
+      lastRecordedSearchRef.current = query;
+      setSearchHistory((prev) => {
+        const withoutDuplicate = prev.filter((item) => item.toLowerCase() !== query.toLowerCase());
+        return [query, ...withoutDuplicate].slice(0, 30);
+      });
+    },
+    [setSearchHistory],
+  );
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery);
@@ -202,6 +225,15 @@ export default function ConnectTopbar({
     const matches = searchOnPage(query);
     setOnPageResults(matches);
   }, [debouncedSearchQuery]);
+
+  // A stable query is worth remembering: aggressive, but deduped and capped.
+  useEffect(() => {
+    if (!searchOpen) return;
+    const query = debouncedSearchQuery.trim();
+    if (query.length < 2) return;
+    const timer = setTimeout(() => recordSearchQuery(query), 1200);
+    return () => clearTimeout(timer);
+  }, [debouncedSearchQuery, searchOpen, recordSearchQuery]);
 
   const [localTags, setLocalTags] = useState<any[]>([]);
   const [localTrash, setLocalTrash] = useState<any[]>([]);
@@ -944,6 +976,43 @@ export default function ConnectTopbar({
             </Box>
           ) : !hasQuery ? (
             <>
+              {searchHistory.length > 0 && (
+                <Box sx={{ display: 'grid', gap: 1 }}>
+                  <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
+                    Recent searches
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {searchHistory.slice(0, 8).map((query) => (
+                      <Box
+                        key={query}
+                        component="button"
+                        onClick={() => {
+                          setSearchQuery(query);
+                          searchInputRef.current?.focus?.();
+                        }}
+                        sx={{
+                          px: 1.5,
+                          py: 0.75,
+                          borderRadius: '999px',
+                          bgcolor: '#161412',
+                          border: '1px solid rgba(255,255,255,0.1)',
+                          color: '#fff',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          maxWidth: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          '&:hover': { bgcolor: '#1C1917', borderColor: 'rgba(255,255,255,0.24)' },
+                        }}
+                      >
+                        {query}
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+              )}
               {/* Keyboard shortcuts — top so keys are easy to find */}
               <Box sx={{ display: 'grid', gap: 1 }}>
                 <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', px: 0.25 }}>
@@ -1643,6 +1712,7 @@ export default function ConnectTopbar({
             }
             if (!isDesktop || event.key !== 'Enter' || !searchQuery.trim()) return;
             const query = searchQuery.trim();
+            recordSearchQuery(query);
             if (typeof window !== 'undefined') {
               const words = query.toLowerCase().match(/\b[a-z0-9]{3,}\b/g) || [];
               if (words.length) {

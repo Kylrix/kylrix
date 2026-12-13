@@ -13,6 +13,7 @@ import { account } from '@/lib/data';
 import { useTheme } from '@/lib/theme-context';
 import { useDevMode } from '@/lib/dev-mode';
 import { LocalEngine } from '@/lib/services/LocalEngine';
+import { partyRealtime } from '@/lib/realtime/partykit';
 import { toast } from 'react-hot-toast';
 
 interface KylrixPrefs {
@@ -127,6 +128,28 @@ export default function PreferencesManager({ onSave }: { onSave?: () => void }) 
   useEffect(() => {
     void loadPreferences();
   }, [loadPreferences]);
+
+  // Preferences changed on another device apply here without a refresh.
+  useEffect(() => {
+    return partyRealtime.subscribe('user_settings', (event: any) => {
+      const incoming = event?.payload?.prefs;
+      if (!incoming || typeof incoming !== 'object') return;
+      setAllPrefs(incoming);
+      setPrefs({
+        theme: (incoming.theme as any) || 'system',
+        demo_mode: Boolean(incoming.demo_mode),
+        compact_density: Boolean(incoming.compact_density),
+        smartSystemHistory: incoming.smartSystemHistory !== false,
+        sound_effects: incoming.sound_effects !== false,
+        haptic_feedback: incoming.haptic_feedback !== false,
+        emailNotifications: incoming.emailNotifications !== false,
+        sessionReminders: incoming.sessionReminders !== false,
+        marketingEmails: Boolean(incoming.marketingEmails),
+      });
+      void LocalEngine.cacheSet('kylrix_user_prefs_cache', incoming);
+      if (incoming.theme) void setTheme(incoming.theme);
+    });
+  }, [setTheme]);
 
   const updatePreference = async (key: keyof KylrixPrefs, value: any) => {
     const updatedUIPrefs = { ...prefs, [key]: value };
