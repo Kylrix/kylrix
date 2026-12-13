@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { Check, Monitor, Moon, Sun, UserPlus, X } from 'lucide-react'
+import { Check, Download, Monitor, Moon, Sun, Upload, UserPlus, X } from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
@@ -9,6 +9,8 @@ import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
 import { applyTheme, readThemeChoice } from '../lib/theme'
+import type { ImportSummary } from '../server/data-transfer'
+import { exportAccountData, importAccountData } from '../server/data-transfer'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -112,6 +114,15 @@ function SettingsPage() {
               )
             })}
           </div>
+        </section>
+
+        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Data</h2>
+          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+            Export everything as JSON, or bring a previous export back in. Vault and TOTP
+            entries stay encrypted; unlock them with your master password after importing.
+          </p>
+          <DataTransfer signedIn={Boolean(user)} />
         </section>
 
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
@@ -357,6 +368,102 @@ function WorkspaceMembers({
       )}
 
       {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
+    </div>
+  )
+}
+
+function DataTransfer({ signedIn }: { signedIn: boolean }) {
+  const [busy, setBusy] = useState<'export' | 'import' | null>(null)
+  const [summary, setSummary] = useState<ImportSummary | null>(null)
+  const [imported, setImported] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const doExport = async () => {
+    if (busy || !signedIn) return
+    setBusy('export')
+    setError(null)
+    try {
+      const payload = await exportAccountData()
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `kylrix-export-${payload.exportedAt.slice(0, 10)}.json`
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not export your data')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doImport = async (file: File) => {
+    if (busy || !signedIn) return
+    setBusy('import')
+    setError(null)
+    setSummary(null)
+    setImported(false)
+    try {
+      const text = await file.text()
+      const parsed: unknown = JSON.parse(text)
+      const result = await importAccountData({ data: { payload: parsed } })
+      setSummary(result)
+      setImported(true)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not import that file')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="mt-3 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void doExport()}
+          disabled={busy !== null || !signedIn}
+          className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+        >
+          <Download size={15} />
+          {busy === 'export' ? 'Exporting…' : 'Export'}
+        </button>
+        <label
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] ${
+            busy !== null || !signedIn ? 'pointer-events-none opacity-50' : ''
+          }`}
+        >
+          <Upload size={15} />
+          {busy === 'import' ? 'Importing…' : 'Import'}
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void doImport(file)
+            }}
+          />
+        </label>
+        {!signedIn && (
+          <span className="text-xs text-[var(--ob-text-subtle)]">Sign in to transfer data.</span>
+        )}
+      </div>
+
+      {imported && summary && (
+        <p className="text-xs text-[var(--ob-success)]">
+          Imported{' '}
+          {Object.entries(summary)
+            .filter(([, value]) => value.imported > 0)
+            .map(([key, value]) => `${value.imported} ${key}`)
+            .join(', ') || 'nothing new'}
+          .
+        </p>
+      )}
+
+      {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
     </div>
   )
 }
