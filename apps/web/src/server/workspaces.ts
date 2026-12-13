@@ -97,3 +97,40 @@ export async function canWriteToWorkspace(userId: string, workspaceId: string): 
     .limit(1)
   return member.length > 0
 }
+
+export const createWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: { name?: string; description?: string }) => ({
+    name: String(input.name ?? '').trim().slice(0, 120),
+    description: String(input.description ?? '').trim().slice(0, 500),
+  }))
+  .handler(async ({ data }): Promise<{ id: string; name: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create a workspace')
+    if (!data.name) throw new Error('Give the workspace a name')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+
+    await db.insert(workspaces).values({
+      id,
+      creatorId: userId,
+      ownerId: userId,
+      name: data.name,
+      description: data.description,
+      isPublic: false,
+      isAgentic: false,
+      isLocked: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    await db.insert(workspaceMembers).values({
+      id: crypto.randomUUID(),
+      workspaceId: id,
+      userId,
+      role: 'owner',
+      createdAt: now,
+    })
+
+    return { id, name: data.name }
+  })
