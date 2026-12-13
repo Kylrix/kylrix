@@ -1877,7 +1877,31 @@ export async function apiAppendHarnessMirror(
   if (!session) throw new ApiError(404, 'Session not found')
   if (!session.harness) throw new ApiError(400, 'Not a harness session')
 
-  const content = str(body.content, 12_000) || str(body.prompt, 12_000) || str(body.response, 12_000)
+  const transcript = body.transcript
+  const transcriptText =
+    typeof transcript === 'string'
+      ? transcript
+      : Array.isArray(transcript)
+        ? transcript
+            .map((entry) => {
+              if (typeof entry === 'string') return entry
+              if (entry && typeof entry === 'object') {
+                const record = entry as Record<string, unknown>
+                const text = typeof record.content === 'string' ? record.content : ''
+                const role = typeof record.role === 'string' ? `${record.role}: ` : ''
+                return text ? `${role}${text}` : JSON.stringify(record)
+              }
+              return ''
+            })
+            .filter(Boolean)
+            .join('\n')
+        : ''
+  const content =
+    str(body.content, 12_000) ||
+    str(body.prompt, 12_000) ||
+    str(body.response, 12_000) ||
+    str(transcriptText, 12_000) ||
+    str(body.log, 12_000)
   const toolCalls = body.toolCalls ?? body.tool_calls ?? null
   if (!content.trim() && !toolCalls) throw new ApiError(400, 'content or toolCalls required')
 
@@ -2291,7 +2315,7 @@ async function conversationAccess(userId: string, conversationId: string): Promi
   return owned.length > 0
 }
 
-export async function apiListChats(userId: string) {
+export async function apiListChats(userId: string, opts: { limit?: number } = {}) {
   const memberships = await db
     .select({ conversationId: conversationMembers.conversationId })
     .from(conversationMembers)
@@ -2306,7 +2330,7 @@ export async function apiListChats(userId: string) {
     .from(conversations)
     .where(and(scope, eq(conversations.isDeleted, false)))
     .orderBy(desc(conversations.lastMessageAt))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => ({
     id: row.id,
     name: row.title || row.name || 'Chat',
@@ -2322,6 +2346,7 @@ export async function apiListChatMessages(
   userId: string,
   conversationId: string,
   channelId?: string | null,
+  limit?: number,
 ) {
   if (!(await conversationAccess(userId, conversationId))) {
     throw new ApiError(404, 'Conversation not found')
@@ -2333,7 +2358,7 @@ export async function apiListChatMessages(
     .from(messages)
     .where(and(...filters))
     .orderBy(desc(messages.createdAt))
-    .limit(200)
+    .limit(boundedLimit(limit))
   return rows.reverse().map((row) => ({
     id: row.id,
     senderId: row.senderId,
@@ -2684,8 +2709,8 @@ function normalizeFlowSteps(raw: unknown): { name: string; description: string }
   return output
 }
 
-export async function apiListFlows(userId: string) {
-  return listFlowsForUser(userId)
+export async function apiListFlows(userId: string, opts: { limit?: number } = {}) {
+  return listFlowsForUser(userId, opts.limit)
 }
 
 export async function apiGetFlow(userId: string, id: string) {
@@ -2812,13 +2837,13 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
   return { ...base, issuer: 'Encrypted Code', accountName: null, url: null, dek }
 }
 
-export async function apiListTotp(userId: string, opts?: TotpReadOptions) {
+export async function apiListTotp(userId: string, opts?: TotpReadOptions & { limit?: number }) {
   const rows = await db
     .select()
     .from(totpSecrets)
     .where(eq(totpSecrets.userId, userId))
     .orderBy(desc(totpSecrets.createdAt))
-    .limit(200)
+    .limit(boundedLimit(opts?.limit))
   return Promise.all(rows.map((row) => totpViewAsync(row, opts)))
 }
 

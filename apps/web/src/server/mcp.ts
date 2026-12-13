@@ -326,8 +326,9 @@ const TOOLS: ToolDef[] = [
     description: 'List your automations and flows.',
     resource: 'flows',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListFlows(auth.userId),
+    inputSchema: { type: 'object', properties: { limit: numberProp('Maximum flows to return') } },
+    run: (auth, args) =>
+      apiListFlows(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }),
   },
   {
     name: 'create_flow',
@@ -424,8 +425,9 @@ const TOOLS: ToolDef[] = [
     description: 'List trashed ideas, goals, events, forms, and vault items.',
     resource: 'trash',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => listTrashForUser(auth.userId),
+    inputSchema: { type: 'object', properties: { limit: numberProp('Maximum items to return') } },
+    run: (auth, args) =>
+      listTrashForUser(auth.userId, typeof args.limit === 'number' ? args.limit : undefined),
   },
   {
     name: 'restore_trash_item',
@@ -468,8 +470,9 @@ const TOOLS: ToolDef[] = [
     description: 'List sealed authenticator (TOTP) entries.',
     resource: 'vault',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListTotp(auth.userId),
+    inputSchema: { type: 'object', properties: { limit: numberProp('Maximum entries to return') } },
+    run: (auth, args) =>
+      apiListTotp(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }),
   },
   {
     name: 'list_vault_items',

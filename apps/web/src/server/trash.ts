@@ -25,7 +25,8 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
+export async function listTrashForUser(userId: string, limit = 200): Promise<TrashItem[]> {
+  const perKind = Math.min(200, Math.max(1, limit))
   const items: TrashItem[] = []
 
   const ideaRows = await db
@@ -33,7 +34,7 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     .from(ideas)
     .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, true)))
     .orderBy(desc(ideas.updatedAt))
-    .limit(200)
+    .limit(perKind)
   for (const row of ideaRows) {
     items.push({
       kind: 'idea',
@@ -48,7 +49,7 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     .from(goals)
     .where(and(eq(goals.userId, userId), eq(goals.isTrashed, true)))
     .orderBy(desc(goals.updatedAt))
-    .limit(200)
+    .limit(perKind)
   for (const row of goalRows) {
     items.push({
       kind: 'goal',
@@ -63,7 +64,7 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     .from(events)
     .where(and(eq(events.creatorId, userId), or(eq(events.isTrash, true), eq(events.isDeleted, true))))
     .orderBy(desc(events.updatedAt))
-    .limit(200)
+    .limit(perKind)
   for (const row of eventRows) {
     items.push({
       kind: 'event',
@@ -78,7 +79,7 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     .from(forms)
     .where(and(eq(forms.userId, userId), eq(forms.isTrash, true)))
     .orderBy(desc(forms.updatedAt))
-    .limit(200)
+    .limit(perKind)
   for (const row of formRows) {
     items.push({
       kind: 'form',
@@ -98,7 +99,7 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     .from(vaultItems)
     .where(and(eq(vaultItems.userId, userId), eq(vaultItems.isTrashed, true)))
     .orderBy(desc(vaultItems.updatedAt))
-    .limit(200)
+    .limit(perKind)
   for (const row of vaultRows) {
     items.push({
       kind: 'vault',
@@ -108,7 +109,9 @@ export async function listTrashForUser(userId: string): Promise<TrashItem[]> {
     })
   }
 
-  return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+  return items
+    .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+    .slice(0, perKind)
 }
 
 export const listTrash = createServerFn({ method: 'GET' }).handler(

@@ -482,7 +482,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'chats') {
       if (!id && method === 'GET') {
         requireScope(auth, 'chats', 'read')
-        return json(await apiListChats(auth.userId))
+        const limitParam = Number(new URL(request.url).searchParams.get('limit'))
+        return json(
+          await apiListChats(auth.userId, {
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'chats', 'write')
@@ -494,8 +499,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'messages' && method === 'GET') {
         requireScope(auth, 'chats', 'read')
-        const channelId = new URL(request.url).searchParams.get('channelId') ?? undefined
-        return json(await apiListChatMessages(auth.userId, id, channelId))
+        const url = new URL(request.url)
+        const channelId = url.searchParams.get('channelId') ?? undefined
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListChatMessages(
+            auth.userId,
+            id,
+            channelId,
+            Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          ),
+        )
       }
       if (id && segments[2] === 'messages' && method === 'POST') {
         requireScope(auth, 'chats', 'write')
@@ -656,7 +670,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'flows') {
       if (!id && method === 'GET') {
         requireScope(auth, 'flows', 'read')
-        return json(await apiListFlows(auth.userId))
+        const limitParam = Number(new URL(request.url).searchParams.get('limit'))
+        return json(
+          await apiListFlows(auth.userId, {
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'flows', 'write')
@@ -759,9 +778,16 @@ async function handle(request: Request, method: string, splat: string): Promise<
       const mek = resolveMek(request.headers.get('x-mek'))
       const sealed = url.searchParams.get('sealed') === '1' || url.searchParams.get('sealed') === 'true'
       const workspaceId = url.searchParams.get('workspaceId') ?? undefined
+      const limitParam = Number(url.searchParams.get('limit'))
       if (!id && method === 'GET') {
         requireScope(auth, 'vault', 'read')
-        return json(await apiListTotp(auth.userId, { mek, sealed }))
+        return json(
+          await apiListTotp(auth.userId, {
+            mek,
+            sealed,
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'vault', 'write')
@@ -784,7 +810,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'trash') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'trash', 'read')
-        return json(await listTrashForUser(auth.userId))
+        const limitParam = Number(new URL(request.url).searchParams.get('limit'))
+        return json(
+          await listTrashForUser(
+            auth.userId,
+            Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          ),
+        )
       }
       if (method === 'POST' && (id === 'restore' || id === 'purge')) {
         requireScope(auth, 'trash', 'write')

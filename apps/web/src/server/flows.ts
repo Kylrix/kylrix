@@ -43,7 +43,7 @@ export const listFlows = createServerFn({ method: 'GET' }).handler(async (): Pro
   return listFlowsForUser(userId)
 })
 
-export async function listFlowsForUser(userId: string): Promise<Flow[]> {
+export async function listFlowsForUser(userId: string, limit?: number): Promise<Flow[]> {
   const rows = await db
     .select({
       id: workflows.id,
@@ -62,7 +62,11 @@ export async function listFlowsForUser(userId: string): Promise<Flow[]> {
     .from(workflows)
     .where(eq(workflows.ownerId, userId))
     .orderBy(desc(workflows.updatedAt))
-    .limit(LIST_LIMIT)
+    .limit(
+      typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+        ? Math.min(LIST_LIMIT, Math.floor(limit))
+        : LIST_LIMIT,
+    )
 
   return rows.map((row) => ({
     id: row.id,
