@@ -121,7 +121,7 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-function normalizeScopes(raw: unknown): PatScope[] {
+export function normalizeScopes(raw: unknown): PatScope[] {
   const value = Array.isArray(raw) ? raw : typeof raw === 'string' ? safeParseArray(raw) : []
   if (
     value.some((scope) => {

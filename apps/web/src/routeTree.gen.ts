@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
+import { Route as PairRouteImport } from './routes/pair'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
@@ -30,6 +31,7 @@ import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
+import { Route as PairCodeRouteImport } from './routes/pair.$code'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
@@ -55,6 +57,11 @@ const AppRoute = AppRouteImport.update({
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PairRoute = PairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -152,6 +159,11 @@ const NoteIdRoute = NoteIdRouteImport.update({
   path: '/note/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PairCodeRoute = PairCodeRouteImport.update({
+  id: '/$code',
+  path: '/$code',
+  getParentRoute: () => PairRoute,
+} as any)
 const UUsernameRoute = UUsernameRouteImport.update({
   id: '/u/$username',
   path: '/u/$username',
@@ -241,6 +253,7 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/docs': typeof DocsRoute
+  '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
@@ -259,6 +272,7 @@ export interface FileRoutesByFullPath {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
@@ -279,6 +293,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
+  '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/inbox': typeof AppInboxRoute
@@ -293,6 +308,7 @@ export interface FileRoutesByTo {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
@@ -316,6 +332,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/docs': typeof DocsRoute
+  '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
@@ -334,6 +351,7 @@ export interface FileRoutesById {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/_app/': typeof AppIndexRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
@@ -358,6 +376,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/docs'
+    | '/pair'
     | '/sign-in'
     | '/events'
     | '/flows'
@@ -376,6 +395,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/pair/$code'
     | '/u/$username'
     | '/agents/$id'
     | '/chats/$id'
@@ -396,6 +416,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/docs'
+    | '/pair'
     | '/sign-in'
     | '/flows'
     | '/inbox'
@@ -410,6 +431,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/pair/$code'
     | '/u/$username'
     | '/'
     | '/agents/$id'
@@ -432,6 +454,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/docs'
+    | '/pair'
     | '/sign-in'
     | '/_app/events'
     | '/_app/flows'
@@ -450,6 +473,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/pair/$code'
     | '/u/$username'
     | '/_app/'
     | '/_app/agents/$id'
@@ -473,6 +497,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRoute
+  PairRoute: typeof PairRouteWithChildren
   SignInRoute: typeof SignInRoute
   ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
@@ -500,6 +525,13 @@ declare module '@tanstack/react-router' {
       path: '/docs'
       fullPath: '/docs'
       preLoaderRoute: typeof DocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pair': {
+      id: '/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -634,6 +666,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/note/$id'
       preLoaderRoute: typeof NoteIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/pair/$code': {
+      id: '/pair/$code'
+      path: '/$code'
+      fullPath: '/pair/$code'
+      preLoaderRoute: typeof PairCodeRouteImport
+      parentRoute: typeof PairRoute
     }
     '/u/$username': {
       id: '/u/$username'
@@ -865,9 +904,20 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface PairRouteChildren {
+  PairCodeRoute: typeof PairCodeRoute
+}
+
+const PairRouteChildren: PairRouteChildren = {
+  PairCodeRoute: PairCodeRoute,
+}
+
+const PairRouteWithChildren = PairRoute._addFileChildren(PairRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRoute,
+  PairRoute: PairRouteWithChildren,
   SignInRoute: SignInRoute,
   ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,

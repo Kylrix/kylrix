@@ -102,6 +102,13 @@ import {
   verifyBearer,
 } from '../../../server/pats'
 import {
+  decidePairing,
+  exchangePairingDeviceCode,
+  lookupPairingByUserCode,
+  requestPairing,
+} from '../../../server/pairing'
+import { auth as betterAuth } from '../../../server/auth'
+import {
   isTrashKind,
   listTrashForUser,
   purgeTrashItemForUser,
@@ -250,6 +257,95 @@ async function handle(request: Request, method: string, splat: string): Promise<
     } catch (error) {
       return errorResponse(error)
     }
+  }
+
+  if (segments[0] === 'pairing') {
+    const sub = (segments[1] ?? '').toLowerCase()
+    if (method === 'POST' && sub === 'request') {
+      try {
+        const baseUrl = new URL(request.url).origin
+        return json({ ok: true, data: await requestPairing(await bodyOf(request), baseUrl) })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    if (method === 'GET' && sub === 'verify') {
+      const code = new URL(request.url).searchParams.get('code') ?? ''
+      if (!code) return json({ ok: false, error: { code: 'bad_request', message: 'Pairing code is required' } }, 400)
+      try {
+        const session = await lookupPairingByUserCode(code)
+        return json({ ok: true, data: session ? { found: true, session } : { found: false } })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    if (method === 'POST' && sub === 'approve') {
+      try {
+        const body = await bodyOf(request)
+        const code = String(body.code ?? body.userCode ?? '').trim()
+        const action = body.action === 'deny' ? 'deny' : 'approve'
+        if (!code) {
+          return json({ ok: false, error: { code: 'bad_request', message: 'userCode is required' } }, 400)
+        }
+        const session = await betterAuth.api
+          .getSession({ headers: request.headers })
+          .catch(() => null)
+        const bearer = session ? null : await authenticate(request).catch(() => null)
+        const userId = session?.user.id ?? bearer?.userId ?? null
+        if (!userId && action === 'approve') {
+          return json(
+            {
+              ok: false,
+              error: {
+                code: 'unauthorized',
+                message: 'Sign in on this browser to authorize this client, then approve again.',
+              },
+            },
+            401,
+          )
+        }
+        const result = await decidePairing({
+          userCode: code,
+          userId: userId ?? 'anonymous',
+          action,
+          grantedScopes: body.grantedScopes,
+        })
+        return json({ ok: true, data: result })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    if (method === 'POST' && sub === 'exchange') {
+      try {
+        const body = await bodyOf(request)
+        const deviceCode = String(body.device_code ?? body.deviceCode ?? '').trim()
+        const result = await exchangePairingDeviceCode(deviceCode)
+        if (result.status === 'authorization_pending') {
+          return json(
+            { ok: false, error: { code: 'authorization_pending', message: 'Authorization pending user approval' } },
+            428,
+          )
+        }
+        if (result.status === 'expired') {
+          return json({ ok: false, error: { code: 'expired_token', message: result.error } }, 400)
+        }
+        if (result.status === 'access_denied') {
+          return json({ ok: false, error: { code: 'access_denied', message: result.error } }, 403)
+        }
+        return json({
+          ok: true,
+          data: {
+            access_token: result.token,
+            token_type: 'Bearer',
+            user_id: result.userId,
+            scopes: result.scopes,
+          },
+        })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    return json({ ok: false, error: { code: 'not_found', message: 'Not found' } }, 404)
   }
 
   const auth = await authenticate(request)
