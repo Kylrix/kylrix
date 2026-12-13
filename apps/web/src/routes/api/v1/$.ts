@@ -260,7 +260,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
   try {
     if (resource === 'me' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
-      return json(await apiProfile(auth.userId))
+      return json(await apiProfile(auth.userId, auth))
     }
 
     if (resource === 'objects' && !id && method === 'GET') {

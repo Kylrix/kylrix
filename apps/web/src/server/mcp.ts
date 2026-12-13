@@ -93,7 +93,7 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiProfile(auth.userId),
+    run: (auth) => apiProfile(auth.userId, auth),
   },
   {
     name: 'list_workspaces',

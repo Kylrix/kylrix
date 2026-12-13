@@ -96,20 +96,35 @@ function scopeOk(scopes: readonly string[], resource: string, field: ScopeField)
 
 export { scopeOk }
 
-export async function apiProfile(userId: string) {
+export async function apiProfile(
+  userId: string,
+  actor?: { scopes?: readonly string[]; tokenId?: string | null },
+) {
   const rows = await db
     .select({
       id: user.id,
       name: user.name,
       email: user.email,
       username: user.username,
+      displayUsername: user.displayUsername,
     })
     .from(user)
     .where(eq(user.id, userId))
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Account not found')
-  return row
+  const billing = await apiBillingStatus(userId)
+  return {
+    id: row.id,
+    auth: 'pat',
+    scopes: [...(actor?.scopes ?? [])],
+    patId: actor?.tokenId ?? null,
+    tier: billing.tier,
+    name: row.name,
+    email: row.email,
+    username: row.username,
+    displayUsername: row.displayUsername ?? row.username,
+  }
 }
 
 export class ApiError extends Error {
