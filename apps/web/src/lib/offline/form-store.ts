@@ -1,13 +1,24 @@
-import type { Form } from '../../server/forms'
+import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
 
-export type LocalForm = Form & { localOnly: true; fields: string[]; pendingDelete?: boolean }
+export type LocalForm = Form & {
+  localOnly: true
+  fields: string[]
+  detailFields?: FormField[]
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+}
 
 const store = createLocalStore<LocalForm>('forms')
 
 export async function listLocalForms(): Promise<LocalForm[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+}
+
+export async function getLocalForm(id: string): Promise<LocalForm | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalForm(form: LocalForm): Promise<void> {
@@ -39,10 +50,32 @@ export function buildLocalForm(input: {
     updatedAt: now,
     localOnly: true,
     fields: input.fields,
+    pendingAction: 'create',
   }
 }
 
-export function buildPendingFormDelete(form: Form): LocalForm {
+export function buildPendingFormUpdate(
+  form: FormDetail,
+  patch: Partial<Pick<Form, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
+    detailFields?: FormField[]
+  },
+): LocalForm {
+  const detailFields = patch.detailFields ?? form.fields
+  return {
+    ...form,
+    ...patch,
+    fields: detailFields.map((field) => field.label),
+    detailFields,
+    fieldCount: detailFields.length,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingAction: 'update',
+  }
+}
+
+export function buildPendingFormDelete(
+  form: Form & { detailFields?: FormField[]; pendingAction?: 'create' | 'update' },
+): LocalForm {
   return {
     ...form,
     localOnly: true,

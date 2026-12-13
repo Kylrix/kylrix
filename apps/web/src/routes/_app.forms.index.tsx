@@ -16,7 +16,14 @@ import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
-import { createForm, deleteForm, listForms } from '../server/forms'
+import {
+  createForm,
+  deleteForm,
+  listForms,
+  setFormClosed,
+  setFormPublished,
+  updateForm,
+} from '../server/forms'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
@@ -32,7 +39,11 @@ export const Route = createFileRoute('/_app/forms/')({
   component: FormsPage,
 })
 
-type FormView = Form & { localOnly?: boolean; cachedOnly?: boolean }
+type FormView = Form & {
+  localOnly?: boolean
+  cachedOnly?: boolean
+  pendingAction?: 'create' | 'update'
+}
 
 function FormsPage() {
   const { signedIn, forms, offline } = Route.useLoaderData()
@@ -79,6 +90,23 @@ function FormsPage() {
         for (const form of localForms) {
           if (form.pendingDelete) {
             await deleteForm({ data: { id: form.id } })
+          } else if (form.pendingAction === 'update' && form.detailFields) {
+            await updateForm({
+              data: {
+                id: form.id,
+                title: form.title,
+                description: form.description,
+                fields: form.detailFields.map((field) => ({
+                  id: field.id || undefined,
+                  label: field.label,
+                  type: field.type,
+                  required: field.required,
+                  options: field.options,
+                })),
+              },
+            })
+            await setFormPublished({ data: { id: form.id, published: form.isPublished } })
+            await setFormClosed({ data: { id: form.id, closed: form.isClosed } })
           } else {
             await createForm({
               data: {
@@ -105,18 +133,19 @@ function FormsPage() {
   }, [signedIn, localForms, active, router, onlineTick])
 
   const allForms = useMemo<FormView[]>(() => {
+    const localById = new Map(localForms.map((row) => [row.id, row]))
     const deletedIds = new Set(localForms.filter((row) => row.pendingDelete).map((row) => row.id))
     const seen = new Set<string>()
     const merged: FormView[] = []
     for (const form of forms) {
       if (deletedIds.has(form.id)) continue
       seen.add(form.id)
-      merged.push(form)
+      merged.push(localById.get(form.id) ?? form)
     }
     for (const form of cachedForms) {
       if (seen.has(form.id) || deletedIds.has(form.id)) continue
       seen.add(form.id)
-      merged.push({ ...form, cachedOnly: true })
+      merged.push(localById.get(form.id) ?? { ...form, cachedOnly: true })
     }
     for (const form of localForms) {
       if (seen.has(form.id) || form.pendingDelete) continue
@@ -135,7 +164,7 @@ function FormsPage() {
   )
 
   const remove = async (form: FormView) => {
-    if (form.localOnly) {
+    if (form.localOnly && form.pendingAction !== 'update') {
       await deleteLocalForm(form.id)
       setLocalForms((rows) => rows.filter((row) => row.id !== form.id))
       return
@@ -218,7 +247,7 @@ function FormsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {form.localOnly ? (
+                    {form.localOnly && form.pendingAction !== 'update' ? (
                       <span>{encrypted ? 'Encrypted form' : form.title || 'Untitled form'}</span>
                     ) : (
                       <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">
@@ -265,7 +294,7 @@ function FormsPage() {
                   </span>
                   {form.localOnly && (
                     <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      On this device
+                      {form.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                     </span>
                   )}
                   {form.cachedOnly && (

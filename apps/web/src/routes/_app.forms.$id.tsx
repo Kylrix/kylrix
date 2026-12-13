@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, Link, useParams, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Check,
+  CloudOff,
   FileSpreadsheet,
   Globe,
   GlobeLock,
@@ -16,8 +17,17 @@ import {
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
-import type { Form } from '../server/forms'
-import { readCache } from '../lib/offline/store'
+import type { FormDetail } from '../server/forms'
+import { readCache, writeCache } from '../lib/offline/store'
+import {
+  buildPendingFormDelete,
+  buildPendingFormUpdate,
+  deleteLocalForm,
+  getLocalForm,
+  saveLocalForm,
+} from '../lib/offline/form-store'
+import { useOnlineTick } from '../lib/offline/online'
+import type { LocalForm } from '../lib/offline/form-store'
 import {
   deleteForm,
   getFormDetail,
@@ -76,27 +86,88 @@ function FormDetailPage() {
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [cachedForm, setCachedForm] = useState<Form | null>(null)
+  const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(null)
+  const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    if (!offline && form) void writeCache(`form:${id}`, [form])
+  }, [offline, form, id])
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void getLocalForm(id).then((row) => {
+      if (!state.cancelled) setPendingForm(row)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
 
   useEffect(() => {
     if (!offline) return
-    let cancelled = false
-    void readCache<Form>('forms').then((rows) => {
-      if (!cancelled) setCachedForm(rows.find((row) => row.id === id) ?? null)
+    const state = { cancelled: false }
+    void readCache<FormDetail>(`form:${id}`).then((rows) => {
+      if (!state.cancelled) setCachedDetail(rows.find((row) => row.id === id) ?? null)
     })
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [offline, id])
 
+  useEffect(() => {
+    if (offline || !pendingForm || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      try {
+        if (pendingForm.pendingDelete) {
+          await deleteForm({ data: { id } })
+        } else {
+          if (pendingForm.detailFields) {
+            await updateForm({
+              data: {
+                id,
+                title: pendingForm.title,
+                description: pendingForm.description,
+                fields: pendingForm.detailFields.map((field) => ({
+                  id: field.id || undefined,
+                  label: field.label,
+                  type: field.type,
+                  required: field.required,
+                  options: field.options,
+                })),
+              },
+            })
+          }
+          await setFormPublished({ data: { id, published: pendingForm.isPublished } })
+          await setFormClosed({ data: { id, closed: pendingForm.isClosed } })
+        }
+        await deleteLocalForm(id)
+        setPendingForm(null)
+        await router.invalidate()
+      } catch {
+        // Keep the queued change for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [offline, pendingForm, id, router, onlineTick])
+
+  const current: FormDetail | null = pendingForm
+    ? { ...pendingForm, fields: pendingForm.detailFields ?? [] }
+    : offline
+      ? cachedDetail
+      : form
+
   const labelById = useMemo(() => {
     const map = new Map<string, string>()
-    for (const field of form?.fields ?? []) map.set(field.id, field.label)
+    for (const field of current?.fields ?? []) map.set(field.id, field.label)
     return map
-  }, [form])
+  }, [current])
 
-  if (offline) {
-    if (!cachedForm) {
+  if (!current) {
+    if (offline) {
       return (
         <>
           <PageHeader title="Form" description="Questions and responses." />
@@ -108,54 +179,19 @@ function FormDetailPage() {
         </>
       )
     }
-    return (
-      <>
-        <Link
-          to="/forms"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
-        >
-          <ArrowLeft size={14} />
-          Back to forms
-        </Link>
-        <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-              Saved copy
-            </span>
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-              {cachedForm.fieldCount} {cachedForm.fieldCount === 1 ? 'field' : 'fields'}
-            </span>
-          </div>
-          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
-            {cachedForm.title || 'Untitled form'}
-          </h1>
-          {cachedForm.description && (
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
-              {cachedForm.description}
-            </p>
-          )}
-        </div>
-      </>
-    )
-  }
-
-  if (!signedIn) {
-    return (
-      <>
-        <PageHeader title="Form" description="Questions and responses." />
-        <EmptyState
-          icon={<FileSpreadsheet size={22} />}
-          title="Sign in to view this form"
-          description="Forms are tied to your account."
-          action={
-            <SignInButton />
-          }
-        />
-      </>
-    )
-  }
-
-  if (!form) {
+    if (!signedIn) {
+      return (
+        <>
+          <PageHeader title="Form" description="Questions and responses." />
+          <EmptyState
+            icon={<FileSpreadsheet size={22} />}
+            title="Sign in to view this form"
+            description="Forms are tied to your account."
+            action={<SignInButton />}
+          />
+        </>
+      )
+    }
     return (
       <>
         <PageHeader title="Form not found" description="This form may have been moved to trash." />
@@ -171,26 +207,49 @@ function FormDetailPage() {
   }
 
   const remove = async () => {
-    await deleteForm({ data: { id: form.id } })
-    await router.invalidate()
+    try {
+      if (offline) throw new Error('offline')
+      await deleteForm({ data: { id: current.id } })
+      await router.invalidate()
+    } catch {
+      const pending = buildPendingFormDelete(current)
+      await saveLocalForm(pending)
+      setPendingForm(pending)
+    }
     await router.navigate({ to: '/forms' })
   }
 
+  const queueShareChange = async (patch: { isPublished?: boolean; isClosed?: boolean }) => {
+    const pending = buildPendingFormUpdate(current, patch)
+    await saveLocalForm(pending)
+    setPendingForm(pending)
+  }
+
   const togglePublished = async () => {
-    await setFormPublished({ data: { id: form.id, published: !form.isPublished } })
-    await router.invalidate()
+    try {
+      if (offline) throw new Error('offline')
+      await setFormPublished({ data: { id: current.id, published: !current.isPublished } })
+      await router.invalidate()
+    } catch {
+      await queueShareChange({ isPublished: !current.isPublished })
+    }
   }
 
   const toggleClosed = async () => {
-    await setFormClosed({ data: { id: form.id, closed: !form.isClosed } })
-    await router.invalidate()
+    try {
+      if (offline) throw new Error('offline')
+      await setFormClosed({ data: { id: current.id, closed: !current.isClosed } })
+      await router.invalidate()
+    } catch {
+      await queueShareChange({ isClosed: !current.isClosed })
+    }
   }
 
   const startEdit = () => {
-    setTitle(form.title)
-    setDescription(form.description)
+    setTitle(current.title)
+    setDescription(current.description)
     setDraftFields(
-      form.fields.map((field) => ({
+      current.fields.map((field) => ({
         key: field.id || crypto.randomUUID(),
         id: field.id,
         label: field.label,
@@ -231,27 +290,37 @@ function FormDetailPage() {
       setError(`Add at least two options for "${badChoice.label.trim() || 'a choice question'}"`)
       return
     }
+    const fields = clean.map((field) => ({
+      id: field.id || undefined,
+      label: field.label.trim(),
+      type: field.type,
+      required: field.required,
+      options: CHOICE_TYPES.has(field.type) ? splitOptions(field.options) : [],
+    }))
     setSaving(true)
     setError(null)
     try {
+      if (offline) throw new Error('offline')
       await updateForm({
-        data: {
-          id: form.id,
-          title: title.trim(),
-          description,
-          fields: clean.map((field) => ({
-            id: field.id || undefined,
-            label: field.label.trim(),
-            type: field.type,
-            required: field.required,
-            options: CHOICE_TYPES.has(field.type) ? splitOptions(field.options) : [],
-          })),
-        },
+        data: { id: current.id, title: title.trim(), description, fields },
       })
       setEditing(false)
       await router.invalidate()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the form')
+    } catch {
+      const pending = buildPendingFormUpdate(current, {
+        title: title.trim(),
+        description,
+        detailFields: fields.map((field) => ({
+          id: field.id ?? '',
+          label: field.label,
+          type: field.type,
+          required: field.required,
+          options: field.options,
+        })),
+      })
+      await saveLocalForm(pending)
+      setPendingForm(pending)
+      setEditing(false)
     } finally {
       setSaving(false)
     }
@@ -428,13 +497,31 @@ function FormDetailPage() {
         All forms
       </Link>
 
+      {offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Changes are saved on this device and sync when you reconnect.</span>
+        </div>
+      )}
+
+      {pendingForm && !offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>
+            {pendingForm.pendingDelete
+              ? 'This form will be moved to trash when you reconnect.'
+              : 'Saved on this device. It syncs when you reconnect.'}
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
-            {form.title || 'Untitled form'}
+            {current.title || 'Untitled form'}
           </h1>
-          {form.description && (
-            <p className="mt-1 max-w-2xl text-sm text-[var(--ob-text-muted)]">{form.description}</p>
+          {current.description && (
+            <p className="mt-1 max-w-2xl text-sm text-[var(--ob-text-muted)]">{current.description}</p>
           )}
         </div>
         <div className="flex items-center gap-1.5">
@@ -450,21 +537,21 @@ function FormDetailPage() {
             type="button"
             onClick={() => void togglePublished()}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
-              form.isPublished
+              current.isPublished
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
                 : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)]'
             }`}
           >
-            {form.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
-            {form.isPublished ? 'Unpublish' : 'Publish'}
+            {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
+            {current.isPublished ? 'Unpublish' : 'Publish'}
           </button>
           <button
             type="button"
             onClick={() => void toggleClosed()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
           >
-            {form.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
-            {form.isClosed ? 'Reopen' : 'Close'}
+            {current.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
+            {current.isClosed ? 'Reopen' : 'Close'}
           </button>
           <button
             type="button"
@@ -491,35 +578,35 @@ function FormDetailPage() {
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
         <span
           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase ${
-            form.isClosed
+            current.isClosed
               ? 'border-[var(--ob-border)] text-[var(--ob-text-subtle)]'
-              : form.isPublished
+              : current.isPublished
                 ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
                 : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
           }`}
         >
-          {form.isClosed ? 'Closed' : form.isPublished ? 'Live' : 'Draft'}
+          {current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'}
         </span>
         <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-          {form.fieldCount} {form.fieldCount === 1 ? 'field' : 'fields'}
+          {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
         <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-          {form.responseCount} {form.responseCount === 1 ? 'response' : 'responses'}
+          {current.responseCount} {current.responseCount === 1 ? 'response' : 'responses'}
         </span>
         <span className="text-[11px] text-[var(--ob-text-subtle)]">
-          Updated {formatRelativeTime(form.updatedAt)}
+          Updated {formatRelativeTime(current.updatedAt)}
         </span>
       </div>
 
-      {form.isPublished && (
+      {current.isPublished && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
             <Globe size={13} className="text-[var(--ob-primary)]" />
-            Anyone with this link can fill out the form.
+            Anyone with this link can fill out the current.
           </p>
           <Link
             to="/f/$id"
-            params={{ id: form.id }}
+            params={{ id: current.id }}
             target="_blank"
             className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
           >
@@ -528,13 +615,13 @@ function FormDetailPage() {
         </div>
       )}
 
-      {form.fields.length > 0 && (
+      {current.fields.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
             Questions
           </h2>
           <ol className="flex flex-col gap-2">
-            {form.fields.map((field, index) => (
+            {current.fields.map((field, index) => (
               <li
                 key={field.id || index}
                 className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
