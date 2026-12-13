@@ -16,6 +16,7 @@ import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
+import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
@@ -63,6 +64,11 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppGoalsRoute = AppGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/flows': typeof AppFlowsRoute
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/trash': typeof AppTrashRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   '/events': typeof AppEventsRoute
   '/flows': typeof AppFlowsRoute
   '/goals': typeof AppGoalsRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/trash': typeof AppTrashRoute
@@ -186,6 +194,7 @@ export interface FileRoutesById {
   '/_app/flows': typeof AppFlowsRoute
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRoute
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/trash': typeof AppTrashRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/flows'
     | '/forms'
     | '/goals'
+    | '/inbox'
     | '/search'
     | '/settings'
     | '/trash'
@@ -231,6 +241,7 @@ export interface FileRouteTypes {
     | '/events'
     | '/flows'
     | '/goals'
+    | '/inbox'
     | '/search'
     | '/settings'
     | '/trash'
@@ -253,6 +264,7 @@ export interface FileRouteTypes {
     | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
+    | '/_app/inbox'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/trash'
@@ -325,6 +337,13 @@ declare module '@tanstack/react-router' {
       path: '/goals'
       fullPath: '/goals'
       preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -461,6 +480,7 @@ interface AppRouteChildren {
   AppFlowsRoute: typeof AppFlowsRoute
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRoute
+  AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTrashRoute: typeof AppTrashRoute
@@ -478,6 +498,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFlowsRoute: AppFlowsRoute,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRoute,
+  AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTrashRoute: AppTrashRoute,

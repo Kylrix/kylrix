@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import {
+  Bell,
   Bot,
   CalendarDays,
   FileSpreadsheet,
@@ -34,6 +35,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Ideas', icon: FileText, exact: true },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
+  { to: '/inbox', label: 'Inbox', icon: Bell },
   { to: '/agents', label: 'Agents', icon: Bot },
   { to: '/chats', label: 'Chats', icon: MessageSquare },
   { to: '/flows', label: 'Flows', icon: Workflow },

@@ -253,6 +253,21 @@ export const agenticSessionMessages = sqliteTable(
   (table) => [index('agentic_msgs_session_idx').on(table.sessionId, table.createdAt)],
 )
 
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    originatorId: text('originator_id').notNull(),
+    targets: text('targets').notNull(),
+    targetPointer: text('target_pointer'),
+    type: text('type').default('direct'),
+    metadata: text('metadata'),
+    isRead: integer('is_read', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at'),
+  },
+  (table) => [index('notifications_created_idx').on(table.createdAt)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {
