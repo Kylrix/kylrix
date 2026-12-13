@@ -39,6 +39,7 @@ function EventDetailPage() {
   const [isPublic, setIsPublic] = useState(event?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -186,12 +187,24 @@ function EventDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => void remove()}
+            onClick={() => {
+              if (!confirmDelete) {
+                setConfirmDelete(true)
+                return
+              }
+              setConfirmDelete(false)
+              void remove()
+            }}
             disabled={busy}
-            aria-label="Delete event"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+            aria-label={confirmDelete ? 'Confirm delete event' : 'Delete event'}
+            title={confirmDelete ? 'Click again to delete' : 'Delete event'}
+            className={`flex h-8 items-center justify-center rounded-lg border border-[var(--ob-border)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+              confirmDelete
+                ? 'px-2 text-xs font-semibold text-[var(--ob-danger)]'
+                : 'w-8 text-[var(--ob-text-muted)] hover:text-[var(--ob-danger)]'
+            }`}
           >
-            <Trash2 size={14} />
+            {confirmDelete ? 'Delete?' : <Trash2 size={14} />}
           </button>
         </div>
       </div>
