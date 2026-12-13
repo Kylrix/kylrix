@@ -6,8 +6,11 @@ import {
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
+  apiDeleteEvent,
+  apiGetEvent,
   apiGetGoal,
   apiGetIdea,
+  apiUpdateEvent,
   apiListChatMessages,
   apiListChats,
   apiSendChatMessage,
@@ -30,7 +33,19 @@ import {
   scopeOk,
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
-import { verifyBearer } from '../../../server/pats'
+import {
+  createTokenForUser,
+  listTokensForUser,
+  PAT_SCOPES,
+  revokeTokenForUser,
+  verifyBearer,
+} from '../../../server/pats'
+import {
+  isTrashKind,
+  listTrashForUser,
+  purgeTrashItemForUser,
+  restoreTrashItemForUser,
+} from '../../../server/trash'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -81,7 +96,22 @@ async function handle(request: Request, method: string, splat: string): Promise<
     return json({
       name: 'Kylrix API',
       version: 'v1',
-      endpoints: ['/me', '/workspaces', '/ideas', '/goals', '/events', '/tags', '/search'],
+      endpoints: [
+        '/me',
+        '/token',
+        '/pats',
+        '/workspaces',
+        '/ideas',
+        '/notes',
+        '/goals',
+        '/events',
+        '/forms',
+        '/chats',
+        '/agents/sessions',
+        '/tags',
+        '/trash',
+        '/search',
+      ],
     })
   }
 
@@ -118,7 +148,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       return json(await apiSearch(auth.userId, query))
     }
 
-    if (resource === 'ideas') {
+    if (resource === 'ideas' || resource === 'notes') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'notes', 'read')
         return json(await apiListIdeas(auth.userId))
@@ -222,6 +252,77 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'POST' && !id) {
         requireScope(auth, 'events', 'write')
         return json(await apiCreateEvent(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && method === 'GET') {
+        requireScope(auth, 'events', 'read')
+        return json(await apiGetEvent(auth.userId, id))
+      }
+      if (id && method === 'PATCH') {
+        requireScope(auth, 'events', 'write')
+        return json(await apiUpdateEvent(auth.userId, id, await bodyOf(request)))
+      }
+      if (id && method === 'DELETE') {
+        requireScope(auth, 'events', 'write')
+        return json(await apiDeleteEvent(auth.userId, id))
+      }
+    }
+
+    if (resource === 'trash') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'trash', 'read')
+        return json(await listTrashForUser(auth.userId))
+      }
+      if (method === 'POST' && (id === 'restore' || id === 'purge')) {
+        requireScope(auth, 'trash', 'write')
+        const body = await bodyOf(request)
+        if (!isTrashKind(body.kind)) throw new ApiError(400, 'Unknown trash item kind')
+        const itemId = String(body.id ?? '')
+        if (!itemId) throw new ApiError(400, 'Missing item id')
+        return json(
+          id === 'restore'
+            ? await restoreTrashItemForUser(auth.userId, body.kind, itemId)
+            : await purgeTrashItemForUser(auth.userId, body.kind, itemId),
+        )
+      }
+    }
+
+    if (resource === 'pats') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'profile', 'read')
+        return json(await listTokensForUser(auth.userId))
+      }
+      if (method === 'POST' && !id) {
+        requireScope(auth, 'profile', 'write')
+        try {
+          return json(await createTokenForUser(auth.userId, await bodyOf(request)), 201)
+        } catch (error) {
+          throw new ApiError(400, error instanceof Error ? error.message : 'Could not create token')
+        }
+      }
+      if (method === 'DELETE' && id) {
+        requireScope(auth, 'profile', 'write')
+        return json(await revokeTokenForUser(auth.userId, id))
+      }
+    }
+
+    if (resource === 'token') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'profile', 'read')
+        return json({
+          authenticated: true,
+          user: await apiProfile(auth.userId),
+          tokenId: auth.tokenId,
+          scopes: auth.scopes,
+        })
+      }
+      if (method === 'GET' && id === 'scopes') {
+        requireScope(auth, 'profile', 'read')
+        return json({ scopes: PAT_SCOPES })
+      }
+      if (method === 'DELETE' && !id) {
+        requireScope(auth, 'profile', 'write')
+        await revokeTokenForUser(auth.userId, auth.tokenId)
+        return json({ success: true })
       }
     }
 

@@ -128,19 +128,79 @@ function toView(row: {
   }
 }
 
+export async function listTokensForUser(userId: string): Promise<TokenView[]> {
+  const rows = await db
+    .select()
+    .from(apikey)
+    .where(eq(apikey.userId, userId))
+    .orderBy(desc(apikey.createdAt))
+    .limit(100)
+  return rows.map((row) => toView(row))
+}
+
 export const listTokens = createServerFn({ method: 'GET' }).handler(
   async (): Promise<TokenView[]> => {
     const userId = await currentUserId()
     if (!userId) return []
-    const rows = await db
-      .select()
-      .from(apikey)
-      .where(eq(apikey.userId, userId))
-      .orderBy(desc(apikey.createdAt))
-      .limit(100)
-    return rows.map((row) => toView(row))
+    return listTokensForUser(userId)
   },
 )
+
+export type CreateTokenInput = {
+  name?: unknown
+  scopes?: unknown
+  expiresInDays?: unknown
+}
+
+export async function createTokenForUser(
+  userId: string,
+  input: CreateTokenInput,
+): Promise<CreatedToken> {
+  const name = String(input.name ?? '').trim().slice(0, 128)
+  if (!name) throw new Error('Give the token a name')
+  const scopes = normalizeScopes(input.scopes)
+  if (scopes.length === 0) throw new Error('Select at least one permission')
+  const expiresInDays = Number(input.expiresInDays) || 0
+
+  const id = `pat_${base64url(randomBytes(12))}`
+    const prefix = base64url(randomBytes(6)).slice(0, 8)
+    const secret = base64url(randomBytes(24))
+    const token = `${TOKEN_PREFIX}${prefix}_${secret}`
+    const keyHash = await sha256Hex(token)
+    const now = new Date()
+  const expiresAt =
+    expiresInDays > 0 ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null
+
+  await db.insert(apikey).values({
+    id,
+    name,
+    start: prefix,
+    prefix,
+    key: keyHash,
+    userId,
+    enabled: true,
+    expiresAt,
+    createdAt: now,
+    updatedAt: now,
+    permissions: JSON.stringify(scopes),
+    category: 'user_pat',
+    isWorkspace: false,
+  })
+
+  return {
+    token,
+    view: {
+      id,
+      name,
+      prefix,
+      scopes,
+      status: 'active',
+      expiresAt: expiresAt ? expiresAt.toISOString() : null,
+      lastUsedAt: null,
+      createdAt: now.toISOString(),
+    },
+  }
+}
 
 export const createToken = createServerFn({ method: 'POST' })
   .validator(
@@ -153,61 +213,23 @@ export const createToken = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<CreatedToken> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a token')
-    if (!data.name) throw new Error('Give the token a name')
-    if (data.scopes.length === 0) throw new Error('Select at least one permission')
-
-    const id = `pat_${base64url(randomBytes(12))}`
-    const prefix = base64url(randomBytes(6)).slice(0, 8)
-    const secret = base64url(randomBytes(24))
-    const token = `${TOKEN_PREFIX}${prefix}_${secret}`
-    const keyHash = await sha256Hex(token)
-    const now = new Date()
-    const expiresAt =
-      data.expiresInDays > 0
-        ? new Date(now.getTime() + data.expiresInDays * 24 * 60 * 60 * 1000)
-        : null
-
-    await db.insert(apikey).values({
-      id,
-      name: data.name,
-      start: prefix,
-      prefix,
-      key: keyHash,
-      userId,
-      enabled: true,
-      expiresAt,
-      createdAt: now,
-      updatedAt: now,
-      permissions: JSON.stringify(data.scopes),
-      category: 'user_pat',
-      isWorkspace: false,
-    })
-
-    return {
-      token,
-      view: {
-        id,
-        name: data.name,
-        prefix,
-        scopes: data.scopes,
-        status: 'active',
-        expiresAt: expiresAt ? expiresAt.toISOString() : null,
-        lastUsedAt: null,
-        createdAt: now.toISOString(),
-      },
-    }
+    return createTokenForUser(userId, data)
   })
+
+export async function revokeTokenForUser(userId: string, id: string) {
+  await db
+    .update(apikey)
+    .set({ enabled: false, updatedAt: new Date() })
+    .where(and(eq(apikey.id, id), eq(apikey.userId, userId)))
+  return { ok: true }
+}
 
 export const revokeToken = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to revoke tokens')
-    await db
-      .update(apikey)
-      .set({ enabled: false, updatedAt: new Date() })
-      .where(and(eq(apikey.id, data.id), eq(apikey.userId, userId)))
-    return { ok: true }
+    return revokeTokenForUser(userId, data.id)
   })
 
 export type BearerAuth = {

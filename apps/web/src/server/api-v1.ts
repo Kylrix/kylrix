@@ -230,7 +230,7 @@ export async function apiDeleteIdea(userId: string, id: string) {
     .update(ideas)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(ideas.id, id))
-  return { id, trashed: true }
+  return { id, trashed: true, success: true }
 }
 
 export async function apiListGoals(userId: string) {
@@ -366,7 +366,7 @@ export async function apiDeleteGoal(userId: string, id: string) {
     .update(goals)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(goals.id, id))
-  return { id, trashed: true }
+  return { id, trashed: true, success: true }
 }
 
 export async function apiListEvents(userId: string) {
@@ -434,6 +434,76 @@ export async function apiCreateEvent(userId: string, body: Record<string, unknow
     })
   }
   return { id, title, startTime, workspaceId, createdAt: now, updatedAt: now }
+}
+
+async function loadEventForWrite(userId: string, id: string) {
+  const rows = await db.select().from(events).where(eq(events.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Event not found')
+  const owns = row.creatorId === userId
+  const canEdit = row.workspaceId ? await canWriteToWorkspace(userId, row.workspaceId) : false
+  if (!owns && !canEdit) throw new ApiError(403, 'You do not have access to this event')
+  return row
+}
+
+export async function apiGetEvent(userId: string, id: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  const scope =
+    wsIds.length > 0
+      ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+      : eq(events.creatorId, userId)
+  const rows = await db
+    .select()
+    .from(events)
+    .where(and(eq(events.id, id), scope, eq(events.isTrash, false), eq(events.isDeleted, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Event not found')
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    startTime: row.startTime,
+    endTime: row.endTime,
+    location: row.location,
+    isAllDay: Boolean(row.isAllDay),
+    isPublic: Boolean(row.isPublic),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function apiUpdateEvent(userId: string, id: string, body: Record<string, unknown>) {
+  const existing = await loadEventForWrite(userId, id)
+  const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
+
+  if (body.title !== undefined) {
+    const title = str(body.title, 206).trim()
+    if (!title) throw new ApiError(400, 'Give the event a title')
+    patch.title = title
+  }
+  if (body.description !== undefined) patch.description = str(body.description, 20_000)
+  if (body.startTime !== undefined) {
+    const startTime = optionalStr(body.startTime, 60)
+    if (!startTime) throw new ApiError(400, 'An event needs a start time')
+    patch.startTime = startTime
+  }
+  if (body.endTime !== undefined) patch.endTime = optionalStr(body.endTime, 60)
+  if (body.location !== undefined) patch.location = optionalStr(body.location, 300)
+  if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
+
+  await db.update(events).set(patch).where(eq(events.id, existing.id))
+  return apiGetEvent(userId, existing.id)
+}
+
+export async function apiDeleteEvent(userId: string, id: string) {
+  const existing = await loadEventForWrite(userId, id)
+  await db
+    .update(events)
+    .set({ isTrash: true, isDeleted: true, updatedAt: new Date().toISOString() })
+    .where(eq(events.id, existing.id))
+  return { id: existing.id, trashed: true, success: true }
 }
 
 export async function apiListTags(userId: string) {
