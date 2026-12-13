@@ -20,6 +20,7 @@ import { createEvent, deleteEvent, listEvents, setEventPublic, updateEvent } fro
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/')({
+  head: () => ({ meta: [{ title: 'Events · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

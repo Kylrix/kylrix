@@ -34,6 +34,7 @@ const KIND_META = {
 } as const
 
 export const Route = createFileRoute('/_app/search')({
+  head: () => ({ meta: [{ title: 'Search · Kylrix' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === 'string' ? search.q : '',
   }),

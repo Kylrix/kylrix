@@ -9,6 +9,7 @@ import { listTags } from '../server/tags'
 import type { TagSummary } from '../server/tags'
 
 export const Route = createFileRoute('/_app/tags')({
+  head: () => ({ meta: [{ title: 'Tags · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

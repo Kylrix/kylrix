@@ -27,6 +27,7 @@ import {
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
+  head: () => ({ meta: [{ title: 'Forms · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

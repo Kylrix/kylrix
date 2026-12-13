@@ -55,6 +55,7 @@ const PLANS: Plan[] = [
 ]
 
 export const Route = createFileRoute('/pricing')({
+  head: () => ({ meta: [{ title: 'Pricing · Kylrix' }] }),
   loader: async () => {
     try {
       return { signedIn: Boolean(await getCurrentSession()) }

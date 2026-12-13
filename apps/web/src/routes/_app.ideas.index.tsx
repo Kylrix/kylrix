@@ -21,6 +21,7 @@ import { createIdea, deleteIdea, listIdeas, updateIdea } from '../server/ideas'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
+  head: () => ({ meta: [{ title: 'Ideas · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

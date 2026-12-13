@@ -70,6 +70,7 @@ const SECTIONS: LegalSection[] = [
 ]
 
 export const Route = createFileRoute('/refund-policy')({
+  head: () => ({ meta: [{ title: 'Refunds · Kylrix' }] }),
   component: RefundPolicyPage,
 })
 

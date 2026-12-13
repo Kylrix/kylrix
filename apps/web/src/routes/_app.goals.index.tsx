@@ -21,6 +21,7 @@ import { createGoal, deleteGoal, listGoals, setGoalPublic, updateGoal, updateGoa
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/goals/')({
+  head: () => ({ meta: [{ title: 'Goals · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

@@ -27,6 +27,7 @@ import {
 } from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/totp')({
+  head: () => ({ meta: [{ title: 'One-time passwords · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

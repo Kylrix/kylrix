@@ -50,6 +50,7 @@ import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
 import { getBillingStatus } from '../server/billing'
 
 export const Route = createFileRoute('/_app/settings')({
+  head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
   loader: async () => {
     try {
       const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])

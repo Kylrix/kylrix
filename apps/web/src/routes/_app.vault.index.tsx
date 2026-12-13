@@ -40,6 +40,7 @@ import {
 } from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/')({
+  head: () => ({ meta: [{ title: 'Vault · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

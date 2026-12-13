@@ -26,6 +26,7 @@ import { getCurrentSession } from '../server/session'
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
 export const Route = createFileRoute('/_app/flows')({
+  head: () => ({ meta: [{ title: 'Flows · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

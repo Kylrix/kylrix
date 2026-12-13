@@ -18,6 +18,7 @@ const KIND_LABELS: Record<TrashItem['kind'], string> = {
 }
 
 export const Route = createFileRoute('/_app/trash')({
+  head: () => ({ meta: [{ title: 'Trash · Kylrix' }] }),
   loader: async () => {
     try {
       const user = await getCurrentSession()

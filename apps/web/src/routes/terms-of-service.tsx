@@ -199,6 +199,7 @@ const SECTIONS: LegalSection[] = [
 ]
 
 export const Route = createFileRoute('/terms-of-service')({
+  head: () => ({ meta: [{ title: 'Terms · Kylrix' }] }),
   component: TermsOfServicePage,
 })
 

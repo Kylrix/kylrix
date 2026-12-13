@@ -201,6 +201,7 @@ const SECTIONS: LegalSection[] = [
 ]
 
 export const Route = createFileRoute('/privacy-policy')({
+  head: () => ({ meta: [{ title: 'Privacy · Kylrix' }] }),
   component: PrivacyPolicyPage,
 })
 

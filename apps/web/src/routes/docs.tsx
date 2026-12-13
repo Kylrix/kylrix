@@ -5,6 +5,7 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/docs')({
+  head: () => ({ meta: [{ title: 'Docs · Kylrix' }] }),
   loader: () => getCurrentSession(),
   component: DocsPage,
 })
