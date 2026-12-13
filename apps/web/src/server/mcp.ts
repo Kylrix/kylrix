@@ -72,6 +72,19 @@ type ToolDef = {
 }
 
 const stringProp = (description: string) => ({ type: 'string', description })
+const numberProp = (description: string) => ({ type: 'number', description })
+
+const listQueryProps = {
+  workspaceId: stringProp('Optional workspace to read from. Omit for personal items only.'),
+  limit: numberProp('Maximum rows to return (capped at 200).'),
+}
+
+function listOpts(args: JsonObject) {
+  return {
+    workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : undefined,
+    limit: typeof args.limit === 'number' ? args.limit : undefined,
+  }
+}
 
 const TOOLS: ToolDef[] = [
   {
@@ -107,11 +120,12 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_ideas',
-    description: 'List ideas and notes, newest first.',
+    description:
+      'List ideas and notes, newest first. Pass workspaceId to read a workspace; omit it for personal notes.',
     resource: 'notes',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListIdeas(auth.userId),
+    inputSchema: { type: 'object', properties: { ...listQueryProps } },
+    run: (auth, args) => apiListIdeas(auth.userId, listOpts(args)),
   },
   {
     name: 'create_idea',
@@ -158,11 +172,22 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_goals',
-    description: 'List goals and their statuses.',
+    description:
+      'List goals and their statuses. Pass workspaceId to read a workspace; omit it for personal goals.',
     resource: 'goals',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListGoals(auth.userId),
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...listQueryProps,
+        status: { type: 'string', enum: ['todo', 'in_progress', 'done', 'blocked'] },
+      },
+    },
+    run: (auth, args) =>
+      apiListGoals(auth.userId, {
+        ...listOpts(args),
+        status: typeof args.status === 'string' ? args.status : undefined,
+      }),
   },
   {
     name: 'create_goal',
@@ -213,11 +238,12 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_events',
-    description: 'List calendar events.',
+    description:
+      'List calendar events. Pass workspaceId to read a workspace; omit it for personal events.',
     resource: 'events',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListEvents(auth.userId),
+    inputSchema: { type: 'object', properties: { ...listQueryProps } },
+    run: (auth, args) => apiListEvents(auth.userId, listOpts(args)),
   },
   {
     name: 'create_event',
@@ -276,11 +302,12 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_forms',
-    description: 'List your forms and whether they are published.',
+    description:
+      'List your forms and whether they are published. Pass workspaceId to read a workspace; omit it for personal forms.',
     resource: 'forms',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListForms(auth.userId),
+    inputSchema: { type: 'object', properties: { ...listQueryProps } },
+    run: (auth, args) => apiListForms(auth.userId, listOpts(args)),
   },
   {
     name: 'list_form_responses',
@@ -541,11 +568,26 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_agent_sessions',
-    description: 'List agent sessions shared across harnesses.',
+    description:
+      'List agent sessions shared across harnesses. Pass scope=workspace or personal to narrow, or all (default).',
     resource: 'agents',
     field: 'read',
-    inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListAgentSessions(auth.userId),
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['workspace', 'personal', 'all'] },
+        workspaceId: stringProp('Workspace id when scope=workspace'),
+        harness: stringProp('Only sessions from this harness'),
+        limit: numberProp('Maximum sessions to return'),
+      },
+    },
+    run: (auth, args) =>
+      apiListAgentSessions(auth.userId, {
+        scope: typeof args.scope === 'string' ? args.scope : undefined,
+        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : undefined,
+        harness: typeof args.harness === 'string' ? args.harness : undefined,
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+      }),
   },
   {
     name: 'create_agent_session',

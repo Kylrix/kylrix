@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
 import { db } from './db/client'
 import {
   account as accountTable,
@@ -958,6 +958,19 @@ export async function apiListWorkspaces(userId: string) {
     .where(inArray(workspaces.id, ids))
 }
 
+export type ListOptions = { workspaceId?: string | null; limit?: number }
+
+function boundedLimit(limit?: number): number {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) return LIST_LIMIT
+  return Math.min(LIST_LIMIT, Math.floor(limit))
+}
+
+async function assertWorkspaceAccess(userId: string, workspaceId: string): Promise<void> {
+  if (!(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
+}
+
 async function ideaScope(userId: string) {
   const wsIds = await myWorkspaceIds(userId)
   return wsIds.length > 0
@@ -972,14 +985,18 @@ async function goalScope(userId: string) {
     : eq(goals.userId, userId)
 }
 
-export async function apiListIdeas(userId: string) {
-  const scope = await ideaScope(userId)
+export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
+  const workspaceId = opts.workspaceId?.trim() || null
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId)
+  const scope = workspaceId
+    ? eq(ideas.workspaceId, workspaceId)
+    : and(eq(ideas.userId, userId), isNull(ideas.workspaceId), or(isNull(ideas.isWorkspace), eq(ideas.isWorkspace, false)))
   const rows = await db
     .select()
     .from(ideas)
     .where(and(scope, eq(ideas.isTrashed, false)))
     .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -1094,14 +1111,21 @@ export async function apiDeleteIdea(userId: string, id: string) {
   return { id, trashed: true, success: true }
 }
 
-export async function apiListGoals(userId: string) {
-  const scope = await goalScope(userId)
+export async function apiListGoals(userId: string, opts: ListOptions & { status?: string } = {}) {
+  const workspaceId = opts.workspaceId?.trim() || null
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId)
+  const status = ['todo', 'in_progress', 'done', 'blocked'].includes(opts.status ?? '')
+    ? opts.status
+    : null
+  const scope = workspaceId
+    ? eq(goals.workspaceId, workspaceId)
+    : and(eq(goals.userId, userId), isNull(goals.workspaceId), or(isNull(goals.isWorkspace), eq(goals.isWorkspace, false)))
   const rows = await db
     .select()
     .from(goals)
-    .where(and(scope, eq(goals.isTrashed, false)))
+    .where(and(scope, eq(goals.isTrashed, false), status ? eq(goals.status, status) : undefined))
     .orderBy(desc(goals.updatedAt))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -1230,18 +1254,22 @@ export async function apiDeleteGoal(userId: string, id: string) {
   return { id, trashed: true, success: true }
 }
 
-export async function apiListEvents(userId: string) {
-  const wsIds = await myWorkspaceIds(userId)
-  const scope =
-    wsIds.length > 0
-      ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-      : eq(events.creatorId, userId)
+export async function apiListEvents(userId: string, opts: ListOptions = {}) {
+  const workspaceId = opts.workspaceId?.trim() || null
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId)
+  const scope = workspaceId
+    ? eq(events.workspaceId, workspaceId)
+    : and(
+        eq(events.creatorId, userId),
+        isNull(events.workspaceId),
+        or(isNull(events.isWorkspace), eq(events.isWorkspace, false)),
+      )
   const rows = await db
     .select()
     .from(events)
     .where(and(scope, eq(events.isTrash, false), eq(events.isDeleted, false)))
     .orderBy(desc(events.startTime))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -1625,13 +1653,31 @@ export async function apiSearch(userId: string, query: string) {
   }
 }
 
-export async function apiListAgentSessions(userId: string) {
+export async function apiListAgentSessions(
+  userId: string,
+  opts: { scope?: string; workspaceId?: string | null; harness?: string | null; limit?: number } = {},
+) {
+  const workspaceId = opts.workspaceId?.trim() || null
+  const scope = opts.scope === 'workspace' || opts.scope === 'personal' ? opts.scope : 'all'
+  const harness = opts.harness?.trim() || null
+  const filters = [eq(agenticSessions.userId, userId)]
+  if (scope === 'workspace') {
+    if (workspaceId) {
+      await assertWorkspaceAccess(userId, workspaceId)
+      filters.push(eq(agenticSessions.workspaceId, workspaceId))
+    } else {
+      filters.push(eq(agenticSessions.isWorkspace, true))
+    }
+  } else if (scope === 'personal') {
+    filters.push(isNull(agenticSessions.workspaceId), eq(agenticSessions.isWorkspace, false))
+  }
+  if (harness) filters.push(eq(agenticSessions.harness, harness))
   const rows = await db
     .select()
     .from(agenticSessions)
-    .where(eq(agenticSessions.userId, userId))
+    .where(and(...filters))
     .orderBy(desc(agenticSessions.updatedAt))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => ({
     id: row.id,
     title: row.sessionTitle ?? '',
@@ -2006,14 +2052,18 @@ async function formScope(userId: string) {
     : eq(forms.userId, userId)
 }
 
-export async function apiListForms(userId: string) {
-  const scope = await formScope(userId)
+export async function apiListForms(userId: string, opts: ListOptions = {}) {
+  const workspaceId = opts.workspaceId?.trim() || null
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId)
+  const scope = workspaceId
+    ? eq(forms.workspaceId, workspaceId)
+    : and(eq(forms.userId, userId), isNull(forms.workspaceId), or(isNull(forms.isWorkspace), eq(forms.isWorkspace, false)))
   const rows = await db
     .select()
     .from(forms)
     .where(and(scope, eq(forms.isTrash, false)))
     .orderBy(desc(forms.updatedAt))
-    .limit(LIST_LIMIT)
+    .limit(boundedLimit(opts.limit))
   return rows.map((row) => {
     const fields = parseFields(row.fields, row.schemaJson)
     return {

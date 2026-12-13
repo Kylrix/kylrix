@@ -421,7 +421,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'ideas' || resource === 'notes') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'notes', 'read')
-        return json(await apiListIdeas(auth.userId))
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListIdeas(auth.userId, {
+            workspaceId: url.searchParams.get('workspaceId'),
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'notes', 'write')
@@ -444,7 +451,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'goals') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'goals', 'read')
-        return json(await apiListGoals(auth.userId))
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListGoals(auth.userId, {
+            workspaceId: url.searchParams.get('workspaceId'),
+            status: url.searchParams.get('status') ?? undefined,
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'goals', 'write')
@@ -507,7 +522,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'forms') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'forms', 'read')
-        return json(await apiListForms(auth.userId))
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListForms(auth.userId, {
+            workspaceId: url.searchParams.get('workspaceId'),
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'forms', 'write')
@@ -536,7 +558,16 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (sub === 'sessions' && !agentId) {
         if (method === 'GET') {
           requireScope(auth, 'agents', 'read')
-          return json(await apiListAgentSessions(auth.userId))
+          const url = new URL(request.url)
+          const limitParam = Number(url.searchParams.get('limit'))
+          return json(
+            await apiListAgentSessions(auth.userId, {
+              scope: url.searchParams.get('scope') ?? undefined,
+              workspaceId: url.searchParams.get('workspaceId'),
+              harness: url.searchParams.get('harness'),
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            }),
+          )
         }
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
@@ -644,7 +675,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'events') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'events', 'read')
-        return json(await apiListEvents(auth.userId))
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListEvents(auth.userId, {
+            workspaceId: url.searchParams.get('workspaceId'),
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'events', 'write')
