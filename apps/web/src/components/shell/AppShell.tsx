@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   Bot,
   CalendarDays,
@@ -49,6 +49,14 @@ const NAV_ITEMS: NavItem[] = [
 
 const COLLAPSE_KEY = 'kylrix_sidebar_collapsed'
 
+const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
+  { to: '/ideas', label: 'Ideas', icon: FileText },
+  { to: '/goals', label: 'Goals', icon: Target },
+  { to: '/events', label: 'Events', icon: CalendarDays },
+  { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
+  { to: '/vault', label: 'Vault', icon: Lock },
+]
+
 function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(false)
 
@@ -94,6 +102,32 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   )
 }
 
+function MobileTabBar() {
+  const base =
+    'flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-medium text-[var(--ob-text-muted)]'
+  const active = `${base} text-[var(--ob-text-strong)]`
+
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 lg:hidden"
+    >
+      {MOBILE_TABS.map(({ to, label, icon: Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          activeProps={{ className: active }}
+          className={base}
+          aria-label={label}
+        >
+          <Icon size={18} />
+          <span>{label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function AppShell({ user }: { user: SessionUser | null }) {
   const { active } = useWorkspace()
   const { collapsed, toggle } = useSidebarCollapsed()
@@ -102,6 +136,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   const [online, setOnline] = useState(true)
   const searchRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
+  const router = useRouter()
 
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault()
@@ -112,7 +147,10 @@ export function AppShell({ user }: { user: SessionUser | null }) {
 
   useEffect(() => {
     setOnline(navigator.onLine)
-    const goOnline = () => setOnline(true)
+    const goOnline = () => {
+      setOnline(true)
+      void router.invalidate()
+    }
     const goOffline = () => setOnline(false)
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
@@ -120,7 +158,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
     }
-  }, [])
+  }, [router])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -255,10 +293,12 @@ export function AppShell({ user }: { user: SessionUser | null }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 md:py-10">
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-24 py-6 sm:px-6 md:py-10 lg:pb-10">
           <Outlet />
         </main>
       </div>
+
+      <MobileTabBar />
     </div>
   )
 }

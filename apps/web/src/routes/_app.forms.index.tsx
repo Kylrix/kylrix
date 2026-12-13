@@ -15,9 +15,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const forms = user ? await listForms() : []
-    return { signedIn: Boolean(user), forms }
+    try {
+      const user = await getCurrentSession()
+      const forms = user ? await listForms() : []
+      return { signedIn: Boolean(user), forms }
+    } catch {
+      return { signedIn: false, forms: [] }
+    }
   },
   component: FormsPage,
 })

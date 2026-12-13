@@ -6,8 +6,12 @@ import { listWorkspaces } from '../server/workspaces'
 
 export const Route = createFileRoute('/_app')({
   loader: async () => {
-    const [user, workspaces] = await Promise.all([getCurrentSession(), listWorkspaces()])
-    return { user, workspaces }
+    try {
+      const [user, workspaces] = await Promise.all([getCurrentSession(), listWorkspaces()])
+      return { user, workspaces }
+    } catch {
+      return { user: null, workspaces: [] }
+    }
   },
   component: AppLayout,
 })

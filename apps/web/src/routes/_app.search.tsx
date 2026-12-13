@@ -1,9 +1,15 @@
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, FileSpreadsheet, FileText, Search, Target, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
+import { listLocalEvents } from '../lib/offline/event-store'
+import { listLocalForms } from '../lib/offline/form-store'
+import { listLocalGoals } from '../lib/offline/goal-store'
+import { listLocalIdeas } from '../lib/offline/idea-store'
 import { searchAll } from '../server/search'
+import type { SearchHit } from '../server/search'
 import { getCurrentSession } from '../server/session'
 
 const KIND_META = {
@@ -20,40 +26,134 @@ export const Route = createFileRoute('/_app/search')({
   }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => {
-    const user = await getCurrentSession()
     const query = deps.q.trim()
-    const hits = user && query.length >= 2 ? await searchAll({ data: { query } }) : []
-    return { signedIn: Boolean(user), query, hits }
+    try {
+      const user = await getCurrentSession()
+      const hits = user && query.length >= 2 ? await searchAll({ data: { query } }) : []
+      return { signedIn: Boolean(user), query, hits }
+    } catch {
+      return { signedIn: false, query, hits: [] }
+    }
   },
   component: SearchPage,
 })
 
+type HitView = SearchHit & { localOnly?: boolean }
+
+function snippetOf(text: string | null | undefined, query: string): string {
+  if (!text) return ''
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (!normalized) return ''
+  const at = normalized.toLowerCase().indexOf(query.toLowerCase())
+  if (at <= 0) return normalized.slice(0, 120)
+  return `…${normalized.slice(Math.max(0, at - 40), at + 80)}`
+}
+
+function matches(query: string, ...fields: (string | null | undefined)[]): boolean {
+  const needle = query.toLowerCase()
+  return fields.some((field) => Boolean(field && field.toLowerCase().includes(needle)))
+}
+
 function SearchPage() {
   const { signedIn, query, hits } = Route.useLoaderData()
+  const [localHits, setLocalHits] = useState<HitView[]>([])
+
+  useEffect(() => {
+    if (query.length < 2) {
+      setLocalHits([])
+      return
+    }
+    const state = { cancelled: false }
+    void (async () => {
+      const [ideas, goals, events, forms] = await Promise.all([
+        listLocalIdeas(),
+        listLocalGoals(),
+        listLocalEvents(),
+        listLocalForms(),
+      ])
+      if (state.cancelled) return
+      const found: HitView[] = []
+      for (const idea of ideas) {
+        if (matches(query, idea.title, idea.content)) {
+          found.push({
+            kind: 'idea',
+            id: idea.id,
+            title: idea.title || 'Untitled idea',
+            snippet: snippetOf(idea.content, query),
+            updatedAt: idea.updatedAt,
+            localOnly: true,
+          })
+        }
+      }
+      for (const goal of goals) {
+        if (matches(query, goal.title, goal.description)) {
+          found.push({
+            kind: 'goal',
+            id: goal.id,
+            title: goal.title || 'Untitled goal',
+            snippet: snippetOf(goal.description, query),
+            updatedAt: goal.updatedAt,
+            localOnly: true,
+          })
+        }
+      }
+      for (const event of events) {
+        if (matches(query, event.title, event.description, event.location)) {
+          found.push({
+            kind: 'event',
+            id: event.id,
+            title: event.title || 'Untitled event',
+            snippet: snippetOf(event.description, query),
+            updatedAt: event.updatedAt,
+            localOnly: true,
+          })
+        }
+      }
+      for (const form of forms) {
+        if (matches(query, form.title, form.description)) {
+          found.push({
+            kind: 'form',
+            id: form.id,
+            title: form.title || 'Untitled form',
+            snippet: snippetOf(form.description, query),
+            updatedAt: form.updatedAt,
+            localOnly: true,
+          })
+        }
+      }
+      setLocalHits(found)
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [query])
+
+  const results = useMemo<HitView[]>(() => {
+    const seen = new Set(hits.map((hit) => `${hit.kind}-${hit.id}`))
+    return [...hits, ...localHits.filter((hit) => !seen.has(`${hit.kind}-${hit.id}`))]
+  }, [hits, localHits])
 
   return (
     <>
       <PageHeader
         title={query ? `Results for “${query}”` : 'Search'}
-        description="Find ideas, goals, events, forms, and flows in one place."
+        description="Find ideas, goals, events, and forms on this device or in your account."
       />
 
-      {!signedIn ? (
-        <EmptyState
-          icon={<Search size={22} />}
-          title="Sign in to search"
-          description="Search runs across the items in your account."
-          action={
-            <SignInButton />
-          }
-        />
-      ) : query.length < 2 ? (
+      {!signedIn && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <span>Searching items saved on this device.</span>
+          <SignInButton label="Sign in to search everything" />
+        </div>
+      )}
+
+      {query.length < 2 ? (
         <EmptyState
           icon={<Search size={22} />}
           title="Type at least two characters"
           description="Use the search box in the top bar to look across your workspace."
         />
-      ) : hits.length === 0 ? (
+      ) : results.length === 0 ? (
         <EmptyState
           icon={<Search size={22} />}
           title="Nothing matched"
@@ -61,36 +161,47 @@ function SearchPage() {
         />
       ) : (
         <ul className="flex flex-col gap-2">
-          {hits.map((hit) => {
+          {results.map((hit) => {
             const meta = KIND_META[hit.kind]
             const Icon = meta.icon
+            const body = (
+              <>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+                  <Icon size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                    {hit.title}
+                  </p>
+                  {hit.snippet && (
+                    <p className="truncate text-xs text-[var(--ob-text-muted)]">{hit.snippet}</p>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+                    {meta.label}
+                  </span>
+                  <span className="text-[11px] text-[var(--ob-text-subtle)]">
+                    {hit.localOnly ? 'On this device' : formatRelativeTime(hit.updatedAt)}
+                  </span>
+                </div>
+              </>
+            )
+            const cardClass =
+              'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3'
             return (
               <li key={`${hit.kind}-${hit.id}`}>
-                <Link
-                  to={meta.to}
-                  params={{ id: hit.id }}
-                  className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
-                    <Icon size={15} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                      {hit.title}
-                    </p>
-                    {hit.snippet && (
-                      <p className="truncate text-xs text-[var(--ob-text-muted)]">{hit.snippet}</p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-                      {meta.label}
-                    </span>
-                    <span className="text-[11px] text-[var(--ob-text-subtle)]">
-                      {formatRelativeTime(hit.updatedAt)}
-                    </span>
-                  </div>
-                </Link>
+                {hit.localOnly ? (
+                  <div className={cardClass}>{body}</div>
+                ) : (
+                  <Link
+                    to={meta.to}
+                    params={{ id: hit.id }}
+                    className={`${cardClass} transition-colors hover:border-[var(--ob-border-mid)]`}
+                  >
+                    {body}
+                  </Link>
+                )}
               </li>
             )
           })}

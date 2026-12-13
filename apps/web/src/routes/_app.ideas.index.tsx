@@ -16,9 +16,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const ideas = user ? await listIdeas() : []
-    return { signedIn: Boolean(user), ideas }
+    try {
+      const user = await getCurrentSession()
+      const ideas = user ? await listIdeas() : []
+      return { signedIn: Boolean(user), ideas }
+    } catch {
+      return { signedIn: false, ideas: [] }
+    }
   },
   component: IdeasPage,
 })

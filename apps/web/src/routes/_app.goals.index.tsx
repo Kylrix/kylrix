@@ -15,9 +15,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/goals/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const goals = user ? await listGoals() : []
-    return { signedIn: Boolean(user), goals }
+    try {
+      const user = await getCurrentSession()
+      const goals = user ? await listGoals() : []
+      return { signedIn: Boolean(user), goals }
+    } catch {
+      return { signedIn: false, goals: [] }
+    }
   },
   component: GoalsPage,
 })
