@@ -80,6 +80,57 @@ export const ideas = sqliteTable(
   (table) => [index('ideas_user_updated_idx').on(table.userId, table.updatedAt)],
 )
 
+export const goals = sqliteTable(
+  'goals',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    description: text('description').default(''),
+    status: text('status').notNull().default('todo'),
+    priority: text('priority').default('medium'),
+    dueDate: text('due_date'),
+    completedAt: text('completed_at'),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    projectId: text('project_id'),
+    tags: text('tags'),
+    metadata: text('metadata'),
+    isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('goals_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
+export const events = sqliteTable(
+  'events',
+  {
+    id: text('id').primaryKey(),
+    creatorId: text('creator_id').notNull(),
+    title: text('title').notNull(),
+    description: text('description').default(''),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    location: text('location'),
+    isAllDay: integer('is_all_day', { mode: 'boolean' }).default(false),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    metadata: text('metadata'),
+    status: text('status'),
+    meetingUrl: text('meeting_url'),
+    visibility: text('visibility'),
+    recurrenceRule: text('recurrence_rule'),
+    calendarId: text('calendar_id'),
+    isDeleted: integer('is_deleted', { mode: 'boolean' }).default(false),
+    isTrash: integer('is_trash', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('events_creator_start_idx').on(table.creatorId, table.startTime)],
+)
+
 export const workspaces = sqliteTable('workspaces', {
   id: text('id').primaryKey(),
   creatorId: text('creator_id').notNull(),

@@ -1,0 +1,189 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, desc, eq } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import { goals, workspaceObjects } from './db/schema'
+import { canWriteToWorkspace } from './workspaces'
+
+export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
+
+export type Goal = {
+  id: string
+  title: string
+  description: string
+  status: GoalStatus
+  priority: string
+  dueDate: string | null
+  completedAt: string | null
+  workspaceId: string | null
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+const LIST_LIMIT = 300
+const STATUSES: GoalStatus[] = ['todo', 'in_progress', 'done', 'blocked']
+
+function parseTags(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const value = JSON.parse(raw)
+    return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function normalizeStatus(value: string): GoalStatus {
+  return STATUSES.includes(value as GoalStatus) ? (value as GoalStatus) : 'todo'
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Promise<Goal[]> => {
+  const userId = await currentUserId()
+  if (!userId) return []
+
+  const rows = await db
+    .select({
+      id: goals.id,
+      title: goals.title,
+      description: goals.description,
+      status: goals.status,
+      priority: goals.priority,
+      dueDate: goals.dueDate,
+      completedAt: goals.completedAt,
+      workspaceId: goals.workspaceId,
+      tags: goals.tags,
+      createdAt: goals.createdAt,
+      updatedAt: goals.updatedAt,
+    })
+    .from(goals)
+    .where(and(eq(goals.userId, userId), eq(goals.isTrashed, false)))
+    .orderBy(desc(goals.updatedAt))
+    .limit(LIST_LIMIT)
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    status: normalizeStatus(row.status),
+    priority: row.priority ?? 'medium',
+    dueDate: row.dueDate,
+    completedAt: row.completedAt,
+    workspaceId: row.workspaceId,
+    tags: parseTags(row.tags),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+})
+
+export const createGoal = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      title?: string
+      description?: string
+      priority?: string
+      dueDate?: string | null
+      workspaceId?: string | null
+    }) => ({
+      title: String(input.title ?? '').trim().slice(0, 206),
+      description: String(input.description ?? '').slice(0, 20_000),
+      priority: ['low', 'medium', 'high'].includes(String(input.priority))
+        ? String(input.priority)
+        : 'medium',
+      dueDate: input.dueDate ? String(input.dueDate) : null,
+      workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+    }),
+  )
+  .handler(async ({ data }): Promise<Goal> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create a goal')
+    if (!data.title) throw new Error('Give the goal a title')
+
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+
+    await db.insert(goals).values({
+      id,
+      userId,
+      title: data.title,
+      description: data.description,
+      status: 'todo',
+      priority: data.priority,
+      dueDate: data.dueDate,
+      isWorkspace: Boolean(data.workspaceId),
+      workspaceId: data.workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    if (data.workspaceId) {
+      await db.insert(workspaceObjects).values({
+        id: crypto.randomUUID(),
+        workspaceId: data.workspaceId,
+        entityKind: 'goal',
+        entityId: id,
+        userId,
+        createdAt: now,
+      })
+    }
+
+    return {
+      id,
+      title: data.title,
+      description: data.description,
+      status: 'todo',
+      priority: data.priority,
+      dueDate: data.dueDate,
+      completedAt: null,
+      workspaceId: data.workspaceId,
+      tags: [],
+      createdAt: now,
+      updatedAt: now,
+    }
+  })
+
+export const updateGoalStatus = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; status: string }) => ({
+    id: String(input.id),
+    status: normalizeStatus(String(input.status)),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a goal')
+
+    const now = new Date().toISOString()
+    await db
+      .update(goals)
+      .set({
+        status: data.status,
+        completedAt: data.status === 'done' ? now : null,
+        updatedAt: now,
+      })
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+
+    return { id: data.id, status: data.status }
+  })
+
+export const deleteGoal = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete a goal')
+
+    await db
+      .update(goals)
+      .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+
+    return { id: data.id }
+  })

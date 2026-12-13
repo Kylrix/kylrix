@@ -14,6 +14,37 @@ export function formatRelativeTime(value: string | null | undefined): string {
   return formatter.format(Math.round(seconds / 2_592_000), 'month')
 }
 
+export function formatDayLabel(value: string): string {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(date)
+}
+
+export function formatTimeLabel(value: string, allDay = false): string {
+  if (allDay) return 'All day'
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+export function formatDateLabel(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date)
+}
+
 export function isCiphertext(value: string | null | undefined): boolean {
   if (!value) return false
   const trimmed = value.trim()
