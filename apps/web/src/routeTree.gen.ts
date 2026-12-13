@@ -29,6 +29,7 @@ import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as DocsSplatRouteImport } from './routes/docs.$'
 import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
@@ -36,6 +37,7 @@ import { Route as FormIdRouteImport } from './routes/form.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as GoalIdRouteImport } from './routes/goal.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
+import { Route as LoginCodeRouteImport } from './routes/login.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
@@ -45,6 +47,7 @@ import { Route as WorkspaceIdRouteImport } from './routes/workspace.$id'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
+import { Route as AppAppIdRouteImport } from './routes/_app.app.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
 import { Route as AppEventsIdRouteImport } from './routes/_app.events.$id'
 import { Route as AppFlowsIdRouteImport } from './routes/_app.flows.$id'
@@ -54,6 +57,7 @@ import { Route as AppGoalsIndexRouteImport } from './routes/_app.goals.index'
 import { Route as AppGoalsIdRouteImport } from './routes/_app.goals.$id'
 import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppIdeasIndexRouteImport } from './routes/_app.ideas.index'
+import { Route as AppSettingsAgentsRouteImport } from './routes/_app.settings.agents'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as AppWorkspacesIndexRouteImport } from './routes/_app.workspaces.index'
@@ -63,6 +67,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
+import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
 import { Route as VaultTotpIdSplatRouteImport } from './routes/vault.totp.$id.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -164,6 +169,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsSplatRoute = DocsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => DocsRoute,
+} as any)
 const EIdRoute = EIdRouteImport.update({
   id: '/e/$id',
   path: '/e/$id',
@@ -198,6 +208,11 @@ const JoinCodeRoute = JoinCodeRouteImport.update({
   id: '/join/$code',
   path: '/join/$code',
   getParentRoute: () => rootRouteImport,
+} as any)
+const LoginCodeRoute = LoginCodeRouteImport.update({
+  id: '/$code',
+  path: '/$code',
+  getParentRoute: () => LoginRoute,
 } as any)
 const NoteIdRoute = NoteIdRouteImport.update({
   id: '/note/$id',
@@ -242,6 +257,11 @@ const AppAgentsIdRoute = AppAgentsIdRouteImport.update({
 const AppAppIndexRoute = AppAppIndexRouteImport.update({
   id: '/app/',
   path: '/app/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAppIdRoute = AppAppIdRouteImport.update({
+  id: '/app/$id',
+  path: '/app/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppEventsIndexRoute = AppEventsIndexRouteImport.update({
@@ -289,6 +309,11 @@ const AppIdeasIndexRoute = AppIdeasIndexRouteImport.update({
   path: '/ideas/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsAgentsRoute = AppSettingsAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppVaultIndexRoute = AppVaultIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -334,6 +359,11 @@ const VaultTotpIdRoute = VaultTotpIdRouteImport.update({
   path: '/vault/totp/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkspaceIdInviteCodeRoute = WorkspaceIdInviteCodeRouteImport.update({
+  id: '/$inviteCode',
+  path: '/$inviteCode',
+  getParentRoute: () => WorkspaceIdRoute,
+} as any)
 const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -342,8 +372,8 @@ const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/docs': typeof DocsRoute
-  '/login': typeof LoginRoute
+  '/docs': typeof DocsRouteWithChildren
+  '/login': typeof LoginRouteWithChildren
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -355,11 +385,12 @@ export interface FileRoutesByFullPath {
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRouteWithChildren
   '/search': typeof AppSearchRoute
-  '/settings': typeof AppSettingsRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
@@ -367,18 +398,21 @@ export interface FileRoutesByFullPath {
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
+  '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
-  '/workspace/$id': typeof WorkspaceIdRoute
+  '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
+  '/app/$id': typeof AppAppIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
+  '/settings/agents': typeof AppSettingsAgentsRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -386,6 +420,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
+  '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/app/': typeof AppAppIndexRoute
   '/events/': typeof AppEventsIndexRoute
@@ -398,8 +433,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/docs': typeof DocsRoute
-  '/login': typeof LoginRoute
+  '/docs': typeof DocsRouteWithChildren
+  '/login': typeof LoginRouteWithChildren
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -408,10 +443,11 @@ export interface FileRoutesByTo {
   '/terms-of-service': typeof TermsOfServiceRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
-  '/settings': typeof AppSettingsRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
@@ -419,18 +455,21 @@ export interface FileRoutesByTo {
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
+  '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
-  '/workspace/$id': typeof WorkspaceIdRoute
+  '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
+  '/app/$id': typeof AppAppIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
+  '/settings/agents': typeof AppSettingsAgentsRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -438,6 +477,7 @@ export interface FileRoutesByTo {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
+  '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
   '/agents': typeof AppAgentsIndexRoute
   '/app': typeof AppAppIndexRoute
   '/events': typeof AppEventsIndexRoute
@@ -452,8 +492,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
-  '/docs': typeof DocsRoute
-  '/login': typeof LoginRoute
+  '/docs': typeof DocsRouteWithChildren
+  '/login': typeof LoginRouteWithChildren
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -465,11 +505,12 @@ export interface FileRoutesById {
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRouteWithChildren
   '/_app/search': typeof AppSearchRoute
-  '/_app/settings': typeof AppSettingsRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
@@ -477,18 +518,21 @@ export interface FileRoutesById {
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
+  '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
-  '/workspace/$id': typeof WorkspaceIdRoute
+  '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/_app/agents/$id': typeof AppAgentsIdRoute
+  '/_app/app/$id': typeof AppAppIdRoute
   '/_app/events/$id': typeof AppEventsIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
   '/_app/goals/$id': typeof AppGoalsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
+  '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -496,6 +540,7 @@ export interface FileRoutesById {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
+  '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/app/': typeof AppAppIndexRoute
   '/_app/events/': typeof AppEventsIndexRoute
@@ -528,6 +573,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/vault'
     | '/api/mcp'
+    | '/docs/$'
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
@@ -535,6 +581,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/goal/$id'
     | '/join/$code'
+    | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
     | '/pair/$code'
@@ -542,11 +589,13 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/workspace/$id'
     | '/agents/$id'
+    | '/app/$id'
     | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
     | '/idea/$id'
+    | '/settings/agents'
     | '/vault/totp'
     | '/workspaces/$projectId'
     | '/agents/session/$id'
@@ -554,6 +603,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
+    | '/workspace/$id/$inviteCode'
     | '/agents/'
     | '/app/'
     | '/events/'
@@ -580,6 +630,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/api/mcp'
+    | '/docs/$'
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
@@ -587,6 +638,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/goal/$id'
     | '/join/$code'
+    | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
     | '/pair/$code'
@@ -594,11 +646,13 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/workspace/$id'
     | '/agents/$id'
+    | '/app/$id'
     | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
     | '/idea/$id'
+    | '/settings/agents'
     | '/vault/totp'
     | '/workspaces/$projectId'
     | '/agents/session/$id'
@@ -606,6 +660,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
+    | '/workspace/$id/$inviteCode'
     | '/agents'
     | '/app'
     | '/events'
@@ -637,6 +692,7 @@ export interface FileRouteTypes {
     | '/_app/trash'
     | '/_app/vault'
     | '/api/mcp'
+    | '/docs/$'
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
@@ -644,6 +700,7 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/goal/$id'
     | '/join/$code'
+    | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
     | '/pair/$code'
@@ -651,11 +708,13 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/workspace/$id'
     | '/_app/agents/$id'
+    | '/_app/app/$id'
     | '/_app/events/$id'
     | '/_app/flows/$id'
     | '/_app/forms/$id'
     | '/_app/goals/$id'
     | '/_app/idea/$id'
+    | '/_app/settings/agents'
     | '/_app/vault/totp'
     | '/_app/workspaces/$projectId'
     | '/agents/session/$id'
@@ -663,6 +722,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
+    | '/workspace/$id/$inviteCode'
     | '/_app/agents/'
     | '/_app/app/'
     | '/_app/events/'
@@ -677,8 +737,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
-  DocsRoute: typeof DocsRoute
-  LoginRoute: typeof LoginRoute
+  DocsRoute: typeof DocsRouteWithChildren
+  LoginRoute: typeof LoginRouteWithChildren
   PairRoute: typeof PairRouteWithChildren
   PricingRoute: typeof PricingRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
@@ -697,7 +757,7 @@ export interface RootRouteChildren {
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   UUsernameRoute: typeof UUsernameRoute
   VaultIdRoute: typeof VaultIdRouteWithChildren
-  WorkspaceIdRoute: typeof WorkspaceIdRoute
+  WorkspaceIdRoute: typeof WorkspaceIdRouteWithChildren
   AgentsSessionIdRoute: typeof AgentsSessionIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -846,6 +906,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/docs/$': {
+      id: '/docs/$'
+      path: '/$'
+      fullPath: '/docs/$'
+      preLoaderRoute: typeof DocsSplatRouteImport
+      parentRoute: typeof DocsRoute
+    }
     '/e/$id': {
       id: '/e/$id'
       path: '/e/$id'
@@ -894,6 +961,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/join/$code'
       preLoaderRoute: typeof JoinCodeRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/login/$code': {
+      id: '/login/$code'
+      path: '/$code'
+      fullPath: '/login/$code'
+      preLoaderRoute: typeof LoginCodeRouteImport
+      parentRoute: typeof LoginRoute
     }
     '/note/$id': {
       id: '/note/$id'
@@ -956,6 +1030,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app/'
       preLoaderRoute: typeof AppAppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/app/$id': {
+      id: '/_app/app/$id'
+      path: '/app/$id'
+      fullPath: '/app/$id'
+      preLoaderRoute: typeof AppAppIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/events/': {
@@ -1021,6 +1102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIdeasIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/agents': {
+      id: '/_app/settings/agents'
+      path: '/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof AppSettingsAgentsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/vault/': {
       id: '/_app/vault/'
       path: '/'
@@ -1083,6 +1171,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault/totp/$id'
       preLoaderRoute: typeof VaultTotpIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/workspace/$id/$inviteCode': {
+      id: '/workspace/$id/$inviteCode'
+      path: '/$inviteCode'
+      fullPath: '/workspace/$id/$inviteCode'
+      preLoaderRoute: typeof WorkspaceIdInviteCodeRouteImport
+      parentRoute: typeof WorkspaceIdRoute
     }
     '/vault/totp/$id/$': {
       id: '/vault/totp/$id/$'
@@ -1148,6 +1243,18 @@ const AppGoalsRouteWithChildren = AppGoalsRoute._addFileChildren(
   AppGoalsRouteChildren,
 )
 
+interface AppSettingsRouteChildren {
+  AppSettingsAgentsRoute: typeof AppSettingsAgentsRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAgentsRoute: AppSettingsAgentsRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
 interface AppVaultRouteChildren {
   AppVaultTotpRoute: typeof AppVaultTotpRoute
   AppVaultIndexRoute: typeof AppVaultIndexRoute
@@ -1168,11 +1275,12 @@ interface AppRouteChildren {
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
   AppSearchRoute: typeof AppSearchRoute
-  AppSettingsRoute: typeof AppSettingsRoute
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTagsRoute: typeof AppTagsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
+  AppAppIdRoute: typeof AppAppIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
   AppWorkspacesProjectIdRoute: typeof AppWorkspacesProjectIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
@@ -1187,11 +1295,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRouteWithChildren,
   AppSearchRoute: AppSearchRoute,
-  AppSettingsRoute: AppSettingsRoute,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTagsRoute: AppTagsRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
+  AppAppIdRoute: AppAppIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
   AppWorkspacesProjectIdRoute: AppWorkspacesProjectIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
@@ -1201,6 +1310,26 @@ const AppRouteChildren: AppRouteChildren = {
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
+interface DocsRouteChildren {
+  DocsSplatRoute: typeof DocsSplatRoute
+}
+
+const DocsRouteChildren: DocsRouteChildren = {
+  DocsSplatRoute: DocsSplatRoute,
+}
+
+const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
+
+interface LoginRouteChildren {
+  LoginCodeRoute: typeof LoginCodeRoute
+}
+
+const LoginRouteChildren: LoginRouteChildren = {
+  LoginCodeRoute: LoginCodeRoute,
+}
+
+const LoginRouteWithChildren = LoginRoute._addFileChildren(LoginRouteChildren)
 
 interface PairRouteChildren {
   PairCodeRoute: typeof PairCodeRoute
@@ -1223,6 +1352,18 @@ const VaultIdRouteChildren: VaultIdRouteChildren = {
 const VaultIdRouteWithChildren =
   VaultIdRoute._addFileChildren(VaultIdRouteChildren)
 
+interface WorkspaceIdRouteChildren {
+  WorkspaceIdInviteCodeRoute: typeof WorkspaceIdInviteCodeRoute
+}
+
+const WorkspaceIdRouteChildren: WorkspaceIdRouteChildren = {
+  WorkspaceIdInviteCodeRoute: WorkspaceIdInviteCodeRoute,
+}
+
+const WorkspaceIdRouteWithChildren = WorkspaceIdRoute._addFileChildren(
+  WorkspaceIdRouteChildren,
+)
+
 interface VaultTotpIdRouteChildren {
   VaultTotpIdSplatRoute: typeof VaultTotpIdSplatRoute
 }
@@ -1238,8 +1379,8 @@ const VaultTotpIdRouteWithChildren = VaultTotpIdRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
-  DocsRoute: DocsRoute,
-  LoginRoute: LoginRoute,
+  DocsRoute: DocsRouteWithChildren,
+  LoginRoute: LoginRouteWithChildren,
   PairRoute: PairRouteWithChildren,
   PricingRoute: PricingRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
@@ -1258,7 +1399,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   UUsernameRoute: UUsernameRoute,
   VaultIdRoute: VaultIdRouteWithChildren,
-  WorkspaceIdRoute: WorkspaceIdRoute,
+  WorkspaceIdRoute: WorkspaceIdRouteWithChildren,
   AgentsSessionIdRoute: AgentsSessionIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
