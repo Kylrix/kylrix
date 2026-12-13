@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import {
   Bot,
   CalendarDays,
@@ -10,6 +10,7 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Settings,
   ShieldCheck,
   Target,
@@ -93,6 +94,15 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   const { active } = useWorkspace()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const navigate = useNavigate()
+
+  const submitSearch = (event: React.FormEvent) => {
+    event.preventDefault()
+    const q = query.trim()
+    if (q.length < 2) return
+    void navigate({ to: '/search', search: { q } })
+  }
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -187,7 +197,20 @@ export function AppShell({ user }: { user: SessionUser | null }) {
               {active ? `${active.name} workspace` : 'Personal workspace'}
             </span>
           </div>
-          <div className="flex-1 sm:hidden" />
+          <form onSubmit={submitSearch} className="relative w-full max-w-[320px]">
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+            />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search"
+              aria-label="Search your workspace"
+              className="h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-9 pr-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+            />
+          </form>
+          <div className="hidden flex-1 sm:block" />
           <div className="flex items-center gap-1.5">
             <ThemeMenu />
             <AccountMenu user={user} />

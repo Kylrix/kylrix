@@ -16,6 +16,7 @@ import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
+import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
@@ -61,6 +62,11 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppGoalsRoute = AppGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSearchRoute = AppSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/flows': typeof AppFlowsRoute
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRoute
+  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/events': typeof AppEventsRoute
   '/flows': typeof AppFlowsRoute
   '/goals': typeof AppGoalsRoute
+  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/_app/flows': typeof AppFlowsRoute
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRoute
+  '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/_app/': typeof AppIndexRoute
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
     | '/flows'
     | '/forms'
     | '/goals'
+    | '/search'
     | '/settings'
     | '/vault'
     | '/agents/$id'
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/events'
     | '/flows'
     | '/goals'
+    | '/search'
     | '/settings'
     | '/'
     | '/agents/$id'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
+    | '/_app/search'
     | '/_app/settings'
     | '/_app/vault'
     | '/_app/'
@@ -301,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/goals'
       fullPath: '/goals'
       preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/search': {
+      id: '/_app/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -423,6 +442,7 @@ interface AppRouteChildren {
   AppFlowsRoute: typeof AppFlowsRoute
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRoute
+  AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
@@ -438,6 +458,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFlowsRoute: AppFlowsRoute,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRoute,
+  AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
