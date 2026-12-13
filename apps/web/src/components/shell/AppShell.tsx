@@ -39,6 +39,8 @@ import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
+import { searchAll } from '../../server/search'
+import type { SearchHit } from '../../server/search'
 import type { SessionUser } from '../../server/session'
 
 type NavItem = {
@@ -285,15 +287,35 @@ export function AppShell({
     const state = { cancelled: false }
     setHitIndex(-1)
     const timer = window.setTimeout(() => {
-      void searchLocalEverything(query).then((rows) => {
-        if (!state.cancelled) setQuickHits(rows)
+      void Promise.all([
+        searchLocalEverything(query),
+        user && online
+          ? searchAll({ data: { query: query.trim() } }).catch((): SearchHit[] => [])
+          : Promise.resolve<SearchHit[]>([]),
+      ]).then(([local, remote]) => {
+        if (state.cancelled) return
+        const merged: QuickHit[] = [...local]
+        const seen = new Set(local.map((hit) => `${hit.kind}-${hit.id}`))
+        for (const hit of remote) {
+          const key = `${hit.kind}-${hit.id}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          merged.push({
+            id: hit.id,
+            kind: hit.kind,
+            title: hit.title,
+            snippet: hit.snippet,
+            updatedAt: hit.updatedAt,
+          })
+        }
+        setQuickHits(merged.slice(0, 8))
       })
     }, 120)
     return () => {
       state.cancelled = true
       window.clearTimeout(timer)
     }
-  }, [searchOpen, query])
+  }, [searchOpen, query, user, online])
 
   const openQuickHit = (hit: QuickHit) => {
     setSearchOpen(false)
