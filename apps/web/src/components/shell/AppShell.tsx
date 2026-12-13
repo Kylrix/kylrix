@@ -19,11 +19,11 @@ import {
   Workflow,
   X,
 } from 'lucide-react'
-import { Logo } from '../brand/Logo'
+import { Logo, LogoMark } from '../brand/Logo'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
-import { useWorkspace } from '../workspace/WorkspaceProvider'
 import type { SessionUser } from '../../server/session'
 
 type NavItem = {
@@ -129,7 +129,7 @@ function MobileTabBar() {
 }
 
 export function AppShell({ user }: { user: SessionUser | null }) {
-  const { active } = useWorkspace()
+  const { open: openLogin } = useLoginDrawer()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -198,7 +198,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="fixed inset-x-0 top-0 z-40 flex h-[88px] w-full items-center rounded-b-[28px] border-b-2 border-[var(--ob-border)] bg-[var(--ob-panel)] shadow-[0_16px_42px_rgba(0,0,0,0.35)]">
-        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:px-8">
+        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:grid-cols-[1fr_auto_1fr] md:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -209,13 +209,27 @@ export function AppShell({ user }: { user: SessionUser | null }) {
               <Menu size={17} />
             </button>
 
-            <Logo size={32} to={user ? '/app' : '/'} className="shrink-0" />
-
-            <div className="hidden min-w-0 items-center border-l border-[var(--ob-border)] pl-3 md:flex">
-              <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
-                {active ? active.name : 'Personal'}
+            <button
+              type="button"
+              aria-label="Kylrix"
+              onClick={() => {
+                if (!user) {
+                  openLogin()
+                  return
+                }
+                if (window.innerWidth >= 1024) {
+                  toggle()
+                } else {
+                  setMobileOpen(true)
+                }
+              }}
+              className="inline-flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-90"
+            >
+              <LogoMark size={32} />
+              <span className="hidden text-[21px] font-black leading-none tracking-[-0.04em] text-[var(--ob-text-strong)] sm:block">
+                KYLRIX
               </span>
-            </div>
+            </button>
           </div>
 
           <div className="flex min-w-0 justify-center px-1 sm:px-4">

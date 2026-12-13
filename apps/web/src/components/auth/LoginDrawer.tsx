@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useRouter } from '@tanstack/react-router'
 import { ShieldCheck, X } from 'lucide-react'
 import { LogoMark } from '../brand/Logo'
 import { AuthForm } from './AuthForm'
@@ -10,6 +10,7 @@ const PUBLIC_PATHS = new Set(['/', '/login', '/sign-in'])
 export function LoginDrawer() {
   const { isOpen, close } = useLoginDrawer()
   const location = useLocation()
+  const router = useRouter()
 
   useEffect(() => {
     if (!isOpen) return
@@ -26,7 +27,9 @@ export function LoginDrawer() {
     close()
     if (PUBLIC_PATHS.has(location.pathname)) {
       window.location.assign('/app')
+      return
     }
+    void router.invalidate()
   }
 
   return (

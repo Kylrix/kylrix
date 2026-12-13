@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, KeyRound, Loader2, Laptop, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { SignInButton } from '../components/auth/SignInButton'
 import { approvePairing, verifyPairing } from '../server/pairing'
 import type { PairingLookupView } from '../server/pairing'
 import { getCurrentSession } from '../server/session'
@@ -215,12 +216,10 @@ function PairPage() {
                 You are signed in and authorizing this client.
               </p>
             ) : (
-              <Link
-                to="/sign-in"
-                className="block rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-chip)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] hover:opacity-90"
-              >
-                Not signed in. Sign in to authorize this client.
-              </Link>
+              <SignInButton
+                label="Not signed in. Sign in to authorize this client."
+                className="block w-full rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-chip)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] hover:opacity-90"
+              />
             )}
 
             <div className="flex items-center gap-3">

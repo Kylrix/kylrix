@@ -3,6 +3,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { DoorOpen, Users } from 'lucide-react'
 import { getWorkspaceJoinPreview, joinWorkspaceByCode } from '../server/workspaces'
 import { Logo } from '../components/brand/Logo'
+import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/join/$code')({
   loader: ({ params }) => getWorkspaceJoinPreview({ data: { code: params.code } }),
@@ -37,12 +38,16 @@ function JoinWorkspacePage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <Link
-            to={preview?.signedIn ? '/settings' : '/sign-in'}
-            className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-          >
-            {preview?.signedIn ? 'Settings' : 'Sign in'}
-          </Link>
+          {preview?.signedIn ? (
+            <Link
+              to="/settings"
+              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              Settings
+            </Link>
+          ) : (
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+          )}
         </div>
       </header>
 
@@ -102,13 +107,8 @@ function JoinWorkspacePage() {
                 </button>
               ) : (
                 <div className="flex flex-col gap-2 text-sm text-[var(--ob-text-muted)]">
-                  <p>Sign in first, then open this link again to join.</p>
-                  <Link
-                    to="/sign-in"
-                    className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-                  >
-                    Sign in
-                  </Link>
+                  <p>Sign in first, then join this workspace.</p>
+                  <SignInButton className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90" />
                 </div>
               )}
             </div>
