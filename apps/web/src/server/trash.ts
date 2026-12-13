@@ -3,9 +3,9 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { events, forms, goals, ideas } from './db/schema'
+import { events, forms, goals, ideas, vaultItems } from './db/schema'
 
-export type TrashKind = 'idea' | 'goal' | 'event' | 'form'
+export type TrashKind = 'idea' | 'goal' | 'event' | 'form' | 'vault'
 
 export type TrashItem = {
   kind: TrashKind
@@ -66,6 +66,26 @@ export const listTrash = createServerFn({ method: 'GET' }).handler(
       items.push({ kind: 'form', id: row.id, title: row.title || 'Untitled form', deletedAt: row.updatedAt })
     }
 
+    const vaultRows = await db
+      .select({
+        id: vaultItems.id,
+        title: vaultItems.title,
+        type: vaultItems.type,
+        updatedAt: vaultItems.updatedAt,
+      })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.userId, userId), eq(vaultItems.isTrashed, true)))
+      .orderBy(desc(vaultItems.updatedAt))
+      .limit(200)
+    for (const row of vaultRows) {
+      items.push({
+        kind: 'vault',
+        id: row.id,
+        title: `Encrypted ${row.type || 'item'}`,
+        deletedAt: row.updatedAt,
+      })
+    }
+
     return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
   },
 )
@@ -105,6 +125,12 @@ export const restoreTrashItem = createServerFn({ method: 'POST' })
           .set({ isTrash: false, updatedAt: now })
           .where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
         break
+      case 'vault':
+        await db
+          .update(vaultItems)
+          .set({ isTrashed: false, updatedAt: now })
+          .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
+        break
     }
 
     return { kind: data.kind, id: data.id }
@@ -131,6 +157,9 @@ export const purgeTrashItem = createServerFn({ method: 'POST' })
         break
       case 'form':
         await db.delete(forms).where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+        break
+      case 'vault':
+        await db.delete(vaultItems).where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
         break
     }
 

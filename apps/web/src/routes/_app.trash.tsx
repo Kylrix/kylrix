@@ -12,6 +12,7 @@ const KIND_LABELS: Record<TrashItem['kind'], string> = {
   goal: 'Goal',
   event: 'Event',
   form: 'Form',
+  vault: 'Vault item',
 }
 
 export const Route = createFileRoute('/_app/trash')({
