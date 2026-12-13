@@ -320,7 +320,7 @@ function IdeaCard({
     ? 'Unlock in a Kylrix app to read this idea.'
     : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 180)
   const updated = formatRelativeTime(idea.updatedAt)
-  const readOnly = Boolean(idea.localOnly || idea.cachedOnly)
+  const readOnly = Boolean(idea.localOnly)
 
   return (
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">

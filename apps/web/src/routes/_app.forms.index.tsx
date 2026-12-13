@@ -197,7 +197,7 @@ function FormsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {form.localOnly || form.cachedOnly ? (
+                    {form.localOnly ? (
                       <span>{encrypted ? 'Encrypted form' : form.title || 'Untitled form'}</span>
                     ) : (
                       <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">

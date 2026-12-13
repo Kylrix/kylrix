@@ -6,7 +6,9 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
+import type { Idea } from '../server/ideas'
 import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
+import { readCache } from '../lib/offline/store'
 
 export const Route = createFileRoute('/_app/idea/$id')({
   loader: async ({ params }) => {
@@ -34,25 +36,81 @@ function IdeaDetailPage() {
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tagDraft, setTagDraft] = useState('')
+  const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
 
   useEffect(() => {
     setTitle(idea?.title ?? '')
     setContent(idea?.content ?? '')
   }, [idea?.id, idea?.title, idea?.content])
 
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Idea>('ideas').then((rows) => {
+      if (!cancelled) setCachedIdea(rows.find((row) => row.id === id) ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline, id])
+
   if (offline) {
+    if (!cachedIdea) {
+      return (
+        <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
+          <p className="text-sm text-[var(--ob-text-muted)]">
+            You are offline and this idea is not saved on this device.
+          </p>
+          <Link
+            to="/ideas"
+            className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+          >
+            Back to ideas
+          </Link>
+        </div>
+      )
+    }
+    const hidden = cachedIdea.isEncrypted || cachedIdea.isLocked
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
-        <p className="text-sm text-[var(--ob-text-muted)]">
-          You are offline. Open this idea again when you reconnect.
-        </p>
+      <article className="mx-auto max-w-2xl">
         <Link
           to="/ideas"
-          className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
         >
+          <ArrowLeft size={14} />
           Back to ideas
         </Link>
-      </div>
+        <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              Saved copy
+            </span>
+            {cachedIdea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}
+            <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+              {formatRelativeTime(cachedIdea.updatedAt)}
+            </span>
+          </div>
+          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
+            {hidden ? 'Encrypted idea' : cachedIdea.title || 'Untitled idea'}
+          </h1>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
+            {hidden ? 'Unlock in a Kylrix app to read this idea.' : cachedIdea.content}
+          </p>
+          {cachedIdea.tags.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {cachedIdea.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </article>
     )
   }
 
@@ -79,7 +137,6 @@ function IdeaDetailPage() {
     )
   }
 
-  const [tagDraft, setTagDraft] = useState('')
   const locked = idea.isEncrypted || idea.isLocked
   const dirty = !locked && (title !== idea.title || content !== idea.content)
 

@@ -258,7 +258,7 @@ function SearchPage() {
               'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3'
             return (
               <li key={`${hit.kind}-${hit.id}`}>
-                {hit.localOnly || hit.cachedOnly ? (
+                {hit.localOnly ? (
                   <div className={cardClass}>{body}</div>
                 ) : (
                   <Link

@@ -4,7 +4,9 @@ import { ArrowLeft, CalendarDays, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
+import type { EventItem } from '../server/events'
 import { deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
+import { readCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/$id')({
@@ -46,6 +48,18 @@ function EventDetailPage() {
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<EventItem>('events').then((rows) => {
+      if (!cancelled) setCachedEvent(rows.find((row) => row.id === id) ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline, id])
 
   useEffect(() => {
     setTitle(event?.title ?? '')
@@ -69,12 +83,47 @@ function EventDetailPage() {
   ])
 
   if (offline) {
+    if (!cachedEvent) {
+      return (
+        <EmptyState
+          icon={<CalendarDays size={22} />}
+          title="You are offline"
+          description="This event is not saved on this device. Open it again when you reconnect."
+        />
+      )
+    }
     return (
-      <EmptyState
-        icon={<CalendarDays size={22} />}
-        title="You are offline"
-        description="Open this event again when you reconnect."
-      />
+      <>
+        <Link
+          to="/events"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+        >
+          <ArrowLeft size={14} />
+          Back to events
+        </Link>
+        <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              Saved copy
+            </span>
+            <span className="text-[11px] text-[var(--ob-text-subtle)]">
+              {formatDateLabel(cachedEvent.startTime)} ·{' '}
+              {formatTimeLabel(cachedEvent.startTime, cachedEvent.isAllDay)}
+            </span>
+          </div>
+          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
+            {cachedEvent.title || 'Untitled event'}
+          </h1>
+          {cachedEvent.location && (
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">{cachedEvent.location}</p>
+          )}
+          {cachedEvent.description && (
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
+              {cachedEvent.description}
+            </p>
+          )}
+        </div>
+      </>
     )
   }
 

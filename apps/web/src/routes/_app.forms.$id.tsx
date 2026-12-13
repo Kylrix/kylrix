@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { createFileRoute, Link, useParams, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Check,
@@ -16,6 +16,8 @@ import {
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
+import type { Form } from '../server/forms'
+import { readCache } from '../lib/offline/store'
 import {
   deleteForm,
   getFormDetail,
@@ -65,6 +67,7 @@ export const Route = createFileRoute('/_app/forms/$id')({
 
 function FormDetailPage() {
   const { signedIn, form, responses, offline } = Route.useLoaderData()
+  const { id } = Route.useParams()
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -73,6 +76,18 @@ function FormDetailPage() {
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [cachedForm, setCachedForm] = useState<Form | null>(null)
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Form>('forms').then((rows) => {
+      if (!cancelled) setCachedForm(rows.find((row) => row.id === id) ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline, id])
 
   const labelById = useMemo(() => {
     const map = new Map<string, string>()
@@ -81,14 +96,45 @@ function FormDetailPage() {
   }, [form])
 
   if (offline) {
+    if (!cachedForm) {
+      return (
+        <>
+          <PageHeader title="Form" description="Questions and responses." />
+          <EmptyState
+            icon={<FileSpreadsheet size={22} />}
+            title="You are offline"
+            description="This form is not saved on this device. Open it again when you reconnect."
+          />
+        </>
+      )
+    }
     return (
       <>
-        <PageHeader title="Form" description="Questions and responses." />
-        <EmptyState
-          icon={<FileSpreadsheet size={22} />}
-          title="You are offline"
-          description="Open this form again when you reconnect."
-        />
+        <Link
+          to="/forms"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+        >
+          <ArrowLeft size={14} />
+          Back to forms
+        </Link>
+        <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              Saved copy
+            </span>
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+              {cachedForm.fieldCount} {cachedForm.fieldCount === 1 ? 'field' : 'fields'}
+            </span>
+          </div>
+          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
+            {cachedForm.title || 'Untitled form'}
+          </h1>
+          {cachedForm.description && (
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
+              {cachedForm.description}
+            </p>
+          )}
+        </div>
       </>
     )
   }

@@ -227,7 +227,7 @@ function EventsPage() {
                       {formatTimeLabel(event.startTime, event.isAllDay)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      {event.localOnly || event.cachedOnly ? (
+                      {event.localOnly ? (
                         <p className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                           {event.title}
                         </p>

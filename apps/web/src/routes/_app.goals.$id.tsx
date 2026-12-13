@@ -4,9 +4,10 @@ import { ArrowLeft, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
-import type { GoalStatus } from '../server/goals'
+import type { Goal, GoalStatus } from '../server/goals'
 import { deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
+import { readCache } from '../lib/offline/store'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
   { value: 'todo', label: 'To do' },
@@ -48,6 +49,18 @@ function GoalDetailPage() {
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cachedGoal, setCachedGoal] = useState<Goal | null>(null)
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Goal>('goals').then((rows) => {
+      if (!cancelled) setCachedGoal(rows.find((row) => row.id === id) ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline, id])
 
   useEffect(() => {
     setTitle(goal?.title ?? '')
@@ -60,12 +73,59 @@ function GoalDetailPage() {
   }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate, goal?.isPublic])
 
   if (offline) {
+    if (!cachedGoal) {
+      return (
+        <EmptyState
+          icon={<Target size={22} />}
+          title="You are offline"
+          description="This goal is not saved on this device. Open it again when you reconnect."
+        />
+      )
+    }
     return (
-      <EmptyState
-        icon={<Target size={22} />}
-        title="You are offline"
-        description="Open this goal again when you reconnect."
-      />
+      <>
+        <Link
+          to="/goals"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+        >
+          <ArrowLeft size={14} />
+          Back to goals
+        </Link>
+        <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              Saved copy
+            </span>
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+              {STATUS_OPTIONS.find((option) => option.value === cachedGoal.status)?.label ??
+                cachedGoal.status}
+            </span>
+            <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+              {formatDateLabel(cachedGoal.dueDate)}
+            </span>
+          </div>
+          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
+            {cachedGoal.title || 'Untitled goal'}
+          </h1>
+          {cachedGoal.description && (
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
+              {cachedGoal.description}
+            </p>
+          )}
+          {cachedGoal.tags.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {cachedGoal.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </>
     )
   }
 

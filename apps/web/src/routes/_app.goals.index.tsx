@@ -304,7 +304,7 @@ function GoalsPage() {
                         : 'text-[var(--ob-text-strong)]'
                     }`}
                   >
-                    {goal.localOnly || goal.cachedOnly ? (
+                    {goal.localOnly ? (
                       goal.title
                     ) : (
                       <Link to="/goals/$id" params={{ id: goal.id }} className="hover:underline">
