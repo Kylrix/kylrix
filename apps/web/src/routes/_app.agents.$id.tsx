@@ -50,6 +50,7 @@ import {
   getPublicAgentSession,
   listAgentMessages,
   postAgentMessage,
+  setAgentMessagePublic,
   setAgentSessionPublic,
   updateAgentSession,
 } from '../server/agents'
@@ -350,6 +351,7 @@ function AgentSessionPage() {
   const [sending, setSending] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
+  const [messageShareId, setMessageShareId] = useState<string | null>(null)
   const [cachedThread, setCachedThread] = useState<CachedThread | null>(null)
   const [pendingSession, setPendingSession] = useState<LocalAgentSession | null>(null)
   const [pendingMessages, setPendingMessages] = useState<LocalAgentMessage[]>([])
@@ -604,6 +606,27 @@ function AgentSessionPage() {
     }
   }
 
+  const toggleMessagePublic = async (message: AgentMessage) => {
+    if (localMode || messageShareId) return
+    setMessageShareId(message.id)
+    try {
+      const next = !message.isPublic
+      await setAgentMessagePublic({
+        data: { sessionId, messageId: message.id, isPublic: next },
+      })
+      if (next) {
+        await navigator.clipboard
+          .writeText(`${window.location.origin}/agents/chat/${sessionId}__${message.id}`)
+          .catch(() => {})
+      }
+      await router.invalidate()
+    } catch {
+      // Leave the message shared state unchanged.
+    } finally {
+      setMessageShareId(null)
+    }
+  }
+
   const remove = async () => {
     if (busy) return
     setBusy(true)
@@ -832,13 +855,37 @@ function AgentSessionPage() {
                     <p className="whitespace-pre-wrap break-words">
                       {encrypted ? 'Encrypted message' : message.content}
                     </p>
-                    <p className="mt-1 text-right text-[10px] text-[var(--ob-text-subtle)]">
-                      {'localOnly' in message && message.localOnly
-                        ? 'Waiting to sync'
-                        : message.createdAt
-                          ? formatTimeLabel(message.createdAt)
-                          : ''}
-                    </p>
+                    <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">
+                      <span>
+                        {'localOnly' in message && message.localOnly
+                          ? 'Waiting to sync'
+                          : message.createdAt
+                            ? formatTimeLabel(message.createdAt)
+                            : ''}
+                      </span>
+                      {!localMode && !('localOnly' in message && message.localOnly) && (
+                        <button
+                          type="button"
+                          disabled={messageShareId === message.id}
+                          onClick={() => void toggleMessagePublic(message)}
+                          aria-label={
+                            message.isPublic ? 'Stop sharing message' : 'Share message publicly'
+                          }
+                          title={
+                            message.isPublic
+                              ? 'Public link copied — click to stop sharing'
+                              : 'Copy public message link'
+                          }
+                          className={`flex h-4 w-4 items-center justify-center rounded transition-colors hover:text-[var(--ob-text)] disabled:opacity-50 ${
+                            message.isPublic
+                              ? 'text-[var(--ob-success)]'
+                              : 'text-[var(--ob-text-subtle)]'
+                          }`}
+                        >
+                          {message.isPublic ? <Globe size={10} /> : <GlobeLock size={10} />}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </li>
               )

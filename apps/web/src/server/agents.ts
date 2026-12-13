@@ -34,6 +34,22 @@ export type AgentMessage = {
   source: string | null
   author: string | null
   createdAt: string | null
+  isPublic?: boolean
+}
+
+function parseMessageMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function messageIsPublic(raw: string | null): boolean {
+  const meta = parseMessageMetadata(raw)
+  return meta.isPublic === true || meta.isGuest === true
 }
 
 type HistoryEntry = { role?: unknown; content?: unknown; at?: unknown }
@@ -117,6 +133,7 @@ export const listAgentMessages = createServerFn({ method: 'GET' })
         content: agenticSessionMessages.content,
         source: agenticSessionMessages.source,
         author: agenticSessionMessages.author,
+        metadata: agenticSessionMessages.metadata,
         createdAt: agenticSessionMessages.createdAt,
       })
       .from(agenticSessionMessages)
@@ -124,7 +141,17 @@ export const listAgentMessages = createServerFn({ method: 'GET' })
       .orderBy(asc(agenticSessionMessages.createdAt))
       .limit(MESSAGE_LIMIT)
 
-    if (rows.length > 0) return rows
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        content: row.content,
+        source: row.source,
+        author: row.author,
+        createdAt: row.createdAt,
+        isPublic: messageIsPublic(row.metadata),
+      }))
+    }
 
     return parseHistory(session.chatHistory)
       .filter((entry) => typeof entry.content === 'string')
@@ -373,6 +400,7 @@ export const getPublicAgentSession = createServerFn({ method: 'GET' })
         content: agenticSessionMessages.content,
         source: agenticSessionMessages.source,
         author: agenticSessionMessages.author,
+        metadata: agenticSessionMessages.metadata,
         createdAt: agenticSessionMessages.createdAt,
       })
       .from(agenticSessionMessages)
@@ -382,7 +410,15 @@ export const getPublicAgentSession = createServerFn({ method: 'GET' })
 
     const messages: AgentMessage[] =
       messageRows.length > 0
-        ? messageRows
+        ? messageRows.map((row) => ({
+            id: row.id,
+            role: row.role,
+            content: row.content,
+            source: row.source,
+            author: row.author,
+            createdAt: row.createdAt,
+            isPublic: messageIsPublic(row.metadata),
+          }))
         : parseHistory(session.chatHistory)
             .filter((entry) => typeof entry.content === 'string')
             .slice(-MESSAGE_LIMIT)
@@ -409,6 +445,122 @@ export const getPublicAgentSession = createServerFn({ method: 'GET' })
       messages: visible,
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
+    }
+  })
+
+export type PublicAgentMessage = {
+  sessionId: string
+  sessionTitle: string
+  sessionIsPublic: boolean
+  compositeId: string
+  message: {
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+    author: string | null
+    createdAt: string | null
+  }
+}
+
+export const setAgentMessagePublic = createServerFn({ method: 'POST' })
+  .validator((input: { sessionId: string; messageId: string; isPublic: boolean }) => ({
+    sessionId: String(input.sessionId),
+    messageId: String(input.messageId),
+    isPublic: input.isPublic === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a message')
+    const session = await ownSession(userId, data.sessionId)
+    if (!session) throw new Error('Session not found')
+
+    const rows = await db
+      .select({
+        id: agenticSessionMessages.id,
+        metadata: agenticSessionMessages.metadata,
+      })
+      .from(agenticSessionMessages)
+      .where(
+        and(
+          eq(agenticSessionMessages.id, data.messageId),
+          eq(agenticSessionMessages.sessionId, data.sessionId),
+        ),
+      )
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) throw new Error('Message not found')
+
+    const metadata = JSON.stringify({
+      ...parseMessageMetadata(row.metadata),
+      isPublic: data.isPublic,
+      isGuest: data.isPublic,
+    })
+    await db
+      .update(agenticSessionMessages)
+      .set({ metadata, updatedAt: new Date().toISOString() })
+      .where(eq(agenticSessionMessages.id, data.messageId))
+
+    return { messageId: data.messageId, isPublic: data.isPublic }
+  })
+
+export const getPublicAgentMessage = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicAgentMessage | null> => {
+    const sep = data.id.indexOf('__')
+    if (sep <= 0) return null
+    const sessionId = data.id.slice(0, sep)
+    const messageId = data.id.slice(sep + 2)
+    if (!sessionId || !messageId) return null
+
+    const sessionRows = await db
+      .select({
+        id: agenticSessions.id,
+        sessionTitle: agenticSessions.sessionTitle,
+        isPublic: agenticSessions.isPublic,
+        isGuest: agenticSessions.isGuest,
+      })
+      .from(agenticSessions)
+      .where(eq(agenticSessions.id, sessionId))
+      .limit(1)
+    const session = sessionRows.at(0)
+    if (!session) return null
+
+    const messageRows = await db
+      .select({
+        id: agenticSessionMessages.id,
+        role: agenticSessionMessages.role,
+        content: agenticSessionMessages.content,
+        author: agenticSessionMessages.author,
+        metadata: agenticSessionMessages.metadata,
+        createdAt: agenticSessionMessages.createdAt,
+      })
+      .from(agenticSessionMessages)
+      .where(
+        and(
+          eq(agenticSessionMessages.id, messageId),
+          eq(agenticSessionMessages.sessionId, sessionId),
+        ),
+      )
+      .limit(1)
+    const row = messageRows.at(0)
+    if (!row) return null
+
+    const sessionIsPublic = Boolean(session.isPublic) || Boolean(session.isGuest)
+    if (!sessionIsPublic && !messageIsPublic(row.metadata)) return null
+    if (row.role !== 'user' && row.role !== 'assistant') return null
+
+    return {
+      sessionId,
+      sessionTitle: session.sessionTitle ?? '',
+      sessionIsPublic,
+      compositeId: `${sessionId}__${messageId}`,
+      message: {
+        id: row.id,
+        role: row.role === 'assistant' ? 'assistant' : 'user',
+        content: row.content,
+        author: row.author,
+        createdAt: row.createdAt,
+      },
     }
   })
 

@@ -62,6 +62,7 @@ import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as AppWorkspacesIndexRouteImport } from './routes/_app.workspaces.index'
 import { Route as AppWorkspacesProjectIdRouteImport } from './routes/_app.workspaces.$projectId'
+import { Route as AgentsChatIdRouteImport } from './routes/agents.chat.$id'
 import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
@@ -334,6 +335,11 @@ const AppWorkspacesProjectIdRoute = AppWorkspacesProjectIdRouteImport.update({
   path: '/workspaces/$projectId',
   getParentRoute: () => AppRoute,
 } as any)
+const AgentsChatIdRoute = AgentsChatIdRouteImport.update({
+  id: '/agents/chat/$id',
+  path: '/agents/chat/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentsSessionIdRoute = AgentsSessionIdRouteImport.update({
   id: '/agents/session/$id',
   path: '/agents/session/$id',
@@ -415,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -472,6 +479,7 @@ export interface FileRoutesByTo {
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -535,6 +543,7 @@ export interface FileRoutesById {
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -598,6 +607,7 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/vault/totp'
     | '/workspaces/$projectId'
+    | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -655,6 +665,7 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/vault/totp'
     | '/workspaces/$projectId'
+    | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -717,6 +728,7 @@ export interface FileRouteTypes {
     | '/_app/settings/agents'
     | '/_app/vault/totp'
     | '/_app/workspaces/$projectId'
+    | '/agents/chat/$id'
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -758,6 +770,7 @@ export interface RootRouteChildren {
   UUsernameRoute: typeof UUsernameRoute
   VaultIdRoute: typeof VaultIdRouteWithChildren
   WorkspaceIdRoute: typeof WorkspaceIdRouteWithChildren
+  AgentsChatIdRoute: typeof AgentsChatIdRoute
   AgentsSessionIdRoute: typeof AgentsSessionIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -1137,6 +1150,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkspacesProjectIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/agents/chat/$id': {
+      id: '/agents/chat/$id'
+      path: '/agents/chat/$id'
+      fullPath: '/agents/chat/$id'
+      preLoaderRoute: typeof AgentsChatIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agents/session/$id': {
       id: '/agents/session/$id'
       path: '/agents/session/$id'
@@ -1400,6 +1420,7 @@ const rootRouteChildren: RootRouteChildren = {
   UUsernameRoute: UUsernameRoute,
   VaultIdRoute: VaultIdRouteWithChildren,
   WorkspaceIdRoute: WorkspaceIdRouteWithChildren,
+  AgentsChatIdRoute: AgentsChatIdRoute,
   AgentsSessionIdRoute: AgentsSessionIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
