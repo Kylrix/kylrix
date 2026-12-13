@@ -10,10 +10,14 @@ import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
 
 export const Route = createFileRoute('/_app/idea/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    const idea = user ? await getIdea({ data: { id: params.id } }) : null
-    const comments = idea?.isPublic ? await listNoteComments({ data: { noteId: idea.id } }) : []
-    return { signedIn: Boolean(user), idea, comments }
+    try {
+      const user = await getCurrentSession()
+      const idea = user ? await getIdea({ data: { id: params.id } }) : null
+      const comments = idea?.isPublic ? await listNoteComments({ data: { noteId: idea.id } }) : []
+      return { signedIn: Boolean(user), idea, comments }
+    } catch {
+      return { signedIn: false, idea: null, comments: [] }
+    }
   },
   component: IdeaDetailPage,
 })

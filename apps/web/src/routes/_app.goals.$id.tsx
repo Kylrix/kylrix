@@ -19,9 +19,13 @@ const PRIORITIES = ['low', 'medium', 'high'] as const
 
 export const Route = createFileRoute('/_app/goals/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    const goal = user ? await getGoal({ data: { id: params.id } }) : null
-    return { signedIn: Boolean(user), goal }
+    try {
+      const user = await getCurrentSession()
+      const goal = user ? await getGoal({ data: { id: params.id } }) : null
+      return { signedIn: Boolean(user), goal }
+    } catch {
+      return { signedIn: false, goal: null }
+    }
   },
   component: GoalDetailPage,
 })

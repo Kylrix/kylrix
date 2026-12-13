@@ -18,15 +18,19 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    const [messages, session, handoff] = user
-      ? await Promise.all([
-          listAgentMessages({ data: { sessionId: params.id } }),
-          getAgentSession({ data: { id: params.id } }),
-          getAgentSessionHandoff({ data: { id: params.id } }),
-        ])
-      : [[], null, null]
-    return { signedIn: Boolean(user), sessionId: params.id, messages, session, handoff }
+    try {
+      const user = await getCurrentSession()
+      const [messages, session, handoff] = user
+        ? await Promise.all([
+            listAgentMessages({ data: { sessionId: params.id } }),
+            getAgentSession({ data: { id: params.id } }),
+            getAgentSessionHandoff({ data: { id: params.id } }),
+          ])
+        : [[], null, null]
+      return { signedIn: Boolean(user), sessionId: params.id, messages, session, handoff }
+    } catch {
+      return { signedIn: false, sessionId: params.id, messages: [], session: null, handoff: null }
+    }
   },
   component: AgentSessionPage,
 })

@@ -10,9 +10,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/flows/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    const flow = user ? await getFlow({ data: { id: params.id } }) : null
-    return { signedIn: Boolean(user), flow }
+    try {
+      const user = await getCurrentSession()
+      const flow = user ? await getFlow({ data: { id: params.id } }) : null
+      return { signedIn: Boolean(user), flow }
+    } catch {
+      return { signedIn: false, flow: null }
+    }
   },
   component: FlowDetailPage,
 })

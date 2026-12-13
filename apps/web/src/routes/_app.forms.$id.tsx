@@ -50,11 +50,15 @@ type DraftField = {
 
 export const Route = createFileRoute('/_app/forms/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    if (!user) return { signedIn: false, form: null, responses: [] }
-    const form = await getFormDetail({ data: { id: params.id } })
-    const responses = form ? await listFormResponses({ data: { formId: params.id } }) : []
-    return { signedIn: true, form, responses }
+    try {
+      const user = await getCurrentSession()
+      if (!user) return { signedIn: false, form: null, responses: [] }
+      const form = await getFormDetail({ data: { id: params.id } })
+      const responses = form ? await listFormResponses({ data: { formId: params.id } }) : []
+      return { signedIn: true, form, responses }
+    } catch {
+      return { signedIn: false, form: null, responses: [] }
+    }
   },
   component: FormDetailPage,
 })

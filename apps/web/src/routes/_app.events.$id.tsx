@@ -9,9 +9,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/$id')({
   loader: async ({ params }) => {
-    const user = await getCurrentSession()
-    const event = user ? await getEvent({ data: { id: params.id } }) : null
-    return { signedIn: Boolean(user), event }
+    try {
+      const user = await getCurrentSession()
+      const event = user ? await getEvent({ data: { id: params.id } }) : null
+      return { signedIn: Boolean(user), event }
+    } catch {
+      return { signedIn: false, event: null }
+    }
   },
   component: EventDetailPage,
 })
