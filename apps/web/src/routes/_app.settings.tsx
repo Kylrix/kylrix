@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Check, Monitor, Moon, Sun } from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { authClient } from '../lib/auth-client'
 import { systemHealth } from '../server/health'
 import { getCurrentSession } from '../server/session'
+import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
 import { applyTheme, readThemeChoice } from '../lib/theme'
 
@@ -35,12 +37,7 @@ function SettingsPage() {
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Account</h2>
           {user ? (
-            <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-              <dt className="text-[var(--ob-text-muted)]">Name</dt>
-              <dd className="text-[var(--ob-text-strong)]">{user.name}</dd>
-              <dt className="text-[var(--ob-text-muted)]">Email</dt>
-              <dd className="truncate text-[var(--ob-text-strong)]">{user.email}</dd>
-            </dl>
+            <ProfileForm user={user} />
           ) : (
             <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
               You are browsing as a guest.{" "}
@@ -132,5 +129,100 @@ function SettingsPage() {
         </section>
       </div>
     </>
+  )
+}
+
+function ProfileForm({ user }: { user: SessionUser }) {
+  const router = useRouter()
+  const [name, setName] = useState(user.name)
+  const [username, setUsername] = useState(user.username ?? '')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const dirty = name.trim() !== user.name || username.trim() !== (user.username ?? '')
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !dirty) return
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      const payload: { name?: string; username?: string } = {}
+      if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
+      const nextUsername = username.trim()
+      if (nextUsername && nextUsername !== (user.username ?? '')) payload.username = nextUsername
+      const result = await authClient.updateUser(payload)
+      if (result.error) {
+        setError(result.error.message || 'Could not update your profile')
+        return
+      }
+      await router.invalidate()
+      setSaved(true)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not update your profile')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inputClass =
+    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="mt-3 flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          Display name
+          <input
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value)
+              setSaved(false)
+            }}
+            placeholder="Your name"
+            maxLength={120}
+            className={inputClass}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          Username
+          <input
+            value={username}
+            onChange={(event) => {
+              setUsername(event.target.value)
+              setSaved(false)
+            }}
+            placeholder="lowercase, 3-32 characters"
+            maxLength={32}
+            autoComplete="username"
+            className={inputClass}
+          />
+        </label>
+      </div>
+
+      <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
+        Email
+        <span className="truncate font-medium text-[var(--ob-text-strong)]">{user.email}</span>
+      </div>
+
+      {error && (
+        <p className="rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
+          {error}
+        </p>
+      )}
+
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={busy || !dirty || !name.trim()}
+          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : 'Save profile'}
+        </button>
+        {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
+      </div>
+    </form>
   )
 }

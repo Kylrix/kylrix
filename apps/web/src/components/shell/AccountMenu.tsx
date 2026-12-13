@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { LogOut, UserRound } from 'lucide-react'
+import { LogOut, Settings, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import type { SessionUser } from '../../server/session'
 
@@ -57,8 +57,20 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
         >
           <div className="px-3 py-2">
             <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">{user.name}</p>
-            <p className="truncate text-xs text-[var(--ob-text-muted)]">{user.email}</p>
+            <p className="truncate text-xs text-[var(--ob-text-muted)]">
+              {user.username ? `@${user.username} · ` : ''}
+              {user.email}
+            </p>
           </div>
+          <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+          >
+            <Settings size={15} className="text-[var(--ob-text-muted)]" />
+            Settings
+          </Link>
           <button
             type="button"
             role="menuitem"
