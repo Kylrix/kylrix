@@ -59,6 +59,7 @@ import {
   apiSendChatMessage,
   apiSendThreadMessage,
   apiSearch,
+  apiSubmitFeedback,
   apiUpdateAgentSession,
   apiUpdateEvent,
   apiUpdateForm,
@@ -69,7 +70,7 @@ import {
   resolveMek,
   scopeOk,
 } from './api-v1'
-import { scopeCatalog, updateTokenScopesForUser } from './pats'
+import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import {
   isTrashKind,
@@ -1102,6 +1103,41 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }),
+  },
+  {
+    name: 'get_token_info',
+    description: 'Show which access token is calling and which scopes it carries.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (auth) => {
+      const token = await getOwnedToken(auth.userId, auth.tokenId)
+      return {
+        tokenId: auth.tokenId,
+        scopes: auth.scopes,
+        name: token?.name ?? null,
+        prefix: token?.prefix ?? null,
+        status: token?.status ?? null,
+        expiresAt: token?.expiresAt ?? null,
+        lastUsedAt: token?.lastUsedAt ?? null,
+      }
+    },
+  },
+  {
+    name: 'submit_feedback',
+    description: 'Send a bug report or product feedback to the Kylrix team.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        details: stringProp('What happened, in your own words'),
+        title: stringProp('Short summary'),
+        category: stringProp('bug, idea, or other'),
+      },
+      required: ['details'],
+    },
+    run: (auth, args) => apiSubmitFeedback(args, auth.userId, 'mcp'),
   },
   {
     name: 'search',
