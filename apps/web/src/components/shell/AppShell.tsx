@@ -26,6 +26,8 @@ import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { formatRelativeTime } from '../../lib/format'
+import { searchLocalEverything } from '../../lib/offline/quick-search'
+import type { QuickHit } from '../../lib/offline/quick-search'
 import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
 import type { SessionUser } from '../../server/session'
@@ -52,6 +54,14 @@ const NAV_ITEMS: NavItem[] = [
 ]
 
 const COLLAPSE_KEY = 'kylrix_sidebar_collapsed'
+
+const QUICK_KIND_META: Record<QuickHit['kind'], { label: string; icon: typeof FileText }> = {
+  idea: { label: 'Idea', icon: FileText },
+  goal: { label: 'Goal', icon: Target },
+  event: { label: 'Event', icon: CalendarDays },
+  form: { label: 'Form', icon: FileSpreadsheet },
+  flow: { label: 'Flow', icon: Workflow },
+}
 
 const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
@@ -144,6 +154,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [quickHits, setQuickHits] = useState<QuickHit[]>([])
   const [online, setOnline] = useState(true)
   const [notifList, setNotifList] = useState(notifications)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -204,6 +215,34 @@ export function AppShell({
       searchRef.current?.focus()
       searchRef.current?.select()
     })
+  }
+
+  useEffect(() => {
+    if (!searchOpen) {
+      setQuickHits([])
+      return
+    }
+    const state = { cancelled: false }
+    const timer = window.setTimeout(() => {
+      void searchLocalEverything(query).then((rows) => {
+        if (!state.cancelled) setQuickHits(rows)
+      })
+    }, 120)
+    return () => {
+      state.cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [searchOpen, query])
+
+  const openQuickHit = (hit: QuickHit) => {
+    setSearchOpen(false)
+    setQuery('')
+    const params = { id: hit.id }
+    if (hit.kind === 'idea') void navigate({ to: '/idea/$id', params })
+    else if (hit.kind === 'goal') void navigate({ to: '/goals/$id', params })
+    else if (hit.kind === 'event') void navigate({ to: '/events/$id', params })
+    else if (hit.kind === 'form') void navigate({ to: '/forms/$id', params })
+    else void navigate({ to: '/flows/$id', params })
   }
 
   useEffect(() => {
@@ -285,29 +324,83 @@ export function AppShell({
 
           <div className="flex min-w-0 justify-center px-1 sm:px-4">
             {searchOpen ? (
-              <form onSubmit={submitSearch} className="relative w-full max-w-[520px]">
-                <Search
-                  size={15}
-                  strokeWidth={2.5}
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
-                />
-                <input
-                  ref={searchRef}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search everything"
-                  aria-label="Search your workspace"
-                  className="h-11 w-full rounded-full border border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] pl-10 pr-10 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] shadow-[0_0_26px_rgba(99,102,241,0.12)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(false)}
-                  aria-label="Close search"
-                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-                >
-                  <X size={15} />
-                </button>
-              </form>
+              <div className="relative w-full max-w-[520px]">
+                <form onSubmit={submitSearch} className="relative">
+                  <Search
+                    size={15}
+                    strokeWidth={2.5}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                  />
+                  <input
+                    ref={searchRef}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search everything"
+                    aria-label="Search your workspace"
+                    className="h-11 w-full rounded-full border border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] pl-10 pr-10 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] shadow-[0_0_26px_rgba(99,102,241,0.12)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(false)}
+                    aria-label="Close search"
+                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  >
+                    <X size={15} />
+                  </button>
+                </form>
+
+                {query.trim().length >= 2 && (
+                  <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] shadow-2xl">
+                    {quickHits.length === 0 ? (
+                      <p className="px-3.5 py-6 text-center text-xs text-[var(--ob-text-subtle)]">
+                        Nothing saved on this device matches yet. Press Enter for a full search.
+                      </p>
+                    ) : (
+                      <ul className="max-h-80 overflow-y-auto py-1">
+                        {quickHits.map((hit) => {
+                          const meta = QUICK_KIND_META[hit.kind]
+                          const Icon = meta.icon
+                          return (
+                            <li key={`${hit.kind}-${hit.id}`}>
+                              <button
+                                type="button"
+                                onClick={() => openQuickHit(hit)}
+                                className="flex w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)]"
+                              >
+                                <Icon
+                                  size={15}
+                                  className="mt-0.5 shrink-0 text-[var(--ob-text-subtle)]"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                                    {hit.title}
+                                  </span>
+                                  {hit.snippet && (
+                                    <span className="mt-0.5 block truncate text-xs text-[var(--ob-text-muted)]">
+                                      {hit.snippet}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="mt-0.5 shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                                  {meta.label}
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(event) => submitSearch(event)}
+                      className="flex w-full items-center justify-between gap-2 border-t border-[var(--ob-border)] px-3.5 py-2.5 text-xs font-medium text-[var(--ob-primary)] transition-colors hover:bg-[var(--ob-hover)]"
+                    >
+                      <span>See all results</span>
+                      <span className="text-[var(--ob-text-subtle)]">Enter</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
