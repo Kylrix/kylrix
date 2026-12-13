@@ -304,7 +304,7 @@ function EventsPage() {
                         Saved copy
                       </span>
                     )}
-                    {!event.cachedOnly && (
+                    {(
                       <button
                         type="button"
                         aria-label="Delete event"

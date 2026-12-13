@@ -384,7 +384,7 @@ function IdeaCard({
           {encrypted && <Lock size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPublic && <Globe size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}
-          {!idea.cachedOnly && (
+          {(
             <button
               type="button"
               aria-label="Move idea to trash"

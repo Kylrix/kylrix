@@ -226,7 +226,7 @@ function FormsPage() {
                       </Link>
                     )}
                   </h3>
-                  {!form.cachedOnly && (
+                  {(
                     <button
                       type="button"
                       aria-label="Move form to trash"

@@ -182,7 +182,7 @@ function GoalsPage() {
   const changeStatus = async (goal: GoalView, status: GoalStatus) => {
     setBusyId(goal.id)
     try {
-      if (goal.localOnly) {
+      if (goal.localOnly && goal.pendingAction !== 'update') {
         const updated: LocalGoal = {
           ...goal,
           localOnly: true,
@@ -191,6 +191,14 @@ function GoalsPage() {
         }
         await saveLocalGoal(updated)
         setLocalGoals((rows) => rows.map((row) => (row.id === goal.id ? updated : row)))
+      } else if (goal.localOnly || goal.cachedOnly) {
+        const updated = buildPendingGoalUpdate(goal, { status })
+        await saveLocalGoal(updated)
+        setLocalGoals((rows) =>
+          rows.some((row) => row.id === goal.id)
+            ? rows.map((row) => (row.id === goal.id ? updated : row))
+            : [updated, ...rows],
+        )
       } else {
         try {
           await updateGoalStatus({ data: { id: goal.id, status } })
@@ -336,7 +344,7 @@ function GoalsPage() {
               >
                 <select
                   value={goal.status}
-                  disabled={busyId === goal.id || Boolean(goal.cachedOnly)}
+                  disabled={busyId === goal.id}
                   onChange={(event) => changeStatus(goal, event.target.value as GoalStatus)}
                   aria-label="Goal status"
                   className={`rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-1 text-xs font-medium outline-none ${meta.className}`}
@@ -388,7 +396,7 @@ function GoalsPage() {
                     </span>
                   )}
                   {due && <span className="text-[11px] text-[var(--ob-text-subtle)]">{due}</span>}
-                  {!goal.cachedOnly && (
+                  {(
                     <button
                       type="button"
                       aria-label="Move goal to trash"
