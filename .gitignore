@@ -13,3 +13,6 @@ dist-ssr
 .DS_Store
 __unconfig*
 todos.json
+
+# disposable local scripts and snapshots (never commit)
+.ignore/
