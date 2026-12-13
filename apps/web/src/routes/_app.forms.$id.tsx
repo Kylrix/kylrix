@@ -67,6 +67,7 @@ function FormDetailPage() {
   const [description, setDescription] = useState('')
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const labelById = useMemo(() => {
     const map = new Map<string, string>()
@@ -408,11 +409,22 @@ function FormDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => void remove()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)]"
+            onClick={() => {
+              if (!confirmDelete) {
+                setConfirmDelete(true)
+                return
+              }
+              setConfirmDelete(false)
+              void remove()
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              confirmDelete
+                ? 'border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] text-[var(--ob-danger)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)]'
+            }`}
           >
             <Trash2 size={13} />
-            Move to trash
+            {confirmDelete ? 'Confirm trash' : 'Move to trash'}
           </button>
         </div>
       </div>

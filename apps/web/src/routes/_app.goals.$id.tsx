@@ -41,6 +41,7 @@ function GoalDetailPage() {
   const [isPublic, setIsPublic] = useState(goal?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -176,12 +177,24 @@ function GoalDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => void remove()}
+            onClick={() => {
+              if (!confirmDelete) {
+                setConfirmDelete(true)
+                return
+              }
+              setConfirmDelete(false)
+              void remove()
+            }}
             disabled={busy}
-            aria-label="Move goal to trash"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+            aria-label={confirmDelete ? 'Confirm move to trash' : 'Move goal to trash'}
+            title={confirmDelete ? 'Click again to move to trash' : 'Move goal to trash'}
+            className={`flex h-8 items-center justify-center rounded-lg border border-[var(--ob-border)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+              confirmDelete
+                ? 'px-2 text-xs font-semibold text-[var(--ob-danger)]'
+                : 'w-8 text-[var(--ob-text-muted)] hover:text-[var(--ob-danger)]'
+            }`}
           >
-            <Trash2 size={14} />
+            {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
           </button>
         </div>
       </div>
