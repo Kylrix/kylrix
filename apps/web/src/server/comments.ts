@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { comments, agenticSessions, events, goals, ideas, profiles, user, workflows } from './db/schema'
+import { comments, agenticSessions, events, forms, goals, ideas, profiles, user, workflows } from './db/schema'
 import { createNotification } from './notifications'
 
 export type NoteComment = {
@@ -27,7 +27,7 @@ async function currentActor(): Promise<{ id: string; name: string } | null> {
 }
 
 async function notifyCommentOwner(
-  resourceType: 'note' | 'goal' | 'event' | 'flow' | 'agent_session',
+  resourceType: 'note' | 'goal' | 'event' | 'form' | 'flow' | 'agent_session',
   resourceId: string,
   actor: { id: string; name: string },
   content: string,
@@ -66,13 +66,21 @@ async function notifyCommentOwner(
                     .where(eq(agenticSessions.id, resourceId))
                     .limit(1)
                 ).at(0)
-              : (
-                  await db
-                    .select({ userId: workflows.ownerId, title: workflows.name })
-                    .from(workflows)
-                    .where(eq(workflows.id, resourceId))
-                    .limit(1)
-                ).at(0)
+              : resourceType === 'form'
+                ? (
+                    await db
+                      .select({ userId: forms.userId, title: forms.title })
+                      .from(forms)
+                      .where(eq(forms.id, resourceId))
+                      .limit(1)
+                  ).at(0)
+                : (
+                    await db
+                      .select({ userId: workflows.ownerId, title: workflows.name })
+                      .from(workflows)
+                      .where(eq(workflows.id, resourceId))
+                      .limit(1)
+                  ).at(0)
     if (!owner) return
     await createNotification({
       userId: owner.userId,
@@ -187,10 +195,11 @@ export const addNoteComment = createServerFn({ method: 'POST' })
     return { id, createdAt: now }
   })
 
-export type CommentTargetType = 'goal' | 'event' | 'flow' | 'agent_session'
+export type CommentTargetType = 'goal' | 'event' | 'form' | 'flow' | 'agent_session'
 
 function parseTargetType(value: string): CommentTargetType {
   if (value === 'event') return 'event'
+  if (value === 'form') return 'form'
   if (value === 'flow') return 'flow'
   if (value === 'agent_session') return 'agent_session'
   return 'goal'
@@ -201,6 +210,22 @@ async function canReadTarget(
   targetType: CommentTargetType,
   targetId: string,
 ): Promise<boolean> {
+  if (targetType === 'form') {
+    const rows = await db
+      .select({
+        ownerId: forms.userId,
+        isPublic: forms.isPublic,
+        isPublished: forms.isPublished,
+      })
+      .from(forms)
+      .where(and(eq(forms.id, targetId), eq(forms.isTrash, false)))
+      .limit(1)
+    const form = rows.at(0)
+    if (!form) return false
+    if (form.isPublic || form.isPublished) return true
+    return Boolean(userId) && form.ownerId === userId
+  }
+
   if (targetType === 'agent_session') {
     const rows = await db
       .select({
