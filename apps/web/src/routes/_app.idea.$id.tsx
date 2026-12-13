@@ -14,16 +14,16 @@ export const Route = createFileRoute('/_app/idea/$id')({
       const user = await getCurrentSession()
       const idea = user ? await getIdea({ data: { id: params.id } }) : null
       const comments = idea?.isPublic ? await listNoteComments({ data: { noteId: idea.id } }) : []
-      return { signedIn: Boolean(user), idea, comments }
+      return { signedIn: Boolean(user), idea, comments, offline: false }
     } catch {
-      return { signedIn: false, idea: null, comments: [] }
+      return { signedIn: false, idea: null, comments: [], offline: true }
     }
   },
   component: IdeaDetailPage,
 })
 
 function IdeaDetailPage() {
-  const { signedIn, idea, comments } = Route.useLoaderData()
+  const { signedIn, idea, comments, offline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -39,6 +39,22 @@ function IdeaDetailPage() {
     setTitle(idea?.title ?? '')
     setContent(idea?.content ?? '')
   }, [idea?.id, idea?.title, idea?.content])
+
+  if (offline) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
+        <p className="text-sm text-[var(--ob-text-muted)]">
+          You are offline. Open this idea again when you reconnect.
+        </p>
+        <Link
+          to="/ideas"
+          className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+        >
+          Back to ideas
+        </Link>
+      </div>
+    )
+  }
 
   if (!signedIn) {
     return (

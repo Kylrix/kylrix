@@ -22,16 +22,16 @@ export const Route = createFileRoute('/_app/goals/$id')({
     try {
       const user = await getCurrentSession()
       const goal = user ? await getGoal({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), goal }
+      return { signedIn: Boolean(user), goal, offline: false }
     } catch {
-      return { signedIn: false, goal: null }
+      return { signedIn: false, goal: null, offline: true }
     }
   },
   component: GoalDetailPage,
 })
 
 function GoalDetailPage() {
-  const { signedIn, goal } = Route.useLoaderData()
+  const { signedIn, goal, offline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -58,6 +58,16 @@ function GoalDetailPage() {
     setTags(goal?.tags ?? [])
     setIsPublic(goal?.isPublic ?? false)
   }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate, goal?.isPublic])
+
+  if (offline) {
+    return (
+      <EmptyState
+        icon={<Target size={22} />}
+        title="You are offline"
+        description="Open this goal again when you reconnect."
+      />
+    )
+  }
 
   if (!signedIn) {
     return (

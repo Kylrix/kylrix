@@ -55,16 +55,16 @@ export const Route = createFileRoute('/_app/forms/$id')({
       if (!user) return { signedIn: false, form: null, responses: [] }
       const form = await getFormDetail({ data: { id: params.id } })
       const responses = form ? await listFormResponses({ data: { formId: params.id } }) : []
-      return { signedIn: true, form, responses }
+      return { signedIn: true, form, responses, offline: false }
     } catch {
-      return { signedIn: false, form: null, responses: [] }
+      return { signedIn: false, form: null, responses: [], offline: true }
     }
   },
   component: FormDetailPage,
 })
 
 function FormDetailPage() {
-  const { signedIn, form, responses } = Route.useLoaderData()
+  const { signedIn, form, responses, offline } = Route.useLoaderData()
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -79,6 +79,19 @@ function FormDetailPage() {
     for (const field of form?.fields ?? []) map.set(field.id, field.label)
     return map
   }, [form])
+
+  if (offline) {
+    return (
+      <>
+        <PageHeader title="Form" description="Questions and responses." />
+        <EmptyState
+          icon={<FileSpreadsheet size={22} />}
+          title="You are offline"
+          description="Open this form again when you reconnect."
+        />
+      </>
+    )
+  }
 
   if (!signedIn) {
     return (

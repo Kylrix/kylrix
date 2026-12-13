@@ -12,9 +12,9 @@ export const Route = createFileRoute('/_app/events/$id')({
     try {
       const user = await getCurrentSession()
       const event = user ? await getEvent({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), event }
+      return { signedIn: Boolean(user), event, offline: false }
     } catch {
-      return { signedIn: false, event: null }
+      return { signedIn: false, event: null, offline: true }
     }
   },
   component: EventDetailPage,
@@ -29,7 +29,7 @@ function toLocalInput(value: string | null): string {
 }
 
 function EventDetailPage() {
-  const { signedIn, event } = Route.useLoaderData()
+  const { signedIn, event, offline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -67,6 +67,16 @@ function EventDetailPage() {
     event?.isAllDay,
     event?.isPublic,
   ])
+
+  if (offline) {
+    return (
+      <EmptyState
+        icon={<CalendarDays size={22} />}
+        title="You are offline"
+        description="Open this event again when you reconnect."
+      />
+    )
+  }
 
   if (!signedIn) {
     return (
