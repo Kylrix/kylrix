@@ -13,6 +13,7 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  Tag,
   ShieldCheck,
   Target,
   Trash2,
@@ -43,6 +44,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
   { to: '/vault/totp', label: 'TOTPs', icon: ShieldCheck },
+  { to: '/tags', label: 'Tags', icon: Tag },
   { to: '/trash', label: 'Trash', icon: Trash2 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

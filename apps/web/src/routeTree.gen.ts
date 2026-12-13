@@ -19,6 +19,7 @@ import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as FIdRouteImport } from './routes/f.$id'
@@ -85,6 +86,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTagsRoute = AppTagsRouteImport.update({
+  id: '/tags',
+  path: '/tags',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTrashRoute = AppTrashRouteImport.update({
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/f/$id': typeof FIdRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/f/$id': typeof FIdRoute
   '/note/$id': typeof NoteIdRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/f/$id': typeof FIdRoute
@@ -275,6 +284,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/search'
     | '/settings'
+    | '/tags'
     | '/trash'
     | '/vault'
     | '/f/$id'
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/search'
     | '/settings'
+    | '/tags'
     | '/trash'
     | '/f/$id'
     | '/note/$id'
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | '/_app/inbox'
     | '/_app/search'
     | '/_app/settings'
+    | '/_app/tags'
     | '/_app/trash'
     | '/_app/vault'
     | '/f/$id'
@@ -428,6 +440,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tags': {
+      id: '/_app/tags'
+      path: '/tags'
+      fullPath: '/tags'
+      preLoaderRoute: typeof AppTagsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/trash': {
@@ -623,6 +642,7 @@ interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTagsRoute: typeof AppTagsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
@@ -641,6 +661,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTagsRoute: AppTagsRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
