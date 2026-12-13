@@ -65,7 +65,7 @@ export function buildLocalGoal(input: {
 }
 
 export function buildPendingGoalUpdate(
-  goal: Goal,
+  goal: Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic'>>,
   shareChanged = false,
 ): LocalGoal {
@@ -74,7 +74,7 @@ export function buildPendingGoalUpdate(
     ...patch,
     updatedAt: new Date().toISOString(),
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
     shareChanged,
   }
 }

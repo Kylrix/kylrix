@@ -66,7 +66,7 @@ export function buildLocalEvent(input: {
 }
 
 export function buildPendingEventUpdate(
-  event: EventItem,
+  event: EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<
     Pick<
       EventItem,
@@ -79,7 +79,7 @@ export function buildPendingEventUpdate(
     ...event,
     ...patch,
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: event.localOnly && event.pendingAction === 'create' ? 'create' : 'update',
     shareChanged,
   }
 }

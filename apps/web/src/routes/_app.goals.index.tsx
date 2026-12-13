@@ -132,6 +132,9 @@ function GoalsPage() {
                 workspaceId: goal.workspaceId ?? active?.id ?? null,
               },
             })
+            if (goal.shareChanged) {
+              await setGoalPublic({ data: { id: goal.id, isPublic: goal.isPublic } })
+            }
           }
           await deleteLocalGoal(goal.id)
           pushed.push(goal.id)

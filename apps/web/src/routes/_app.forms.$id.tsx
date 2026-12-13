@@ -29,6 +29,7 @@ import {
 import { useOnlineTick } from '../lib/offline/online'
 import type { LocalForm } from '../lib/offline/form-store'
 import {
+  createForm,
   deleteForm,
   getFormDetail,
   listFormResponses,
@@ -124,9 +125,24 @@ function FormDetailPage() {
     void (async () => {
       try {
         if (pendingForm.pendingDelete) {
-          await deleteForm({ data: { id } })
+          if (pendingForm.pendingAction !== 'create') {
+            await deleteForm({ data: { id } })
+          }
         } else {
-          if (pendingForm.detailFields) {
+          if (pendingForm.pendingAction === 'create') {
+            await createForm({
+              data: {
+                id,
+                title: pendingForm.title,
+                description: pendingForm.description,
+                fields:
+                  pendingForm.fields.length > 0
+                    ? pendingForm.fields
+                    : (pendingForm.detailFields ?? []).map((field) => field.label),
+                workspaceId: pendingForm.workspaceId,
+              },
+            })
+          } else if (pendingForm.detailFields) {
             await updateForm({
               data: {
                 id,

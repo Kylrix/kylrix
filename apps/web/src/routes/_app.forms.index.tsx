@@ -120,6 +120,8 @@ function FormsPage() {
                 workspaceId: form.workspaceId ?? active?.id ?? null,
               },
             })
+            await setFormPublished({ data: { id: form.id, published: form.isPublished } })
+            await setFormClosed({ data: { id: form.id, closed: form.isClosed } })
           }
           await deleteLocalForm(form.id)
           pushed.push(form.id)

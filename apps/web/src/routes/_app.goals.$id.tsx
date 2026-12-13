@@ -5,7 +5,7 @@ import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
-import { deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
+import { createGoal, deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 import { readCache } from '../lib/offline/store'
 import {
@@ -116,7 +116,25 @@ function GoalDetailPage() {
       syncing.current = true
       try {
         if (local.pendingDelete) {
-          await deleteGoal({ data: { id: local.id } })
+          if (local.pendingAction !== 'create') {
+            await deleteGoal({ data: { id: local.id } })
+          }
+        } else if (local.pendingAction === 'create') {
+          await createGoal({
+            data: {
+              id: local.id,
+              title: local.title,
+              description: local.description,
+              status: local.status,
+              priority: local.priority,
+              dueDate: local.dueDate,
+              tags: local.tags,
+              workspaceId: local.workspaceId,
+            },
+          })
+          if (local.shareChanged) {
+            await setGoalPublic({ data: { id: local.id, isPublic: local.isPublic } })
+          }
         } else {
           await updateGoal({
             data: {

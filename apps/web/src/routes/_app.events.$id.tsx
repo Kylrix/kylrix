@@ -5,7 +5,7 @@ import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import type { EventItem } from '../server/events'
-import { deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
+import { createEvent, deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
 import { readCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 import {
@@ -118,7 +118,26 @@ function EventDetailPage() {
       syncing.current = true
       try {
         if (local.pendingDelete) {
-          await deleteEvent({ data: { id: local.id } })
+          if (local.pendingAction !== 'create') {
+            await deleteEvent({ data: { id: local.id } })
+          }
+        } else if (local.pendingAction === 'create') {
+          await createEvent({
+            data: {
+              id: local.id,
+              title: local.title,
+              description: local.description,
+              startTime: local.startTime,
+              endTime: local.endTime,
+              location: local.location ?? '',
+              meetingUrl: local.meetingUrl ?? '',
+              isAllDay: local.isAllDay,
+              workspaceId: local.workspaceId,
+            },
+          })
+          if (local.shareChanged) {
+            await setEventPublic({ data: { id: local.id, isPublic: local.isPublic } })
+          }
         } else {
           await updateEvent({
             data: {

@@ -93,6 +93,7 @@ function IdeasPage() {
                 content: idea.content,
                 tags: idea.tags,
                 isPinned: idea.isPinned,
+                isPublic: idea.isPublic,
               },
             })
           } else {
@@ -103,6 +104,7 @@ function IdeasPage() {
                 content: idea.content,
                 tags: idea.tags,
                 isPinned: idea.isPinned,
+                isPublic: idea.isPublic,
                 workspaceId: idea.workspaceId ?? active?.id ?? null,
               },
             })

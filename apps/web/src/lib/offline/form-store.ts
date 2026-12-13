@@ -65,7 +65,7 @@ export function buildLocalForm(input: {
 }
 
 export function buildPendingFormUpdate(
-  form: FormDetail,
+  form: FormDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<Pick<Form, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
     detailFields?: FormField[]
   },
@@ -79,7 +79,7 @@ export function buildPendingFormUpdate(
     fieldCount: detailFields.length,
     updatedAt: new Date().toISOString(),
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: form.localOnly && form.pendingAction === 'create' ? 'create' : 'update',
   }
 }
 

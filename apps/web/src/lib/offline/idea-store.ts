@@ -63,7 +63,7 @@ export function buildLocalIdea(input: { title?: string; content?: string; worksp
 }
 
 export function buildPendingIdeaUpdate(
-  idea: Idea,
+  idea: Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>,
 ): LocalIdea {
   return {
@@ -71,7 +71,7 @@ export function buildPendingIdeaUpdate(
     ...patch,
     updatedAt: new Date().toISOString(),
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: idea.localOnly && idea.pendingAction === 'create' ? 'create' : 'update',
   }
 }
 

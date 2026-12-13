@@ -117,6 +117,9 @@ function EventsPage() {
                 workspaceId: event.workspaceId ?? active?.id ?? null,
               },
             })
+            if (event.shareChanged) {
+              await setEventPublic({ data: { id: event.id, isPublic: event.isPublic } })
+            }
           }
           await deleteLocalEvent(event.id)
           pushed.push(event.id)

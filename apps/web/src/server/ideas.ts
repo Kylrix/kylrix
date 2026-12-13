@@ -92,6 +92,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       content?: string
       tags?: string[]
       isPinned?: boolean
+      isPublic?: boolean
       workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
@@ -105,6 +106,7 @@ export const createIdea = createServerFn({ method: 'POST' })
             .slice(0, 30)
         : [],
       isPinned: Boolean(input.isPinned),
+      isPublic: Boolean(input.isPublic),
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
@@ -144,6 +146,8 @@ export const createIdea = createServerFn({ method: 'POST' })
           content: data.content,
           tags,
           isPinned: data.isPinned,
+          isPublic: data.isPublic,
+          isPublished: data.isPublic,
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
           updatedAt: now,
@@ -157,6 +161,8 @@ export const createIdea = createServerFn({ method: 'POST' })
         content: data.content,
         tags,
         isPinned: data.isPinned,
+        isPublic: data.isPublic,
+        isPublished: data.isPublic,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         createdAt: now,
@@ -197,7 +203,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       isPinned: data.isPinned,
       isLocked: false,
       isEncrypted: false,
-      isPublic: false,
+      isPublic: data.isPublic,
       workspaceId: data.workspaceId,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,

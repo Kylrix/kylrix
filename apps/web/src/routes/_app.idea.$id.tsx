@@ -7,7 +7,7 @@ import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import type { Idea } from '../server/ideas'
-import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
+import { createIdea, deleteIdea, getIdea, updateIdea } from '../server/ideas'
 import { readCache } from '../lib/offline/store'
 import {
   buildPendingIdeaDelete,
@@ -101,7 +101,21 @@ function IdeaDetailPage() {
       syncing.current = true
       try {
         if (local.pendingDelete) {
-          await deleteIdea({ data: { id: local.id } })
+          if (local.pendingAction !== 'create') {
+            await deleteIdea({ data: { id: local.id } })
+          }
+        } else if (local.pendingAction === 'create') {
+          await createIdea({
+            data: {
+              id: local.id,
+              title: local.title,
+              content: local.content,
+              tags: local.tags,
+              isPinned: local.isPinned,
+              isPublic: local.isPublic,
+              workspaceId: local.workspaceId,
+            },
+          })
         } else {
           await updateIdea({
             data: {
@@ -110,6 +124,7 @@ function IdeaDetailPage() {
               content: local.content,
               tags: local.tags,
               isPinned: local.isPinned,
+              isPublic: local.isPublic,
             },
           })
         }
