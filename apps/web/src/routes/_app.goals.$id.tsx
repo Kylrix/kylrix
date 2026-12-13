@@ -28,6 +28,7 @@ const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
 const PRIORITIES = ['low', 'medium', 'high'] as const
 
 export const Route = createFileRoute('/_app/goals/$id')({
+  head: () => ({ meta: [{ title: 'Goal · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

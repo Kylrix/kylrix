@@ -20,6 +20,7 @@ import type { LocalIdea } from '../lib/offline/idea-store'
 import { useOnlineTick } from '../lib/offline/online'
 
 export const Route = createFileRoute('/_app/idea/$id')({
+  head: () => ({ meta: [{ title: 'Idea · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

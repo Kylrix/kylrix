@@ -61,6 +61,7 @@ type DraftField = {
 }
 
 export const Route = createFileRoute('/_app/forms/$id')({
+  head: () => ({ meta: [{ title: 'Form · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

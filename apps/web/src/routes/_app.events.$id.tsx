@@ -19,6 +19,7 @@ import type { LocalEvent } from '../lib/offline/event-store'
 import { useOnlineTick } from '../lib/offline/online'
 
 export const Route = createFileRoute('/_app/events/$id')({
+  head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

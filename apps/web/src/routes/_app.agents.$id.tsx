@@ -51,6 +51,7 @@ import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../server/
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/$id')({
+  head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

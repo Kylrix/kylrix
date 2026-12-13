@@ -29,6 +29,7 @@ import { deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/flows/$id')({
+  head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()
