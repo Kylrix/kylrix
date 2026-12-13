@@ -160,7 +160,11 @@ function SettingsPage() {
             <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Developer</h2>
             <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
               Personal tokens let scripts, MCP clients, and agents talk to your workspace through
-              the API. Each token is shown once, so copy it before you close this page.
+              the API. Each token is shown once, so copy it before you close this page.{' '}
+              <Link to="/docs" className="font-medium text-[var(--ob-primary)] hover:underline">
+                Read the API guide
+              </Link>
+              .
             </p>
             <DeveloperTokens initialTokens={tokens} />
           </section>

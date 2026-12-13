@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
@@ -47,6 +48,11 @@ import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -222,6 +228,7 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/docs': typeof DocsRoute
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
@@ -257,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
+  '/docs': typeof DocsRoute
   '/sign-in': typeof SignInRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/inbox': typeof AppInboxRoute
@@ -291,6 +299,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/docs': typeof DocsRoute
   '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
@@ -330,6 +339,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/docs'
     | '/sign-in'
     | '/events'
     | '/flows'
@@ -365,6 +375,7 @@ export interface FileRouteTypes {
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/docs'
     | '/sign-in'
     | '/flows'
     | '/inbox'
@@ -398,6 +409,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/docs'
     | '/sign-in'
     | '/_app/events'
     | '/_app/flows'
@@ -436,6 +448,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  DocsRoute: typeof DocsRoute
   SignInRoute: typeof SignInRoute
   ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
@@ -454,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -807,6 +827,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  DocsRoute: DocsRoute,
   SignInRoute: SignInRoute,
   ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,

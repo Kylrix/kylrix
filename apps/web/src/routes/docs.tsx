@@ -1,0 +1,138 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { BookOpen, KeyRound, Terminal } from 'lucide-react'
+import { getCurrentSession } from '../server/session'
+
+export const Route = createFileRoute('/docs')({
+  loader: () => getCurrentSession(),
+  component: DocsPage,
+})
+
+const CURL_EXAMPLE = `curl https://your-kylrix-host/api/v1/ideas \\
+  -H "Authorization: Bearer kyl_pat_..."`
+
+const MCP_EXAMPLE = `{
+  "mcpServers": {
+    "kylrix": {
+      "url": "https://your-kylrix-host/api/mcp",
+      "headers": { "Authorization": "Bearer kyl_pat_..." }
+    }
+  }
+}`
+
+function Code({ children }: { children: string }) {
+  return (
+    <pre className="mt-2 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3 text-xs leading-5 text-[var(--ob-text)]">
+      <code>{children}</code>
+    </pre>
+  )
+}
+
+function Section({
+  icon,
+  title,
+  children,
+}: {
+  icon: React.ReactNode
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
+        {icon}
+        {title}
+      </h2>
+      <div className="mt-2 flex flex-col gap-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function DocsPage() {
+  const user = Route.useLoaderData()
+
+  return (
+    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
+          <Link to="/" className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-sm font-bold text-[var(--ob-on-primary)]">
+              K
+            </span>
+            <span className="text-base font-semibold tracking-tight text-[var(--ob-text-strong)]">
+              Kylrix
+            </span>
+          </Link>
+          <Link
+            to={user ? '/settings' : '/sign-in'}
+            className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            {user ? 'Settings' : 'Sign in'}
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
+        <div className="mb-6">
+          <p className="text-[11px] font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+            Developers
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+            Build on Kylrix
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+            The API and MCP server use personal tokens. Create one in Settings → Developer, then
+            send it as a bearer token. Each token can be limited to read-only or read/write per
+            resource, and revoked at any time.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Section icon={<KeyRound size={15} />} title="1. Create a token">
+            <p>
+              Open{' '}
+              <Link to="/settings" className="font-medium text-[var(--ob-primary)] hover:underline">
+                Settings
+              </Link>{' '}
+              → Developer, name the token, pick permissions, and copy it. The full token is shown
+              once.
+            </p>
+          </Section>
+
+          <Section icon={<Terminal size={15} />} title="2. Call the REST API">
+            <p>Base path is /api/v1. Supported resources today:</p>
+            <ul className="list-inside list-disc">
+              <li>GET /me</li>
+              <li>GET /workspaces</li>
+              <li>GET /ideas · POST /ideas · PATCH /ideas/:id · DELETE /ideas/:id</li>
+              <li>GET /goals · POST /goals · PATCH /goals/:id · DELETE /goals/:id</li>
+              <li>GET /events · POST /events</li>
+              <li>GET /tags · GET /search?q=</li>
+            </ul>
+            <Code>{CURL_EXAMPLE}</Code>
+          </Section>
+
+          <Section icon={<BookOpen size={15} />} title="3. Connect an MCP client">
+            <p>
+              Point Claude Code, Cursor, or any MCP client at /api/mcp and pass the same bearer
+              token. Available tools: list_ideas, create_idea, update_idea, delete_idea,
+              list_goals, create_goal, update_goal, delete_goal, list_events, create_event,
+              list_tags, list_workspaces, search, and whoami.
+            </p>
+            <Code>{MCP_EXAMPLE}</Code>
+          </Section>
+
+          <Section icon={<KeyRound size={15} />} title="Safety">
+            <p>
+              Tokens are stored as hashes, never in plain text. They inherit your account, so keep
+              them out of public repositories and revoke anything you stop using. Vault and
+              authenticator secrets are never readable through the API; they stay encrypted on
+              your devices.
+            </p>
+          </Section>
+        </div>
+      </main>
+    </div>
+  )
+}
