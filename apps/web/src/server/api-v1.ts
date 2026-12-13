@@ -14,10 +14,12 @@ import {
   user,
   workspaceMembers,
   workspaceObjects,
+  workflows,
   workspaces,
 } from './db/schema'
 import { appendAgentMessage } from './agents'
 import { sendChatMessageCore } from './chats'
+import { getFlowForUser, listFlowsForUser } from './flows'
 import { parseFields } from './forms'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
@@ -959,6 +961,122 @@ export async function apiSendChatMessage(
     }
     throw error
   }
+}
+
+export async function apiGetChat(userId: string, conversationId: string) {
+  if (!(await conversationAccess(userId, conversationId))) {
+    throw new ApiError(404, 'Conversation not found')
+  }
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.isDeleted, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Conversation not found')
+  return {
+    id: row.id,
+    name: row.title || row.name || 'Chat',
+    type: row.type,
+    lastMessage: row.lastMessageText ?? '',
+    lastMessageAt: row.lastMessageAt,
+    participantCount: row.participantCount ?? 1,
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function apiCreateChat(userId: string, body: Record<string, unknown>) {
+  const name = (str(body.name, 120) || str(body.title, 120)).trim() || 'My notes'
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(conversations).values({
+    id,
+    creatorId: userId,
+    type: 'direct',
+    name,
+    participantCount: 1,
+    createdAt: now,
+    updatedAt: now,
+  })
+  await db.insert(conversationMembers).values({
+    id: crypto.randomUUID(),
+    conversationId: id,
+    userId,
+    role: 'owner',
+    joinedAt: Date.now(),
+  })
+  return apiGetChat(userId, id)
+}
+
+function normalizeFlowSteps(raw: unknown): { name: string; description: string }[] {
+  const list = Array.isArray(raw) ? raw : []
+  const output: { name: string; description: string }[] = []
+  for (const entry of list.slice(0, 50)) {
+    if (typeof entry === 'string') {
+      const name = entry.trim().slice(0, 200)
+      if (name) output.push({ name, description: '' })
+      continue
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    const name = str(
+      record.name ?? record.title ?? record.type ?? record.tool,
+      200,
+    ).trim()
+    if (!name) continue
+    output.push({
+      name,
+      description: str(record.description ?? record.prompt ?? record.instruction, 20_000),
+    })
+  }
+  return output
+}
+
+export async function apiListFlows(userId: string) {
+  return listFlowsForUser(userId)
+}
+
+export async function apiGetFlow(userId: string, id: string) {
+  const flow = await getFlowForUser(userId, id)
+  if (!flow) throw new ApiError(404, 'Flow not found')
+  return flow
+}
+
+export async function apiCreateFlow(userId: string, body: Record<string, unknown>) {
+  const name = (str(body.name, 200) || str(body.title, 200)).trim() || 'Untitled flow'
+  const kind = (optionalStr(body.kind, 60) ?? optionalStr(body.flowKind, 60) ?? 'automation').trim()
+  const steps = normalizeFlowSteps(body.steps)
+  const triggers = normalizeFlowSteps(body.triggers)
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  const workflowId = `wf_${crypto.randomUUID()}`
+  await db.insert(workflows).values({
+    id,
+    workflowId,
+    name,
+    description: str(body.description, 20_000),
+    niche: 'general',
+    steps: JSON.stringify(steps),
+    triggers: JSON.stringify(triggers),
+    flowKind: kind || 'automation',
+    reviewStatus: 'approved',
+    isPublic: false,
+    ownerId: userId,
+    installCount: 0,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  })
+  return apiGetFlow(userId, id)
+}
+
+export async function apiDeleteFlow(userId: string, id: string) {
+  const flow = await getFlowForUser(userId, id)
+  if (!flow) throw new ApiError(404, 'Flow not found')
+  await db.delete(workflows).where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
+  return { id: flow.id, deleted: true, success: true }
 }
 
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {

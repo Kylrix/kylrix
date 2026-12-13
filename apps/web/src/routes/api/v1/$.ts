@@ -2,14 +2,19 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   ApiError,
   apiCreateAgentSession,
+  apiCreateChat,
   apiCreateEvent,
+  apiCreateFlow,
   apiCreateForm,
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
   apiDeleteEvent,
+  apiDeleteFlow,
   apiDeleteForm,
+  apiGetChat,
   apiGetEvent,
+  apiGetFlow,
   apiGetForm,
   apiGetGoal,
   apiGetIdea,
@@ -17,6 +22,7 @@ import {
   apiUpdateForm,
   apiListChatMessages,
   apiListChats,
+  apiListFlows,
   apiSendChatMessage,
   apiDeleteGoal,
   apiDeleteIdea,
@@ -110,6 +116,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/goals',
         '/events',
         '/forms',
+        '/flows',
         '/chats',
         '/agents/sessions',
         '/tags',
@@ -203,6 +210,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'chats', 'read')
         return json(await apiListChats(auth.userId))
       }
+      if (!id && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiCreateChat(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && !segments[2] && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        return json(await apiGetChat(auth.userId, id))
+      }
       if (id && segments[2] === 'messages' && method === 'GET') {
         requireScope(auth, 'chats', 'read')
         return json(await apiListChatMessages(auth.userId, id))
@@ -261,6 +276,25 @@ async function handle(request: Request, method: string, splat: string): Promise<
           requireScope(auth, 'agents', 'write')
           return json(await apiPostAgentMessage(auth.userId, agentId, await bodyOf(request)), 201)
         }
+      }
+    }
+
+    if (resource === 'flows') {
+      if (!id && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        return json(await apiListFlows(auth.userId))
+      }
+      if (!id && method === 'POST') {
+        requireScope(auth, 'flows', 'write')
+        return json(await apiCreateFlow(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        return json(await apiGetFlow(auth.userId, id))
+      }
+      if (id && method === 'DELETE') {
+        requireScope(auth, 'flows', 'write')
+        return json(await apiDeleteFlow(auth.userId, id))
       }
     }
 

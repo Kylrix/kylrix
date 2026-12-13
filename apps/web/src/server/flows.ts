@@ -40,7 +40,10 @@ async function currentUserId(): Promise<string | null> {
 export const listFlows = createServerFn({ method: 'GET' }).handler(async (): Promise<Flow[]> => {
   const userId = await currentUserId()
   if (!userId) return []
+  return listFlowsForUser(userId)
+})
 
+export async function listFlowsForUser(userId: string): Promise<Flow[]> {
   const rows = await db
     .select({
       id: workflows.id,
@@ -75,8 +78,7 @@ export const listFlows = createServerFn({ method: 'GET' }).handler(async (): Pro
     version: row.version ?? 1,
     updatedAt: row.updatedAt,
   }))
-})
-
+}
 
 export type FlowStep = {
   title: string
@@ -131,7 +133,11 @@ export const getFlow = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<FlowDetail | null> => {
     const userId = await currentUserId()
     if (!userId) return null
-    const row = await loadFlowRow(data.id, userId)
+    return getFlowForUser(userId, data.id)
+  })
+
+export async function getFlowForUser(userId: string, id: string): Promise<FlowDetail | null> {
+  const row = await loadFlowRow(id, userId)
     if (!row) return null
     return {
       id: row.id,
@@ -150,7 +156,7 @@ export const getFlow = createServerFn({ method: 'GET' })
       triggers: parseSteps(row.triggers),
       isOwner: true,
     }
-  })
+}
 
 export const getPublicFlow = createServerFn({ method: 'GET' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
