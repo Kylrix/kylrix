@@ -27,16 +27,67 @@ export const Route = createRootRoute({
       },
       {
         name: 'viewport',
-        content: 'width=device-width, initial-scale=1',
+        content: 'width=device-width, initial-scale=1, viewport-fit=cover',
       },
       {
-        title: 'Kylrix',
+        title: 'Kylrix — Your private workspace that works offline',
+      },
+      {
+        name: 'description',
+        content:
+          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready. Your data stays yours.',
+      },
+      {
+        name: 'theme-color',
+        content: '#161412',
+      },
+      {
+        property: 'og:type',
+        content: 'website',
+      },
+      {
+        property: 'og:site_name',
+        content: 'Kylrix',
+      },
+      {
+        property: 'og:title',
+        content: 'Kylrix — Your private workspace that works offline',
+      },
+      {
+        property: 'og:description',
+        content:
+          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready.',
+      },
+      {
+        property: 'og:image',
+        content: '/logo.svg',
+      },
+      {
+        name: 'twitter:card',
+        content: 'summary',
+      },
+      {
+        name: 'apple-mobile-web-app-capable',
+        content: 'yes',
+      },
+      {
+        name: 'apple-mobile-web-app-title',
+        content: 'Kylrix',
       },
     ],
     links: [
       {
         rel: 'stylesheet',
         href: appCss,
+      },
+      {
+        rel: 'icon',
+        href: '/favicon.ico',
+        sizes: '16x16 32x32',
+      },
+      {
+        rel: 'apple-touch-icon',
+        href: '/apple-touch-icon.png',
       },
     ],
   }),
