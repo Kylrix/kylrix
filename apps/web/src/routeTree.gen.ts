@@ -77,6 +77,7 @@ import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
+import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
@@ -424,6 +425,11 @@ const BillingBachsNotifyRoute = BillingBachsNotifyRouteImport.update({
   path: '/billing/bachs/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingCouponIdRoute = BillingCouponIdRouteImport.update({
+  id: '/billing/coupon/$id',
+  path: '/billing/coupon/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VaultIdSplatRoute = VaultIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -505,6 +511,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -574,6 +581,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -649,6 +657,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -724,6 +733,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/billing/bachs/notify'
+    | '/billing/coupon/$id'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -793,6 +803,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/billing/bachs/notify'
+    | '/billing/coupon/$id'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -867,6 +878,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/billing/bachs/notify'
+    | '/billing/coupon/$id'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -920,6 +932,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
+  BillingCouponIdRoute: typeof BillingCouponIdRoute
   VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
 }
 
@@ -1401,6 +1414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingBachsNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing/coupon/$id': {
+      id: '/billing/coupon/$id'
+      path: '/billing/coupon/$id'
+      fullPath: '/billing/coupon/$id'
+      preLoaderRoute: typeof BillingCouponIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/vault/$id/$': {
       id: '/vault/$id/$'
       path: '/$'
@@ -1660,6 +1680,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
+  BillingCouponIdRoute: BillingCouponIdRoute,
   VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport

@@ -14,6 +14,7 @@ export type ActivationParams = {
   amountUsd: number
   provider: string
   effectiveRatio: number
+  lifetime?: boolean
   giftRecipientId?: string | null
   giftRecipientName?: string | null
   giftMessage?: string | null
@@ -87,7 +88,7 @@ async function completeLedgerRow(params: ActivationParams & { subscriptionId: st
 
 async function syncSubscriptionPrefs(
   userId: string,
-  tier: 'PRO' | 'TEAMS',
+  tier: 'PRO' | 'TEAMS' | 'LIFETIME',
   expiresAtIso: string,
 ): Promise<void> {
   const now = new Date().toISOString()
@@ -137,12 +138,20 @@ async function syncSubscriptionPrefs(
 export async function activatePaidSubscription(params: ActivationParams): Promise<ActivationResult> {
   const targetUserId = params.giftRecipientId || params.payerUserId
   const isGift = Boolean(params.giftRecipientId && params.giftRecipientId !== params.payerUserId)
-  const tier = planTierFromPlanId(params.planId)
+  const lifetimeEnd = '2099-12-31T23:59:59.999Z'
+  const tier: 'PRO' | 'TEAMS' | 'LIFETIME' = params.lifetime
+    ? 'LIFETIME'
+    : planTierFromPlanId(params.planId)
 
-  const { currentPeriodStart, currentPeriodEnd, creditMs } =
-    await calculateStackedSubscriptionCredit(targetUserId, params.months, params.effectiveRatio)
+  const stacked = await calculateStackedSubscriptionCredit(
+    targetUserId,
+    params.months,
+    params.effectiveRatio,
+  )
+  const currentPeriodStart = stacked.currentPeriodStart
+  const currentPeriodEnd = params.lifetime ? new Date(lifetimeEnd) : stacked.currentPeriodEnd
 
-  if (creditMs < ONE_HOUR_MS) {
+  if (!params.lifetime && stacked.creditMs < ONE_HOUR_MS) {
     return { ok: false, reason: 'credit_too_small' }
   }
 

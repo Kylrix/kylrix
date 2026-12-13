@@ -17,6 +17,9 @@ import {
 import { PaymentMethod } from './types'
 import type { CheckoutGiftDetails } from './types'
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from './urls'
+import { recordCouponRedemption, validateCouponForUser } from './coupons'
+import type { ValidatedCoupon } from './coupons'
+import { activatePaidSubscription } from './fulfillment'
 
 export type BillingOptions = {
   enabled: boolean
@@ -57,6 +60,7 @@ type StartCheckoutInput = {
   method: string
   months: number | null
   countryCode: string
+  couponId: string | null
   giftRecipientId: string | null
   giftRecipientName: string | null
   giftMessage: string | null
@@ -85,6 +89,7 @@ function validateStartCheckoutInput(input: unknown): StartCheckoutInput {
     method: (readStringField(record, 'method') ?? '').toUpperCase(),
     months: readNumberField(record, 'months'),
     countryCode: (readStringField(record, 'countryCode') ?? 'US').toUpperCase(),
+    couponId: readStringField(record, 'couponId'),
     giftRecipientId: readStringField(record, 'giftRecipientId'),
     giftRecipientName: readStringField(record, 'giftRecipientName'),
     giftMessage: readStringField(record, 'giftMessage'),
@@ -103,7 +108,20 @@ export const startCheckout = createServerFn({ method: 'POST' })
       return { ok: false, error: 'Sign in to continue checkout', authRequired: true }
     }
 
-    const plan = resolveCheckoutPlan(data.planId)
+    let coupon: ValidatedCoupon | null = null
+    if (data.couponId) {
+      const validation = await validateCouponForUser(session.user.id, data.couponId)
+      if (!validation.ok) return { ok: false, error: validation.error }
+      coupon = validation.value
+
+      if (coupon.alreadyClaimed) {
+        const applied = new URL(resolveBillingSuccessUrl())
+        applied.searchParams.set('order_id', session.user.id)
+        return { ok: true, url: applied.toString(), id: coupon.offer.couponId }
+      }
+    }
+
+    const plan = resolveCheckoutPlan(coupon ? coupon.offer.planId : data.planId)
     if (!plan) return { ok: false, error: 'That plan is not available for checkout.' }
 
     const method = data.method === 'CARD' ? PaymentMethod.CARD : data.method === 'CRYPTO' ? PaymentMethod.CRYPTO : null
@@ -114,11 +132,51 @@ export const startCheckout = createServerFn({ method: 'POST' })
       return { ok: false, error: `${method === PaymentMethod.CARD ? 'Card' : 'Crypto'} payments aren't available right now.` }
     }
 
-    const requestedMonths = data.months && data.months > 0 ? Math.min(data.months, 36) : monthsFromPlanId(plan.planId)
+    const requestedMonths = coupon
+      ? Math.min(coupon.offer.months, 36)
+      : data.months && data.months > 0
+        ? Math.min(data.months, 36)
+        : monthsFromPlanId(plan.planId)
     // Card processors bill monthly or yearly only; multi-month prepay stays crypto.
     const months = method === PaymentMethod.CARD ? (requestedMonths >= 12 ? 12 : 1) : requestedMonths
 
-    const amountUsd = calculateTotalSubscriptionPrice(plan.planId, months, method)
+    const baseAmountUsd = calculateTotalSubscriptionPrice(plan.planId, months, method)
+    const discountPercent = coupon?.offer.discountPercent ?? 0
+    const amountUsd = Math.round(baseAmountUsd * (1 - discountPercent / 100) * 100) / 100
+
+    const successUrl = (): string => {
+      const redirect = new URL(resolveBillingSuccessUrl())
+      redirect.searchParams.set('order_id', session.user.id)
+      return redirect.toString()
+    }
+
+    if (coupon && amountUsd <= 0.00001) {
+      const activation = await activatePaidSubscription({
+        paymentId: `coupon_checkout_${coupon.offer.couponId}_${session.user.id}_${Date.now()}`,
+        payerUserId: session.user.id,
+        planId: plan.planId,
+        months,
+        amountUsd: 0,
+        provider: 'manual',
+        effectiveRatio: 1,
+        lifetime: coupon.offer.isLifetime,
+        metadata: { couponCode: coupon.offer.couponId, source: 'coupon_checkout' },
+      })
+      if (!activation.ok) {
+        return { ok: false, error: 'This pass could not be applied to your account.' }
+      }
+      await recordCouponRedemption({
+        couponId: coupon.offer.couponId,
+        userId: session.user.id,
+        subscriptionId: activation.subscriptionId,
+        redemptionCount: coupon.redemptionCount,
+        redemptionLimit: coupon.redemptionLimit,
+        metadata: coupon.metadata,
+      }).catch((error: unknown) => {
+        console.error('[Billing] Failed to record coupon redemption', error)
+      })
+      return { ok: true, url: successUrl(), id: activation.subscriptionId }
+    }
 
     const notify = new URL(resolveBillingNotifyUrl())
     notify.searchParams.set('order_id', session.user.id)
@@ -144,6 +202,13 @@ export const startCheckout = createServerFn({ method: 'POST' })
         months,
         email: session.user.email,
         giftDetails,
+        options: coupon
+          ? {
+              couponId: coupon.offer.couponId,
+              discountPercent: coupon.offer.discountPercent,
+              adjustedAmountUsd: amountUsd,
+            }
+          : undefined,
         amountUsd,
         notifyUrl: notify.toString(),
         redirectUrl: redirect.toString(),
@@ -162,9 +227,12 @@ export const startCheckout = createServerFn({ method: 'POST' })
           currency: 'USD',
           status: 'pending',
           provider: checkout.adapterId,
+          couponId: coupon?.offer.couponId ?? null,
           metadata: JSON.stringify({
             months,
             countryCode: data.countryCode,
+            couponId: coupon?.offer.couponId ?? null,
+            discountPercent: coupon?.offer.discountPercent ?? null,
             giftRecipientId: data.giftRecipientId,
             giftRecipientName: data.giftRecipientName,
             giftMessage: data.giftMessage,
@@ -177,7 +245,7 @@ export const startCheckout = createServerFn({ method: 'POST' })
           console.error('[Billing] Failed to record pending transaction', error)
         })
 
-      if (method === PaymentMethod.CRYPTO && checkout.adapterId !== 'stub') {
+      if (checkout.adapterId !== 'stub') {
         await registerPendingCheckout({
           paymentId: checkout.id,
           providerAdapterId: checkout.adapterId,
@@ -189,6 +257,7 @@ export const startCheckout = createServerFn({ method: 'POST' })
           giftRecipientId: data.giftRecipientId,
           giftRecipientName: data.giftRecipientName,
           giftMessage: data.giftMessage,
+          couponId: coupon?.offer.couponId ?? null,
         })
       }
 

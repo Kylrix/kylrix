@@ -7,6 +7,7 @@ import {
 } from './blockbee-verify'
 import { verifyBachsWebhookSignature } from './bachs-verify'
 import { activatePaidSubscription, logBillingWebhook } from './fulfillment'
+import { consumeCouponForCheckout } from './coupons'
 
 function parseWebhookParams(rawBody: string): URLSearchParams {
   const trimmed = rawBody.trim()
@@ -112,7 +113,11 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
     return new Response('*ok*', { status: 200 })
   }
 
-  const expectedPrice = calculateTotalSubscriptionPrice(meta.planId, meta.months, 'CRYPTO')
+  // Discounted checkouts register their adjusted price; fall back to list
+  // price only for intents created before coupons were recorded.
+  const expectedPrice =
+    Number(meta.expectedAmountUsd) ||
+    calculateTotalSubscriptionPrice(meta.planId, meta.months, 'CRYPTO')
   const safeExpected = expectedPrice > 0 ? expectedPrice : 0.0001
   const ratio = valuePaidUsd / safeExpected
   const effectiveRatio = ratio >= 0.95 ? 1 : ratio
@@ -143,6 +148,16 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
       console.warn(`[BlockBee IPN] Payment too small after ratio for ${meta.payerUserId}`)
       await releaseCheckoutIpnLock(paymentId)
       return new Response('*ok*', { status: 200 })
+    }
+
+    if (meta.couponId) {
+      await consumeCouponForCheckout({
+        couponId: meta.couponId,
+        userId: result.targetUserId,
+        subscriptionId: result.subscriptionId,
+      }).catch((error: unknown) => {
+        console.error('[BlockBee IPN] Failed to consume coupon', error)
+      })
     }
 
     await logBillingWebhook({
@@ -276,6 +291,16 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
     if (!result.ok) {
       await releaseCheckoutIpnLock(checkoutId)
       return Response.json({ received: true, status: 'credit_too_small' })
+    }
+
+    if (meta.couponId) {
+      await consumeCouponForCheckout({
+        couponId: meta.couponId,
+        userId: result.targetUserId,
+        subscriptionId: result.subscriptionId,
+      }).catch((error: unknown) => {
+        console.error('[Bachs Webhook] Failed to consume coupon', error)
+      })
     }
 
     await logBillingWebhook({

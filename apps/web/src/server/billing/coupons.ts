@@ -1,0 +1,285 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { eq } from 'drizzle-orm'
+import { auth } from '../auth'
+import { db, schema } from '../db/client'
+import { activatePaidSubscription } from './fulfillment'
+
+type CouponRow = typeof schema.coupons.$inferSelect
+
+export type CouponOffer = {
+  couponId: string
+  discountPercent: number
+  planId: string
+  months: number
+  isLifetime: boolean
+  targetUserId: string | null
+}
+
+export type CouponCheck =
+  | ({ ok: true; alreadyClaimed: boolean; requiresPayment: boolean } & CouponOffer)
+  | { ok: false; error: string }
+
+export type CouponClaim =
+  | ({
+      ok: true
+      alreadyClaimed: boolean
+      requiresPayment: boolean
+      subscriptionId?: string
+      currentPeriodEnd?: string
+    } & CouponOffer)
+  | { ok: false; error: string }
+
+export type ValidatedCoupon = {
+  row: CouponRow
+  metadata: Record<string, unknown>
+  offer: CouponOffer
+  alreadyClaimed: boolean
+  redemptionLimit: number
+  redemptionCount: number
+}
+
+function parseMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function nestedGift(metadata: Record<string, unknown>): Record<string, unknown> {
+  const gift = metadata.gift
+  return gift && typeof gift === 'object' ? (gift as Record<string, unknown>) : {}
+}
+
+function positiveInt(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+export async function validateCouponForUser(
+  userId: string,
+  couponId: string,
+): Promise<{ ok: true; value: ValidatedCoupon } | { ok: false; error: string }> {
+  const id = couponId.trim()
+  if (!id) return { ok: false, error: 'No pass code specified.' }
+
+  const rows = await db.select().from(schema.coupons).where(eq(schema.coupons.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) return { ok: false, error: 'Coupon not found' }
+
+  const metadata = parseMetadata(row.metadata)
+  const gift = nestedGift(metadata)
+
+  const claimedBy = String(metadata.claimedBy ?? '').trim()
+  const claimState = String(metadata.claimState ?? '').trim()
+  const alreadyClaimed =
+    claimedBy === userId && (claimState === 'applied' || Boolean(metadata.appliedAt))
+
+  const status = String(row.status ?? 'active').toLowerCase()
+  if (['depleted', 'revoked', 'expired', 'applied'].includes(status)) {
+    return { ok: false, error: 'Coupon is no longer valid' }
+  }
+  if (row.expiresAt && new Date(row.expiresAt).getTime() < Date.now()) {
+    return { ok: false, error: 'Coupon is no longer valid' }
+  }
+
+  const redemptionLimit = Number(row.redemptionLimit ?? 1)
+  const redemptionCount = Number(row.redemptionCount ?? 0)
+  if (redemptionCount >= redemptionLimit) {
+    return { ok: false, error: 'Coupon redemption limit reached' }
+  }
+
+  const targetUserId = row.targetUserId?.trim() || null
+  if (targetUserId && targetUserId !== userId) {
+    return { ok: false, error: 'Coupon is reserved for another account' }
+  }
+
+  const discountPercent = Number(row.discountPercent ?? row.discountPercentage)
+  if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+    return { ok: false, error: 'Invalid coupon discount' }
+  }
+
+  const planId = String(metadata.planId ?? gift.planId ?? 'PRO_MONTH')
+    .trim()
+    .toUpperCase()
+  const months = positiveInt(metadata.months ?? gift.months, 1)
+
+  return {
+    ok: true,
+    value: {
+      row,
+      metadata,
+      alreadyClaimed,
+      redemptionLimit,
+      redemptionCount,
+      offer: {
+        couponId: id,
+        discountPercent,
+        planId,
+        months,
+        isLifetime: planId.includes('LIFETIME'),
+        targetUserId,
+      },
+    },
+  }
+}
+
+export async function recordCouponRedemption(params: {
+  couponId: string
+  userId: string
+  subscriptionId: string
+  redemptionCount: number
+  redemptionLimit: number
+  metadata: Record<string, unknown>
+}): Promise<void> {
+  const now = new Date().toISOString()
+  const count = params.redemptionCount + 1
+  await db
+    .update(schema.coupons)
+    .set({
+      status: count >= params.redemptionLimit ? 'depleted' : 'active',
+      redemptionCount: count,
+      usedCount: count,
+      metadata: JSON.stringify({
+        ...params.metadata,
+        claimedBy: params.userId,
+        appliedAt: now,
+        subscriptionId: params.subscriptionId,
+        claimState: 'applied',
+      }),
+      updatedAt: now,
+    })
+    .where(eq(schema.coupons.id, params.couponId))
+}
+
+/**
+ * Called after a discounted checkout is fulfilled. Idempotent per
+ * subscription so a replayed webhook never burns a second redemption.
+ */
+export async function consumeCouponForCheckout(params: {
+  couponId: string
+  userId: string
+  subscriptionId: string
+}): Promise<void> {
+  const rows = await db
+    .select()
+    .from(schema.coupons)
+    .where(eq(schema.coupons.id, params.couponId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) return
+
+  const metadata = parseMetadata(row.metadata)
+  if (metadata.subscriptionId === params.subscriptionId) return
+
+  await recordCouponRedemption({
+    couponId: params.couponId,
+    userId: params.userId,
+    subscriptionId: params.subscriptionId,
+    redemptionCount: Number(row.redemptionCount ?? 0),
+    redemptionLimit: Number(row.redemptionLimit ?? 1),
+    metadata,
+  })
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+export const inspectCoupon = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => ({
+    couponId:
+      typeof input === 'object' && input !== null
+        ? String((input as Record<string, unknown>).couponId ?? '')
+        : '',
+  }))
+  .handler(async ({ data }): Promise<CouponCheck> => {
+    const userId = await currentUserId()
+    if (!userId) return { ok: false, error: 'Authentication required' }
+
+    const validation = await validateCouponForUser(userId, data.couponId)
+    if (!validation.ok) return validation
+    const { value } = validation
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: value.alreadyClaimed,
+      requiresPayment: value.offer.discountPercent < 100,
+    }
+  })
+
+export const claimCoupon = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => ({
+    couponId:
+      typeof input === 'object' && input !== null
+        ? String((input as Record<string, unknown>).couponId ?? '')
+        : '',
+  }))
+  .handler(async ({ data }): Promise<CouponClaim> => {
+    const userId = await currentUserId()
+    if (!userId) return { ok: false, error: 'Authentication required' }
+
+    const validation = await validateCouponForUser(userId, data.couponId)
+    if (!validation.ok) return validation
+    const { value } = validation
+
+    if (value.alreadyClaimed) {
+      return {
+        ...value.offer,
+        ok: true,
+        alreadyClaimed: true,
+        requiresPayment: false,
+        currentPeriodEnd:
+          typeof value.metadata.currentPeriodEnd === 'string'
+            ? value.metadata.currentPeriodEnd
+            : undefined,
+      }
+    }
+
+    if (value.offer.discountPercent < 100) {
+      return {
+        ...value.offer,
+        ok: true,
+        alreadyClaimed: false,
+        requiresPayment: true,
+      }
+    }
+
+    const result = await activatePaidSubscription({
+      paymentId: `coupon_claim_${value.offer.couponId}_${userId}_${Date.now()}`,
+      payerUserId: userId,
+      planId: value.offer.planId,
+      months: value.offer.months,
+      amountUsd: 0,
+      provider: 'manual',
+      effectiveRatio: 1,
+      lifetime: value.offer.isLifetime,
+      metadata: { couponCode: value.offer.couponId, source: 'coupon_claim' },
+    })
+
+    if (!result.ok) {
+      return { ok: false, error: 'This pass could not be applied to your account.' }
+    }
+
+    await recordCouponRedemption({
+      couponId: value.offer.couponId,
+      userId,
+      subscriptionId: result.subscriptionId,
+      redemptionCount: value.redemptionCount,
+      redemptionLimit: value.redemptionLimit,
+      metadata: value.metadata,
+    })
+
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: false,
+      requiresPayment: false,
+      subscriptionId: result.subscriptionId,
+      currentPeriodEnd: result.currentPeriodEnd,
+    }
+  })

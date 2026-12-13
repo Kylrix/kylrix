@@ -5,6 +5,8 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { getBillingOptions, startCheckout } from '../server/billing/checkout'
+import { inspectCoupon } from '../server/billing/coupons'
+import type { CouponCheck } from '../server/billing/coupons'
 import { getCurrentSession } from '../server/session'
 
 type PaymentMethodId = 'CRYPTO' | 'CARD'
@@ -24,10 +26,16 @@ export const Route = createFileRoute('/billing/checkout')({
     giftRecipientName:
       typeof search.giftRecipientName === 'string' ? search.giftRecipientName : undefined,
     giftMessage: typeof search.giftMessage === 'string' ? search.giftMessage : undefined,
+    couponId: typeof search.couponId === 'string' ? search.couponId : undefined,
   }),
-  loader: async () => {
+  loaderDeps: ({ search }) => ({ couponId: search.couponId }),
+  loader: async ({ deps }) => {
     const [user, options] = await Promise.all([getCurrentSession(), getBillingOptions()])
-    return { user, options }
+    const coupon: CouponCheck | null =
+      deps.couponId && user
+        ? await inspectCoupon({ data: { couponId: deps.couponId } }).catch(() => null)
+        : null
+    return { user, options, coupon }
   },
   component: BillingCheckoutPage,
 })
@@ -52,9 +60,12 @@ function priceFor(priceUsd: number, months: number, method: PaymentMethodId): nu
 }
 
 function BillingCheckoutPage() {
-  const { user, options } = Route.useLoaderData()
+  const { user, options, coupon } = Route.useLoaderData()
   const search = Route.useSearch()
   const { open: openLogin } = useLoginDrawer()
+
+  const appliedCoupon = coupon && coupon.ok ? coupon : null
+  const couponError = coupon && !coupon.ok ? coupon.error : null
 
   const requestedMethod = search.method === 'CARD' ? 'CARD' : search.method === 'CRYPTO' ? 'CRYPTO' : null
   const availableMethods = options.methods.map((method) => method.id)
@@ -63,13 +74,18 @@ function BillingCheckoutPage() {
       ? requestedMethod
       : availableMethods[0] ?? null
 
-  const requestedMonths = Number.parseInt(search.months ?? '', 10)
-  const [months, setMonths] = useState<number>(requestedMonths >= 12 ? 12 : 1)
+  const couponMonths = appliedCoupon ? Math.min(appliedCoupon.months, 36) : null
+  const requestedMonths = couponMonths ?? Number.parseInt(search.months ?? '', 10)
+  const [months, setMonths] = useState<number>(
+    couponMonths ?? (requestedMonths >= 12 ? 12 : 1),
+  )
   const [method, setMethod] = useState<PaymentMethodId | null>(initialMethod)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
-  const ledgerKey = ledgerFromPlanId(search.planId)
+  const ledgerKey = appliedCoupon
+    ? appliedCoupon.planId.replace(/_MONTH$/, '').replace(/_YEAR$/, '')
+    : ledgerFromPlanId(search.planId)
   const plan =
     options.plans.find((entry) => entry.ledgerKey === ledgerKey && entry.priceUsd > 0) ??
     options.plans.find((entry) => entry.priceUsd > 0)
@@ -124,6 +140,25 @@ function BillingCheckoutPage() {
     )
   }
 
+  if (couponError) {
+    return (
+      <BillingShell>
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
+          <h1 className="text-lg font-semibold text-[var(--ob-text-strong)]">
+            This pass can&apos;t be applied
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ob-text-muted)]">{couponError}</p>
+          <Link
+            to="/pricing"
+            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+          >
+            Back to pricing
+          </Link>
+        </div>
+      </BillingShell>
+    )
+  }
+
   const onContinue = async () => {
     if (!method || starting) return
     setStarting(true)
@@ -135,6 +170,7 @@ function BillingCheckoutPage() {
           method,
           months,
           countryCode: 'US',
+          couponId: search.couponId ?? null,
           giftRecipientId: search.giftRecipientId ?? null,
           giftRecipientName: search.giftRecipientName ?? null,
           giftMessage: search.giftMessage ?? null,
@@ -155,7 +191,12 @@ function BillingCheckoutPage() {
     }
   }
 
-  const total = method ? priceFor(plan.priceUsd, months, method) : plan.priceUsd * months
+  const effectiveMonths = method === 'CARD' ? (months >= 12 ? 12 : 1) : months
+  const baseTotal = method
+    ? priceFor(plan.priceUsd, effectiveMonths, method)
+    : plan.priceUsd * effectiveMonths
+  const discountPercent = appliedCoupon?.discountPercent ?? 0
+  const total = Math.round(baseTotal * (1 - discountPercent / 100) * 100) / 100
 
   return (
     <BillingShell>
@@ -185,27 +226,37 @@ function BillingCheckoutPage() {
         <div className="mt-6 space-y-5">
           <div>
             <p className="mb-2 text-xs font-semibold text-[var(--ob-text-strong)]">Billing period</p>
-            <div className="grid grid-cols-2 gap-2">
-              {[1, 12].map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setMonths(option)}
-                  className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                    months === option
-                      ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
-                      : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
-                  }`}
-                >
-                  <span className="block text-xs font-semibold text-[var(--ob-text-strong)]">
-                    {option === 1 ? 'Monthly' : 'Yearly'}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
-                    {option === 1 ? 'Cancel any time' : '2 months free on crypto'}
-                  </span>
-                </button>
-              ))}
-            </div>
+            {appliedCoupon ? (
+              <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-xs text-[var(--ob-text-muted)]">
+                Duration is fixed by your pass:{' '}
+                <span className="font-semibold text-[var(--ob-text-strong)]">
+                  {effectiveMonths} month{effectiveMonths > 1 ? 's' : ''}
+                </span>
+                {appliedCoupon.isLifetime ? ' (lifetime access)' : ''}.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {[1, 12].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setMonths(option)}
+                    className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                      months === option
+                        ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
+                        : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold text-[var(--ob-text-strong)]">
+                      {option === 1 ? 'Monthly' : 'Yearly'}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
+                      {option === 1 ? 'Cancel any time' : '2 months free on crypto'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>
@@ -244,10 +295,20 @@ function BillingCheckoutPage() {
           <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <div className="flex items-center justify-between text-xs text-[var(--ob-text-muted)]">
               <span>
-                {plan.name} · {months >= 12 ? '12 months' : '1 month'}
+                {plan.name} · {effectiveMonths} month{effectiveMonths > 1 ? 's' : ''}
               </span>
               <span>${plan.priceUsd} / month</span>
             </div>
+            {appliedCoupon && (
+              <div className="mt-2 flex items-center justify-between text-xs">
+                <span className="text-[var(--ob-text-muted)]">
+                  Pass discount ({discountPercent}%)
+                </span>
+                <span className="font-mono text-xs font-semibold text-[var(--ob-success)]">
+                  -${(Math.round((baseTotal - total) * 100) / 100).toFixed(2)}
+                </span>
+              </div>
+            )}
             <div className="mt-2 flex items-center justify-between border-t border-[var(--ob-border)] pt-2">
               <span className="text-xs font-semibold text-[var(--ob-text-strong)]">Total due today</span>
               <span className="font-mono text-base font-semibold text-[var(--ob-text-strong)]">
@@ -273,7 +334,11 @@ function BillingCheckoutPage() {
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             {starting ? <Loader2 size={14} className="animate-spin" /> : null}
-            {starting ? 'Opening secure checkout…' : 'Continue to secure checkout'}
+            {starting
+              ? 'Opening secure checkout…'
+              : appliedCoupon && discountPercent >= 100
+                ? 'Claim pass and activate'
+                : 'Continue to secure checkout'}
           </button>
 
           <p className="flex items-center justify-center gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">

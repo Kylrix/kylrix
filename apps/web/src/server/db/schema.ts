@@ -535,6 +535,28 @@ export const billingWebhookLogs = sqliteTable('billing_webhook_logs', {
   createdAt: text('created_at'),
 })
 
+export const coupons = sqliteTable('coupons', {
+  id: text('id').primaryKey(),
+  createdBy: text('created_by').notNull(),
+  title: text('title'),
+  note: text('note'),
+  targetUserId: text('target_user_id'),
+  status: text('status').default('active'),
+  discountPercent: integer('discount_percent').default(0),
+  discountPercentage: integer('discount_percentage').default(0),
+  redemptionLimit: integer('redemption_limit').default(1),
+  redemptionCount: integer('redemption_count').default(0),
+  seats: integer('seats').default(1),
+  expiresAt: text('expires_at'),
+  metadata: text('metadata'),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
+  code: text('code'),
+  maxUses: integer('max_uses').default(100),
+  usedCount: integer('used_count').default(0),
+  isActive: integer('is_active').default(1),
+})
+
 export const verification = sqliteTable(
   'verification',
   {
