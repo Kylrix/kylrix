@@ -3,6 +3,8 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { CloudOff, Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { listLocalGoals } from '../lib/offline/goal-store'
+import { listLocalIdeas } from '../lib/offline/idea-store'
 import { readCache, writeCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 import { listTags } from '../server/tags'
@@ -25,10 +27,45 @@ export const Route = createFileRoute('/_app/tags')({
 function TagsPage() {
   const { signedIn, tags, offline } = Route.useLoaderData()
   const [cachedTags, setCachedTags] = useState<TagSummary[]>([])
+  const [localTags, setLocalTags] = useState<TagSummary[]>([])
 
   useEffect(() => {
     if (signedIn && !offline) void writeCache('tags', tags)
   }, [signedIn, offline, tags])
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void (async () => {
+      const [ideas, goals] = await Promise.all([listLocalIdeas(), listLocalGoals()])
+      if (state.cancelled) return
+      const counts = new Map<string, { ideas: number; goals: number }>()
+      for (const idea of ideas) {
+        for (const tag of idea.tags) {
+          const entry = counts.get(tag) ?? { ideas: 0, goals: 0 }
+          entry.ideas += 1
+          counts.set(tag, entry)
+        }
+      }
+      for (const goal of goals) {
+        for (const tag of goal.tags) {
+          const entry = counts.get(tag) ?? { ideas: 0, goals: 0 }
+          entry.goals += 1
+          counts.set(tag, entry)
+        }
+      }
+      setLocalTags(
+        Array.from(counts.entries()).map(([tag, entry]) => ({
+          tag,
+          ideas: entry.ideas,
+          goals: entry.goals,
+          total: entry.ideas + entry.goals,
+        })),
+      )
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!offline) return
@@ -41,7 +78,21 @@ function TagsPage() {
     }
   }, [offline])
 
-  const source = offline ? cachedTags : tags
+  const source = (() => {
+    if (signedIn && !offline) return tags
+    const merged = new Map<string, TagSummary>()
+    for (const row of offline ? cachedTags : []) merged.set(row.tag, { ...row })
+    for (const row of localTags) {
+      const existing = merged.get(row.tag)
+      merged.set(row.tag, {
+        tag: row.tag,
+        ideas: (existing?.ideas ?? 0) + row.ideas,
+        goals: (existing?.goals ?? 0) + row.goals,
+        total: (existing?.total ?? 0) + row.total,
+      })
+    }
+    return Array.from(merged.values()).sort((a, b) => b.total - a.total)
+  })()
 
   return (
     <>
@@ -57,24 +108,16 @@ function TagsPage() {
         </div>
       )}
 
-      {!signedIn && !offline ? (
-        <EmptyState
-          icon={<Tag size={22} />}
-          title="Sign in to see your tags"
-          description="Tags live on your ideas and goals and belong to your account."
-          action={
-            <SignInButton />
-          }
-        />
-      ) : source.length === 0 ? (
+      {source.length === 0 ? (
         <EmptyState
           icon={<Tag size={22} />}
           title={offline ? 'Tags not saved on this device' : 'No tags yet'}
           description={
             offline
               ? 'Open this page once while online so tags can show here next time.'
-              : 'Add tags to an idea or goal and they will collect here.'
+              : 'Add tags to an idea or goal and they will collect here, even before you sign in.'
           }
+          action={!signedIn && !offline ? <SignInButton /> : undefined}
         />
       ) : (
         <ul className="flex flex-wrap gap-2">
