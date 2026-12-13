@@ -6,6 +6,8 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Globe,
+  GlobeLock,
   KeyRound,
   Lock,
   Pencil,
@@ -19,7 +21,13 @@ import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { formatRelativeTime } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import { VAULT_ENCRYPTED_FIELDS, sealFields, unsealVaultRow } from '../lib/vault-crypto'
+import {
+  VAULT_ENCRYPTED_FIELDS,
+  encodeDekFragment,
+  sealFields,
+  unsealVaultRow,
+  unwrapDekBase64,
+} from '../lib/vault-crypto'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import {
@@ -36,6 +44,7 @@ import {
   deleteVaultSecret,
   getVaultKeychain,
   getVaultSecrets,
+  setVaultSecretPublic,
   updateVaultSecret,
 } from '../server/vault'
 
@@ -167,6 +176,9 @@ function VaultDetail({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareCopied, setShareCopied] = useState(false)
+  const [shareError, setShareError] = useState<string | null>(null)
   const [draft, setDraft] = useState({
     name: unsealed.name ?? '',
     username: unsealed.username ?? '',
@@ -231,6 +243,30 @@ function VaultDetail({
       setError(caught instanceof Error ? caught.message : 'Could not save changes')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const toggleShare = async () => {
+    if (shareBusy) return
+    setShareBusy(true)
+    setShareError(null)
+    try {
+      const next = !row.isPublic
+      if (offline) throw new Error('Connect to change sharing')
+      await setVaultSecretPublic({ data: { id: row.id, isPublic: next } })
+      if (next) {
+        const dek = await unwrapDekBase64(row, mek)
+        if (!dek) throw new Error('This item has no unlock key yet')
+        const url = `${window.location.origin}/vault/${row.id}#${encodeDekFragment(dek)}`
+        await navigator.clipboard.writeText(url)
+        setShareCopied(true)
+        window.setTimeout(() => setShareCopied(false), 1600)
+      }
+      await onSaved()
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
+    } finally {
+      setShareBusy(false)
     }
   }
 
@@ -329,7 +365,20 @@ function VaultDetail({
             No readable fields were found for this item.
           </p>
         )}
-      <div className="flex justify-end gap-2 pt-1">
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => void toggleShare()}
+          disabled={shareBusy}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+            row.isPublic
+              ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)] hover:bg-[var(--ob-hover)]'
+              : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]'
+          }`}
+        >
+          {row.isPublic ? <GlobeLock size={12} /> : <Globe size={12} />}
+          {shareCopied ? 'Link copied' : row.isPublic ? 'Stop sharing' : 'Share'}
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -356,6 +405,7 @@ function VaultDetail({
           Move to trash
         </button>
       </div>
+      {shareError && <p className="text-right text-xs text-[var(--ob-danger)]">{shareError}</p>}
     </div>
   )
 }

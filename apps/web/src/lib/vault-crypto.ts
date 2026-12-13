@@ -293,3 +293,45 @@ export async function deriveMekFromMasterPassword(input: {
   }
   return null
 }
+
+export async function unwrapDekBase64(
+  row: VaultSecretLike,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<string | null> {
+  const wrapped = typeof row.dek === 'string' ? row.dek.trim() : ''
+  if (!wrapped) return null
+  try {
+    const mekKey = await importAesKey(mekBytes, ['decrypt'])
+    return bytesToBase64(await decryptBytes(wrapped, mekKey))
+  } catch {
+    return null
+  }
+}
+
+export function encodeDekFragment(rawBase64: string): string {
+  return rawBase64.trim().replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function decodeDekFragment(fragment: string): string {
+  let value = fragment.trim()
+  try {
+    value = decodeURIComponent(value)
+  } catch {
+    /* keep raw */
+  }
+  value = value.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '+')
+  const pad = (4 - (value.length % 4)) % 4
+  return value + '='.repeat(pad)
+}
+
+export async function decryptWithDek(
+  ciphertextBase64: string,
+  dekBase64: string,
+): Promise<string | null> {
+  try {
+    const key = await importAesKey(base64ToBytes(dekBase64), ['decrypt'])
+    return await decryptFieldWithKey(ciphertextBase64, key)
+  } catch {
+    return null
+  }
+}

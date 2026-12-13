@@ -16,6 +16,7 @@ export type TotpSecretRow = {
   algorithm: string
   digits: number
   period: number
+  isPublic?: boolean
 }
 
 const LIST_LIMIT = 500
@@ -65,6 +66,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
           typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
         digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
         period: Number.isFinite(period) && period > 0 ? period : 30,
+        isPublic: meta.isPublic === true || meta.isGuest === true,
       }
     })
   },
@@ -154,6 +156,7 @@ export type VaultSecretRow = {
   cardCVV: string | null
   cardPIN: string | null
   dek: string | null
+  isPublic?: boolean
 }
 
 export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
@@ -189,6 +192,7 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
         cardCVV: row.cardCVV ?? metadataString(meta, 'cardCVV'),
         cardPIN: row.cardPIN ?? metadataString(meta, 'cardPIN'),
         dek: metadataString(meta, 'dek'),
+        isPublic: meta.isPublic === true || meta.isGuest === true,
       }
     })
   },
@@ -321,6 +325,90 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     return { id: data.id }
   })
 
+function mergeShareFlags(metadata: string | null, isPublic: boolean): string {
+  const meta = parseMetadata(metadata)
+  return JSON.stringify({ ...meta, isPublic, isGuest: isPublic })
+}
+
+function isSharedMetadata(metadata: string | null): boolean {
+  const meta = parseMetadata(metadata)
+  return meta.isPublic === true || meta.isGuest === true
+}
+
+export const setVaultSecretPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: input.isPublic === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a vault item')
+
+    const rows = await db
+      .select({ id: vaultItems.id, metadata: vaultItems.metadata })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) throw new Error('Vault item not found')
+
+    await db
+      .update(vaultItems)
+      .set({
+        metadata: mergeShareFlags(row.metadata, data.isPublic),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(vaultItems.id, data.id))
+
+    return { id: data.id, isPublic: data.isPublic }
+  })
+
+export type PublicVaultSecret = {
+  id: string
+  itemType: string
+  name: string
+  username: string | null
+  password: string | null
+  url: string | null
+  notes: string | null
+  customFields: string | null
+  cardNumber: string | null
+  cardholderName: string | null
+  cardExpiry: string | null
+  cardCVV: string | null
+  cardPIN: string | null
+  updatedAt: string
+}
+
+export const getPublicVaultSecret = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicVaultSecret | null> => {
+    const rows = await db
+      .select()
+      .from(vaultItems)
+      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.isTrashed, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row || !isSharedMetadata(row.metadata)) return null
+
+    return {
+      id: row.id,
+      itemType: readItemType(row.metadata, row.type),
+      name: row.title || '',
+      username: row.username,
+      password: row.password ?? row.encryptedData,
+      url: row.url,
+      notes: row.notes,
+      customFields: row.customFields,
+      cardNumber: row.cardNumber,
+      cardholderName: row.cardholderName,
+      cardExpiry: row.cardExpiry,
+      cardCVV: row.cardCVV,
+      cardPIN: row.cardPIN,
+      updatedAt: row.updatedAt,
+    }
+  })
+
 export const createTotpSecret = createServerFn({ method: 'POST' })
   .validator(
     (input: {
@@ -364,6 +452,69 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
       .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
 
     return { id: data.id }
+  })
+
+export const setTotpSecretPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: input.isPublic === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share an authenticator')
+
+    const rows = await db
+      .select({ id: totpSecrets.id, metadata: totpSecrets.metadata })
+      .from(totpSecrets)
+      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) throw new Error('Authenticator not found')
+
+    await db
+      .update(totpSecrets)
+      .set({ metadata: mergeShareFlags(row.metadata, data.isPublic) })
+      .where(eq(totpSecrets.id, data.id))
+
+    return { id: data.id, isPublic: data.isPublic }
+  })
+
+export type PublicTotpSecret = {
+  id: string
+  account: string
+  encryptedSecret: string
+  issuer: string | null
+  accountName: string | null
+  algorithm: string
+  digits: number
+  period: number
+}
+
+export const getPublicTotpSecret = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicTotpSecret | null> => {
+    const rows = await db
+      .select()
+      .from(totpSecrets)
+      .where(eq(totpSecrets.id, data.id))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row || !isSharedMetadata(row.metadata)) return null
+
+    const meta = parseMetadata(row.metadata)
+    const digits = Number(meta.digits)
+    const period = Number(meta.period)
+    return {
+      id: row.id,
+      account: row.account,
+      encryptedSecret: row.encryptedSecret,
+      issuer: metadataString(meta, 'issuer'),
+      accountName: metadataString(meta, 'accountName'),
+      algorithm:
+        typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
+      digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+      period: Number.isFinite(period) && period > 0 ? period : 30,
+    }
   })
 
 export const createVaultKeychain = createServerFn({ method: 'POST' })

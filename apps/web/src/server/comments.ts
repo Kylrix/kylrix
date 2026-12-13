@@ -3,7 +3,19 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { comments, agenticSessions, events, forms, goals, ideas, profiles, user, workflows } from './db/schema'
+import {
+  comments,
+  agenticSessions,
+  events,
+  forms,
+  goals,
+  ideas,
+  profiles,
+  totpSecrets,
+  user,
+  vaultItems,
+  workflows,
+} from './db/schema'
 import { createNotification } from './notifications'
 
 export type NoteComment = {
@@ -27,7 +39,7 @@ async function currentActor(): Promise<{ id: string; name: string } | null> {
 }
 
 async function notifyCommentOwner(
-  resourceType: 'note' | 'goal' | 'event' | 'form' | 'flow' | 'agent_session',
+  resourceType: 'note' | 'goal' | 'event' | 'form' | 'flow' | 'agent_session' | 'vault' | 'totp',
   resourceId: string,
   actor: { id: string; name: string },
   content: string,
@@ -74,13 +86,29 @@ async function notifyCommentOwner(
                       .where(eq(forms.id, resourceId))
                       .limit(1)
                   ).at(0)
-                : (
-                    await db
-                      .select({ userId: workflows.ownerId, title: workflows.name })
-                      .from(workflows)
-                      .where(eq(workflows.id, resourceId))
-                      .limit(1)
-                  ).at(0)
+                : resourceType === 'vault'
+                  ? (
+                      await db
+                        .select({ userId: vaultItems.userId, title: vaultItems.title })
+                        .from(vaultItems)
+                        .where(eq(vaultItems.id, resourceId))
+                        .limit(1)
+                    ).at(0)
+                  : resourceType === 'totp'
+                    ? (
+                        await db
+                          .select({ userId: totpSecrets.userId, title: totpSecrets.account })
+                          .from(totpSecrets)
+                          .where(eq(totpSecrets.id, resourceId))
+                          .limit(1)
+                      ).at(0)
+                    : (
+                        await db
+                          .select({ userId: workflows.ownerId, title: workflows.name })
+                          .from(workflows)
+                          .where(eq(workflows.id, resourceId))
+                          .limit(1)
+                      ).at(0)
     if (!owner) return
     await createNotification({
       userId: owner.userId,
@@ -195,14 +223,35 @@ export const addNoteComment = createServerFn({ method: 'POST' })
     return { id, createdAt: now }
   })
 
-export type CommentTargetType = 'goal' | 'event' | 'form' | 'flow' | 'agent_session'
+export type CommentTargetType =
+  | 'goal'
+  | 'event'
+  | 'form'
+  | 'flow'
+  | 'agent_session'
+  | 'vault'
+  | 'totp'
 
 function parseTargetType(value: string): CommentTargetType {
   if (value === 'event') return 'event'
   if (value === 'form') return 'form'
   if (value === 'flow') return 'flow'
   if (value === 'agent_session') return 'agent_session'
+  if (value === 'vault') return 'vault'
+  if (value === 'totp') return 'totp'
   return 'goal'
+}
+
+function metadataIsShared(metadata: string | null): boolean {
+  if (!metadata) return false
+  try {
+    const parsed: unknown = JSON.parse(metadata)
+    if (!parsed || typeof parsed !== 'object') return false
+    const record = parsed as { isPublic?: unknown; isGuest?: unknown }
+    return record.isPublic === true || record.isGuest === true
+  } catch {
+    return false
+  }
 }
 
 async function canReadTarget(
@@ -210,6 +259,30 @@ async function canReadTarget(
   targetType: CommentTargetType,
   targetId: string,
 ): Promise<boolean> {
+  if (targetType === 'vault') {
+    const rows = await db
+      .select({ ownerId: vaultItems.userId, metadata: vaultItems.metadata })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.id, targetId), eq(vaultItems.isTrashed, false)))
+      .limit(1)
+    const item = rows.at(0)
+    if (!item) return false
+    if (metadataIsShared(item.metadata)) return true
+    return Boolean(userId) && item.ownerId === userId
+  }
+
+  if (targetType === 'totp') {
+    const rows = await db
+      .select({ ownerId: totpSecrets.userId, metadata: totpSecrets.metadata })
+      .from(totpSecrets)
+      .where(eq(totpSecrets.id, targetId))
+      .limit(1)
+    const secret = rows.at(0)
+    if (!secret) return false
+    if (metadataIsShared(secret.metadata)) return true
+    return Boolean(userId) && secret.ownerId === userId
+  }
+
   if (targetType === 'form') {
     const rows = await db
       .select({

@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Check, CloudOff, Copy, Globe, GlobeLock, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import { sealFields, unsealFields } from '../lib/vault-crypto'
+import {
+  encodeDekFragment,
+  sealFields,
+  unsealFields,
+  unwrapDekBase64,
+} from '../lib/vault-crypto'
 import { generateTotp, secondsRemaining } from '../lib/totp'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
@@ -24,6 +29,7 @@ import {
   deleteTotpSecret,
   getTotpSecrets,
   getVaultKeychain,
+  setTotpSecretPublic,
 } from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/totp')({
@@ -54,13 +60,18 @@ function TotpCard({
   fields,
   now,
   onDelete,
+  onToggleShare,
 }: {
   item: TotpView
   fields: UnsealedVaultItem | undefined
   now: number
   onDelete: () => void
+  onToggleShare: () => Promise<boolean>
 }) {
   const [copied, setCopied] = useState(false)
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareCopied, setShareCopied] = useState(false)
+  const [shareError, setShareError] = useState<string | null>(null)
 
   const secret = fields?.secretKey ?? null
   const readable = Boolean(secret) && secret !== item.encryptedSecret
@@ -83,6 +94,23 @@ function TotpCard({
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
       /* clipboard unavailable */
+    }
+  }
+
+  const share = async () => {
+    if (shareBusy) return
+    setShareBusy(true)
+    setShareError(null)
+    try {
+      const didCopy = await onToggleShare()
+      if (didCopy) {
+        setShareCopied(true)
+        window.setTimeout(() => setShareCopied(false), 1600)
+      }
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
+    } finally {
+      setShareBusy(false)
     }
   }
 
@@ -127,6 +155,28 @@ function TotpCard({
         {fields && (
           <button
             type="button"
+            onClick={() => void share()}
+            disabled={shareBusy}
+            aria-label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
+            title={shareCopied ? 'Link copied' : item.isPublic ? 'Stop sharing' : 'Share'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+              item.isPublic
+                ? 'text-[var(--ob-success)] hover:bg-[var(--ob-hover)]'
+                : 'text-[var(--ob-text-subtle)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {shareCopied ? (
+              <Check size={13} />
+            ) : item.isPublic ? (
+              <GlobeLock size={13} />
+            ) : (
+              <Globe size={13} />
+            )}
+          </button>
+        )}
+        {fields && (
+          <button
+            type="button"
             onClick={onDelete}
             aria-label="Delete authenticator"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
@@ -135,6 +185,9 @@ function TotpCard({
           </button>
         )}
       </div>
+      {shareError && (
+        <p className="mt-1 text-right text-[10px] text-[var(--ob-danger)]">{shareError}</p>
+      )}
       {code && (
         <div className="mt-2 flex items-center gap-2">
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--ob-chip)]">
@@ -489,6 +542,24 @@ function TotpPage() {
     if (!offline) await router.invalidate()
   }
 
+  const toggleShare = async (item: TotpView): Promise<boolean> => {
+    if (!mek) throw new Error('Unlock your vault first')
+    if (item.localOnly) throw new Error('Sync this authenticator first')
+    if (offline) throw new Error('Connect to change sharing')
+    const next = !item.isPublic
+    await setTotpSecretPublic({ data: { id: item.id, isPublic: next } })
+    let copied = false
+    if (next) {
+      const dek = await unwrapDekBase64({ dek: item.dek }, mek)
+      if (!dek) throw new Error('This authenticator has no unlock key yet')
+      const url = `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`
+      await navigator.clipboard.writeText(url)
+      copied = true
+    }
+    await refreshAfterSave()
+    return copied
+  }
+
   const codes = useMemo(
     () => allItems.map((item) => ({ item, fields: unsealed[item.id] })),
     [allItems, unsealed],
@@ -569,6 +640,7 @@ function TotpPage() {
                 fields={fields}
                 now={now}
                 onDelete={() => void removeItem(item.id)}
+                onToggleShare={() => toggleShare(item)}
               />
             ))}
           </ul>
