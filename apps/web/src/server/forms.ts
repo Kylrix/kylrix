@@ -394,6 +394,121 @@ export const setFormPublished = createServerFn({ method: 'POST' })
     return { id: data.id, published: data.published }
   })
 
+const FIELD_TYPES = new Set([
+  'text',
+  'textarea',
+  'long_text',
+  'email',
+  'number',
+  'select',
+  'radio',
+  'checkbox',
+])
+
+export type FormFieldInput = {
+  id?: string
+  label: string
+  type?: string
+  required?: boolean
+  options?: string[]
+}
+
+export const updateForm = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      title: string
+      description?: string
+      fields: FormFieldInput[]
+    }) => ({
+      id: String(input.id),
+      title: String(input.title).trim().slice(0, 200),
+      description: String(input.description ?? '').trim().slice(0, 2_000),
+      fields: Array.isArray(input.fields)
+        ? input.fields
+            .map((field) => ({
+              id: field.id ? String(field.id) : '',
+              label: String(field.label).trim().slice(0, 200),
+              type: FIELD_TYPES.has(String(field.type)) ? String(field.type) : 'text',
+              required: Boolean(field.required),
+              options: Array.isArray(field.options)
+                ? field.options
+                    .map((option) => String(option).trim().slice(0, 200))
+                    .filter(Boolean)
+                    .slice(0, 20)
+                : [],
+            }))
+            .filter((field) => field.label)
+            .slice(0, 50)
+        : [],
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to edit a form')
+
+    const rows = await db
+      .select({ userId: forms.userId })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (!data.title) throw new Error('Give the form a title')
+    if (data.fields.length === 0) throw new Error('Add at least one question')
+
+    const fields = data.fields.map((field) => ({
+      ...field,
+      id: field.id || crypto.randomUUID(),
+    }))
+
+    await db
+      .update(forms)
+      .set({
+        title: data.title,
+        description: data.description,
+        fields: JSON.stringify(fields),
+        schemaJson: JSON.stringify({ fields }),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(forms.id, data.id))
+
+    return { id: data.id }
+  })
+
+export const setFormClosed = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; closed: boolean }) => ({
+    id: String(input.id),
+    closed: Boolean(input.closed),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change this form')
+
+    const rows = await db
+      .select({ userId: forms.userId, isPublished: forms.isPublished })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+
+    await db
+      .update(forms)
+      .set({
+        isClosed: data.closed,
+        status: data.closed ? 'closed' : rows[0].isPublished ? 'published' : 'draft',
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(forms.id, data.id))
+
+    return { id: data.id, closed: data.closed }
+  })
+
 export type PublicForm = {
   id: string
   title: string

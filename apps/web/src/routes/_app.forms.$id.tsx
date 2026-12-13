@@ -1,15 +1,51 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, FileSpreadsheet, Globe, GlobeLock, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  FileSpreadsheet,
+  Globe,
+  GlobeLock,
+  Lock,
+  Pencil,
+  Plus,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import {
   deleteForm,
   getFormDetail,
   listFormResponses,
+  setFormClosed,
   setFormPublished,
+  updateForm,
 } from '../server/forms'
 import { getCurrentSession } from '../server/session'
+
+const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
+const FIELD_TYPE_OPTIONS = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'select', label: 'Dropdown' },
+  { value: 'radio', label: 'Single choice' },
+  { value: 'checkbox', label: 'Checkboxes' },
+]
+const FIELD_CLASS =
+  'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
+
+type DraftField = {
+  key: string
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string
+}
 
 export const Route = createFileRoute('/_app/forms/$id')({
   loader: async ({ params }) => {
@@ -25,6 +61,12 @@ export const Route = createFileRoute('/_app/forms/$id')({
 function FormDetailPage() {
   const { signedIn, form, responses } = Route.useLoaderData()
   const router = useRouter()
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [draftFields, setDraftFields] = useState<DraftField[]>([])
+  const [error, setError] = useState<string | null>(null)
 
   const labelById = useMemo(() => {
     const map = new Map<string, string>()
@@ -79,6 +121,243 @@ function FormDetailPage() {
     await router.invalidate()
   }
 
+  const toggleClosed = async () => {
+    await setFormClosed({ data: { id: form.id, closed: !form.isClosed } })
+    await router.invalidate()
+  }
+
+  const startEdit = () => {
+    setTitle(form.title)
+    setDescription(form.description)
+    setDraftFields(
+      form.fields.map((field) => ({
+        key: field.id || crypto.randomUUID(),
+        id: field.id,
+        label: field.label,
+        type: field.type,
+        required: field.required,
+        options: field.options.join('\n'),
+      })),
+    )
+    setError(null)
+    setEditing(true)
+  }
+
+  const updateDraft = (index: number, patch: Partial<DraftField>) => {
+    setDraftFields((prev) => prev.map((field, i) => (i === index ? { ...field, ...patch } : field)))
+  }
+
+  const splitOptions = (raw: string) =>
+    raw
+      .split(/[\n,]/)
+      .map((option) => option.trim())
+      .filter(Boolean)
+
+  const save = async () => {
+    if (saving) return
+    const clean = draftFields.filter((field) => field.label.trim())
+    if (!title.trim()) {
+      setError('Give the form a title')
+      return
+    }
+    if (clean.length === 0) {
+      setError('Add at least one question')
+      return
+    }
+    const badChoice = clean.find(
+      (field) => CHOICE_TYPES.has(field.type) && splitOptions(field.options).length < 2,
+    )
+    if (badChoice) {
+      setError(`Add at least two options for "${badChoice.label.trim() || 'a choice question'}"`)
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      await updateForm({
+        data: {
+          id: form.id,
+          title: title.trim(),
+          description,
+          fields: clean.map((field) => ({
+            id: field.id || undefined,
+            label: field.label.trim(),
+            type: field.type,
+            required: field.required,
+            options: CHOICE_TYPES.has(field.type) ? splitOptions(field.options) : [],
+          })),
+        },
+      })
+      setEditing(false)
+      await router.invalidate()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the form')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]"
+        >
+          <ArrowLeft size={13} />
+          Cancel editing
+        </button>
+
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+          Edit form
+        </h1>
+
+        <div className="mt-5 flex flex-col gap-4">
+          <section className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--ob-text-muted)]">
+              Title
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                className={FIELD_CLASS}
+                placeholder="Form title"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-[var(--ob-text-muted)]">
+              Description
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={3}
+                className={`${FIELD_CLASS} resize-y leading-6`}
+                placeholder="Optional context for respondents"
+              />
+            </label>
+          </section>
+
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Questions</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftFields((prev) => [
+                    ...prev,
+                    {
+                      key: crypto.randomUUID(),
+                      id: '',
+                      label: '',
+                      type: 'text',
+                      required: false,
+                      options: '',
+                    },
+                  ])
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              >
+                <Plus size={13} />
+                Add question
+              </button>
+            </div>
+
+            {draftFields.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--ob-text-muted)]">No questions yet.</p>
+            ) : (
+              <ol className="mt-3 flex flex-col gap-3">
+                {draftFields.map((field, index) => (
+                  <li
+                    key={field.key}
+                    className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-chip)] text-[11px] font-semibold text-[var(--ob-text-subtle)]">
+                        {index + 1}
+                      </span>
+                      <input
+                        value={field.label}
+                        onChange={(event) => updateDraft(index, { label: event.target.value })}
+                        className={`${FIELD_CLASS} min-w-0 flex-1`}
+                        placeholder="Question"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove question"
+                        onClick={() =>
+                          setDraftFields((prev) => prev.filter((_, i) => i !== index))
+                        }
+                        className="rounded-lg p-1.5 text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pl-8">
+                      <select
+                        value={field.type}
+                        onChange={(event) => updateDraft(index, { type: event.target.value })}
+                        className={FIELD_CLASS}
+                      >
+                        {FIELD_TYPE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
+                        <input
+                          type="checkbox"
+                          checked={field.required}
+                          onChange={(event) =>
+                            updateDraft(index, { required: event.target.checked })
+                          }
+                        />
+                        Required
+                      </label>
+                    </div>
+                    {CHOICE_TYPES.has(field.type) && (
+                      <label className="flex flex-col gap-1 pl-8 text-xs font-medium text-[var(--ob-text-muted)]">
+                        Options (one per line)
+                        <textarea
+                          value={field.options}
+                          onChange={(event) => updateDraft(index, { options: event.target.value })}
+                          rows={3}
+                          className={`${FIELD_CLASS} resize-y leading-6`}
+                          placeholder={'First option\nSecond option'}
+                        />
+                      </label>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          {error && <p className="text-sm text-[var(--ob-danger)]">{error}</p>}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void save()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+            >
+              <Check size={14} />
+              {saving ? 'Saving…' : 'Save form'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+              className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
       <Link
@@ -101,6 +380,14 @@ function FormDetailPage() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={startEdit}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            <Pencil size={13} />
+            Edit
+          </button>
+          <button
+            type="button"
             onClick={() => void togglePublished()}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
               form.isPublished
@@ -110,6 +397,14 @@ function FormDetailPage() {
           >
             {form.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
             {form.isPublished ? 'Unpublish' : 'Publish'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleClosed()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            {form.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
+            {form.isClosed ? 'Reopen' : 'Close'}
           </button>
           <button
             type="button"
