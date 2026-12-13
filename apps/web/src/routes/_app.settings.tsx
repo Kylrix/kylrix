@@ -154,9 +154,17 @@ function SettingsPage() {
                 Active until {new Date(billing.expiresAt).toLocaleDateString()}
               </p>
             )}
-            <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">
-              Billing and receipts live on the web account page. Nothing here changes your plan.
-            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Link
+                to="/pricing"
+                className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                {billing.tier === 'free' ? 'Upgrade your plan' : 'View plans'}
+              </Link>
+              <span className="text-xs text-[var(--ob-text-subtle)]">
+                Billing and receipts live on the web account page. Nothing here changes your plan.
+              </span>
+            </div>
           </section>
         )}
 
