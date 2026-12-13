@@ -10,7 +10,7 @@ import type { Idea } from '../server/ideas'
 import { deleteIdea, listIdeas } from '../server/ideas'
 import { getCurrentSession } from '../server/session'
 
-export const Route = createFileRoute('/_app/')({
+export const Route = createFileRoute('/_app/ideas/')({
   loader: async () => {
     const user = await getCurrentSession()
     const ideas = user ? await listIdeas() : []

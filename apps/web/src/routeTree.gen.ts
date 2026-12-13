@@ -9,11 +9,11 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
@@ -45,11 +45,17 @@ import { Route as AppFormsIdRouteImport } from './routes/_app.forms.$id'
 import { Route as AppGoalsIndexRouteImport } from './routes/_app.goals.index'
 import { Route as AppGoalsIdRouteImport } from './routes/_app.goals.$id'
 import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
+import { Route as AppIdeasIndexRouteImport } from './routes/_app.ideas.index'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
@@ -68,11 +74,6 @@ const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AppIndexRoute = AppIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppRoute,
 } as any)
 const AppEventsRoute = AppEventsRouteImport.update({
   id: '/events',
@@ -229,6 +230,11 @@ const AppIdeaIdRoute = AppIdeaIdRouteImport.update({
   path: '/idea/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIdeasIndexRoute = AppIdeasIndexRouteImport.update({
+  id: '/ideas/',
+  path: '/ideas/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppVaultIndexRoute = AppVaultIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -251,7 +257,7 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AppIndexRoute
+  '/': typeof IndexRoute
   '/docs': typeof DocsRoute
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
@@ -289,9 +295,11 @@ export interface FileRoutesByFullPath {
   '/events/': typeof AppEventsIndexRoute
   '/forms/': typeof AppFormsIndexRoute
   '/goals/': typeof AppGoalsIndexRoute
+  '/ideas/': typeof AppIdeasIndexRoute
   '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/docs': typeof DocsRoute
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
@@ -310,7 +318,6 @@ export interface FileRoutesByTo {
   '/note/$id': typeof NoteIdRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
-  '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
@@ -326,10 +333,12 @@ export interface FileRoutesByTo {
   '/events': typeof AppEventsIndexRoute
   '/forms': typeof AppFormsIndexRoute
   '/goals': typeof AppGoalsIndexRoute
+  '/ideas': typeof AppIdeasIndexRoute
   '/vault': typeof AppVaultIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/docs': typeof DocsRoute
   '/pair': typeof PairRouteWithChildren
@@ -353,7 +362,6 @@ export interface FileRoutesById {
   '/note/$id': typeof NoteIdRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
-  '/_app/': typeof AppIndexRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/events/$id': typeof AppEventsIdRoute
@@ -369,6 +377,7 @@ export interface FileRoutesById {
   '/_app/events/': typeof AppEventsIndexRoute
   '/_app/forms/': typeof AppFormsIndexRoute
   '/_app/goals/': typeof AppGoalsIndexRoute
+  '/_app/ideas/': typeof AppIdeasIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRouteTypes {
@@ -412,9 +421,11 @@ export interface FileRouteTypes {
     | '/events/'
     | '/forms/'
     | '/goals/'
+    | '/ideas/'
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/docs'
     | '/pair'
     | '/sign-in'
@@ -433,7 +444,6 @@ export interface FileRouteTypes {
     | '/note/$id'
     | '/pair/$code'
     | '/u/$username'
-    | '/'
     | '/agents/$id'
     | '/chats/$id'
     | '/events/$id'
@@ -449,9 +459,11 @@ export interface FileRouteTypes {
     | '/events'
     | '/forms'
     | '/goals'
+    | '/ideas'
     | '/vault'
   id:
     | '__root__'
+    | '/'
     | '/_app'
     | '/docs'
     | '/pair'
@@ -475,7 +487,6 @@ export interface FileRouteTypes {
     | '/note/$id'
     | '/pair/$code'
     | '/u/$username'
-    | '/_app/'
     | '/_app/agents/$id'
     | '/_app/chats/$id'
     | '/_app/events/$id'
@@ -491,10 +502,12 @@ export interface FileRouteTypes {
     | '/_app/events/'
     | '/_app/forms/'
     | '/_app/goals/'
+    | '/_app/ideas/'
     | '/_app/vault/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRoute
   PairRoute: typeof PairRouteWithChildren
@@ -513,6 +526,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app': {
       id: '/_app'
       path: ''
@@ -540,13 +560,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_app/': {
-      id: '/_app/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_app/events': {
       id: '/_app/events'
@@ -765,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIdeaIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ideas/': {
+      id: '/_app/ideas/'
+      path: '/ideas'
+      fullPath: '/ideas/'
+      preLoaderRoute: typeof AppIdeasIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/vault/': {
       id: '/_app/vault/'
       path: '/'
@@ -875,12 +895,12 @@ interface AppRouteChildren {
   AppTagsRoute: typeof AppTagsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
-  AppIndexRoute: typeof AppIndexRoute
   AppAgentsIdRoute: typeof AppAgentsIdRoute
   AppChatsIdRoute: typeof AppChatsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppChatsIndexRoute: typeof AppChatsIndexRoute
+  AppIdeasIndexRoute: typeof AppIdeasIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -894,12 +914,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppTagsRoute: AppTagsRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
-  AppIndexRoute: AppIndexRoute,
   AppAgentsIdRoute: AppAgentsIdRoute,
   AppChatsIdRoute: AppChatsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppChatsIndexRoute: AppChatsIndexRoute,
+  AppIdeasIndexRoute: AppIdeasIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -915,6 +935,7 @@ const PairRouteChildren: PairRouteChildren = {
 const PairRouteWithChildren = PairRoute._addFileChildren(PairRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRoute,
   PairRoute: PairRouteWithChildren,

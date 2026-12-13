@@ -91,7 +91,7 @@ function JoinWorkspacePage() {
                     {joined ? 'You are in.' : 'You are already a member.'}
                   </p>
                   <Link
-                    to="/"
+                    to="/ideas"
                     className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
                   >
                     Open workspace

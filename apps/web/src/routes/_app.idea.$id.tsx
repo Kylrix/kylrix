@@ -53,7 +53,7 @@ function IdeaDetailPage() {
       <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
         <p className="text-sm text-[var(--ob-text-muted)]">This idea could not be found.</p>
         <Link
-          to="/"
+          to="/ideas"
           className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
         >
           Back to ideas
@@ -131,7 +131,7 @@ function IdeaDetailPage() {
     try {
       await deleteIdea({ data: { id } })
       await router.invalidate()
-      await navigate({ to: '/' })
+      await navigate({ to: '/ideas' })
     } finally {
       setBusy(false)
     }
@@ -141,7 +141,7 @@ function IdeaDetailPage() {
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between gap-3">
         <Link
-          to="/"
+          to="/ideas"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={15} />

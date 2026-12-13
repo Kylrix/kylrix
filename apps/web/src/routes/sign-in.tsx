@@ -31,7 +31,7 @@ function SignInPage() {
             <span className="font-medium text-[var(--ob-text-strong)]">{session.email}</span>
           </p>
           <Link
-            to="/"
+            to="/ideas"
             className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
           >
             Continue
@@ -62,7 +62,7 @@ function SignInPage() {
       }
 
       await router.invalidate()
-      await router.navigate({ to: '/' })
+      await router.navigate({ to: '/ideas' })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.')
     } finally {

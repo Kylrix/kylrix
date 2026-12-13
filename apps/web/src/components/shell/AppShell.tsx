@@ -34,7 +34,7 @@ type NavItem = {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Ideas', icon: FileText, exact: true },
+  { to: '/ideas', label: 'Ideas', icon: FileText },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/inbox', label: 'Inbox', icon: Bell },
   { to: '/agents', label: 'Agents', icon: Bot },
