@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Check, ChevronDown, Home, Plus, Sparkles } from 'lucide-react'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { createWorkspace } from '../../server/workspaces'
 import { useWorkspace } from './WorkspaceProvider'
 
 export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
   const { workspaces, active, setActive } = useWorkspace()
+  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -43,6 +45,10 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
       setName('')
       setCreating(false)
       setOpen(false)
+    } catch {
+      setCreating(false)
+      setOpen(false)
+      openLogin()
     } finally {
       setBusy(false)
     }
