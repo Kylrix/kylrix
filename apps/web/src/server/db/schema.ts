@@ -133,6 +133,7 @@ export const totpSecrets = sqliteTable(
     id: text('id').primaryKey(),
     userId: text('user_id').notNull(),
     account: text('account').notNull(),
+    encryptedSecret: text('encrypted_secret').notNull(),
     metadata: text('metadata'),
     createdAt: text('created_at').notNull(),
   },

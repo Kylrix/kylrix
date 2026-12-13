@@ -1,29 +1,186 @@
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ShieldCheck } from 'lucide-react'
+import { Check, Copy, Lock, ShieldCheck } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
+import type { UnsealedVaultItem } from '../lib/vault-crypto'
+import { unsealFields } from '../lib/vault-crypto'
+import { generateTotp, secondsRemaining } from '../lib/totp'
 import { getCurrentSession } from '../server/session'
-import { listTotpSecrets } from '../server/vault'
+import type { TotpSecretRow } from '../server/vault'
+import { getTotpSecrets, getVaultKeychain } from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/totp')({
   loader: async () => {
     const user = await getCurrentSession()
-    const items = user ? await listTotpSecrets() : []
-    return { signedIn: Boolean(user), items }
+    const [keychain, items] = user
+      ? await Promise.all([getVaultKeychain(), getTotpSecrets()])
+      : [[], []]
+    return { signedIn: Boolean(user), keychain, items }
   },
   component: TotpPage,
 })
 
+const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url'] as const
+
+function TotpCard({
+  item,
+  fields,
+  now,
+}: {
+  item: TotpSecretRow
+  fields: UnsealedVaultItem | undefined
+  now: number
+}) {
+  const [copied, setCopied] = useState(false)
+
+  const secret = fields?.secretKey ?? null
+  const readable = Boolean(secret) && secret !== item.encryptedSecret
+  const code = readable
+    ? generateTotp(secret, {
+        step: item.period,
+        digits: item.digits,
+        algorithm: item.algorithm,
+        timestamp: now,
+      })
+    : null
+  const remaining = secondsRemaining(item.period, now)
+  const progress = Math.round((remaining / item.period) * 100)
+
+  const copy = async () => {
+    if (!code) return
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  return (
+    <li className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+          <ShieldCheck size={14} className={readable ? 'text-[var(--ob-primary)]' : undefined} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+            {fields?.issuer || (readable ? 'Authenticator' : 'Encrypted authenticator')}
+          </p>
+          <p className="truncate text-xs text-[var(--ob-text-muted)]">
+            {fields?.accountName || `Added ${formatDateLabel(item.createdAt)}`}
+          </p>
+        </div>
+        {code ? (
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-lg font-semibold tracking-[0.18em] text-[var(--ob-text-strong)]">
+              {code.slice(0, Math.ceil(code.length / 2))} {code.slice(Math.ceil(code.length / 2))}
+            </span>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              aria-label="Copy code"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              {copied ? <Check size={14} className="text-[var(--ob-success)]" /> : <Copy size={14} />}
+            </button>
+          </div>
+        ) : (
+          <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+            {fields ? 'Unreadable' : 'Locked'}
+          </span>
+        )}
+      </div>
+      {code && (
+        <div className="mt-2 flex items-center gap-2">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--ob-chip)]">
+            <div
+              className="h-full rounded-full bg-[var(--ob-primary)] transition-[width] duration-1000 ease-linear"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <span className="w-8 shrink-0 text-right text-[10px] font-medium text-[var(--ob-text-subtle)]">
+            {remaining}s
+          </span>
+        </div>
+      )}
+    </li>
+  )
+}
+
 function TotpPage() {
-  const { signedIn, items } = Route.useLoaderData()
+  const { signedIn, keychain, items } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const [mek, setMek] = useState<Uint8Array<ArrayBuffer> | null>(null)
+  const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!mek) {
+      setUnsealed({})
+      return
+    }
+    let cancelled = false
+    const run = async () => {
+      const entries = await Promise.all(
+        items.map(async (item) => {
+          const fields = await unsealFields(
+            { ...item, secretKey: item.encryptedSecret },
+            TOTP_FIELDS,
+            mek,
+          )
+          return [item.id, fields] as const
+        }),
+      )
+      if (!cancelled) setUnsealed(Object.fromEntries(entries))
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [mek, items])
+
+  useEffect(() => {
+    if (!mek) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [mek])
+
+  const unlocked = Boolean(mek)
+  const lock = () => {
+    setMek(null)
+    setUnsealed({})
+  }
+
+  const codes = useMemo(
+    () => items.map((item) => ({ item, fields: unsealed[item.id] })),
+    [items, unsealed],
+  )
 
   return (
     <>
       <PageHeader
         title="TOTPs"
-        description="One-time codes generated on this device, never on a server."
+        description={
+          unlocked
+            ? 'Codes are generated on this device. Lock when you are done.'
+            : 'Codes are generated on this device, never on a server. Unlock to start.'
+        }
+        action={
+          unlocked ? (
+            <button
+              type="button"
+              onClick={lock}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Lock size={15} />
+              Lock
+            </button>
+          ) : undefined
+        }
       />
 
       {active && (
@@ -54,34 +211,14 @@ function TotpPage() {
         />
       ) : (
         <>
-          <div className="mb-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
-            <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
-              <ShieldCheck size={13} className="text-[var(--ob-success)]" />
-              Accounts and secrets are end-to-end encrypted. Codes are generated only after your
-              vault is unlocked in a Kylrix app.
-            </p>
-          </div>
+          {!unlocked && (
+            <div className="mb-4">
+              <VaultUnlock keychain={keychain} onUnlock={setMek} />
+            </div>
+          )}
           <ul className="flex flex-col gap-2">
-            {items.map((item, index) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
-                  <ShieldCheck size={14} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                    Encrypted authenticator {index + 1}
-                  </p>
-                  <p className="text-xs text-[var(--ob-text-muted)]">
-                    Added {formatDateLabel(item.createdAt)}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-                  Locked
-                </span>
-              </li>
+            {codes.map(({ item, fields }) => (
+              <TotpCard key={item.id} item={item} fields={fields} now={now} />
             ))}
           </ul>
         </>

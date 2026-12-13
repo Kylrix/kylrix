@@ -5,18 +5,17 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { totpSecrets, keychain, vaultItems } from './db/schema'
 
-export type VaultItem = {
-  id: string
-  type: string
-  itemType: string
-  createdAt: string
-  updatedAt: string
-  workspaceId: string | null
-}
-
-export type TotpItem = {
+export type TotpSecretRow = {
   id: string
   createdAt: string
+  encryptedSecret: string
+  accountName: string | null
+  issuer: string | null
+  url: string | null
+  dek: string | null
+  algorithm: string
+  digits: number
+  period: number
 }
 
 const LIST_LIMIT = 500
@@ -38,49 +37,36 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-export const listVaultItems = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<VaultItem[]> => {
+export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<TotpSecretRow[]> => {
     const userId = await currentUserId()
     if (!userId) return []
 
     const rows = await db
-      .select({
-        id: vaultItems.id,
-        type: vaultItems.type,
-        metadata: vaultItems.metadata,
-        workspaceId: vaultItems.workspaceId,
-        createdAt: vaultItems.createdAt,
-        updatedAt: vaultItems.updatedAt,
-      })
-      .from(vaultItems)
-      .where(and(eq(vaultItems.userId, userId), eq(vaultItems.isTrashed, false)))
-      .orderBy(desc(vaultItems.updatedAt))
-      .limit(LIST_LIMIT)
-
-    return rows.map((row) => ({
-      id: row.id,
-      type: row.type,
-      itemType: readItemType(row.metadata, row.type),
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-      workspaceId: row.workspaceId,
-    }))
-  },
-)
-
-export const listTotpSecrets = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<TotpItem[]> => {
-    const userId = await currentUserId()
-    if (!userId) return []
-
-    const rows = await db
-      .select({ id: totpSecrets.id, createdAt: totpSecrets.createdAt })
+      .select()
       .from(totpSecrets)
       .where(eq(totpSecrets.userId, userId))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(LIST_LIMIT)
 
-    return rows.map((row) => ({ id: row.id, createdAt: row.createdAt }))
+    return rows.map((row) => {
+      const meta = parseMetadata(row.metadata)
+      const digits = Number(meta.digits)
+      const period = Number(meta.period)
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        encryptedSecret: row.encryptedSecret,
+        accountName: metadataString(meta, 'accountName'),
+        issuer: metadataString(meta, 'issuer'),
+        url: metadataString(meta, 'url'),
+        dek: metadataString(meta, 'dek'),
+        algorithm:
+          typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
+        digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+        period: Number.isFinite(period) && period > 0 ? period : 30,
+      }
+    })
   },
 )
 

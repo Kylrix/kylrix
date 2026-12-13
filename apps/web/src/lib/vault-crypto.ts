@@ -110,8 +110,9 @@ type VaultSecretLike = Record<string, unknown> & { dek?: string | null }
 
 export type UnsealedVaultItem = Record<string, string | null>
 
-export async function unsealVaultRow(
+export async function unsealFields(
   row: VaultSecretLike,
+  fields: readonly string[],
   mekBytes: Uint8Array<ArrayBuffer>,
 ): Promise<UnsealedVaultItem> {
   const mekKey = await importAesKey(mekBytes, ['decrypt'])
@@ -119,7 +120,7 @@ export async function unsealVaultRow(
   const key = dekKey ?? mekKey
 
   const result: UnsealedVaultItem = {}
-  for (const field of VAULT_ENCRYPTED_FIELDS) {
+  for (const field of fields) {
     const value = row[field]
     if (typeof value !== 'string' || !value.trim()) {
       result[field] = null
@@ -132,6 +133,13 @@ export async function unsealVaultRow(
     }
   }
   return result
+}
+
+export async function unsealVaultRow(
+  row: VaultSecretLike,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<UnsealedVaultItem> {
+  return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes)
 }
 
 function paramsIndicateArgon(params: unknown): boolean {
