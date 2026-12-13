@@ -332,6 +332,16 @@ export function AppShell({
               </span>
             )}
             {user && (
+              <Link
+                to="/agents"
+                aria-label="Agent sessions"
+                title="Agent sessions"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              >
+                <Bot size={16} />
+              </Link>
+            )}
+            {user && (
               <div ref={notifRef} className="relative">
                 <button
                   type="button"
