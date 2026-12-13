@@ -171,6 +171,7 @@ export async function sendChatMessageCore(
   conversationId: string,
   content: string,
   senderName = 'Someone',
+  channelId?: string | null,
 ): Promise<{ id: string; createdAt: string }> {
   if (!(await canAccessConversation(userId, conversationId))) {
     throw new Error('You do not have access to this conversation')
@@ -185,6 +186,7 @@ export async function sendChatMessageCore(
     senderId: userId,
     type: 'text',
     content,
+    channelId: channelId ?? null,
     createdAt: now,
     updatedAt: now,
   })

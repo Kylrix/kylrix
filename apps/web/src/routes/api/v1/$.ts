@@ -4,6 +4,10 @@ import {
   apiAuthStatus,
   apiCreateAgentSession,
   apiCreateChat,
+  apiCreateChatChannel,
+  apiDeleteChatChannel,
+  apiListChatChannels,
+  apiRenameChatChannel,
   apiCreateEvent,
   apiCreateFlow,
   apiCreateForm,
@@ -357,11 +361,28 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'messages' && method === 'GET') {
         requireScope(auth, 'chats', 'read')
-        return json(await apiListChatMessages(auth.userId, id))
+        const channelId = new URL(request.url).searchParams.get('channelId') ?? undefined
+        return json(await apiListChatMessages(auth.userId, id, channelId))
       }
       if (id && segments[2] === 'messages' && method === 'POST') {
         requireScope(auth, 'chats', 'write')
         return json(await apiSendChatMessage(auth.userId, id, await bodyOf(request)), 201)
+      }
+      if (id && segments[2] === 'channels' && !segments[3] && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        return json(await apiListChatChannels(auth.userId, id))
+      }
+      if (id && segments[2] === 'channels' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiCreateChatChannel(auth.userId, id, await bodyOf(request)), 201)
+      }
+      if (id && segments[2] === 'channels' && segments[3] && method === 'PATCH') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiRenameChatChannel(auth.userId, id, segments[3], await bodyOf(request)))
+      }
+      if (id && segments[2] === 'channels' && segments[3] && method === 'DELETE') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiDeleteChatChannel(auth.userId, id, segments[3]))
       }
     }
 

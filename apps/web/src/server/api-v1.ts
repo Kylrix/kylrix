@@ -10,6 +10,7 @@ import {
   forms,
   goals,
   ideas,
+  inboxChannels,
   keychain,
   messages,
   tags as tagsTable,
@@ -1271,14 +1272,20 @@ export async function apiListChats(userId: string) {
   }))
 }
 
-export async function apiListChatMessages(userId: string, conversationId: string) {
+export async function apiListChatMessages(
+  userId: string,
+  conversationId: string,
+  channelId?: string | null,
+) {
   if (!(await conversationAccess(userId, conversationId))) {
     throw new ApiError(404, 'Conversation not found')
   }
+  const filters = [eq(messages.conversationId, conversationId)]
+  if (channelId) filters.push(eq(messages.channelId, channelId))
   const rows = await db
     .select()
     .from(messages)
-    .where(eq(messages.conversationId, conversationId))
+    .where(and(...filters))
     .orderBy(desc(messages.createdAt))
     .limit(200)
   return rows.reverse().map((row) => ({
@@ -1286,6 +1293,7 @@ export async function apiListChatMessages(userId: string, conversationId: string
     senderId: row.senderId,
     type: row.type,
     content: row.content,
+    channelId: row.channelId,
     createdAt: row.createdAt,
     mine: row.senderId === userId,
   }))
@@ -1298,9 +1306,21 @@ export async function apiSendChatMessage(
 ) {
   const content = str(body.content)
   if (!content.trim()) throw new ApiError(400, 'Write a message first')
+  const channelId = optionalStr(body.channelId, 100)
+  if (channelId) {
+    const channel = await db
+      .select({ id: inboxChannels.id })
+      .from(inboxChannels)
+      .where(
+        and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)),
+      )
+      .limit(1)
+    if (channel.length === 0) throw new ApiError(404, 'Channel not found')
+  }
   const profile = await apiProfile(userId)
   try {
-    return await sendChatMessageCore(userId, conversationId, content, profile.name)
+    const sent = await sendChatMessageCore(userId, conversationId, content, profile.name, channelId)
+    return { ...sent, channelId: channelId ?? null }
   } catch (error) {
     if (error instanceof Error && error.message.includes('access')) {
       throw new ApiError(404, 'Conversation not found')
@@ -1335,14 +1355,20 @@ export async function apiGetChat(userId: string, conversationId: string) {
 
 export async function apiCreateChat(userId: string, body: Record<string, unknown>) {
   const name = (str(body.name, 120) || str(body.title, 120)).trim() || 'My notes'
+  const workspaceId = optionalStr(body.workspaceId, 100)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write to this workspace')
+  }
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
   await db.insert(conversations).values({
     id,
     creatorId: userId,
-    type: 'direct',
+    type: (optionalStr(body.type, 30) ?? 'direct').trim(),
     name,
     participantCount: 1,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId: workspaceId ?? null,
     createdAt: now,
     updatedAt: now,
   })
@@ -1353,7 +1379,161 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
     role: 'owner',
     joinedAt: Date.now(),
   })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'chat',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
   return apiGetChat(userId, id)
+}
+
+const RESERVED_CHANNEL_SLUGS = new Set(['general', 'new', 'all'])
+
+function slugifyChannelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+}
+
+function channelView(row: typeof inboxChannels.$inferSelect) {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    name: row.name,
+    slug: row.slug,
+    kind: row.kind || 'custom',
+    position: Number(row.position) || 0,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function loadConversation(userId: string, conversationId: string) {
+  if (!(await conversationAccess(userId, conversationId))) {
+    throw new ApiError(404, 'Conversation not found')
+  }
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.isDeleted, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Conversation not found')
+  return row
+}
+
+export async function apiListChatChannels(userId: string, conversationId: string) {
+  await loadConversation(userId, conversationId)
+  const rows = await db
+    .select()
+    .from(inboxChannels)
+    .where(eq(inboxChannels.conversationId, conversationId))
+    .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+  return rows.map((row) => channelView(row))
+}
+
+export async function apiCreateChatChannel(
+  userId: string,
+  conversationId: string,
+  body: Record<string, unknown>,
+) {
+  const conversation = await loadConversation(userId, conversationId)
+  if (conversation.type === 'direct') {
+    throw new ApiError(400, 'Direct chats do not support channels')
+  }
+  const name = str(body.name, 60).trim()
+  if (!name) throw new ApiError(400, 'Channel name is required')
+  if (name.length > 40) throw new ApiError(400, 'Channel name must be 40 characters or fewer')
+  const slug = slugifyChannelName(name)
+  if (!slug) throw new ApiError(400, 'Use letters or numbers for the channel name')
+  if (RESERVED_CHANNEL_SLUGS.has(slug)) throw new ApiError(400, 'That channel name is reserved')
+
+  const siblings = await db
+    .select({ id: inboxChannels.id, slug: inboxChannels.slug })
+    .from(inboxChannels)
+    .where(eq(inboxChannels.conversationId, conversationId))
+  if (siblings.some((row) => row.slug === slug)) {
+    throw new ApiError(400, 'Channel already exists')
+  }
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(inboxChannels).values({
+    id,
+    conversationId,
+    name,
+    slug,
+    kind: 'custom',
+    createdBy: userId,
+    position: siblings.length + 1,
+    createdAt: now,
+    updatedAt: now,
+  })
+  const rows = await db.select().from(inboxChannels).where(eq(inboxChannels.id, id)).limit(1)
+  return channelView(rows[0])
+}
+
+export async function apiRenameChatChannel(
+  userId: string,
+  conversationId: string,
+  channelId: string,
+  body: Record<string, unknown>,
+) {
+  await loadConversation(userId, conversationId)
+  const name = str(body.name, 60).trim()
+  if (!name) throw new ApiError(400, 'Channel name is required')
+  const slug = slugifyChannelName(name)
+  if (!slug) throw new ApiError(400, 'Use letters or numbers for the channel name')
+  if (RESERVED_CHANNEL_SLUGS.has(slug)) throw new ApiError(400, 'That channel name is not available')
+
+  const siblings = await db
+    .select({ id: inboxChannels.id, slug: inboxChannels.slug })
+    .from(inboxChannels)
+    .where(eq(inboxChannels.conversationId, conversationId))
+  if (!siblings.some((row) => row.id === channelId)) throw new ApiError(404, 'Channel not found')
+  if (siblings.some((row) => row.slug === slug && row.id !== channelId)) {
+    throw new ApiError(400, 'Channel already exists')
+  }
+
+  const now = new Date().toISOString()
+  await db
+    .update(inboxChannels)
+    .set({ name, slug, updatedAt: now })
+    .where(and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)))
+  const rows = await db.select().from(inboxChannels).where(eq(inboxChannels.id, channelId)).limit(1)
+  return channelView(rows[0])
+}
+
+export async function apiDeleteChatChannel(
+  userId: string,
+  conversationId: string,
+  channelId: string,
+) {
+  await loadConversation(userId, conversationId)
+  const existing = await db
+    .select({ id: inboxChannels.id })
+    .from(inboxChannels)
+    .where(and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)))
+    .limit(1)
+  if (existing.length === 0) throw new ApiError(404, 'Channel not found')
+
+  await db
+    .update(messages)
+    .set({ channelId: null })
+    .where(and(eq(messages.conversationId, conversationId), eq(messages.channelId, channelId)))
+  await db
+    .delete(inboxChannels)
+    .where(and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)))
+  return { success: true, channelId }
 }
 
 function normalizeFlowSteps(raw: unknown): { name: string; description: string }[] {

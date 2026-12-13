@@ -115,7 +115,9 @@ function DocsPage() {
               <li>GET /vault/keychain/status · GET/POST /vault/unlock</li>
               <li>GET /totp · POST /totp · GET/PATCH/DELETE /totp/:id</li>
               <li>GET /trash · POST /trash/restore · POST /trash/purge</li>
-              <li>GET /chats · GET/POST /chats/:id/messages</li>
+              <li>GET /chats · POST /chats · GET /chats/:id</li>
+              <li>GET/POST /chats/:id/messages · GET/POST /chats/:id/channels</li>
+              <li>PATCH/DELETE /chats/:id/channels/:channelId</li>
               <li>GET /threads · GET /threads/:id · GET/POST /threads/:id/messages</li>
               <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
