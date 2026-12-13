@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CloudOff, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
+import { getPublicIdea } from '../server/public'
 import { getCurrentSession } from '../server/session'
 import type { Idea } from '../server/ideas'
 import { createIdea, deleteIdea, getIdea, updateIdea } from '../server/ideas'
@@ -23,14 +24,35 @@ import { useOnlineTick } from '../lib/offline/online'
 export const Route = createFileRoute('/_app/idea/$id')({
   head: () => ({ meta: [{ title: 'Idea · Kylrix' }] }),
   loader: async ({ params }) => {
+    let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
-      const user = await getCurrentSession()
-      const idea = user ? await getIdea({ data: { id: params.id } }) : null
-      const comments = idea?.isPublic ? await listNoteComments({ data: { noteId: idea.id } }) : []
-      return { signedIn: Boolean(user), idea, comments, offline: false }
+      user = await getCurrentSession()
     } catch {
       return { signedIn: false, idea: null, comments: [], offline: true }
     }
+
+    let idea: Idea | null = null
+    let loadFailed = false
+    if (user) {
+      try {
+        idea = await getIdea({ data: { id: params.id } })
+      } catch {
+        loadFailed = true
+      }
+    }
+
+    if (!idea) {
+      const shared = await getPublicIdea({ data: { id: params.id } }).catch(() => null)
+      if (shared) {
+        throw redirect({ to: '/note/$id', params: { id: params.id } })
+      }
+      return { signedIn: Boolean(user), idea: null, comments: [], offline: loadFailed }
+    }
+
+    const comments = idea.isPublic
+      ? await listNoteComments({ data: { noteId: idea.id } }).catch(() => [])
+      : []
+    return { signedIn: true, idea, comments, offline: false }
   },
   component: IdeaDetailPage,
 })

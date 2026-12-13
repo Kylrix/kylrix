@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CalendarDays, CloudOff, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import type { EventItem } from '../server/events'
-import { createEvent, deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
+import { createEvent, deleteEvent, getEvent, getPublicEvent, setEventPublic, updateEvent } from '../server/events'
 import { readCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 import {
@@ -22,13 +22,32 @@ import { useOnlineTick } from '../lib/offline/online'
 export const Route = createFileRoute('/_app/events/$id')({
   head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
   loader: async ({ params }) => {
+    let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
-      const user = await getCurrentSession()
-      const event = user ? await getEvent({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), event, offline: false }
+      user = await getCurrentSession()
     } catch {
       return { signedIn: false, event: null, offline: true }
     }
+
+    let event: EventItem | null = null
+    let loadFailed = false
+    if (user) {
+      try {
+        event = await getEvent({ data: { id: params.id } })
+      } catch {
+        loadFailed = true
+      }
+    }
+
+    if (!event) {
+      const shared = await getPublicEvent({ data: { id: params.id } }).catch(() => null)
+      if (shared) {
+        throw redirect({ to: '/e/$id', params: { id: params.id } })
+      }
+      return { signedIn: Boolean(user), event: null, offline: loadFailed }
+    }
+
+    return { signedIn: true, event, offline: false }
   },
   component: EventDetailPage,
 })

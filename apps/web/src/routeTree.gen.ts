@@ -32,7 +32,9 @@ import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
+import { Route as FormIdRouteImport } from './routes/form.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
+import { Route as GoalIdRouteImport } from './routes/goal.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
@@ -172,9 +174,19 @@ const FlowIdRoute = FlowIdRouteImport.update({
   path: '/flow/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FormIdRoute = FormIdRouteImport.update({
+  id: '/form/$id',
+  path: '/form/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GIdRoute = GIdRouteImport.update({
   id: '/g/$id',
   path: '/g/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalIdRoute = GoalIdRouteImport.update({
+  id: '/goal/$id',
+  path: '/goal/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JoinCodeRoute = JoinCodeRouteImport.update({
@@ -321,7 +333,9 @@ export interface FileRoutesByFullPath {
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
+  '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
+  '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -366,7 +380,9 @@ export interface FileRoutesByTo {
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
+  '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
+  '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -417,7 +433,9 @@ export interface FileRoutesById {
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
+  '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
+  '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -468,7 +486,9 @@ export interface FileRouteTypes {
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
+    | '/form/$id'
     | '/g/$id'
+    | '/goal/$id'
     | '/join/$code'
     | '/note/$id'
     | '/oauth/authorize'
@@ -513,7 +533,9 @@ export interface FileRouteTypes {
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
+    | '/form/$id'
     | '/g/$id'
+    | '/goal/$id'
     | '/join/$code'
     | '/note/$id'
     | '/oauth/authorize'
@@ -563,7 +585,9 @@ export interface FileRouteTypes {
     | '/e/$id'
     | '/f/$id'
     | '/flow/$id'
+    | '/form/$id'
     | '/g/$id'
+    | '/goal/$id'
     | '/join/$code'
     | '/note/$id'
     | '/oauth/authorize'
@@ -605,7 +629,9 @@ export interface RootRouteChildren {
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
   FlowIdRoute: typeof FlowIdRoute
+  FormIdRoute: typeof FormIdRoute
   GIdRoute: typeof GIdRoute
+  GoalIdRoute: typeof GoalIdRoute
   JoinCodeRoute: typeof JoinCodeRoute
   NoteIdRoute: typeof NoteIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
@@ -778,11 +804,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlowIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/form/$id': {
+      id: '/form/$id'
+      path: '/form/$id'
+      fullPath: '/form/$id'
+      preLoaderRoute: typeof FormIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/g/$id': {
       id: '/g/$id'
       path: '/g/$id'
       fullPath: '/g/$id'
       preLoaderRoute: typeof GIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goal/$id': {
+      id: '/goal/$id'
+      path: '/goal/$id'
+      fullPath: '/goal/$id'
+      preLoaderRoute: typeof GoalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/join/$code': {
@@ -1089,7 +1129,9 @@ const rootRouteChildren: RootRouteChildren = {
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
   FlowIdRoute: FlowIdRoute,
+  FormIdRoute: FormIdRoute,
   GIdRoute: GIdRoute,
+  GoalIdRoute: GoalIdRoute,
   JoinCodeRoute: JoinCodeRoute,
   NoteIdRoute: NoteIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
