@@ -1,0 +1,316 @@
+import {
+  apiCreateEvent,
+  apiCreateGoal,
+  apiCreateIdea,
+  apiDeleteGoal,
+  apiDeleteIdea,
+  apiListEvents,
+  apiListGoals,
+  apiListIdeas,
+  apiListTags,
+  apiListWorkspaces,
+  apiProfile,
+  apiSearch,
+  apiUpdateGoal,
+  apiUpdateIdea,
+  scopeOk,
+} from './api-v1'
+import type { BearerAuth } from './pats'
+
+type JsonObject = Record<string, unknown>
+
+type ToolDef = {
+  name: string
+  description: string
+  resource: string
+  field: 'read' | 'write'
+  inputSchema: JsonObject
+  run: (auth: BearerAuth, args: JsonObject) => Promise<unknown>
+}
+
+const stringProp = (description: string) => ({ type: 'string', description })
+
+const TOOLS: ToolDef[] = [
+  {
+    name: 'whoami',
+    description: 'Show the signed-in account behind this token.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiProfile(auth.userId),
+  },
+  {
+    name: 'list_workspaces',
+    description: 'List the workspaces this account can open.',
+    resource: 'workspaces',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListWorkspaces(auth.userId),
+  },
+  {
+    name: 'list_ideas',
+    description: 'List ideas and notes, newest first.',
+    resource: 'notes',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListIdeas(auth.userId),
+  },
+  {
+    name: 'create_idea',
+    description: 'Create a new idea or note.',
+    resource: 'notes',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Short title'),
+        content: stringProp('Body text in markdown'),
+        tags: { type: 'array', items: { type: 'string' } },
+        workspaceId: stringProp('Optional workspace to file it under'),
+      },
+      required: ['title'],
+    },
+    run: (auth, args) => apiCreateIdea(auth.userId, args),
+  },
+  {
+    name: 'update_idea',
+    description: 'Update an idea title, content, tags, or pin state.',
+    resource: 'notes',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Idea id'),
+        title: stringProp('New title'),
+        content: stringProp('New body'),
+        tags: { type: 'array', items: { type: 'string' } },
+        isPinned: { type: 'boolean' },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateIdea(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'delete_idea',
+    description: 'Move an idea to the trash.',
+    resource: 'notes',
+    field: 'write',
+    inputSchema: { type: 'object', properties: { id: stringProp('Idea id') }, required: ['id'] },
+    run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_goals',
+    description: 'List goals and their statuses.',
+    resource: 'goals',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListGoals(auth.userId),
+  },
+  {
+    name: 'create_goal',
+    description: 'Create a goal with a todo status.',
+    resource: 'goals',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Goal title'),
+        description: stringProp('Details'),
+        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+        dueDate: stringProp('ISO date'),
+        tags: { type: 'array', items: { type: 'string' } },
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['title'],
+    },
+    run: (auth, args) => apiCreateGoal(auth.userId, args),
+  },
+  {
+    name: 'update_goal',
+    description: 'Update a goal. Set status to todo, in_progress, done, or blocked.',
+    resource: 'goals',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Goal id'),
+        title: stringProp('New title'),
+        description: stringProp('New details'),
+        status: { type: 'string', enum: ['todo', 'in_progress', 'done', 'blocked'] },
+        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+        dueDate: stringProp('ISO date'),
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateGoal(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'delete_goal',
+    description: 'Move a goal to the trash.',
+    resource: 'goals',
+    field: 'write',
+    inputSchema: { type: 'object', properties: { id: stringProp('Goal id') }, required: ['id'] },
+    run: (auth, args) => apiDeleteGoal(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_events',
+    description: 'List calendar events.',
+    resource: 'events',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListEvents(auth.userId),
+  },
+  {
+    name: 'create_event',
+    description: 'Create a calendar event.',
+    resource: 'events',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Event title'),
+        startTime: stringProp('ISO start time'),
+        endTime: stringProp('ISO end time'),
+        description: stringProp('Details'),
+        location: stringProp('Place or link'),
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['title', 'startTime'],
+    },
+    run: (auth, args) => apiCreateEvent(auth.userId, args),
+  },
+  {
+    name: 'list_tags',
+    description: 'List tags used across ideas and goals with counts.',
+    resource: 'tags',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListTags(auth.userId),
+  },
+  {
+    name: 'search',
+    description: 'Search ideas, goals, and events by text.',
+    resource: 'objects',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { q: stringProp('Search query') },
+      required: ['q'],
+    },
+    run: (auth, args) => apiSearch(auth.userId, String(args.q ?? '')),
+  },
+]
+
+function toolCatalog() {
+  return TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+}
+
+type JsonRpcRequest = {
+  jsonrpc?: string
+  id?: string | number | null
+  method?: string
+  params?: JsonObject
+}
+
+function rpcResult(id: JsonRpcRequest['id'], result: unknown) {
+  return { jsonrpc: '2.0', id: id ?? null, result }
+}
+
+function rpcError(id: JsonRpcRequest['id'], code: number, message: string) {
+  return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }
+}
+
+export async function handleMcp(request: Request, auth: BearerAuth): Promise<Response> {
+  const headers = {
+    'content-type': 'application/json',
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-methods': 'POST, GET, OPTIONS',
+  }
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers })
+  }
+
+  if (request.method === 'GET') {
+    return new Response(JSON.stringify(rpcError(null, -32600, 'Use POST for JSON-RPC requests')), {
+      status: 405,
+      headers,
+    })
+  }
+
+  let payload: JsonRpcRequest
+  try {
+    payload = (await request.json()) as JsonRpcRequest
+  } catch {
+    return new Response(JSON.stringify(rpcError(null, -32700, 'Invalid JSON')), {
+      status: 400,
+      headers,
+    })
+  }
+
+  const method = payload.method ?? ''
+  const id = payload.id
+
+  if (method.startsWith('notifications/')) {
+    return new Response(null, { status: 202, headers })
+  }
+
+  if (method === 'initialize') {
+    const result = {
+      protocolVersion: '2025-06-18',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'kylrix', version: '1.0.0' },
+    }
+    return new Response(JSON.stringify(rpcResult(id, result)), { headers })
+  }
+
+  if (method === 'ping') {
+    return new Response(JSON.stringify(rpcResult(id, {})), { headers })
+  }
+
+  if (method === 'tools/list') {
+    return new Response(JSON.stringify(rpcResult(id, { tools: toolCatalog() })), { headers })
+  }
+
+  if (method === 'tools/call') {
+    const params = payload.params ?? {}
+    const name = String(params.name ?? '')
+    const args = (params.arguments as JsonObject | undefined) ?? {}
+    const tool = TOOLS.find((entry) => entry.name === name)
+    if (!tool) {
+      return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
+    }
+    if (!scopeOk(auth.scopes, tool.resource, tool.field)) {
+      return new Response(
+        JSON.stringify(
+          rpcResult(id, {
+            isError: true,
+            content: [{ type: 'text', text: `This token lacks the ${tool.resource}:${tool.field} permission` }],
+          }),
+        ),
+        { headers },
+      )
+    }
+    try {
+      const output = await tool.run(auth, args)
+      return new Response(
+        JSON.stringify(
+          rpcResult(id, {
+            content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
+          }),
+        ),
+        { headers },
+      )
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Tool call failed'
+      return new Response(
+        JSON.stringify(rpcResult(id, { isError: true, content: [{ type: 'text', text: message }] })),
+        { headers },
+      )
+    }
+  }
+
+  return new Response(JSON.stringify(rpcError(id, -32601, `Unknown method: ${method}`)), { headers })
+}

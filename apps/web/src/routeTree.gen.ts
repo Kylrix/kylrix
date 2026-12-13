@@ -22,6 +22,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
@@ -105,6 +106,11 @@ const AppVaultRoute = AppVaultRouteImport.update({
   id: '/vault',
   path: '/vault',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const EIdRoute = EIdRouteImport.update({
   id: '/e/$id',
@@ -215,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/g/$id': typeof GIdRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/g/$id': typeof GIdRoute
@@ -278,6 +286,7 @@ export interface FileRoutesById {
   '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
   '/g/$id': typeof GIdRoute
@@ -314,6 +323,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/vault'
+    | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
     | '/g/$id'
@@ -342,6 +352,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/tags'
     | '/trash'
+    | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
     | '/g/$id'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/_app/tags'
     | '/_app/trash'
     | '/_app/vault'
+    | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
     | '/g/$id'
@@ -401,6 +413,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
   GIdRoute: typeof GIdRoute
@@ -501,6 +514,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault'
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/e/$id': {
       id: '/e/$id'
@@ -737,6 +757,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
+  ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
   GIdRoute: GIdRoute,
