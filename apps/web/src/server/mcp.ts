@@ -1,4 +1,5 @@
 import {
+  apiCreateAgentCheckpoint,
   apiCreateAgentSession,
   apiCreateEvent,
   apiCreateFlow,
@@ -10,7 +11,9 @@ import {
   apiDeleteFlow,
   apiDeleteTag,
   apiDeleteForm,
+  apiGetAgentBrief,
   apiGetFlow,
+  apiListAgentCheckpoints,
   apiListFlows,
   apiDeleteGoal,
   apiDeleteIdea,
@@ -23,11 +26,17 @@ import {
   apiListForms,
   apiListGoals,
   apiListIdeas,
+  apiListResourceCollaborators,
+  apiListSharedWithMe,
   apiListTags,
   apiListTotp,
   apiListWorkspaces,
+  apiInviteCollaborator,
   apiPostAgentMessage,
   apiProfile,
+  apiRemoveCollaborator,
+  apiRespondCollaborator,
+  apiResumeAgentSession,
   apiSendChatMessage,
   apiSearch,
   apiUpdateForm,
@@ -35,6 +44,7 @@ import {
   apiUpdateIdea,
   scopeOk,
 } from './api-v1'
+import { scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import {
   isTrashKind,
@@ -476,6 +486,198 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiPostAgentMessage(auth.userId, String(args.sessionId), { content: args.content }),
+  },
+  {
+    name: 'resume_agent_session',
+    description:
+      'Resume the latest agent session for a repo or workspace and get a handoff brief plus checkpoints.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: stringProp('Explicit session id (optional)'),
+        repo: stringProp('Repo slug such as Kylrix/kylrix'),
+        workspaceId: stringProp('Workspace id (optional)'),
+        sinceSeq: { type: 'number', description: 'Only return checkpoints after this sequence' },
+      },
+    },
+    run: (auth, args) =>
+      apiResumeAgentSession(auth.userId, {
+        sessionId: args.sessionId ? String(args.sessionId) : null,
+        repo: args.repo ? String(args.repo) : null,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
+      }),
+  },
+  {
+    name: 'checkpoint_agent_session',
+    description:
+      'Record a checkpoint (progress, decision, blocker, handoff) on an agent session so the next harness can resume.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: stringProp('Session id'),
+        summary: stringProp('What changed, in one or two sentences'),
+        kind: stringProp('progress | decision | handoff | milestone | blocker | note'),
+        title: stringProp('Short headline (optional)'),
+        next: stringProp('Single next step (optional)'),
+        status: stringProp('Free-form status (optional)'),
+        decisions: { type: 'array', items: { type: 'string' } },
+        open: { type: 'array', items: { type: 'string' } },
+        blockers: { type: 'array', items: { type: 'string' } },
+        files: { type: 'array', items: { type: 'string' } },
+        repo: stringProp('Repo slug (optional)'),
+        branch: stringProp('Branch (optional)'),
+        commit: stringProp('Commit hash (optional)'),
+        dedupeKey: stringProp('Idempotency key (optional)'),
+      },
+      required: ['sessionId', 'summary'],
+    },
+    run: async (auth, args) => {
+      const { checkpoint } = await apiCreateAgentCheckpoint(
+        auth.userId,
+        String(args.sessionId),
+        args,
+      )
+      return checkpoint
+    },
+  },
+  {
+    name: 'list_agent_session_checkpoints',
+    description: 'List checkpoints recorded on an agent session, oldest first.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: stringProp('Session id'),
+        sinceSeq: { type: 'number', description: 'Only return checkpoints after this sequence' },
+        limit: { type: 'number', description: 'Max rows (default 100)' },
+      },
+      required: ['sessionId'],
+    },
+    run: (auth, args) =>
+      apiListAgentCheckpoints(auth.userId, String(args.sessionId), {
+        sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
+        limit: typeof args.limit === 'number' ? args.limit : 100,
+      }),
+  },
+  {
+    name: 'get_agent_session_brief',
+    description: 'Read the folded handoff brief and checkpoint watermark for an agent session.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { sessionId: stringProp('Session id') },
+      required: ['sessionId'],
+    },
+    run: (auth, args) => apiGetAgentBrief(auth.userId, String(args.sessionId)),
+  },
+  {
+    name: 'list_collaborators',
+    description: 'List the people and agents invited to a resource.',
+    resource: 'collaborators',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceType: stringProp('note | goal | event | form | vault | totp | flow | workspace'),
+        resourceId: stringProp('Resource id'),
+      },
+      required: ['resourceType', 'resourceId'],
+    },
+    run: (auth, args) =>
+      apiListResourceCollaborators(auth.userId, String(args.resourceType), String(args.resourceId)),
+  },
+  {
+    name: 'invite_collaborator',
+    description: 'Invite someone to a resource with read or write permission.',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceType: stringProp('note | goal | event | form | vault | totp | flow | workspace'),
+        resourceId: stringProp('Resource id'),
+        targetUserId: stringProp('User id to invite'),
+        permission: stringProp('read or write (default write)'),
+      },
+      required: ['resourceType', 'resourceId', 'targetUserId'],
+    },
+    run: (auth, args) => apiInviteCollaborator(auth.userId, args),
+  },
+  {
+    name: 'remove_collaborator',
+    description: 'Remove someone from a resource you invited them to.',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceType: stringProp('Resource type'),
+        resourceId: stringProp('Resource id'),
+        targetUserId: stringProp('User id to remove'),
+      },
+      required: ['resourceType', 'resourceId', 'targetUserId'],
+    },
+    run: (auth, args) => apiRemoveCollaborator(auth.userId, args),
+  },
+  {
+    name: 'respond_to_collaboration_invite',
+    description: 'Accept or decline an invitation to a shared resource.',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceType: stringProp('Resource type'),
+        resourceId: stringProp('Resource id'),
+        accept: { type: 'boolean', description: 'True to accept, false to decline' },
+      },
+      required: ['resourceType', 'resourceId'],
+    },
+    run: (auth, args) => apiRespondCollaborator(auth.userId, args),
+  },
+  {
+    name: 'list_shared_with_me',
+    description: 'List resources other people have shared with this account.',
+    resource: 'collaborators',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListSharedWithMe(auth.userId),
+  },
+  {
+    name: 'list_available_scopes',
+    description: 'List every permission a personal token can hold.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: () => ({ scopes: scopeCatalog() }),
+  },
+  {
+    name: 'refresh_token_scopes',
+    description: 'Grant or replace scopes on the token used for this request.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scopes: { type: 'array', items: { type: 'string' } },
+        mode: stringProp('grant or replace (default grant)'),
+      },
+      required: ['scopes'],
+    },
+    run: (auth, args) =>
+      updateTokenScopesForUser(
+        auth.userId,
+        auth.tokenId,
+        args.scopes,
+        args.mode === 'replace' ? 'replace' : 'grant',
+      ),
   },
   {
     name: 'list_tags',

@@ -11,30 +11,89 @@ export const PAT_SCOPES = [
   'notes:write',
   'goals:read',
   'goals:write',
-  'events:read',
-  'events:write',
   'forms:read',
   'forms:write',
+  'events:read',
+  'events:write',
   'flows:read',
   'flows:write',
-  'workspaces:read',
-  'workspaces:write',
-  'tags:read',
-  'tags:write',
-  'collaborators:read',
-  'collaborators:write',
-  'trash:read',
-  'trash:write',
-  'objects:read',
+  'flows:install',
   'vault:read',
   'vault:write',
-  'agents:read',
-  'agents:write',
+  'objects:read',
+  'objects:write',
+  'tools:execute',
+  'pats:read',
+  'pats:write',
+  'workspaces:read',
+  'workspaces:write',
+  'collaborators:read',
+  'collaborators:write',
   'chats:read',
   'chats:write',
+  'agents:read',
+  'agents:write',
+  'agents:harness',
+  'agents:provision',
+  'moments:read',
+  'moments:write',
+  'tags:read',
+  'tags:write',
+  'trash:read',
+  'trash:write',
+  'billing:read',
+  'billing:write',
 ] as const
 
 export type PatScope = (typeof PAT_SCOPES)[number]
+
+export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean }> = {
+  'profile:read': { label: 'Read profile' },
+  'notes:read': { label: 'Read ideas' },
+  'notes:write': { label: 'Write ideas' },
+  'goals:read': { label: 'Read goals' },
+  'goals:write': { label: 'Write goals' },
+  'forms:read': { label: 'Read forms' },
+  'forms:write': { label: 'Write forms' },
+  'events:read': { label: 'Read events' },
+  'events:write': { label: 'Write events' },
+  'flows:read': { label: 'Read flows' },
+  'flows:write': { label: 'Write flows' },
+  'flows:install': { label: 'Install flows' },
+  'vault:read': { label: 'Read vault metadata', danger: true },
+  'vault:write': { label: 'Write vault', danger: true },
+  'objects:read': { label: 'Read object links' },
+  'objects:write': { label: 'Write object links' },
+  'tools:execute': { label: 'Run tools', danger: true },
+  'pats:read': { label: 'List access tokens' },
+  'pats:write': { label: 'Create or revoke access tokens', danger: true },
+  'workspaces:read': { label: 'Read workspaces' },
+  'workspaces:write': { label: 'Write workspaces' },
+  'collaborators:read': { label: 'Read collaborators and invites' },
+  'collaborators:write': { label: 'Invite and remove collaborators', danger: true },
+  'chats:read': { label: 'Read chats' },
+  'chats:write': { label: 'Write chats', danger: true },
+  'agents:read': { label: 'Read agent sessions' },
+  'agents:write': { label: 'Write agent sessions' },
+  'agents:harness': { label: 'Mirror CLI harness sessions', danger: true },
+  'agents:provision': { label: 'Provision autonomous agents (zero user data access)' },
+  'moments:read': { label: 'Read moments' },
+  'moments:write': { label: 'Write moments' },
+  'tags:read': { label: 'Read tags' },
+  'tags:write': { label: 'Write tags' },
+  'trash:read': { label: 'Read trashed items' },
+  'trash:write': { label: 'Restore or purge trashed items', danger: true },
+  'billing:read': { label: 'Read subscription, tier, and billing ledger' },
+  'billing:write': { label: 'Create checkouts, redeem coupons, and upgrade plans', danger: true },
+}
+
+export function scopeCatalog() {
+  return PAT_SCOPES.map((id) => ({
+    id,
+    label: PAT_SCOPE_META[id].label,
+    danger: Boolean(PAT_SCOPE_META[id].danger),
+  }))
+}
 
 export type TokenView = {
   id: string
@@ -64,6 +123,14 @@ async function currentUserId(): Promise<string | null> {
 
 function normalizeScopes(raw: unknown): PatScope[] {
   const value = Array.isArray(raw) ? raw : typeof raw === 'string' ? safeParseArray(raw) : []
+  if (
+    value.some((scope) => {
+      const v = String(scope).trim().toLowerCase()
+      return v === '*' || v === 'all' || v === 'full'
+    })
+  ) {
+    return [...PAT_SCOPES]
+  }
   const seen = new Set<PatScope>()
   for (const scope of value) {
     if (typeof scope === 'string' && (PAT_SCOPES as readonly string[]).includes(scope)) {
@@ -76,9 +143,11 @@ function normalizeScopes(raw: unknown): PatScope[] {
 function safeParseArray(raw: string): unknown[] {
   try {
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
+    if (Array.isArray(parsed)) return parsed
+    if (typeof parsed === 'string') return parsed.split(',')
     return []
+  } catch {
+    return raw.split(',')
   }
 }
 
@@ -139,6 +208,66 @@ export async function listTokensForUser(userId: string): Promise<TokenView[]> {
     .orderBy(desc(apikey.createdAt))
     .limit(100)
   return rows.map((row) => toView(row))
+}
+
+export async function getOwnedToken(userId: string, tokenId: string): Promise<TokenView | null> {
+  const rows = await db
+    .select()
+    .from(apikey)
+    .where(and(eq(apikey.id, tokenId), eq(apikey.userId, userId)))
+    .limit(1)
+  const row = rows.at(0)
+  return row ? toView(row) : null
+}
+
+const TOKEN_REFRESH_HINT = 'New scopes apply on the next request with this same token (no re-mint).'
+
+function invalidateVerifyCacheForToken(tokenId: string) {
+  for (const [hash, entry] of verifyCache) {
+    if (entry.tokenId === tokenId) verifyCache.delete(hash)
+  }
+}
+
+function tokenError(message: string, status: number) {
+  const err = new Error(message) as Error & { status: number }
+  err.status = status
+  return err
+}
+
+export async function updateTokenScopesForUser(
+  userId: string,
+  tokenId: string,
+  rawScopes: unknown,
+  mode: 'grant' | 'replace' = 'replace',
+): Promise<{ pat: TokenView; scopes: PatScope[]; hint: string }> {
+  const rows = await db
+    .select()
+    .from(apikey)
+    .where(eq(apikey.id, tokenId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw tokenError('Token not found', 404)
+  if (row.userId !== userId) throw tokenError('Forbidden', 403)
+  if (!row.enabled) throw tokenError('Token is revoked', 400)
+
+  const incoming = normalizeScopes(rawScopes)
+  if (incoming.length === 0) throw tokenError('Select at least one permission', 400)
+
+  const current = parseStoredScopes(row.permissions)
+  const next = mode === 'grant' ? normalizeScopes([...current, ...incoming]) : incoming
+  const now = new Date()
+
+  await db
+    .update(apikey)
+    .set({ permissions: JSON.stringify(next), updatedAt: now })
+    .where(eq(apikey.id, tokenId))
+  invalidateVerifyCacheForToken(tokenId)
+
+  const pat: TokenView = {
+    ...toView(row),
+    scopes: next,
+  }
+  return { pat, scopes: next, hint: TOKEN_REFRESH_HINT }
 }
 
 export const listTokens = createServerFn({ method: 'GET' }).handler(

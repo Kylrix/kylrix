@@ -92,9 +92,11 @@ import {
 import type { BearerAuth } from '../../../server/pats'
 import {
   createTokenForUser,
+  getOwnedToken,
   listTokensForUser,
-  PAT_SCOPES,
   revokeTokenForUser,
+  scopeCatalog,
+  updateTokenScopesForUser,
   verifyBearer,
 } from '../../../server/pats'
 import {
@@ -119,7 +121,11 @@ function json(body: unknown, status = 200): Response {
 function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) return json({ error: error.message }, error.status)
   const message = error instanceof Error ? error.message : 'Something went wrong'
-  return json({ error: message }, 500)
+  const status =
+    typeof (error as { status?: unknown } | null)?.status === 'number'
+      ? (error as { status: number }).status
+      : 500
+  return json({ error: message }, status)
 }
 
 async function authenticate(request: Request): Promise<BearerAuth | null> {
@@ -746,11 +752,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
 
     if (resource === 'pats') {
       if (method === 'GET' && !id) {
-        requireScope(auth, 'profile', 'read')
+        requireScope(auth, 'pats', 'read')
         return json(await listTokensForUser(auth.userId))
       }
       if (method === 'POST' && !id) {
-        requireScope(auth, 'profile', 'write')
+        requireScope(auth, 'pats', 'write')
         try {
           return json(await createTokenForUser(auth.userId, await bodyOf(request)), 201)
         } catch (error) {
@@ -758,27 +764,53 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
       }
       if (method === 'DELETE' && id) {
-        requireScope(auth, 'profile', 'write')
+        requireScope(auth, 'pats', 'write')
         return json(await revokeTokenForUser(auth.userId, id))
       }
     }
 
     if (resource === 'token') {
-      if (method === 'GET' && !id) {
-        requireScope(auth, 'profile', 'read')
-        return json({
-          authenticated: true,
-          user: await apiProfile(auth.userId),
-          tokenId: auth.tokenId,
+      const tokenMe = async () => {
+        const pat = await getOwnedToken(auth.userId, auth.tokenId)
+        if (!pat) {
+          return {
+            auth: 'pat',
+            userId: auth.userId,
+            patId: auth.tokenId,
+            scopes: auth.scopes,
+            catalog: scopeCatalog(),
+            note: 'This token has no owned row; use a kyl_pat_ token for self-service.',
+          }
+        }
+        return {
+          auth: 'pat',
+          userId: auth.userId,
+          patId: auth.tokenId,
           scopes: auth.scopes,
-        })
+          pat,
+          catalog: scopeCatalog(),
+        }
       }
-      if (method === 'GET' && id === 'scopes') {
-        requireScope(auth, 'profile', 'read')
-        return json({ scopes: PAT_SCOPES })
+      if (method === 'GET' && !id) {
+        return json(await tokenMe())
+      }
+      if (
+        (method === 'GET' || method === 'POST' || method === 'PATCH') &&
+        id === 'scopes'
+      ) {
+        if (method === 'GET') return json({ scopes: scopeCatalog() })
+        const body = await bodyOf(request)
+        const mode = body.mode === 'grant' ? 'grant' : 'replace'
+        return json(
+          await updateTokenScopesForUser(
+            auth.userId,
+            auth.tokenId,
+            body.scopes ?? body.grant ?? body.add,
+            mode,
+          ),
+        )
       }
       if (method === 'DELETE' && !id) {
-        requireScope(auth, 'profile', 'write')
         await revokeTokenForUser(auth.userId, auth.tokenId)
         return json({ success: true })
       }
