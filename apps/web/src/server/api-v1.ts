@@ -2775,13 +2775,18 @@ function normalizeFlowSteps(raw: unknown): { name: string; description: string }
 }
 
 export async function apiListFlows(userId: string, opts: { limit?: number } = {}) {
-  return listFlowsForUser(userId, opts.limit)
+  const flows = await listFlowsForUser(userId, opts.limit)
+  return flows.map((flow) => ({
+    ...flow,
+    title: flow.name,
+    status: flow.reviewStatus ?? 'draft',
+  }))
 }
 
 export async function apiGetFlow(userId: string, id: string) {
   const flow = await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
-  return flow
+  return { ...flow, title: flow.name, status: flow.reviewStatus ?? 'draft' }
 }
 
 export async function apiCreateFlow(userId: string, body: Record<string, unknown>) {
