@@ -90,7 +90,9 @@ function FormsPage() {
       try {
         for (const form of localForms) {
           if (form.pendingDelete) {
-            await deleteForm({ data: { id: form.id } })
+            if (form.pendingAction !== 'create') {
+              await deleteForm({ data: { id: form.id } })
+            }
           } else if (form.pendingAction === 'update' && form.detailFields) {
             await updateForm({
               data: {

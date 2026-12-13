@@ -92,7 +92,9 @@ function FlowsPage() {
       try {
         for (const flow of localFlows) {
           if (flow.pendingDelete) {
-            await deleteFlow({ data: { id: flow.id } })
+            if (flow.pendingAction !== 'create') {
+              await deleteFlow({ data: { id: flow.id } })
+            }
           } else if (flow.pendingAction === 'update') {
             await updateFlow({
               data: {

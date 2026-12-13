@@ -82,7 +82,9 @@ function IdeasPage() {
       try {
         for (const idea of localIdeas) {
           if (idea.pendingDelete) {
-            await deleteIdea({ data: { id: idea.id } })
+            if (idea.pendingAction !== 'create') {
+              await deleteIdea({ data: { id: idea.id } })
+            }
           } else if (idea.pendingAction === 'update') {
             await updateIdea({
               data: {

@@ -101,7 +101,9 @@ function GoalsPage() {
       try {
         for (const goal of localGoals) {
           if (goal.pendingDelete) {
-            await deleteGoal({ data: { id: goal.id } })
+            if (goal.pendingAction !== 'create') {
+              await deleteGoal({ data: { id: goal.id } })
+            }
           } else if (goal.pendingAction === 'update') {
             await updateGoal({
               data: {

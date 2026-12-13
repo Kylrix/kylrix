@@ -84,7 +84,9 @@ function EventsPage() {
       try {
         for (const event of localEvents) {
           if (event.pendingDelete) {
-            await deleteEvent({ data: { id: event.id } })
+            if (event.pendingAction !== 'create') {
+              await deleteEvent({ data: { id: event.id } })
+            }
           } else if (event.pendingAction === 'update') {
             await updateEvent({
               data: {

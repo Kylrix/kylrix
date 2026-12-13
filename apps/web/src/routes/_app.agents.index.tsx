@@ -90,7 +90,9 @@ function AgentSessionsPage() {
       try {
         for (const session of localSessions) {
           if (session.pendingDelete) {
-            await deleteAgentSession({ data: { id: session.id } })
+            if (session.pendingAction !== 'create') {
+              await deleteAgentSession({ data: { id: session.id } })
+            }
           } else if (session.pendingAction === 'update') {
             await updateAgentSession({
               data: { id: session.id, title: session.title, isPinned: session.isPinned },
