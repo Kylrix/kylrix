@@ -6,6 +6,7 @@ import {
   FileText,
   Lock,
   Menu,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -29,6 +30,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Ideas', icon: FileText, exact: true },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
+  { to: '/chats', label: 'Chats', icon: MessageSquare },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },

@@ -145,6 +145,55 @@ export const formResponses = sqliteTable(
   (table) => [index('form_responses_form_idx').on(table.formId)],
 )
 
+export const conversations = sqliteTable(
+  'conversations',
+  {
+    id: text('id').primaryKey(),
+    creatorId: text('creator_id').notNull(),
+    type: text('type').notNull().default('direct'),
+    name: text('name'),
+    title: text('title'),
+    lastMessageId: text('last_message_id'),
+    lastMessageAt: text('last_message_at'),
+    lastMessageText: text('last_message_text'),
+    lastMessageSenderId: text('last_message_sender_id'),
+    participantCount: integer('participant_count').default(1),
+    isDeleted: integer('is_deleted', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('conversations_last_message_idx').on(table.lastMessageAt)],
+)
+
+export const conversationMembers = sqliteTable(
+  'conversation_members',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id').notNull(),
+    userId: text('user_id').notNull(),
+    role: text('role').default('member'),
+    joinedAt: integer('joined_at'),
+  },
+  (table) => [index('conversation_members_user_idx').on(table.userId)],
+)
+
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id').notNull(),
+    senderId: text('sender_id').notNull(),
+    type: text('type').notNull().default('text'),
+    content: text('content').default(''),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {

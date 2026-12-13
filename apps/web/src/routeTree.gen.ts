@@ -17,6 +17,8 @@ import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
+import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
@@ -61,6 +63,16 @@ const AppVaultRoute = AppVaultRouteImport.update({
   path: '/vault',
   getParentRoute: () => AppRoute,
 } as any)
+const AppChatsIndexRoute = AppChatsIndexRouteImport.update({
+  id: '/chats/',
+  path: '/chats/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatsIdRoute = AppChatsIdRouteImport.update({
+  id: '/chats/$id',
+  path: '/chats/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppIdeaIdRoute = AppIdeaIdRouteImport.update({
   id: '/idea/$id',
   path: '/idea/$id',
@@ -90,9 +102,11 @@ export interface FileRoutesByFullPath {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/chats/$id': typeof AppChatsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/chats/': typeof AppChatsIndexRoute
   '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
@@ -102,9 +116,11 @@ export interface FileRoutesByTo {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
+  '/chats/$id': typeof AppChatsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/chats': typeof AppChatsIndexRoute
   '/vault': typeof AppVaultIndexRoute
 }
 export interface FileRoutesById {
@@ -117,9 +133,11 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRouteTypes {
@@ -132,9 +150,11 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/vault'
+    | '/chats/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/chats/'
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -144,9 +164,11 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/'
+    | '/chats/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/chats'
     | '/vault'
   id:
     | '__root__'
@@ -158,9 +180,11 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/vault'
     | '/_app/'
+    | '/_app/chats/$id'
     | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/api/auth/$'
+    | '/_app/chats/'
     | '/_app/vault/'
   fileRoutesById: FileRoutesById
 }
@@ -228,6 +252,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/chats/': {
+      id: '/_app/chats/'
+      path: '/chats'
+      fullPath: '/chats/'
+      preLoaderRoute: typeof AppChatsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chats/$id': {
+      id: '/_app/chats/$id'
+      path: '/chats/$id'
+      fullPath: '/chats/$id'
+      preLoaderRoute: typeof AppChatsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/idea/$id': {
       id: '/_app/idea/$id'
       path: '/idea/$id'
@@ -280,7 +318,9 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppChatsIdRoute: typeof AppChatsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
+  AppChatsIndexRoute: typeof AppChatsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -290,7 +330,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppChatsIdRoute: AppChatsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
+  AppChatsIndexRoute: AppChatsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
