@@ -193,3 +193,133 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     })
   },
 )
+
+const VAULT_FIELD_KEYS = [
+  'username',
+  'password',
+  'url',
+  'notes',
+  'customFields',
+  'cardNumber',
+  'cardholderName',
+  'cardExpiry',
+  'cardCVV',
+  'cardPIN',
+] as const
+
+export const createVaultSecret = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      type: string
+      title: string
+      metadata?: string | null
+      fields?: Record<string, string | null>
+    }) => {
+      const fields: Partial<Record<(typeof VAULT_FIELD_KEYS)[number], string | null>> = {}
+      for (const key of VAULT_FIELD_KEYS) {
+        const value = input.fields?.[key]
+        if (typeof value === 'string' && value.length > 0) fields[key] = value
+      }
+      return {
+        type: String(input.type || 'login').slice(0, 40),
+        title: String(input.title).trim().slice(0, 200),
+        metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
+        fields,
+      }
+    },
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to save a vault item')
+    if (!data.title) throw new Error('Give the item a name')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+
+    await db.insert(vaultItems).values({
+      id,
+      userId,
+      title: data.title,
+      type: data.type,
+      encryptedData: data.fields.password ?? null,
+      iv: null,
+      metadata: data.metadata,
+      username: data.fields.username ?? null,
+      password: data.fields.password ?? null,
+      url: data.fields.url ?? null,
+      notes: data.fields.notes ?? null,
+      customFields: data.fields.customFields ?? null,
+      cardNumber: data.fields.cardNumber ?? null,
+      cardholderName: data.fields.cardholderName ?? null,
+      cardExpiry: data.fields.cardExpiry ?? null,
+      cardCVV: data.fields.cardCVV ?? null,
+      cardPIN: data.fields.cardPIN ?? null,
+      isTrashed: false,
+      isWorkspace: false,
+      workspaceId: null,
+      storageVersion: 2,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    return { id }
+  })
+
+export const deleteVaultSecret = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete a vault item')
+
+    await db
+      .update(vaultItems)
+      .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
+
+    return { id: data.id }
+  })
+
+export const createTotpSecret = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      account: string
+      encryptedSecret: string
+      metadata?: string | null
+    }) => ({
+      account: String(input.account).trim().slice(0, 200),
+      encryptedSecret: String(input.encryptedSecret),
+      metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to save an authenticator')
+    if (!data.account) throw new Error('Give the authenticator an account name')
+    if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    await db.insert(totpSecrets).values({
+      id,
+      userId,
+      account: data.account,
+      encryptedSecret: data.encryptedSecret,
+      metadata: data.metadata,
+      createdAt: now,
+    })
+
+    return { id }
+  })
+
+export const deleteTotpSecret = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete an authenticator')
+
+    await db
+      .delete(totpSecrets)
+      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
+
+    return { id: data.id }
+  })

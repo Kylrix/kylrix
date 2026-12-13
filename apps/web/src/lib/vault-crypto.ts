@@ -91,6 +91,68 @@ async function decryptBytes(
   return new Uint8Array(decrypted)
 }
 
+function bytesToBase64(bytes: Uint8Array<ArrayBuffer>): string {
+  let binary = ''
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte)
+  }
+  return btoa(binary)
+}
+
+async function encryptFieldWithKey(plaintext: string, key: CryptoKey): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(16))
+  const data = new TextEncoder().encode(plaintext)
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)
+  const combined = new Uint8Array(16 + encrypted.byteLength)
+  combined.set(iv, 0)
+  combined.set(new Uint8Array(encrypted), 16)
+  return bytesToBase64(combined)
+}
+
+async function resolveDek(
+  mekKey: CryptoKey,
+  existingWrappedDek?: string | null,
+): Promise<{ dekKey: CryptoKey; wrappedDek: string }> {
+  if (existingWrappedDek && existingWrappedDek.trim()) {
+    try {
+      const rawDek = await decryptBytes(existingWrappedDek.trim(), mekKey)
+      return {
+        dekKey: await importAesKey(rawDek, ['encrypt', 'decrypt']),
+        wrappedDek: existingWrappedDek.trim(),
+      }
+    } catch {
+      /* fall through to a fresh DEK */
+    }
+  }
+  const fresh = crypto.getRandomValues(new Uint8Array(32))
+  return {
+    dekKey: await importAesKey(fresh, ['encrypt', 'decrypt']),
+    wrappedDek: await encryptFieldWithKey(bytesToBase64(fresh), mekKey),
+  }
+}
+
+export async function sealFields(
+  input: Record<string, string | null | undefined>,
+  fields: readonly string[],
+  mekBytes: Uint8Array<ArrayBuffer>,
+  existingWrappedDek?: string | null,
+): Promise<{ encryptedFields: Record<string, string | null>; wrappedDek: string }> {
+  const mekKey = await importAesKey(mekBytes, ['encrypt', 'decrypt'])
+  const { dekKey, wrappedDek } = await resolveDek(mekKey, existingWrappedDek)
+
+  const encryptedFields: Record<string, string | null> = {}
+  for (const field of fields) {
+    const value = input[field]
+    if (value === undefined) continue
+    if (value === null || !value.trim()) {
+      encryptedFields[field] = null
+      continue
+    }
+    encryptedFields[field] = await encryptFieldWithKey(value, dekKey)
+  }
+  return { encryptedFields, wrappedDek }
+}
+
 async function decryptFieldWithKey(ciphertextBase64: string, key: CryptoKey): Promise<string> {
   const bytes = await decryptBytes(ciphertextBase64, key)
   return new TextDecoder().decode(bytes)

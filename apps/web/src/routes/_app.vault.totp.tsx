@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { Check, Copy, Lock, ShieldCheck } from 'lucide-react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { Check, Copy, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import { unsealFields } from '../lib/vault-crypto'
+import { sealFields, unsealFields } from '../lib/vault-crypto'
 import { generateTotp, secondsRemaining } from '../lib/totp'
 import { getCurrentSession } from '../server/session'
 import type { TotpSecretRow } from '../server/vault'
-import { getTotpSecrets, getVaultKeychain } from '../server/vault'
+import {
+  createTotpSecret,
+  deleteTotpSecret,
+  getTotpSecrets,
+  getVaultKeychain,
+} from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/totp')({
   loader: async () => {
@@ -29,10 +34,12 @@ function TotpCard({
   item,
   fields,
   now,
+  onDelete,
 }: {
   item: TotpSecretRow
   fields: UnsealedVaultItem | undefined
   now: number
+  onDelete: () => void
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -93,6 +100,16 @@ function TotpCard({
             {fields ? 'Unreadable' : 'Locked'}
           </span>
         )}
+        {fields && (
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label="Delete authenticator"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
       </div>
       {code && (
         <div className="mt-2 flex items-center gap-2">
@@ -111,9 +128,118 @@ function TotpCard({
   )
 }
 
+function NewTotp({ mek, onSaved }: { mek: Uint8Array<ArrayBuffer>; onSaved: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [issuer, setIssuer] = useState('')
+  const [accountName, setAccountName] = useState('')
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const inputClass =
+    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !secret.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const { encryptedFields, wrappedDek } = await sealFields(
+        { issuer, accountName, secretKey: secret.trim().replace(/\s+/g, '') },
+        TOTP_FIELDS,
+        mek,
+      )
+      await createTotpSecret({
+        data: {
+          account: issuer.trim() || accountName.trim() || 'Authenticator',
+          encryptedSecret: encryptedFields.secretKey ?? '',
+          metadata: JSON.stringify({
+            issuer: encryptedFields.issuer ?? null,
+            accountName: encryptedFields.accountName ?? null,
+            dek: wrappedDek,
+          }),
+        },
+      })
+      setIssuer('')
+      setAccountName('')
+      setSecret('')
+      setOpen(false)
+      onSaved()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+      >
+        <Plus size={15} />
+        Add authenticator
+      </button>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={(event) => void save(event)}
+      className="mb-4 flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+    >
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input
+          value={issuer}
+          onChange={(event) => setIssuer(event.target.value)}
+          placeholder="Service (e.g. GitHub)"
+          className={inputClass}
+        />
+        <input
+          value={accountName}
+          onChange={(event) => setAccountName(event.target.value)}
+          placeholder="Account name"
+          className={inputClass}
+        />
+        <input
+          value={secret}
+          onChange={(event) => setSecret(event.target.value)}
+          placeholder="Base32 secret"
+          autoComplete="off"
+          className={inputClass}
+        />
+      </div>
+      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+        Paste the setup key from the service. It is encrypted on this device before saving.
+      </p>
+      {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={busy || !secret.trim()}
+          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : 'Save authenticator'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function TotpPage() {
   const { signedIn, keychain, items } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const router = useRouter()
   const [mek, setMek] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
@@ -153,6 +279,11 @@ function TotpPage() {
   const lock = () => {
     setMek(null)
     setUnsealed({})
+  }
+
+  const removeItem = async (id: string) => {
+    await deleteTotpSecret({ data: { id } })
+    await router.invalidate()
   }
 
   const codes = useMemo(
@@ -216,9 +347,16 @@ function TotpPage() {
               <VaultUnlock keychain={keychain} onUnlock={setMek} />
             </div>
           )}
+          {mek && <NewTotp mek={mek} onSaved={() => void router.invalidate()} />}
           <ul className="flex flex-col gap-2">
             {codes.map(({ item, fields }) => (
-              <TotpCard key={item.id} item={item} fields={fields} now={now} />
+              <TotpCard
+                key={item.id}
+                item={item}
+                fields={fields}
+                now={now}
+                onDelete={() => void removeItem(item.id)}
+              />
             ))}
           </ul>
         </>

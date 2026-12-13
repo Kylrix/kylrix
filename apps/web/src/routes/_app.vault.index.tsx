@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { Check, Copy, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { Check, Copy, Eye, EyeOff, KeyRound, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { formatRelativeTime } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import { unsealVaultRow } from '../lib/vault-crypto'
+import { VAULT_ENCRYPTED_FIELDS, sealFields, unsealVaultRow } from '../lib/vault-crypto'
 import { getCurrentSession } from '../server/session'
 import type { VaultSecretRow } from '../server/vault'
-import { getVaultKeychain, getVaultSecrets } from '../server/vault'
+import { createVaultSecret, deleteVaultSecret, getVaultKeychain, getVaultSecrets } from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/')({
   loader: async () => {
@@ -110,7 +110,13 @@ function customFieldPairs(raw: string | null): { label: string; value: string }[
   return []
 }
 
-function VaultDetail({ unsealed }: { unsealed: UnsealedVaultItem }) {
+function VaultDetail({
+  unsealed,
+  onDelete,
+}: {
+  unsealed: UnsealedVaultItem
+  onDelete: () => void
+}) {
   const pairs = customFieldPairs(unsealed.customFields)
   return (
     <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] px-4 py-3">
@@ -145,13 +151,172 @@ function VaultDetail({ unsealed }: { unsealed: UnsealedVaultItem }) {
             No readable fields were found for this item.
           </p>
         )}
+      <div className="flex justify-end pt-1">
+        <button
+          type="button"
+          onClick={onDelete}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+        >
+          <Trash2 size={12} />
+          Move to trash
+        </button>
+      </div>
     </div>
+  )
+}
+
+const NEW_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
+
+function NewVaultItem({
+  mek,
+  onSaved,
+}: {
+  mek: Uint8Array<ArrayBuffer>
+  onSaved: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [type, setType] = useState<(typeof NEW_TYPES)[number]>('login')
+  const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [url, setUrl] = useState('')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const inputClass =
+    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !name.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const { encryptedFields, wrappedDek } = await sealFields(
+        { name, username, password, url, notes },
+        VAULT_ENCRYPTED_FIELDS,
+        mek,
+      )
+      await createVaultSecret({
+        data: {
+          type,
+          title: encryptedFields.name ?? name.trim(),
+          metadata: JSON.stringify({ itemType: type, dek: wrappedDek }),
+          fields: {
+            username: encryptedFields.username ?? null,
+            password: encryptedFields.password ?? null,
+            url: encryptedFields.url ?? null,
+            notes: encryptedFields.notes ?? null,
+          },
+        },
+      })
+      setName('')
+      setUsername('')
+      setPassword('')
+      setUrl('')
+      setNotes('')
+      setOpen(false)
+      onSaved()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the item')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+      >
+        <Plus size={15} />
+        Add item
+      </button>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={(event) => void save(event)}
+      className="mb-4 flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Item name"
+          className={inputClass}
+        />
+        <select
+          value={type}
+          onChange={(event) => setType(event.target.value as (typeof NEW_TYPES)[number])}
+          className={inputClass}
+        >
+          {NEW_TYPES.map((value) => (
+            <option key={value} value={value}>
+              {TYPE_LABELS[value] ?? value}
+            </option>
+          ))}
+        </select>
+        <input
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          placeholder="Username or email"
+          autoComplete="off"
+          className={inputClass}
+        />
+        <input
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Password or secret"
+          autoComplete="new-password"
+          className={inputClass}
+        />
+        <input
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          placeholder="Link (optional)"
+          className={inputClass}
+        />
+      </div>
+      <textarea
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder="Notes (optional)"
+        rows={2}
+        className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+      />
+      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+        Everything is encrypted on this device before it is saved.
+      </p>
+      {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={busy || !name.trim()}
+          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : 'Save item'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   )
 }
 
 function VaultPage() {
   const { signedIn, keychain, secrets } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const router = useRouter()
   const [mek, setMek] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
@@ -211,6 +376,11 @@ function VaultPage() {
     setExpandedId(null)
   }
 
+  const removeItem = async (id: string) => {
+    await deleteVaultSecret({ data: { id } })
+    await router.invalidate()
+  }
+
   return (
     <>
       <PageHeader
@@ -251,6 +421,7 @@ function VaultPage() {
       ) : (
         <>
           {!unlocked && <VaultUnlock keychain={keychain} onUnlock={setMek} />}
+          {mek && <NewVaultItem mek={mek} onSaved={() => void router.invalidate()} />}
 
           {scoped.length === 0 ? (
             <div className="mt-4">
@@ -331,7 +502,12 @@ function VaultPage() {
                           {unlocked && fields?.name ? 'Open' : 'Locked'}
                         </span>
                       </button>
-                      {isOpen && fields && <VaultDetail unsealed={fields} />}
+                      {isOpen && fields && (
+                        <VaultDetail
+                          unsealed={fields}
+                          onDelete={() => void removeItem(item.id)}
+                        />
+                      )}
                       {isOpen && !fields && (
                         <div className="border-t border-[var(--ob-border)] px-4 py-3">
                           <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
