@@ -16,13 +16,17 @@
     "deploy": "pnpm run build && wrangler deploy"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.30",
     "@kylrix/protocol": "workspace:*",
     "@kylrix/sdk": "workspace:*",
+    "@libsql/client": "^0.18.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.15",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-router-devtools": "1.167.5",
     "@tanstack/react-start": "1.170.1",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.91.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

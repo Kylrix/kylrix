@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useRouter } from '@tanstack/react-router'
+import { LogOut, UserRound } from 'lucide-react'
+import { authClient } from '../../lib/auth-client'
+import type { SessionUser } from '../../server/session'
+
+export function AccountMenu({ user }: { user: SessionUser | null }) {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  if (!user) {
+    return (
+      <Link
+        to="/sign-in"
+        className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+      >
+        Sign in
+      </Link>
+    )
+  }
+
+  const initial = (user.name || user.email).trim().charAt(0).toUpperCase()
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label="Account"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+      >
+        {initial || <UserRound size={16} />}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-1 shadow-xl"
+        >
+          <div className="px-3 py-2">
+            <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">{user.name}</p>
+            <p className="truncate text-xs text-[var(--ob-text-muted)]">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={async () => {
+              setOpen(false)
+              await authClient.signOut()
+              await router.invalidate()
+              await router.navigate({ to: '/sign-in' })
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+          >
+            <LogOut size={15} className="text-[var(--ob-text-muted)]" />
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -13,10 +13,11 @@ import {
   ShieldCheck,
   Sparkles,
   Target,
-  UserRound,
   X,
 } from 'lucide-react'
+import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
+import type { SessionUser } from '../../server/session'
 
 type NavItem = {
   to: string
@@ -110,7 +111,7 @@ function WorkspaceChip({ collapsed }: { collapsed: boolean }) {
   )
 }
 
-export function AppShell() {
+export function AppShell({ user }: { user: SessionUser | null }) {
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -210,13 +211,7 @@ export function AppShell() {
           <div className="flex-1 sm:hidden" />
           <div className="flex items-center gap-1.5">
             <ThemeMenu />
-            <button
-              type="button"
-              aria-label="Account"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              <UserRound size={16} />
-            </button>
+            <AccountMenu user={user} />
           </div>
         </header>
 

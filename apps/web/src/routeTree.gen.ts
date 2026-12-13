@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
@@ -18,9 +19,15 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -63,29 +70,39 @@ const AppVaultTotpRoute = AppVaultTotpRouteImport.update({
   path: '/totp',
   getParentRoute: () => AppVaultRoute,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRoute
   '/forms': typeof AppFormsRoute
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/vault/totp': typeof AppVaultTotpRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
+  '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRoute
   '/forms': typeof AppFormsRoute
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
   '/vault/totp': typeof AppVaultTotpRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/vault': typeof AppVaultIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRoute
   '/_app/forms': typeof AppFormsRoute
   '/_app/goals': typeof AppGoalsRoute
@@ -93,31 +110,37 @@ export interface FileRoutesById {
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/sign-in'
     | '/events'
     | '/forms'
     | '/goals'
     | '/settings'
     | '/vault'
     | '/vault/totp'
+    | '/api/auth/$'
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/sign-in'
     | '/events'
     | '/forms'
     | '/goals'
     | '/settings'
     | '/'
     | '/vault/totp'
+    | '/api/auth/$'
     | '/vault'
   id:
     | '__root__'
     | '/_app'
+    | '/sign-in'
     | '/_app/events'
     | '/_app/forms'
     | '/_app/goals'
@@ -125,11 +148,14 @@ export interface FileRouteTypes {
     | '/_app/vault'
     | '/_app/'
     | '/_app/vault/totp'
+    | '/api/auth/$'
     | '/_app/vault/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  SignInRoute: typeof SignInRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -139,6 +165,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -197,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultTotpRouteImport
       parentRoute: typeof AppVaultRoute
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -236,7 +276,18 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  SignInRoute: SignInRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
