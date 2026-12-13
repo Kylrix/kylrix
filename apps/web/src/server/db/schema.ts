@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
@@ -461,6 +461,45 @@ export const collaborators = sqliteTable(
     index('collaborators_resource_idx').on(table.resourceType, table.resourceId),
     index('collaborators_user_idx').on(table.userId),
   ],
+)
+
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    tier: text('tier').notNull().default('free'),
+    status: text('status').notNull().default('active'),
+    referralCode: text('referral_code'),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    currentPeriodEnd: text('current_period_end'),
+    plan: text('plan'),
+    seats: integer('seats').default(1),
+    currentPeriodStart: text('current_period_start'),
+  },
+  (table) => [index('subscriptions_user_idx').on(table.userId)],
+)
+
+export const billingTransactions = sqliteTable(
+  'billing_transactions',
+  {
+    id: text('id').primaryKey(),
+    paymentId: text('payment_id').notNull(),
+    userId: text('user_id').notNull(),
+    plan: text('plan').notNull(),
+    amountUsd: text('amount_usd').notNull(),
+    status: text('status').default('completed'),
+    provider: text('provider').default('crypto'),
+    couponId: text('coupon_id'),
+    metadata: text('metadata'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+    amount: real('amount'),
+    currency: text('currency'),
+  },
+  (table) => [index('billing_transactions_user_idx').on(table.userId)],
 )
 
 export const verification = sqliteTable(

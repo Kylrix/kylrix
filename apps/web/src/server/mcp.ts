@@ -1,4 +1,5 @@
 import {
+  apiBillingStatus,
   apiCreateAgentCheckpoint,
   apiCreateAgentSession,
   apiCreateEvent,
@@ -779,6 +780,14 @@ const TOOLS: ToolDef[] = [
         args.scopes,
         args.mode === 'replace' ? 'replace' : 'grant',
       ),
+  },
+  {
+    name: 'get_billing_status',
+    description: 'Show the subscription tier, expiry, and recent billing transactions.',
+    resource: 'billing',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiBillingStatus(auth.userId),
   },
   {
     name: 'list_tags',

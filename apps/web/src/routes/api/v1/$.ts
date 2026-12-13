@@ -59,6 +59,7 @@ import {
   apiListTotp,
   apiSyncHandshake,
   apiSyncAccount,
+  apiBillingStatus,
   apiListWorkspaceCollaborators,
   apiListWorkspaces,
   apiPostAgentMessage,
@@ -277,6 +278,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'identities' && !id && method === 'GET') {
       requireScope(auth, 'profile', 'read')
       return json(await apiListIdentities(auth.userId))
+    }
+
+    if (resource === 'billing' && id === 'status' && method === 'GET') {
+      requireScope(auth, 'billing', 'read')
+      return json(await apiBillingStatus(auth.userId))
     }
 
     if (resource === 'sync' && id === 'account' && method === 'POST') {
