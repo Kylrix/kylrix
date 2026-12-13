@@ -10,6 +10,7 @@ import type { Idea } from '../server/ideas'
 import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
 import { readCache } from '../lib/offline/store'
 import {
+  buildPendingIdeaDelete,
   buildPendingIdeaUpdate,
   deleteLocalIdea,
   getLocalIdea,
@@ -97,15 +98,19 @@ function IdeaDetailPage() {
       if (!local || state.cancelled) return
       syncing.current = true
       try {
-        await updateIdea({
-          data: {
-            id: local.id,
-            title: local.title,
-            content: local.content,
-            tags: local.tags,
-            isPinned: local.isPinned,
-          },
-        })
+        if (local.pendingDelete) {
+          await deleteIdea({ data: { id: local.id } })
+        } else {
+          await updateIdea({
+            data: {
+              id: local.id,
+              title: local.title,
+              content: local.content,
+              tags: local.tags,
+              isPinned: local.isPinned,
+            },
+          })
+        }
         await deleteLocalIdea(id)
         setPendingIdea(null)
         await router.invalidate()
@@ -353,8 +358,10 @@ function IdeaDetailPage() {
       await deleteLocalIdea(id)
       await router.invalidate()
       await navigate({ to: '/ideas' })
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not move the idea to trash')
+    } catch {
+      const pending = buildPendingIdeaDelete(pendingIdea ?? current)
+      await saveLocalIdea(pending)
+      await navigate({ to: '/ideas' })
     } finally {
       setBusy(false)
     }

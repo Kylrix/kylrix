@@ -7,7 +7,12 @@ import { IdeaComposer } from '../components/ideas/IdeaComposer'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
-import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import {
+  buildPendingIdeaDelete,
+  deleteLocalIdea,
+  listLocalIdeas,
+  saveLocalIdea,
+} from '../lib/offline/idea-store'
 import { readCache, writeCache } from '../lib/offline/store'
 import { useOnlineTick } from '../lib/offline/online'
 import type { LocalIdea } from '../lib/offline/idea-store'
@@ -75,7 +80,9 @@ function IdeasPage() {
       const pushed: string[] = []
       try {
         for (const idea of localIdeas) {
-          if (idea.pendingAction === 'update') {
+          if (idea.pendingDelete) {
+            await deleteIdea({ data: { id: idea.id } })
+          } else if (idea.pendingAction === 'update') {
             await updateIdea({
               data: {
                 id: idea.id,
@@ -107,19 +114,21 @@ function IdeasPage() {
 
   const allIdeas = useMemo<IdeaView[]>(() => {
     const localById = new Map(localIdeas.map((row) => [row.id, row]))
+    const deletedIds = new Set(localIdeas.filter((row) => row.pendingDelete).map((row) => row.id))
     const seen = new Set<string>()
     const merged: IdeaView[] = []
     for (const idea of ideas) {
+      if (deletedIds.has(idea.id)) continue
       seen.add(idea.id)
       merged.push(localById.get(idea.id) ?? idea)
     }
     for (const idea of cachedIdeas) {
-      if (seen.has(idea.id)) continue
+      if (seen.has(idea.id) || deletedIds.has(idea.id)) continue
       seen.add(idea.id)
       merged.push(localById.get(idea.id) ?? { ...idea, cachedOnly: true })
     }
     for (const idea of localIdeas) {
-      if (seen.has(idea.id)) continue
+      if (seen.has(idea.id) || idea.pendingDelete) continue
       seen.add(idea.id)
       merged.push(idea)
     }
@@ -158,12 +167,22 @@ function IdeasPage() {
   const remove = async (idea: IdeaView) => {
     setDeletingId(idea.id)
     try {
-      if (idea.localOnly) {
+      if (idea.localOnly && idea.pendingAction !== 'update') {
         await deleteLocalIdea(idea.id)
         setLocalIdeas((rows) => rows.filter((row) => row.id !== idea.id))
       } else {
-        await deleteIdea({ data: { id: idea.id } })
-        await router.invalidate()
+        try {
+          await deleteIdea({ data: { id: idea.id } })
+          await router.invalidate()
+        } catch {
+          const pending = buildPendingIdeaDelete(idea)
+          await saveLocalIdea(pending)
+          setLocalIdeas((rows) =>
+            rows.some((row) => row.id === idea.id)
+              ? rows.map((row) => (row.id === idea.id ? pending : row))
+              : [pending, ...rows],
+          )
+        }
       }
     } finally {
       setDeletingId(null)

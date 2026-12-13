@@ -213,7 +213,7 @@ function GoalsPage() {
   const remove = async (goal: GoalView) => {
     setBusyId(goal.id)
     try {
-      if (goal.localOnly) {
+      if (goal.localOnly && goal.pendingAction !== 'update') {
         await deleteLocalGoal(goal.id)
         setLocalGoals((rows) => rows.filter((row) => row.id !== goal.id))
       } else {

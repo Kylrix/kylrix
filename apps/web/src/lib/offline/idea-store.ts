@@ -4,6 +4,7 @@ import { createLocalStore } from './store'
 export type LocalIdea = Idea & {
   localOnly: true
   pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
 }
 
 const store = createLocalStore<LocalIdea>('ideas')
@@ -61,5 +62,14 @@ export function buildPendingIdeaUpdate(
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: 'update',
+  }
+}
+
+export function buildPendingIdeaDelete(idea: Idea): LocalIdea {
+  return {
+    ...idea,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingDelete: true,
   }
 }

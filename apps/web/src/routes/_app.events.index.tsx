@@ -173,7 +173,7 @@ function EventsPage() {
   const remove = async (event: EventView) => {
     setDeletingId(event.id)
     try {
-      if (event.localOnly) {
+      if (event.localOnly && event.pendingAction !== 'update') {
         await deleteLocalEvent(event.id)
         setLocalEvents((rows) => rows.filter((row) => row.id !== event.id))
       } else {
