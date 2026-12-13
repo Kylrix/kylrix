@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
+import { passkey } from '@better-auth/passkey'
 import { username } from 'better-auth/plugins'
 import { db, schema } from './db/client'
 
@@ -37,12 +38,16 @@ export const auth = betterAuth({
       session: schema.session,
       account: schema.account,
       verification: schema.verification,
+      passkey: schema.passkey,
     },
   }),
   plugins: [
     username({
       minUsernameLength: 3,
       maxUsernameLength: 32,
+    }),
+    passkey({
+      rpName: 'Kylrix',
     }),
   ],
 })

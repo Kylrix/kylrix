@@ -4,6 +4,7 @@ import {
   Check,
   CloudOff,
   Download,
+  Fingerprint,
   KeyRound,
   LogOut,
   Monitor,
@@ -1158,6 +1159,27 @@ function AccountSecurity() {
 
   const otherCount = sessions?.filter((session) => !session.isCurrent).length ?? 0
 
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null)
+
+  const addPasskey = async () => {
+    setError(null)
+    setPasskeyNotice(null)
+    setPasskeyBusy(true)
+    try {
+      const result = await authClient.passkey.addPasskey({ name: 'This device' })
+      if (result.error) {
+        setError(result.error.message || 'Could not add a passkey to this device')
+        return
+      }
+      setPasskeyNotice('Passkey added. Next time, continue with a passkey.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not add a passkey')
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
+
   return (
     <div className="mt-4 flex flex-col gap-4">
       <form onSubmit={(event) => void changePassword(event)} className="flex flex-col gap-2">
@@ -1211,6 +1233,29 @@ function AccountSecurity() {
           {notice && <span className="text-xs text-[var(--ob-success)]">{notice}</span>}
         </div>
       </form>
+
+      <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+          <Fingerprint size={12} />
+          Passkeys
+        </h3>
+        <p className="text-xs text-[var(--ob-text-muted)]">
+          Sign in with your face, fingerprint, or device PIN. No password to remember.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void addPasskey()}
+            disabled={passkeyBusy}
+            className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+          >
+            {passkeyBusy ? 'Waiting for your device…' : 'Add a passkey'}
+          </button>
+          {passkeyNotice && (
+            <span className="text-xs text-[var(--ob-success)]">{passkeyNotice}</span>
+          )}
+        </div>
+      </div>
 
       <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
         <div className="flex items-center justify-between gap-2">

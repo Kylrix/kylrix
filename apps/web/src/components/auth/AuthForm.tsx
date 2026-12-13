@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { KeyRound, Mail, UserRound } from 'lucide-react'
+import { Fingerprint, KeyRound, Mail, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 
 type Mode = 'signin' | 'signup'
@@ -14,6 +14,35 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false)
+
+  useEffect(() => {
+    setPasskeyAvailable(typeof window !== 'undefined' && 'PublicKeyCredential' in window)
+  }, [])
+
+  const signInWithPasskey = async () => {
+    setError(null)
+    setPasskeyBusy(true)
+    try {
+      const result = await authClient.signIn.passkey({ autoFill: false })
+      if (result.error) {
+        setError(
+          result.error.message ||
+            'That passkey did not work. Try again or sign in with your email.',
+        )
+        return
+      }
+      await router.invalidate()
+      onSuccess?.()
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Passkey sign-in did not complete.',
+      )
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -65,6 +94,25 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
           </button>
         ))}
       </div>
+
+      {mode === 'signin' && passkeyAvailable && (
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={signInWithPasskey}
+            disabled={passkeyBusy || busy}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-60"
+          >
+            <Fingerprint size={16} />
+            {passkeyBusy ? 'Waiting for your device…' : 'Continue with a passkey'}
+          </button>
+          <div className="my-4 flex items-center gap-3 text-[10px] font-medium uppercase tracking-wider text-[var(--ob-text-subtle)]">
+            <span className="h-px flex-1 bg-[var(--ob-border)]" />
+            or use email
+            <span className="h-px flex-1 bg-[var(--ob-border)]" />
+          </div>
+        </div>
+      )}
 
       <form onSubmit={submit} className="flex flex-col gap-3">
         {mode === 'signup' && (

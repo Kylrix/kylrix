@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.30",
+    "@better-auth/passkey": "^1.7.30",
     "@kylrix/protocol": "workspace:*",
     "@kylrix/sdk": "workspace:*",
     "@libsql/client": "^0.18.0",
