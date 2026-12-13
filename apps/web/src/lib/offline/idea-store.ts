@@ -1,65 +1,21 @@
 import type { Idea } from '../../server/ideas'
+import { createLocalStore } from './store'
 
 export type LocalIdea = Idea & { localOnly: true }
 
-const DB_NAME = 'kylrix-local'
-const DB_VERSION = 1
-const STORE = 'ideas'
-
-let dbPromise: Promise<IDBDatabase | null> | null = null
-
-function openDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null)
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
-        const db = request.result
-        if (!db.objectStoreNames.contains(STORE)) {
-          db.createObjectStore(STORE, { keyPath: 'id' })
-        }
-      }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-    })
-  }
-  return dbPromise
-}
+const store = createLocalStore<LocalIdea>('ideas')
 
 export async function listLocalIdeas(): Promise<LocalIdea[]> {
-  const db = await openDb()
-  if (!db) return []
-  return new Promise((resolve) => {
-    const tx = db.transaction(STORE, 'readonly')
-    const request = tx.objectStore(STORE).getAll()
-    request.onsuccess = () => {
-      const rows = request.result as LocalIdea[]
-      resolve(rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)))
-    }
-    request.onerror = () => resolve([])
-  })
+  const rows = await store.list()
+  return rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
 }
 
 export async function saveLocalIdea(idea: LocalIdea): Promise<void> {
-  const db = await openDb()
-  if (!db) return
-  await new Promise<void>((resolve) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).put(idea)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => resolve()
-  })
+  await store.save(idea)
 }
 
 export async function deleteLocalIdea(id: string): Promise<void> {
-  const db = await openDb()
-  if (!db) return
-  await new Promise<void>((resolve) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).delete(id)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => resolve()
-  })
+  await store.remove(id)
 }
 
 export function buildLocalIdea(input: { title?: string; content?: string; workspaceId?: string | null }): LocalIdea {

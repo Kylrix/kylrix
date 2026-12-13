@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { CalendarDays, MapPin, Plus, Trash2 } from 'lucide-react'
+import { CalendarDays, MapPin, Plus, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
-import { SignInButton } from '../components/auth/SignInButton'
 import { EventComposer } from '../components/events/EventComposer'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
+import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
+import type { LocalEvent } from '../lib/offline/event-store'
 import type { EventItem } from '../server/events'
-import { deleteEvent, listEvents } from '../server/events'
+import { createEvent, deleteEvent, listEvents } from '../server/events'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/')({
@@ -19,20 +21,73 @@ export const Route = createFileRoute('/_app/events/')({
   component: EventsPage,
 })
 
+type EventView = EventItem & { localOnly?: boolean }
+
 function EventsPage() {
   const { signedIn, events } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const syncing = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void listLocalEvents().then((rows) => {
+      if (!cancelled) setLocalEvents(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!signedIn || localEvents.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const event of localEvents) {
+          await createEvent({
+            data: {
+              title: event.title,
+              description: event.description,
+              location: event.location ?? '',
+              meetingUrl: event.meetingUrl ?? '',
+              startTime: event.startTime,
+              endTime: event.endTime,
+              workspaceId: active?.id ?? null,
+            },
+          })
+          await deleteLocalEvent(event.id)
+          pushed.push(event.id)
+        }
+        setLocalEvents((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalEvents((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [signedIn, localEvents, active, router])
+
+  const allEvents = useMemo<EventView[]>(() => {
+    const serverIds = new Set(events.map((event) => event.id))
+    return [...events, ...localEvents.filter((event) => !serverIds.has(event.id))]
+  }, [events, localEvents])
 
   const scoped = useMemo(
-    () => events.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
-    [events, active],
+    () => allEvents.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
+    [allEvents, active],
   )
 
   const groups = useMemo(() => {
-    const map = new Map<string, EventItem[]>()
+    const map = new Map<string, EventView[]>()
     for (const event of scoped) {
       const key = formatDayLabel(event.startTime)
       const list = map.get(key) ?? []
@@ -42,11 +97,16 @@ function EventsPage() {
     return Array.from(map.entries())
   }, [scoped])
 
-  const remove = async (event: EventItem) => {
+  const remove = async (event: EventView) => {
     setDeletingId(event.id)
     try {
-      await deleteEvent({ data: { id: event.id } })
-      await router.invalidate()
+      if (event.localOnly) {
+        await deleteLocalEvent(event.id)
+        setLocalEvents((rows) => rows.filter((row) => row.id !== event.id))
+      } else {
+        await deleteEvent({ data: { id: event.id } })
+        await router.invalidate()
+      }
     } finally {
       setDeletingId(null)
     }
@@ -62,33 +122,36 @@ function EventsPage() {
             : 'Keep dates, sessions, and reminders on the same timeline as the work.'
         }
         action={
-          signedIn ? (
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              New event
-            </button>
-          ) : undefined
+          <button
+            type="button"
+            onClick={() => setComposerOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            New event
+          </button>
         }
       />
 
-      {!signedIn ? (
-        <EmptyState
-          icon={<CalendarDays size={22} />}
-          title="Sign in to see your events"
-          description="Events are tied to your account so your timeline follows you across devices."
-          action={
-            <SignInButton />
-          }
-        />
-      ) : scoped.length === 0 ? (
+      {!signedIn && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Events save on this device first. Nothing is lost when the network drops.</span>
+          <button
+            type="button"
+            onClick={openLogin}
+            className="font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Sign in to sync
+          </button>
+        </div>
+      )}
+
+      {scoped.length === 0 ? (
         <EmptyState
           icon={<CalendarDays size={22} />}
           title="No events yet"
-          description="Events you schedule will appear here, in order of when they happen."
+          description="Schedule your first event. It is kept on this device and syncs when you sign in."
           action={
             <button
               type="button"
@@ -116,13 +179,19 @@ function EventsPage() {
                       {formatTimeLabel(event.startTime, event.isAllDay)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <Link
-                        to="/events/$id"
-                        params={{ id: event.id }}
-                        className="block truncate text-sm font-semibold text-[var(--ob-text-strong)] hover:underline"
-                      >
-                        {event.title}
-                      </Link>
+                      {event.localOnly ? (
+                        <p className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                          {event.title}
+                        </p>
+                      ) : (
+                        <Link
+                          to="/events/$id"
+                          params={{ id: event.id }}
+                          className="block truncate text-sm font-semibold text-[var(--ob-text-strong)] hover:underline"
+                        >
+                          {event.title}
+                        </Link>
+                      )}
                       {event.location && (
                         <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--ob-text-muted)]">
                           <MapPin size={11} className="shrink-0" />
@@ -135,6 +204,11 @@ function EventsPage() {
                         </p>
                       )}
                     </div>
+                    {event.localOnly && (
+                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                        On this device
+                      </span>
+                    )}
                     <button
                       type="button"
                       aria-label="Delete event"
@@ -156,6 +230,10 @@ function EventsPage() {
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         workspaceId={active?.id ?? null}
+        signedIn={signedIn}
+        onLocalSaved={(event) =>
+          setLocalEvents((rows) => [{ ...event, localOnly: true }, ...rows])
+        }
       />
     </>
   )

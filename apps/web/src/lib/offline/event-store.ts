@@ -1,0 +1,45 @@
+import type { EventItem } from '../../server/events'
+import { createLocalStore } from './store'
+
+export type LocalEvent = EventItem & { localOnly: true }
+
+const store = createLocalStore<LocalEvent>('events')
+
+export async function listLocalEvents(): Promise<LocalEvent[]> {
+  const rows = await store.list()
+  return rows.sort((a, b) => (a.startTime < b.startTime ? -1 : 1))
+}
+
+export async function saveLocalEvent(event: LocalEvent): Promise<void> {
+  await store.save(event)
+}
+
+export async function deleteLocalEvent(id: string): Promise<void> {
+  await store.remove(id)
+}
+
+export function buildLocalEvent(input: {
+  title: string
+  description?: string
+  location?: string
+  meetingUrl?: string
+  startTime: string
+  endTime: string
+  workspaceId?: string | null
+}): LocalEvent {
+  return {
+    id: crypto.randomUUID(),
+    title: input.title.trim().slice(0, 206),
+    description: String(input.description ?? '').slice(0, 20_000),
+    startTime: input.startTime,
+    endTime: input.endTime,
+    location: input.location?.trim() || null,
+    meetingUrl: input.meetingUrl?.trim() || null,
+    isAllDay: false,
+    isPublic: false,
+    workspaceId: input.workspaceId ?? null,
+    status: null,
+    createdAt: new Date().toISOString(),
+    localOnly: true,
+  }
+}

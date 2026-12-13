@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { FileSpreadsheet, Plus, Reply } from 'lucide-react'
+import { FileSpreadsheet, Plus, Reply, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
-import { SignInButton } from '../components/auth/SignInButton'
 import { FormComposer } from '../components/forms/FormComposer'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
+import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
+import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
-import { deleteForm, listForms } from '../server/forms'
+import { createForm, deleteForm, listForms } from '../server/forms'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
@@ -19,18 +21,73 @@ export const Route = createFileRoute('/_app/forms/')({
   component: FormsPage,
 })
 
+type FormView = Form & { localOnly?: boolean }
+
 function FormsPage() {
   const { signedIn, forms } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const [localForms, setLocalForms] = useState<LocalForm[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
+  const syncing = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void listLocalForms().then((rows) => {
+      if (!cancelled) setLocalForms(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!signedIn || localForms.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const form of localForms) {
+          await createForm({
+            data: {
+              title: form.title,
+              description: form.description,
+              fields: form.fields,
+              workspaceId: active?.id ?? null,
+            },
+          })
+          await deleteLocalForm(form.id)
+          pushed.push(form.id)
+        }
+        setLocalForms((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalForms((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [signedIn, localForms, active, router])
+
+  const allForms = useMemo<FormView[]>(() => {
+    const serverIds = new Set(forms.map((form) => form.id))
+    return [...forms, ...localForms.filter((form) => !serverIds.has(form.id))]
+  }, [forms, localForms])
 
   const scoped = useMemo(
-    () => forms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
-    [forms, active],
+    () => allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
+    [allForms, active],
   )
 
-  const remove = async (form: Form) => {
+  const remove = async (form: FormView) => {
+    if (form.localOnly) {
+      await deleteLocalForm(form.id)
+      setLocalForms((rows) => rows.filter((row) => row.id !== form.id))
+      return
+    }
     await deleteForm({ data: { id: form.id } })
     await router.invalidate()
   }
@@ -41,33 +98,36 @@ function FormsPage() {
         title="Forms"
         description="Ask the right questions and keep every response in one workspace."
         action={
-          signedIn ? (
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              New form
-            </button>
-          ) : undefined
+          <button
+            type="button"
+            onClick={() => setComposerOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            New form
+          </button>
         }
       />
 
-      {!signedIn ? (
-        <EmptyState
-          icon={<FileSpreadsheet size={22} />}
-          title="Sign in to see your forms"
-          description="Forms and their responses live in your account."
-          action={
-            <SignInButton />
-          }
-        />
-      ) : scoped.length === 0 ? (
+      {!signedIn && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Forms save on this device first. Nothing is lost when the network drops.</span>
+          <button
+            type="button"
+            onClick={openLogin}
+            className="font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Sign in to sync
+          </button>
+        </div>
+      )}
+
+      {scoped.length === 0 ? (
         <EmptyState
           icon={<FileSpreadsheet size={22} />}
           title="No forms yet"
-          description="Forms you build will show up here with their responses and live preview."
+          description="Build your first form. It is kept on this device and syncs when you sign in."
           action={
             <button
               type="button"
@@ -89,9 +149,13 @@ function FormsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">
-                      {encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
-                    </Link>
+                    {form.localOnly ? (
+                      <span>{encrypted ? 'Encrypted form' : form.title || 'Untitled form'}</span>
+                    ) : (
+                      <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">
+                        {encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
+                      </Link>
+                    )}
                   </h3>
                   <button
                     type="button"
@@ -128,6 +192,11 @@ function FormsPage() {
                     <Reply size={10} />
                     {form.responseCount}
                   </span>
+                  {form.localOnly && (
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      On this device
+                    </span>
+                  )}
                   <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
                     {formatRelativeTime(form.updatedAt)}
                   </span>
@@ -142,6 +211,8 @@ function FormsPage() {
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         workspaceId={active?.id ?? null}
+        signedIn={signedIn}
+        onLocalSaved={(form) => setLocalForms((rows) => [form, ...rows])}
       />
     </>
   )

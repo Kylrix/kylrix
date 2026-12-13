@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { createGoal } from '../../server/goals'
+import type { Goal } from '../../server/goals'
+import { buildLocalGoal, saveLocalGoal } from '../../lib/offline/goal-store'
 
 export function GoalComposer({
   open,
   onClose,
   workspaceId,
+  signedIn,
+  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
+  signedIn: boolean
+  onLocalSaved?: (goal: Goal) => void
 }) {
   const router = useRouter()
   const [title, setTitle] = useState('')
@@ -37,8 +43,14 @@ export function GoalComposer({
     setError(null)
     setBusy(true)
     try {
-      await createGoal({ data: { title, description, priority, dueDate: dueDate || null, workspaceId } })
-      await router.invalidate()
+      if (!signedIn) {
+        const goal = buildLocalGoal({ title, description, priority, dueDate: dueDate || null, workspaceId })
+        await saveLocalGoal(goal)
+        onLocalSaved?.(goal)
+      } else {
+        await createGoal({ data: { title, description, priority, dueDate: dueDate || null, workspaceId } })
+        await router.invalidate()
+      }
       setTitle('')
       setDescription('')
       setPriority('medium')
@@ -120,6 +132,12 @@ export function GoalComposer({
             />
           </label>
         </div>
+
+        {!signedIn && (
+          <p className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
+            This goal saves on this device first. Sign in whenever you want it to sync everywhere.
+          </p>
+        )}
 
         {error && (
           <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">

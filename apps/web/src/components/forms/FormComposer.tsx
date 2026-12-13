@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { createForm } from '../../server/forms'
+import { buildLocalForm, saveLocalForm } from '../../lib/offline/form-store'
+import type { LocalForm } from '../../lib/offline/form-store'
 
 export function FormComposer({
   open,
   onClose,
   workspaceId,
+  signedIn,
+  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
+  signedIn: boolean
+  onLocalSaved?: (form: LocalForm) => void
 }) {
   const router = useRouter()
   const [title, setTitle] = useState('')
@@ -41,8 +47,14 @@ export function FormComposer({
     setError(null)
     setBusy(true)
     try {
-      await createForm({ data: { title, description, fields, workspaceId } })
-      await router.invalidate()
+      if (!signedIn) {
+        const saved = buildLocalForm({ title, description, fields, workspaceId })
+        await saveLocalForm(saved)
+        onLocalSaved?.(saved)
+      } else {
+        await createForm({ data: { title, description, fields, workspaceId } })
+        await router.invalidate()
+      }
       setTitle('')
       setDescription('')
       setQuestions('')
@@ -106,6 +118,12 @@ export function FormComposer({
           {fields.length} {fields.length === 1 ? 'question' : 'questions'} · the form starts as a
           draft you can publish later.
         </p>
+
+        {!signedIn && (
+          <p className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
+            This form saves on this device first. Sign in whenever you want it to sync everywhere.
+          </p>
+        )}
 
         {error && (
           <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">

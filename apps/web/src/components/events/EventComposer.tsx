@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { createEvent } from '../../server/events'
+import type { EventItem } from '../../server/events'
+import { buildLocalEvent, saveLocalEvent } from '../../lib/offline/event-store'
 
 function defaultStart(): string {
   const date = new Date()
@@ -23,10 +25,14 @@ export function EventComposer({
   open,
   onClose,
   workspaceId,
+  signedIn,
+  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
+  signedIn: boolean
+  onLocalSaved?: (event: EventItem) => void
 }) {
   const router = useRouter()
   const [title, setTitle] = useState('')
@@ -55,18 +61,34 @@ export function EventComposer({
     setError(null)
     setBusy(true)
     try {
-      await createEvent({
-        data: {
+      const start = new Date(startTime).toISOString()
+      const end = new Date(endTime || startTime).toISOString()
+      if (!signedIn) {
+        const saved = buildLocalEvent({
           title,
           description,
           location,
           meetingUrl,
-          startTime: new Date(startTime).toISOString(),
-          endTime: new Date(endTime || startTime).toISOString(),
+          startTime: start,
+          endTime: end,
           workspaceId,
-        },
-      })
-      await router.invalidate()
+        })
+        await saveLocalEvent(saved)
+        onLocalSaved?.(saved)
+      } else {
+        await createEvent({
+          data: {
+            title,
+            description,
+            location,
+            meetingUrl,
+            startTime: start,
+            endTime: end,
+            workspaceId,
+          },
+        })
+        await router.invalidate()
+      }
       setTitle('')
       setDescription('')
       setLocation('')
@@ -161,6 +183,12 @@ export function EventComposer({
           rows={3}
           className="mt-3 resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm leading-6 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
         />
+
+        {!signedIn && (
+          <p className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
+            This event saves on this device first. Sign in whenever you want it to sync everywhere.
+          </p>
+        )}
 
         {error && (
           <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
