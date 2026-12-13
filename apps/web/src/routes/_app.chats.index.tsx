@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { MessageSquare, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -23,6 +23,40 @@ function ChatsPage() {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const signature = conversations
+    .map((conversation) => `${conversation.id}:${conversation.lastMessageAt ?? ''}`)
+    .join('|')
+  const signatureRef = useRef(signature)
+  signatureRef.current = signature
+
+  useEffect(() => {
+    if (!signedIn) return
+    const tick = async () => {
+      if (document.hidden) return
+      try {
+        const latest = await listConversations()
+        const next = latest
+          .map((conversation) => `${conversation.id}:${conversation.lastMessageAt ?? ''}`)
+          .join('|')
+        if (next !== signatureRef.current) {
+          signatureRef.current = next
+          await router.invalidate()
+        }
+      } catch {
+        // keep polling; the next tick retries
+      }
+    }
+    const interval = window.setInterval(() => void tick(), 15_000)
+    const onVisible = () => void tick()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [signedIn, router])
 
   const startChat = async (event: React.FormEvent) => {
     event.preventDefault()
