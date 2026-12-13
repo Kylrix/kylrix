@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CheckCircle2, Clock, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
+import { CheckCircle2, Clock, Heart, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { getBillingStatus } from '../server/billing'
@@ -12,6 +12,9 @@ const MAX_POLLS = 24
 
 export const Route = createFileRoute('/billing/success')({
   head: () => ({ meta: [{ title: 'Subscription · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    sponsor: search.sponsor === '1',
+  }),
   loader: async () => {
     const user = await getCurrentSession()
     if (!user) return { signedIn: false, status: null as BillingStatus | null }
@@ -23,6 +26,7 @@ export const Route = createFileRoute('/billing/success')({
 
 function BillingSuccessPage() {
   const { signedIn, status: initialStatus } = Route.useLoaderData()
+  const { sponsor } = Route.useSearch()
   const [status, setStatus] = useState<BillingStatus | null>(initialStatus)
   const [checking, setChecking] = useState(false)
   const polls = useRef(0)
@@ -34,7 +38,7 @@ function BillingSuccessPage() {
   }
 
   useEffect(() => {
-    if (!signedIn || status?.active) return
+    if (sponsor || !signedIn || status?.active) return
     let cancelled = false
     const timer = setInterval(() => {
       polls.current += 1
@@ -52,7 +56,7 @@ function BillingSuccessPage() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [signedIn, status?.active])
+  }, [sponsor, signedIn, status?.active])
 
   const onCheck = async () => {
     setChecking(true)
@@ -75,7 +79,34 @@ function BillingSuccessPage() {
       </header>
 
       <main className="mx-auto w-full max-w-lg px-4 py-12 sm:px-6">
-        {!signedIn ? (
+        {sponsor ? (
+          <Section>
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-[var(--ob-primary)]">
+              <Heart size={28} />
+            </div>
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+              Thank you for sponsoring
+            </h1>
+            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+              Your contribution funds open-source development and independent infrastructure. If you
+              signed in before paying, your sponsor badge is now attached to your profile.
+            </p>
+            <div className="mt-6 space-y-2">
+              <Link
+                to="/sponsor"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+              >
+                Back to sponsors
+              </Link>
+              <Link
+                to="/app"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+              >
+                Open workspace
+              </Link>
+            </div>
+          </Section>
+        ) : !signedIn ? (
           <Section>
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]">
               <ShieldCheck size={24} />
