@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { conversationMembers, conversations, messages } from './db/schema'
+import { conversationMembers, conversations, inboxChannels, messages } from './db/schema'
 import { createNotification } from './notifications'
 
 export type Conversation = {
@@ -25,9 +25,44 @@ export type ChatMessage = {
   mine: boolean
 }
 
+export type ChatChannel = {
+  id: string
+  name: string
+  slug: string
+  kind: string
+  position: number
+}
+
+export type ChatInfo = {
+  id: string
+  name: string
+  type: string
+  participantCount: number
+}
+
 const LIST_LIMIT = 200
 const MESSAGE_LIMIT = 200
 const MAX_MESSAGE_LENGTH = 20_000
+const RESERVED_CHANNEL_SLUGS = new Set(['general', 'new', 'all'])
+
+function slugifyChannelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+}
+
+function channelView(row: typeof inboxChannels.$inferSelect): ChatChannel {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    kind: row.kind || 'custom',
+    position: Number(row.position) || 0,
+  }
+}
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -99,14 +134,166 @@ export const listConversations = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const listChatMessages = createServerFn({ method: 'GET' })
+export const getChatInfo = createServerFn({ method: 'GET' })
   .validator((input: { conversationId: string }) => ({
     conversationId: String(input.conversationId),
+  }))
+  .handler(async ({ data }): Promise<ChatInfo | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+    if (!(await canAccessConversation(userId, data.conversationId))) return null
+    const row = (
+      await db
+        .select({
+          id: conversations.id,
+          name: conversations.name,
+          title: conversations.title,
+          type: conversations.type,
+          participantCount: conversations.participantCount,
+        })
+        .from(conversations)
+        .where(and(eq(conversations.id, data.conversationId), eq(conversations.isDeleted, false)))
+        .limit(1)
+    ).at(0)
+    if (!row) return null
+    return {
+      id: row.id,
+      name: row.title || row.name || (row.type === 'group' ? 'Group chat' : 'Direct chat'),
+      type: row.type,
+      participantCount: row.participantCount ?? 1,
+    }
+  })
+
+export const listChatChannels = createServerFn({ method: 'GET' })
+  .validator((input: { conversationId: string }) => ({
+    conversationId: String(input.conversationId),
+  }))
+  .handler(async ({ data }): Promise<ChatChannel[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    if (!(await canAccessConversation(userId, data.conversationId))) return []
+    const rows = await db
+      .select()
+      .from(inboxChannels)
+      .where(eq(inboxChannels.conversationId, data.conversationId))
+      .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+    return rows.map((row) => channelView(row))
+  })
+
+export const createChatChannel = createServerFn({ method: 'POST' })
+  .validator((input: { conversationId: string; name?: string }) => ({
+    conversationId: String(input.conversationId),
+    name: String(input.name ?? '')
+      .trim()
+      .slice(0, 60),
+  }))
+  .handler(async ({ data }): Promise<ChatChannel> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to add a channel')
+    if (!(await canAccessConversation(userId, data.conversationId))) {
+      throw new Error('You do not have access to this chat')
+    }
+    const conversation = (
+      await db
+        .select({ type: conversations.type })
+        .from(conversations)
+        .where(and(eq(conversations.id, data.conversationId), eq(conversations.isDeleted, false)))
+        .limit(1)
+    ).at(0)
+    if (!conversation) throw new Error('Chat not found')
+    if (conversation.type === 'direct') throw new Error('Direct chats do not support channels')
+
+    const name = data.name.trim()
+    if (!name) throw new Error('Channel name is required')
+    if (name.length > 40) throw new Error('Channel name must be 40 characters or fewer')
+    const slug = slugifyChannelName(name)
+    if (!slug) throw new Error('Use letters or numbers for the channel name')
+    if (RESERVED_CHANNEL_SLUGS.has(slug)) throw new Error('That channel name is reserved')
+
+    const siblings = await db
+      .select({ id: inboxChannels.id, slug: inboxChannels.slug })
+      .from(inboxChannels)
+      .where(eq(inboxChannels.conversationId, data.conversationId))
+    if (siblings.some((row) => row.slug === slug)) throw new Error('Channel already exists')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    await db.insert(inboxChannels).values({
+      id,
+      conversationId: data.conversationId,
+      name,
+      slug,
+      kind: 'custom',
+      createdBy: userId,
+      position: siblings.length + 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    return {
+      id,
+      name,
+      slug,
+      kind: 'custom',
+      position: siblings.length + 1,
+    }
+  })
+
+export const deleteChatChannel = createServerFn({ method: 'POST' })
+  .validator((input: { conversationId: string; channelId: string }) => ({
+    conversationId: String(input.conversationId),
+    channelId: String(input.channelId),
+  }))
+  .handler(async ({ data }): Promise<{ success: true; channelId: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to remove a channel')
+    if (!(await canAccessConversation(userId, data.conversationId))) {
+      throw new Error('You do not have access to this chat')
+    }
+    const existing = await db
+      .select({ id: inboxChannels.id })
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.id, data.channelId),
+          eq(inboxChannels.conversationId, data.conversationId),
+        ),
+      )
+      .limit(1)
+    if (existing.length === 0) throw new Error('Channel not found')
+
+    await db
+      .update(messages)
+      .set({ channelId: null })
+      .where(
+        and(
+          eq(messages.conversationId, data.conversationId),
+          eq(messages.channelId, data.channelId),
+        ),
+      )
+    await db
+      .delete(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.id, data.channelId),
+          eq(inboxChannels.conversationId, data.conversationId),
+        ),
+      )
+    return { success: true, channelId: data.channelId }
+  })
+
+export const listChatMessages = createServerFn({ method: 'GET' })
+  .validator((input: { conversationId: string; channelId?: string | null }) => ({
+    conversationId: String(input.conversationId),
+    channelId: input.channelId ? String(input.channelId) : null,
   }))
   .handler(async ({ data }): Promise<ChatMessage[]> => {
     const userId = await currentUserId()
     if (!userId) return []
     if (!(await canAccessConversation(userId, data.conversationId))) return []
+
+    const channelFilter = data.channelId
+      ? eq(messages.channelId, data.channelId)
+      : isNull(messages.channelId)
 
     const rows = await db
       .select({
@@ -117,7 +304,7 @@ export const listChatMessages = createServerFn({ method: 'GET' })
         createdAt: messages.createdAt,
       })
       .from(messages)
-      .where(eq(messages.conversationId, data.conversationId))
+      .where(and(eq(messages.conversationId, data.conversationId), channelFilter))
       .orderBy(desc(messages.createdAt))
       .limit(MESSAGE_LIMIT)
 
@@ -134,8 +321,9 @@ export const listChatMessages = createServerFn({ method: 'GET' })
   })
 
 export const createConversation = createServerFn({ method: 'POST' })
-  .validator((input: { name?: string }) => ({
+  .validator((input: { name?: string; type?: string }) => ({
     name: String(input.name ?? '').trim().slice(0, 120),
+    type: input.type === 'group' ? ('group' as const) : ('direct' as const),
   }))
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
@@ -148,7 +336,7 @@ export const createConversation = createServerFn({ method: 'POST' })
     await db.insert(conversations).values({
       id,
       creatorId: userId,
-      type: 'direct',
+      type: data.type,
       name,
       participantCount: 1,
       createdAt: now,
@@ -237,11 +425,12 @@ export async function sendChatMessageCore(
 }
 
 export const sendChatMessage = createServerFn({ method: 'POST' })
-  .validator((input: { conversationId: string; content?: string }) => ({
+  .validator((input: { conversationId: string; content?: string; channelId?: string | null }) => ({
     conversationId: String(input.conversationId),
     content: String(input.content ?? '')
       .trim()
       .slice(0, MAX_MESSAGE_LENGTH),
+    channelId: input.channelId ? String(input.channelId) : null,
   }))
   .handler(async ({ data }) => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -252,5 +441,6 @@ export const sendChatMessage = createServerFn({ method: 'POST' })
       data.conversationId,
       data.content,
       session.user.name,
+      data.channelId,
     )
   })

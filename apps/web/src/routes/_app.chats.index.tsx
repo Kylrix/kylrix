@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { MessageSquare, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -22,6 +22,7 @@ function ChatsPage() {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
+  const [newType, setNewType] = useState<'direct' | 'group'>('direct')
   const [busy, setBusy] = useState(false)
 
   const signature = conversations
@@ -63,9 +64,10 @@ function ChatsPage() {
     if (busy) return
     setBusy(true)
     try {
-      const { id } = await createConversation({ data: { name: newName } })
+      const { id } = await createConversation({ data: { name: newName, type: newType } })
       setCreating(false)
       setNewName('')
+      setNewType('direct')
       await router.invalidate()
       await router.navigate({ to: '/chats/$id', params: { id } })
     } finally {
@@ -157,11 +159,15 @@ function ChatsPage() {
                     <span className="text-[11px] text-[var(--ob-text-subtle)]">
                       {formatRelativeTime(conversation.lastMessageAt)}
                     </span>
-                    {conversation.participantCount > 1 && (
+                    {conversation.type === 'group' ? (
+                      <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                        Channels
+                      </span>
+                    ) : conversation.participantCount > 1 ? (
                       <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
                         {conversation.participantCount} people
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </Link>
               </li>
@@ -187,6 +193,22 @@ function ChatsPage() {
             <h2 className="mb-3 text-base font-semibold text-[var(--ob-text-strong)]">
               Start a chat
             </h2>
+            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-1">
+              {(['direct', 'group'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setNewType(value)}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    newType === value
+                      ? 'bg-[var(--ob-surface-raised)] text-[var(--ob-text-strong)] shadow-sm'
+                      : 'text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]'
+                  }`}
+                >
+                  {value === 'direct' ? 'Direct' : 'Group'}
+                </button>
+              ))}
+            </div>
             <input
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
@@ -196,7 +218,9 @@ function ChatsPage() {
               className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
             />
             <p className="mt-1.5 text-[11px] text-[var(--ob-text-subtle)]">
-              A private conversation that only you can see for now.
+              {newType === 'group'
+                ? 'Channels let you split topics: general, decisions, links.'
+                : 'A private one-to-one conversation.'}
             </p>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
