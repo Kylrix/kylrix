@@ -1,4 +1,4 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
@@ -39,7 +39,43 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: NotFoundPage,
+  errorComponent: RootErrorPage,
 })
+
+function NotFoundPage() {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--ob-canvas)] px-6 text-center text-[var(--ob-text)]">
+      <p className="text-5xl font-bold tracking-tight text-[var(--ob-text-strong)]">404</p>
+      <p className="text-sm text-[var(--ob-text-muted)]">
+        That page does not exist or has moved.
+      </p>
+      <Link
+        to="/"
+        className="mt-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+      >
+        Back to Kylrix
+      </Link>
+    </div>
+  )
+}
+
+function RootErrorPage({ error }: { error: Error }) {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--ob-canvas)] px-6 text-center text-[var(--ob-text)]">
+      <p className="text-lg font-semibold text-[var(--ob-text-strong)]">Something went wrong</p>
+      <p className="max-w-md text-sm text-[var(--ob-text-muted)]">
+        {error.message || 'An unexpected error occurred. Please try again.'}
+      </p>
+      <Link
+        to="/"
+        className="mt-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+      >
+        Back to Kylrix
+      </Link>
+    </div>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
