@@ -3,6 +3,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { FileText, Lock, Pin, Plus, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
+import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import type { Idea } from '../server/ideas'
 import { deleteIdea, listIdeas } from '../server/ideas'
@@ -19,25 +20,34 @@ export const Route = createFileRoute('/_app/')({
 
 function IdeasPage() {
   const { signedIn, ideas } = Route.useLoaderData()
+  const { active } = useWorkspace()
   const router = useRouter()
   const [composerOpen, setComposerOpen] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
+  const scoped = useMemo(
+    () =>
+      ideas.filter((idea) =>
+        active ? idea.workspaceId === active.id : !idea.workspaceId,
+      ),
+    [ideas, active],
+  )
+
   const tags = useMemo(() => {
     const seen = new Set<string>()
-    for (const idea of ideas) {
+    for (const idea of scoped) {
       for (const tag of idea.tags) {
         seen.add(tag)
         if (seen.size >= 16) break
       }
     }
     return Array.from(seen)
-  }, [ideas])
+  }, [scoped])
 
   const visible = useMemo(
-    () => (selectedTag ? ideas.filter((idea) => idea.tags.includes(selectedTag)) : ideas),
-    [ideas, selectedTag],
+    () => (selectedTag ? scoped.filter((idea) => idea.tags.includes(selectedTag)) : scoped),
+    [scoped, selectedTag],
   )
 
   const pinned = visible.filter((idea) => idea.isPinned)
@@ -57,7 +67,11 @@ function IdeasPage() {
     <>
       <PageHeader
         title="Ideas"
-        description="Capture thoughts, drafts, and decisions while they are still warm."
+        description={
+          active
+            ? `Capture thoughts in ${active.name}, while they are still warm.`
+            : 'Capture thoughts, drafts, and decisions while they are still warm.'
+        }
         action={
           signedIn ? (
             <button
@@ -91,15 +105,15 @@ function IdeasPage() {
           {tags.length > 0 && (
             <div className="mb-5 flex flex-wrap items-center gap-2">
               {tags.map((tag) => {
-                const active = selectedTag === tag
+                const isActive = selectedTag === tag
                 return (
                   <button
                     key={tag}
                     type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedTag(active ? null : tag)}
+                    aria-pressed={isActive}
+                    onClick={() => setSelectedTag(isActive ? null : tag)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                      active
+                      isActive
                         ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
                         : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
                     }`}
@@ -183,7 +197,11 @@ function IdeasPage() {
         </>
       )}
 
-      <IdeaComposer open={composerOpen} onClose={() => setComposerOpen(false)} />
+      <IdeaComposer
+        open={composerOpen}
+        onClose={() => setComposerOpen(false)}
+        workspaceId={active?.id ?? null}
+      />
     </>
   )
 }

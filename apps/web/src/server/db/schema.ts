@@ -80,6 +80,45 @@ export const ideas = sqliteTable(
   (table) => [index('ideas_user_updated_idx').on(table.userId, table.updatedAt)],
 )
 
+export const workspaces = sqliteTable('workspaces', {
+  id: text('id').primaryKey(),
+  creatorId: text('creator_id').notNull(),
+  ownerId: text('owner_id'),
+  name: text('name').notNull(),
+  description: text('description').default(''),
+  slug: text('slug'),
+  isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+  isAgentic: integer('is_agentic', { mode: 'boolean' }).default(false),
+  isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const workspaceMembers = sqliteTable(
+  'workspace_members',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    userId: text('user_id').notNull(),
+    role: text('role').notNull().default('member'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('workspace_members_user_idx').on(table.userId)],
+)
+
+export const workspaceObjects = sqliteTable(
+  'workspace_objects',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    entityKind: text('entity_kind').notNull(),
+    entityId: text('entity_id').notNull(),
+    userId: text('user_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('workspace_objects_entity_idx').on(table.entityKind, table.entityId)],
+)
+
 export const verification = sqliteTable(
   'verification',
   {

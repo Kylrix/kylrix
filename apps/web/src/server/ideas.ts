@@ -3,7 +3,8 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { ideas } from './db/schema'
+import { ideas, workspaceObjects } from './db/schema'
+import { canWriteToWorkspace } from './workspaces'
 
 export type Idea = {
   id: string
@@ -75,14 +76,19 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
 })
 
 export const createIdea = createServerFn({ method: 'POST' })
-  .validator((input: { title?: string; content?: string }) => ({
+  .validator((input: { title?: string; content?: string; workspaceId?: string | null }) => ({
     title: String(input.title ?? '').trim().slice(0, 206),
     content: String(input.content ?? '').slice(0, 200_000),
+    workspaceId: input.workspaceId ? String(input.workspaceId) : null,
   }))
   .handler(async ({ data }): Promise<Idea> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create an idea')
     if (!data.title && !data.content.trim()) throw new Error('Add a title or some content first')
+
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
 
     const now = new Date().toISOString()
     const title = data.title || data.content.trim().split('\n')[0].slice(0, 206)
@@ -93,9 +99,22 @@ export const createIdea = createServerFn({ method: 'POST' })
       userId,
       title,
       content: data.content,
+      isWorkspace: Boolean(data.workspaceId),
+      workspaceId: data.workspaceId,
       createdAt: now,
       updatedAt: now,
     })
+
+    if (data.workspaceId) {
+      await db.insert(workspaceObjects).values({
+        id: crypto.randomUUID(),
+        workspaceId: data.workspaceId,
+        entityKind: 'note',
+        entityId: id,
+        userId,
+        createdAt: now,
+      })
+    }
 
     return {
       id,
@@ -106,7 +125,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       isPinned: false,
       isLocked: false,
       isEncrypted: false,
-      workspaceId: null,
+      workspaceId: data.workspaceId,
       createdAt: now,
       updatedAt: now,
     }

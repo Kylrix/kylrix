@@ -3,7 +3,15 @@ import { useRouter } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { createIdea } from '../../server/ideas'
 
-export function IdeaComposer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function IdeaComposer({
+  open,
+  onClose,
+  workspaceId,
+}: {
+  open: boolean
+  onClose: () => void
+  workspaceId: string | null
+}) {
   const router = useRouter()
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -27,7 +35,7 @@ export function IdeaComposer({ open, onClose }: { open: boolean; onClose: () => 
     setError(null)
     setBusy(true)
     try {
-      await createIdea({ data: { title, content } })
+      await createIdea({ data: { title, content, workspaceId } })
       await router.invalidate()
       setTitle('')
       setContent('')

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet } from '@tanstack/react-router'
 import {
   CalendarDays,
-  ChevronDown,
   FileSpreadsheet,
   FileText,
   Lock,
@@ -11,12 +10,13 @@ import {
   PanelLeftOpen,
   Settings,
   ShieldCheck,
-  Sparkles,
   Target,
   X,
 } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
+import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
+import { useWorkspace } from '../workspace/WorkspaceProvider'
 import type { SessionUser } from '../../server/session'
 
 type NavItem = {
@@ -83,35 +83,8 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   )
 }
 
-function WorkspaceChip({ collapsed }: { collapsed: boolean }) {
-  return (
-    <button
-      type="button"
-      className={`flex w-full items-center gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)] ${
-        collapsed ? 'justify-center px-0' : ''
-      }`}
-    >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-primary)]/15 text-[var(--ob-primary)]">
-        <Sparkles size={15} />
-      </span>
-      {!collapsed && (
-        <>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-medium tracking-wider uppercase text-[var(--ob-text-subtle)]">
-              Workspace
-            </span>
-            <span className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-              Personal
-            </span>
-          </span>
-          <ChevronDown size={14} className="text-[var(--ob-text-subtle)]" />
-        </>
-      )}
-    </button>
-  )
-}
-
 export function AppShell({ user }: { user: SessionUser | null }) {
+  const { active } = useWorkspace()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -143,7 +116,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
         </div>
 
         <div className="pb-3">
-          <WorkspaceChip collapsed={collapsed} />
+          <WorkspaceSwitcher collapsed={collapsed} />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -185,7 +158,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
                 <X size={17} />
               </button>
             </div>
-            <WorkspaceChip collapsed={false} />
+            <WorkspaceSwitcher collapsed={false} />
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
               <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
             </div>
@@ -205,7 +178,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
           </button>
           <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex">
             <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
-              Personal workspace
+              {active ? `${active.name} workspace` : 'Personal workspace'}
             </span>
           </div>
           <div className="flex-1 sm:hidden" />
