@@ -82,11 +82,13 @@ import { Route as ApiDevLogsRouteImport } from './routes/api/dev/logs'
 import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
+import { Route as ApiV1McpRouteImport } from './routes/api/v1/mcp'
 import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
+import { Route as ApiV1McpMessagesRouteImport } from './routes/api/v1/mcp/messages'
 import { Route as VaultTotpIdSplatRouteImport } from './routes/vault.totp.$id.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -456,6 +458,11 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   path: '/api/v1/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1McpRoute = ApiV1McpRouteImport.update({
+  id: '/api/v1/mcp',
+  path: '/api/v1/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BillingBachsNotifyRoute = BillingBachsNotifyRouteImport.update({
   id: '/billing/bachs/notify',
   path: '/billing/bachs/notify',
@@ -480,6 +487,11 @@ const WorkspaceIdInviteCodeRoute = WorkspaceIdInviteCodeRouteImport.update({
   id: '/$inviteCode',
   path: '/$inviteCode',
   getParentRoute: () => WorkspaceIdRoute,
+} as any)
+const ApiV1McpMessagesRoute = ApiV1McpMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => ApiV1McpRoute,
 } as any)
 const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
   id: '/$',
@@ -552,6 +564,7 @@ export interface FileRoutesByFullPath {
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
@@ -565,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/ideas/': typeof AppIdeasIndexRoute
   '/vault/': typeof AppVaultIndexRoute
   '/workspaces/': typeof AppWorkspacesIndexRoute
+  '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRoutesByTo {
@@ -628,6 +642,7 @@ export interface FileRoutesByTo {
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
@@ -641,6 +656,7 @@ export interface FileRoutesByTo {
   '/ideas': typeof AppIdeasIndexRoute
   '/vault': typeof AppVaultIndexRoute
   '/workspaces': typeof AppWorkspacesIndexRoute
+  '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRoutesById {
@@ -710,6 +726,7 @@ export interface FileRoutesById {
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
@@ -723,6 +740,7 @@ export interface FileRoutesById {
   '/_app/ideas/': typeof AppIdeasIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
   '/_app/workspaces/': typeof AppWorkspacesIndexRoute
+  '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRouteTypes {
@@ -792,6 +810,7 @@ export interface FileRouteTypes {
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
+    | '/api/v1/mcp'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/vault/$id/$'
@@ -805,6 +824,7 @@ export interface FileRouteTypes {
     | '/ideas/'
     | '/vault/'
     | '/workspaces/'
+    | '/api/v1/mcp/messages'
     | '/vault/totp/$id/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -868,6 +888,7 @@ export interface FileRouteTypes {
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
+    | '/api/v1/mcp'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/vault/$id/$'
@@ -881,6 +902,7 @@ export interface FileRouteTypes {
     | '/ideas'
     | '/vault'
     | '/workspaces'
+    | '/api/v1/mcp/messages'
     | '/vault/totp/$id/$'
   id:
     | '__root__'
@@ -949,6 +971,7 @@ export interface FileRouteTypes {
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
+    | '/api/v1/mcp'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/vault/$id/$'
@@ -962,6 +985,7 @@ export interface FileRouteTypes {
     | '/_app/ideas/'
     | '/_app/vault/'
     | '/_app/workspaces/'
+    | '/api/v1/mcp/messages'
     | '/vault/totp/$id/$'
   fileRoutesById: FileRoutesById
 }
@@ -1008,6 +1032,7 @@ export interface RootRouteChildren {
   ApiGithubWebhookRoute: typeof ApiGithubWebhookRoute
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
+  ApiV1McpRoute: typeof ApiV1McpRouteWithChildren
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
   VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
@@ -1526,6 +1551,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/mcp': {
+      id: '/api/v1/mcp'
+      path: '/api/v1/mcp'
+      fullPath: '/api/v1/mcp'
+      preLoaderRoute: typeof ApiV1McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/billing/bachs/notify': {
       id: '/billing/bachs/notify'
       path: '/billing/bachs/notify'
@@ -1560,6 +1592,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspace/$id/$inviteCode'
       preLoaderRoute: typeof WorkspaceIdInviteCodeRouteImport
       parentRoute: typeof WorkspaceIdRoute
+    }
+    '/api/v1/mcp/messages': {
+      id: '/api/v1/mcp/messages'
+      path: '/messages'
+      fullPath: '/api/v1/mcp/messages'
+      preLoaderRoute: typeof ApiV1McpMessagesRouteImport
+      parentRoute: typeof ApiV1McpRoute
     }
     '/vault/totp/$id/$': {
       id: '/vault/totp/$id/$'
@@ -1748,6 +1787,18 @@ const WorkspaceIdRouteWithChildren = WorkspaceIdRoute._addFileChildren(
   WorkspaceIdRouteChildren,
 )
 
+interface ApiV1McpRouteChildren {
+  ApiV1McpMessagesRoute: typeof ApiV1McpMessagesRoute
+}
+
+const ApiV1McpRouteChildren: ApiV1McpRouteChildren = {
+  ApiV1McpMessagesRoute: ApiV1McpMessagesRoute,
+}
+
+const ApiV1McpRouteWithChildren = ApiV1McpRoute._addFileChildren(
+  ApiV1McpRouteChildren,
+)
+
 interface VaultTotpIdRouteChildren {
   VaultTotpIdSplatRoute: typeof VaultTotpIdSplatRoute
 }
@@ -1805,6 +1856,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubWebhookRoute: ApiGithubWebhookRoute,
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
+  ApiV1McpRoute: ApiV1McpRouteWithChildren,
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
   VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
