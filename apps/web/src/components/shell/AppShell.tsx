@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react'
 import { Logo, LogoMark } from '../brand/Logo'
-import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
@@ -150,7 +149,6 @@ export function AppShell({
   user: SessionUser | null
   notifications: Notification[]
 }) {
-  const { open: openLogin } = useLoginDrawer()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -306,17 +304,7 @@ export function AppShell({
             <button
               type="button"
               aria-label="Kylrix"
-              onClick={() => {
-                if (!user) {
-                  openLogin()
-                  return
-                }
-                if (window.innerWidth >= 1024) {
-                  toggle()
-                } else {
-                  setMobileOpen(true)
-                }
-              }}
+              onClick={() => void navigate({ to: '/app' })}
               className="inline-flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-90"
             >
               <LogoMark size={32} />
