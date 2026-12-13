@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
+import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
@@ -41,6 +42,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppEventsRoute = AppEventsRouteImport.update({
   id: '/events',
   path: '/events',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFlowsRoute = AppFlowsRouteImport.update({
+  id: '/flows',
+  path: '/flows',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFormsRoute = AppFormsRouteImport.update({
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRoute
+  '/flows': typeof AppFlowsRoute
   '/forms': typeof AppFormsRoute
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRoute
+  '/flows': typeof AppFlowsRoute
   '/forms': typeof AppFormsRoute
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRoute
+  '/_app/flows': typeof AppFlowsRoute
   '/_app/forms': typeof AppFormsRoute
   '/_app/goals': typeof AppGoalsRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/events'
+    | '/flows'
     | '/forms'
     | '/goals'
     | '/settings'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/events'
+    | '/flows'
     | '/forms'
     | '/goals'
     | '/settings'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/sign-in'
     | '/_app/events'
+    | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
     | '/_app/settings'
@@ -222,6 +234,13 @@ declare module '@tanstack/react-router' {
       path: '/events'
       fullPath: '/events'
       preLoaderRoute: typeof AppEventsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/flows': {
+      id: '/_app/flows'
+      path: '/flows'
+      fullPath: '/flows'
+      preLoaderRoute: typeof AppFlowsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/forms': {
@@ -313,6 +332,7 @@ const AppVaultRouteWithChildren = AppVaultRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppEventsRoute: typeof AppEventsRoute
+  AppFlowsRoute: typeof AppFlowsRoute
   AppFormsRoute: typeof AppFormsRoute
   AppGoalsRoute: typeof AppGoalsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -325,6 +345,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppEventsRoute: AppEventsRoute,
+  AppFlowsRoute: AppFlowsRoute,
   AppFormsRoute: AppFormsRoute,
   AppGoalsRoute: AppGoalsRoute,
   AppSettingsRoute: AppSettingsRoute,

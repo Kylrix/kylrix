@@ -194,6 +194,29 @@ export const messages = sqliteTable(
   (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
 )
 
+export const workflows = sqliteTable(
+  'workflows',
+  {
+    id: text('id').primaryKey(),
+    workflowId: text('workflow_id').notNull(),
+    name: text('name').notNull(),
+    description: text('description').default(''),
+    niche: text('niche').notNull().default('general'),
+    steps: text('steps').notNull().default('[]'),
+    triggers: text('triggers').default('[]'),
+    metadata: text('metadata'),
+    flowKind: text('flow_kind').default('automation'),
+    reviewStatus: text('review_status').default('approved'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    ownerId: text('owner_id'),
+    installCount: integer('install_count').default(0),
+    version: integer('version').default(1),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('workflows_owner_idx').on(table.ownerId)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {

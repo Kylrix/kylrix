@@ -12,6 +12,7 @@ import {
   Settings,
   ShieldCheck,
   Target,
+  Workflow,
   X,
 } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
@@ -31,6 +32,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Ideas', icon: FileText, exact: true },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/chats', label: 'Chats', icon: MessageSquare },
+  { to: '/flows', label: 'Flows', icon: Workflow },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
