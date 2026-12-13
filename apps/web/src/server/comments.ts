@@ -3,12 +3,13 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { comments, events, goals, ideas, user, workflows } from './db/schema'
+import { comments, events, goals, ideas, profiles, user, workflows } from './db/schema'
 import { createNotification } from './notifications'
 
 export type NoteComment = {
   id: string
   author: string
+  authorUsername: string | null
   content: string
   createdAt: string
 }
@@ -102,9 +103,12 @@ export const listNoteComments = createServerFn({ method: 'GET' })
         content: comments.content,
         createdAt: comments.createdAt,
         authorName: user.name,
+        authorHandle: profiles.username,
+        accountHandle: user.username,
       })
       .from(comments)
       .leftJoin(user, eq(comments.userId, user.id))
+      .leftJoin(profiles, eq(profiles.userId, comments.userId))
       .where(
         and(
           or(
@@ -129,6 +133,7 @@ export const listNoteComments = createServerFn({ method: 'GET' })
     return rows.map((row) => ({
       id: row.id,
       author: row.authorName ?? 'Someone',
+      authorUsername: row.authorHandle ?? row.accountHandle ?? null,
       content: row.content ?? '',
       createdAt: row.createdAt ?? '',
     }))
@@ -242,9 +247,12 @@ export const listObjectComments = createServerFn({ method: 'GET' })
         content: comments.content,
         createdAt: comments.createdAt,
         authorName: user.name,
+        authorHandle: profiles.username,
+        accountHandle: user.username,
       })
       .from(comments)
       .leftJoin(user, eq(comments.userId, user.id))
+      .leftJoin(profiles, eq(profiles.userId, comments.userId))
       .where(
         and(
           eq(comments.resourceId, data.targetId),
@@ -258,6 +266,7 @@ export const listObjectComments = createServerFn({ method: 'GET' })
     return rows.map((row) => ({
       id: row.id,
       author: row.authorName ?? 'Someone',
+      authorUsername: row.authorHandle ?? row.accountHandle ?? null,
       content: row.content ?? '',
       createdAt: row.createdAt ?? '',
     }))

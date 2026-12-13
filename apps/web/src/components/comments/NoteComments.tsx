@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import { MessageCircle, Send } from 'lucide-react'
 import type { NoteComment } from '../../server/comments'
 import { addNoteComment } from '../../server/comments'
@@ -55,9 +55,19 @@ export function NoteComments({
           {comments.map((comment) => (
             <li key={comment.id} className="rounded-xl border border-[var(--ob-border)] px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
-                  {comment.author}
-                </span>
+                {comment.authorUsername ? (
+                  <Link
+                    to="/u/$username"
+                    params={{ username: comment.authorUsername }}
+                    className="text-xs font-semibold text-[var(--ob-text-strong)] underline-offset-2 hover:underline"
+                  >
+                    {comment.author}
+                  </Link>
+                ) : (
+                  <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
+                    {comment.author}
+                  </span>
+                )}
                 <span className="text-[10px] text-[var(--ob-text-subtle)]">
                   {formatRelativeTime(comment.createdAt)}
                 </span>
