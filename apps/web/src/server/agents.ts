@@ -3,7 +3,8 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { agenticSessionMessages, agenticSessions } from './db/schema'
+import { agenticSessionMessages, agenticSessions, workspaceObjects } from './db/schema'
+import { canWriteToWorkspace } from './workspaces'
 
 export type AgentSession = {
   id: string
@@ -220,12 +221,19 @@ export const getAgentSession = createServerFn({ method: 'GET' })
   })
 
 export const createAgentSession = createServerFn({ method: 'POST' })
-  .validator((input: { title?: string }) => ({
+  .validator((input: { title?: string; workspaceId?: string | null }) => ({
     title: String(input.title ?? '').trim().slice(0, 120),
+    workspaceId:
+      typeof input.workspaceId === 'string' && input.workspaceId.trim()
+        ? input.workspaceId.trim()
+        : null,
   }))
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to start a session')
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
     await db.insert(agenticSessions).values({
@@ -236,10 +244,22 @@ export const createAgentSession = createServerFn({ method: 'POST' })
       harness: 'kylrix',
       status: 'active',
       isPinned: false,
-      isWorkspace: false,
+      isWorkspace: Boolean(data.workspaceId),
+      workspaceId: data.workspaceId,
+      projectId: data.workspaceId,
       createdAt: now,
       updatedAt: now,
     })
+    if (data.workspaceId) {
+      await db.insert(workspaceObjects).values({
+        id: crypto.randomUUID(),
+        workspaceId: data.workspaceId,
+        entityKind: 'agent_session',
+        entityId: id,
+        userId,
+        createdAt: now,
+      })
+    }
     return { id }
   })
 
