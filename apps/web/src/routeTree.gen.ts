@@ -9,60 +9,234 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppEventsRouteImport } from './routes/_app.events'
+import { Route as AppFormsRouteImport } from './routes/_app.forms'
+import { Route as AppGoalsRouteImport } from './routes/_app.goals'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
+import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEventsRoute = AppEventsRouteImport.update({
+  id: '/events',
+  path: '/events',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFormsRoute = AppFormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGoalsRoute = AppGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVaultRoute = AppVaultRouteImport.update({
+  id: '/vault',
+  path: '/vault',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVaultIndexRoute = AppVaultIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppVaultRoute,
+} as any)
+const AppVaultTotpRoute = AppVaultTotpRouteImport.update({
+  id: '/totp',
+  path: '/totp',
+  getParentRoute: () => AppVaultRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/events': typeof AppEventsRoute
+  '/forms': typeof AppFormsRoute
+  '/goals': typeof AppGoalsRoute
+  '/settings': typeof AppSettingsRoute
+  '/vault': typeof AppVaultRouteWithChildren
+  '/vault/totp': typeof AppVaultTotpRoute
+  '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/events': typeof AppEventsRoute
+  '/forms': typeof AppFormsRoute
+  '/goals': typeof AppGoalsRoute
+  '/settings': typeof AppSettingsRoute
+  '/': typeof AppIndexRoute
+  '/vault/totp': typeof AppVaultTotpRoute
+  '/vault': typeof AppVaultIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/events': typeof AppEventsRoute
+  '/_app/forms': typeof AppFormsRoute
+  '/_app/goals': typeof AppGoalsRoute
+  '/_app/settings': typeof AppSettingsRoute
+  '/_app/vault': typeof AppVaultRouteWithChildren
+  '/_app/': typeof AppIndexRoute
+  '/_app/vault/totp': typeof AppVaultTotpRoute
+  '/_app/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/events'
+    | '/forms'
+    | '/goals'
+    | '/settings'
+    | '/vault'
+    | '/vault/totp'
+    | '/vault/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/events'
+    | '/forms'
+    | '/goals'
+    | '/settings'
+    | '/'
+    | '/vault/totp'
+    | '/vault'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/_app/events'
+    | '/_app/forms'
+    | '/_app/goals'
+    | '/_app/settings'
+    | '/_app/vault'
+    | '/_app/'
+    | '/_app/vault/totp'
+    | '/_app/vault/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/events': {
+      id: '/_app/events'
+      path: '/events'
+      fullPath: '/events'
+      preLoaderRoute: typeof AppEventsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/forms': {
+      id: '/_app/forms'
+      path: '/forms'
+      fullPath: '/forms'
+      preLoaderRoute: typeof AppFormsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/goals': {
+      id: '/_app/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/vault': {
+      id: '/_app/vault'
+      path: '/vault'
+      fullPath: '/vault'
+      preLoaderRoute: typeof AppVaultRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/vault/': {
+      id: '/_app/vault/'
+      path: '/'
+      fullPath: '/vault/'
+      preLoaderRoute: typeof AppVaultIndexRouteImport
+      parentRoute: typeof AppVaultRoute
+    }
+    '/_app/vault/totp': {
+      id: '/_app/vault/totp'
+      path: '/totp'
+      fullPath: '/vault/totp'
+      preLoaderRoute: typeof AppVaultTotpRouteImport
+      parentRoute: typeof AppVaultRoute
     }
   }
 }
 
+interface AppVaultRouteChildren {
+  AppVaultTotpRoute: typeof AppVaultTotpRoute
+  AppVaultIndexRoute: typeof AppVaultIndexRoute
+}
+
+const AppVaultRouteChildren: AppVaultRouteChildren = {
+  AppVaultTotpRoute: AppVaultTotpRoute,
+  AppVaultIndexRoute: AppVaultIndexRoute,
+}
+
+const AppVaultRouteWithChildren = AppVaultRoute._addFileChildren(
+  AppVaultRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppEventsRoute: typeof AppEventsRoute
+  AppFormsRoute: typeof AppFormsRoute
+  AppGoalsRoute: typeof AppGoalsRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppVaultRoute: typeof AppVaultRouteWithChildren
+  AppIndexRoute: typeof AppIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppEventsRoute: AppEventsRoute,
+  AppFormsRoute: AppFormsRoute,
+  AppGoalsRoute: AppGoalsRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppVaultRoute: AppVaultRouteWithChildren,
+  AppIndexRoute: AppIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}
