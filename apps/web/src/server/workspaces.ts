@@ -175,7 +175,7 @@ export type WorkspaceMemberView = {
   isYou: boolean
 }
 
-async function canManageWorkspace(userId: string, workspaceId: string): Promise<boolean> {
+export async function canManageWorkspace(userId: string, workspaceId: string): Promise<boolean> {
   const owned = await db
     .select({ id: workspaces.id })
     .from(workspaces)

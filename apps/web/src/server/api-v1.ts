@@ -22,7 +22,7 @@ import { appendAgentMessage } from './agents'
 import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser } from './flows'
 import { parseFields } from './forms'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 const LIST_LIMIT = 200
 const SEARCH_LIMIT = 25
@@ -1241,6 +1241,148 @@ export async function apiDeleteTotp(userId: string, id: string) {
     .delete(totpSecrets)
     .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
   return { id, deleted: true, success: true }
+}
+
+export async function apiGetWorkspace(userId: string, id: string) {
+  const rows = await db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1)
+  const row = rows.at(0)
+  const memberIds = await myWorkspaceIds(userId)
+  if (!row || !memberIds.includes(id)) throw new ApiError(404, 'Workspace not found')
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? '',
+    isAgentic: Boolean(row.isAgentic),
+    isPublic: Boolean(row.isPublic),
+    role: row.creatorId === userId || row.ownerId === userId ? 'owner' : 'member',
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function apiUpdateWorkspace(userId: string, id: string, body: Record<string, unknown>) {
+  if (!(await canManageWorkspace(userId, id))) {
+    throw new ApiError(403, 'Only workspace owners can update this workspace')
+  }
+  const patch: Partial<typeof workspaces.$inferInsert> = { updatedAt: new Date().toISOString() }
+  if (body.name !== undefined) {
+    const name = str(body.name, 120).trim()
+    if (!name) throw new ApiError(400, 'Give the workspace a name')
+    patch.name = name
+  }
+  if (body.description !== undefined) patch.description = str(body.description, 500)
+  await db.update(workspaces).set(patch).where(eq(workspaces.id, id))
+  return apiGetWorkspace(userId, id)
+}
+
+export async function apiDeleteWorkspace(userId: string, id: string) {
+  if (!(await canManageWorkspace(userId, id))) {
+    throw new ApiError(403, 'Only workspace owners can delete this workspace')
+  }
+  await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id))
+  await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, id))
+  await db.delete(workspaces).where(eq(workspaces.id, id))
+  return { id, deleted: true, success: true }
+}
+
+export async function apiListWorkspaceCollaborators(userId: string, id: string) {
+  if (!(await canWriteToWorkspace(userId, id))) {
+    throw new ApiError(404, 'Workspace not found')
+  }
+  const rows = await db
+    .select({
+      userId: workspaceMembers.userId,
+      role: workspaceMembers.role,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+    })
+    .from(workspaceMembers)
+    .innerJoin(user, eq(user.id, workspaceMembers.userId))
+    .where(eq(workspaceMembers.workspaceId, id))
+  return rows.map((row) => ({
+    userId: row.userId,
+    name: row.name,
+    email: row.email,
+    username: row.username ?? null,
+    role: row.role,
+    isYou: row.userId === userId,
+  }))
+}
+
+export async function apiAddWorkspaceCollaborator(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  if (!(await canManageWorkspace(userId, id))) {
+    throw new ApiError(403, 'Only workspace owners can add members')
+  }
+  const identifier = (str(body.identifier, 320) || str(body.email, 320) || str(body.username, 320) || str(body.userId, 320)).trim()
+  if (!identifier) throw new ApiError(400, 'Enter an email or username')
+
+  const candidates = await db
+    .select({ id: user.id, name: user.name, email: user.email, username: user.username })
+    .from(user)
+    .where(
+      or(
+        eq(user.id, identifier),
+        eq(user.email, identifier),
+        eq(user.username, identifier),
+        eq(user.username, identifier.toLowerCase()),
+      ),
+    )
+    .limit(1)
+  const found = candidates.at(0)
+  if (!found) throw new ApiError(404, 'No account matches that email or username')
+  if (found.id === userId) throw new ApiError(400, 'You are already in this workspace')
+
+  const existing = await db
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, found.id)))
+    .limit(1)
+  if (existing.length > 0) throw new ApiError(400, 'That person is already a member')
+
+  await db.insert(workspaceMembers).values({
+    id: crypto.randomUUID(),
+    workspaceId: id,
+    userId: found.id,
+    role: 'member',
+    createdAt: new Date().toISOString(),
+  })
+  return {
+    userId: found.id,
+    name: found.name,
+    email: found.email,
+    username: found.username ?? null,
+    role: 'member',
+    isYou: false,
+  }
+}
+
+export async function apiRemoveWorkspaceCollaborator(
+  userId: string,
+  id: string,
+  targetUserId: string,
+) {
+  if (!(await canManageWorkspace(userId, id))) {
+    throw new ApiError(403, 'Only workspace owners can remove members')
+  }
+  const rows = await db
+    .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+    .limit(1)
+  const workspace = rows.at(0)
+  if (!workspace) throw new ApiError(404, 'Workspace not found')
+  if (targetUserId === workspace.creatorId || targetUserId === workspace.ownerId) {
+    throw new ApiError(400, 'The workspace owner cannot be removed')
+  }
+  await db
+    .delete(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
+  return { userId: targetUserId, removed: true, success: true }
 }
 
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {

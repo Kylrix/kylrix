@@ -40,6 +40,7 @@ import {
   apiListIdeas,
   apiListTags,
   apiListTotp,
+  apiListWorkspaceCollaborators,
   apiListWorkspaces,
   apiPostAgentMessage,
   apiProfile,
@@ -47,6 +48,8 @@ import {
   apiUpdateGoal,
   apiUpdateIdea,
   apiUpdateTotp,
+  apiUpdateWorkspace,
+  apiRemoveWorkspaceCollaborator,
   scopeOk,
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
@@ -146,13 +149,45 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'workspaces') {
-      if (method === 'GET') {
+      if (method === 'GET' && !id) {
         requireScope(auth, 'workspaces', 'read')
         return json(await apiListWorkspaces(auth.userId))
       }
-      if (method === 'POST') {
+      if (method === 'POST' && !id) {
         requireScope(auth, 'workspaces', 'write')
         return json(await apiCreateWorkspace(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && segments[2] === 'collaborators') {
+        const targetId = segments[3]
+        if (method === 'GET' && !targetId) {
+          requireScope(auth, 'workspaces', 'read')
+          return json(await apiListWorkspaceCollaborators(auth.userId, id))
+        }
+        if (method === 'POST' && !targetId) {
+          requireScope(auth, 'workspaces', 'write')
+          return json(
+            await apiAddWorkspaceCollaborator(auth.userId, id, await bodyOf(request)),
+            201,
+          )
+        }
+        if (method === 'DELETE' && targetId) {
+          requireScope(auth, 'workspaces', 'write')
+          return json(await apiRemoveWorkspaceCollaborator(auth.userId, id, targetId))
+        }
+      }
+      if (id && !segments[2]) {
+        if (method === 'GET') {
+          requireScope(auth, 'workspaces', 'read')
+          return json(await apiGetWorkspace(auth.userId, id))
+        }
+        if (method === 'PATCH') {
+          requireScope(auth, 'workspaces', 'write')
+          return json(await apiUpdateWorkspace(auth.userId, id, await bodyOf(request)))
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'workspaces', 'write')
+          return json(await apiDeleteWorkspace(auth.userId, id))
+        }
       }
     }
 
