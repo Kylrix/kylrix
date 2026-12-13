@@ -173,8 +173,73 @@ function setTelegramActiveWorkspace(
   }
 }
 
-export async function resolveTelegramUser(chatId: string | number): Promise<string | null> {
+export type TelegramDispatchContext = {
+  title?: string
+  ctaUrl?: string | null
+  ctaText?: string | null
+}
+
+export async function dispatchTelegramNotification(
+  targetUserId: string,
+  message: string,
+  context?: TelegramDispatchContext,
+): Promise<boolean> {
   try {
+    const token = botToken()
+    if (!token) return false
+    const rows = await db
+      .select()
+      .from(schema.telegramConnections)
+      .where(eq(schema.telegramConnections.id, targetUserId))
+      .limit(1)
+    const connection = rows.at(0)
+    if (!connection?.isVerified || !connection.tgChatId) return false
+
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').trim()
+    const cta = context?.ctaUrl ?? ''
+    const buttonUrl = /^https?:\/\//i.test(cta)
+      ? cta
+      : appUrl && cta.startsWith('/')
+        ? `${appUrl.replace(/\/+$/, '')}${cta}`
+        : ''
+
+    const replyMarkup = buttonUrl
+      ? {
+          inline_keyboard: [
+            [{ text: (context?.ctaText || `Open ${BRAND}`).slice(0, 64), url: buttonUrl }],
+          ],
+        }
+      : undefined
+
+    const send = () =>
+      fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: connection.tgChatId,
+          text: message,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+          ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      })
+
+    let response: Response
+    try {
+      response = await send()
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      response = await send()
+    }
+    return response.ok
+  } catch (error) {
+    console.error('[telegram] Notification dispatch failed:', error)
+    return false
+  }
+}
+
+export async function resolveTelegramUser(chatId: string | number): Promise<string | null> {  try {
     const rows = await db
       .select({ id: schema.telegramConnections.id })
       .from(schema.telegramConnections)

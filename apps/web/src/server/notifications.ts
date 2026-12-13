@@ -17,6 +17,11 @@ export type Notification = {
 
 const LIST_LIMIT = 200
 
+function escapeHtml(value: string | null | undefined): string {
+  if (!value) return ''
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
@@ -130,4 +135,15 @@ export async function createNotification(input: {
     isRead: false,
     createdAt: now,
   })
+
+  // Lazy import keeps the notifications ↔ api-v1 module graph acyclic.
+  void import('./telegram')
+    .then(({ dispatchTelegramNotification }) =>
+      dispatchTelegramNotification(
+        input.userId,
+        `<b>${escapeHtml(input.title)}</b>\n${escapeHtml(input.body)}`,
+        { title: input.title, ctaUrl: input.pointer ?? null, ctaText: 'Open' },
+      ),
+    )
+    .catch(() => undefined)
 }
