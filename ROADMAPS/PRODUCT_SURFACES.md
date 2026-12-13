@@ -101,10 +101,10 @@
 ## 12. Dead/legacy surfaces to remove or finish
 
 - [x] **`/connect` retired** — redirects to `/app` (`proxy.ts`).
-- [ ] **P1 — Delete orphan shells** — `app/(app)/connect/chats/loading.tsx`, `connect/page.module.css`; decide whether `ConnectTopbar` remains global under a new name.
+- [x] **P1 — Delete orphan shells** — removed `app/(app)/connect/chats/loading.tsx` and `connect/page.module.css`. `ConnectTopbar` stays global (still mounted by `GlobalShell`); the live `connect/discord`, `connect/telegram`, and `connect/hangouts/invite/[id]` subroutes remain.
 - [ ] **P1 — Rename Appwrite aliases** — `context/appwrite-context.tsx`, `app/(app)/vault/appwrite-provider.tsx`, `lib/appwrite.ts`, root config.
 - [ ] **P2 — `lib/workflow-engine.ts`** is legacy-shaped but still used for flow types; migrate before deleting.
-- [ ] **P2 — Orphans** — `lib/connect/feed-settings.ts`, `components/social/` (single drawer), duplicated `app/(app)/app/(app)/...` route tree (verify it is intentional before touching).
+- [ ] **P2 — Orphans** — `lib/connect/feed-settings.ts` (still read by `ConnectTopbar`/`ContextIntelligenceContext`), `components/social/` (single drawer), duplicated `app/(app)/app/(app)/...` route tree (verify it is intentional before touching).
 
 ## 13. Sequencing
 

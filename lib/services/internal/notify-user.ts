@@ -149,7 +149,7 @@ async function deliverToEmail(input: {
   metadata?: Record<string, unknown> | null;
 }): Promise<{ messageId: string | null }> {
   const { dispatchUnorganicEmails } = await import('@/lib/unorganic-email-api');
-  const ctaUrl = input.ctaUrl || `${appBaseUrl()}/connect/chats`;
+  const ctaUrl = input.ctaUrl || `${appBaseUrl()}/app`;
   const result = await dispatchUnorganicEmails({
     eventType: 'system_notification',
     sourceApp: 'flow',

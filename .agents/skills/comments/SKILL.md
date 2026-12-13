@@ -108,3 +108,6 @@ workspace shell.
   callers; new UI uses `getObjectCommentsAction`.
 - Share flags are still owned by `toggleResourcePublicGuestSecure`; publishing
   does not touch `comments_enabled`.
+- Author profile links are `` `/u/${encodeURIComponent(username)}` ``. Never
+  route them through `getEcosystemUrl` or `/connect/u/*` — `/connect` is retired.
+  See `.agents/skills/identity/SKILL.md`.

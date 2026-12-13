@@ -79,6 +79,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `share` | Public share/publish flags: per-table storage map, metadata merges, list cache invalidation, and ShareLockButton state. |
 | `threads` | Unified plaintext discussions, comments, thread messages, and reactions across notes, goals, workspaces, and objects. |
 | `comments` | Public per-object comments on shared items, `comments_enabled` default-on flag, and guest comment moderation. |
+| `identity` | Username storage (`user.username` vs `profiles.username`), self-excluding availability checks, no fabricated `_v`/`_key` handles, self-heal of corrupted profiles, and `/u/<username>` profile links (never `/connect/u/*`). |
 | `inbox` | Inboxes (conversations) + channels: implicit `general` (NULL `channel_id`), per-channel local caching, workspace inbox `ws-<workspaceId>`, membership, and realtime fan-out. |
 | `workspace` | Workspaces UI over `projects` table, `project_objects` join mapping, workspace filtering, and workflow engine. |
 | `flows` | Live flow/plugin system: manifests, triggers, action registry, scoped bindings, client + server runtimes, UI slots, marketplace, and MCP management tools. |

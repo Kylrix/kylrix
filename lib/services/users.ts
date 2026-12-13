@@ -211,7 +211,10 @@ export const UsersService = {
       if (existing) return existing;
 
       const email = user.email || user.name || 'user';
-      const defaultUsername = email.split('@')[0].replace(/[^a-z0-9_]/g, '_').toLowerCase();
+      const defaultUsername =
+        normalizeUsernameSuggestion(user.username || user.displayUsername) ||
+        normalizeUsernameSuggestion(email.split('@')[0]) ||
+        `u${userId.slice(0, 12)}`;
 
       let username = defaultUsername;
       let attempts = 0;

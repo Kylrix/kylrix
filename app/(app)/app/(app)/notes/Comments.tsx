@@ -6,7 +6,6 @@ import { Reply as ReplyIcon, ExpandMore, ExpandLess, Edit as EditIcon, Delete as
 import { TargetType } from './NoteReactions';
 import { useAuth } from '@/context/auth/AuthContext';
 import { Identicon } from '@/components/Identicon';
-import { getEcosystemUrl } from '@/constants/ecosystem';
 import { Menu, MenuItem, ListItemIcon } from '@/lib/openbricks/primitives';
 import NoteReactions from './NoteReactions';
 
@@ -495,7 +494,7 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, 
       ? null
       : author?.username || cachedIdentity?.username || null;
   const identityLabel = username ? `@${username}` : displayName;
-  const profileLink = username ? `${getEcosystemUrl('connect')}/u/${username}` : null;
+  const profileLink = username ? `/u/${encodeURIComponent(username)}` : null;
   const identiconSeed = isDeleted
     ? `deleted:${comment.$id}`
     : comment.isGuest

@@ -13,7 +13,6 @@ export function getEcosystemUrl(subdomain: string) {
     'note': '/app',
     'vault': '/vault',
     'flow': '/flows',
-    'connect': '/connect',
     'id': '/accounts',
     'kylrix': '/'
   };

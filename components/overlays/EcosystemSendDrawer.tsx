@@ -320,7 +320,7 @@ export function EcosystemSendDrawer({
           </span>
         </button>
         <p className="text-[10px] text-white/30 text-center m-0 mt-2 font-mono">
-          Direct local sync • Sends without opening /connect/chats
+          Direct local sync • Sends without opening your inbox
         </p>
       </div>
     </div>

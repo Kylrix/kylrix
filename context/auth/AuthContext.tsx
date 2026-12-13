@@ -129,6 +129,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           email: bUser.email || null,
           image: bUser.image || null,
           emailVerified: Boolean(bUser.emailVerified),
+          username: (bUser as any).username || null,
+          displayUsername: (bUser as any).displayUsername || null,
           authProvider: 'better-auth',
         };
         const previousId = lastSeenUserIdRef.current;

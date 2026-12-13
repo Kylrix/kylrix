@@ -36,6 +36,27 @@ function routeSuppressesSetup(pathname: string | null): boolean {
   return false;
 }
 
+function normalizeHandle(value: unknown): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9_]/g, '');
+}
+
+/**
+ * Older setup runs appended `_v`, `_key`, or a 6-char suffix when the user's
+ * own profile row made their real handle look taken. Detect those fabricated
+ * handles so they can be restored to the account username.
+ */
+function isGeneratedHandleVariant(handle: string, base: string): boolean {
+  if (!handle || !base || handle === base) return false;
+  if (handle === `${base}_v` || handle === `${base}_key`) return true;
+  if (!handle.startsWith(base)) return false;
+  const suffix = handle.slice(base.length);
+  return suffix.length === 6 && /^[a-z0-9]{6}$/.test(suffix);
+}
+
 export const SetupProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isLoading: authLoading } = useAuth();
   const { activeContent } = useUnifiedDrawer();
@@ -46,6 +67,7 @@ export const SetupProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [hasMasterpass, setHasMasterpass] = useState<boolean | null>(null);
   const [hasPasskey, setHasPasskey] = useState<boolean | null>(null);
   const checkInflight = useRef(false);
+  const healAttemptedRef = useRef<string | null>(null);
 
   const dismissStep = useCallback((step: SetupStep, durationDays?: number) => {
     if (user?.$id) {
@@ -63,24 +85,19 @@ export const SetupProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const silentPublishUsername = useCallback(async (): Promise<boolean> => {
     if (!user?.$id) return false;
-    
-    const emailPrefix = user.email ? user.email.split('@')[0] : '';
-    let cleanHandle = emailPrefix.toLowerCase().replace(/[^a-z_]/g, '');
-    
-    if (cleanHandle.length < 3) {
-      const nameClean = (user.name || '').toLowerCase().replace(/[^a-z_]/g, '');
-      if (nameClean.length >= 3) {
-        cleanHandle = nameClean;
-      } else {
-        return false;
-      }
-    }
 
-    const candidates = [
-      cleanHandle,
-      `${cleanHandle}_v`,
-      `${cleanHandle}_key`
-    ].filter(c => c.length >= 3);
+    // The account username (Better Auth) is the authoritative handle the user
+    // chose. Never invent `_v`/`_key` variants of it.
+    const candidates = Array.from(
+      new Set(
+        [
+          normalizeHandle(user.username || user.displayUsername),
+          normalizeHandle(user.email ? user.email.split('@')[0] : ''),
+          normalizeHandle(user.name),
+        ].filter((handle) => handle.length >= 3),
+      ),
+    );
+    if (candidates.length === 0) return false;
 
     for (const handle of candidates) {
       try {
@@ -143,6 +160,38 @@ export const SetupProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setProfile(prof);
       setHasMasterpass(mpOk);
 
+      // Self-heal handles fabricated by an older setup run (e.g. `name_v`)
+      // when the user's real account username is available again.
+      let effectiveProfile = prof;
+      const preferredHandle = normalizeHandle(
+        user.username ||
+          user.displayUsername ||
+          (user.email ? user.email.split('@')[0] : '') ||
+          user.name,
+      );
+      const profileHandle = normalizeHandle(prof?.username);
+      const healKey = `${user.$id}:${profileHandle}`;
+      if (
+        prof &&
+        preferredHandle.length >= 3 &&
+        profileHandle &&
+        isGeneratedHandleVariant(profileHandle, preferredHandle) &&
+        healAttemptedRef.current !== healKey
+      ) {
+        healAttemptedRef.current = healKey;
+        try {
+          if (await UsersService.isUsernameAvailable(preferredHandle)) {
+            await UsersService.updateProfile(user.$id, { username: preferredHandle });
+            invalidateUsersProfileRowCache(user.$id);
+            effectiveProfile = await UsersService.getProfileById(user.$id);
+            setProfile(effectiveProfile);
+            toast.success(`Restored your handle: @${preferredHandle}`);
+          }
+        } catch (err) {
+          console.warn('[SetupProvider] Failed to restore preferred username:', err);
+        }
+      }
+
       const keychainRes = await KeychainService.listKeychainEntries(user.$id).catch(() => []);
       const lastAuthMethod = typeof window !== 'undefined' ? localStorage.getItem('kylrix_last_auth_method') : null;
       const cachedHasPasskey = typeof window !== 'undefined' && localStorage.getItem(`kylrix_has_passkey_${user.$id}`) === 'true';
@@ -166,7 +215,7 @@ export const SetupProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      const handle = prof?.username ? String(prof.username).trim() : '';
+      const handle = effectiveProfile?.username ? String(effectiveProfile.username).trim() : '';
       if (handle.length < 3) {
         await silentPublishUsername();
       }

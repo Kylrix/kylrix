@@ -1004,7 +1004,6 @@ export const KYLRIX_WEBMCP_TOOLS: WebMcpToolDefinition[] = [
             '/flows',
             '/events',
             '/forms',
-            '/connect',
             '/vault',
             '/settings',
             '/settings/agents',

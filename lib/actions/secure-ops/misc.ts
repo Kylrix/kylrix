@@ -4,7 +4,7 @@ import { systemTables } from '@/lib/data/system-tables';
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, or } from 'drizzle-orm';
+import { and, eq, ne, or } from 'drizzle-orm';
 import { dispatchEmail } from '@/lib/services/internal/emailDispatch';
 import { buildPublicResourceUrl } from '@/lib/share/public-url';
 import { PublicResourceType } from '@/lib/share/resource-types';
@@ -1091,13 +1091,31 @@ export async function ensureProfileSecure(user: any, jwt?: string): Promise<any>
 export async function isUsernameAvailableSecure(username: string) {
   const normalized = String(username || '').trim().toLowerCase().replace(/^@/, '');
   if (!normalized) return false;
+  // The caller's own profile/account row must never make their own handle look
+  // taken — that is how `nathfavour` was once rewritten to `nathfavour_v`.
+  const actor = await getActor().catch(() => null);
   try {
-    const rows = await db
-      .select({ id: schema.profiles.id })
-      .from(schema.profiles)
-      .where(eq(schema.profiles.username, normalized))
-      .limit(1);
-    return rows.length === 0;
+    const [profileRows, userRows] = await Promise.all([
+      db
+        .select({ id: schema.profiles.id })
+        .from(schema.profiles)
+        .where(
+          actor?.$id
+            ? and(eq(schema.profiles.username, normalized), ne(schema.profiles.userId, actor.$id))
+            : eq(schema.profiles.username, normalized),
+        )
+        .limit(1),
+      db
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(
+          actor?.$id
+            ? and(eq(schema.user.username, normalized), ne(schema.user.id, actor.$id))
+            : eq(schema.user.username, normalized),
+        )
+        .limit(1),
+    ]);
+    return profileRows.length === 0 && userRows.length === 0;
   } catch {
     return true;
   }
