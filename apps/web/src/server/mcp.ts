@@ -24,6 +24,7 @@ import {
   apiGetForm,
   apiGetGoal,
   apiGetIdea,
+  apiGetPublicVaultItem,
   apiGetThread,
   apiGetVaultItem,
   apiGetWorkspace,
@@ -67,6 +68,7 @@ import {
   apiUpdateForm,
   apiUpdateGoal,
   apiUpdateIdea,
+  apiUnlockVault,
   apiUpdateVaultItem,
   apiUpdateWorkspace,
   resolveMek,
@@ -559,6 +561,43 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiGetVaultItem(auth.userId, String(args.id), { mek: resolveMek(args.mek) }),
+  },
+  {
+    name: 'resolve_public_vault_secret',
+    description:
+      'Resolve a publicly shared vault item or share URL without a signed-in browser session.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        idOrShareUrl: stringProp('Vault item id, share URL, or id#shareKey'),
+        shareKey: stringProp('Optional share key when the link does not include one'),
+        format: stringProp('Optional output format'),
+        pure: { type: 'boolean', description: 'Return only the secret payload' },
+      },
+      required: ['idOrShareUrl'],
+    },
+    run: (auth, args) =>
+      apiGetPublicVaultItem(String(args.idOrShareUrl), {
+        shareKey: typeof args.shareKey === 'string' ? args.shareKey : null,
+        format: typeof args.format === 'string' ? args.format : null,
+        pure: args.pure === true,
+      }),
+  },
+  {
+    name: 'unlock_vault_mek',
+    description: 'Unlock the vault with the master password and return a short-lived vault key.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        masterPassword: stringProp('Vault master password'),
+      },
+      required: ['masterPassword'],
+    },
+    run: (auth, args) => apiUnlockVault(auth.userId, String(args.masterPassword)),
   },
   {
     name: 'create_vault_item',
