@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatDateLabel } from '../lib/format'
 import type { GoalStatus } from '../server/goals'
-import { deleteGoal, getGoal, updateGoal } from '../server/goals'
+import { deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
@@ -36,6 +36,7 @@ function GoalDetailPage() {
   const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'todo')
   const [priority, setPriority] = useState(goal?.priority ?? 'medium')
   const [dueDate, setDueDate] = useState(goal?.dueDate?.slice(0, 10) ?? '')
+  const [isPublic, setIsPublic] = useState(goal?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +47,8 @@ function GoalDetailPage() {
     setStatus(goal?.status ?? 'todo')
     setPriority(goal?.priority ?? 'medium')
     setDueDate(goal?.dueDate?.slice(0, 10) ?? '')
-  }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate])
+    setIsPublic(goal?.isPublic ?? false)
+  }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate, goal?.isPublic])
 
   if (!signedIn) {
     return (
@@ -105,6 +107,20 @@ function GoalDetailPage() {
     }
   }
 
+  const toggleShare = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await setGoalPublic({ data: { id, isPublic: !isPublic } })
+      setIsPublic(result.isPublic)
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not change sharing')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     setBusy(true)
     try {
@@ -129,15 +145,41 @@ function GoalDetailPage() {
           <ArrowLeft size={15} />
           Goals
         </Link>
-        <button
-          type="button"
-          onClick={() => void remove()}
-          disabled={busy}
-          aria-label="Move goal to trash"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
-        >
-          <Trash2 size={14} />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {isPublic && (
+            <Link
+              to="/g/$id"
+              params={{ id }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Globe size={12} />
+              Public page
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => void toggleShare()}
+            disabled={busy}
+            aria-pressed={isPublic}
+            aria-label={isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              isPublic
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={busy}
+            aria-label="Move goal to trash"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">

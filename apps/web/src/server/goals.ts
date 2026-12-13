@@ -18,6 +18,7 @@ export type Goal = {
   completedAt: string | null
   workspaceId: string | null
   tags: string[]
+  isPublic: boolean
   createdAt: string
   updatedAt: string
 }
@@ -32,6 +33,16 @@ function parseTags(raw: string | null): string[] {
     return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : []
   } catch {
     return []
+  }
+}
+
+function parseIsPublic(raw: string | null): boolean {
+  if (!raw) return false
+  try {
+    const value: unknown = JSON.parse(raw)
+    return Boolean(value && typeof value === 'object' && (value as { isPublic?: unknown }).isPublic === true)
+  } catch {
+    return false
   }
 }
 
@@ -59,6 +70,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
       completedAt: goals.completedAt,
       workspaceId: goals.workspaceId,
       tags: goals.tags,
+      metadata: goals.metadata,
       createdAt: goals.createdAt,
       updatedAt: goals.updatedAt,
     })
@@ -77,6 +89,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
     completedAt: row.completedAt,
     workspaceId: row.workspaceId,
     tags: parseTags(row.tags),
+    isPublic: parseIsPublic(row.metadata),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }))
@@ -274,4 +287,80 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
 
     return { id: data.id }
+  })
+
+export const setGoalPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: Boolean(input.isPublic),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a goal')
+
+    const rows = await db
+      .select({ metadata: goals.metadata })
+      .from(goals)
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Goal not found')
+
+    let metadata: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(rows[0].metadata ?? '{}')
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        metadata = parsed as Record<string, unknown>
+      }
+    } catch {
+      metadata = {}
+    }
+    metadata.isPublic = data.isPublic
+
+    await db
+      .update(goals)
+      .set({ metadata: JSON.stringify(metadata), updatedAt: new Date().toISOString() })
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+
+    return { id: data.id, isPublic: data.isPublic }
+  })
+
+export type PublicGoal = {
+  id: string
+  title: string
+  description: string
+  status: GoalStatus
+  priority: string
+  dueDate: string | null
+  tags: string[]
+}
+
+export const getPublicGoal = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicGoal | null> => {
+    const rows = await db
+      .select({
+        id: goals.id,
+        title: goals.title,
+        description: goals.description,
+        status: goals.status,
+        priority: goals.priority,
+        dueDate: goals.dueDate,
+        tags: goals.tags,
+        metadata: goals.metadata,
+      })
+      .from(goals)
+      .where(and(eq(goals.id, data.id), eq(goals.isTrashed, false)))
+      .limit(1)
+
+    const row = rows.at(0)
+    if (!row || !parseIsPublic(row.metadata)) return null
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      status: normalizeStatus(row.status),
+      priority: row.priority ?? 'medium',
+      dueDate: row.dueDate,
+      tags: parseTags(row.tags),
+    }
   })

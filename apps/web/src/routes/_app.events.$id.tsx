@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CalendarDays, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
-import { deleteEvent, getEvent, updateEvent } from '../server/events'
+import { deleteEvent, getEvent, setEventPublic, updateEvent } from '../server/events'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/$id')({
@@ -35,6 +35,7 @@ function EventDetailPage() {
   const [endTime, setEndTime] = useState(toLocalInput(event?.endTime ?? null))
   const [location, setLocation] = useState(event?.location ?? '')
   const [isAllDay, setIsAllDay] = useState(event?.isAllDay ?? false)
+  const [isPublic, setIsPublic] = useState(event?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +47,7 @@ function EventDetailPage() {
     setEndTime(toLocalInput(event?.endTime ?? null))
     setLocation(event?.location ?? '')
     setIsAllDay(event?.isAllDay ?? false)
+    setIsPublic(event?.isPublic ?? false)
   }, [
     event?.id,
     event?.title,
@@ -54,6 +56,7 @@ function EventDetailPage() {
     event?.endTime,
     event?.location,
     event?.isAllDay,
+    event?.isPublic,
   ])
 
   if (!signedIn) {
@@ -114,6 +117,20 @@ function EventDetailPage() {
     }
   }
 
+  const toggleShare = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await setEventPublic({ data: { id, isPublic: !isPublic } })
+      setIsPublic(result.isPublic)
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not change sharing')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     setBusy(true)
     try {
@@ -138,15 +155,41 @@ function EventDetailPage() {
           <ArrowLeft size={15} />
           Events
         </Link>
-        <button
-          type="button"
-          onClick={() => void remove()}
-          disabled={busy}
-          aria-label="Delete event"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
-        >
-          <Trash2 size={14} />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {isPublic && (
+            <Link
+              to="/e/$id"
+              params={{ id }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Globe size={12} />
+              Public page
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => void toggleShare()}
+            disabled={busy}
+            aria-pressed={isPublic}
+            aria-label={isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              isPublic
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={busy}
+            aria-label="Delete event"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">

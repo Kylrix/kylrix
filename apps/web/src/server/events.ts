@@ -14,6 +14,7 @@ export type EventItem = {
   endTime: string
   location: string | null
   isAllDay: boolean
+  isPublic: boolean
   workspaceId: string | null
   status: string | null
   createdAt: string
@@ -40,6 +41,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
         endTime: events.endTime,
         location: events.location,
         isAllDay: events.isAllDay,
+        isPublic: events.isPublic,
         workspaceId: events.workspaceId,
         status: events.status,
         createdAt: events.createdAt,
@@ -57,6 +59,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
       endTime: row.endTime,
       location: row.location,
       isAllDay: Boolean(row.isAllDay),
+      isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       status: row.status,
       createdAt: row.createdAt,
@@ -172,6 +175,7 @@ export const getEvent = createServerFn({ method: 'GET' })
         endTime: events.endTime,
         location: events.location,
         isAllDay: events.isAllDay,
+        isPublic: events.isPublic,
         workspaceId: events.workspaceId,
         status: events.status,
         createdAt: events.createdAt,
@@ -198,6 +202,7 @@ export const getEvent = createServerFn({ method: 'GET' })
       endTime: row.endTime,
       location: row.location,
       isAllDay: Boolean(row.isAllDay),
+      isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       status: row.status,
       createdAt: row.createdAt,
@@ -245,4 +250,64 @@ export const updateEvent = createServerFn({ method: 'POST' })
       .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
 
     return { id: data.id }
+  })
+
+export const setEventPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: Boolean(input.isPublic),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share an event')
+
+    await db
+      .update(events)
+      .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
+      .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+
+    return { id: data.id, isPublic: data.isPublic }
+  })
+
+export type PublicEvent = {
+  id: string
+  title: string
+  description: string
+  startTime: string
+  endTime: string
+  location: string | null
+  isAllDay: boolean
+}
+
+export const getPublicEvent = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicEvent | null> => {
+    const rows = await db
+      .select({
+        id: events.id,
+        title: events.title,
+        description: events.description,
+        startTime: events.startTime,
+        endTime: events.endTime,
+        location: events.location,
+        isAllDay: events.isAllDay,
+        isPublic: events.isPublic,
+      })
+      .from(events)
+      .where(
+        and(eq(events.id, data.id), eq(events.isDeleted, false), eq(events.isTrash, false)),
+      )
+      .limit(1)
+
+    const row = rows.at(0)
+    if (!row || !row.isPublic) return null
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      startTime: row.startTime,
+      endTime: row.endTime,
+      location: row.location,
+      isAllDay: Boolean(row.isAllDay),
+    }
   })
