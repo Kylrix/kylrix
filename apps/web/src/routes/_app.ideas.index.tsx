@@ -94,7 +94,14 @@ function IdeasPage() {
             })
           } else {
             await createIdea({
-              data: { title: idea.title, content: idea.content, workspaceId: active?.id ?? null },
+              data: {
+                id: idea.id,
+                title: idea.title,
+                content: idea.content,
+                tags: idea.tags,
+                isPinned: idea.isPinned,
+                workspaceId: idea.workspaceId ?? active?.id ?? null,
+              },
             })
           }
           await deleteLocalIdea(idea.id)

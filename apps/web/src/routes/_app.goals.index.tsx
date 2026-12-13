@@ -124,7 +124,7 @@ function GoalsPage() {
                 status: goal.status,
                 priority: goal.priority,
                 dueDate: goal.dueDate,
-                workspaceId: active?.id ?? null,
+                workspaceId: goal.workspaceId ?? active?.id ?? null,
               },
             })
           }

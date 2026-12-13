@@ -109,7 +109,7 @@ function EventsPage() {
                 meetingUrl: event.meetingUrl ?? '',
                 startTime: event.startTime,
                 endTime: event.endTime,
-                workspaceId: active?.id ?? null,
+                workspaceId: event.workspaceId ?? active?.id ?? null,
               },
             })
           }

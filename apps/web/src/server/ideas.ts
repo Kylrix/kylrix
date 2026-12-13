@@ -85,11 +85,29 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
 })
 
 export const createIdea = createServerFn({ method: 'POST' })
-  .validator((input: { title?: string; content?: string; workspaceId?: string | null }) => ({
-    title: String(input.title ?? '').trim().slice(0, 206),
-    content: String(input.content ?? '').slice(0, 200_000),
-    workspaceId: input.workspaceId ? String(input.workspaceId) : null,
-  }))
+  .validator(
+    (input: {
+      id?: string
+      title?: string
+      content?: string
+      tags?: string[]
+      isPinned?: boolean
+      workspaceId?: string | null
+    }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
+      title: String(input.title ?? '').trim().slice(0, 206),
+      content: String(input.content ?? '').slice(0, 200_000),
+      tags: Array.isArray(input.tags)
+        ? input.tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 30)
+        : [],
+      isPinned: Boolean(input.isPinned),
+      workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+    }),
+  )
   .handler(async ({ data }): Promise<Idea> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create an idea')
@@ -101,28 +119,73 @@ export const createIdea = createServerFn({ method: 'POST' })
 
     const now = new Date().toISOString()
     const title = data.title || data.content.trim().split('\n')[0].slice(0, 206)
-    const id = crypto.randomUUID()
+    const tags = JSON.stringify(data.tags)
 
-    await db.insert(ideas).values({
-      id,
-      userId,
-      title,
-      content: data.content,
-      isWorkspace: Boolean(data.workspaceId),
-      workspaceId: data.workspaceId,
-      createdAt: now,
-      updatedAt: now,
-    })
+    const existingRows = data.id
+      ? await db
+          .select({ userId: ideas.userId, createdAt: ideas.createdAt })
+          .from(ideas)
+          .where(eq(ideas.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+
+    if (existing && existing.userId !== userId) {
+      throw new Error('Idea not found')
+    }
+
+    const id = existing ? (data.id as string) : crypto.randomUUID()
+
+    if (existing) {
+      await db
+        .update(ideas)
+        .set({
+          title,
+          content: data.content,
+          tags,
+          isPinned: data.isPinned,
+          isWorkspace: Boolean(data.workspaceId),
+          workspaceId: data.workspaceId,
+          updatedAt: now,
+        })
+        .where(eq(ideas.id, id))
+    } else {
+      await db.insert(ideas).values({
+        id,
+        userId,
+        title,
+        content: data.content,
+        tags,
+        isPinned: data.isPinned,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
 
     if (data.workspaceId) {
-      await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
-        workspaceId: data.workspaceId,
-        entityKind: 'note',
-        entityId: id,
-        userId,
-        createdAt: now,
-      })
+      const joins = await db
+        .select({ id: workspaceObjects.id })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'note'),
+            eq(workspaceObjects.entityId, id),
+          ),
+        )
+        .limit(1)
+      if (!joins.at(0)) {
+        await db.insert(workspaceObjects).values({
+          id: crypto.randomUUID(),
+          workspaceId: data.workspaceId,
+          entityKind: 'note',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+      }
     }
 
     return {
@@ -130,13 +193,13 @@ export const createIdea = createServerFn({ method: 'POST' })
       title,
       content: data.content,
       summary: null,
-      tags: [],
-      isPinned: false,
+      tags: data.tags,
+      isPinned: data.isPinned,
       isLocked: false,
       isEncrypted: false,
       isPublic: false,
       workspaceId: data.workspaceId,
-      createdAt: now,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
   })
@@ -218,15 +281,21 @@ export const updateIdea = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update an idea')
 
     const rows = await db
-      .select({ isEncrypted: ideas.isEncrypted, isLocked: ideas.isLocked, workspaceId: ideas.workspaceId })
+      .select({
+        userId: ideas.userId,
+        isEncrypted: ideas.isEncrypted,
+        isLocked: ideas.isLocked,
+        workspaceId: ideas.workspaceId,
+      })
       .from(ideas)
       .where(eq(ideas.id, data.id))
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    if (existing.workspaceId && !(await canWriteToWorkspace(userId, existing.workspaceId))) {
-      throw new Error('You do not have access to this idea')
-    }
+    const allowed =
+      existing.userId === userId ||
+      (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
+    if (!allowed) throw new Error('You do not have access to this idea')
 
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
@@ -258,15 +327,16 @@ export const deleteIdea = createServerFn({ method: 'POST' })
     if (!data.id) throw new Error('Missing idea id')
 
     const rows = await db
-      .select({ workspaceId: ideas.workspaceId })
+      .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
       .from(ideas)
       .where(eq(ideas.id, data.id))
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    if (existing.workspaceId && !(await canWriteToWorkspace(userId, existing.workspaceId))) {
-      throw new Error('You do not have access to this idea')
-    }
+    const allowed =
+      existing.userId === userId ||
+      (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
+    if (!allowed) throw new Error('You do not have access to this idea')
 
     await db
       .update(ideas)

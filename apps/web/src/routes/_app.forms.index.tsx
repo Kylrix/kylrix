@@ -113,7 +113,7 @@ function FormsPage() {
                 title: form.title,
                 description: form.description,
                 fields: form.fields,
-                workspaceId: active?.id ?? null,
+                workspaceId: form.workspaceId ?? active?.id ?? null,
               },
             })
           }
