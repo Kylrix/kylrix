@@ -16,7 +16,13 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/')({
-  loader: () => getCurrentSession(),
+  loader: async () => {
+    try {
+      return await getCurrentSession()
+    } catch {
+      return null
+    }
+  },
   component: LandingPage,
 })
 

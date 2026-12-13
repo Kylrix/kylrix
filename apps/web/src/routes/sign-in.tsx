@@ -6,7 +6,13 @@ import { authClient } from '../lib/auth-client'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/sign-in')({
-  loader: () => getCurrentSession(),
+  loader: async () => {
+    try {
+      return await getCurrentSession()
+    } catch {
+      return null
+    }
+  },
   component: SignInPage,
 })
 
