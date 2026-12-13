@@ -67,6 +67,36 @@ function AgentSessionPage() {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [messages.length])
 
+  const signature = `${messages.length}:${messages[messages.length - 1]?.id ?? ''}`
+  const signatureRef = useRef(signature)
+  signatureRef.current = signature
+
+  useEffect(() => {
+    if (!signedIn) return
+    const tick = async () => {
+      if (document.hidden) return
+      try {
+        const latest = await listAgentMessages({ data: { sessionId } })
+        const next = `${latest.length}:${latest[latest.length - 1]?.id ?? ''}`
+        if (next !== signatureRef.current) {
+          signatureRef.current = next
+          await router.invalidate()
+        }
+      } catch {
+        // keep polling; the next tick retries
+      }
+    }
+    const interval = window.setInterval(() => void tick(), 10_000)
+    const onVisible = () => void tick()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [signedIn, sessionId, router])
+
   const send = async () => {
     const content = draft.trim()
     if (!content || sending) return
