@@ -202,6 +202,7 @@ const TOKEN_SCOPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'goals:write', label: 'Write goals' },
   { value: 'events:read', label: 'Read events' },
   { value: 'events:write', label: 'Write events' },
+  { value: 'forms:read', label: 'Read forms' },
   { value: 'workspaces:read', label: 'Read workspaces' },
   { value: 'tags:read', label: 'Read tags' },
   { value: 'objects:read', label: 'Search everything' },

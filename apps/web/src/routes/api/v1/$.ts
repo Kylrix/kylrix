@@ -10,6 +10,8 @@ import {
   apiListAgentMessages,
   apiListAgentSessions,
   apiListEvents,
+  apiListFormResponses,
+  apiListForms,
   apiListGoals,
   apiListIdeas,
   apiListTags,
@@ -139,6 +141,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'DELETE') {
         requireScope(auth, 'goals', 'write')
         return json(await apiDeleteGoal(auth.userId, id))
+      }
+    }
+
+    if (resource === 'forms') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'forms', 'read')
+        return json(await apiListForms(auth.userId))
+      }
+      if (method === 'GET' && id) {
+        requireScope(auth, 'forms', 'read')
+        return json(await apiListFormResponses(auth.userId, id))
       }
     }
 

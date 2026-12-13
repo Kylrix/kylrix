@@ -4,6 +4,8 @@ import {
   agenticSessionMessages,
   agenticSessions,
   events,
+  formResponses,
+  forms,
   goals,
   ideas,
   user,
@@ -525,4 +527,42 @@ export async function apiPostAgentMessage(
   } catch {
     throw new ApiError(404, 'Session not found')
   }
+}
+
+export async function apiListForms(userId: string) {
+  const rows = await db
+    .select()
+    .from(forms)
+    .where(and(eq(forms.userId, userId), eq(forms.isTrash, false)))
+    .orderBy(desc(forms.updatedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    isPublished: Boolean(row.isPublished),
+    isClosed: Boolean(row.isClosed),
+    status: row.status,
+    updatedAt: row.updatedAt,
+  }))
+}
+
+export async function apiListFormResponses(userId: string, formId: string) {
+  const owned = await db
+    .select({ id: forms.id })
+    .from(forms)
+    .where(and(eq(forms.id, formId), eq(forms.userId, userId)))
+    .limit(1)
+  if (owned.length === 0) throw new ApiError(404, 'Form not found')
+  const rows = await db
+    .select()
+    .from(formResponses)
+    .where(eq(formResponses.formId, formId))
+    .orderBy(desc(formResponses.createdAt))
+    .limit(1000)
+  return rows.map((row) => ({
+    id: row.id,
+    data: row.dataJson,
+    createdAt: row.createdAt,
+  }))
 }
