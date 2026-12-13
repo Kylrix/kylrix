@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Globe, Lock, Pin, Trash2 } from 'lucide-react'
+import { NoteComments } from '../components/comments/NoteComments'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
+import { listNoteComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
 
@@ -9,13 +11,14 @@ export const Route = createFileRoute('/_app/idea/$id')({
   loader: async ({ params }) => {
     const user = await getCurrentSession()
     const idea = user ? await getIdea({ data: { id: params.id } }) : null
-    return { signedIn: Boolean(user), idea }
+    const comments = idea?.isPublic ? await listNoteComments({ data: { noteId: idea.id } }) : []
+    return { signedIn: Boolean(user), idea, comments }
   },
   component: IdeaDetailPage,
 })
 
 function IdeaDetailPage() {
-  const { signedIn, idea } = Route.useLoaderData()
+  const { signedIn, idea, comments } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -242,6 +245,10 @@ function IdeaDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {idea.isPublic && (
+        <NoteComments noteId={idea.id} signedIn comments={comments} />
       )}
     </div>
   )

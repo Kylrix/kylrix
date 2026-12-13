@@ -1,18 +1,22 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Globe } from 'lucide-react'
+import { NoteComments } from '../components/comments/NoteComments'
 import { formatDateLabel } from '../lib/format'
+import { listNoteComments } from '../server/comments'
 import { getPublicIdea } from '../server/public'
+import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/note/$id')({
   loader: async ({ params }) => {
-    const idea = await getPublicIdea({ data: { id: params.id } })
-    return { idea }
+    const [user, idea] = await Promise.all([getCurrentSession(), getPublicIdea({ data: { id: params.id } })])
+    const comments = idea ? await listNoteComments({ data: { noteId: idea.id } }) : []
+    return { signedIn: Boolean(user), idea, comments }
   },
   component: PublicNotePage,
 })
 
 function PublicNotePage() {
-  const { idea } = Route.useLoaderData()
+  const { signedIn, idea, comments } = Route.useLoaderData()
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -76,6 +80,10 @@ function PublicNotePage() {
               </div>
             )}
           </article>
+        )}
+
+        {idea && (
+          <NoteComments noteId={idea.id} signedIn={signedIn} comments={comments} />
         )}
       </main>
     </div>

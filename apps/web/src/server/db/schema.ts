@@ -269,6 +269,29 @@ export const notifications = sqliteTable(
   (table) => [index('notifications_created_idx').on(table.createdAt)],
 )
 
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: text('id').primaryKey(),
+    targetId: text('target_id'),
+    targetType: text('target_type'),
+    noteId: text('note_id'),
+    resourceId: text('resource_id'),
+    resourceType: text('resource_type'),
+    userId: text('user_id'),
+    content: text('content'),
+    metadata: text('metadata'),
+    parentCommentId: text('parent_comment_id'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).default(false),
+    isTrash: integer('is_trash', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('comments_resource_idx').on(table.resourceId, table.resourceType)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {
