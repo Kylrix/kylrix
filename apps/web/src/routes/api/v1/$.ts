@@ -3,6 +3,12 @@ import {
   ApiError,
   apiAuthStatus,
   apiCreateAgentSession,
+  apiCreateHarnessSession,
+  apiAppendHarnessMirror,
+  apiListAgentCheckpoints,
+  apiCreateAgentCheckpoint,
+  apiGetAgentBrief,
+  apiResumeAgentSession,
   apiCreateChat,
   apiCreateChatChannel,
   apiDeleteChatChannel,
@@ -448,6 +454,59 @@ async function handle(request: Request, method: string, splat: string): Promise<
           requireScope(auth, 'agents', 'write')
           return json(await apiPostAgentMessage(auth.userId, agentId, await bodyOf(request)), 201)
         }
+      }
+      if (sub === 'harness' && !agentId && method === 'POST') {
+        requireScope(auth, 'agents', 'write')
+        return json(await apiCreateHarnessSession(auth.userId, await bodyOf(request)), 201)
+      }
+      if (sub === 'sessions' && agentId && leaf === 'mirror' && method === 'POST') {
+        requireScope(auth, 'agents', 'write')
+        return json(await apiAppendHarnessMirror(auth.userId, agentId, await bodyOf(request)))
+      }
+      if (sub === 'sessions' && agentId && leaf === 'checkpoints') {
+        if (method === 'GET') {
+          requireScope(auth, 'agents', 'read')
+          const url = new URL(request.url)
+          const sinceRaw =
+            url.searchParams.get('since_seq') ??
+            url.searchParams.get('sinceSeq') ??
+            url.searchParams.get('since')
+          const limitRaw = Number(url.searchParams.get('limit'))
+          return json(
+            await apiListAgentCheckpoints(auth.userId, agentId, {
+              sinceSeq: sinceRaw ? Number(sinceRaw) : null,
+              limit: limitRaw > 0 ? limitRaw : undefined,
+            }),
+          )
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(
+            await apiCreateAgentCheckpoint(auth.userId, agentId, await bodyOf(request)),
+            201,
+          )
+        }
+      }
+      if (sub === 'sessions' && agentId && leaf === 'brief' && method === 'GET') {
+        requireScope(auth, 'agents', 'read')
+        return json(await apiGetAgentBrief(auth.userId, agentId))
+      }
+      if (sub === 'resume' && !agentId && method === 'GET') {
+        requireScope(auth, 'agents', 'read')
+        const url = new URL(request.url)
+        const sinceRaw =
+          url.searchParams.get('since_seq') ?? url.searchParams.get('sinceSeq')
+        return json(
+          await apiResumeAgentSession(auth.userId, {
+            sessionId:
+              url.searchParams.get('sessionId') ??
+              url.searchParams.get('session_id') ??
+              url.searchParams.get('id'),
+            repo: url.searchParams.get('repo'),
+            workspaceId: url.searchParams.get('workspaceId'),
+            sinceSeq: sinceRaw ? Number(sinceRaw) : null,
+          }),
+        )
       }
     }
 

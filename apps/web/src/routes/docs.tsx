@@ -123,6 +123,9 @@ function DocsPage() {
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
+              <li>POST /agents/harness · POST /agents/sessions/:id/mirror</li>
+              <li>GET/POST /agents/sessions/:id/checkpoints · GET /agents/sessions/:id/brief</li>
+              <li>GET /agents/resume?repo=</li>
             </ul>
             <Code>{CURL_EXAMPLE}</Code>
           </Section>

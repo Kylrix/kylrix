@@ -25,6 +25,20 @@ import {
   workspaces,
 } from './db/schema'
 import { appendAgentMessage } from './agents'
+import {
+  buildHandoffMarkdown,
+  createCheckpoint,
+  findLatestSessionIdForRepo,
+  findLatestSessionIdForWorkspace,
+  getSessionBrief,
+  listCheckpoints,
+  listRecentCheckpoints,
+  loadOwnedSession,
+  normalizeCheckpointKind,
+  summarizeSessionCheckpoints,
+  workspaceTitleFor,
+} from './agent-checkpoints'
+import type { CheckpointState } from './agent-checkpoints'
 import { auth } from './auth'
 import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser } from './flows'
@@ -1000,6 +1014,257 @@ export async function apiPostAgentMessage(
     return await appendAgentMessage(userId, sessionId, content, 'api')
   } catch {
     throw new ApiError(404, 'Session not found')
+  }
+}
+
+function agentSessionView(row: typeof agenticSessions.$inferSelect) {
+  return {
+    id: row.id,
+    title: row.sessionTitle ?? '',
+    harness: row.harness,
+    status: row.status,
+    isPinned: Boolean(row.isPinned),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function parseHistoryEntries(raw: string | null): Record<string, unknown>[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed.filter((entry) => typeof entry === 'object') as Record<string, unknown>[]) : []
+  } catch {
+    return []
+  }
+}
+
+export async function apiCreateHarnessSession(userId: string, body: Record<string, unknown>) {
+  const harness = (str(body.harness, 64) || str(body.name, 64))
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 64)
+  if (!harness) throw new ApiError(400, 'harness required (e.g. claude-code, codex)')
+  const workspaceId = optionalStr(body.workspaceId, 100) ?? optionalStr(body.projectId, 100)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write to this workspace')
+  }
+  const title = str(body.title, 200).trim() || `[${harness}] mirror`
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  const seed: Record<string, unknown>[] = [
+    {
+      role: 'system',
+      content: `Harness mirror session for ${harness}. Read-only prompts/tool calls land here.`,
+      at: now,
+    },
+  ]
+  const prompt = str(body.prompt).trim()
+  if (prompt) seed.push({ role: 'user', content: prompt.slice(0, 12_000), at: now })
+
+  await db.insert(agenticSessions).values({
+    id,
+    userId,
+    harness,
+    chatHistory: JSON.stringify(seed),
+    sessionTitle: title,
+    status: 'active',
+    isPinned: false,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId: workspaceId ?? null,
+    projectId: workspaceId ?? null,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'agent_session',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return { id, title, context: title, harness, mode: 'mirror', writable: false, createdAt: now }
+}
+
+export async function apiAppendHarnessMirror(
+  userId: string,
+  sessionId: string,
+  body: Record<string, unknown>,
+) {
+  const session = await loadOwnedSession(userId, sessionId)
+  if (!session) throw new ApiError(404, 'Session not found')
+  if (!session.harness) throw new ApiError(400, 'Not a harness session')
+
+  const content = str(body.content, 12_000) || str(body.prompt, 12_000) || str(body.response, 12_000)
+  const toolCalls = body.toolCalls ?? body.tool_calls ?? null
+  if (!content.trim() && !toolCalls) throw new ApiError(400, 'content or toolCalls required')
+
+  const now = new Date().toISOString()
+  const history = parseHistoryEntries(session.chatHistory)
+  history.push({
+    role: str(body.role, 32) || 'assistant',
+    content,
+    toolCalls,
+    at: now,
+  })
+  while (history.length > 200) history.shift()
+
+  await db
+    .update(agenticSessions)
+    .set({ chatHistory: JSON.stringify(history), updatedAt: now })
+    .where(eq(agenticSessions.id, sessionId))
+
+  const role = str(body.role, 32) || 'assistant'
+  const allowedRoles = new Set(['user', 'assistant', 'system', 'tool', 'agent'])
+  try {
+    await db.insert(agenticSessionMessages).values({
+      id: crypto.randomUUID(),
+      sessionId,
+      userId,
+      role: allowedRoles.has(role) ? role : 'assistant',
+      content: content || JSON.stringify(toolCalls),
+      source: `harness:${session.harness}`,
+      author: session.harness,
+      createdAt: now,
+      updatedAt: now,
+    })
+  } catch {
+    // mirror message is best-effort
+  }
+  return { id: sessionId, appended: true, count: history.length }
+}
+
+export async function apiListAgentCheckpoints(
+  userId: string,
+  sessionId: string,
+  opts: { sinceSeq?: number | null; limit?: number } = {},
+) {
+  const session = await loadOwnedSession(userId, sessionId)
+  if (!session) throw new ApiError(404, 'Session not found')
+  return listCheckpoints(sessionId, opts)
+}
+
+export async function apiCreateAgentCheckpoint(
+  userId: string,
+  sessionId: string,
+  body: Record<string, unknown>,
+) {
+  const session = await loadOwnedSession(userId, sessionId)
+  if (!session) throw new ApiError(404, 'Session not found')
+
+  const summary = str(body.summary) || str(body.content) || str(body.message)
+  if (!summary.trim()) throw new ApiError(400, 'summary required')
+
+  const rawState =
+    body.state && typeof body.state === 'object'
+      ? (body.state as CheckpointState)
+      : ({} as CheckpointState)
+  const state: CheckpointState = {
+    ...rawState,
+    ...(body.status ? { status: String(body.status).slice(0, 64) } : {}),
+    ...(body.next ? { next: String(body.next).slice(0, 2_000) } : {}),
+    ...(Array.isArray(body.decisions) ? { decisions: body.decisions.map(String) } : {}),
+    ...(Array.isArray(body.open) ? { open: body.open.map(String) } : {}),
+    ...(Array.isArray(body.blockers) ? { blockers: body.blockers.map(String) } : {}),
+    ...(Array.isArray(body.files) ? { files: body.files.map(String) } : {}),
+    ...(body.tests ? { tests: String(body.tests).slice(0, 1_000) } : {}),
+    ...(body.repo ? { repo: String(body.repo).slice(0, 300) } : {}),
+    ...(body.branch ? { branch: String(body.branch).slice(0, 200) } : {}),
+    ...(body.commit ? { commit: String(body.commit).slice(0, 100) } : {}),
+  }
+  const hasState = Object.keys(state).length > 0
+
+  const { checkpoint, deduped } = await createCheckpoint({
+    sessionId,
+    userId,
+    workspaceId: session.workspaceId ?? session.projectId ?? null,
+    kind: normalizeCheckpointKind(body.kind),
+    title: body.title ? String(body.title) : null,
+    summary,
+    state: hasState ? state : null,
+    refs:
+      body.refs && typeof body.refs === 'object'
+        ? (body.refs as Record<string, unknown>)
+        : null,
+    repo: body.repo ? String(body.repo) : (state.repo ?? null),
+    branch: body.branch ? String(body.branch) : (state.branch ?? null),
+    commit: body.commit ? String(body.commit) : (state.commit ?? null),
+    harness: body.harness ? String(body.harness) : session.harness,
+    author: body.author ? String(body.author) : null,
+    dedupeKey:
+      body.dedupeKey !== undefined || body.dedupe_key !== undefined
+        ? String(body.dedupeKey ?? body.dedupe_key)
+        : null,
+  })
+  return { checkpoint, deduped }
+}
+
+export async function apiGetAgentBrief(userId: string, sessionId: string) {
+  const session = await loadOwnedSession(userId, sessionId)
+  if (!session) throw new ApiError(404, 'Session not found')
+  const brief = getSessionBrief(session)
+  return { sessionId, brief, checkpointsThrough: brief?.throughSeq ?? 0 }
+}
+
+export async function apiResumeAgentSession(
+  userId: string,
+  opts: {
+    sessionId?: string | null
+    repo?: string | null
+    workspaceId?: string | null
+    sinceSeq?: number | null
+  } = {},
+) {
+  let sessionId = opts.sessionId ? String(opts.sessionId) : null
+  if (!sessionId && opts.repo) sessionId = await findLatestSessionIdForRepo(userId, opts.repo)
+  if (!sessionId && opts.workspaceId) {
+    sessionId = await findLatestSessionIdForWorkspace(userId, String(opts.workspaceId))
+  }
+  if (!sessionId) {
+    const rows = await db
+      .select({ id: agenticSessions.id })
+      .from(agenticSessions)
+      .where(eq(agenticSessions.userId, userId))
+      .orderBy(desc(agenticSessions.updatedAt))
+      .limit(1)
+    sessionId = rows.at(0)?.id ?? null
+  }
+  if (!sessionId) throw new ApiError(404, 'No agent session found for this repo or workspace')
+
+  let session = await loadOwnedSession(userId, sessionId)
+  if (!session) throw new ApiError(404, 'Session not found')
+
+  let brief = getSessionBrief(session)
+  const result = await summarizeSessionCheckpoints(session)
+  if (result.brief) brief = result.brief
+  let delta = result.summarized
+  if (result.created) session = (await loadOwnedSession(userId, sessionId)) ?? session
+  if (delta.length === 0) {
+    const sinceSeq = Number(opts.sinceSeq) > 0 ? Number(opts.sinceSeq) : (brief?.throughSeq ?? 0)
+    delta = await listCheckpoints(sessionId, { sinceSeq, limit: 50 })
+  }
+
+  const recent = await listRecentCheckpoints(sessionId, 10)
+  const wsId = session.workspaceId ?? session.projectId ?? null
+  const workspaceTitle = await workspaceTitleFor(wsId)
+
+  return {
+    session: agentSessionView(session),
+    brief,
+    checkpoints: delta,
+    recent,
+    workspace: wsId ? { id: wsId, title: workspaceTitle } : null,
+    handoff: buildHandoffMarkdown({
+      session,
+      brief,
+      checkpoints: delta.length > 0 ? delta : recent,
+      workspaceTitle,
+    }),
   }
 }
 

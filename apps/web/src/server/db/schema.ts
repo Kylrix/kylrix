@@ -218,6 +218,7 @@ export const messages = sqliteTable(
     type: text('type').notNull().default('text'),
     content: text('content').default(''),
     metadata: text('metadata'),
+    channelId: text('channel_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -260,6 +261,10 @@ export const agenticSessions = sqliteTable(
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     workspaceId: text('workspace_id'),
     projectId: text('project_id'),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    agentId: text('agent_id'),
+    metadata: text('metadata'),
     createdAt: text('created_at'),
     updatedAt: text('updated_at'),
   },
@@ -281,6 +286,31 @@ export const agenticSessionMessages = sqliteTable(
     updatedAt: text('updated_at'),
   },
   (table) => [index('agentic_msgs_session_idx').on(table.sessionId, table.createdAt)],
+)
+
+export const agenticSessionCheckpoints = sqliteTable(
+  'agentic_session_checkpoints',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    userId: text('user_id').notNull(),
+    workspaceId: text('workspace_id'),
+    seq: integer('seq').notNull(),
+    kind: text('kind').default('progress'),
+    title: text('title'),
+    summary: text('summary').notNull(),
+    state: text('state'),
+    refs: text('refs'),
+    repo: text('repo'),
+    branch: text('branch'),
+    commitRef: text('commit_ref'),
+    harness: text('harness'),
+    author: text('author'),
+    dedupeKey: text('dedupe_key'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('agentic_checkpoints_session_idx').on(table.sessionId, table.seq)],
 )
 
 export const notifications = sqliteTable(
@@ -498,4 +528,16 @@ export const threadMessages = sqliteTable('thread_messages', {
   metadata: text('metadata'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+})
+
+export const inboxChannels = sqliteTable('inbox_channels', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').notNull(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull(),
+  kind: text('kind').default('custom'),
+  createdBy: text('created_by'),
+  position: integer('position').default(0),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
 })
