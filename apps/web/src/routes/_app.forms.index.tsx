@@ -6,7 +6,12 @@ import { FormComposer } from '../components/forms/FormComposer'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
-import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
+import {
+  buildPendingFormDelete,
+  deleteLocalForm,
+  listLocalForms,
+  saveLocalForm,
+} from '../lib/offline/form-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalForm } from '../lib/offline/form-store'
@@ -72,14 +77,18 @@ function FormsPage() {
       const pushed: string[] = []
       try {
         for (const form of localForms) {
-          await createForm({
-            data: {
-              title: form.title,
-              description: form.description,
-              fields: form.fields,
-              workspaceId: active?.id ?? null,
-            },
-          })
+          if (form.pendingDelete) {
+            await deleteForm({ data: { id: form.id } })
+          } else {
+            await createForm({
+              data: {
+                title: form.title,
+                description: form.description,
+                fields: form.fields,
+                workspaceId: active?.id ?? null,
+              },
+            })
+          }
           await deleteLocalForm(form.id)
           pushed.push(form.id)
         }
@@ -96,19 +105,21 @@ function FormsPage() {
   }, [signedIn, localForms, active, router, onlineTick])
 
   const allForms = useMemo<FormView[]>(() => {
+    const deletedIds = new Set(localForms.filter((row) => row.pendingDelete).map((row) => row.id))
     const seen = new Set<string>()
     const merged: FormView[] = []
     for (const form of forms) {
+      if (deletedIds.has(form.id)) continue
       seen.add(form.id)
       merged.push(form)
     }
     for (const form of cachedForms) {
-      if (seen.has(form.id)) continue
+      if (seen.has(form.id) || deletedIds.has(form.id)) continue
       seen.add(form.id)
       merged.push({ ...form, cachedOnly: true })
     }
     for (const form of localForms) {
-      if (seen.has(form.id)) continue
+      if (seen.has(form.id) || form.pendingDelete) continue
       seen.add(form.id)
       merged.push(form)
     }
@@ -129,8 +140,18 @@ function FormsPage() {
       setLocalForms((rows) => rows.filter((row) => row.id !== form.id))
       return
     }
-    await deleteForm({ data: { id: form.id } })
-    await router.invalidate()
+    try {
+      await deleteForm({ data: { id: form.id } })
+      await router.invalidate()
+    } catch {
+      const pending = buildPendingFormDelete(form)
+      await saveLocalForm(pending)
+      setLocalForms((rows) =>
+        rows.some((row) => row.id === form.id)
+          ? rows.map((row) => (row.id === form.id ? pending : row))
+          : [pending, ...rows],
+      )
+    }
   }
 
   return (

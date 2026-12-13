@@ -1,7 +1,7 @@
 import type { Form } from '../../server/forms'
 import { createLocalStore } from './store'
 
-export type LocalForm = Form & { localOnly: true; fields: string[] }
+export type LocalForm = Form & { localOnly: true; fields: string[]; pendingDelete?: boolean }
 
 const store = createLocalStore<LocalForm>('forms')
 
@@ -39,5 +39,14 @@ export function buildLocalForm(input: {
     updatedAt: now,
     localOnly: true,
     fields: input.fields,
+  }
+}
+
+export function buildPendingFormDelete(form: Form): LocalForm {
+  return {
+    ...form,
+    localOnly: true,
+    fields: [],
+    pendingDelete: true,
   }
 }
