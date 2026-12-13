@@ -1,9 +1,15 @@
 import {
   apiCreateAgentSession,
   apiCreateEvent,
+  apiCreateFlow,
+  apiCreateForm,
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
+  apiDeleteFlow,
+  apiDeleteForm,
+  apiGetFlow,
+  apiListFlows,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -16,16 +22,24 @@ import {
   apiListGoals,
   apiListIdeas,
   apiListTags,
+  apiListTotp,
   apiListWorkspaces,
   apiPostAgentMessage,
   apiProfile,
   apiSendChatMessage,
   apiSearch,
+  apiUpdateForm,
   apiUpdateGoal,
   apiUpdateIdea,
   scopeOk,
 } from './api-v1'
 import type { BearerAuth } from './pats'
+import {
+  isTrashKind,
+  listTrashForUser,
+  purgeTrashItemForUser,
+  restoreTrashItemForUser,
+} from './trash'
 
 type JsonObject = Record<string, unknown>
 
@@ -260,6 +274,156 @@ const TOOLS: ToolDef[] = [
       required: ['formId'],
     },
     run: (auth, args) => apiListFormResponses(auth.userId, String(args.formId)),
+  },
+  {
+    name: 'list_flows',
+    description: 'List your automations and flows.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListFlows(auth.userId),
+  },
+  {
+    name: 'create_flow',
+    description: 'Create a flow with optional steps and triggers.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Flow name'),
+        description: stringProp('What it does'),
+        steps: { type: 'array', items: { type: 'object' } },
+        triggers: { type: 'array', items: { type: 'object' } },
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['name'],
+    },
+    run: (auth, args) => apiCreateFlow(auth.userId, args),
+  },
+  {
+    name: 'get_flow',
+    description: 'Read one flow with its steps and triggers.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Flow id or workflow id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiGetFlow(auth.userId, String(args.id)),
+  },
+  {
+    name: 'delete_flow',
+    description: 'Delete one of your flows.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Flow id or workflow id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteFlow(auth.userId, String(args.id)),
+  },
+  {
+    name: 'create_form',
+    description: 'Create a form. Fields can be labels or objects with label and type.',
+    resource: 'forms',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Form title'),
+        description: stringProp('Intro text'),
+        fields: { type: 'array', items: { type: 'object' } },
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['title', 'fields'],
+    },
+    run: (auth, args) => apiCreateForm(auth.userId, args),
+  },
+  {
+    name: 'update_form',
+    description: 'Update a form title, description, questions, or publish state.',
+    resource: 'forms',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Form id'),
+        title: stringProp('New title'),
+        description: stringProp('New intro text'),
+        fields: { type: 'array', items: { type: 'object' } },
+        isPublished: { type: 'boolean' },
+        isClosed: { type: 'boolean' },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateForm(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'delete_form',
+    description: 'Move a form to the trash.',
+    resource: 'forms',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Form id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteForm(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_trash',
+    description: 'List trashed ideas, goals, events, forms, and vault items.',
+    resource: 'trash',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => listTrashForUser(auth.userId),
+  },
+  {
+    name: 'restore_trash_item',
+    description: 'Restore a trashed item by kind and id.',
+    resource: 'trash',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'vault'] },
+        id: stringProp('Item id'),
+      },
+      required: ['kind', 'id'],
+    },
+    run: (auth, args) => {
+      if (!isTrashKind(args.kind)) throw new Error('Unknown trash item kind')
+      return restoreTrashItemForUser(auth.userId, args.kind, String(args.id))
+    },
+  },
+  {
+    name: 'purge_trash_item',
+    description: 'Permanently delete a trashed item by kind and id.',
+    resource: 'trash',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'vault'] },
+        id: stringProp('Item id'),
+      },
+      required: ['kind', 'id'],
+    },
+    run: (auth, args) => {
+      if (!isTrashKind(args.kind)) throw new Error('Unknown trash item kind')
+      return purgeTrashItemForUser(auth.userId, args.kind, String(args.id))
+    },
+  },
+  {
+    name: 'list_authenticators',
+    description: 'List sealed authenticator (TOTP) entries.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListTotp(auth.userId),
   },
   {
     name: 'list_agent_sessions',
