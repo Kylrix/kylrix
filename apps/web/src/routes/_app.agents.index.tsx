@@ -1,11 +1,26 @@
-import { useState } from 'react'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Bot, Pin, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Bot, CloudOff, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
-import { createAgentSession, listAgentSessions } from '../server/agents'
+import {
+  buildLocalAgentSession,
+  deleteLocalAgentSession,
+  listLocalAgentSessions,
+  saveLocalAgentSession,
+} from '../lib/offline/agent-store'
+import type { LocalAgentSession } from '../lib/offline/agent-store'
+import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
+import type { AgentSession } from '../server/agents'
+import {
+  createAgentSession,
+  deleteAgentSession,
+  listAgentSessions,
+  updateAgentSession,
+} from '../server/agents'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
@@ -13,9 +28,9 @@ export const Route = createFileRoute('/_app/agents/')({
     try {
       const user = await getCurrentSession()
       const sessions = user ? await listAgentSessions() : []
-      return { signedIn: Boolean(user), sessions }
+      return { signedIn: Boolean(user), sessions, offline: false }
     } catch {
-      return { signedIn: false, sessions: [] }
+      return { signedIn: false, sessions: [], offline: true }
     }
   },
   component: AgentSessionsPage,
@@ -23,37 +38,145 @@ export const Route = createFileRoute('/_app/agents/')({
 
 type AgentSessionScope = 'workspace' | 'personal' | 'all'
 
+type SessionView = AgentSession & {
+  localOnly?: boolean
+  cachedOnly?: boolean
+  pendingAction?: 'create' | 'update'
+}
+
 function AgentSessionsPage() {
-  const { signedIn, sessions } = Route.useLoaderData()
+  const { signedIn, sessions, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const router = useRouter()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [chosenScope, setChosenScope] = useState<AgentSessionScope | null>(null)
+  const [localSessions, setLocalSessions] = useState<LocalAgentSession[]>([])
+  const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void listLocalAgentSessions().then((rows) => {
+      if (!state.cancelled) setLocalSessions(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (signedIn && !offline) void writeCache('agent-sessions', sessions)
+  }, [signedIn, offline, sessions])
+
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void readCache<AgentSession>('agent-sessions').then((rows) => {
+      if (!state.cancelled) setCachedSessions(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline])
+
+  useEffect(() => {
+    if (offline || !signedIn || localSessions.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const session of localSessions) {
+          if (session.pendingDelete) {
+            await deleteAgentSession({ data: { id: session.id } })
+          } else if (session.pendingAction === 'update') {
+            await updateAgentSession({
+              data: { id: session.id, title: session.title, isPinned: session.isPinned },
+            })
+          } else {
+            await createAgentSession({
+              data: { title: session.title, workspaceId: session.workspaceId },
+            })
+          }
+          await deleteLocalAgentSession(session.id)
+          pushed.push(session.id)
+        }
+        setLocalSessions((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalSessions((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [offline, signedIn, localSessions, router, onlineTick])
+
+  const allSessions = useMemo<SessionView[]>(() => {
+    const source = offline ? cachedSessions : sessions
+    const localById = new Map(localSessions.map((row) => [row.id, row]))
+    const deletedIds = new Set(
+      localSessions.filter((row) => row.pendingDelete).map((row) => row.id),
+    )
+    const seen = new Set<string>()
+    const merged: SessionView[] = []
+    for (const session of source) {
+      if (deletedIds.has(session.id)) continue
+      seen.add(session.id)
+      merged.push(localById.get(session.id) ?? session)
+    }
+    for (const session of localSessions) {
+      if (seen.has(session.id) || session.pendingDelete) continue
+      seen.add(session.id)
+      merged.push(session)
+    }
+    return merged
+  }, [offline, cachedSessions, sessions, localSessions])
+
+  const refreshLocal = async () => {
+    setLocalSessions(await listLocalAgentSessions())
+  }
 
   // Default to the active workspace tab; personal when no workspace is open.
   // "All" is always one click away so sessions can never look lost.
   const scope: AgentSessionScope = chosenScope ?? (active ? 'workspace' : 'personal')
-  const visible = sessions.filter((session) => {
+  const inScope = (session: AgentSession) => {
     if (scope === 'all') return true
     if (scope === 'personal') return !session.workspaceId
     return active ? session.workspaceId === active.id : Boolean(session.workspaceId)
-  })
+  }
+  const visible = allSessions.filter(inScope)
   const counts: Record<AgentSessionScope, number> = {
-    workspace: sessions.filter((session) =>
+    workspace: allSessions.filter((session) =>
       active ? session.workspaceId === active.id : Boolean(session.workspaceId),
     ).length,
-    personal: sessions.filter((session) => !session.workspaceId).length,
-    all: sessions.length,
+    personal: allSessions.filter((session) => !session.workspaceId).length,
+    all: allSessions.length,
   }
 
   const start = async () => {
     if (busy) return
     setBusy(true)
     try {
-      const { id } = await createAgentSession({
-        data: { workspaceId: scope === 'workspace' ? active?.id ?? null : null },
+      if (!offline) {
+        try {
+          const { id } = await createAgentSession({
+            data: { workspaceId: scope === 'workspace' ? active?.id ?? null : null },
+          })
+          await router.invalidate()
+          await navigate({ to: '/agents/$id', params: { id } })
+          return
+        } catch {
+          // queue below
+        }
+      }
+      const local = buildLocalAgentSession({
+        workspaceId: scope === 'workspace' ? active?.id ?? null : null,
       })
-      await navigate({ to: '/agents/$id', params: { id } })
+      await saveLocalAgentSession(local)
+      await refreshLocal()
     } finally {
       setBusy(false)
     }
@@ -65,7 +188,7 @@ function AgentSessionsPage() {
         title="Agents"
         description="Sessions shared across Claude Code, Codex, and your phone — pick up where you left off."
         action={
-          signedIn ? (
+          signedIn || offline ? (
             <button
               type="button"
               disabled={busy}
@@ -78,6 +201,13 @@ function AgentSessionsPage() {
           ) : undefined
         }
       />
+
+      {offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Showing sessions saved on this device.</span>
+        </div>
+      )}
 
       {signedIn && (
         <div className="mb-4 inline-flex items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1">
@@ -98,7 +228,7 @@ function AgentSessionsPage() {
         </div>
       )}
 
-      {!signedIn ? (
+      {!signedIn && !offline ? (
         <EmptyState
           icon={<Bot size={22} />}
           title="Sign in to see agent sessions"
@@ -111,15 +241,21 @@ function AgentSessionsPage() {
         <EmptyState
           icon={<Bot size={22} />}
           title={
-            scope === 'workspace'
-              ? 'No sessions in this workspace yet'
-              : scope === 'personal'
-                ? 'No personal sessions yet'
-                : 'No agent sessions yet'
+            offline
+              ? 'Sessions not saved on this device'
+              : scope === 'workspace'
+                ? 'No sessions in this workspace yet'
+                : scope === 'personal'
+                  ? 'No personal sessions yet'
+                  : 'No agent sessions yet'
           }
-          description="Start one here, or connect Claude Code or Codex and it will appear automatically."
+          description={
+            offline
+              ? 'Open a session while online so it can open here next time.'
+              : 'Start one here, or connect Claude Code or Codex and it will appear automatically.'
+          }
           action={
-            scope !== 'all' && sessions.length > 0 ? (
+            !offline && scope !== 'all' && allSessions.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setChosenScope('all')}
@@ -132,13 +268,11 @@ function AgentSessionsPage() {
         />
       ) : (
         <ul className="flex flex-col gap-2">
-          {visible.map((session) => (
-            <li key={session.id}>
-              <Link
-                to="/agents/$id"
-                params={{ id: session.id }}
-                className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]"
-              >
+          {visible.map((session) => {
+            const cardClass =
+              'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]'
+            const body = (
+              <>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
                   <Bot size={15} />
                 </span>
@@ -151,14 +285,38 @@ function AgentSessionsPage() {
                     {session.harness ?? 'kylrix'} · {formatRelativeTime(session.updatedAt)}
                   </p>
                 </div>
+                {session.localOnly && (
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                    {session.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                  </span>
+                )}
+                {session.cachedOnly && (
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                    Saved copy
+                  </span>
+                )}
                 {session.status && (
                   <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
                     {session.status}
                   </span>
                 )}
-              </Link>
-            </li>
-          ))}
+              </>
+            )
+            if (session.localOnly && session.pendingAction !== 'update') {
+              return (
+                <li key={session.id} className={cardClass}>
+                  {body}
+                </li>
+              )
+            }
+            return (
+              <li key={session.id}>
+                <Link to="/agents/$id" params={{ id: session.id }} className={cardClass}>
+                  {body}
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       )}
     </>

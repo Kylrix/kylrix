@@ -1,9 +1,43 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Bot, Check, ChevronDown, Copy, Pin, PinOff, Send, Trash2, Waypoints } from 'lucide-react'
+import {
+  ArrowLeft,
+  Bot,
+  Check,
+  ChevronDown,
+  CloudOff,
+  Copy,
+  Pin,
+  PinOff,
+  Send,
+  Trash2,
+  Waypoints,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
+import {
+  buildLocalAgentCheckpoint,
+  buildLocalAgentMessage,
+  buildPendingAgentDelete,
+  buildPendingAgentUpdate,
+  deleteLocalAgentCheckpoint,
+  deleteLocalAgentMessage,
+  deleteLocalAgentSession,
+  getLocalAgentSession,
+  listLocalAgentCheckpoints,
+  listLocalAgentMessages,
+  saveLocalAgentCheckpoint,
+  saveLocalAgentMessage,
+  saveLocalAgentSession,
+} from '../lib/offline/agent-store'
+import type {
+  LocalAgentCheckpoint,
+  LocalAgentMessage,
+  LocalAgentSession,
+} from '../lib/offline/agent-store'
+import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
 import {
   addAgentCheckpoint,
   deleteAgentSession,
@@ -13,7 +47,7 @@ import {
   postAgentMessage,
   updateAgentSession,
 } from '../server/agents'
-import type { AgentSessionHandoff } from '../server/agents'
+import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../server/agents'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/$id')({
@@ -27,23 +61,39 @@ export const Route = createFileRoute('/_app/agents/$id')({
             getAgentSessionHandoff({ data: { id: params.id } }),
           ])
         : [[], null, null]
-      return { signedIn: Boolean(user), sessionId: params.id, messages, session, handoff }
+      return {
+        signedIn: Boolean(user),
+        sessionId: params.id,
+        messages,
+        session,
+        handoff,
+        offline: false,
+      }
     } catch {
-      return { signedIn: false, sessionId: params.id, messages: [], session: null, handoff: null }
+      return {
+        signedIn: false,
+        sessionId: params.id,
+        messages: [],
+        session: null,
+        handoff: null,
+        offline: true,
+      }
     }
   },
   component: AgentSessionPage,
 })
 
-
 const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
 
 function HandoffPanel({
   handoff,
+  pending,
+  onSave,
 }: {
   handoff: NonNullable<AgentSessionHandoff> & { sessionId: string }
+  pending: LocalAgentCheckpoint[]
+  onSave: (input: { summary: string; next?: string; kind: string }) => Promise<void>
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(Boolean(handoff.brief?.next))
   const [copied, setCopied] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -53,6 +103,28 @@ function HandoffPanel({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { brief, checkpoints } = handoff
+  const count = (brief?.checkpointCount ?? checkpoints.length) + pending.length
+  const recentCheckpoints = [...checkpoints, ...pending].slice(-6).map((checkpoint) =>
+    'localOnly' in checkpoint
+      ? {
+          id: checkpoint.id,
+          seqLabel: 'Draft',
+          kind: checkpoint.kind,
+          harness: null as string | null,
+          title: null as string | null,
+          summary: checkpoint.summary,
+          pending: true,
+        }
+      : {
+          id: checkpoint.id,
+          seqLabel: `#${checkpoint.seq}`,
+          kind: checkpoint.kind,
+          harness: checkpoint.harness,
+          title: checkpoint.title,
+          summary: checkpoint.summary,
+          pending: false,
+        },
+  )
 
   const saveCheckpoint = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -60,14 +132,11 @@ function HandoffPanel({
     setSaving(true)
     setError(null)
     try {
-      await addAgentCheckpoint({
-        data: { id: handoff.sessionId, summary, next: next || undefined, kind },
-      })
+      await onSave({ summary, next: next || undefined, kind })
       setSummary('')
       setNext('')
       setKind('progress')
       setAdding(false)
-      await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the checkpoint')
     } finally {
@@ -96,8 +165,7 @@ function HandoffPanel({
         <Waypoints size={15} className="shrink-0 text-[var(--ob-text-muted)]" />
         <span className="flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">Handoff</span>
         <span className="text-[11px] text-[var(--ob-text-subtle)]">
-          {brief?.checkpointCount ?? checkpoints.length} checkpoint
-          {(brief?.checkpointCount ?? checkpoints.length) === 1 ? '' : 's'}
+          {count} checkpoint{count === 1 ? '' : 's'}
         </span>
         <ChevronDown
           size={14}
@@ -141,16 +209,17 @@ function HandoffPanel({
             </div>
           )}
 
-          {checkpoints.length > 0 && (
+          {recentCheckpoints.length > 0 && (
             <ul className="flex flex-col gap-1.5">
-              {checkpoints.slice(-6).map((checkpoint) => (
+              {recentCheckpoints.map((checkpoint) => (
                 <li
                   key={checkpoint.id}
                   className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5"
                 >
                   <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
-                    #{checkpoint.seq} · {checkpoint.kind}
+                    {checkpoint.seqLabel} · {checkpoint.kind}
                     {checkpoint.harness ? ` · ${checkpoint.harness}` : ''}
+                    {checkpoint.pending ? ' · waiting to sync' : ''}
                   </p>
                   <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-[var(--ob-text)]">
                     {checkpoint.title ? `${checkpoint.title}: ` : ''}
@@ -239,64 +308,164 @@ function HandoffPanel({
   )
 }
 
+type CachedThread = {
+  session: AgentSession | null
+  messages: AgentMessage[]
+  handoff: NonNullable<AgentSessionHandoff> | null
+}
+
 function AgentSessionPage() {
-  const { signedIn, sessionId, messages, session, handoff } = Route.useLoaderData()
+  const { signedIn, sessionId, messages, session, handoff, offline } = Route.useLoaderData()
   const router = useRouter()
   const navigate = useNavigate()
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const [title, setTitle] = useState(session?.title ?? '')
+  const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
+  const [cachedThread, setCachedThread] = useState<CachedThread | null>(null)
+  const [pendingSession, setPendingSession] = useState<LocalAgentSession | null>(null)
+  const [pendingMessages, setPendingMessages] = useState<LocalAgentMessage[]>([])
+  const [pendingCheckpoints, setPendingCheckpoints] = useState<LocalAgentCheckpoint[]>([])
   const bottomRef = useRef<HTMLDivElement>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
+
+  const current: AgentSession | null = pendingSession
+    ? pendingSession
+    : offline
+      ? cachedThread?.session ?? null
+      : session
 
   useEffect(() => {
-    setTitle(session?.title ?? '')
-  }, [session?.title])
+    setTitle(current?.title ?? '')
+  }, [current?.title])
 
-  const saveTitle = async () => {
-    const next = title.trim()
-    if (!next || next === session?.title || busy) return
-    setBusy(true)
-    try {
-      await updateAgentSession({ data: { id: sessionId, title: next } })
-      await router.invalidate()
-    } finally {
-      setBusy(false)
-    }
-  }
+  useEffect(() => {
+    if (offline || !signedIn) return
+    void writeCache(`agent:session:${sessionId}`, session ? [session] : [])
+    void writeCache(`agent:messages:${sessionId}`, messages)
+    void writeCache(`agent:handoff:${sessionId}`, handoff ? [handoff] : [])
+  }, [offline, signedIn, sessionId, session, messages, handoff])
 
-  const togglePin = async () => {
-    if (!session || busy) return
-    setBusy(true)
-    try {
-      await updateAgentSession({ data: { id: sessionId, isPinned: !session.isPinned } })
-      await router.invalidate()
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    const state = { cancelled: false }
+    void Promise.all([
+      getLocalAgentSession(sessionId),
+      listLocalAgentMessages(sessionId),
+      listLocalAgentCheckpoints(sessionId),
+    ]).then(([row, localMessages, localCheckpoints]) => {
+      if (state.cancelled) return
+      setPendingSession(row)
+      setPendingMessages(localMessages)
+      setPendingCheckpoints(localCheckpoints)
+    })
+    return () => {
+      state.cancelled = true
     }
-  }
+  }, [sessionId])
 
-  const remove = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      await deleteAgentSession({ data: { id: sessionId } })
-      await navigate({ to: '/agents' })
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void Promise.all([
+      readCache<AgentSession>(`agent:session:${sessionId}`),
+      readCache<AgentMessage>(`agent:messages:${sessionId}`),
+      readCache<NonNullable<AgentSessionHandoff>>(`agent:handoff:${sessionId}`),
+    ]).then(([cachedSessions, cachedMessages, cachedHandoffs]) => {
+      if (state.cancelled) return
+      setCachedThread({
+        session: cachedSessions.find((row) => row.id === sessionId) ?? null,
+        messages: cachedMessages,
+        handoff: cachedHandoffs[0] ?? null,
+      })
+    })
+    return () => {
+      state.cancelled = true
     }
-  }
+  }, [offline, sessionId])
+
+  useEffect(() => {
+    if (offline || !signedIn || syncing.current) return
+    const hasPending =
+      Boolean(pendingSession) || pendingMessages.length > 0 || pendingCheckpoints.length > 0
+    if (!hasPending) return
+    syncing.current = true
+    void (async () => {
+      try {
+        if (pendingSession?.pendingDelete) {
+          await deleteAgentSession({ data: { id: sessionId } })
+          await deleteLocalAgentSession(sessionId)
+          setPendingSession(null)
+          await router.invalidate()
+          return
+        }
+        if (pendingSession?.pendingAction === 'update') {
+          await updateAgentSession({
+            data: { id: sessionId, title: pendingSession.title, isPinned: pendingSession.isPinned },
+          })
+          await deleteLocalAgentSession(sessionId)
+          setPendingSession(null)
+        }
+        for (const message of pendingMessages) {
+          await postAgentMessage({ data: { sessionId, content: message.content } })
+          await deleteLocalAgentMessage(message.id)
+          setPendingMessages((rows) => rows.filter((row) => row.id !== message.id))
+        }
+        for (const checkpoint of pendingCheckpoints) {
+          await addAgentCheckpoint({
+            data: {
+              id: sessionId,
+              summary: checkpoint.summary,
+              next: checkpoint.next,
+              kind: checkpoint.kind,
+            },
+          })
+          await deleteLocalAgentCheckpoint(checkpoint.id)
+          setPendingCheckpoints((rows) => rows.filter((row) => row.id !== checkpoint.id))
+        }
+        await router.invalidate()
+      } catch {
+        // Keep the queued change for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [
+    offline,
+    signedIn,
+    sessionId,
+    pendingSession,
+    pendingMessages,
+    pendingCheckpoints,
+    router,
+    onlineTick,
+  ])
+
+  const baseMessages = useMemo(() => {
+    if (pendingSession?.pendingDelete) return []
+    return offline ? cachedThread?.messages ?? [] : messages
+  }, [pendingSession, offline, cachedThread, messages])
+
+  const allMessages = useMemo(
+    () => [...baseMessages, ...pendingMessages],
+    [baseMessages, pendingMessages],
+  )
+
+  const displayHandoff = useMemo(() => {
+    if (pendingSession?.pendingDelete) return null
+    return offline ? cachedThread?.handoff ?? null : handoff
+  }, [pendingSession, offline, cachedThread, handoff])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length])
+  }, [allMessages.length])
 
   const signature = `${messages.length}:${messages[messages.length - 1]?.id ?? ''}`
   const signatureRef = useRef(signature)
   signatureRef.current = signature
 
   useEffect(() => {
-    if (!signedIn) return
+    if (!signedIn || offline) return
     const tick = async () => {
       if (document.hidden) return
       try {
@@ -319,22 +488,117 @@ function AgentSessionPage() {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
-  }, [signedIn, sessionId, router])
+  }, [signedIn, offline, sessionId, router])
+
+  const queueSessionUpdate = async (patch: Partial<Pick<AgentSession, 'title' | 'isPinned'>>) => {
+    if (!current) return
+    const queued = buildPendingAgentUpdate(current, patch)
+    await saveLocalAgentSession(queued)
+    setPendingSession(queued)
+  }
+
+  const saveTitle = async () => {
+    const next = title.trim()
+    if (!next || next === current?.title || busy) return
+    setBusy(true)
+    try {
+      if (!offline) {
+        try {
+          await updateAgentSession({ data: { id: sessionId, title: next } })
+          await router.invalidate()
+          return
+        } catch {
+          // queue below
+        }
+      }
+      await queueSessionUpdate({ title: next })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const togglePin = async () => {
+    if (!current || busy) return
+    setBusy(true)
+    try {
+      if (!offline) {
+        try {
+          await updateAgentSession({ data: { id: sessionId, isPinned: !current.isPinned } })
+          await router.invalidate()
+          return
+        } catch {
+          // queue below
+        }
+      }
+      await queueSessionUpdate({ isPinned: !current.isPinned })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      try {
+        if (offline) throw new Error('offline')
+        await deleteAgentSession({ data: { id: sessionId } })
+        await router.invalidate()
+      } catch {
+        if (current) {
+          const tombstone = buildPendingAgentDelete(current)
+          await saveLocalAgentSession(tombstone)
+          setPendingSession(tombstone)
+        }
+      }
+      await navigate({ to: '/agents' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveCheckpoint = async (input: { summary: string; next?: string; kind: string }) => {
+    if (!offline) {
+      try {
+        await addAgentCheckpoint({
+          data: { id: sessionId, summary: input.summary, next: input.next, kind: input.kind },
+        })
+        await router.invalidate()
+        return
+      } catch {
+        // queue below
+      }
+    }
+    const queued = buildLocalAgentCheckpoint(sessionId, input)
+    await saveLocalAgentCheckpoint(queued)
+    setPendingCheckpoints((rows) => [...rows, queued])
+  }
 
   const send = async () => {
     const content = draft.trim()
     if (!content || sending) return
     setSending(true)
     try {
-      await postAgentMessage({ data: { sessionId, content } })
+      if (!offline) {
+        try {
+          await postAgentMessage({ data: { sessionId, content } })
+          setDraft('')
+          await router.invalidate()
+          return
+        } catch {
+          // queue below
+        }
+      }
+      const queued = buildLocalAgentMessage(sessionId, content)
+      await saveLocalAgentMessage(queued)
+      setPendingMessages((rows) => [...rows, queued])
       setDraft('')
-      await router.invalidate()
     } finally {
       setSending(false)
     }
   }
 
-  if (!signedIn) {
+  if (!signedIn && !offline) {
     return (
       <>
         <PageHeader title="Session" description="Conversation shared with your harness." />
@@ -346,6 +610,32 @@ function AgentSessionPage() {
             <SignInButton />
           }
         />
+      </>
+    )
+  }
+
+  if (!current) {
+    if (offline) {
+      return (
+        <>
+          <PageHeader title="Session" description="Conversation shared with your harness." />
+          <EmptyState
+            icon={<Bot size={22} />}
+            title="You are offline"
+            description="This session is not saved on this device. Open it again when you reconnect."
+          />
+        </>
+      )
+    }
+    return (
+      <>
+        <PageHeader title="Session not found" description="It may have been removed." />
+        <Link
+          to="/agents"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+        >
+          <ArrowLeft size={14} /> Back to sessions
+        </Link>
       </>
     )
   }
@@ -379,14 +669,14 @@ function AgentSessionPage() {
             type="button"
             disabled={busy}
             onClick={() => void togglePin()}
-            aria-label={session?.isPinned ? 'Unpin session' : 'Pin session'}
+            aria-label={current.isPinned ? 'Unpin session' : 'Pin session'}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
-              session?.isPinned
+              current.isPinned
                 ? 'text-[var(--ob-primary)]'
                 : 'text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]'
             }`}
           >
-            {session?.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
+            {current.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
           </button>
           <button
             type="button"
@@ -400,9 +690,36 @@ function AgentSessionPage() {
         </div>
       </div>
 
+      {offline && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. New messages and checkpoints are saved on this device.</span>
+        </div>
+      )}
+
+      {pendingSession && !offline && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>
+            {pendingSession.pendingDelete
+              ? 'This session will be deleted when you reconnect.'
+              : 'Saved on this device. It syncs when you reconnect.'}
+          </span>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto">
-        {handoff && <HandoffPanel handoff={{ ...handoff, sessionId }} />}
-        {messages.length === 0 ? (
+        {(displayHandoff || pendingCheckpoints.length > 0) && (
+          <HandoffPanel
+            handoff={{
+              ...(displayHandoff ?? { brief: null, checkpoints: [], markdown: '' }),
+              sessionId,
+            }}
+            pending={pendingCheckpoints}
+            onSave={saveCheckpoint}
+          />
+        )}
+        {allMessages.length === 0 ? (
           <EmptyState
             icon={<Bot size={22} />}
             title="Nothing here yet"
@@ -410,7 +727,7 @@ function AgentSessionPage() {
           />
         ) : (
           <ul className="flex flex-col gap-2 pb-4">
-            {messages.map((message) => {
+            {allMessages.map((message) => {
               const mine = message.role === 'user'
               const isSystem = message.role === 'system'
               if (isSystem) return null
@@ -433,11 +750,13 @@ function AgentSessionPage() {
                     <p className="whitespace-pre-wrap break-words">
                       {encrypted ? 'Encrypted message' : message.content}
                     </p>
-                    {message.createdAt && (
-                      <p className="mt-1 text-right text-[10px] text-[var(--ob-text-subtle)]">
-                        {formatTimeLabel(message.createdAt)}
-                      </p>
-                    )}
+                    <p className="mt-1 text-right text-[10px] text-[var(--ob-text-subtle)]">
+                      {'localOnly' in message && message.localOnly
+                        ? 'Waiting to sync'
+                        : message.createdAt
+                          ? formatTimeLabel(message.createdAt)
+                          : ''}
+                    </p>
                   </div>
                 </li>
               )

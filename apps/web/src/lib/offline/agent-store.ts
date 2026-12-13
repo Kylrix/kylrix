@@ -1,0 +1,148 @@
+import type { AgentMessage, AgentSession } from '../../server/agents'
+import { createLocalStore } from './store'
+
+export type LocalAgentSession = AgentSession & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+}
+
+export type LocalAgentMessage = AgentMessage & {
+  sessionId: string
+  localOnly?: boolean
+  pendingSend?: boolean
+}
+
+export type LocalAgentCheckpoint = {
+  id: string
+  sessionId: string
+  summary: string
+  next?: string
+  kind: string
+  createdAt: string
+  localOnly: true
+}
+
+const sessionStore = createLocalStore<LocalAgentSession>('agentSessions')
+const messageStore = createLocalStore<LocalAgentMessage>('agentMessages')
+const checkpointStore = createLocalStore<LocalAgentCheckpoint>('agentCheckpoints')
+
+export async function listLocalAgentSessions(): Promise<LocalAgentSession[]> {
+  const rows = await sessionStore.list()
+  return rows.sort((a, b) => ((a.updatedAt ?? '') < (b.updatedAt ?? '') ? 1 : -1))
+}
+
+export async function getLocalAgentSession(id: string): Promise<LocalAgentSession | null> {
+  const rows = await sessionStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalAgentSession(session: LocalAgentSession): Promise<void> {
+  await sessionStore.save(session)
+}
+
+export async function deleteLocalAgentSession(id: string): Promise<void> {
+  await sessionStore.remove(id)
+}
+
+export function buildLocalAgentSession(input: {
+  title?: string
+  workspaceId?: string | null
+}): LocalAgentSession {
+  const now = new Date().toISOString()
+  return {
+    id: crypto.randomUUID(),
+    title: input.title?.trim().slice(0, 120) || 'New session',
+    harness: 'kylrix',
+    status: 'active',
+    isPinned: false,
+    workspaceId: input.workspaceId ?? null,
+    createdAt: now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+  }
+}
+
+export function buildPendingAgentUpdate(
+  session: AgentSession,
+  patch: Partial<Pick<AgentSession, 'title' | 'isPinned'>>,
+): LocalAgentSession {
+  return {
+    ...session,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingAction: 'update',
+  }
+}
+
+export function buildPendingAgentDelete(session: AgentSession): LocalAgentSession {
+  return {
+    ...session,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingDelete: true,
+  }
+}
+
+export async function listLocalAgentMessages(sessionId: string): Promise<LocalAgentMessage[]> {
+  const rows = await messageStore.list()
+  return rows
+    .filter((row) => row.sessionId === sessionId)
+    .sort((a, b) => ((a.createdAt ?? '') < (b.createdAt ?? '') ? -1 : 1))
+}
+
+export async function saveLocalAgentMessage(message: LocalAgentMessage): Promise<void> {
+  await messageStore.save(message)
+}
+
+export async function deleteLocalAgentMessage(id: string): Promise<void> {
+  await messageStore.remove(id)
+}
+
+export function buildLocalAgentMessage(sessionId: string, content: string): LocalAgentMessage {
+  return {
+    id: `local_${crypto.randomUUID()}`,
+    sessionId,
+    role: 'user',
+    content,
+    source: 'kylrix-web-offline',
+    author: null,
+    createdAt: new Date().toISOString(),
+    localOnly: true,
+    pendingSend: true,
+  }
+}
+
+export async function listLocalAgentCheckpoints(
+  sessionId: string,
+): Promise<LocalAgentCheckpoint[]> {
+  const rows = await checkpointStore.list()
+  return rows
+    .filter((row) => row.sessionId === sessionId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+}
+
+export async function saveLocalAgentCheckpoint(checkpoint: LocalAgentCheckpoint): Promise<void> {
+  await checkpointStore.save(checkpoint)
+}
+
+export async function deleteLocalAgentCheckpoint(id: string): Promise<void> {
+  await checkpointStore.remove(id)
+}
+
+export function buildLocalAgentCheckpoint(
+  sessionId: string,
+  input: { summary: string; next?: string; kind: string },
+): LocalAgentCheckpoint {
+  return {
+    id: `local_${crypto.randomUUID()}`,
+    sessionId,
+    summary: input.summary.trim().slice(0, 8_000),
+    next: input.next?.trim().slice(0, 2_000) || undefined,
+    kind: input.kind,
+    createdAt: new Date().toISOString(),
+    localOnly: true,
+  }
+}
