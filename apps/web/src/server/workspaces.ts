@@ -78,6 +78,18 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+export async function myWorkspaceIds(userId: string): Promise<string[]> {
+  const memberships = await db
+    .select({ workspaceId: workspaceMembers.workspaceId })
+    .from(workspaceMembers)
+    .where(eq(workspaceMembers.userId, userId))
+  const owned = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)))
+  return [...new Set([...memberships.map((row) => row.workspaceId), ...owned.map((row) => row.id)])]
+}
+
 export async function canWriteToWorkspace(userId: string, workspaceId: string): Promise<boolean> {
   const owned = await db
     .select({ id: workspaces.id })

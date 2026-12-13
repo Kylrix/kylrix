@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
 
@@ -59,6 +59,12 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
   const userId = await currentUserId()
   if (!userId) return []
 
+  const wsIds = await myWorkspaceIds(userId)
+  const scope =
+    wsIds.length > 0
+      ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
+      : eq(goals.userId, userId)
+
   const rows = await db
     .select({
       id: goals.id,
@@ -75,7 +81,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
       updatedAt: goals.updatedAt,
     })
     .from(goals)
-    .where(and(eq(goals.userId, userId), eq(goals.isTrashed, false)))
+    .where(and(scope, eq(goals.isTrashed, false)))
     .orderBy(desc(goals.updatedAt))
     .limit(LIST_LIMIT)
 
@@ -165,6 +171,18 @@ export const createGoal = createServerFn({ method: 'POST' })
     }
   })
 
+async function canEditGoal(userId: string, goalId: string): Promise<boolean> {
+  const rows = await db
+    .select({ workspaceId: goals.workspaceId })
+    .from(goals)
+    .where(eq(goals.id, goalId))
+    .limit(1)
+  const goal = rows.at(0)
+  if (!goal) return false
+  if (!goal.workspaceId) return false
+  return canWriteToWorkspace(userId, goal.workspaceId)
+}
+
 export const updateGoalStatus = createServerFn({ method: 'POST' })
   .validator((input: { id: string; status: string }) => ({
     id: String(input.id),
@@ -174,6 +192,16 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a goal')
 
+    const rows = await db
+      .select({ userId: goals.userId })
+      .from(goals)
+      .where(eq(goals.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Goal not found')
+    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
+      throw new Error('You do not have access to this goal')
+    }
+
     const now = new Date().toISOString()
     await db
       .update(goals)
@@ -182,7 +210,7 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
         completedAt: data.status === 'done' ? now : null,
         updatedAt: now,
       })
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .where(eq(goals.id, data.id))
 
     return { id: data.id, status: data.status }
   })
@@ -193,10 +221,20 @@ export const deleteGoal = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a goal')
 
+    const rows = await db
+      .select({ userId: goals.userId })
+      .from(goals)
+      .where(eq(goals.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Goal not found')
+    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
+      throw new Error('You do not have access to this goal')
+    }
+
     await db
       .update(goals)
       .set({ isTrashed: true, updatedAt: new Date().toISOString() })
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .where(eq(goals.id, data.id))
 
     return { id: data.id }
   })
@@ -206,6 +244,12 @@ export const getGoal = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<Goal | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
+        : eq(goals.userId, userId)
 
     const rows = await db
       .select({
@@ -222,7 +266,7 @@ export const getGoal = createServerFn({ method: 'GET' })
         updatedAt: goals.updatedAt,
       })
       .from(goals)
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId), eq(goals.isTrashed, false)))
+      .where(and(eq(goals.id, data.id), scope, eq(goals.isTrashed, false)))
       .limit(1)
 
     const row = rows.at(0)
@@ -278,6 +322,16 @@ export const updateGoal = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a goal')
 
+    const rows = await db
+      .select({ userId: goals.userId })
+      .from(goals)
+      .where(eq(goals.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Goal not found')
+    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
+      throw new Error('You do not have access to this goal')
+    }
+
     const now = new Date().toISOString()
     const patch: Partial<typeof goals.$inferInsert> = { updatedAt: now }
     if (data.title !== undefined && data.title) patch.title = data.title
@@ -293,7 +347,7 @@ export const updateGoal = createServerFn({ method: 'POST' })
     await db
       .update(goals)
       .set(patch)
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .where(eq(goals.id, data.id))
 
     return { id: data.id }
   })
@@ -308,11 +362,14 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to share a goal')
 
     const rows = await db
-      .select({ metadata: goals.metadata })
+      .select({ metadata: goals.metadata, userId: goals.userId })
       .from(goals)
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
+    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
+      throw new Error('You do not have access to this goal')
+    }
 
     let metadata: Record<string, unknown> = {}
     try {
@@ -328,7 +385,7 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
     await db
       .update(goals)
       .set({ metadata: JSON.stringify(metadata), updatedAt: new Date().toISOString() })
-      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+      .where(eq(goals.id, data.id))
 
     return { id: data.id, isPublic: data.isPublic }
   })

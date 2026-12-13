@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { ideas, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 export type Idea = {
   id: string
@@ -42,6 +42,12 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
   const userId = await currentUserId()
   if (!userId) return []
 
+  const wsIds = await myWorkspaceIds(userId)
+  const scope =
+    wsIds.length > 0
+      ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
+      : eq(ideas.userId, userId)
+
   const rows = await db
     .select({
       id: ideas.id,
@@ -58,7 +64,7 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
       updatedAt: ideas.updatedAt,
     })
     .from(ideas)
-    .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+    .where(and(scope, eq(ideas.isTrashed, false)))
     .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
     .limit(LIST_LIMIT)
 
@@ -141,6 +147,12 @@ export const getIdea = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
+        : eq(ideas.userId, userId)
+
     const rows = await db
       .select({
         id: ideas.id,
@@ -156,7 +168,7 @@ export const getIdea = createServerFn({ method: 'GET' })
         updatedAt: ideas.updatedAt,
       })
       .from(ideas)
-      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+      .where(and(eq(ideas.id, data.id), scope, eq(ideas.isTrashed, false)))
       .limit(1)
 
     const row = rows.at(0)
@@ -206,12 +218,15 @@ export const updateIdea = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update an idea')
 
     const rows = await db
-      .select({ isEncrypted: ideas.isEncrypted, isLocked: ideas.isLocked })
+      .select({ isEncrypted: ideas.isEncrypted, isLocked: ideas.isLocked, workspaceId: ideas.workspaceId })
       .from(ideas)
-      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+      .where(eq(ideas.id, data.id))
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
+    if (existing.workspaceId && !(await canWriteToWorkspace(userId, existing.workspaceId))) {
+      throw new Error('You do not have access to this idea')
+    }
 
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
@@ -230,7 +245,7 @@ export const updateIdea = createServerFn({ method: 'POST' })
     await db
       .update(ideas)
       .set(patch)
-      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+      .where(eq(ideas.id, data.id))
 
     return { id: data.id }
   })
@@ -242,10 +257,21 @@ export const deleteIdea = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete an idea')
     if (!data.id) throw new Error('Missing idea id')
 
+    const rows = await db
+      .select({ workspaceId: ideas.workspaceId })
+      .from(ideas)
+      .where(eq(ideas.id, data.id))
+      .limit(1)
+    const existing = rows.at(0)
+    if (!existing) throw new Error('Idea not found')
+    if (existing.workspaceId && !(await canWriteToWorkspace(userId, existing.workspaceId))) {
+      throw new Error('You do not have access to this idea')
+    }
+
     await db
       .update(ideas)
       .set({ isTrashed: true, updatedAt: new Date().toISOString() })
-      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+      .where(eq(ideas.id, data.id))
 
     return { id: data.id }
   })

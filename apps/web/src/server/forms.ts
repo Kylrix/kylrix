@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { formResponses, forms, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 export type Form = {
   id: string
@@ -44,9 +44,27 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
+async function canEditForm(userId: string, formId: string): Promise<boolean> {
+  const rows = await db
+    .select({ workspaceId: forms.workspaceId })
+    .from(forms)
+    .where(eq(forms.id, formId))
+    .limit(1)
+  const form = rows.at(0)
+  if (!form) return false
+  if (!form.workspaceId) return false
+  return canWriteToWorkspace(userId, form.workspaceId)
+}
+
 export const listForms = createServerFn({ method: 'GET' }).handler(async (): Promise<Form[]> => {
   const userId = await currentUserId()
   if (!userId) return []
+
+  const wsIds = await myWorkspaceIds(userId)
+  const scope =
+    wsIds.length > 0
+      ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
+      : eq(forms.userId, userId)
 
   const rows = await db
     .select({
@@ -63,7 +81,7 @@ export const listForms = createServerFn({ method: 'GET' }).handler(async (): Pro
       updatedAt: forms.updatedAt,
     })
     .from(forms)
-    .where(and(eq(forms.userId, userId), eq(forms.isTrash, false)))
+    .where(and(scope, eq(forms.isTrash, false)))
     .orderBy(desc(forms.updatedAt))
     .limit(LIST_LIMIT)
 
@@ -230,10 +248,16 @@ export const getFormDetail = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
+        : eq(forms.userId, userId)
+
     const rows = await db
       .select()
       .from(forms)
-      .where(and(eq(forms.id, data.id), eq(forms.userId, userId), eq(forms.isTrash, false)))
+      .where(and(eq(forms.id, data.id), scope, eq(forms.isTrash, false)))
       .limit(1)
     const row = rows.at(0)
     if (!row) return null
@@ -265,10 +289,16 @@ export const listFormResponses = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return []
 
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
+        : eq(forms.userId, userId)
+
     const owned = await db
       .select({ id: forms.id })
       .from(forms)
-      .where(and(eq(forms.id, data.formId), eq(forms.userId, userId)))
+      .where(and(eq(forms.id, data.formId), scope))
       .limit(1)
     if (owned.length === 0) return []
 
@@ -314,10 +344,20 @@ export const deleteForm = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a form')
 
+    const rows = await db
+      .select({ userId: forms.userId })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+
     await db
       .update(forms)
       .set({ isTrash: true, updatedAt: new Date().toISOString() })
-      .where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+      .where(eq(forms.id, data.id))
 
     return { id: data.id }
   })
@@ -331,6 +371,16 @@ export const setFormPublished = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to publish a form')
 
+    const rows = await db
+      .select({ userId: forms.userId })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+
     await db
       .update(forms)
       .set({
@@ -339,7 +389,7 @@ export const setFormPublished = createServerFn({ method: 'POST' })
         status: data.published ? 'published' : 'draft',
         updatedAt: new Date().toISOString(),
       })
-      .where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+      .where(eq(forms.id, data.id))
 
     return { id: data.id, published: data.published }
   })

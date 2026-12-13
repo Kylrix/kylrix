@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { events, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 export type EventItem = {
   id: string
@@ -22,6 +22,18 @@ export type EventItem = {
 
 const LIST_LIMIT = 300
 
+async function canEditEvent(userId: string, eventId: string): Promise<boolean> {
+  const rows = await db
+    .select({ workspaceId: events.workspaceId })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .limit(1)
+  const event = rows.at(0)
+  if (!event) return false
+  if (!event.workspaceId) return false
+  return canWriteToWorkspace(userId, event.workspaceId)
+}
+
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
@@ -31,6 +43,12 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
   async (): Promise<EventItem[]> => {
     const userId = await currentUserId()
     if (!userId) return []
+
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+        : eq(events.creatorId, userId)
 
     const rows = await db
       .select({
@@ -47,7 +65,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
         createdAt: events.createdAt,
       })
       .from(events)
-      .where(and(eq(events.creatorId, userId), eq(events.isDeleted, false), eq(events.isTrash, false)))
+      .where(and(scope, eq(events.isDeleted, false), eq(events.isTrash, false)))
       .orderBy(asc(events.startTime))
       .limit(LIST_LIMIT)
 
@@ -152,10 +170,20 @@ export const deleteEvent = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete an event')
 
+    const rows = await db
+      .select({ creatorId: events.creatorId })
+      .from(events)
+      .where(eq(events.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Event not found')
+    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+      throw new Error('You do not have access to this event')
+    }
+
     await db
       .update(events)
       .set({ isDeleted: true, updatedAt: new Date().toISOString() })
-      .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+      .where(eq(events.id, data.id))
 
     return { id: data.id }
   })
@@ -165,6 +193,12 @@ export const getEvent = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<EventItem | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+        : eq(events.creatorId, userId)
 
     const rows = await db
       .select({
@@ -184,7 +218,7 @@ export const getEvent = createServerFn({ method: 'GET' })
       .where(
         and(
           eq(events.id, data.id),
-          eq(events.creatorId, userId),
+          scope,
           eq(events.isDeleted, false),
           eq(events.isTrash, false),
         ),
@@ -233,6 +267,16 @@ export const updateEvent = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update an event')
 
+    const rows = await db
+      .select({ creatorId: events.creatorId })
+      .from(events)
+      .where(eq(events.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Event not found')
+    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+      throw new Error('You do not have access to this event')
+    }
+
     const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
     if (data.title !== undefined && data.title) patch.title = data.title
     if (data.description !== undefined) patch.description = data.description
@@ -247,7 +291,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
     await db
       .update(events)
       .set(patch)
-      .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+      .where(eq(events.id, data.id))
 
     return { id: data.id }
   })
@@ -261,10 +305,20 @@ export const setEventPublic = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share an event')
 
+    const rows = await db
+      .select({ creatorId: events.creatorId })
+      .from(events)
+      .where(eq(events.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Event not found')
+    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+      throw new Error('You do not have access to this event')
+    }
+
     await db
       .update(events)
       .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
-      .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+      .where(eq(events.id, data.id))
 
     return { id: data.id, isPublic: data.isPublic }
   })
