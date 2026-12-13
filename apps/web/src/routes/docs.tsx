@@ -126,9 +126,12 @@ function DocsPage() {
               Point Claude Code, Cursor, or any MCP client at /api/mcp and pass the same bearer
               token. Available tools: list_ideas, create_idea, update_idea, delete_idea,
               list_goals, create_goal, update_goal, delete_goal, list_events, create_event,
-              list_tags, list_forms, list_form_responses, list_chats, send_chat_message,
-              list_workspaces, list_agent_sessions, create_agent_session,
-              list_agent_session_messages, post_agent_session_message, search, and whoami.
+              list_tags, list_forms, list_form_responses, create_form, update_form,
+              delete_form, list_chats, send_chat_message, list_workspaces,
+              list_agent_sessions, create_agent_session, list_agent_session_messages,
+              post_agent_session_message, list_flows, create_flow, get_flow, delete_flow,
+              list_trash, restore_trash_item, purge_trash_item, list_authenticators,
+              search, and whoami.
             </p>
             <Code>{MCP_EXAMPLE}</Code>
           </Section>
