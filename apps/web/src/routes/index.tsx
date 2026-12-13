@@ -11,6 +11,8 @@ import {
   WifiOff,
   Workflow,
 } from 'lucide-react'
+import { Logo } from '../components/brand/Logo'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/')({
@@ -57,19 +59,13 @@ const FEATURES = [
 
 function LandingPage() {
   const user = Route.useLoaderData()
+  const { open: openLogin } = useLoginDrawer()
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-sm font-bold text-[var(--ob-on-primary)]">
-              K
-            </span>
-            <span className="text-base font-semibold tracking-tight text-[var(--ob-text-strong)]">
-              Kylrix
-            </span>
-          </Link>
+        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
+          <Logo size={30} />
           <div className="flex items-center gap-2">
             <Link
               to="/docs"
@@ -77,12 +73,22 @@ function LandingPage() {
             >
               Docs
             </Link>
-            <Link
-              to={user ? '/ideas' : '/sign-in'}
-              className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              {user ? 'Open workspace' : 'Sign in'}
-            </Link>
+            {user ? (
+              <Link
+                to="/app"
+                className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                Open workspace
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                Sign in
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -101,13 +107,24 @@ function LandingPage() {
             stopped.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-            <Link
-              to={user ? '/ideas' : '/sign-in'}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
-            >
-              {user ? 'Open workspace' : 'Create your workspace'}
-              <ArrowRight size={15} />
-            </Link>
+            {user ? (
+              <Link
+                to="/app"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
+              >
+                Open workspace
+                <ArrowRight size={15} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
+              >
+                Create your workspace
+                <ArrowRight size={15} />
+              </button>
+            )}
             <Link
               to="/docs"
               className="inline-flex w-full items-center justify-center rounded-xl border border-[var(--ob-border)] px-5 py-3 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] sm:w-auto"
@@ -171,13 +188,24 @@ function LandingPage() {
             Free to start. Self-host it when you want the whole stack on your own machine.
           </p>
           <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-            <Link
-              to={user ? '/ideas' : '/sign-in'}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
-            >
-              {user ? 'Open workspace' : 'Get started free'}
-              <ArrowRight size={15} />
-            </Link>
+            {user ? (
+              <Link
+                to="/app"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
+              >
+                Open workspace
+                <ArrowRight size={15} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-5 py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 sm:w-auto"
+              >
+                Get started free
+                <ArrowRight size={15} />
+              </button>
+            )}
           </div>
         </section>
       </main>
@@ -189,9 +217,15 @@ function LandingPage() {
             <Link to="/docs" className="hover:text-[var(--ob-text)]">
               Docs
             </Link>
-            <Link to={user ? '/ideas' : '/sign-in'} className="hover:text-[var(--ob-text)]">
-              {user ? 'Workspace' : 'Sign in'}
-            </Link>
+            {user ? (
+              <Link to="/app" className="hover:text-[var(--ob-text)]">
+                Workspace
+              </Link>
+            ) : (
+              <button type="button" onClick={openLogin} className="hover:text-[var(--ob-text)]">
+                Sign in
+              </button>
+            )}
           </div>
         </div>
       </footer>

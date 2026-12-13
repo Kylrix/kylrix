@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import {
   deleteForm,
@@ -84,12 +85,7 @@ function FormDetailPage() {
           title="Sign in to view this form"
           description="Forms are tied to your account."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       </>

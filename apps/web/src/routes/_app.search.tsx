@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, FileSpreadsheet, FileText, Search, Target, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { searchAll } from '../server/search'
 import { getCurrentSession } from '../server/session'
@@ -43,12 +44,7 @@ function SearchPage() {
           title="Sign in to search"
           description="Search runs across the items in your account."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : query.length < 2 ? (

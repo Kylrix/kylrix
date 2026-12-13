@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { KeyRound, Mail, UserRound } from 'lucide-react'
+import { LogoMark } from '../components/brand/Logo'
 import { authClient } from '../lib/auth-client'
 import { getCurrentSession } from '../server/session'
 
@@ -31,7 +32,7 @@ function SignInPage() {
             <span className="font-medium text-[var(--ob-text-strong)]">{session.email}</span>
           </p>
           <Link
-            to="/ideas"
+            to="/app"
             className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
           >
             Continue
@@ -62,7 +63,7 @@ function SignInPage() {
       }
 
       await router.invalidate()
-      await router.navigate({ to: '/ideas' })
+      await router.navigate({ to: '/app' })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.')
     } finally {
@@ -74,11 +75,9 @@ function SignInPage() {
     <main className="flex min-h-dvh items-center justify-center bg-[var(--ob-canvas)] px-4 py-12 text-[var(--ob-text)]">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-sm font-bold text-[var(--ob-on-primary)]">
-            K
-          </span>
-          <span className="text-lg font-semibold tracking-tight text-[var(--ob-text-strong)]">
-            Kylrix
+          <LogoMark size={36} />
+          <span className="text-lg font-black tracking-tight text-[var(--ob-text-strong)]">
+            KYLRIX
           </span>
         </div>
 

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { RotateCcw, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { getCurrentSession } from '../server/session'
 import type { TrashItem } from '../server/trash'
@@ -62,12 +63,7 @@ function TrashPage() {
           title="Sign in to see your trash"
           description="Deleted items belong to your account."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : items.length === 0 ? (

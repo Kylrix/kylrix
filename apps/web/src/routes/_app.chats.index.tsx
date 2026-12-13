@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { MessageSquare, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { createConversation, listConversations } from '../server/chats'
@@ -146,12 +147,7 @@ function ChatsPage() {
           title="Sign in to see your chats"
           description="Conversations are tied to your account."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : scoped.length === 0 ? (

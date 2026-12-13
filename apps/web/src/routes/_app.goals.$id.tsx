@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { GoalStatus } from '../server/goals'
 import { deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
@@ -61,12 +62,7 @@ function GoalDetailPage() {
         title="Sign in to open this goal"
         description="Goals are tied to your account."
         action={
-          <Link
-            to="/sign-in"
-            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-          >
-            Sign in
-          </Link>
+          <SignInButton />
         }
       />
     )

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Plus, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { GoalComposer } from '../components/goals/GoalComposer'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
@@ -100,12 +101,7 @@ function GoalsPage() {
           title="Sign in to see your goals"
           description="Goals are tied to your account so progress follows you across devices."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : (

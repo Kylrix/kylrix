@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
@@ -35,6 +36,7 @@ import { Route as PairCodeRouteImport } from './routes/pair.$code'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
+import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
 import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
 import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
@@ -63,6 +65,11 @@ const AppRoute = AppRouteImport.update({
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PairRoute = PairRouteImport.update({
@@ -180,6 +187,11 @@ const AppAgentsIdRoute = AppAgentsIdRouteImport.update({
   path: '/agents/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAppIndexRoute = AppAppIndexRouteImport.update({
+  id: '/app/',
+  path: '/app/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChatsIndexRoute = AppChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -259,6 +271,7 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/docs': typeof DocsRoute
+  '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRouteWithChildren
@@ -291,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents/': typeof AppAgentsIndexRoute
+  '/app/': typeof AppAppIndexRoute
   '/chats/': typeof AppChatsIndexRoute
   '/events/': typeof AppEventsIndexRoute
   '/forms/': typeof AppFormsIndexRoute
@@ -301,6 +315,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs': typeof DocsRoute
+  '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/flows': typeof AppFlowsRouteWithChildren
@@ -329,6 +344,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents': typeof AppAgentsIndexRoute
+  '/app': typeof AppAppIndexRoute
   '/chats': typeof AppChatsIndexRoute
   '/events': typeof AppEventsIndexRoute
   '/forms': typeof AppFormsIndexRoute
@@ -341,6 +357,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/docs': typeof DocsRoute
+  '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRouteWithChildren
@@ -373,6 +390,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
+  '/_app/app/': typeof AppAppIndexRoute
   '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/events/': typeof AppEventsIndexRoute
   '/_app/forms/': typeof AppFormsIndexRoute
@@ -385,6 +403,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/docs'
+    | '/login'
     | '/pair'
     | '/sign-in'
     | '/events'
@@ -417,6 +436,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents/'
+    | '/app/'
     | '/chats/'
     | '/events/'
     | '/forms/'
@@ -427,6 +447,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/docs'
+    | '/login'
     | '/pair'
     | '/sign-in'
     | '/flows'
@@ -455,6 +476,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents'
+    | '/app'
     | '/chats'
     | '/events'
     | '/forms'
@@ -466,6 +488,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/docs'
+    | '/login'
     | '/pair'
     | '/sign-in'
     | '/_app/events'
@@ -498,6 +521,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/_app/agents/'
+    | '/_app/app/'
     | '/_app/chats/'
     | '/_app/events/'
     | '/_app/forms/'
@@ -510,6 +534,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRoute
+  LoginRoute: typeof LoginRoute
   PairRoute: typeof PairRouteWithChildren
   SignInRoute: typeof SignInRoute
   ApiMcpRoute: typeof ApiMcpRoute
@@ -545,6 +570,13 @@ declare module '@tanstack/react-router' {
       path: '/docs'
       fullPath: '/docs'
       preLoaderRoute: typeof DocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair': {
@@ -706,6 +738,13 @@ declare module '@tanstack/react-router' {
       path: '/agents/$id'
       fullPath: '/agents/$id'
       preLoaderRoute: typeof AppAgentsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/app/': {
+      id: '/_app/app/'
+      path: '/app'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppAppIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/chats/': {
@@ -899,6 +938,7 @@ interface AppRouteChildren {
   AppChatsIdRoute: typeof AppChatsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
+  AppAppIndexRoute: typeof AppAppIndexRoute
   AppChatsIndexRoute: typeof AppChatsIndexRoute
   AppIdeasIndexRoute: typeof AppIdeasIndexRoute
 }
@@ -918,6 +958,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChatsIdRoute: AppChatsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
+  AppAppIndexRoute: AppAppIndexRoute,
   AppChatsIndexRoute: AppChatsIndexRoute,
   AppIdeasIndexRoute: AppIdeasIndexRoute,
 }
@@ -938,6 +979,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRoute,
+  LoginRoute: LoginRoute,
   PairRoute: PairRouteWithChildren,
   SignInRoute: SignInRoute,
   ApiMcpRoute: ApiMcpRoute,

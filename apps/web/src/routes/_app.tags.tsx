@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { getCurrentSession } from '../server/session'
 import { listTags } from '../server/tags'
 
@@ -29,12 +30,7 @@ function TagsPage() {
           title="Sign in to see your tags"
           description="Tags live on your ideas and goals and belong to your account."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : tags.length === 0 ? (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
@@ -39,12 +40,7 @@ function IdeaDetailPage() {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
         <p className="text-sm text-[var(--ob-text-muted)]">Sign in to open this idea.</p>
-        <Link
-          to="/sign-in"
-          className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-        >
-          Sign in
-        </Link>
+        <SignInButton className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]" />
       </div>
     )
   }

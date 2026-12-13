@@ -1,13 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 
-import { FileText, Globe, Lock, Pin, Plus, Trash2 } from 'lucide-react'
+import { FileText, Globe, Lock, Pin, Plus, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
+import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
-import { deleteIdea, listIdeas } from '../server/ideas'
+import { createIdea, deleteIdea, listIdeas } from '../server/ideas'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
@@ -19,20 +22,65 @@ export const Route = createFileRoute('/_app/ideas/')({
   component: IdeasPage,
 })
 
+type IdeaView = Idea & { localOnly?: boolean }
+
 function IdeasPage() {
   const { signedIn, ideas } = Route.useLoaderData()
   const { active } = useWorkspace()
+  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const syncing = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void listLocalIdeas().then((rows) => {
+      if (!cancelled) setLocalIdeas(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!signedIn || localIdeas.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const idea of localIdeas) {
+          await createIdea({
+            data: { title: idea.title, content: idea.content, workspaceId: active?.id ?? null },
+          })
+          await deleteLocalIdea(idea.id)
+          pushed.push(idea.id)
+        }
+        setLocalIdeas((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalIdeas((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [signedIn, localIdeas, active, router])
+
+  const allIdeas = useMemo<IdeaView[]>(() => {
+    const serverIds = new Set(ideas.map((idea) => idea.id))
+    return [...ideas, ...localIdeas.filter((idea) => !serverIds.has(idea.id))]
+  }, [ideas, localIdeas])
 
   const scoped = useMemo(
     () =>
-      ideas.filter((idea) =>
+      allIdeas.filter((idea) =>
         active ? idea.workspaceId === active.id : !idea.workspaceId,
       ),
-    [ideas, active],
+    [allIdeas, active],
   )
 
   const tags = useMemo(() => {
@@ -54,11 +102,16 @@ function IdeasPage() {
   const pinned = visible.filter((idea) => idea.isPinned)
   const rest = visible.filter((idea) => !idea.isPinned)
 
-  const remove = async (idea: Idea) => {
+  const remove = async (idea: IdeaView) => {
     setDeletingId(idea.id)
     try {
-      await deleteIdea({ data: { id: idea.id } })
-      await router.invalidate()
+      if (idea.localOnly) {
+        await deleteLocalIdea(idea.id)
+        setLocalIdeas((rows) => rows.filter((row) => row.id !== idea.id))
+      } else {
+        await deleteIdea({ data: { id: idea.id } })
+        await router.invalidate()
+      }
     } finally {
       setDeletingId(null)
     }
@@ -74,134 +127,132 @@ function IdeasPage() {
             : 'Capture thoughts, drafts, and decisions while they are still warm.'
         }
         action={
-          signedIn ? (
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              New idea
-            </button>
-          ) : undefined
+          <button
+            type="button"
+            onClick={() => setComposerOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            New idea
+          </button>
         }
       />
 
-      {!signedIn ? (
+      {!signedIn && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Ideas save on this device first. Nothing is lost when the network drops.</span>
+          <button
+            type="button"
+            onClick={openLogin}
+            className="font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Sign in to sync
+          </button>
+        </div>
+      )}
+
+      {tags.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          {tags.map((tag) => {
+            const isActive = selectedTag === tag
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setSelectedTag(isActive ? null : tag)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                    : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                }`}
+              >
+                {tag}
+              </button>
+            )
+          })}
+          {selectedTag && (
+            <button
+              type="button"
+              onClick={() => setSelectedTag(null)}
+              className="text-xs font-medium text-[var(--ob-primary)] hover:underline"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+
+      {visible.length === 0 ? (
         <EmptyState
           icon={<FileText size={22} />}
-          title="Sign in to see your ideas"
-          description="Your ideas are tied to your account so they follow you across devices."
+          title={selectedTag ? 'Nothing under this tag' : 'No ideas yet'}
+          description={
+            selectedTag
+              ? 'Try another tag or clear the filter.'
+              : 'Start typing now. Ideas are kept on this device and sync when you sign in.'
+          }
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            !selectedTag ? (
+              <button
+                type="button"
+                onClick={() => setComposerOpen(true)}
+                className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+              >
+                Create your first idea
+              </button>
+            ) : undefined
           }
         />
       ) : (
-        <>
-          {tags.length > 0 && (
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              {tags.map((tag) => {
-                const isActive = selectedTag === tag
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => setSelectedTag(isActive ? null : tag)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                      isActive
-                        ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                        : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                )
-              })}
-              {selectedTag && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTag(null)}
-                  className="text-xs font-medium text-[var(--ob-primary)] hover:underline"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
+        <div className="flex flex-col gap-6">
+          {pinned.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+                Pinned
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {pinned.map((idea) => (
+                  <IdeaCard
+                    key={idea.id}
+                    idea={idea}
+                    deleting={deletingId === idea.id}
+                    onDelete={() => remove(idea)}
+                  />
+                ))}
+              </div>
+            </section>
           )}
 
-          {visible.length === 0 ? (
-            <EmptyState
-              icon={<FileText size={22} />}
-              title={selectedTag ? 'Nothing under this tag' : 'No ideas yet'}
-              description={
-                selectedTag
-                  ? 'Try another tag or clear the filter.'
-                  : 'Ideas you create will appear here, newest first.'
-              }
-              action={
-                !selectedTag ? (
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(true)}
-                    className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-                  >
-                    Create your first idea
-                  </button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <div className="flex flex-col gap-6">
-              {pinned.length > 0 && (
-                <section>
-                  <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
-                    Pinned
-                  </h2>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {pinned.map((idea) => (
-                      <IdeaCard
-                        key={idea.id}
-                        idea={idea}
-                        deleting={deletingId === idea.id}
-                        onDelete={() => remove(idea)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <section>
-                {pinned.length > 0 && (
-                  <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
-                    All ideas
-                  </h2>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {rest.map((idea) => (
-                    <IdeaCard
-                      key={idea.id}
-                      idea={idea}
-                      deleting={deletingId === idea.id}
-                      onDelete={() => remove(idea)}
-                    />
-                  ))}
-                </div>
-              </section>
+          <section>
+            {pinned.length > 0 && (
+              <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+                All ideas
+              </h2>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {rest.map((idea) => (
+                <IdeaCard
+                  key={idea.id}
+                  idea={idea}
+                  deleting={deletingId === idea.id}
+                  onDelete={() => remove(idea)}
+                />
+              ))}
             </div>
-          )}
-        </>
+          </section>
+        </div>
       )}
 
       <IdeaComposer
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         workspaceId={active?.id ?? null}
+        signedIn={signedIn}
+        onLocalSaved={(idea) => {
+          if ('localOnly' in idea) setLocalIdeas((rows) => [idea as LocalIdea, ...rows])
+        }}
       />
     </>
   )
@@ -212,7 +263,7 @@ function IdeaCard({
   deleting,
   onDelete,
 }: {
-  idea: Idea
+  idea: IdeaView
   deleting: boolean
   onDelete: () => void
 }) {
@@ -227,15 +278,24 @@ function IdeaCard({
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-          <Link
-            to="/idea/$id"
-            params={{ id: idea.id }}
-            className="line-clamp-2 hover:underline"
-          >
-            {title}
-          </Link>
+          {idea.localOnly ? (
+            <span className="line-clamp-2">{title}</span>
+          ) : (
+            <Link
+              to="/idea/$id"
+              params={{ id: idea.id }}
+              className="line-clamp-2 hover:underline"
+            >
+              {title}
+            </Link>
+          )}
         </h3>
         <div className="flex items-center gap-1">
+          {idea.localOnly && (
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              On this device
+            </span>
+          )}
           {encrypted && <Lock size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPublic && <Globe size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}

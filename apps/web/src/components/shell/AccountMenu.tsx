@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { LogOut, Settings, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import type { SessionUser } from '../../server/session'
 
 export function AccountMenu({ user }: { user: SessionUser | null }) {
   const router = useRouter()
+  const { open: openLogin } = useLoginDrawer()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -27,12 +29,13 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
 
   if (!user) {
     return (
-      <Link
-        to="/sign-in"
+      <button
+        type="button"
+        onClick={openLogin}
         className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
       >
         Sign in
-      </Link>
+      </button>
     )
   }
 

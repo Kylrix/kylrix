@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Bot, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
 import { createAgentSession, listAgentSessions } from '../server/agents'
@@ -99,12 +100,7 @@ function AgentSessionsPage() {
           title="Sign in to see agent sessions"
           description="Sessions belong to your account and follow you across harnesses."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : visible.length === 0 ? (

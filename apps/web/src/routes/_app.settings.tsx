@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
 import { systemHealth } from '../server/health'
@@ -97,9 +98,7 @@ function SettingsPage() {
           ) : (
             <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
               You are browsing as a guest.{" "}
-              <Link to="/sign-in" className="font-medium text-[var(--ob-primary)] hover:underline">
-                Sign in
-              </Link>{" "}
+              <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{" "}
               to sync ideas, goals, and vault items.
             </p>
           )}

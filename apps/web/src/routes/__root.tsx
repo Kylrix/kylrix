@@ -3,6 +3,8 @@ import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import appCss from '../styles.css?url'
+import { LoginDrawer } from '../components/auth/LoginDrawer'
+import { LoginDrawerProvider } from '../components/auth/LoginDrawerProvider'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -85,7 +87,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <LoginDrawerProvider>
+          {children}
+          <LoginDrawer />
+        </LoginDrawerProvider>
         <TanStackDevtools
           config={{
             position: 'bottom-right',

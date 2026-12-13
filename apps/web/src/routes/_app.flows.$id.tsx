@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Globe, GlobeLock, Pencil, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import type { FlowStep } from '../server/flows'
 import { deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
@@ -142,12 +143,7 @@ function FlowDetailPage() {
         title="Sign in to open this flow"
         description="Flows are tied to your account."
         action={
-          <Link
-            to="/sign-in"
-            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-          >
-            Sign in
-          </Link>
+          <SignInButton />
         }
       />
     )

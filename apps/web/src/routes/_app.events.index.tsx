@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { CalendarDays, MapPin, Plus, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { SignInButton } from '../components/auth/SignInButton'
 import { EventComposer } from '../components/events/EventComposer'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
@@ -80,12 +81,7 @@ function EventsPage() {
           title="Sign in to see your events"
           description="Events are tied to your account so your timeline follows you across devices."
           action={
-            <Link
-              to="/sign-in"
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-            >
-              Sign in
-            </Link>
+            <SignInButton />
           }
         />
       ) : scoped.length === 0 ? (
