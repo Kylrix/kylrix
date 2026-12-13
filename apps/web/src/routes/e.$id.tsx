@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, Globe } from 'lucide-react'
+import { CalendarDays, Globe, Video } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import { listObjectComments } from '../server/comments'
@@ -71,6 +71,17 @@ function PublicEventPage() {
                 {event.location ? ` · ${event.location}` : ''}
               </span>
             </div>
+            {event.meetingUrl && (
+              <a
+                href={event.meetingUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                <Video size={14} />
+                Join the meeting
+              </a>
+            )}
             {event.description && (
               <div className="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-[var(--ob-text)]">
                 {event.description}

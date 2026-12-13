@@ -1295,6 +1295,7 @@ export async function apiListEvents(userId: string, opts: ListOptions = {}) {
     startTime: row.startTime,
     endTime: row.endTime,
     location: row.location,
+    meetingUrl: row.meetingUrl,
     isAllDay: Boolean(row.isAllDay),
     isPublic: Boolean(row.isPublic),
     workspaceId: row.workspaceId,
@@ -1322,6 +1323,7 @@ export async function apiCreateEvent(userId: string, body: Record<string, unknow
     startTime,
     endTime: optionalStr(body.endTime, 60) ?? startTime,
     location: optionalStr(body.location, 300),
+    meetingUrl: optionalStr(body.meetingUrl, 500),
     isAllDay: bool(body.isAllDay),
     isWorkspace: Boolean(workspaceId),
     workspaceId,
@@ -1373,6 +1375,7 @@ export async function apiGetEvent(userId: string, id: string) {
     startTime: row.startTime,
     endTime: row.endTime,
     location: row.location,
+    meetingUrl: row.meetingUrl,
     isAllDay: Boolean(row.isAllDay),
     isPublic: Boolean(row.isPublic),
     workspaceId: row.workspaceId,
@@ -1398,6 +1401,7 @@ export async function apiUpdateEvent(userId: string, id: string, body: Record<st
   }
   if (body.endTime !== undefined) patch.endTime = optionalStr(body.endTime, 60)
   if (body.location !== undefined) patch.location = optionalStr(body.location, 300)
+  if (body.meetingUrl !== undefined) patch.meetingUrl = optionalStr(body.meetingUrl, 500)
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))

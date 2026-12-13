@@ -32,6 +32,7 @@ export function EventComposer({
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState('')
+  const [meetingUrl, setMeetingUrl] = useState('')
   const [startTime, setStartTime] = useState(defaultStart)
   const [endTime, setEndTime] = useState(defaultEnd)
   const [error, setError] = useState<string | null>(null)
@@ -59,6 +60,7 @@ export function EventComposer({
           title,
           description,
           location,
+          meetingUrl,
           startTime: new Date(startTime).toISOString(),
           endTime: new Date(endTime || startTime).toISOString(),
           workspaceId,
@@ -68,6 +70,7 @@ export function EventComposer({
       setTitle('')
       setDescription('')
       setLocation('')
+      setMeetingUrl('')
       onClose()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the event')
@@ -141,6 +144,14 @@ export function EventComposer({
           value={location}
           onChange={(event) => setLocation(event.target.value)}
           placeholder="Location or link (optional)"
+          className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+        />
+        <input
+          value={meetingUrl}
+          onChange={(event) => setMeetingUrl(event.target.value)}
+          placeholder="Join link (optional)"
+          type="url"
+          maxLength={500}
           className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
         />
         <textarea

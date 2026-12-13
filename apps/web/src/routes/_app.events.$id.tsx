@@ -34,6 +34,7 @@ function EventDetailPage() {
   const [startTime, setStartTime] = useState(toLocalInput(event?.startTime ?? null))
   const [endTime, setEndTime] = useState(toLocalInput(event?.endTime ?? null))
   const [location, setLocation] = useState(event?.location ?? '')
+  const [meetingUrl, setMeetingUrl] = useState(event?.meetingUrl ?? '')
   const [isAllDay, setIsAllDay] = useState(event?.isAllDay ?? false)
   const [isPublic, setIsPublic] = useState(event?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
@@ -46,6 +47,7 @@ function EventDetailPage() {
     setStartTime(toLocalInput(event?.startTime ?? null))
     setEndTime(toLocalInput(event?.endTime ?? null))
     setLocation(event?.location ?? '')
+    setMeetingUrl(event?.meetingUrl ?? '')
     setIsAllDay(event?.isAllDay ?? false)
     setIsPublic(event?.isPublic ?? false)
   }, [
@@ -55,6 +57,7 @@ function EventDetailPage() {
     event?.startTime,
     event?.endTime,
     event?.location,
+    event?.meetingUrl,
     event?.isAllDay,
     event?.isPublic,
   ])
@@ -105,6 +108,7 @@ function EventDetailPage() {
           startTime: new Date(startTime).toISOString(),
           endTime: endTime ? new Date(endTime).toISOString() : new Date(startTime).toISOString(),
           location: location.trim() ? location : null,
+          meetingUrl: meetingUrl.trim() ? meetingUrl : null,
           isAllDay,
         },
       })
@@ -263,6 +267,21 @@ function EventDetailPage() {
             }}
             placeholder="Where is it?"
             maxLength={300}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="mt-3 flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          Join link
+          <input
+            value={meetingUrl}
+            onChange={(input) => {
+              setMeetingUrl(input.target.value)
+              setSaved(false)
+            }}
+            placeholder="Video call or meeting link"
+            type="url"
+            maxLength={500}
             className={inputClass}
           />
         </label>

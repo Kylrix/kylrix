@@ -13,6 +13,7 @@ export type EventItem = {
   startTime: string
   endTime: string
   location: string | null
+  meetingUrl: string | null
   isAllDay: boolean
   isPublic: boolean
   workspaceId: string | null
@@ -58,6 +59,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
         startTime: events.startTime,
         endTime: events.endTime,
         location: events.location,
+        meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
         workspaceId: events.workspaceId,
@@ -76,6 +78,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
       startTime: row.startTime,
       endTime: row.endTime,
       location: row.location,
+      meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
@@ -93,6 +96,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       startTime?: string
       endTime?: string
       location?: string
+      meetingUrl?: string
       isAllDay?: boolean
       workspaceId?: string | null
     }) => {
@@ -104,6 +108,7 @@ export const createEvent = createServerFn({ method: 'POST' })
         startTime,
         endTime,
         location: input.location ? String(input.location).slice(0, 300) : null,
+        meetingUrl: input.meetingUrl ? String(input.meetingUrl).slice(0, 500) : null,
         isAllDay: Boolean(input.isAllDay),
         workspaceId: input.workspaceId ? String(input.workspaceId) : null,
       }
@@ -132,6 +137,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       startTime: data.startTime,
       endTime: data.endTime,
       location: data.location,
+      meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
       isWorkspace: Boolean(data.workspaceId),
       workspaceId: data.workspaceId,
@@ -157,6 +163,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       startTime: data.startTime,
       endTime: data.endTime,
       location: data.location,
+      meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
       workspaceId: data.workspaceId,
       status: null,
@@ -208,6 +215,7 @@ export const getEvent = createServerFn({ method: 'GET' })
         startTime: events.startTime,
         endTime: events.endTime,
         location: events.location,
+        meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
         workspaceId: events.workspaceId,
@@ -235,6 +243,7 @@ export const getEvent = createServerFn({ method: 'GET' })
       startTime: row.startTime,
       endTime: row.endTime,
       location: row.location,
+      meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
@@ -252,6 +261,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
       startTime?: string
       endTime?: string
       location?: string | null
+      meetingUrl?: string | null
       isAllDay?: boolean
     }) => ({
       id: String(input.id),
@@ -260,6 +270,12 @@ export const updateEvent = createServerFn({ method: 'POST' })
       startTime: input.startTime === undefined ? undefined : String(input.startTime),
       endTime: input.endTime === undefined ? undefined : String(input.endTime),
       location: input.location === undefined ? undefined : input.location ? String(input.location).slice(0, 300) : null,
+      meetingUrl:
+        input.meetingUrl === undefined
+          ? undefined
+          : input.meetingUrl
+            ? String(input.meetingUrl).slice(0, 500)
+            : null,
       isAllDay: input.isAllDay,
     }),
   )
@@ -286,6 +302,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
     }
     if (data.endTime !== undefined) patch.endTime = data.endTime
     if (data.location !== undefined) patch.location = data.location
+    if (data.meetingUrl !== undefined) patch.meetingUrl = data.meetingUrl
     if (data.isAllDay !== undefined) patch.isAllDay = data.isAllDay
 
     await db
@@ -330,6 +347,7 @@ export type PublicEvent = {
   startTime: string
   endTime: string
   location: string | null
+  meetingUrl: string | null
   isAllDay: boolean
 }
 
@@ -344,6 +362,7 @@ export const getPublicEvent = createServerFn({ method: 'GET' })
         startTime: events.startTime,
         endTime: events.endTime,
         location: events.location,
+        meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
       })
@@ -362,6 +381,7 @@ export const getPublicEvent = createServerFn({ method: 'GET' })
       startTime: row.startTime,
       endTime: row.endTime,
       location: row.location,
+      meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
     }
   })
