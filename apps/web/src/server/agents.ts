@@ -176,3 +176,95 @@ export const postAgentMessage = createServerFn({ method: 'POST' })
 
     return { id, createdAt: now }
   })
+
+export const getAgentSession = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<AgentSession | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+    const rows = await db
+      .select({
+        id: agenticSessions.id,
+        sessionTitle: agenticSessions.sessionTitle,
+        harness: agenticSessions.harness,
+        status: agenticSessions.status,
+        isPinned: agenticSessions.isPinned,
+        workspaceId: agenticSessions.workspaceId,
+        createdAt: agenticSessions.createdAt,
+        updatedAt: agenticSessions.updatedAt,
+      })
+      .from(agenticSessions)
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+    return {
+      id: row.id,
+      title: row.sessionTitle ?? '',
+      harness: row.harness,
+      status: row.status,
+      isPinned: Boolean(row.isPinned),
+      workspaceId: row.workspaceId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  })
+
+export const createAgentSession = createServerFn({ method: 'POST' })
+  .validator((input: { title?: string }) => ({
+    title: String(input.title ?? '').trim().slice(0, 120),
+  }))
+  .handler(async ({ data }): Promise<{ id: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to start a session')
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    await db.insert(agenticSessions).values({
+      id,
+      userId,
+      chatHistory: '[]',
+      sessionTitle: data.title || 'New session',
+      harness: 'kylrix',
+      status: 'active',
+      isPinned: false,
+      isWorkspace: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    return { id }
+  })
+
+export const updateAgentSession = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; title?: string; isPinned?: boolean }) => ({
+    id: String(input.id),
+    title: input.title === undefined ? null : String(input.title).trim().slice(0, 120),
+    isPinned: typeof input.isPinned === 'boolean' ? input.isPinned : null,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a session')
+    const session = await ownSession(userId, data.id)
+    if (!session) throw new Error('Session not found')
+    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+    if (data.title) patch.sessionTitle = data.title
+    if (data.isPinned !== null) patch.isPinned = data.isPinned
+    await db
+      .update(agenticSessions)
+      .set(patch)
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+    return { id: data.id }
+  })
+
+export const deleteAgentSession = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete a session')
+    const session = await ownSession(userId, data.id)
+    if (!session) throw new Error('Session not found')
+    await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, data.id))
+    await db
+      .delete(agenticSessions)
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+    return { id: data.id }
+  })

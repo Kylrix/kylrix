@@ -1,8 +1,9 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { Bot, Pin } from 'lucide-react'
+import { useState } from 'react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { Bot, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatRelativeTime } from '../lib/format'
-import { listAgentSessions } from '../server/agents'
+import { createAgentSession, listAgentSessions } from '../server/agents'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
@@ -16,12 +17,38 @@ export const Route = createFileRoute('/_app/agents/')({
 
 function AgentSessionsPage() {
   const { signedIn, sessions } = Route.useLoaderData()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+
+  const start = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const { id } = await createAgentSession({ data: {} })
+      await navigate({ to: '/agents/$id', params: { id } })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <>
       <PageHeader
         title="Agents"
         description="Sessions shared across Claude Code, Codex, and your phone — pick up where you left off."
+        action={
+          signedIn ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void start()}
+              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <Plus size={15} />
+              New session
+            </button>
+          ) : undefined
+        }
       />
 
       {!signedIn ? (
@@ -42,7 +69,7 @@ function AgentSessionsPage() {
         <EmptyState
           icon={<Bot size={22} />}
           title="No agent sessions yet"
-          description="Sessions created by Kylrix or a connected harness will show up here."
+          description="Start one here, or connect Claude Code or Codex and it will appear automatically."
         />
       ) : (
         <ul className="flex flex-col gap-2">
