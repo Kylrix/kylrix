@@ -69,12 +69,27 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
 
 type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
+function fingerprint(items: unknown[]): string {
+  const first = items[0] as { id?: string; updatedAt?: string } | undefined
+  const last = items.at(-1) as { id?: string; updatedAt?: string } | undefined
+  return `${items.length}|${first?.id ?? ''}|${first?.updatedAt ?? ''}|${last?.id ?? ''}|${last?.updatedAt ?? ''}`
+}
+
 export async function writeCache<T>(name: string, items: T[]): Promise<void> {
   const db = await openDb()
   if (!db) return
   await new Promise<void>((resolve) => {
     const tx = db.transaction('cache', 'readwrite')
-    tx.objectStore('cache').put({ name, items, savedAt: new Date().toISOString() })
+    const store = tx.objectStore('cache')
+    const existing = store.get(name)
+    existing.onsuccess = () => {
+      const previous = existing.result as CacheEntry<T> | undefined
+      if (previous && fingerprint(previous.items) === fingerprint(items)) {
+        resolve()
+        return
+      }
+      store.put({ name, items, savedAt: new Date().toISOString() })
+    }
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()
   })
