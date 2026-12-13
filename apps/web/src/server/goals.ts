@@ -252,6 +252,7 @@ export const updateGoal = createServerFn({ method: 'POST' })
       priority?: string
       dueDate?: string | null
       status?: string
+      tags?: string[]
     }) => ({
       id: String(input.id),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
@@ -264,6 +265,13 @@ export const updateGoal = createServerFn({ method: 'POST' })
             : 'medium',
       dueDate: input.dueDate === undefined ? undefined : input.dueDate ? String(input.dueDate) : null,
       status: input.status === undefined ? undefined : normalizeStatus(String(input.status)),
+      tags: Array.isArray(input.tags)
+        ? input.tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 30)
+        : undefined,
     }),
   )
   .handler(async ({ data }) => {
@@ -276,6 +284,7 @@ export const updateGoal = createServerFn({ method: 'POST' })
     if (data.description !== undefined) patch.description = data.description
     if (data.priority !== undefined) patch.priority = data.priority
     if (data.dueDate !== undefined) patch.dueDate = data.dueDate
+    if (data.tags !== undefined) patch.tags = JSON.stringify(data.tags)
     if (data.status !== undefined) {
       patch.status = data.status
       patch.completedAt = data.status === 'done' ? now : null

@@ -36,6 +36,8 @@ function GoalDetailPage() {
   const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'todo')
   const [priority, setPriority] = useState(goal?.priority ?? 'medium')
   const [dueDate, setDueDate] = useState(goal?.dueDate?.slice(0, 10) ?? '')
+  const [tags, setTags] = useState<string[]>(goal?.tags ?? [])
+  const [tagDraft, setTagDraft] = useState('')
   const [isPublic, setIsPublic] = useState(goal?.isPublic ?? false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -47,6 +49,7 @@ function GoalDetailPage() {
     setStatus(goal?.status ?? 'todo')
     setPriority(goal?.priority ?? 'medium')
     setDueDate(goal?.dueDate?.slice(0, 10) ?? '')
+    setTags(goal?.tags ?? [])
     setIsPublic(goal?.isPublic ?? false)
   }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate, goal?.isPublic])
 
@@ -96,6 +99,7 @@ function GoalDetailPage() {
           status,
           priority,
           dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
+          tags,
         },
       })
       await router.invalidate()
@@ -258,6 +262,46 @@ function GoalDetailPage() {
             {error}
           </p>
         )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          {tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+            >
+              {tag}
+              <button
+                type="button"
+                onClick={() => {
+                  setTags((current) => current.filter((item) => item !== tag))
+                  setSaved(false)
+                }}
+                aria-label={`Remove tag ${tag}`}
+                className="transition-colors hover:text-[var(--ob-danger)]"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <input
+            value={tagDraft}
+            onChange={(event) => setTagDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ',') {
+                event.preventDefault()
+                const tag = tagDraft.trim().toLowerCase()
+                if (tag) {
+                  setTags((current) => (current.includes(tag) ? current : [...current, tag]))
+                  setSaved(false)
+                }
+                setTagDraft('')
+              }
+            }}
+            placeholder="Add tag"
+            maxLength={40}
+            className="w-20 rounded-full border border-dashed border-[var(--ob-border)] bg-transparent px-2 py-0.5 text-[10px] text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+          />
+        </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
           <span className="text-[11px] text-[var(--ob-text-subtle)]">
