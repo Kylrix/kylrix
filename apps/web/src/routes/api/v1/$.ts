@@ -70,12 +70,14 @@ import {
   apiCreateVaultItem,
   apiDeleteVaultItem,
   apiGetVaultItem,
+  apiGetPublicVaultItem,
   apiListVaultItems,
   apiUnlockVault,
   apiUpdateVaultItem,
   apiVaultKeychainStatus,
   apiSignIn,
   apiSignUp,
+  apiSubmitFeedback,
   resolveMek,
   scopeOk,
 } from '../../../server/api-v1'
@@ -165,6 +167,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/totp',
         '/trash',
         '/search',
+        '/feedback',
       ],
     })
   }
@@ -195,6 +198,39 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
     return json({ error: 'Auth endpoint not found' }, 404)
+  }
+
+  if (segments[0] === 'feedback' && segments.length === 1 && method === 'POST') {
+    const clientKey =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('cf-connecting-ip') ||
+      'unknown'
+    const optionalActor = request.headers.get('authorization')
+      ? await authenticate(request).catch(() => null)
+      : null
+    try {
+      return json(
+        await apiSubmitFeedback(await bodyOf(request), optionalActor?.userId ?? null, clientKey),
+        201,
+      )
+    } catch (error) {
+      return errorResponse(error)
+    }
+  }
+
+  if (segments[0] === 'vault' && segments[1] === 'public' && segments[2] && method === 'GET') {
+    const url = new URL(request.url)
+    try {
+      return json(
+        await apiGetPublicVaultItem(segments.slice(2).join('/'), {
+          shareKey: url.searchParams.get('shareKey') ?? request.headers.get('x-share-key'),
+          format: url.searchParams.get('format'),
+          pure: url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true',
+        }),
+      )
+    } catch (error) {
+      return errorResponse(error)
+    }
   }
 
   const auth = await authenticate(request)
@@ -558,6 +594,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
       const masterPassword = request.headers.get('x-master-password')
       const sealed = url.searchParams.get('sealed') === '1' || url.searchParams.get('sealed') === 'true'
       const workspaceId = url.searchParams.get('workspaceId') ?? undefined
+      const format = url.searchParams.get('format')
+      const pure = url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true'
       const limitParam = Number(url.searchParams.get('limit'))
       const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined
 
@@ -589,7 +627,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && id !== 'unlock' && id !== 'mek' && id !== 'keychain' && !segments[2]) {
         if (method === 'GET') {
           requireScope(auth, 'vault', 'read')
-          return json(await apiGetVaultItem(auth.userId, id, { mek, sealed }))
+          return json(await apiGetVaultItem(auth.userId, id, { mek, sealed, format, pure }))
         }
         if (method === 'PATCH' || method === 'PUT') {
           requireScope(auth, 'vault', 'write')

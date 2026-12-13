@@ -112,6 +112,7 @@ function DocsPage() {
               <li>GET /forms · POST /forms · GET/PATCH/DELETE /forms/:id</li>
               <li>GET /forms/:id/responses</li>
               <li>GET /vault · POST /vault · GET/PATCH/DELETE /vault/:id</li>
+              <li>GET /vault/public/:id (shared secret, optional shareKey)</li>
               <li>GET /vault/keychain/status · GET/POST /vault/unlock</li>
               <li>GET /totp · POST /totp · GET/PATCH/DELETE /totp/:id</li>
               <li>GET /trash · POST /trash/restore · POST /trash/purge</li>
@@ -121,6 +122,7 @@ function DocsPage() {
               <li>GET /threads · GET /threads/:id · GET/POST /threads/:id/messages</li>
               <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
+              <li>POST /feedback (bug reports and feature requests)</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
               <li>POST /agents/harness · POST /agents/sessions/:id/mirror</li>

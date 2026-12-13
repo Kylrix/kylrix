@@ -145,6 +145,81 @@ export async function apiAuthStatus(email?: string | null) {
   return { exists: rows.length > 0, signupEnabled: true }
 }
 
+const DEFAULT_FEEDBACK_FORM_ID = '6aae3dab003a7247b90a'
+
+function normalizeFeedbackCategory(value: unknown): string {
+  const raw = String(value ?? '')
+    .trim()
+    .toLowerCase()
+  if (raw === 'bug' || raw === 'bug report' || raw === 'issue') return 'Bug Report'
+  if (raw === 'feature' || raw === 'feature request') return 'Feature Request'
+  if (raw === 'performance' || raw === 'performance issue') return 'Performance Issue'
+  return 'General Feedback'
+}
+
+function normalizeFeedbackModules(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => String(entry).trim())
+      .filter(Boolean)
+      .slice(0, 10)
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .slice(0, 10)
+  }
+  return []
+}
+
+export async function apiSubmitFeedback(
+  body: Record<string, unknown>,
+  submitterId: string | null,
+  clientKey: string,
+) {
+  const retry = authThrottle(`feedback:${clientKey}`, 12, 60_000)
+  if (retry > 0) throw new ApiError(429, 'Too many reports. Try again in a minute.')
+
+  const details = (str(body.details, 20_000) || str(body.message, 20_000)).trim()
+  if (!details) throw new ApiError(400, 'A summary or details field is required')
+
+  const title =
+    str(body.title, 200).trim() ||
+    details.split('\n')[0].replace(/\s+/g, ' ').slice(0, 120) ||
+    'Agent report'
+  const category = normalizeFeedbackCategory(body.category)
+  const modules = normalizeFeedbackModules(body.modules ?? body.module)
+  const metadata =
+    body.metadata && typeof body.metadata === 'object'
+      ? (body.metadata as Record<string, unknown>)
+      : {}
+
+  const payload: Record<string, unknown> = {
+    f_category: category,
+    f_title: title.slice(0, 200),
+    f_details: details.slice(0, 20_000),
+    _ghost: {
+      ...metadata,
+      identity_id: submitterId ?? 'Anonymous',
+      submission_source: str(body.source, 48) || 'api',
+    },
+  }
+  if (modules.length > 0) payload.f_module = modules
+
+  const formId = process.env.FEEDBACK_FORM_ID ?? DEFAULT_FEEDBACK_FORM_ID
+  const id = crypto.randomUUID()
+  await db.insert(formResponses).values({
+    id,
+    formId,
+    respondentId: submitterId,
+    dataJson: JSON.stringify(payload),
+    createdAt: new Date().toISOString(),
+  })
+  return { id, formId }
+}
+
 export async function apiSignUp(body: Record<string, unknown>) {
   const email = str(body.email, 320).trim().toLowerCase()
   const password = str(body.password, 200)
@@ -2177,7 +2252,52 @@ export async function apiDeleteTotp(userId: string, id: string) {
   return { id, deleted: true, success: true }
 }
 
-type VaultReadOptions = { mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean }
+type VaultReadOptions = {
+  mek?: Uint8Array<ArrayBuffer> | null
+  sealed?: boolean
+  format?: string | null
+  pure?: boolean
+}
+
+function envKeyFromTitle(title?: string | null): string {
+  const base = (title ?? '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase()
+  return base || 'SECRET'
+}
+
+function parseEnvLike(raw: string | null): string | null {
+  if (!raw || !raw.trim()) return null
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return Object.entries(parsed as Record<string, unknown>)
+          .map(([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`)
+          .join('\n')
+      }
+    } catch {
+      /* fall through to raw text */
+    }
+  }
+  return raw
+}
+
+function formatSecretEnv(
+  unsealed: Record<string, string | null>,
+  opts: { pure?: boolean; fallbackTitle?: string | null } = {},
+): string | null {
+  const custom = parseEnvLike(unsealed.customFields ?? null)
+  if (custom) return custom
+  const lines: string[] = []
+  if (!opts.pure && unsealed.username) lines.push(`USERNAME=${unsealed.username}`)
+  if (unsealed.password) lines.push(`${envKeyFromTitle(opts.fallbackTitle)}=${unsealed.password}`)
+  if (unsealed.url) lines.push(`URL=${unsealed.url}`)
+  if (unsealed.notes) lines.push(`NOTES=${unsealed.notes}`)
+  return lines.length > 0 ? lines.join('\n') : null
+}
 
 function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, string | null> {
   return {
@@ -2238,12 +2358,14 @@ async function vaultView(row: typeof vaultItems.$inferSelect, opts?: VaultReadOp
 
   if (opts?.mek) {
     const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, opts.mek)
+    const name = unsealed.name || row.title || 'Untitled'
     return {
       ...base,
-      name: unsealed.name || row.title || 'Untitled',
+      name,
       username: unsealed.username,
       url: unsealed.url,
       hasSecret: !!(unsealed.password || unsealed.cardNumber),
+      envText: formatSecretEnv(unsealed, { pure: opts.pure, fallbackTitle: name }),
       ...(unsealed.password ? { secret: unsealed.password, password: unsealed.password } : {}),
       ...(unsealed.notes ? { notes: unsealed.notes } : {}),
       ...(unsealed.customFields ? { customFields: unsealed.customFields } : {}),
@@ -2310,6 +2432,87 @@ export async function apiGetVaultItem(
   return vaultView(await loadVaultItem(userId, id), opts)
 }
 
+export async function apiGetPublicVaultItem(
+  idOrShareUrl: string,
+  opts: { shareKey?: string | null; format?: string | null; pure?: boolean } = {},
+) {
+  let cleanId = idOrShareUrl.trim()
+  let shareKey = opts.shareKey?.trim() || null
+
+  if (cleanId.includes('/vault/')) {
+    const parts = cleanId.split('/vault/')[1].split(/[#/?]/)
+    cleanId = parts[0]
+    if (parts[1] && !shareKey) shareKey = parts[1]
+  } else if (cleanId.includes('#')) {
+    const [rawId, rawKey] = cleanId.split('#')
+    cleanId = rawId
+    if (rawKey && !shareKey) shareKey = rawKey
+  } else if (cleanId.includes('/') && !cleanId.startsWith('http')) {
+    const [rawId, rawKey] = cleanId.split('/')
+    cleanId = rawId
+    if (rawKey && !shareKey) shareKey = rawKey
+  }
+
+  const rows = await db
+    .select()
+    .from(vaultItems)
+    .where(and(eq(vaultItems.id, cleanId), eq(vaultItems.isTrashed, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Public secret not found or is not shared publicly')
+  const meta = parseJsonMeta(row.metadata)
+  const shared =
+    meta.isPublic === true || meta.isGuest === true || meta.isShared === true || row.isWorkspace
+  if (!shared) throw new ApiError(404, 'Public secret not found or is not shared publicly')
+
+  const itemType = metaString(meta, 'itemType') ?? (row.type || 'login')
+  const fields = vaultRowFields(row)
+
+  if (!shareKey) {
+    const sealed: Record<string, string | null> = {}
+    for (const field of VAULT_ENCRYPTED_FIELDS) {
+      if (field === 'name') continue
+      const value = fields[field]
+      sealed[field] = typeof value === 'string' && value.trim() ? value : null
+    }
+    return {
+      id: row.id,
+      name: 'Protected Secret',
+      itemType,
+      isPublic: true,
+      hasSecret: !!(row.password || row.cardNumber),
+      sealed,
+      envText: null,
+      keyUsed: false,
+    }
+  }
+
+  const keyBytes = parseKeyToBytes(shareKey)
+  if (keyBytes.length !== 32) throw new ApiError(400, 'Invalid share key')
+  const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes)
+  const name = unsealed.name || row.title || 'Shared secret'
+  return {
+    id: row.id,
+    name,
+    itemType,
+    username: unsealed.username,
+    url: unsealed.url,
+    hasSecret: !!(unsealed.password || unsealed.cardNumber),
+    ...(unsealed.password ? { secret: unsealed.password, password: unsealed.password } : {}),
+    ...(unsealed.notes ? { notes: unsealed.notes } : {}),
+    ...(unsealed.customFields ? { customFields: unsealed.customFields } : {}),
+    ...(unsealed.cardNumber ? { cardNumber: unsealed.cardNumber } : {}),
+    ...(unsealed.cardholderName ? { cardholderName: unsealed.cardholderName } : {}),
+    ...(unsealed.cardExpiry ? { cardExpiry: unsealed.cardExpiry } : {}),
+    ...(unsealed.cardCVV ? { cardCVV: unsealed.cardCVV } : {}),
+    ...(unsealed.cardPIN ? { cardPIN: unsealed.cardPIN } : {}),
+    isPublic: true,
+    format: opts.format ?? null,
+    envText: formatSecretEnv(unsealed, { pure: opts.pure, fallbackTitle: name }),
+    keyUsed: true,
+  }
+}
+
 function vaultString(value: unknown): string | null {
   if (value === null || value === undefined) return null
   if (typeof value === 'object') return JSON.stringify(value)
@@ -2369,6 +2572,9 @@ export async function apiCreateVaultItem(
     isFavorite: bool(body.isFavorite),
     isPinned: bool(body.isPinned),
     isEnv: bool(body.isEnv),
+    isPublic: bool(body.isPublic) || bool(body.public),
+    isGuest: bool(body.isGuest),
+    isShared: bool(body.isShared),
     tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === 'string') : [],
   })
 
@@ -2436,6 +2642,14 @@ export async function apiUpdateVaultItem(
     isFavorite: body.isFavorite !== undefined ? bool(body.isFavorite) : existingMeta.isFavorite === true,
     isPinned: body.isPinned !== undefined ? bool(body.isPinned) : existingMeta.isPinned === true,
     isEnv: body.isEnv !== undefined ? bool(body.isEnv) : existingMeta.isEnv === true,
+    isPublic:
+      body.isPublic !== undefined || body.public !== undefined
+        ? bool(body.isPublic ?? body.public)
+        : existingMeta.isPublic === true,
+    isGuest:
+      body.isGuest !== undefined ? bool(body.isGuest) : existingMeta.isGuest === true,
+    isShared:
+      body.isShared !== undefined ? bool(body.isShared) : existingMeta.isShared === true,
     tags:
       body.tags !== undefined
         ? Array.isArray(body.tags)
