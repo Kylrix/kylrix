@@ -12,6 +12,13 @@ import { getUserPreferencesAction } from '@/lib/actions/user-settings';
  * hot on every device: one fetch after sign-in, then live updates from the
  * user room whenever another device saves a preference.
  */
+const THEME_MODES = ['light', 'dark', 'system'] as const;
+type ThemeMode = (typeof THEME_MODES)[number];
+
+function readThemeMode(value: unknown): ThemeMode | null {
+  return THEME_MODES.includes(value as ThemeMode) ? (value as ThemeMode) : null;
+}
+
 export function UserPreferencesSync({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { setTheme } = useTheme();
@@ -24,7 +31,8 @@ export function UserPreferencesSync({ children }: { children: React.ReactNode })
       const prefs = await getUserPreferencesAction().catch(() => null);
       if (cancelled || !prefs || typeof prefs !== 'object') return;
       void LocalEngine.cacheSet('kylrix_user_prefs_cache', prefs);
-      if (typeof prefs.theme === 'string') void setTheme(prefs.theme);
+      const theme = readThemeMode(prefs.theme);
+      if (theme) void setTheme(theme);
     })();
     return () => {
       cancelled = true;
@@ -36,7 +44,8 @@ export function UserPreferencesSync({ children }: { children: React.ReactNode })
       const prefs = event?.payload?.prefs;
       if (!prefs || typeof prefs !== 'object') return;
       void LocalEngine.cacheSet('kylrix_user_prefs_cache', prefs);
-      if (typeof prefs.theme === 'string') void setTheme(prefs.theme);
+      const theme = readThemeMode(prefs.theme);
+      if (theme) void setTheme(theme);
     });
   }, [setTheme]);
 
