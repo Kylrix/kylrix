@@ -195,16 +195,58 @@ function SettingsPage() {
               </p>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              {billing.tier === 'FREE' ? (
+                <Link
+                  to="/billing/checkout"
+                  search={{ planId: 'PRO_MONTH', months: '1', method: 'CRYPTO' }}
+                  className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                >
+                  Upgrade your plan
+                </Link>
+              ) : (
+                <Link
+                  to="/pricing"
+                  className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                >
+                  View plans
+                </Link>
+              )}
               <Link
-                to="/pricing"
-                className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                to="/billing/checkout"
+                search={{ planId: 'PRO_MONTH', months: '12', method: 'CRYPTO' }}
+                className="inline-flex items-center rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
               >
-                {billing.tier === 'free' ? 'Upgrade your plan' : 'View plans'}
+                Yearly option
               </Link>
-              <span className="text-xs text-[var(--ob-text-subtle)]">
-                Billing and receipts live on the web account page. Nothing here changes your plan.
-              </span>
             </div>
+            {billing.transactions.length > 0 && (
+              <ul className="mt-4 divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
+                {billing.transactions.slice(0, 5).map((tx) => (
+                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                    <span className="min-w-0 truncate text-[var(--ob-text-muted)]">
+                      {tx.plan}
+                      {tx.createdAt
+                        ? ` · ${new Date(tx.createdAt).toLocaleDateString(undefined, {
+                            dateStyle: 'medium',
+                          })}`
+                        : ''}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={
+                          tx.status === 'completed'
+                            ? 'text-[var(--ob-success)]'
+                            : 'text-[var(--ob-text-subtle)]'
+                        }
+                      >
+                        {tx.status}
+                      </span>
+                      <span className="font-mono text-[var(--ob-text-strong)]">{tx.amountUsd}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
