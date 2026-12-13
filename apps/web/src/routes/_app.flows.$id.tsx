@@ -163,6 +163,7 @@ function FlowDetailPage() {
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   useEffect(() => {
     if (!offline && flow) void writeCache(`flow:${id}`, [flow])
@@ -179,7 +180,7 @@ function FlowDetailPage() {
   }, [id])
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void readCache<FlowDetail>(`flow:${id}`).then((rows) => {
       if (!state.cancelled) setCachedFlow(rows.find((row) => row.id === id) ?? null)
@@ -187,10 +188,10 @@ function FlowDetailPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline || !pendingFlow || syncing.current) return
+    if (localMode || !pendingFlow || syncing.current) return
     syncing.current = true
     void (async () => {
       try {
@@ -217,7 +218,7 @@ function FlowDetailPage() {
         syncing.current = false
       }
     })()
-  }, [offline, pendingFlow, id, router, onlineTick])
+  }, [localMode, pendingFlow, id, router, onlineTick])
 
   const current: FlowDetail | null = pendingFlow
     ? {
@@ -226,33 +227,26 @@ function FlowDetailPage() {
         triggers: pendingFlow.detailTriggers ?? [],
         isOwner: true,
       }
-    : offline
+    : localMode
       ? cachedFlow
       : flow
 
   if (!current) {
-    if (offline) {
+    if (localMode) {
       return (
         <>
           <PageHeader title="Flow" description="Automations and triggers." />
           <EmptyState
             icon={<Workflow size={22} />}
-            title="You are offline"
-            description="This flow is not saved on this device. Open it again when you reconnect."
+            title={offline ? 'You are offline' : 'Not saved on this device'}
+            description={
+              offline
+                ? 'This flow is not saved on this device. Open it again when you reconnect.'
+                : 'Sign in to open this flow, or create it again and it will save here first.'
+            }
+            action={offline ? undefined : <SignInButton />}
           />
         </>
-      )
-    }
-    if (!signedIn) {
-      return (
-        <EmptyState
-          icon={<Workflow size={22} />}
-          title="Sign in to open this flow"
-          description="Flows are tied to your account."
-          action={
-            <SignInButton />
-          }
-        />
       )
     }
     return (
@@ -277,7 +271,7 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await updateFlow({ data: { id: current.id, ...patch } })
       await router.invalidate()
       setEditing(false)
@@ -295,7 +289,7 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await setFlowPublic({ data: { id: current.id, isPublic: !current.isPublic } })
       await router.invalidate()
     } catch {
@@ -311,7 +305,7 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await deleteFlow({ data: { id: current.id } })
       await router.invalidate()
     } catch {
@@ -343,8 +337,12 @@ function FlowDetailPage() {
           <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
           <span>
             {pendingFlow.pendingDelete
-              ? 'This flow will be deleted when you reconnect.'
-              : 'Saved on this device. It syncs when you reconnect.'}
+              ? signedIn
+                ? 'This flow will be deleted when you reconnect.'
+                : 'This flow will be deleted once you sign in.'
+              : signedIn
+                ? 'Saved on this device. It syncs when you reconnect.'
+                : 'Saved on this device. Sign in to sync it.'}
           </span>
         </div>
       )}

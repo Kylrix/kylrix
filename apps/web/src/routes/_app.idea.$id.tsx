@@ -52,6 +52,7 @@ function IdeaDetailPage() {
   const [offlineContent, setOfflineContent] = useState('')
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   useEffect(() => {
     setTitle(idea?.title ?? '')
@@ -59,7 +60,7 @@ function IdeaDetailPage() {
   }, [idea?.id, idea?.title, idea?.content])
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void (async () => {
       const local = await getLocalIdea(id)
@@ -74,10 +75,10 @@ function IdeaDetailPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline) return
+    if (localMode) return
     const state = { cancelled: false }
     void getLocalIdea(id).then((local) => {
       if (state.cancelled || !local) return
@@ -126,10 +127,10 @@ function IdeaDetailPage() {
   }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
-    if (!offline || !cachedIdea) return
+    if (!localMode || !cachedIdea) return
     setOfflineTitle(cachedIdea.title)
     setOfflineContent(cachedIdea.content)
-  }, [offline, cachedIdea])
+  }, [localMode, cachedIdea])
 
   const saveOffline = async () => {
     if (!cachedIdea || busy) return
@@ -148,19 +149,25 @@ function IdeaDetailPage() {
     }
   }
 
-  if (offline) {
+  if (localMode) {
     if (!cachedIdea) {
       return (
         <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
           <p className="text-sm text-[var(--ob-text-muted)]">
-            You are offline and this idea is not saved on this device.
+            {offline
+              ? 'You are offline and this idea is not saved on this device.'
+              : 'This idea is not saved on this device yet. Sign in to open it.'}
           </p>
-          <Link
-            to="/ideas"
-            className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-          >
-            Back to ideas
-          </Link>
+          {offline ? (
+            <Link
+              to="/ideas"
+              className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+            >
+              Back to ideas
+            </Link>
+          ) : (
+            <SignInButton className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]" />
+          )}
         </div>
       )
     }
@@ -179,6 +186,7 @@ function IdeaDetailPage() {
             <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
               Saved copy
             </span>
+            {offline && <CloudOff size={13} className="text-[var(--ob-text-subtle)]" />}
             {cachedIdea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}
             <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
               {formatRelativeTime(cachedIdea.updatedAt)}
@@ -237,15 +245,6 @@ function IdeaDetailPage() {
           )}
         </div>
       </article>
-    )
-  }
-
-  if (!signedIn) {
-    return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
-        <p className="text-sm text-[var(--ob-text-muted)]">Sign in to open this idea.</p>
-        <SignInButton className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]" />
-      </div>
     )
   }
 

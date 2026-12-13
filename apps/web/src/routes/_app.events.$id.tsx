@@ -68,9 +68,10 @@ function EventDetailPage() {
   const [offlineAllDay, setOfflineAllDay] = useState(false)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void (async () => {
       const local = await getLocalEvent(id)
@@ -85,10 +86,10 @@ function EventDetailPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline) return
+    if (localMode) return
     const state = { cancelled: false }
     void getLocalEvent(id).then((local) => {
       if (state.cancelled || !local) return
@@ -149,7 +150,7 @@ function EventDetailPage() {
   }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
-    if (!offline || !cachedEvent) return
+    if (!localMode || !cachedEvent) return
     setOfflineTitle(cachedEvent.title)
     setOfflineDescription(cachedEvent.description)
     setOfflineStart(toLocalInput(cachedEvent.startTime))
@@ -157,7 +158,7 @@ function EventDetailPage() {
     setOfflineLocation(cachedEvent.location ?? '')
     setOfflineMeetingUrl(cachedEvent.meetingUrl ?? '')
     setOfflineAllDay(cachedEvent.isAllDay)
-  }, [offline, cachedEvent])
+  }, [localMode, cachedEvent])
 
   const saveOffline = async () => {
     if (!cachedEvent || busy || !offlineTitle.trim() || !offlineStart) return
@@ -206,13 +207,18 @@ function EventDetailPage() {
     event?.isPublic,
   ])
 
-  if (offline) {
+  if (localMode) {
     if (!cachedEvent) {
       return (
         <EmptyState
           icon={<CalendarDays size={22} />}
-          title="You are offline"
-          description="This event is not saved on this device. Open it again when you reconnect."
+          title={offline ? 'You are offline' : 'Not saved on this device'}
+          description={
+            offline
+              ? 'This event is not saved on this device. Open it again when you reconnect.'
+              : 'Sign in to open this event, or create it again and it will save here first.'
+          }
+          action={offline ? undefined : <SignInButton />}
         />
       )
     }
@@ -298,19 +304,6 @@ function EventDetailPage() {
           </div>
         </div>
       </>
-    )
-  }
-
-  if (!signedIn) {
-    return (
-      <EmptyState
-        icon={<CalendarDays size={22} />}
-        title="Sign in to open this event"
-        description="Events are tied to your account."
-        action={
-          <SignInButton />
-        }
-      />
     )
   }
 

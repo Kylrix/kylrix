@@ -90,6 +90,7 @@ function FormDetailPage() {
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   useEffect(() => {
     if (!offline && form) void writeCache(`form:${id}`, [form])
@@ -106,7 +107,7 @@ function FormDetailPage() {
   }, [id])
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void readCache<FormDetail>(`form:${id}`).then((rows) => {
       if (!state.cancelled) setCachedDetail(rows.find((row) => row.id === id) ?? null)
@@ -114,10 +115,10 @@ function FormDetailPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline || !pendingForm || syncing.current) return
+    if (localMode || !pendingForm || syncing.current) return
     syncing.current = true
     void (async () => {
       try {
@@ -152,11 +153,11 @@ function FormDetailPage() {
         syncing.current = false
       }
     })()
-  }, [offline, pendingForm, id, router, onlineTick])
+  }, [localMode, pendingForm, id, router, onlineTick])
 
   const current: FormDetail | null = pendingForm
     ? { ...pendingForm, fields: pendingForm.detailFields ?? [] }
-    : offline
+    : localMode
       ? cachedDetail
       : form
 
@@ -167,27 +168,19 @@ function FormDetailPage() {
   }, [current])
 
   if (!current) {
-    if (offline) {
+    if (localMode) {
       return (
         <>
           <PageHeader title="Form" description="Questions and responses." />
           <EmptyState
             icon={<FileSpreadsheet size={22} />}
-            title="You are offline"
-            description="This form is not saved on this device. Open it again when you reconnect."
-          />
-        </>
-      )
-    }
-    if (!signedIn) {
-      return (
-        <>
-          <PageHeader title="Form" description="Questions and responses." />
-          <EmptyState
-            icon={<FileSpreadsheet size={22} />}
-            title="Sign in to view this form"
-            description="Forms are tied to your account."
-            action={<SignInButton />}
+            title={offline ? 'You are offline' : 'Not saved on this device'}
+            description={
+              offline
+                ? 'This form is not saved on this device. Open it again when you reconnect.'
+                : 'Sign in to view this form, or create it again and it will save here first.'
+            }
+            action={offline ? undefined : <SignInButton />}
           />
         </>
       )
@@ -208,7 +201,7 @@ function FormDetailPage() {
 
   const remove = async () => {
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await deleteForm({ data: { id: current.id } })
       await router.invalidate()
     } catch {
@@ -227,7 +220,7 @@ function FormDetailPage() {
 
   const togglePublished = async () => {
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await setFormPublished({ data: { id: current.id, published: !current.isPublished } })
       await router.invalidate()
     } catch {
@@ -237,7 +230,7 @@ function FormDetailPage() {
 
   const toggleClosed = async () => {
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await setFormClosed({ data: { id: current.id, closed: !current.isClosed } })
       await router.invalidate()
     } catch {
@@ -300,7 +293,7 @@ function FormDetailPage() {
     setSaving(true)
     setError(null)
     try {
-      if (offline) throw new Error('offline')
+      if (localMode) throw new Error('offline')
       await updateForm({
         data: { id: current.id, title: title.trim(), description, fields },
       })
@@ -509,8 +502,12 @@ function FormDetailPage() {
           <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
           <span>
             {pendingForm.pendingDelete
-              ? 'This form will be moved to trash when you reconnect.'
-              : 'Saved on this device. It syncs when you reconnect.'}
+              ? signedIn
+                ? 'This form will be moved to trash when you reconnect.'
+                : 'This form will be moved to trash once you sign in.'
+              : signedIn
+                ? 'Saved on this device. It syncs when you reconnect.'
+                : 'Saved on this device. Sign in to sync it.'}
           </span>
         </div>
       )}

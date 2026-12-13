@@ -67,9 +67,10 @@ function GoalDetailPage() {
   const [offlineDueDate, setOfflineDueDate] = useState('')
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void (async () => {
       const local = await getLocalGoal(id)
@@ -84,10 +85,10 @@ function GoalDetailPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline) return
+    if (localMode) return
     const state = { cancelled: false }
     void getLocalGoal(id).then((local) => {
       if (state.cancelled || !local) return
@@ -146,13 +147,13 @@ function GoalDetailPage() {
   }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
-    if (!offline || !cachedGoal) return
+    if (!localMode || !cachedGoal) return
     setOfflineTitle(cachedGoal.title)
     setOfflineDescription(cachedGoal.description)
     setOfflineStatus(cachedGoal.status)
     setOfflinePriority(cachedGoal.priority)
     setOfflineDueDate(cachedGoal.dueDate?.slice(0, 10) ?? '')
-  }, [offline, cachedGoal])
+  }, [localMode, cachedGoal])
 
   const saveOffline = async () => {
     if (!cachedGoal || busy) return
@@ -198,13 +199,18 @@ function GoalDetailPage() {
     setIsPublic(goal?.isPublic ?? false)
   }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate, goal?.isPublic])
 
-  if (offline) {
+  if (localMode) {
     if (!cachedGoal) {
       return (
         <EmptyState
           icon={<Target size={22} />}
-          title="You are offline"
-          description="This goal is not saved on this device. Open it again when you reconnect."
+          title={offline ? 'You are offline' : 'Not saved on this device'}
+          description={
+            offline
+              ? 'This goal is not saved on this device. Open it again when you reconnect.'
+              : 'Sign in to open this goal, or create it again and it will save here first.'
+          }
+          action={offline ? undefined : <SignInButton />}
         />
       )
     }
@@ -308,19 +314,6 @@ function GoalDetailPage() {
           )}
         </div>
       </>
-    )
-  }
-
-  if (!signedIn) {
-    return (
-      <EmptyState
-        icon={<Target size={22} />}
-        title="Sign in to open this goal"
-        description="Goals are tied to your account."
-        action={
-          <SignInButton />
-        }
-      />
     )
   }
 
