@@ -35,3 +35,11 @@ description: Ideas architecture (notes table), decoupled SDK, private/shared/pub
 - The live `ideas` table has `metadata`, `format`, `is_public`, `is_encrypted`, `is_agentic`, `dek`, `article`, `crdt`, `attachments`, `parent_note_id`, `status` (see `turso-schema.sql:420`). `lib/db/schema.ts` must declare every one of them or Drizzle silently drops writes and never returns them on select — this made web public-share toggles, metadata and encrypted-note fields invisible while the API kept writing them.
 - `shapeNoteWrite` / `createNote` / `updateNote` / `createNoteSecure` / `updateNoteSecure` must forward those columns (patch-only on update). `isPublic` is a separate physical column from `isPublished`; never conflate them. Remote note persistence is exclusively the sync engine's job; never re-upload fetched rows in a batch.
 - `projectId` ⇄ `workspaceId` are aliases: always write both (`shapeNoteWrite` + `resolveNoteWorkspaceId`), and never send a title-only patch that touches workspace columns.
+
+## 6. Shared Idea Page (`/idea/[id]`, `layout="page"`)
+- The public/share route is the **only** consumer of `NoteDetailSidebar layout="page"`; drawer mode must stay untouched. Page mode lives inside a centered `max-w-[1000px]` sheet (`IdeaPageClient`) — never let the sidebar span the full desktop viewport again.
+- Page layout is a CSS grid: content card + comments in column 1, sticky meta rail (tags, collaborators, timestamps) in column 2 (`lg:grid-cols-[minmax(0,1fr)_280px]`, rail `row-span-2` so it can follow scroll). Below `lg` it collapses to a single stacked column.
+- The rail blocks are wrapped in a conditional `<div>` whose drawer class is `contents`, so drawer mode keeps the original flat flex stack without moving JSX.
+- Shared toolbar (`SharedWorkspaceBar`) is sticky (`top-3 z-30`) above the sheet; keep it opaque.
+- Comments mount via `ObjectComments` only for published/public notes; they belong in the content column, not the meta rail.
+

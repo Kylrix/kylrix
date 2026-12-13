@@ -424,30 +424,32 @@ export default function IdeaPageClient({ noteId, decryptionKey, initialNote }: I
   const showExpand = false; // page layout — no expand button needed
 
   return (
-    <div className="min-h-screen bg-[#161412] flex flex-col">
-      <div className="w-full px-4 max-w-4xl mx-auto">
-        <SharedWorkspaceBar
-          objectType="idea"
-          itemData={{
-            title: note.title || 'Untitled Idea',
-            content: note.content || '',
-            id: note.$id || note.id,
-            rawJson: note,
-          }}
+    <div className="min-h-screen bg-[#161412]">
+      <div className="mx-auto flex min-h-screen w-full max-w-[1000px] flex-col px-3 pb-12 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+        <div className="sticky top-3 z-30">
+          <SharedWorkspaceBar
+            objectType="idea"
+            itemData={{
+              title: note.title || 'Untitled Idea',
+              content: note.content || '',
+              id: note.$id || note.id,
+              rawJson: note,
+            }}
+          />
+        </div>
+        <NoteDetailSidebar
+          note={note}
+          onUpdate={handleNoteUpdate}
+          onDelete={handleNoteDelete}
+          onBack={handleBack}
+          layout="page"
+          showExpandButton={showExpand}
+          showHeaderDeleteButton={showDelete}
+          readOnly={isReadOnly}
+          accessRole={role}
+          decryptionKey={decryptionKey}
         />
       </div>
-      <NoteDetailSidebar
-        note={note}
-        onUpdate={handleNoteUpdate}
-        onDelete={handleNoteDelete}
-        onBack={handleBack}
-        layout="page"
-        showExpandButton={showExpand}
-        showHeaderDeleteButton={showDelete}
-        readOnly={isReadOnly}
-        accessRole={role}
-        decryptionKey={decryptionKey}
-      />
     </div>
   );
 }

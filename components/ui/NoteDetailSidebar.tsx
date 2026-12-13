@@ -732,6 +732,7 @@ export function NoteDetailSidebar({
   const canAttachSecondaryObject = !readOnly && (!accessRole || accessRole === 'owner' || accessRole === 'write-collab');
   const previousContentRef = useRef(content);
   const isPageLayout = layout === 'page';
+  const titleSizeClass = isPageLayout ? 'text-xl md:text-2xl' : 'text-lg';
 
   const renderContextActionsContent = useCallback(() => (
     <div className="flex flex-col gap-3 p-5 md:p-6 bg-[#161412] text-white select-none max-h-[60vh] md:max-h-none md:h-full overflow-y-auto">
@@ -1016,7 +1017,7 @@ export function NoteDetailSidebar({
     return (
       <div
         className={`note-detail-sidebar-root flex flex-col overflow-hidden text-white w-full ${
-          isPageLayout ? 'min-h-0 bg-[#000000]' : 'h-full bg-[#161412]'
+          isPageLayout ? 'flex-1 min-h-0 rounded-[26px] border border-white/[0.08] bg-[#0B0A09]' : 'h-full bg-[#161412]'
         }`}
       >
         <div className="flex-1 flex flex-col gap-3 p-5 animate-pulse">
@@ -1034,14 +1035,16 @@ export function NoteDetailSidebar({
     <div
       className={`note-detail-sidebar-root flex flex-col text-white w-full ${
         isPageLayout
-          ? 'min-h-screen overflow-visible bg-[#000000]'
+          ? 'min-h-[60vh] flex-1 overflow-visible rounded-[26px] border border-white/[0.08] bg-[#0B0A09]'
           : 'h-full overflow-hidden bg-[#161412]'
       }`}
     >
       {/* Header */}
       <div
-        className={`flex flex-col gap-3 border-b-2 border-white/20 bg-[#161412] shrink-0 ${
-          isPageLayout ? 'px-4 md:px-5 pt-1 pb-3' : 'p-4 pb-3'
+        className={`flex flex-col gap-3 shrink-0 bg-[#161412] ${
+          isPageLayout
+            ? 'rounded-t-[26px] border-b border-white/[0.06] px-5 pt-5 pb-4 md:px-8'
+            : 'border-b-2 border-white/20 p-4 pb-3'
         }`}
       >
         {/* Row 1: Back + title */}
@@ -1062,12 +1065,12 @@ export function NoteDetailSidebar({
                 onClick={() => !vaultUnlocked && promptSudo()}
                 className="min-w-0 flex-1 text-left"
               >
-                <span className="text-[#6366F1] font-extrabold font-clash text-lg leading-tight truncate block">
+                <span className={`text-[#6366F1] font-extrabold font-clash leading-tight truncate block ${titleSizeClass}`}>
                   {vaultUnlocked ? 'Decrypting secure idea…' : 'Locked idea'}
                 </span>
               </button>
             ) : readOnly ? (
-              <span className="w-full min-w-0 text-[#6366F1] font-extrabold text-lg font-clash tracking-tight leading-tight truncate block">
+              <span className={`w-full min-w-0 text-[#6366F1] font-extrabold font-clash tracking-tight leading-tight truncate block ${titleSizeClass}`}>
                 {title || 'Untitled idea'}
               </span>
             ) : (
@@ -1077,7 +1080,7 @@ export function NoteDetailSidebar({
                 value={title}
                 onValueChange={handleTitleChange}
                 enableLocalEngine={false}
-                className="w-full min-w-0 bg-transparent text-[#6366F1] font-extrabold text-lg font-clash tracking-tight leading-tight border-none focus:outline-none placeholder:text-white/25"
+                className={`w-full min-w-0 bg-transparent text-[#6366F1] font-extrabold font-clash tracking-tight leading-tight border-none focus:outline-none placeholder:text-white/25 ${titleSizeClass}`}
                 placeholder="Untitled idea"
                 aria-label="Idea title"
               />
@@ -1264,15 +1267,17 @@ export function NoteDetailSidebar({
           }
         }}
         style={{ overflowAnchor: 'none' } as React.CSSProperties}
-        className={`flex flex-col gap-5 ${
+        className={`gap-5 ${
           isPageLayout
-            ? 'flex-1 overflow-visible px-4 md:px-5 py-4'
-            : 'flex-1 min-h-0 overflow-y-auto scrollbar-thin overscroll-contain p-4 gap-4'
+            ? 'grid flex-1 grid-cols-1 items-start overflow-visible px-5 py-6 md:px-8 md:py-8 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-x-8'
+            : 'flex flex-1 min-h-0 flex-col overflow-y-auto scrollbar-thin overscroll-contain p-4 gap-4'
         }`}
       >
         {/* Unified WYSIWYG Editor */}
-        <div className="flex flex-col rounded-[24px] bg-[#000000] border-2 border-white/20 overflow-hidden flex-shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-5 pt-4 pb-3 border-b border-white/5">
+        <div className={`flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-[#000000] flex-shrink-0 ${
+          isPageLayout ? 'border border-white/[0.08] lg:col-start-1 lg:row-start-1' : 'border-2 border-white/20'
+        }`}>
+          <div className={`flex flex-wrap items-center justify-between gap-3 pt-4 pb-3 border-b border-white/5 ${isPageLayout ? 'px-5 md:px-6' : 'px-4 md:px-5'}`}>
             <div className="min-w-0 flex flex-col gap-0.5">
               <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#6366F1] font-clash">
                 Content
@@ -1303,7 +1308,7 @@ export function NoteDetailSidebar({
             </div>
           </div>
 
-          <div className="px-4 md:px-5 py-4 md:py-5 min-h-[280px]">
+          <div className={`py-4 md:py-5 min-h-[280px] ${isPageLayout ? 'px-5 md:px-7' : 'px-4 md:px-5'}`}>
             {isEncryptedNote ? (
               <button
                 type="button"
@@ -1337,9 +1342,11 @@ export function NoteDetailSidebar({
           </div>
         </div>
 
-        {/* Tags */}
-        <div className="shrink-0">
-          <div className="flex items-center justify-between mb-2.5">
+        {/* Meta rail — stacked inline in drawers, sticky column on shared pages */}
+        <div className={isPageLayout ? 'flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-6 lg:self-start' : 'contents'}>
+          {/* Tags */}
+          <div className={isPageLayout ? 'rounded-2xl border border-white/[0.06] bg-[#161412] p-4' : 'shrink-0'}>
+            <div className="flex items-center justify-between mb-2.5">
             <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#6366F1] font-clash">Tags</span>
             {!readOnly && (
               <button
@@ -1381,7 +1388,7 @@ export function NoteDetailSidebar({
         </div>
 
         {/* Collaborators */}
-        <div className="shrink-0 min-h-[44px]">
+        <div className={isPageLayout ? 'min-h-[44px] rounded-2xl border border-white/[0.06] bg-[#161412] p-4' : 'shrink-0 min-h-[44px]'}>
           <span className="text-[10px] font-black uppercase tracking-[0.14em] text-pink-400 font-clash block mb-2.5">
             Collaborators
           </span>
@@ -1402,7 +1409,7 @@ export function NoteDetailSidebar({
                       noteTitle: liveNote.title,
                       initialCollaborator: p})
                   }
-                  className="w-full p-3 rounded-[16px] bg-[#161412] border border-white/5 flex items-center gap-3 hover:bg-white/[0.02] transition-colors text-left min-w-0"
+                  className={`w-full p-3 rounded-[16px] border border-white/5 flex items-center gap-3 hover:bg-white/[0.02] transition-colors text-left min-w-0 ${isPageLayout ? 'bg-[#0B0A09]' : 'bg-[#161412]'}`}
                 >
                   <IdentityAvatar
                     fileId={p.avatar}
@@ -1430,15 +1437,20 @@ export function NoteDetailSidebar({
           )}
         </div>
 
-        {/* Timestamps */}
-        <div className="pt-3 border-t border-white/5 text-[11px] font-semibold text-[#9B9691] flex flex-col gap-1 shrink-0">
-          <span>Created {formatNoteCreatedDate(liveNote)}</span>
-          <span>Updated {formatNoteUpdatedDate(liveNote)}</span>
+          {/* Timestamps */}
+          <div className={isPageLayout
+            ? 'flex flex-col gap-1 rounded-2xl border border-white/[0.06] bg-[#161412] px-4 py-3 text-[11px] font-semibold text-[#9B9691]'
+            : 'pt-3 border-t border-white/5 text-[11px] font-semibold text-[#9B9691] flex flex-col gap-1 shrink-0'}>
+            <span>Created {formatNoteCreatedDate(liveNote)}</span>
+            <span>Updated {formatNoteUpdatedDate(liveNote)}</span>
+          </div>
         </div>
 
         {/* Comments section — only for notes that are made public or published */}
         {(getNotePublicState(liveNote) === true || liveNote?.isPublic === true || (liveNote as any)?.published === true) && (
-          <div className="pt-4 border-t border-white/10 shrink-0">
+          <div className={isPageLayout
+            ? 'min-w-0 rounded-[22px] border border-white/[0.06] bg-[#000000] p-5 md:p-6 lg:col-start-1 lg:row-start-2'
+            : 'pt-4 border-t border-white/10 shrink-0'}>
             <ObjectComments resourceType="note" resourceId={liveNote.$id} decryptionKey={decryptionKey} />
           </div>
         )}
