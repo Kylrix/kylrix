@@ -1,0 +1,109 @@
+/*
+ * OpenBricks semantic tokens. Dark values are byte-identical to the shipped
+ * Next app; light is the warm-white mirror. Every surface reads --ob-* so a
+ * data-theme flip repaints without a re-render.
+ */
+:root {
+  --ob-canvas: #000000;
+  --ob-background: #161412;
+  --ob-paper: #161514;
+  --ob-surface: #161412;
+  --ob-surface-raised: #0a0908;
+  --ob-surface-alt: #1c1a18;
+  --ob-panel: #1c1917;
+  --ob-chip: #1e1b19;
+  --ob-input: #0b0a09;
+  --ob-hover: #141312;
+  --ob-border: rgba(255, 255, 255, 0.08);
+  --ob-border-soft: rgba(255, 255, 255, 0.05);
+  --ob-border-mid: #23211f;
+  --ob-border-strong: rgba(255, 255, 255, 0.2);
+  --ob-border-deep: #34322f;
+  --ob-line: #2c2a28;
+  --ob-line-soft: #1c1a18;
+  --ob-text: #f5f2ed;
+  --ob-text-strong: #ffffff;
+  --ob-text-contrast: #f8fafc;
+  --ob-text-muted: #9b9691;
+  --ob-text-subtle: rgba(245, 242, 237, 0.55);
+  --ob-primary: #6366f1;
+  --ob-primary-dark: #4f46e5;
+  --ob-on-primary: #ffffff;
+  --ob-accent: #f59e0b;
+  --ob-warning: #d4a24a;
+  --ob-danger: #ef4444;
+  --ob-danger-soft: #f87171;
+  --ob-success: #10b981;
+  --ob-overlay: rgba(0, 0, 0, 0.7);
+  --ob-inverse-bg: #ffffff;
+  --ob-inverse-fg: #000000;
+  --ob-ink-rgb: 255, 255, 255;
+  --ob-skeleton-a: #121212;
+  --ob-skeleton-b: #1c1c1c;
+  --ob-inline-code: #a5b4fc;
+  --ob-link: #818cf8;
+}
+
+html[data-theme='light'] {
+  --ob-canvas: #ffffff;
+  --ob-background: #ffffff;
+  --ob-paper: #f6f3ef;
+  --ob-surface: #f6f3ef;
+  --ob-surface-raised: #ffffff;
+  --ob-surface-alt: #ede9e3;
+  --ob-panel: #ede9e3;
+  --ob-chip: #ede9e3;
+  --ob-input: #ffffff;
+  --ob-hover: #efebe5;
+  --ob-border: rgba(20, 17, 14, 0.14);
+  --ob-border-soft: rgba(20, 17, 14, 0.08);
+  --ob-border-mid: #d3cdc4;
+  --ob-border-strong: #c4bdb2;
+  --ob-border-deep: #c4bdb2;
+  --ob-line: #c9c3ba;
+  --ob-line-soft: #d8d2c9;
+  --ob-text: #161412;
+  --ob-text-strong: #141210;
+  --ob-text-contrast: #141210;
+  --ob-text-muted: #6b655e;
+  --ob-text-subtle: rgba(22, 20, 18, 0.46);
+  --ob-primary: #6366f1;
+  --ob-primary-dark: #4f46e5;
+  --ob-on-primary: #ffffff;
+  --ob-accent: #f59e0b;
+  --ob-warning: #b45309;
+  --ob-danger: #dc2626;
+  --ob-danger-soft: #dc2626;
+  --ob-success: #059669;
+  --ob-overlay: rgba(15, 12, 10, 0.35);
+  --ob-inverse-bg: #161412;
+  --ob-inverse-fg: #ffffff;
+  --ob-ink-rgb: 20, 17, 14;
+  --ob-skeleton-a: #ede9e3;
+  --ob-skeleton-b: #f6f3ef;
+  --ob-inline-code: #4f46e5;
+  --ob-link: #4f46e5;
+}
+
+:root {
+  --background: var(--ob-background);
+  --foreground: var(--ob-text-strong);
+  --surface: var(--ob-surface);
+  --surface-2: var(--ob-surface-alt);
+  --surface-border: var(--ob-border);
+  --surface-border-soft: var(--ob-border-soft);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

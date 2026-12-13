@@ -4,6 +4,19 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import appCss from '../styles.css?url'
 
+const THEME_BOOTSTRAP = `
+(function(){
+  try {
+    var stored = localStorage.getItem('kylrix_theme_pref');
+    var mode = (stored === 'light' || stored === 'dark') ? stored : 'system';
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var resolved = mode === 'system' ? (dark ? 'dark' : 'light') : mode;
+    document.documentElement.setAttribute('data-theme', resolved);
+    document.documentElement.style.colorScheme = resolved;
+  } catch (e) {}
+})();
+`
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -30,8 +43,9 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <HeadContent />
       </head>
       <body>
