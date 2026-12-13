@@ -88,7 +88,19 @@ export const vaultItems = sqliteTable(
     userId: text('user_id').notNull(),
     title: text('title').notNull(),
     type: text('type').notNull(),
+    encryptedData: text('encrypted_data'),
+    iv: text('iv'),
     metadata: text('metadata'),
+    username: text('username'),
+    password: text('password'),
+    url: text('url'),
+    notes: text('notes'),
+    customFields: text('custom_fields'),
+    cardNumber: text('card_number'),
+    cardholderName: text('cardholder_name'),
+    cardExpiry: text('card_expiry'),
+    cardCVV: text('card_cvv'),
+    cardPIN: text('card_pin'),
     isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     workspaceId: text('workspace_id'),
@@ -97,6 +109,22 @@ export const vaultItems = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [index('vault_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
+export const keychain = sqliteTable(
+  'keychain',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    account: text('account').notNull(),
+    type: text('type').notNull(),
+    encryptedPayload: text('encrypted_payload').notNull(),
+    nonce: text('nonce'),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('keychain_user_idx').on(table.userId)],
 )
 
 export const totpSecrets = sqliteTable(

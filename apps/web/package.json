@@ -20,6 +20,7 @@
     "@kylrix/protocol": "workspace:*",
     "@kylrix/sdk": "workspace:*",
     "@libsql/client": "^0.18.0",
+    "@noble/hashes": "2.5.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.15",
     "@tanstack/react-router": "1.171.0",

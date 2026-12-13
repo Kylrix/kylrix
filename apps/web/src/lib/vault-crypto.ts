@@ -1,0 +1,206 @@
+import { argon2idAsync } from '@noble/hashes/argon2.js'
+
+const IV_LENGTH = 16
+const ARGON2_SALT_LENGTH = 32
+
+export const VAULT_ENCRYPTED_FIELDS = [
+  'name',
+  'url',
+  'username',
+  'password',
+  'notes',
+  'customFields',
+  'cardNumber',
+  'cardholderName',
+  'cardExpiry',
+  'cardCVV',
+  'cardPIN',
+] as const
+
+export function looksEncrypted(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (trimmed.length < 24) return false
+  return /^[A-Za-z0-9+/=]+$/.test(trimmed)
+}
+
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const normalized = value.trim().replace(/-/g, '+').replace(/_/g, '/')
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+  const binary = atob(padded)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes
+}
+
+export function parseKeyToBytes(input: string): Uint8Array<ArrayBuffer> {
+  let trimmed = input.trim()
+  try {
+    trimmed = decodeURIComponent(trimmed)
+  } catch {
+    /* keep raw */
+  }
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    const bytes = new Uint8Array(32)
+    for (let index = 0; index < 32; index += 1) {
+      bytes[index] = Number.parseInt(trimmed.slice(index * 2, index * 2 + 2), 16)
+    }
+    return bytes
+  }
+  return base64ToBytes(trimmed)
+}
+
+function parseSalt(input: string): Uint8Array<ArrayBuffer> {
+  const trimmed = input.trim()
+  if (/^[0-9a-fA-F]{32,64}$/.test(trimmed)) {
+    const bytes = new Uint8Array(trimmed.length / 2)
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Number.parseInt(trimmed.slice(index * 2, index * 2 + 2), 16)
+    }
+    return bytes
+  }
+  try {
+    const bytes = base64ToBytes(trimmed)
+    if (bytes.length > 0) return bytes
+  } catch {
+    /* fall through to text salt */
+  }
+  return new TextEncoder().encode(trimmed)
+}
+
+async function importAesKey(
+  bytes: Uint8Array<ArrayBuffer>,
+  usages: KeyUsage[],
+): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM', length: 256 }, false, usages)
+}
+
+async function decryptBytes(
+  ciphertextBase64: string,
+  key: CryptoKey,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const combined = base64ToBytes(ciphertextBase64)
+  if (combined.length <= IV_LENGTH) {
+    throw new Error('Ciphertext too short for AES-GCM decryption')
+  }
+  const iv = new Uint8Array(combined.subarray(0, IV_LENGTH))
+  const data = new Uint8Array(combined.subarray(IV_LENGTH))
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data)
+  return new Uint8Array(decrypted)
+}
+
+async function decryptFieldWithKey(ciphertextBase64: string, key: CryptoKey): Promise<string> {
+  const bytes = await decryptBytes(ciphertextBase64, key)
+  return new TextDecoder().decode(bytes)
+}
+
+async function wrappedDekKey(row: VaultSecretLike, mekKey: CryptoKey): Promise<CryptoKey | null> {
+  if (!row.dek || !row.dek.trim()) return null
+  try {
+    const rawDek = await decryptBytes(row.dek.trim(), mekKey)
+    return await importAesKey(rawDek, ['decrypt'])
+  } catch {
+    return null
+  }
+}
+
+type VaultSecretLike = Record<string, unknown> & { dek?: string | null }
+
+export type UnsealedVaultItem = Record<string, string | null>
+
+export async function unsealVaultRow(
+  row: VaultSecretLike,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<UnsealedVaultItem> {
+  const mekKey = await importAesKey(mekBytes, ['decrypt'])
+  const dekKey = await wrappedDekKey(row, mekKey)
+  const key = dekKey ?? mekKey
+
+  const result: UnsealedVaultItem = {}
+  for (const field of VAULT_ENCRYPTED_FIELDS) {
+    const value = row[field]
+    if (typeof value !== 'string' || !value.trim()) {
+      result[field] = null
+      continue
+    }
+    try {
+      result[field] = await decryptFieldWithKey(value, key)
+    } catch {
+      result[field] = value
+    }
+  }
+  return result
+}
+
+function paramsIndicateArgon(params: unknown): boolean {
+  if (typeof params === 'string') return params.includes('Argon2id')
+  if (params && typeof params === 'object' && 'algo' in params) {
+    return (params as { algo?: unknown }).algo === 'Argon2id'
+  }
+  return false
+}
+
+export async function deriveMekFromMasterPassword(input: {
+  password: string
+  salt: string
+  wrappedKey: string
+  params?: unknown
+  isArgon?: boolean
+}): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!input.password || !input.salt || !input.wrappedKey) return null
+
+  const saltBytes = parseSalt(input.salt)
+  const isArgon = Boolean(
+    input.isArgon ||
+      saltBytes.length === ARGON2_SALT_LENGTH ||
+      paramsIndicateArgon(input.params),
+  )
+
+  const wrapped = parseKeyToBytes(input.wrappedKey)
+  if (wrapped.length <= IV_LENGTH) return null
+  const iv = new Uint8Array(wrapped.subarray(0, IV_LENGTH))
+  const ciphertext = new Uint8Array(wrapped.subarray(IV_LENGTH))
+
+  const tryDecrypt = async (rawKey: Uint8Array<ArrayBuffer>) => {
+    const key = await importAesKey(rawKey, ['decrypt'])
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext)
+    return new Uint8Array(decrypted)
+  }
+
+  if (isArgon) {
+    try {
+      const hash = await argon2idAsync(input.password, saltBytes, {
+        t: 3,
+        m: 65_536,
+        p: 4,
+        dkLen: 32,
+      })
+      return await tryDecrypt(new Uint8Array(hash))
+    } catch {
+      /* fall through to PBKDF2 */
+    }
+  }
+
+  const baseMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(input.password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits'],
+  )
+  for (const iterations of [600_000, 100_000]) {
+    try {
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+        baseMaterial,
+        256,
+      )
+      return await tryDecrypt(new Uint8Array(bits))
+    } catch {
+      /* try next cost or give up */
+    }
+  }
+  return null
+}
