@@ -3,7 +3,8 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { formResponses, forms } from './db/schema'
+import { formResponses, forms, workspaceObjects } from './db/schema'
+import { canWriteToWorkspace } from './workspaces'
 
 export type Form = {
   id: string
@@ -91,6 +92,90 @@ export const listForms = createServerFn({ method: 'GET' }).handler(async (): Pro
     updatedAt: row.updatedAt,
   }))
 })
+
+export const createForm = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      title?: string
+      description?: string
+      fields?: string[]
+      workspaceId?: string | null
+    }) => ({
+      title: String(input.title ?? '').trim().slice(0, 200),
+      description: String(input.description ?? '').trim().slice(0, 2_000),
+      fields: Array.isArray(input.fields)
+        ? input.fields
+            .map((label) => String(label).trim().slice(0, 200))
+            .filter(Boolean)
+            .slice(0, 50)
+        : [],
+      workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+    }),
+  )
+  .handler(async ({ data }): Promise<Form> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create a form')
+    if (!data.title) throw new Error('Give the form a title')
+    if (data.fields.length === 0) throw new Error('Add at least one question')
+
+    if (data.workspaceId) {
+      if (!(await canWriteToWorkspace(userId, data.workspaceId))) {
+        throw new Error('You do not have access to that workspace')
+      }
+    }
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    const fields = data.fields.map((label) => ({
+      id: crypto.randomUUID(),
+      label,
+      type: 'text',
+      required: false,
+    }))
+
+    await db.insert(forms).values({
+      id,
+      userId,
+      title: data.title,
+      description: data.description,
+      fields: JSON.stringify(fields),
+      schemaJson: JSON.stringify({ fields }),
+      isPublic: false,
+      isPublished: false,
+      isClosed: false,
+      isWorkspace: Boolean(data.workspaceId),
+      workspaceId: data.workspaceId,
+      status: 'draft',
+      isTrash: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    if (data.workspaceId) {
+      await db.insert(workspaceObjects).values({
+        id: crypto.randomUUID(),
+        workspaceId: data.workspaceId,
+        entityKind: 'form',
+        entityId: id,
+        userId,
+        createdAt: now,
+      })
+    }
+
+    return {
+      id,
+      title: data.title,
+      description: data.description,
+      isPublished: false,
+      isClosed: false,
+      status: 'draft',
+      workspaceId: data.workspaceId,
+      fieldCount: fields.length,
+      responseCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    }
+  })
 
 export const deleteForm = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))

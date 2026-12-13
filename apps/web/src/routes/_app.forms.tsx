@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { FileSpreadsheet, Reply } from 'lucide-react'
+import { FileSpreadsheet, Plus, Reply } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { FormComposer } from '../components/forms/FormComposer'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import type { Form } from '../server/forms'
@@ -21,6 +22,7 @@ function FormsPage() {
   const { signedIn, forms } = Route.useLoaderData()
   const { active } = useWorkspace()
   const router = useRouter()
+  const [composerOpen, setComposerOpen] = useState(false)
 
   const scoped = useMemo(
     () => forms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
@@ -37,6 +39,18 @@ function FormsPage() {
       <PageHeader
         title="Forms"
         description="Ask the right questions and keep every response in one workspace."
+        action={
+          signedIn ? (
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              New form
+            </button>
+          ) : undefined
+        }
       />
 
       {!signedIn ? (
@@ -58,6 +72,15 @@ function FormsPage() {
           icon={<FileSpreadsheet size={22} />}
           title="No forms yet"
           description="Forms you build will show up here with their responses and live preview."
+          action={
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+            >
+              Create your first form
+            </button>
+          }
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -116,6 +139,12 @@ function FormsPage() {
           })}
         </div>
       )}
+
+      <FormComposer
+        open={composerOpen}
+        onClose={() => setComposerOpen(false)}
+        workspaceId={active?.id ?? null}
+      />
     </>
   )
 }
