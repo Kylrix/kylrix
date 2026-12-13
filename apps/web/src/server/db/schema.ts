@@ -80,6 +80,36 @@ export const ideas = sqliteTable(
   (table) => [index('ideas_user_updated_idx').on(table.userId, table.updatedAt)],
 )
 
+export const vaultItems = sqliteTable(
+  'vault_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    type: text('type').notNull(),
+    metadata: text('metadata'),
+    isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    storageVersion: integer('storage_version').notNull().default(1),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('vault_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
+export const totpSecrets = sqliteTable(
+  'totp_secrets',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    account: text('account').notNull(),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('totp_user_idx').on(table.userId)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {
