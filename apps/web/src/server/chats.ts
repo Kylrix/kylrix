@@ -132,6 +132,39 @@ export const listChatMessages = createServerFn({ method: 'GET' })
       }))
   })
 
+export const createConversation = createServerFn({ method: 'POST' })
+  .validator((input: { name?: string }) => ({
+    name: String(input.name ?? '').trim().slice(0, 120),
+  }))
+  .handler(async ({ data }): Promise<{ id: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to start a chat')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    const name = data.name || 'My notes'
+
+    await db.insert(conversations).values({
+      id,
+      creatorId: userId,
+      type: 'direct',
+      name,
+      participantCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    await db.insert(conversationMembers).values({
+      id: crypto.randomUUID(),
+      conversationId: id,
+      userId,
+      role: 'owner',
+      joinedAt: Date.now(),
+    })
+
+    return { id }
+  })
+
 export const sendChatMessage = createServerFn({ method: 'POST' })
   .validator((input: { conversationId: string; content?: string }) => ({
     conversationId: String(input.conversationId),
