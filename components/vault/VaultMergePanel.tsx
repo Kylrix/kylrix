@@ -164,8 +164,8 @@ export function VaultMergePanel() {
 
         toast.success(
           force
-            ? 'Secrets force-merged — newest values won each conflict.'
-            : `Merged ${analysis.draft.mergedFromIds.length} secrets.`,
+            ? `Force-merged into “${analysis.draft.name}” — newest values won each conflict.`
+            : `Merged into “${analysis.draft.name}”.`,
         );
         window.dispatchEvent(
           new CustomEvent('kylrix:vault-merge-complete', {

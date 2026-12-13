@@ -139,6 +139,8 @@ export interface SealedVaultMergeRecord {
   tags?: string[];
   storageVersion: 2;
   dek: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /**
@@ -185,6 +187,7 @@ export async function sealVaultMergeDraft(draft: VaultMergeDraft): Promise<Seale
   ];
 
   const { encryptedFields, wrappedDek } = await sealRowFields(payload, fields, rawMasterKey);
+  const now = new Date().toISOString();
 
   return {
     name: encryptedFields.name || draft.name || 'Merged secret',
@@ -203,5 +206,7 @@ export async function sealVaultMergeDraft(draft: VaultMergeDraft): Promise<Seale
     tags: draft.tags.length > 0 ? draft.tags : undefined,
     storageVersion: 2,
     dek: wrappedDek,
+    createdAt: now,
+    updatedAt: now,
   };
 }

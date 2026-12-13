@@ -155,23 +155,6 @@ function DashboardPageContent() {
     cancelVaultMerge();
   }, [mergeWorkspaceKey]);
 
-  useEffect(() => {
-    const handleMerged = (event: Event) => {
-      const created = (event as CustomEvent).detail?.credential;
-      const id = created?.$id || created?.id;
-      if (!id) return;
-      const isWorkspaceMerge = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
-      const row = {
-        ...created,
-        $id: id,
-        ...(isWorkspaceMerge ? { projectId: activeWorkspace!.id, isWorkspace: true } : {}),
-      };
-      setAllCredentials((prev) => dedupeCredentialsById([row, ...prev]));
-    };
-    window.addEventListener('kylrix:vault-merge-complete', handleMerged);
-    return () => window.removeEventListener('kylrix:vault-merge-complete', handleMerged);
-  }, [activeWorkspace?.id, activeWorkspace?.isPersonal]);
-
   const openCredential = useCallback(
     (cred: Credentials) => {
       const open = () => {
@@ -329,6 +312,40 @@ function DashboardPageContent() {
   useEffect(() => {
     void hydrateVaultData();
   }, [hydrateVaultData]);
+
+  // Merge completion: paint the new row immediately, then reconcile with the
+  // authoritative list. The event row is the raw server payload (no timestamps
+  // in older builds), so without the reload it sorted to the bottom of the grid
+  // and looked like nothing was created.
+  useEffect(() => {
+    const handleMerged = (event: Event) => {
+      const created = (event as CustomEvent).detail?.credential;
+      const id = created?.$id || created?.id;
+      const isWorkspaceMerge = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
+      const now = new Date().toISOString();
+      let optimisticRow: Credentials | null = null;
+
+      if (id) {
+        optimisticRow = {
+          ...created,
+          $id: id,
+          $createdAt: created?.$createdAt || created?.createdAt || now,
+          $updatedAt: created?.$updatedAt || created?.updatedAt || now,
+          ...(isWorkspaceMerge ? { projectId: activeWorkspace!.id, isWorkspace: true } : {}),
+        };
+        setAllCredentials((prev) => dedupeCredentialsById([optimisticRow!, ...prev]));
+      }
+
+      void loadAllCredentials(true, null, true).then(() => {
+        if (!id || !optimisticRow) return;
+        setAllCredentials((prev) =>
+          prev.some((row) => row.$id === id) ? prev : dedupeCredentialsById([optimisticRow!, ...prev]),
+        );
+      });
+    };
+    window.addEventListener('kylrix:vault-merge-complete', handleMerged);
+    return () => window.removeEventListener('kylrix:vault-merge-complete', handleMerged);
+  }, [activeWorkspace?.id, activeWorkspace?.isPersonal, loadAllCredentials]);
 
   // Realtime live updates for credentials
   useEffect(() => {
