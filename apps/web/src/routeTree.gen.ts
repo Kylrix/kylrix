@@ -19,7 +19,6 @@ import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
-import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
@@ -37,8 +36,6 @@ import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
-import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
-import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
 import { Route as AppEventsIdRouteImport } from './routes/_app.events.$id'
 import { Route as AppFlowsIdRouteImport } from './routes/_app.flows.$id'
@@ -100,11 +97,6 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppGoalsRoute = AppGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInboxRoute = AppInboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -192,16 +184,6 @@ const AppAppIndexRoute = AppAppIndexRouteImport.update({
   path: '/app/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppChatsIndexRoute = AppChatsIndexRouteImport.update({
-  id: '/chats/',
-  path: '/chats/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppChatsIdRoute = AppChatsIdRouteImport.update({
-  id: '/chats/$id',
-  path: '/chats/$id',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppEventsIndexRoute = AppEventsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -278,7 +260,6 @@ export interface FileRoutesByFullPath {
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRouteWithChildren
-  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/tags': typeof AppTagsRoute
@@ -294,7 +275,6 @@ export interface FileRoutesByFullPath {
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/agents/$id': typeof AppAgentsIdRoute
-  '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
@@ -305,7 +285,6 @@ export interface FileRoutesByFullPath {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/app/': typeof AppAppIndexRoute
-  '/chats/': typeof AppChatsIndexRoute
   '/events/': typeof AppEventsIndexRoute
   '/forms/': typeof AppFormsIndexRoute
   '/goals/': typeof AppGoalsIndexRoute
@@ -319,7 +298,6 @@ export interface FileRoutesByTo {
   '/pair': typeof PairRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/flows': typeof AppFlowsRouteWithChildren
-  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/tags': typeof AppTagsRoute
@@ -334,7 +312,6 @@ export interface FileRoutesByTo {
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/agents/$id': typeof AppAgentsIdRoute
-  '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
@@ -345,7 +322,6 @@ export interface FileRoutesByTo {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents': typeof AppAgentsIndexRoute
   '/app': typeof AppAppIndexRoute
-  '/chats': typeof AppChatsIndexRoute
   '/events': typeof AppEventsIndexRoute
   '/forms': typeof AppFormsIndexRoute
   '/goals': typeof AppGoalsIndexRoute
@@ -364,7 +340,6 @@ export interface FileRoutesById {
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRouteWithChildren
-  '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/tags': typeof AppTagsRoute
@@ -380,7 +355,6 @@ export interface FileRoutesById {
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
-  '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/events/$id': typeof AppEventsIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
@@ -391,7 +365,6 @@ export interface FileRoutesById {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/app/': typeof AppAppIndexRoute
-  '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/events/': typeof AppEventsIndexRoute
   '/_app/forms/': typeof AppFormsIndexRoute
   '/_app/goals/': typeof AppGoalsIndexRoute
@@ -410,7 +383,6 @@ export interface FileRouteTypes {
     | '/flows'
     | '/forms'
     | '/goals'
-    | '/inbox'
     | '/search'
     | '/settings'
     | '/tags'
@@ -426,7 +398,6 @@ export interface FileRouteTypes {
     | '/pair/$code'
     | '/u/$username'
     | '/agents/$id'
-    | '/chats/$id'
     | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
@@ -437,7 +408,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/agents/'
     | '/app/'
-    | '/chats/'
     | '/events/'
     | '/forms/'
     | '/goals/'
@@ -451,7 +421,6 @@ export interface FileRouteTypes {
     | '/pair'
     | '/sign-in'
     | '/flows'
-    | '/inbox'
     | '/search'
     | '/settings'
     | '/tags'
@@ -466,7 +435,6 @@ export interface FileRouteTypes {
     | '/pair/$code'
     | '/u/$username'
     | '/agents/$id'
-    | '/chats/$id'
     | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
@@ -477,7 +445,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/agents'
     | '/app'
-    | '/chats'
     | '/events'
     | '/forms'
     | '/goals'
@@ -495,7 +462,6 @@ export interface FileRouteTypes {
     | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
-    | '/_app/inbox'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/tags'
@@ -511,7 +477,6 @@ export interface FileRouteTypes {
     | '/pair/$code'
     | '/u/$username'
     | '/_app/agents/$id'
-    | '/_app/chats/$id'
     | '/_app/events/$id'
     | '/_app/flows/$id'
     | '/_app/forms/$id'
@@ -522,7 +487,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/_app/agents/'
     | '/_app/app/'
-    | '/_app/chats/'
     | '/_app/events/'
     | '/_app/forms/'
     | '/_app/goals/'
@@ -619,13 +583,6 @@ declare module '@tanstack/react-router' {
       path: '/goals'
       fullPath: '/goals'
       preLoaderRoute: typeof AppGoalsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/inbox': {
-      id: '/_app/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -745,20 +702,6 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app/'
       preLoaderRoute: typeof AppAppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/chats/': {
-      id: '/_app/chats/'
-      path: '/chats'
-      fullPath: '/chats/'
-      preLoaderRoute: typeof AppChatsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/chats/$id': {
-      id: '/_app/chats/$id'
-      path: '/chats/$id'
-      fullPath: '/chats/$id'
-      preLoaderRoute: typeof AppChatsIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/events/': {
@@ -928,18 +871,15 @@ interface AppRouteChildren {
   AppFlowsRoute: typeof AppFlowsRouteWithChildren
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
-  AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTagsRoute: typeof AppTagsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
-  AppChatsIdRoute: typeof AppChatsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppAppIndexRoute: typeof AppAppIndexRoute
-  AppChatsIndexRoute: typeof AppChatsIndexRoute
   AppIdeasIndexRoute: typeof AppIdeasIndexRoute
 }
 
@@ -948,18 +888,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppFlowsRoute: AppFlowsRouteWithChildren,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRouteWithChildren,
-  AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTagsRoute: AppTagsRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
-  AppChatsIdRoute: AppChatsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppAppIndexRoute: AppAppIndexRoute,
-  AppChatsIndexRoute: AppChatsIndexRoute,
   AppIdeasIndexRoute: AppIdeasIndexRoute,
 }
 
