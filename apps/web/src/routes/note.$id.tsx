@@ -9,6 +9,7 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/note/$id')({
+  head: () => ({ meta: [{ title: 'Shared idea · Kylrix' }] }),
   loader: async ({ params }) => {
     const [user, idea] = await Promise.all([getCurrentSession(), getPublicIdea({ data: { id: params.id } })])
     const comments = idea ? await listNoteComments({ data: { noteId: idea.id } }) : []

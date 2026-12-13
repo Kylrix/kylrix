@@ -9,6 +9,7 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/g/$id')({
+  head: () => ({ meta: [{ title: 'Shared goal · Kylrix' }] }),
   loader: async ({ params }) => {
     const [user, goal] = await Promise.all([
       getCurrentSession(),

@@ -9,6 +9,7 @@ import { getCurrentSession } from '../server/session'
 type PairSearch = { code?: string }
 
 export const Route = createFileRoute('/pair')({
+  head: () => ({ meta: [{ title: 'Pair a device · Kylrix' }] }),
   validateSearch: (search: Record<string, unknown>): PairSearch => ({
     code: typeof search.code === 'string' ? search.code : undefined,
   }),

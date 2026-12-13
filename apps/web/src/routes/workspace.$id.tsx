@@ -6,6 +6,7 @@ import { getCurrentSession } from '../server/session'
 import { listWorkspaces } from '../server/workspaces'
 
 export const Route = createFileRoute('/workspace/$id')({
+  head: () => ({ meta: [{ title: 'Workspace · Kylrix' }] }),
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

@@ -3,6 +3,7 @@ import { AuthForm } from '../components/auth/AuthForm'
 import { LogoMark } from '../components/brand/Logo'
 
 export const Route = createFileRoute('/login')({
+  head: () => ({ meta: [{ title: 'Sign in · Kylrix' }] }),
   component: LoginPage,
 })
 

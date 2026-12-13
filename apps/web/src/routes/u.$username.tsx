@@ -7,6 +7,7 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/u/$username')({
+  head: () => ({ meta: [{ title: 'Profile · Kylrix' }] }),
   loader: async ({ params }) => {
     const viewer = await getCurrentSession()
     if (viewer) await ensureProfileForUser(viewer.id)

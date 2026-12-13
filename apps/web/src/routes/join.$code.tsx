@@ -6,6 +6,7 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/join/$code')({
+  head: () => ({ meta: [{ title: 'Join workspace · Kylrix' }] }),
   loader: ({ params }) => getWorkspaceJoinPreview({ data: { code: params.code } }),
   component: JoinWorkspacePage,
 })

@@ -4,6 +4,7 @@ import { LogoMark } from '../components/brand/Logo'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/sign-in')({
+  head: () => ({ meta: [{ title: 'Sign in · Kylrix' }] }),
   loader: async () => {
     try {
       return await getCurrentSession()
