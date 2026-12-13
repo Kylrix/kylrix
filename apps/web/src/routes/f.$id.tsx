@@ -1,19 +1,28 @@
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, FileSpreadsheet } from 'lucide-react'
+import { ObjectComments } from '../components/comments/ObjectComments'
+import { listObjectComments } from '../server/comments'
 import type { FormField } from '../server/forms'
 import { getPublicForm, submitFormResponse } from '../server/forms'
+import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/f/$id')({
   loader: async ({ params }) => {
-    const form = await getPublicForm({ data: { id: params.id } })
-    return { form }
+    const [user, form] = await Promise.all([
+      getCurrentSession(),
+      getPublicForm({ data: { id: params.id } }),
+    ])
+    const comments = form
+      ? await listObjectComments({ data: { targetType: 'form', targetId: form.id } })
+      : []
+    return { signedIn: Boolean(user), form, comments }
   },
   component: PublicFormPage,
 })
 
 function PublicFormPage() {
-  const { form } = Route.useLoaderData()
+  const { signedIn, form, comments } = Route.useLoaderData()
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -127,6 +136,17 @@ function PublicFormPage() {
               {busy ? 'Sending…' : 'Submit'}
             </button>
           </form>
+        )}
+
+        {form && (
+          <div className="mt-6">
+            <ObjectComments
+              targetType="form"
+              targetId={form.id}
+              signedIn={signedIn}
+              comments={comments}
+            />
+          </div>
         )}
       </main>
     </div>
