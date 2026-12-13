@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Bot,
@@ -7,6 +7,8 @@ import {
   ChevronDown,
   CloudOff,
   Copy,
+  Globe,
+  GlobeLock,
   Pin,
   PinOff,
   Send,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
 import {
   buildLocalAgentCheckpoint,
@@ -44,8 +47,10 @@ import {
   deleteAgentSession,
   getAgentSession,
   getAgentSessionHandoff,
+  getPublicAgentSession,
   listAgentMessages,
   postAgentMessage,
+  setAgentSessionPublic,
   updateAgentSession,
 } from '../server/agents'
 import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../server/agents'
@@ -54,23 +59,9 @@ import { getCurrentSession } from '../server/session'
 export const Route = createFileRoute('/_app/agents/$id')({
   head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
   loader: async ({ params }) => {
+    let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
-      const user = await getCurrentSession()
-      const [messages, session, handoff] = user
-        ? await Promise.all([
-            listAgentMessages({ data: { sessionId: params.id } }),
-            getAgentSession({ data: { id: params.id } }),
-            getAgentSessionHandoff({ data: { id: params.id } }),
-          ])
-        : [[], null, null]
-      return {
-        signedIn: Boolean(user),
-        sessionId: params.id,
-        messages,
-        session,
-        handoff,
-        offline: false,
-      }
+      user = await getCurrentSession()
     } catch {
       return {
         signedIn: false,
@@ -80,6 +71,41 @@ export const Route = createFileRoute('/_app/agents/$id')({
         handoff: null,
         offline: true,
       }
+    }
+    let messages: AgentMessage[] = []
+    let session: AgentSession | null = null
+    let handoff: AgentSessionHandoff | null = null
+    let loadFailed = false
+    if (user) {
+      try {
+        ;[messages, session, handoff] = await Promise.all([
+          listAgentMessages({ data: { sessionId: params.id } }),
+          getAgentSession({ data: { id: params.id } }),
+          getAgentSessionHandoff({ data: { id: params.id } }),
+        ])
+      } catch {
+        loadFailed = true
+      }
+    }
+    if (!session) {
+      const shared = await getPublicAgentSession({ data: { id: params.id } }).catch(() => null)
+      if (shared) throw redirect({ to: '/agents/session/$id', params: { id: params.id } })
+      return {
+        signedIn: Boolean(user),
+        sessionId: params.id,
+        messages: [],
+        session: null,
+        handoff: null,
+        offline: loadFailed,
+      }
+    }
+    return {
+      signedIn: true,
+      sessionId: params.id,
+      messages,
+      session,
+      handoff,
+      offline: false,
     }
   },
   component: AgentSessionPage,
@@ -410,11 +436,17 @@ function AgentSessionPage() {
               workspaceId: pendingSession.workspaceId,
             },
           })
+          if (pendingSession.isPublic) {
+            await setAgentSessionPublic({ data: { id: sessionId, isPublic: true } })
+          }
           await deleteLocalAgentSession(sessionId)
           setPendingSession(null)
         } else if (pendingSession?.pendingAction === 'update') {
           await updateAgentSession({
             data: { id: sessionId, title: pendingSession.title, isPinned: pendingSession.isPinned },
+          })
+          await setAgentSessionPublic({
+            data: { id: sessionId, isPublic: pendingSession.isPublic },
           })
           await deleteLocalAgentSession(sessionId)
           setPendingSession(null)
@@ -503,7 +535,9 @@ function AgentSessionPage() {
     }
   }, [signedIn, offline, sessionId, router])
 
-  const queueSessionUpdate = async (patch: Partial<Pick<AgentSession, 'title' | 'isPinned'>>) => {
+  const queueSessionUpdate = async (
+    patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
+  ) => {
     if (!current) return
     const queued = buildPendingAgentUpdate(current, patch)
     await saveLocalAgentSession(queued)
@@ -544,6 +578,27 @@ function AgentSessionPage() {
         }
       }
       await queueSessionUpdate({ isPinned: !current.isPinned })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const togglePublic = async () => {
+    if (!current || busy) return
+    setBusy(true)
+    try {
+      if (!localMode) {
+        try {
+          await setAgentSessionPublic({
+            data: { id: sessionId, isPublic: !current.isPublic },
+          })
+          await router.invalidate()
+          return
+        } catch {
+          // queue below
+        }
+      }
+      await queueSessionUpdate({ isPublic: !current.isPublic })
     } finally {
       setBusy(false)
     }
@@ -683,6 +738,19 @@ function AgentSessionPage() {
           <button
             type="button"
             disabled={busy}
+            onClick={() => void togglePublic()}
+            aria-label={current.isPublic ? 'Stop sharing session' : 'Share session publicly'}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+              current.isPublic
+                ? 'text-[var(--ob-success)]'
+                : 'text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {current.isPublic ? <Globe size={14} /> : <GlobeLock size={14} />}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
             onClick={() => void remove()}
             aria-label="Delete session"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
@@ -690,6 +758,18 @@ function AgentSessionPage() {
             <Trash2 size={14} />
           </button>
         </div>
+        {current.isPublic && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Link
+              to="/agents/session/$id"
+              params={{ id: sessionId }}
+              className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              Public page
+            </Link>
+            <CopyPublicLinkButton path={`/agents/session/${sessionId}`} />
+          </div>
+        )}
       </div>
 
       {offline && (

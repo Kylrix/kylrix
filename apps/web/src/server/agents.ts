@@ -21,6 +21,7 @@ export type AgentSession = {
   harness: string | null
   status: string | null
   isPinned: boolean
+  isPublic: boolean
   workspaceId: string | null
   createdAt: string | null
   updatedAt: string | null
@@ -77,6 +78,7 @@ export const listAgentSessions = createServerFn({ method: 'GET' }).handler(
         harness: agenticSessions.harness,
         status: agenticSessions.status,
         isPinned: agenticSessions.isPinned,
+        isPublic: agenticSessions.isPublic,
         workspaceId: agenticSessions.workspaceId,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
@@ -92,6 +94,7 @@ export const listAgentSessions = createServerFn({ method: 'GET' }).handler(
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
+      isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -208,6 +211,7 @@ export const getAgentSession = createServerFn({ method: 'GET' })
         harness: agenticSessions.harness,
         status: agenticSessions.status,
         isPinned: agenticSessions.isPinned,
+        isPublic: agenticSessions.isPublic,
         workspaceId: agenticSessions.workspaceId,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
@@ -223,6 +227,7 @@ export const getAgentSession = createServerFn({ method: 'GET' })
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
+      isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -267,6 +272,8 @@ export const createAgentSession = createServerFn({ method: 'POST' })
         harness: 'kylrix',
         status: 'active',
         isPinned: false,
+        isPublic: false,
+        isGuest: false,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         projectId: data.workspaceId,
@@ -309,6 +316,100 @@ export const updateAgentSession = createServerFn({ method: 'POST' })
       .set(patch)
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
     return { id: data.id }
+  })
+
+export const setAgentSessionPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: input.isPublic === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a session')
+    const session = await ownSession(userId, data.id)
+    if (!session) throw new Error('Session not found')
+    await db
+      .update(agenticSessions)
+      .set({
+        isPublic: data.isPublic,
+        isGuest: data.isPublic,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+    return { id: data.id, isPublic: data.isPublic }
+  })
+
+export type PublicAgentSession = {
+  id: string
+  title: string
+  messages: AgentMessage[]
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export const getPublicAgentSession = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicAgentSession | null> => {
+    const rows = await db
+      .select({
+        id: agenticSessions.id,
+        sessionTitle: agenticSessions.sessionTitle,
+        chatHistory: agenticSessions.chatHistory,
+        isPublic: agenticSessions.isPublic,
+        isGuest: agenticSessions.isGuest,
+        createdAt: agenticSessions.createdAt,
+        updatedAt: agenticSessions.updatedAt,
+      })
+      .from(agenticSessions)
+      .where(eq(agenticSessions.id, data.id))
+      .limit(1)
+    const session = rows.at(0)
+    if (!session || (!session.isPublic && !session.isGuest)) return null
+
+    const messageRows = await db
+      .select({
+        id: agenticSessionMessages.id,
+        role: agenticSessionMessages.role,
+        content: agenticSessionMessages.content,
+        source: agenticSessionMessages.source,
+        author: agenticSessionMessages.author,
+        createdAt: agenticSessionMessages.createdAt,
+      })
+      .from(agenticSessionMessages)
+      .where(eq(agenticSessionMessages.sessionId, data.id))
+      .orderBy(asc(agenticSessionMessages.createdAt))
+      .limit(MESSAGE_LIMIT)
+
+    const messages: AgentMessage[] =
+      messageRows.length > 0
+        ? messageRows
+        : parseHistory(session.chatHistory)
+            .filter((entry) => typeof entry.content === 'string')
+            .slice(-MESSAGE_LIMIT)
+            .map((entry, index) => ({
+              id: `history-${index}`,
+              role: typeof entry.role === 'string' ? entry.role : 'user',
+              content: String(entry.content),
+              source: null,
+              author: null,
+              createdAt: typeof entry.at === 'string' ? entry.at : null,
+            }))
+
+    const visible = messages.filter(
+      (message) => message.role === 'user' || message.role === 'assistant',
+    )
+    const firstUser = visible.find((message) => message.role === 'user')
+    const title =
+      (firstUser?.content || session.sessionTitle || '').trim().slice(0, 96) ||
+      'Shared chat with Kylie'
+
+    return {
+      id: session.id,
+      title,
+      messages: visible,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    }
   })
 
 export const deleteAgentSession = createServerFn({ method: 'POST' })

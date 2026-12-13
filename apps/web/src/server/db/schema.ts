@@ -258,6 +258,8 @@ export const agenticSessions = sqliteTable(
     harness: text('harness'),
     status: text('status'),
     isPinned: integer('is_pinned', { mode: 'boolean' }).default(false),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     workspaceId: text('workspace_id'),
     projectId: text('project_id'),

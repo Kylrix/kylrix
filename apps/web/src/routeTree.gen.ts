@@ -57,6 +57,7 @@ import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as AppWorkspacesIndexRouteImport } from './routes/_app.workspaces.index'
 import { Route as AppWorkspacesProjectIdRouteImport } from './routes/_app.workspaces.$projectId'
+import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 
@@ -299,6 +300,11 @@ const AppWorkspacesProjectIdRoute = AppWorkspacesProjectIdRouteImport.update({
   path: '/workspaces/$projectId',
   getParentRoute: () => AppRoute,
 } as any)
+const AgentsSessionIdRoute = AgentsSessionIdRouteImport.update({
+  id: '/agents/session/$id',
+  path: '/agents/session/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -350,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents/': typeof AppAgentsIndexRoute
@@ -397,6 +404,7 @@ export interface FileRoutesByTo {
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents': typeof AppAgentsIndexRoute
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
+  '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
@@ -503,6 +512,7 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/vault/totp'
     | '/workspaces/$projectId'
+    | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents/'
@@ -550,6 +560,7 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/vault/totp'
     | '/workspaces/$projectId'
+    | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents'
@@ -602,6 +613,7 @@ export interface FileRouteTypes {
     | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/_app/workspaces/$projectId'
+    | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/_app/agents/'
@@ -637,6 +649,7 @@ export interface RootRouteChildren {
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   UUsernameRoute: typeof UUsernameRoute
   WorkspaceIdRoute: typeof WorkspaceIdRoute
+  AgentsSessionIdRoute: typeof AgentsSessionIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
@@ -979,6 +992,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkspacesProjectIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/agents/session/$id': {
+      id: '/agents/session/$id'
+      path: '/agents/session/$id'
+      fullPath: '/agents/session/$id'
+      preLoaderRoute: typeof AgentsSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1137,6 +1157,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   UUsernameRoute: UUsernameRoute,
   WorkspaceIdRoute: WorkspaceIdRoute,
+  AgentsSessionIdRoute: AgentsSessionIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }

@@ -56,6 +56,7 @@ export function buildLocalAgentSession(input: {
     harness: 'kylrix',
     status: 'active',
     isPinned: false,
+    isPublic: false,
     workspaceId: input.workspaceId ?? null,
     createdAt: now,
     updatedAt: now,
@@ -66,7 +67,7 @@ export function buildLocalAgentSession(input: {
 
 export function buildPendingAgentUpdate(
   session: AgentSession,
-  patch: Partial<Pick<AgentSession, 'title' | 'isPinned'>>,
+  patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
 ): LocalAgentSession {
   return {
     ...session,
