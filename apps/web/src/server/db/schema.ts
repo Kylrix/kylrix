@@ -441,6 +441,28 @@ export const workspaceObjects = sqliteTable(
   (table) => [index('workspace_objects_entity_idx').on(table.entityKind, table.entityId)],
 )
 
+export const collaborators = sqliteTable(
+  'collaborators',
+  {
+    id: text('id').primaryKey(),
+    resourceId: text('resource_id').notNull(),
+    resourceType: text('resource_type').notNull(),
+    userId: text('user_id').notNull(),
+    permission: text('permission').notNull().default('read'),
+    inviterId: text('inviter_id'),
+    status: text('status').default('pending'),
+    invitedAt: text('invited_at'),
+    accepted: integer('accepted', { mode: 'boolean' }).default(false),
+    expiresAt: text('expires_at'),
+    role: text('role'),
+    metadata: text('metadata'),
+  },
+  (table) => [
+    index('collaborators_resource_idx').on(table.resourceType, table.resourceId),
+    index('collaborators_user_idx').on(table.userId),
+  ],
+)
+
 export const verification = sqliteTable(
   'verification',
   {

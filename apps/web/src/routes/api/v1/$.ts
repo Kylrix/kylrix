@@ -81,6 +81,11 @@ import {
   apiSignIn,
   apiSignUp,
   apiSubmitFeedback,
+  apiListSharedWithMe,
+  apiListResourceCollaborators,
+  apiInviteCollaborator,
+  apiRespondCollaborator,
+  apiRemoveCollaborator,
   resolveMek,
   scopeOk,
 } from '../../../server/api-v1'
@@ -270,6 +275,31 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'sync' && (!id || id === 'handshake') && (method === 'GET' || method === 'POST')) {
       requireScope(auth, 'profile', 'read')
       return json(await apiSyncHandshake(auth.userId, auth.tokenId))
+    }
+
+    if (resource === 'collaborators' && !id) {
+      const url = new URL(request.url)
+      const resourceType = url.searchParams.get('resourceType')
+      const resourceId = url.searchParams.get('resourceId')
+      if (method === 'GET') {
+        requireScope(auth, 'collaborators', 'read')
+        if (resourceType && resourceId) {
+          return json(await apiListResourceCollaborators(auth.userId, resourceType, resourceId))
+        }
+        return json(await apiListSharedWithMe(auth.userId))
+      }
+      if (method === 'POST') {
+        requireScope(auth, 'collaborators', 'write')
+        return json(await apiInviteCollaborator(auth.userId, await bodyOf(request)), 201)
+      }
+      if (method === 'PATCH') {
+        requireScope(auth, 'collaborators', 'write')
+        return json(await apiRespondCollaborator(auth.userId, await bodyOf(request)))
+      }
+      if (method === 'DELETE') {
+        requireScope(auth, 'collaborators', 'write')
+        return json(await apiRemoveCollaborator(auth.userId, await bodyOf(request)))
+      }
     }
 
     if (resource === 'workspaces') {

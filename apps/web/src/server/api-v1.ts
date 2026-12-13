@@ -4,6 +4,7 @@ import {
   account as accountTable,
   agenticSessionMessages,
   agenticSessions,
+  collaborators,
   conversationMembers,
   conversations,
   events,
@@ -288,6 +289,147 @@ export async function apiSyncHandshake(userId: string, tokenId: string) {
       keychainCount,
     },
   }
+}
+
+function collaboratorStatus(row: typeof collaborators.$inferSelect): string {
+  if (row.status) return row.status
+  return row.accepted ? 'accepted' : 'pending'
+}
+
+export async function apiListSharedWithMe(userId: string) {
+  const rows = await db
+    .select()
+    .from(collaborators)
+    .where(eq(collaborators.userId, userId))
+    .orderBy(desc(collaborators.invitedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    resourceId: row.resourceId,
+    resourceType: row.resourceType,
+    ownerId: row.inviterId,
+    inviterId: row.inviterId,
+    permission: row.permission,
+    status: collaboratorStatus(row),
+    invitedAt: row.invitedAt,
+    createdAt: row.invitedAt,
+  }))
+}
+
+export async function apiListResourceCollaborators(
+  userId: string,
+  resourceType: string,
+  resourceId: string,
+) {
+  const rows = await db
+    .select()
+    .from(collaborators)
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.inviterId, userId),
+      ),
+    )
+    .orderBy(desc(collaborators.invitedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    targetUserId: row.userId,
+    permission: row.permission,
+    status: collaboratorStatus(row),
+    accepted: Boolean(row.accepted),
+    invitedAt: row.invitedAt,
+    createdAt: row.invitedAt,
+  }))
+}
+
+export async function apiInviteCollaborator(userId: string, body: Record<string, unknown>) {
+  const resourceType = str(body.resourceType, 40).trim()
+  const resourceId = str(body.resourceId, 200).trim()
+  const targetUserId = str(body.targetUserId, 100).trim()
+  if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
+  if (!targetUserId) throw new ApiError(400, 'targetUserId is required')
+  if (targetUserId === userId) throw new ApiError(400, 'You already have access to this item')
+
+  const permission = (str(body.permission, 20).trim().toLowerCase() || 'write') === 'read' ? 'read' : 'write'
+  const existing = await db
+    .select()
+    .from(collaborators)
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.userId, targetUserId),
+      ),
+    )
+    .limit(1)
+  if (existing.length > 0) {
+    const row = existing[0]
+    await db
+      .update(collaborators)
+      .set({ permission, inviterId: userId })
+      .where(eq(collaborators.id, row.id))
+    return { id: row.id, resourceType, resourceId, targetUserId, permission, status: collaboratorStatus(row) }
+  }
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(collaborators).values({
+    id,
+    resourceType,
+    resourceId,
+    userId: targetUserId,
+    permission,
+    inviterId: userId,
+    status: 'pending',
+    invitedAt: now,
+    accepted: false,
+  })
+  return { id, resourceType, resourceId, targetUserId, permission, status: 'pending', invitedAt: now }
+}
+
+export async function apiRespondCollaborator(userId: string, body: Record<string, unknown>) {
+  const resourceType = str(body.resourceType, 40).trim()
+  const resourceId = str(body.resourceId, 200).trim()
+  if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
+  const accept = body.accept !== false
+  const rows = await db
+    .update(collaborators)
+    .set({ accepted: accept, status: accept ? 'accepted' : 'declined' })
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.userId, userId),
+      ),
+    )
+    .returning({ id: collaborators.id })
+  if (rows.length === 0) throw new ApiError(404, 'Invitation not found')
+  return { success: true, status: accept ? 'accepted' : 'declined', count: rows.length }
+}
+
+export async function apiRemoveCollaborator(userId: string, body: Record<string, unknown>) {
+  const resourceType = str(body.resourceType, 40).trim()
+  const resourceId = str(body.resourceId, 200).trim()
+  const targetUserId = str(body.targetUserId, 100).trim()
+  if (!resourceType || !resourceId || !targetUserId) {
+    throw new ApiError(400, 'resourceType, resourceId, and targetUserId are required')
+  }
+  const rows = await db
+    .delete(collaborators)
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.userId, targetUserId),
+        eq(collaborators.inviterId, userId),
+      ),
+    )
+    .returning({ id: collaborators.id })
+  if (rows.length === 0) throw new ApiError(404, 'Collaborator not found')
+  return { success: true, removed: rows.length }
 }
 
 export async function apiSignUp(body: Record<string, unknown>) {

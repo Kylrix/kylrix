@@ -21,6 +21,8 @@ export const PAT_SCOPES = [
   'workspaces:write',
   'tags:read',
   'tags:write',
+  'collaborators:read',
+  'collaborators:write',
   'trash:read',
   'trash:write',
   'objects:read',
