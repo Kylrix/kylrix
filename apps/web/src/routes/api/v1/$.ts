@@ -53,8 +53,11 @@ import {
   apiListForms,
   apiListGoals,
   apiListIdeas,
+  apiListIdentities,
+  apiListObjects,
   apiListTags,
   apiListTotp,
+  apiSyncHandshake,
   apiListWorkspaceCollaborators,
   apiListWorkspaces,
   apiPostAgentMessage,
@@ -168,6 +171,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/trash',
         '/search',
         '/feedback',
+        '/objects',
+        '/identities',
+        '/sync/handshake',
       ],
     })
   }
@@ -242,6 +248,28 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'me' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
       return json(await apiProfile(auth.userId))
+    }
+
+    if (resource === 'objects' && !id && method === 'GET') {
+      requireScope(auth, 'objects', 'read')
+      const url = new URL(request.url)
+      const limitParam = Number(url.searchParams.get('limit'))
+      return json(
+        await apiListObjects(auth.userId, {
+          limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          workspaceId: url.searchParams.get('workspaceId'),
+        }),
+      )
+    }
+
+    if (resource === 'identities' && !id && method === 'GET') {
+      requireScope(auth, 'profile', 'read')
+      return json(await apiListIdentities(auth.userId))
+    }
+
+    if (resource === 'sync' && (!id || id === 'handshake') && (method === 'GET' || method === 'POST')) {
+      requireScope(auth, 'profile', 'read')
+      return json(await apiSyncHandshake(auth.userId, auth.tokenId))
     }
 
     if (resource === 'workspaces') {

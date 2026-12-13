@@ -123,6 +123,7 @@ function DocsPage() {
               <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
               <li>POST /feedback (bug reports and feature requests)</li>
+              <li>GET /objects · GET /identities · GET /sync/handshake</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
               <li>POST /agents/harness · POST /agents/sessions/:id/mirror</li>

@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { db } from './db/client'
 import {
+  account as accountTable,
   agenticSessionMessages,
   agenticSessions,
   conversationMembers,
@@ -218,6 +219,75 @@ export async function apiSubmitFeedback(
     createdAt: new Date().toISOString(),
   })
   return { id, formId }
+}
+
+export async function apiListObjects(
+  userId: string,
+  opts: { limit?: number; workspaceId?: string | null } = {},
+) {
+  const filters = [eq(workspaceObjects.userId, userId)]
+  if (opts.workspaceId) filters.push(eq(workspaceObjects.workspaceId, opts.workspaceId))
+  const rows = await db
+    .select()
+    .from(workspaceObjects)
+    .where(and(...filters))
+    .orderBy(desc(workspaceObjects.createdAt))
+    .limit(Math.min(LIST_LIMIT, Math.max(1, opts.limit ?? 50)))
+  return rows.map((row) => ({
+    id: row.id,
+    workspaceId: row.workspaceId,
+    entityKind: row.entityKind,
+    entityId: row.entityId,
+    userId: row.userId,
+    createdAt: row.createdAt,
+  }))
+}
+
+export async function apiListIdentities(userId: string) {
+  const rows = await db
+    .select({
+      id: accountTable.id,
+      providerId: accountTable.providerId,
+      accountId: accountTable.accountId,
+      createdAt: accountTable.createdAt,
+    })
+    .from(accountTable)
+    .where(eq(accountTable.userId, userId))
+    .limit(50)
+  return rows
+    .filter((row) => row.providerId && row.providerId !== 'appwrite')
+    .map((row) => ({
+      id: row.id,
+      provider: row.providerId.toLowerCase(),
+      accountId: row.accountId,
+      connected: true,
+      createdAt: row.createdAt,
+    }))
+}
+
+export async function apiSyncHandshake(userId: string, tokenId: string) {
+  const rows = await db
+    .select({ total: count() })
+    .from(keychain)
+    .where(eq(keychain.userId, userId))
+  const keychainCount = Number(rows.at(0)?.total ?? 0)
+  return {
+    authenticated: true,
+    tokenId,
+    serverTime: new Date().toISOString(),
+    node: {
+      isCloud: false,
+      isSelfHosted: true,
+      isKylrixCloud: false,
+      nodeVersion: '1.0.0',
+      capabilities: ['account_sync', 'keychain_sync', 'notes_sync', 'goals_sync'],
+    },
+    account: {
+      userId,
+      hasKeychain: keychainCount > 0,
+      keychainCount,
+    },
+  }
 }
 
 export async function apiSignUp(body: Record<string, unknown>) {
