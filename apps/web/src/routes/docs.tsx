@@ -116,6 +116,7 @@ function DocsPage() {
               <li>GET /totp · POST /totp · GET/PATCH/DELETE /totp/:id</li>
               <li>GET /trash · POST /trash/restore · POST /trash/purge</li>
               <li>GET /chats · GET/POST /chats/:id/messages</li>
+              <li>GET /threads · GET /threads/:id · GET/POST /threads/:id/messages</li>
               <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>

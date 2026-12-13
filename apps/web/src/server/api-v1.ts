@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { db } from './db/client'
 import {
   agenticSessionMessages,
@@ -13,6 +13,8 @@ import {
   keychain,
   messages,
   tags as tagsTable,
+  threadMessages,
+  threads as threadsTable,
   user,
   totpSecrets,
   vaultItems,
@@ -722,6 +724,113 @@ export async function apiDeleteTag(userId: string, id: string) {
   if (rows.length === 0) throw new ApiError(404, 'Tag not found')
   await db.delete(tagsTable).where(and(eq(tagsTable.id, id), eq(tagsTable.userId, userId)))
   return { id, deleted: true, success: true }
+}
+
+function threadView(row: typeof threadsTable.$inferSelect) {
+  return {
+    id: row.id,
+    title: row.title || 'Thread',
+    creatorId: row.creatorId,
+    ownerId: row.creatorId,
+    targetKind: row.targetKind,
+    targetId: row.targetId,
+    isLocked: Boolean(row.isLocked),
+    isPublic: true,
+    legacyNoteId: null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function threadMessageView(row: typeof threadMessages.$inferSelect) {
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    senderId: row.senderId,
+    content: row.content,
+    metadata: row.metadata,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function apiListThreads(
+  userId: string,
+  opts: { limit?: number; parentKind?: string | null; parentId?: string | null } = {},
+) {
+  const limit = Math.min(200, Math.max(1, opts.limit ?? 50))
+  if (opts.parentKind && opts.parentId) {
+    const kind = opts.parentKind.trim().toLowerCase()
+    const parentId = opts.parentId.trim()
+    const rows = await db
+      .select()
+      .from(threadsTable)
+      .where(
+        and(
+          eq(threadsTable.targetKind, kind),
+          or(
+            eq(threadsTable.targetId, parentId),
+            like(threadsTable.targetId, `${kind}:${parentId}:%`),
+          ),
+        ),
+      )
+      .orderBy(desc(threadsTable.updatedAt))
+      .limit(limit)
+    return rows.map((row) => threadView(row))
+  }
+  const rows = await db
+    .select()
+    .from(threadsTable)
+    .where(eq(threadsTable.creatorId, userId))
+    .orderBy(desc(threadsTable.updatedAt))
+    .limit(limit)
+  return rows.map((row) => threadView(row))
+}
+
+export async function apiGetThread(userId: string, id: string) {
+  const rows = await db.select().from(threadsTable).where(eq(threadsTable.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Thread not found')
+  void userId
+  return threadView(row)
+}
+
+export async function apiListThreadMessages(userId: string, threadId: string, limit = 100) {
+  await apiGetThread(userId, threadId)
+  const rows = await db
+    .select()
+    .from(threadMessages)
+    .where(eq(threadMessages.threadId, threadId))
+    .orderBy(asc(threadMessages.createdAt))
+    .limit(Math.min(200, Math.max(1, limit)))
+  return rows.map((row) => threadMessageView(row))
+}
+
+export async function apiSendThreadMessage(
+  userId: string,
+  threadId: string,
+  body: Record<string, unknown>,
+) {
+  await apiGetThread(userId, threadId)
+  const content = str(body.content, 20_000) || str(body.text, 20_000)
+  if (!content.trim()) throw new ApiError(400, 'content required')
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(threadMessages).values({
+    id,
+    threadId,
+    senderId: userId,
+    content: content.trim(),
+    metadata: normalizedMetadata(body.metadata),
+    createdAt: now,
+    updatedAt: now,
+  })
+  await db
+    .update(threadsTable)
+    .set({ updatedAt: now })
+    .where(eq(threadsTable.id, threadId))
+  const rows = await db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1)
+  return threadMessageView(rows[0])
 }
 
 export async function apiSearch(userId: string, query: string) {

@@ -478,3 +478,24 @@ export const tags = sqliteTable(
   },
   (table) => [index('tags_user_idx').on(table.userId)],
 )
+
+export const threads = sqliteTable('threads', {
+  id: text('id').primaryKey(),
+  creatorId: text('creator_id').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: text('target_id').notNull(),
+  title: text('title'),
+  isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const threadMessages = sqliteTable('thread_messages', {
+  id: text('id').primaryKey(),
+  threadId: text('thread_id').notNull(),
+  senderId: text('sender_id').notNull(),
+  content: text('content').notNull(),
+  metadata: text('metadata'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})

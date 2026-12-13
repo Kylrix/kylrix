@@ -22,6 +22,7 @@ import {
   apiGetForm,
   apiGetGoal,
   apiGetTotp,
+  apiGetThread,
   apiGetIdea,
   apiUpdateAgentSession,
   apiUpdateEvent,
@@ -29,6 +30,9 @@ import {
   apiListChatMessages,
   apiListChats,
   apiListFlows,
+  apiListThreadMessages,
+  apiListThreads,
+  apiSendThreadMessage,
   apiSendChatMessage,
   apiDeleteGoal,
   apiDeleteIdea,
@@ -144,6 +148,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/forms',
         '/flows',
         '/chats',
+        '/threads',
         '/vault',
         '/agents/sessions',
         '/tags',
@@ -233,6 +238,40 @@ async function handle(request: Request, method: string, splat: string): Promise<
           requireScope(auth, 'workspaces', 'write')
           return json(await apiDeleteWorkspace(auth.userId, id))
         }
+      }
+    }
+
+    if (resource === 'threads') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'chats', 'read')
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListThreads(auth.userId, {
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            parentKind: url.searchParams.get('parentKind'),
+            parentId: url.searchParams.get('parentId'),
+          }),
+        )
+      }
+      if (method === 'GET' && id && !segments[2]) {
+        requireScope(auth, 'chats', 'read')
+        return json(await apiGetThread(auth.userId, id))
+      }
+      if (id && segments[2] === 'messages' && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        const limitParam = Number(new URL(request.url).searchParams.get('limit'))
+        return json(
+          await apiListThreadMessages(
+            auth.userId,
+            id,
+            Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 100,
+          ),
+        )
+      }
+      if (id && segments[2] === 'messages' && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiSendThreadMessage(auth.userId, id, await bodyOf(request)), 201)
       }
     }
 
