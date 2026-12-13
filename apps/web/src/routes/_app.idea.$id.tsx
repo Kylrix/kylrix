@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Lock, Pin, Trash2 } from 'lucide-react'
+import { ArrowLeft, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { getCurrentSession } from '../server/session'
 import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
@@ -88,6 +88,17 @@ function IdeaDetailPage() {
     }
   }
 
+  const toggleShare = async () => {
+    if (busy || locked) return
+    setBusy(true)
+    try {
+      await updateIdea({ data: { id, isPublic: !idea.isPublic } })
+      await router.invalidate()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     if (busy) return
     setBusy(true)
@@ -113,6 +124,21 @@ function IdeaDetailPage() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={toggleShare}
+            disabled={busy || locked}
+            aria-pressed={idea.isPublic}
+            aria-label={idea.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+            title={idea.isPublic ? 'Public link is on' : 'Share publicly'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              idea.isPublic
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            <Globe size={14} />
+          </button>
+          <button
+            type="button"
             onClick={togglePin}
             disabled={busy}
             aria-pressed={idea.isPinned}
@@ -136,6 +162,23 @@ function IdeaDetailPage() {
           </button>
         </div>
       </div>
+
+      {idea.isPublic && !locked && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] px-4 py-3">
+          <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
+            <Globe size={13} className="text-[var(--ob-primary)]" />
+            Anyone with this link can read the note.
+          </p>
+          <Link
+            to="/note/$id"
+            params={{ id: idea.id }}
+            target="_blank"
+            className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Open public link
+          </Link>
+        </div>
+      )}
 
       {locked ? (
         <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">

@@ -15,6 +15,7 @@ export type Idea = {
   isPinned: boolean
   isLocked: boolean
   isEncrypted: boolean
+  isPublic: boolean
   workspaceId: string | null
   createdAt: string
   updatedAt: string
@@ -51,6 +52,7 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
       isPinned: ideas.isPinned,
       isLocked: ideas.isLocked,
       isEncrypted: ideas.isEncrypted,
+      isPublished: ideas.isPublished,
       workspaceId: ideas.workspaceId,
       createdAt: ideas.createdAt,
       updatedAt: ideas.updatedAt,
@@ -69,6 +71,7 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
     isPinned: Boolean(row.isPinned),
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
+    isPublic: Boolean(row.isPublished),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -125,6 +128,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       isPinned: false,
       isLocked: false,
       isEncrypted: false,
+      isPublic: false,
       workspaceId: data.workspaceId,
       createdAt: now,
       updatedAt: now,
@@ -175,11 +179,12 @@ export const getIdea = createServerFn({ method: 'GET' })
 
 export const updateIdea = createServerFn({ method: 'POST' })
   .validator(
-    (input: { id: string; title?: string; content?: string; isPinned?: boolean }) => ({
+    (input: { id: string; title?: string; content?: string; isPinned?: boolean; isPublic?: boolean }) => ({
       id: String(input.id),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
+      isPublic: input.isPublic,
     }),
   )
   .handler(async ({ data }) => {
@@ -196,6 +201,10 @@ export const updateIdea = createServerFn({ method: 'POST' })
 
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
+    if (data.isPublic !== undefined) {
+      patch.isPublic = data.isPublic
+      patch.isPublished = data.isPublic
+    }
 
     const contentLocked = Boolean(existing.isEncrypted) || Boolean(existing.isLocked)
     if (!contentLocked) {

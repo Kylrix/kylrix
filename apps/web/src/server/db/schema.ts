@@ -65,6 +65,7 @@ export const ideas = sqliteTable(
     summary: text('summary'),
     isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
     isPublished: integer('is_published', { mode: 'boolean' }).default(false),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
     isPinned: integer('is_pinned', { mode: 'boolean' }).default(false),
     isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
