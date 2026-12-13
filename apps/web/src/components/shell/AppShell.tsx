@@ -67,7 +67,15 @@ function useSidebarCollapsed() {
   return { collapsed, toggle }
 }
 
-function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+function NavList({
+  collapsed,
+  onNavigate,
+  unread,
+}: {
+  collapsed: boolean
+  onNavigate?: () => void
+  unread: number
+}) {
   const base = `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
@@ -88,13 +96,22 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         >
           <Icon size={18} className="shrink-0" />
           {!collapsed && <span className="truncate">{label}</span>}
+          {to === '/inbox' &&
+            unread > 0 &&
+            (collapsed ? (
+              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--ob-primary)]" />
+            ) : (
+              <span className="ml-auto rounded-full bg-[var(--ob-primary)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--ob-on-primary)]">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            ))}
         </Link>
       ))}
     </nav>
   )
 }
 
-export function AppShell({ user }: { user: SessionUser | null }) {
+export function AppShell({ user, unread }: { user: SessionUser | null; unread: number }) {
   const { active } = useWorkspace()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -140,7 +157,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <NavList collapsed={collapsed} />
+          <NavList collapsed={collapsed} unread={unread} />
         </div>
 
         <button
@@ -180,7 +197,11 @@ export function AppShell({ user }: { user: SessionUser | null }) {
             </div>
             <WorkspaceSwitcher collapsed={false} />
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-              <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              <NavList
+                collapsed={false}
+                unread={unread}
+                onNavigate={() => setMobileOpen(false)}
+              />
             </div>
           </div>
         </div>

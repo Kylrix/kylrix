@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, like } from 'drizzle-orm'
+import { and, count, desc, eq, like } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { notifications } from './db/schema'
@@ -65,6 +65,20 @@ export const listNotifications = createServerFn({ method: 'GET' }).handler(
         createdAt: row.createdAt ?? '',
       }
     })
+  },
+)
+
+export const countUnreadNotifications = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<number> => {
+    const userId = await currentUserId()
+    if (!userId) return 0
+
+    const rows = await db
+      .select({ total: count() })
+      .from(notifications)
+      .where(and(like(notifications.targets, `%${userId}%`), eq(notifications.isRead, false)))
+
+    return Number(rows.at(0)?.total ?? 0)
   },
 )
 
