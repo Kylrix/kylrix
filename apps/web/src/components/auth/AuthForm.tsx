@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Fingerprint, KeyRound, Mail, UserRound } from 'lucide-react'
+import { Fingerprint, Github, KeyRound, Mail, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
+import { getAuthMethods } from '../../server/auth-methods'
 
 type Mode = 'signin' | 'signup'
 
@@ -16,10 +17,34 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [passkeyAvailable, setPasskeyAvailable] = useState(false)
+  const [providers, setProviders] = useState({ google: false, github: false })
 
   useEffect(() => {
     setPasskeyAvailable(typeof window !== 'undefined' && 'PublicKeyCredential' in window)
+    let cancelled = false
+    void getAuthMethods()
+      .then((methods) => {
+        if (!cancelled) setProviders(methods)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [])
+
+  const signInWithSocial = async (provider: 'google' | 'github') => {
+    setError(null)
+    setBusy(true)
+    try {
+      await authClient.signIn.social({
+        provider,
+        callbackURL: `${window.location.origin}/app`,
+      })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not start that sign-in.')
+      setBusy(false)
+    }
+  }
 
   const signInWithPasskey = async () => {
     setError(null)
@@ -94,6 +119,33 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
           </button>
         ))}
       </div>
+
+      {(providers.google || providers.github) && (
+        <div className="mb-3 flex flex-col gap-2">
+          {providers.google && (
+            <button
+              type="button"
+              onClick={() => void signInWithSocial('google')}
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-60"
+            >
+              <span className="text-sm font-black">G</span>
+              Continue with Google
+            </button>
+          )}
+          {providers.github && (
+            <button
+              type="button"
+              onClick={() => void signInWithSocial('github')}
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-60"
+            >
+              <Github size={16} />
+              Continue with GitHub
+            </button>
+          )}
+        </div>
+      )}
 
       {mode === 'signin' && passkeyAvailable && (
         <div className="mb-4">
