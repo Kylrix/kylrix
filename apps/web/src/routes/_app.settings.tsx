@@ -4,9 +4,11 @@ import {
   Check,
   Download,
   KeyRound,
+  LogOut,
   Monitor,
   Moon,
   Sun,
+  Trash2,
   Upload,
   UserPlus,
   X,
@@ -33,9 +35,12 @@ import { createToken, listTokens, revokeToken } from '../server/pats'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
+  deleteWorkspace,
   getWorkspaceInvite,
+  leaveWorkspace,
   listWorkspaceMembers,
   removeWorkspaceMember,
+  updateWorkspace,
 } from '../server/workspaces'
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
@@ -153,6 +158,14 @@ function SettingsPage() {
                 </li>
               ))}
             </ul>
+          )}
+          {active && (
+            <WorkspaceManagement
+              id={active.id}
+              name={active.name}
+              description={active.description}
+              role={active.role}
+            />
           )}
           {active && <WorkspaceMembers workspaceId={active.id} canManage={active.role === 'owner'} />}
         </section>
@@ -595,6 +608,182 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
         )}
       </div>
     </form>
+  )
+}
+
+
+function WorkspaceManagement({
+  id,
+  name,
+  description,
+  role,
+}: {
+  id: string
+  name: string
+  description: string
+  role: 'owner' | 'member'
+}) {
+  const router = useRouter()
+  const { setActive } = useWorkspace()
+  const [nameInput, setNameInput] = useState(name)
+  const [descriptionInput, setDescriptionInput] = useState(description)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    setNameInput(name)
+    setDescriptionInput(description)
+  }, [id, name, description])
+
+  const dirty = nameInput.trim() !== name || descriptionInput.trim() !== description
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !dirty) return
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await updateWorkspace({ data: { id, name: nameInput, description: descriptionInput } })
+      setNotice('Workspace updated.')
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not update the workspace')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteWorkspace({ data: { id } })
+      setActive(null)
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not delete the workspace')
+      setBusy(false)
+    } finally {
+      setConfirming(null)
+    }
+  }
+
+  const leave = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await leaveWorkspace({ data: { id } })
+      setActive(null)
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not leave the workspace')
+      setBusy(false)
+    } finally {
+      setConfirming(null)
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+        Workspace details
+      </h3>
+      {role === 'owner' ? (
+        <form onSubmit={save} className="mt-2 flex flex-col gap-2">
+          <input
+            value={nameInput}
+            onChange={(event) => setNameInput(event.target.value)}
+            placeholder="Workspace name"
+            maxLength={120}
+            className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+          />
+          <input
+            value={descriptionInput}
+            onChange={(event) => setDescriptionInput(event.target.value)}
+            placeholder="What is this workspace for?"
+            maxLength={500}
+            className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={busy || !dirty}
+              className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+            {confirming === 'delete' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                  className="rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger-soft,var(--ob-chip))] px-3.5 py-2 text-xs font-semibold text-[var(--ob-danger)] disabled:opacity-40"
+                >
+                  Yes, delete permanently
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(null)}
+                  className="rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirming('delete')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)] hover:text-[var(--ob-danger)]"
+              >
+                <Trash2 size={13} />
+                Delete workspace
+              </button>
+            )}
+          </div>
+          {confirming === 'delete' && (
+            <p className="text-xs text-[var(--ob-danger)]">
+              This removes the workspace, its members, and its links to shared items. Items themselves
+              are not deleted.
+            </p>
+          )}
+        </form>
+      ) : confirming === 'leave' ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void leave()}
+            className="rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger-soft,var(--ob-chip))] px-3.5 py-2 text-xs font-semibold text-[var(--ob-danger)] disabled:opacity-40"
+          >
+            Yes, leave this workspace
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(null)}
+            className="rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirming('leave')}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)] hover:text-[var(--ob-danger)]"
+        >
+          <LogOut size={13} />
+          Leave workspace
+        </button>
+      )}
+      {notice && <p className="mt-2 text-xs text-[var(--ob-text-muted)]">{notice}</p>}
+      {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
+    </div>
   )
 }
 

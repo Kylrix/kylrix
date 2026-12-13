@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { user, workspaceMembers, workspaces } from './db/schema'
+import { collaborators, user, workspaceMembers, workspaceObjects, workspaces } from './db/schema'
 import { createNotification } from './notifications'
 
 export type Workspace = {
@@ -463,4 +463,72 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
     }
 
     return { workspaceId: workspace.id, name: workspace.name, joined: true, alreadyMember: false }
+  })
+
+async function isWorkspaceOwner(userId: string, workspaceId: string): Promise<boolean> {
+  const owned = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.id, workspaceId),
+        or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)),
+      ),
+    )
+    .limit(1)
+  return owned.length > 0
+}
+
+export const updateWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; name?: string; description?: string }) => ({
+    id: String(input.id),
+    name: typeof input.name === 'string' ? input.name.trim().slice(0, 120) : undefined,
+    description:
+      typeof input.description === 'string' ? input.description.trim().slice(0, 500) : undefined,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a workspace')
+    if (!(await isWorkspaceOwner(userId, data.id))) {
+      throw new Error('Only the workspace owner can change its details')
+    }
+    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+    if (data.name !== undefined) {
+      if (!data.name) throw new Error('Give the workspace a name')
+      patch.name = data.name
+    }
+    if (data.description !== undefined) patch.description = data.description
+    await db.update(workspaces).set(patch).where(eq(workspaces.id, data.id))
+    return { id: data.id }
+  })
+
+export const deleteWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete a workspace')
+    if (!(await isWorkspaceOwner(userId, data.id))) {
+      throw new Error('Only the workspace owner can delete it')
+    }
+    await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, data.id))
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, data.id))
+    await db.delete(collaborators).where(eq(collaborators.resourceId, data.id))
+    await db.delete(workspaces).where(eq(workspaces.id, data.id))
+    return { id: data.id }
+  })
+
+export const leaveWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to leave a workspace')
+    if (await isWorkspaceOwner(userId, data.id)) {
+      throw new Error('Owners must delete the workspace instead of leaving it')
+    }
+    await db
+      .delete(workspaceMembers)
+      .where(
+        and(eq(workspaceMembers.workspaceId, data.id), eq(workspaceMembers.userId, userId)),
+      )
+    return { id: data.id }
   })
