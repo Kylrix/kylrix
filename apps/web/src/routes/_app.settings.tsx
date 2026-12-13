@@ -36,12 +36,15 @@ import {
   listWorkspaceMembers,
   removeWorkspaceMember,
 } from '../server/workspaces'
+import type { ProfileDetails } from '../server/profiles'
+import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
 
 export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
     const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
     const tokens = user ? await listTokens() : []
-    return { health, user, tokens }
+    const profile = user ? await getMyProfileDetails() : null
+    return { health, user, tokens, profile }
   },
   component: SettingsPage,
 })
@@ -53,7 +56,7 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
 ]
 
 function SettingsPage() {
-  const { health, user, tokens } = Route.useLoaderData()
+  const { health, user, tokens, profile } = Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
@@ -65,7 +68,7 @@ function SettingsPage() {
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Account</h2>
           {user ? (
-            <ProfileForm user={user} />
+            <ProfileForm user={user} profile={profile} />
           ) : (
             <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
               You are browsing as a guest.{" "}
@@ -413,15 +416,20 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   )
 }
 
-function ProfileForm({ user }: { user: SessionUser }) {
+function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDetails | null }) {
   const router = useRouter()
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username ?? '')
+  const [bio, setBio] = useState(profile?.bio ?? '')
+  const [website, setWebsite] = useState(profile?.website ?? '')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const dirty = name.trim() !== user.name || username.trim() !== (user.username ?? '')
+  const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
+  const detailsChanged =
+    bio.trim() !== (profile?.bio ?? '') || website.trim() !== (profile?.website ?? '')
+  const dirty = accountChanged || detailsChanged
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -430,14 +438,19 @@ function ProfileForm({ user }: { user: SessionUser }) {
     setError(null)
     setSaved(false)
     try {
-      const payload: { name?: string; username?: string } = {}
-      if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
-      const nextUsername = username.trim()
-      if (nextUsername && nextUsername !== (user.username ?? '')) payload.username = nextUsername
-      const result = await authClient.updateUser(payload)
-      if (result.error) {
-        setError(result.error.message || 'Could not update your profile')
-        return
+      if (accountChanged) {
+        const payload: { name?: string; username?: string } = {}
+        if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
+        const nextUsername = username.trim()
+        if (nextUsername && nextUsername !== (user.username ?? '')) payload.username = nextUsername
+        const result = await authClient.updateUser(payload)
+        if (result.error) {
+          setError(result.error.message || 'Could not update your profile')
+          return
+        }
+      }
+      if (detailsChanged) {
+        await updateProfileDetails({ data: { bio: bio.trim(), website: website.trim() } })
       }
       await router.invalidate()
       setSaved(true)
@@ -482,6 +495,35 @@ function ProfileForm({ user }: { user: SessionUser }) {
           />
         </label>
       </div>
+
+      <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+        Bio
+        <textarea
+          value={bio}
+          onChange={(event) => {
+            setBio(event.target.value)
+            setSaved(false)
+          }}
+          placeholder="A short line shown on your public profile"
+          maxLength={500}
+          rows={3}
+          className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+        Website
+        <input
+          value={website}
+          onChange={(event) => {
+            setWebsite(event.target.value)
+            setSaved(false)
+          }}
+          placeholder="https://example.com"
+          maxLength={300}
+          inputMode="url"
+          className={inputClass}
+        />
+      </label>
 
       <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
         Email

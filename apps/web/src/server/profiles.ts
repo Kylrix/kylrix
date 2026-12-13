@@ -1,4 +1,7 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
+import { auth } from './auth'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
 
@@ -66,7 +69,24 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
       .where(eq(profiles.userId, userId))
       .limit(1)
   ).at(0)
-  if (existing) return existing.username
+  if (existing) {
+    const account = (
+      await db
+        .select({ username: user.username })
+        .from(user)
+        .where(eq(user.id, userId))
+        .limit(1)
+    ).at(0)
+    const next = sanitizeHandle(account?.username ?? '')
+    if (next && next !== existing.username && !(await handleTaken(next, userId))) {
+      await db
+        .update(profiles)
+        .set({ username: next, updatedAt: new Date().toISOString() })
+        .where(eq(profiles.userId, userId))
+      return next
+    }
+    return existing.username
+  }
 
   const account = (
     await db
@@ -198,3 +218,57 @@ export async function getPublicProfile(
     isSelf: Boolean(viewerId && viewerId === account.id),
   }
 }
+
+export type ProfileDetails = {
+  displayName: string | null
+  bio: string | null
+  website: string | null
+}
+
+export async function updateProfileForUser(
+  userId: string,
+  patch: { displayName?: string; bio?: string; website?: string },
+): Promise<void> {
+  await ensureProfileForUser(userId)
+  const now = new Date().toISOString()
+  const next: Record<string, unknown> = { updatedAt: now }
+  if (patch.displayName !== undefined) {
+    next.displayName = patch.displayName.trim().slice(0, 120) || null
+  }
+  if (patch.bio !== undefined) next.bio = patch.bio.trim().slice(0, 500) || null
+  if (patch.website !== undefined) next.website = patch.website.trim().slice(0, 300) || null
+  await db.update(profiles).set(next).where(eq(profiles.userId, userId))
+}
+
+export const getMyProfileDetails = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<ProfileDetails | null> => {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    if (!session) return null
+    await ensureProfileForUser(session.user.id)
+    const row = (
+      await db
+        .select({
+          displayName: profiles.displayName,
+          bio: profiles.bio,
+          website: profiles.website,
+        })
+        .from(profiles)
+        .where(eq(profiles.userId, session.user.id))
+        .limit(1)
+    ).at(0)
+    return row ?? null
+  },
+)
+
+export const updateProfileDetails = createServerFn({ method: 'POST' })
+  .validator((input: { displayName?: string; bio?: string; website?: string }) => ({
+    displayName: typeof input.displayName === 'string' ? input.displayName : undefined,
+    bio: typeof input.bio === 'string' ? input.bio : undefined,
+    website: typeof input.website === 'string' ? input.website : undefined,
+  }))
+  .handler(async ({ data }) => {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    if (!session) throw new Error('Sign in to edit your profile')
+    await updateProfileForUser(session.user.id, data)
+    return { ok: true }
+  })
