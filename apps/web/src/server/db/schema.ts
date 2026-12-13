@@ -217,6 +217,42 @@ export const workflows = sqliteTable(
   (table) => [index('workflows_owner_idx').on(table.ownerId)],
 )
 
+export const agenticSessions = sqliteTable(
+  'agentic_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    chatHistory: text('chat_history'),
+    sessionTitle: text('session_title'),
+    harness: text('harness'),
+    status: text('status'),
+    isPinned: integer('is_pinned', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    projectId: text('project_id'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('agentic_sessions_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
+export const agenticSessionMessages = sqliteTable(
+  'agentic_session_messages',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    userId: text('user_id').notNull(),
+    role: text('role').notNull(),
+    content: text('content').notNull(),
+    source: text('source'),
+    author: text('author'),
+    metadata: text('metadata'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('agentic_msgs_session_idx').on(table.sessionId, table.createdAt)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {

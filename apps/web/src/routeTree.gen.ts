@@ -18,6 +18,8 @@ import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
+import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
 import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
@@ -69,6 +71,16 @@ const AppVaultRoute = AppVaultRouteImport.update({
   path: '/vault',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAgentsIdRoute = AppAgentsIdRouteImport.update({
+  id: '/agents/$id',
+  path: '/agents/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChatsIndexRoute = AppChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -109,10 +121,12 @@ export interface FileRoutesByFullPath {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/agents/': typeof AppAgentsIndexRoute
   '/chats/': typeof AppChatsIndexRoute
   '/vault/': typeof AppVaultIndexRoute
 }
@@ -124,10 +138,12 @@ export interface FileRoutesByTo {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
+  '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/agents': typeof AppAgentsIndexRoute
   '/chats': typeof AppChatsIndexRoute
   '/vault': typeof AppVaultIndexRoute
 }
@@ -142,10 +158,12 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
 }
@@ -160,10 +178,12 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/vault'
+    | '/agents/$id'
     | '/chats/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/agents/'
     | '/chats/'
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
@@ -175,10 +195,12 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/'
+    | '/agents/$id'
     | '/chats/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/agents'
     | '/chats'
     | '/vault'
   id:
@@ -192,10 +214,12 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/vault'
     | '/_app/'
+    | '/_app/agents/$id'
     | '/_app/chats/$id'
     | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/api/auth/$'
+    | '/_app/agents/'
     | '/_app/chats/'
     | '/_app/vault/'
   fileRoutesById: FileRoutesById
@@ -271,6 +295,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/agents/': {
+      id: '/_app/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AppAgentsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/agents/$id': {
+      id: '/_app/agents/$id'
+      path: '/agents/$id'
+      fullPath: '/agents/$id'
+      preLoaderRoute: typeof AppAgentsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/chats/': {
       id: '/_app/chats/'
       path: '/chats'
@@ -338,8 +376,10 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppAgentsIdRoute: typeof AppAgentsIdRoute
   AppChatsIdRoute: typeof AppChatsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
+  AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppChatsIndexRoute: typeof AppChatsIndexRoute
 }
 
@@ -351,8 +391,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppAgentsIdRoute: AppAgentsIdRoute,
   AppChatsIdRoute: AppChatsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
+  AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppChatsIndexRoute: AppChatsIndexRoute,
 }
 

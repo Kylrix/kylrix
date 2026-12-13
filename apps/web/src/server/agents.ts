@@ -1,0 +1,178 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import { agenticSessionMessages, agenticSessions } from './db/schema'
+
+export type AgentSession = {
+  id: string
+  title: string
+  harness: string | null
+  status: string | null
+  isPinned: boolean
+  workspaceId: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export type AgentMessage = {
+  id: string
+  role: string
+  content: string
+  source: string | null
+  author: string | null
+  createdAt: string | null
+}
+
+type HistoryEntry = { role?: unknown; content?: unknown; at?: unknown }
+
+const LIST_LIMIT = 200
+const MESSAGE_LIMIT = 500
+const HISTORY_CAP = 200
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+async function ownSession(userId: string, sessionId: string) {
+  const rows = await db
+    .select({ id: agenticSessions.id, chatHistory: agenticSessions.chatHistory })
+    .from(agenticSessions)
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .limit(1)
+  return rows.at(0) ?? null
+}
+
+function parseHistory(raw: string | null): HistoryEntry[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as HistoryEntry[]) : []
+  } catch {
+    return []
+  }
+}
+
+export const listAgentSessions = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<AgentSession[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const rows = await db
+      .select({
+        id: agenticSessions.id,
+        sessionTitle: agenticSessions.sessionTitle,
+        harness: agenticSessions.harness,
+        status: agenticSessions.status,
+        isPinned: agenticSessions.isPinned,
+        workspaceId: agenticSessions.workspaceId,
+        createdAt: agenticSessions.createdAt,
+        updatedAt: agenticSessions.updatedAt,
+      })
+      .from(agenticSessions)
+      .where(eq(agenticSessions.userId, userId))
+      .orderBy(desc(agenticSessions.updatedAt))
+      .limit(LIST_LIMIT)
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.sessionTitle ?? '',
+      harness: row.harness,
+      status: row.status,
+      isPinned: Boolean(row.isPinned),
+      workspaceId: row.workspaceId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }))
+  },
+)
+
+export const listAgentMessages = createServerFn({ method: 'GET' })
+  .validator((input: { sessionId: string }) => ({ sessionId: String(input.sessionId) }))
+  .handler(async ({ data }): Promise<AgentMessage[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    const session = await ownSession(userId, data.sessionId)
+    if (!session) return []
+
+    const rows = await db
+      .select({
+        id: agenticSessionMessages.id,
+        role: agenticSessionMessages.role,
+        content: agenticSessionMessages.content,
+        source: agenticSessionMessages.source,
+        author: agenticSessionMessages.author,
+        createdAt: agenticSessionMessages.createdAt,
+      })
+      .from(agenticSessionMessages)
+      .where(eq(agenticSessionMessages.sessionId, data.sessionId))
+      .orderBy(asc(agenticSessionMessages.createdAt))
+      .limit(MESSAGE_LIMIT)
+
+    if (rows.length > 0) return rows
+
+    return parseHistory(session.chatHistory)
+      .filter((entry) => typeof entry.content === 'string')
+      .slice(-MESSAGE_LIMIT)
+      .map((entry, index) => ({
+        id: `history-${index}`,
+        role: typeof entry.role === 'string' ? entry.role : 'user',
+        content: String(entry.content),
+        source: null,
+        author: null,
+        createdAt: typeof entry.at === 'string' ? entry.at : null,
+      }))
+  })
+
+export const postAgentMessage = createServerFn({ method: 'POST' })
+  .validator((input: { sessionId: string; content?: string }) => ({
+    sessionId: String(input.sessionId),
+    content: String(input.content ?? '')
+      .trim()
+      .slice(0, 20_000),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to post a message')
+    if (!data.content) throw new Error('Write a message first')
+    const session = await ownSession(userId, data.sessionId)
+    if (!session) throw new Error('Session not found')
+
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+
+    await db.insert(agenticSessionMessages).values({
+      id,
+      sessionId: data.sessionId,
+      userId,
+      role: 'user',
+      content: data.content,
+      source: 'kylrix-web',
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const history = parseHistory(session.chatHistory)
+    history.push({ role: 'user', content: data.content, at: now })
+    const trimmed = history.slice(-HISTORY_CAP)
+
+    const titleSeed = data.content.slice(0, 80)
+    const titleRows = await db
+      .select({ sessionTitle: agenticSessions.sessionTitle })
+      .from(agenticSessions)
+      .where(and(eq(agenticSessions.id, data.sessionId), eq(agenticSessions.userId, userId)))
+      .limit(1)
+
+    await db
+      .update(agenticSessions)
+      .set({
+        chatHistory: JSON.stringify(trimmed),
+        updatedAt: now,
+        ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
+      })
+      .where(and(eq(agenticSessions.id, data.sessionId), eq(agenticSessions.userId, userId)))
+
+    return { id, createdAt: now }
+  })
