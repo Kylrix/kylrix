@@ -6,6 +6,7 @@ import {
   apiCreateEvent,
   apiCreateFlow,
   apiCreateForm,
+  apiCreateTotp,
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
@@ -19,6 +20,7 @@ import {
   apiGetFlow,
   apiGetForm,
   apiGetGoal,
+  apiGetTotp,
   apiGetIdea,
   apiUpdateAgentSession,
   apiUpdateEvent,
@@ -37,12 +39,14 @@ import {
   apiListGoals,
   apiListIdeas,
   apiListTags,
+  apiListTotp,
   apiListWorkspaces,
   apiPostAgentMessage,
   apiProfile,
   apiSearch,
   apiUpdateGoal,
   apiUpdateIdea,
+  apiUpdateTotp,
   scopeOk,
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
@@ -123,6 +127,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/chats',
         '/agents/sessions',
         '/tags',
+        '/totp',
         '/trash',
         '/search',
       ],
@@ -335,6 +340,29 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'DELETE') {
         requireScope(auth, 'events', 'write')
         return json(await apiDeleteEvent(auth.userId, id))
+      }
+    }
+
+    if (resource === 'totp') {
+      if (!id && method === 'GET') {
+        requireScope(auth, 'vault', 'read')
+        return json(await apiListTotp(auth.userId))
+      }
+      if (!id && method === 'POST') {
+        requireScope(auth, 'vault', 'write')
+        return json(await apiCreateTotp(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && method === 'GET') {
+        requireScope(auth, 'vault', 'read')
+        return json(await apiGetTotp(auth.userId, id))
+      }
+      if (id && method === 'PATCH') {
+        requireScope(auth, 'vault', 'write')
+        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request)))
+      }
+      if (id && method === 'DELETE') {
+        requireScope(auth, 'vault', 'write')
+        return json(await apiDeleteTotp(auth.userId, id))
       }
     }
 

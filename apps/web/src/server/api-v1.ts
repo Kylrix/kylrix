@@ -12,6 +12,7 @@ import {
   ideas,
   messages,
   user,
+  totpSecrets,
   workspaceMembers,
   workspaceObjects,
   workflows,
@@ -1125,6 +1126,121 @@ export async function apiDeleteFlow(userId: string, id: string) {
   if (!flow) throw new ApiError(404, 'Flow not found')
   await db.delete(workflows).where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
   return { id: flow.id, deleted: true, success: true }
+}
+
+function parseJsonMeta(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    return {}
+  }
+  return {}
+}
+
+function metaString(meta: Record<string, unknown>, key: string): string | null {
+  const value = meta[key]
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+function totpView(row: typeof totpSecrets.$inferSelect) {
+  const meta = parseJsonMeta(row.metadata)
+  const digits = Number(meta.digits)
+  const period = Number(meta.period)
+  return {
+    id: row.id,
+    account: row.account,
+    accountName: metaString(meta, 'accountName') ?? row.account,
+    encryptedSecret: row.encryptedSecret,
+    issuer: metaString(meta, 'issuer'),
+    url: metaString(meta, 'url'),
+    dek: metaString(meta, 'dek'),
+    algorithm: typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
+    digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+    period: Number.isFinite(period) && period > 0 ? period : 30,
+    metadata: row.metadata,
+    createdAt: row.createdAt,
+  }
+}
+
+export async function apiListTotp(userId: string) {
+  const rows = await db
+    .select()
+    .from(totpSecrets)
+    .where(eq(totpSecrets.userId, userId))
+    .orderBy(desc(totpSecrets.createdAt))
+    .limit(500)
+  return rows.map((row) => totpView(row))
+}
+
+export async function apiGetTotp(userId: string, id: string) {
+  const rows = await db
+    .select()
+    .from(totpSecrets)
+    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Authenticator not found')
+  return totpView(row)
+}
+
+function normalizedMetadata(value: unknown): string | null {
+  if (typeof value === 'string') return value.slice(0, 20_000)
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return JSON.stringify(value).slice(0, 20_000)
+  }
+  return null
+}
+
+export async function apiCreateTotp(userId: string, body: Record<string, unknown>) {
+  const account = (str(body.account, 200) || str(body.accountName, 200)).trim()
+  if (!account) throw new ApiError(400, 'Give the authenticator an account name')
+  const encryptedSecret = str(body.encryptedSecret, 20_000)
+  if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
+  const id = crypto.randomUUID()
+  await db.insert(totpSecrets).values({
+    id,
+    userId,
+    account,
+    encryptedSecret,
+    metadata: normalizedMetadata(body.metadata),
+    createdAt: new Date().toISOString(),
+  })
+  return apiGetTotp(userId, id)
+}
+
+export async function apiUpdateTotp(userId: string, id: string, body: Record<string, unknown>) {
+  await apiGetTotp(userId, id)
+  const patch: Partial<typeof totpSecrets.$inferInsert> = {}
+  if (body.account !== undefined || body.accountName !== undefined) {
+    const account = (str(body.account, 200) || str(body.accountName, 200)).trim()
+    if (!account) throw new ApiError(400, 'Give the authenticator an account name')
+    patch.account = account
+  }
+  if (body.encryptedSecret !== undefined) {
+    const encryptedSecret = str(body.encryptedSecret, 20_000)
+    if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
+    patch.encryptedSecret = encryptedSecret
+  }
+  if (body.metadata !== undefined) patch.metadata = normalizedMetadata(body.metadata)
+  if (Object.keys(patch).length > 0) {
+    await db
+      .update(totpSecrets)
+      .set(patch)
+      .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+  }
+  return apiGetTotp(userId, id)
+}
+
+export async function apiDeleteTotp(userId: string, id: string) {
+  await apiGetTotp(userId, id)
+  await db
+    .delete(totpSecrets)
+    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+  return { id, deleted: true, success: true }
 }
 
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
