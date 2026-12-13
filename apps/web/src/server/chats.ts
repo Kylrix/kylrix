@@ -133,7 +133,7 @@ export const listChatMessages = createServerFn({ method: 'GET' })
   })
 
 export const sendChatMessage = createServerFn({ method: 'POST' })
-  .validator((input: { conversationId: string; content: string }) => ({
+  .validator((input: { conversationId: string; content?: string }) => ({
     conversationId: String(input.conversationId),
     content: String(input.content ?? '')
       .trim()
