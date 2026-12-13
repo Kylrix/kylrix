@@ -503,6 +503,14 @@ function ProfileForm({ user }: { user: SessionUser }) {
           {busy ? 'Saving…' : 'Save profile'}
         </button>
         {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
+        {user.username && (
+          <a
+            href={`/u/${encodeURIComponent(user.username)}`}
+            className="ml-auto text-xs font-medium text-[var(--ob-primary)] hover:underline"
+          >
+            View public profile
+          </a>
+        )}
       </div>
     </form>
   )

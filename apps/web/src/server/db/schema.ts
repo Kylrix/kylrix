@@ -602,3 +602,31 @@ export const inboxChannels = sqliteTable('inbox_channels', {
   createdAt: text('created_at'),
   updatedAt: text('updated_at'),
 })
+
+export const profiles = sqliteTable(
+  'profiles',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().unique(),
+    username: text('username').notNull(),
+    displayName: text('display_name'),
+    bio: text('bio'),
+    avatar: text('avatar'),
+    avatarUrl: text('avatar_url'),
+    bannerUrl: text('banner_url'),
+    website: text('website'),
+    socialLinks: text('social_links'),
+    publicKey: text('public_key'),
+    status: text('status').default('active'),
+    preferences: text('preferences'),
+    metadata: text('metadata'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(true),
+    isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
+    isAvatar: integer('is_avatar', { mode: 'boolean' }).default(false),
+    isContact: integer('is_contact', { mode: 'boolean' }).default(false),
+    isOnlineVisible: integer('is_online_visible', { mode: 'boolean' }).default(true),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [index('profiles_username_idx').on(table.username)],
+)

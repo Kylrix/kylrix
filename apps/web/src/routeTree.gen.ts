@@ -29,6 +29,7 @@ import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
+import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
@@ -145,6 +146,11 @@ const NoteIdRoute = NoteIdRouteImport.update({
   path: '/note/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UUsernameRoute = UUsernameRouteImport.update({
+  id: '/u/$username',
+  path: '/u/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
   id: '/agents/',
   path: '/agents/',
@@ -246,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
+  '/u/$username': typeof UUsernameRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
@@ -278,6 +285,7 @@ export interface FileRoutesByTo {
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
+  '/u/$username': typeof UUsernameRoute
   '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
+  '/u/$username': typeof UUsernameRoute
   '/_app/': typeof AppIndexRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/chats/$id': typeof AppChatsIdRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
+    | '/u/$username'
     | '/agents/$id'
     | '/chats/$id'
     | '/events/$id'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
+    | '/u/$username'
     | '/'
     | '/agents/$id'
     | '/chats/$id'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
+    | '/u/$username'
     | '/_app/'
     | '/_app/agents/$id'
     | '/_app/chats/$id'
@@ -456,6 +468,7 @@ export interface RootRouteChildren {
   FlowIdRoute: typeof FlowIdRoute
   GIdRoute: typeof GIdRoute
   NoteIdRoute: typeof NoteIdRoute
+  UUsernameRoute: typeof UUsernameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
@@ -600,6 +613,13 @@ declare module '@tanstack/react-router' {
       path: '/note/$id'
       fullPath: '/note/$id'
       preLoaderRoute: typeof NoteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$username': {
+      id: '/u/$username'
+      path: '/u/$username'
+      fullPath: '/u/$username'
+      preLoaderRoute: typeof UUsernameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/agents/': {
@@ -835,6 +855,7 @@ const rootRouteChildren: RootRouteChildren = {
   FlowIdRoute: FlowIdRoute,
   GIdRoute: GIdRoute,
   NoteIdRoute: NoteIdRoute,
+  UUsernameRoute: UUsernameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }
