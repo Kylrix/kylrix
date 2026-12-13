@@ -33,6 +33,7 @@ import { Route as AppSponsorRouteImport } from './routes/_app.sponsor'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
@@ -205,6 +206,11 @@ const AppVaultRoute = AppVaultRouteImport.update({
   id: '/vault',
   path: '/vault',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
@@ -481,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -552,6 +559,7 @@ export interface FileRoutesByTo {
   '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -629,6 +637,7 @@ export interface FileRoutesById {
   '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -706,6 +715,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/vault'
+    | '/api/health'
     | '/api/mcp'
     | '/billing/checkout'
     | '/billing/notify'
@@ -777,6 +787,7 @@ export interface FileRouteTypes {
     | '/sponsor'
     | '/tags'
     | '/trash'
+    | '/api/health'
     | '/api/mcp'
     | '/billing/checkout'
     | '/billing/notify'
@@ -853,6 +864,7 @@ export interface FileRouteTypes {
     | '/_app/tags'
     | '/_app/trash'
     | '/_app/vault'
+    | '/api/health'
     | '/api/mcp'
     | '/billing/checkout'
     | '/billing/notify'
@@ -920,6 +932,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
@@ -1117,6 +1130,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault'
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
       id: '/api/mcp'
@@ -1677,6 +1697,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,
