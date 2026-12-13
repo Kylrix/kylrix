@@ -932,3 +932,12 @@ export const oauthClientAssertion = sqliteTable('oauth_client_assertion', {
   id: text('id').primaryKey(),
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
 })
+
+export const telegramConnections = sqliteTable('telegram_connections', {
+  id: text('id').primaryKey(),
+  pairCode: text('pair_code'),
+  tgChatId: text('tg_chat_id'),
+  tgUsername: text('tg_username'),
+  isVerified: integer('is_verified', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at'),
+})

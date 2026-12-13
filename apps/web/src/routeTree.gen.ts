@@ -80,6 +80,7 @@ import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevLogsRouteImport } from './routes/api/dev/logs'
 import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
@@ -445,6 +446,11 @@ const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
   path: '/api/github/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
@@ -544,6 +550,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -619,6 +626,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -700,6 +708,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
@@ -781,6 +790,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/dev/logs'
     | '/api/github/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -856,6 +866,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/dev/logs'
     | '/api/github/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -936,6 +947,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/dev/logs'
     | '/api/github/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
@@ -994,6 +1006,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDevLogsRoute: typeof ApiDevLogsRoute
   ApiGithubWebhookRoute: typeof ApiGithubWebhookRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
@@ -1499,6 +1512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGithubWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -1783,6 +1803,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevLogsRoute: ApiDevLogsRoute,
   ApiGithubWebhookRoute: ApiGithubWebhookRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,

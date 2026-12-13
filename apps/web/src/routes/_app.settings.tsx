@@ -8,8 +8,10 @@ import {
   Fingerprint,
   KeyRound,
   LogOut,
+  MessageCircle,
   Monitor,
   Moon,
+  Send,
   Sun,
   Trash2,
   Upload,
@@ -62,6 +64,12 @@ import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
 import type { AuthorizedApp, LinkedIdentity } from '../server/identities'
 import { listIdentities, revokeAuthorizedApp, unlinkIdentity } from '../server/identities'
 import { getBillingStatus } from '../server/billing'
+import {
+  disconnectTelegram,
+  getTelegramStatus,
+  initializeTelegramConnection,
+} from '../server/telegram'
+import type { TelegramStatus } from '../server/telegram'
 
 function downloadJson(payload: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -167,6 +175,25 @@ function SettingsPage() {
               Sign in with Kylrix.
             </p>
             <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
+          </section>
+        )}
+
+        {user && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Connections</h2>
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+              Capture ideas, track goals, and search your workspace from Telegram or Discord.
+            </p>
+            <TelegramConnectionCard />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                to="/connect/discord"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+              >
+                <MessageCircle size={14} />
+                Discord
+              </Link>
+            </div>
           </section>
         )}
 
@@ -1616,6 +1643,121 @@ function AccountSecurity() {
         )}
         {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
       </div>
+    </div>
+  )
+}
+
+function TelegramConnectionCard() {
+  const [status, setStatus] = useState<TelegramStatus | null>(null)
+  const [deepLink, setDeepLink] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void getTelegramStatus()
+      .then((next) => {
+        if (!cancelled) setStatus(next)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const start = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await initializeTelegramConnection()
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setDeepLink(result.deepLink)
+      setStatus((current) =>
+        current
+          ? { ...current, isVerified: result.isVerified, tgUsername: result.tgUsername }
+          : current,
+      )
+    } catch {
+      setError('Could not start Telegram pairing. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disconnect = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await disconnectTelegram()
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setDeepLink(null)
+      setStatus((current) =>
+        current
+          ? { ...current, isVerified: false, tgUsername: null, pairCode: null }
+          : current,
+      )
+    } catch {
+      setError('Could not disconnect Telegram. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-[#0088cc]">
+          <Send size={15} />
+        </span>
+        <div>
+          <p className="text-sm font-medium text-[var(--ob-text-strong)]">Telegram</p>
+          <p className="text-xs text-[var(--ob-text-muted)]">
+            {status?.isVerified
+              ? `Connected${status.tgUsername ? ` as @${status.tgUsername}` : ''}.`
+              : status && !status.configured
+                ? 'This deployment has not enabled the Telegram bot yet.'
+                : 'Pair once, then chat with your workspace.'}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {status?.isVerified ? (
+          <button
+            type="button"
+            onClick={() => void disconnect()}
+            disabled={busy}
+            className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-60"
+          >
+            Disconnect
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void start()}
+            disabled={busy || !status?.configured}
+            className="rounded-lg bg-[#0088cc] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-60"
+          >
+            {busy ? 'Starting…' : 'Connect'}
+          </button>
+        )}
+      </div>
+      {deepLink && !status?.isVerified && (
+        <a
+          href={deepLink}
+          target="_blank"
+          rel="noreferrer"
+          className="w-full text-xs font-medium text-[#0088cc] hover:underline"
+        >
+          Open the bot and send the pairing command — this link expires in 3 minutes.
+        </a>
+      )}
+      {error && <p className="w-full text-xs text-[var(--ob-danger)]">{error}</p>}
     </div>
   )
 }
