@@ -196,6 +196,98 @@ export const getPublicFlow = createServerFn({ method: 'GET' })
     }
   })
 
+function normalizeInputSteps(raw: unknown): { name: string; description: string }[] {
+  const list = Array.isArray(raw) ? raw : []
+  return list.slice(0, 50).map((entry, index) => {
+    const record = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}
+    const title =
+      String(record.title ?? record.name ?? '')
+        .trim()
+        .slice(0, 140) || `Step ${index + 1}`
+    const detail = String(record.detail ?? record.description ?? '')
+      .trim()
+      .slice(0, 4_000)
+    return { name: title, description: detail }
+  })
+}
+
+export const createFlow = createServerFn({ method: 'POST' })
+  .validator((input: { name?: string; description?: string; kind?: string }) => ({
+    name: String(input.name ?? '').trim().slice(0, 200),
+    description: String(input.description ?? '').trim().slice(0, 20_000),
+    kind: String(input.kind ?? 'automation').trim().slice(0, 60) || 'automation',
+  }))
+  .handler(async ({ data }): Promise<{ id: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create a flow')
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    await db.insert(workflows).values({
+      id,
+      workflowId: `wf_${crypto.randomUUID()}`,
+      name: data.name || 'Untitled flow',
+      description: data.description,
+      niche: 'general',
+      steps: JSON.stringify([]),
+      triggers: JSON.stringify([]),
+      flowKind: data.kind,
+      reviewStatus: 'approved',
+      isPublic: false,
+      ownerId: userId,
+      installCount: 0,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    return { id }
+  })
+
+export const updateFlow = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      name?: string
+      description?: string
+      steps?: { title?: string; detail?: string }[]
+      triggers?: { title?: string; detail?: string }[]
+    }) => ({
+      id: String(input.id),
+      name: input.name === undefined ? undefined : String(input.name).trim().slice(0, 200),
+      description:
+        input.description === undefined
+          ? undefined
+          : String(input.description).trim().slice(0, 20_000),
+      steps: input.steps === undefined ? undefined : normalizeInputSteps(input.steps),
+      triggers: input.triggers === undefined ? undefined : normalizeInputSteps(input.triggers),
+    }),
+  )
+  .handler(async ({ data }): Promise<{ id: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to edit this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    const patch: Partial<typeof workflows.$inferInsert> = {
+      updatedAt: new Date().toISOString(),
+    }
+    if (data.name !== undefined) patch.name = data.name || 'Untitled flow'
+    if (data.description !== undefined) patch.description = data.description
+    if (data.steps !== undefined) patch.steps = JSON.stringify(data.steps)
+    if (data.triggers !== undefined) patch.triggers = JSON.stringify(data.triggers)
+    await db.update(workflows).set(patch).where(eq(workflows.id, row.id))
+    return { id: row.id }
+  })
+
+export const deleteFlow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<{ deleted: true }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    await db.delete(workflows).where(eq(workflows.id, row.id))
+    return { deleted: true }
+  })
+
 export const setFlowPublic = createServerFn({ method: 'POST' })
   .validator((input: { id: string; isPublic: boolean }) => ({
     id: String(input.id),
