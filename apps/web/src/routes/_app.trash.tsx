@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { CloudOff, RotateCcw, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { readCache, writeCache } from '../lib/offline/store'
+import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
+import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
+import { deleteLocalGoal, listLocalGoals } from '../lib/offline/goal-store'
+import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
 import type { TrashItem } from '../server/trash'
 import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
+
+type TrashView = TrashItem & { local?: boolean }
 
 const KIND_LABELS: Record<TrashItem['kind'], string> = {
   idea: 'Idea',
@@ -31,11 +38,71 @@ export const Route = createFileRoute('/_app/trash')({
   component: TrashPage,
 })
 
+async function listLocalTrash(): Promise<TrashView[]> {
+  const [ideas, goals, events, forms] = await Promise.all([
+    listLocalIdeas(),
+    listLocalGoals(),
+    listLocalEvents(),
+    listLocalForms(),
+  ])
+  const rows: TrashView[] = []
+  for (const idea of ideas) {
+    if (!idea.pendingDelete) continue
+    rows.push({
+      kind: 'idea',
+      id: idea.id,
+      title: idea.title || 'Untitled idea',
+      deletedAt: idea.updatedAt,
+      local: true,
+    })
+  }
+  for (const goal of goals) {
+    if (!goal.pendingDelete) continue
+    rows.push({
+      kind: 'goal',
+      id: goal.id,
+      title: goal.title || 'Untitled goal',
+      deletedAt: goal.updatedAt,
+      local: true,
+    })
+  }
+  for (const event of events) {
+    if (!event.pendingDelete) continue
+    rows.push({
+      kind: 'event',
+      id: event.id,
+      title: event.title || 'Untitled event',
+      deletedAt: event.updatedAt,
+      local: true,
+    })
+  }
+  for (const form of forms) {
+    if (!form.pendingDelete) continue
+    rows.push({
+      kind: 'form',
+      id: form.id,
+      title: form.title || 'Untitled form',
+      deletedAt: form.updatedAt,
+      local: true,
+    })
+  }
+  return rows
+}
+
+async function clearLocalTrash(kind: TrashItem['kind'], id: string): Promise<void> {
+  if (kind === 'idea') await deleteLocalIdea(id)
+  if (kind === 'goal') await deleteLocalGoal(id)
+  if (kind === 'event') await deleteLocalEvent(id)
+  if (kind === 'form') await deleteLocalForm(id)
+}
+
 function TrashPage() {
   const { signedIn, items, offline } = Route.useLoaderData()
   const router = useRouter()
+  const onlineTick = useOnlineTick()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [cachedItems, setCachedItems] = useState<TrashItem[]>([])
+  const [localItems, setLocalItems] = useState<TrashView[]>([])
 
   useEffect(() => {
     if (signedIn && !offline) void writeCache('trash', items)
@@ -52,29 +119,57 @@ function TrashPage() {
     }
   }, [offline])
 
-  const source = offline ? cachedItems : items
+  useEffect(() => {
+    const state = { cancelled: false }
+    void listLocalTrash().then((rows) => {
+      if (!state.cancelled) setLocalItems(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [onlineTick])
 
-  const restore = async (item: TrashItem) => {
-    if (offline) return
+  const source = useMemo<TrashView[]>(() => {
+    const merged = new Map<string, TrashView>()
+    const base = signedIn && !offline ? items : offline ? cachedItems : []
+    for (const item of base) merged.set(`${item.kind}-${item.id}`, item)
+    for (const item of localItems) merged.set(`${item.kind}-${item.id}`, item)
+    return Array.from(merged.values()).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))
+  }, [signedIn, offline, items, cachedItems, localItems])
+
+  const refreshLocal = async () => {
+    setLocalItems(await listLocalTrash())
+  }
+
+  const restore = async (item: TrashView) => {
+    if (busyId) return
     setBusyId(item.id)
     try {
-      await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
+      if (signedIn && !offline) {
+        await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
+      }
+      await clearLocalTrash(item.kind, item.id)
+      await refreshLocal()
       await router.invalidate()
     } finally {
       setBusyId(null)
     }
   }
 
-  const purge = async (item: TrashItem) => {
-    if (offline) return
+  const purge = async (item: TrashView) => {
+    if (busyId || !signedIn || offline) return
     setBusyId(item.id)
     try {
       await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
+      await clearLocalTrash(item.kind, item.id)
+      await refreshLocal()
       await router.invalidate()
     } finally {
       setBusyId(null)
     }
   }
+
+  const canPurge = signedIn && !offline
 
   return (
     <>
@@ -87,30 +182,30 @@ function TrashPage() {
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
           <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
           <span>
-            You are offline. Showing deleted items saved on this device. Restore and delete need a
-            connection.
+            You are offline. Showing deleted items saved on this device. You can restore them here;
+            deleting for good needs a connection.
           </span>
         </div>
       )}
 
-      {!signedIn && !offline ? (
+      {source.length === 0 ? (
         <EmptyState
           icon={<Trash2 size={22} />}
-          title="Sign in to see your trash"
-          description="Deleted items belong to your account."
-          action={
-            <SignInButton />
+          title={
+            offline
+              ? 'Trash not saved on this device'
+              : signedIn
+                ? 'Trash is empty'
+                : 'Nothing waiting in trash on this device'
           }
-        />
-      ) : source.length === 0 ? (
-        <EmptyState
-          icon={<Trash2 size={22} />}
-          title={offline ? 'Trash not saved on this device' : 'Trash is empty'}
           description={
             offline
               ? 'Open this page once while online so deleted items can show here next time.'
-              : 'Nothing to restore. Items you delete will wait here.'
+              : signedIn
+                ? 'Nothing to restore. Items you delete will wait here.'
+                : 'Items you delete while signed out wait here. Sign in to sync them with your account.'
           }
+          action={!signedIn && !offline ? <SignInButton /> : undefined}
         />
       ) : (
         <ul className="flex flex-col gap-2">
@@ -128,13 +223,13 @@ function TrashPage() {
                 </p>
                 <p className="text-[11px] text-[var(--ob-text-subtle)]">
                   {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
+                  {item.local ? ' · saved on this device' : ''}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={busyId === item.id || offline}
-                  title={offline ? 'Reconnect to restore this item' : undefined}
+                  disabled={busyId === item.id}
                   onClick={() => void restore(item)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                 >
@@ -143,8 +238,8 @@ function TrashPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busyId === item.id || offline}
-                  title={offline ? 'Reconnect to delete this item' : undefined}
+                  disabled={busyId === item.id || !canPurge}
+                  title={canPurge ? undefined : 'Sign in and reconnect to delete this for good'}
                   onClick={() => void purge(item)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                 >
