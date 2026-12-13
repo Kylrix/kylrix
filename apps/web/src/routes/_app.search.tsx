@@ -114,12 +114,12 @@ function SearchPage() {
         listLocalEvents(),
         listLocalForms(),
         listLocalFlows(),
-        offline ? readCache<SearchSource>('ideas') : Promise.resolve([]),
-        offline ? readCache<SearchSource>('goals') : Promise.resolve([]),
-        offline ? readCache<SearchSource>('events') : Promise.resolve([]),
-        offline ? readCache<SearchSource>('forms') : Promise.resolve([]),
-        offline ? readCache<Flow>('flows') : Promise.resolve([]),
-        offline ? readCache<AgentSession>('agent-sessions') : Promise.resolve([]),
+        signedIn && !offline ? Promise.resolve([]) : readCache<SearchSource>('ideas'),
+        signedIn && !offline ? Promise.resolve([]) : readCache<SearchSource>('goals'),
+        signedIn && !offline ? Promise.resolve([]) : readCache<SearchSource>('events'),
+        signedIn && !offline ? Promise.resolve([]) : readCache<SearchSource>('forms'),
+        signedIn && !offline ? Promise.resolve([]) : readCache<Flow>('flows'),
+        signedIn && !offline ? Promise.resolve([]) : readCache<AgentSession>('agent-sessions'),
       ])
       if (state.cancelled) return
       const found: HitView[] = []
@@ -260,7 +260,7 @@ function SearchPage() {
     return () => {
       state.cancelled = true
     }
-  }, [query, offline])
+  }, [query, offline, signedIn])
 
   const results = useMemo<HitView[]>(() => {
     const seen = new Set(hits.map((hit) => `${hit.kind}-${hit.id}`))
