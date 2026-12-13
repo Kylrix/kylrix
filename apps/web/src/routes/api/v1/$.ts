@@ -95,6 +95,7 @@ import {
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
 import {
+  PAT_SCOPES,
   createTokenForUser,
   getOwnedToken,
   listTokensForUser,
@@ -103,6 +104,7 @@ import {
   updateTokenScopesForUser,
   verifyBearer,
 } from '../../../server/pats'
+import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
 import {
   decidePairing,
   exchangePairingDeviceCode,
@@ -144,7 +146,14 @@ async function authenticate(request: Request): Promise<BearerAuth | null> {
   const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
   const key = bearer || request.headers.get('x-api-key') || ''
   if (!key) return null
-  return verifyBearer(key)
+  const pat = await verifyBearer(key)
+  if (pat) return pat
+  const oauth = await verifyOAuthAccessToken(key).catch(() => null)
+  if (!oauth) return null
+  const scopes = oauth.scopes.filter((scope): scope is BearerAuth['scopes'][number] =>
+    (PAT_SCOPES as readonly string[]).includes(scope),
+  )
+  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}` }
 }
 
 function requireScope(auth: BearerAuth, resource: string, field: 'read' | 'write') {

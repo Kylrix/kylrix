@@ -19,6 +19,10 @@ import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
+import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
+import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
+import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
+import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
@@ -40,6 +44,7 @@ import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LoginCodeRouteImport } from './routes/login.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
+import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as VaultIdRouteImport } from './routes/vault.$id'
@@ -120,6 +125,29 @@ const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
   path: '/terms-of-service',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
+  id: '/.well-known/jwks.json',
+  path: '/.well-known/jwks.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownOauthAuthorizationServerRoute =
+  DotwellKnownOauthAuthorizationServerRouteImport.update({
+    id: '/.well-known/oauth-authorization-server',
+    path: '/.well-known/oauth-authorization-server',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOauthProtectedResourceRoute =
+  DotwellKnownOauthProtectedResourceRouteImport.update({
+    id: '/.well-known/oauth-protected-resource',
+    path: '/.well-known/oauth-protected-resource',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOpenidConfigurationRoute =
+  DotwellKnownOpenidConfigurationRouteImport.update({
+    id: '/.well-known/openid-configuration',
+    path: '/.well-known/openid-configuration',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppEventsRoute = AppEventsRouteImport.update({
   id: '/events',
   path: '/events',
@@ -223,6 +251,11 @@ const NoteIdRoute = NoteIdRouteImport.update({
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PairCodeRoute = PairCodeRouteImport.update({
@@ -386,6 +419,10 @@ export interface FileRoutesByFullPath {
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
@@ -407,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
@@ -448,6 +486,10 @@ export interface FileRoutesByTo {
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
@@ -465,6 +507,7 @@ export interface FileRoutesByTo {
   '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
@@ -508,6 +551,10 @@ export interface FileRoutesById {
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
@@ -529,6 +576,7 @@ export interface FileRoutesById {
   '/login/$code': typeof LoginCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
@@ -572,6 +620,10 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/jwks.json'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
+    | '/.well-known/openid-configuration'
     | '/events'
     | '/flows'
     | '/forms'
@@ -593,6 +645,7 @@ export interface FileRouteTypes {
     | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
+    | '/oauth/consent'
     | '/pair/$code'
     | '/u/$username'
     | '/vault/$id'
@@ -634,6 +687,10 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/jwks.json'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
+    | '/.well-known/openid-configuration'
     | '/flows'
     | '/search'
     | '/settings'
@@ -651,6 +708,7 @@ export interface FileRouteTypes {
     | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
+    | '/oauth/consent'
     | '/pair/$code'
     | '/u/$username'
     | '/vault/$id'
@@ -693,6 +751,10 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/jwks.json'
+    | '/.well-known/oauth-authorization-server'
+    | '/.well-known/oauth-protected-resource'
+    | '/.well-known/openid-configuration'
     | '/_app/events'
     | '/_app/flows'
     | '/_app/forms'
@@ -714,6 +776,7 @@ export interface FileRouteTypes {
     | '/login/$code'
     | '/note/$id'
     | '/oauth/authorize'
+    | '/oauth/consent'
     | '/pair/$code'
     | '/u/$username'
     | '/vault/$id'
@@ -757,6 +820,10 @@ export interface RootRouteChildren {
   RefundPolicyRoute: typeof RefundPolicyRoute
   SignInRoute: typeof SignInRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
+  DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
+  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+  DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
+  DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
@@ -767,6 +834,7 @@ export interface RootRouteChildren {
   JoinCodeRoute: typeof JoinCodeRoute
   NoteIdRoute: typeof NoteIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
+  OauthConsentRoute: typeof OauthConsentRoute
   UUsernameRoute: typeof UUsernameRoute
   VaultIdRoute: typeof VaultIdRouteWithChildren
   WorkspaceIdRoute: typeof WorkspaceIdRouteWithChildren
@@ -847,6 +915,34 @@ declare module '@tanstack/react-router' {
       path: '/terms-of-service'
       fullPath: '/terms-of-service'
       preLoaderRoute: typeof TermsOfServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/jwks.json': {
+      id: '/.well-known/jwks.json'
+      path: '/.well-known/jwks.json'
+      fullPath: '/.well-known/jwks.json'
+      preLoaderRoute: typeof DotwellKnownJwksDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-authorization-server': {
+      id: '/.well-known/oauth-authorization-server'
+      path: '/.well-known/oauth-authorization-server'
+      fullPath: '/.well-known/oauth-authorization-server'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource': {
+      id: '/.well-known/oauth-protected-resource'
+      path: '/.well-known/oauth-protected-resource'
+      fullPath: '/.well-known/oauth-protected-resource'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/openid-configuration': {
+      id: '/.well-known/openid-configuration'
+      path: '/.well-known/openid-configuration'
+      fullPath: '/.well-known/openid-configuration'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/events': {
@@ -994,6 +1090,13 @@ declare module '@tanstack/react-router' {
       path: '/oauth/authorize'
       fullPath: '/oauth/authorize'
       preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair/$code': {
@@ -1407,6 +1510,12 @@ const rootRouteChildren: RootRouteChildren = {
   RefundPolicyRoute: RefundPolicyRoute,
   SignInRoute: SignInRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
+  DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
+  DotwellKnownOauthAuthorizationServerRoute:
+    DotwellKnownOauthAuthorizationServerRoute,
+  DotwellKnownOauthProtectedResourceRoute:
+    DotwellKnownOauthProtectedResourceRoute,
+  DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
@@ -1417,6 +1526,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinCodeRoute: JoinCodeRoute,
   NoteIdRoute: NoteIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
+  OauthConsentRoute: OauthConsentRoute,
   UUsernameRoute: UUsernameRoute,
   VaultIdRoute: VaultIdRouteWithChildren,
   WorkspaceIdRoute: WorkspaceIdRouteWithChildren,

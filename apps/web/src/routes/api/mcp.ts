@@ -1,13 +1,21 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { handleMcp } from '../../server/mcp'
-import { verifyBearer } from '../../server/pats'
+import { verifyOAuthAccessToken } from '../../server/oauth-verify'
+import { PAT_SCOPES, verifyBearer } from '../../server/pats'
 
 async function authenticate(request: Request) {
   const header = request.headers.get('authorization') ?? ''
   const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
   const key = bearer || request.headers.get('x-api-key') || ''
   if (!key) return null
-  return verifyBearer(key)
+  const pat = await verifyBearer(key)
+  if (pat) return pat
+  const oauth = await verifyOAuthAccessToken(key).catch(() => null)
+  if (!oauth) return null
+  const scopes = oauth.scopes.filter((scope): scope is (typeof PAT_SCOPES)[number] =>
+    (PAT_SCOPES as readonly string[]).includes(scope),
+  )
+  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}` }
 }
 
 export const Route = createFileRoute('/api/mcp')({

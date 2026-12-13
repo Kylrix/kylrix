@@ -1,14 +1,27 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
+import { oauthProvider } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
-import { username } from 'better-auth/plugins'
+import { bearer, jwt, username } from 'better-auth/plugins'
 import { db, schema } from './db/client'
+import { PAT_SCOPES } from './scopes'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
-const baseURL = isProduction
+export const authBaseURL = isProduction
   ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space'
   : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
+
+const baseURL = authBaseURL
+
+export const KYLRIX_OAUTH_SCOPES = [
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+  'phone',
+  ...PAT_SCOPES,
+] as const
 
 const secret = process.env.BETTER_AUTH_SECRET
 if (!secret) {
@@ -63,15 +76,34 @@ export const auth = betterAuth({
       account: schema.account,
       verification: schema.verification,
       passkey: schema.passkey,
+      jwks: schema.jwks,
+      oauthClient: schema.oauthClient,
+      oauthResource: schema.oauthResource,
+      oauthClientResource: schema.oauthClientResource,
+      oauthRefreshToken: schema.oauthRefreshToken,
+      oauthAccessToken: schema.oauthAccessToken,
+      oauthConsent: schema.oauthConsent,
+      oauthClientAssertion: schema.oauthClientAssertion,
     },
   }),
   plugins: [
+    bearer(),
+    jwt({ jwt: { issuer: baseURL } }),
     username({
       minUsernameLength: 3,
       maxUsernameLength: 32,
     }),
     passkey({
       rpName: 'Kylrix',
+    }),
+    oauthProvider({
+      loginPage: '/app',
+      consentPage: '/oauth/consent',
+      scopes: [...KYLRIX_OAUTH_SCOPES],
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      clientRegistrationRequirePKCE: true,
+      clientRegistrationDefaultApplicationType: 'infer',
     }),
   ],
 })
