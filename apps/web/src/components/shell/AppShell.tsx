@@ -184,7 +184,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="sticky top-0 z-30 flex h-[88px] w-full items-center border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-full w-full max-w-[1600px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+        <div className="mx-auto flex h-full w-full max-w-[1440px] items-center gap-2 px-4 sm:gap-3 md:px-8">
           <button
             type="button"
             aria-label="Open menu"
@@ -194,7 +194,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
             <Menu size={17} />
           </button>
 
-          <Logo size={38} to={user ? '/app' : '/'} className="shrink-0" />
+          <Logo size={32} to={user ? '/app' : '/'} className="shrink-0" />
 
           <div className="hidden min-w-0 items-center border-l border-[var(--ob-border)] pl-3 md:flex">
             <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
@@ -203,10 +203,10 @@ export function AppShell({ user }: { user: SessionUser | null }) {
           </div>
 
           <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
-            <form onSubmit={submitSearch} className="relative w-full max-w-[440px]">
+            <form onSubmit={submitSearch} className="relative w-full max-w-[520px]">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
               />
               <input
                 ref={searchRef}
@@ -214,7 +214,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search everything"
                 aria-label="Search your workspace"
-                className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-9 pr-14 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+                className="h-11 w-full rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-10 pr-14 text-sm font-medium text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] transition-colors focus:border-[var(--ob-primary)]"
               />
               <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] sm:block">
                 ⌘K
