@@ -7,9 +7,13 @@ import { listTags } from '../server/tags'
 
 export const Route = createFileRoute('/_app/tags')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const tags = user ? await listTags() : []
-    return { signedIn: Boolean(user), tags }
+    try {
+      const user = await getCurrentSession()
+      const tags = user ? await listTags() : []
+      return { signedIn: Boolean(user), tags }
+    } catch {
+      return { signedIn: false, tags: [] }
+    }
   },
   component: TagsPage,
 })

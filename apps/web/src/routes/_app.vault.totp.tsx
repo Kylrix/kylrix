@@ -20,11 +20,15 @@ import {
 
 export const Route = createFileRoute('/_app/vault/totp')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const [keychain, items] = user
-      ? await Promise.all([getVaultKeychain(), getTotpSecrets()])
-      : [[], []]
-    return { signedIn: Boolean(user), keychain, items }
+    try {
+      const user = await getCurrentSession()
+      const [keychain, items] = user
+        ? await Promise.all([getVaultKeychain(), getTotpSecrets()])
+        : [[], []]
+      return { signedIn: Boolean(user), keychain, items }
+    } catch {
+      return { signedIn: false, keychain: [], items: [] }
+    }
   },
   component: TotpPage,
 })

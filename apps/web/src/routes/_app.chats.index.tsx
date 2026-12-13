@@ -12,9 +12,13 @@ import { listWorkspaceMembers } from '../server/workspaces'
 
 export const Route = createFileRoute('/_app/chats/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const conversations = user ? await listConversations() : []
-    return { signedIn: Boolean(user), conversations }
+    try {
+      const user = await getCurrentSession()
+      const conversations = user ? await listConversations() : []
+      return { signedIn: Boolean(user), conversations }
+    } catch {
+      return { signedIn: false, conversations: [] }
+    }
   },
   component: ChatsPage,
 })

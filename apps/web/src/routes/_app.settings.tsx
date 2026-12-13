@@ -49,11 +49,21 @@ import { getBillingStatus } from '../server/billing'
 
 export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
-    const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
-    const tokens = user ? await listTokens() : []
-    const profile = user ? await getMyProfileDetails() : null
-    const billing = user ? await getBillingStatus() : null
-    return { health, user, tokens, profile, billing }
+    try {
+      const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
+      const tokens = user ? await listTokens() : []
+      const profile = user ? await getMyProfileDetails() : null
+      const billing = user ? await getBillingStatus() : null
+      return { health, user, tokens, profile, billing }
+    } catch {
+      return {
+        health: { processKeys: 0, hasTursoUrl: false, hasTursoToken: false, workerEnvKeys: 0 },
+        user: null,
+        tokens: [],
+        profile: null,
+        billing: null,
+      }
+    }
   },
   component: SettingsPage,
 })

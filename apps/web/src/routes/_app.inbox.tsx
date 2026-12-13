@@ -14,9 +14,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/inbox')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const items = user ? await listNotifications() : []
-    return { signedIn: Boolean(user), items }
+    try {
+      const user = await getCurrentSession()
+      const items = user ? await listNotifications() : []
+      return { signedIn: Boolean(user), items }
+    } catch {
+      return { signedIn: false, items: [] }
+    }
   },
   component: InboxPage,
 })

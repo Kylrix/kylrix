@@ -11,9 +11,13 @@ const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
 export const Route = createFileRoute('/_app/flows')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const flows = user ? await listFlows() : []
-    return { signedIn: Boolean(user), flows }
+    try {
+      const user = await getCurrentSession()
+      const flows = user ? await listFlows() : []
+      return { signedIn: Boolean(user), flows }
+    } catch {
+      return { signedIn: false, flows: [] }
+    }
   },
   component: FlowsPage,
 })

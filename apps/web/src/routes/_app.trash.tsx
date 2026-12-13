@@ -18,9 +18,13 @@ const KIND_LABELS: Record<TrashItem['kind'], string> = {
 
 export const Route = createFileRoute('/_app/trash')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const items = user ? await listTrash() : []
-    return { signedIn: Boolean(user), items }
+    try {
+      const user = await getCurrentSession()
+      const items = user ? await listTrash() : []
+      return { signedIn: Boolean(user), items }
+    } catch {
+      return { signedIn: false, items: [] }
+    }
   },
   component: TrashPage,
 })

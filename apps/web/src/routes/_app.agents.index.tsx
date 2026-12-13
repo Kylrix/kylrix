@@ -10,9 +10,13 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const sessions = user ? await listAgentSessions() : []
-    return { signedIn: Boolean(user), sessions }
+    try {
+      const user = await getCurrentSession()
+      const sessions = user ? await listAgentSessions() : []
+      return { signedIn: Boolean(user), sessions }
+    } catch {
+      return { signedIn: false, sessions: [] }
+    }
   },
   component: AgentSessionsPage,
 })

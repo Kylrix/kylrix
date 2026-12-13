@@ -20,11 +20,15 @@ import {
 
 export const Route = createFileRoute('/_app/vault/')({
   loader: async () => {
-    const user = await getCurrentSession()
-    const [keychain, secrets] = user
-      ? await Promise.all([getVaultKeychain(), getVaultSecrets()])
-      : [[], []]
-    return { signedIn: Boolean(user), keychain, secrets }
+    try {
+      const user = await getCurrentSession()
+      const [keychain, secrets] = user
+        ? await Promise.all([getVaultKeychain(), getVaultSecrets()])
+        : [[], []]
+      return { signedIn: Boolean(user), keychain, secrets }
+    } catch {
+      return { signedIn: false, keychain: [], secrets: [] }
+    }
   },
   component: VaultPage,
 })
