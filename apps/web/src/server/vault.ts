@@ -265,6 +265,48 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     return { id }
   })
 
+export const updateVaultSecret = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      title?: string
+      fields?: Record<string, string | null>
+    }) => {
+      const fields: Partial<Record<(typeof VAULT_FIELD_KEYS)[number], string | null>> = {}
+      for (const key of VAULT_FIELD_KEYS) {
+        const value = input.fields?.[key]
+        if (value === null || typeof value === 'string') fields[key] = value
+      }
+      return {
+        id: String(input.id),
+        title: input.title ? String(input.title).trim().slice(0, 200) : null,
+        fields,
+      }
+    },
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a vault item')
+
+    const rows = await db
+      .select({ id: vaultItems.id })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Vault item not found')
+
+    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+    if (data.title) patch.title = data.title
+    for (const key of VAULT_FIELD_KEYS) {
+      const value = data.fields[key]
+      if (value !== undefined) patch[key] = value
+    }
+    if (data.fields.password !== undefined) patch.encryptedData = data.fields.password
+
+    await db.update(vaultItems).set(patch).where(eq(vaultItems.id, data.id))
+    return { id: data.id }
+  })
+
 export const deleteVaultSecret = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {

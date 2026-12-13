@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { Check, Copy, Eye, EyeOff, KeyRound, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
@@ -9,7 +9,13 @@ import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import { VAULT_ENCRYPTED_FIELDS, sealFields, unsealVaultRow } from '../lib/vault-crypto'
 import { getCurrentSession } from '../server/session'
 import type { VaultSecretRow } from '../server/vault'
-import { createVaultSecret, deleteVaultSecret, getVaultKeychain, getVaultSecrets } from '../server/vault'
+import {
+  createVaultSecret,
+  deleteVaultSecret,
+  getVaultKeychain,
+  getVaultSecrets,
+  updateVaultSecret,
+} from '../server/vault'
 
 export const Route = createFileRoute('/_app/vault/')({
   loader: async () => {
@@ -111,13 +117,134 @@ function customFieldPairs(raw: string | null): { label: string; value: string }[
 }
 
 function VaultDetail({
+  row,
   unsealed,
+  mek,
   onDelete,
+  onSaved,
 }: {
+  row: VaultSecretRow
   unsealed: UnsealedVaultItem
+  mek: Uint8Array<ArrayBuffer>
   onDelete: () => void
+  onSaved: () => Promise<void>
 }) {
   const pairs = customFieldPairs(unsealed.customFields)
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState({
+    name: unsealed.name ?? '',
+    username: unsealed.username ?? '',
+    password: unsealed.password ?? '',
+    url: unsealed.url ?? '',
+    notes: unsealed.notes ?? '',
+  })
+
+  const inputClass =
+    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      const { encryptedFields } = await sealFields(
+        {
+          name: draft.name,
+          username: draft.username,
+          password: draft.password,
+          url: draft.url,
+          notes: draft.notes,
+        },
+        VAULT_ENCRYPTED_FIELDS,
+        mek,
+        row.dek,
+      )
+      await updateVaultSecret({
+        data: {
+          id: row.id,
+          title: encryptedFields.name ?? draft.name.trim(),
+          fields: {
+            username: encryptedFields.username ?? null,
+            password: encryptedFields.password ?? null,
+            url: encryptedFields.url ?? null,
+            notes: encryptedFields.notes ?? null,
+          },
+        },
+      })
+      setEditing(false)
+      await onSaved()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save changes')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <form
+        onSubmit={(event) => void save(event)}
+        className="flex flex-col gap-2 border-t border-[var(--ob-border)] px-4 py-3"
+      >
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input
+            value={draft.name}
+            onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+            placeholder="Item name"
+            className={inputClass}
+          />
+          <input
+            value={draft.username}
+            onChange={(event) => setDraft({ ...draft, username: event.target.value })}
+            placeholder="Username or email"
+            autoComplete="off"
+            className={inputClass}
+          />
+          <input
+            value={draft.password}
+            onChange={(event) => setDraft({ ...draft, password: event.target.value })}
+            placeholder="Password or secret"
+            autoComplete="new-password"
+            className={inputClass}
+          />
+          <input
+            value={draft.url}
+            onChange={(event) => setDraft({ ...draft, url: event.target.value })}
+            placeholder="Link (optional)"
+            className={inputClass}
+          />
+        </div>
+        <textarea
+          value={draft.notes}
+          onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
+          placeholder="Notes (optional)"
+          rows={2}
+          className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+        />
+        {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+        <div className="flex items-center gap-2">
+          <button
+            type="submit"
+            disabled={saving || !draft.name.trim()}
+            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] px-4 py-3">
       {unsealed.username && <FieldRow label="Username" value={unsealed.username} />}
@@ -151,7 +278,24 @@ function VaultDetail({
             No readable fields were found for this item.
           </p>
         )}
-      <div className="flex justify-end pt-1">
+      <div className="flex justify-end gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            setDraft({
+              name: unsealed.name ?? '',
+              username: unsealed.username ?? '',
+              password: unsealed.password ?? '',
+              url: unsealed.url ?? '',
+              notes: unsealed.notes ?? '',
+            })
+            setEditing(true)
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+        >
+          <Pencil size={12} />
+          Edit
+        </button>
         <button
           type="button"
           onClick={onDelete}
@@ -502,10 +646,15 @@ function VaultPage() {
                           {unlocked && fields?.name ? 'Open' : 'Locked'}
                         </span>
                       </button>
-                      {isOpen && fields && (
+                      {isOpen && fields && mek && (
                         <VaultDetail
+                          row={item}
                           unsealed={fields}
+                          mek={mek}
                           onDelete={() => void removeItem(item.id)}
+                          onSaved={async () => {
+                            await router.invalidate()
+                          }}
                         />
                       )}
                       {isOpen && !fields && (
