@@ -4,6 +4,7 @@ import { ArrowLeft, Bot, Check, ChevronDown, Copy, Pin, PinOff, Send, Trash2, Wa
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
 import {
+  addAgentCheckpoint,
   deleteAgentSession,
   getAgentSession,
   getAgentSessionHandoff,
@@ -30,10 +31,44 @@ export const Route = createFileRoute('/_app/agents/$id')({
 })
 
 
-function HandoffPanel({ handoff }: { handoff: NonNullable<AgentSessionHandoff> }) {
+const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
+
+function HandoffPanel({
+  handoff,
+}: {
+  handoff: NonNullable<AgentSessionHandoff> & { sessionId: string }
+}) {
+  const router = useRouter()
   const [open, setOpen] = useState(Boolean(handoff.brief?.next))
   const [copied, setCopied] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [summary, setSummary] = useState('')
+  const [next, setNext] = useState('')
+  const [kind, setKind] = useState<(typeof CHECKPOINT_KINDS)[number]>('progress')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const { brief, checkpoints } = handoff
+
+  const saveCheckpoint = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!summary.trim() || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      await addAgentCheckpoint({
+        data: { id: handoff.sessionId, summary, next: next || undefined, kind },
+      })
+      setSummary('')
+      setNext('')
+      setKind('progress')
+      setAdding(false)
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the checkpoint')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const copy = async () => {
     try {
@@ -121,14 +156,78 @@ function HandoffPanel({ handoff }: { handoff: NonNullable<AgentSessionHandoff> }
             </ul>
           )}
 
-          <button
-            type="button"
-            onClick={() => void copy()}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-          >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-            {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
-          </button>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />}
+              {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdding((value) => !value)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Waypoints size={12} />
+              Record checkpoint
+            </button>
+          </div>
+
+          {adding && (
+            <form onSubmit={saveCheckpoint} className="mt-2 flex flex-col gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {CHECKPOINT_KINDS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setKind(option)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium capitalize ${
+                      kind === option
+                        ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                        : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
+                rows={2}
+                maxLength={8000}
+                placeholder="What changed since the last checkpoint?"
+                className="resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+              />
+              <input
+                value={next}
+                onChange={(event) => setNext(event.target.value)}
+                maxLength={2000}
+                placeholder="Next step (optional)"
+                className="h-8 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={saving || !summary.trim()}
+                  className="rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
+                >
+                  {saving ? 'Saving…' : 'Save checkpoint'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdding(false)}
+                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
         </div>
       )}
     </section>
@@ -302,7 +401,7 @@ function AgentSessionPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {handoff && <HandoffPanel handoff={handoff} />}
+        {handoff && <HandoffPanel handoff={{ ...handoff, sessionId }} />}
         {messages.length === 0 ? (
           <EmptyState
             icon={<Bot size={22} />}

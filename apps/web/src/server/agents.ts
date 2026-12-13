@@ -6,8 +6,10 @@ import { db } from './db/client'
 import { agenticSessionMessages, agenticSessions, workspaceObjects } from './db/schema'
 import {
   buildHandoffMarkdown,
+  createCheckpoint,
   listRecentCheckpoints,
   loadOwnedSession,
+  normalizeCheckpointKind,
   summarizeSessionCheckpoints,
 } from './agent-checkpoints'
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
@@ -325,4 +327,30 @@ export const getAgentSessionHandoff = createServerFn({ method: 'GET' })
       checkpoints,
       markdown: buildHandoffMarkdown({ session, brief, checkpoints }),
     }
+  })
+
+export const addAgentCheckpoint = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; summary?: string; next?: string; kind?: string }) => ({
+    id: String(input.id),
+    summary: String(input.summary ?? '')
+      .trim()
+      .slice(0, 8_000),
+    next: typeof input.next === 'string' ? input.next.trim().slice(0, 2_000) : '',
+    kind: normalizeCheckpointKind(input.kind),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to record a checkpoint')
+    if (!data.summary) throw new Error('Describe what changed first')
+    const session = await loadOwnedSession(userId, data.id)
+    if (!session) throw new Error('Session not found')
+    const { checkpoint } = await createCheckpoint({
+      sessionId: session.id,
+      userId,
+      workspaceId: session.workspaceId,
+      kind: data.kind,
+      summary: data.summary,
+      state: data.next ? { next: data.next } : null,
+    })
+    return { id: checkpoint.id, seq: checkpoint.seq }
   })
