@@ -213,7 +213,7 @@ export type FormResponse = {
   answers: Record<string, string>
 }
 
-function parseFields(fields: string | null, schemaJson: string | null): FormField[] {
+export function parseFields(fields: string | null, schemaJson: string | null): FormField[] {
   for (const raw of [fields, schemaJson]) {
     if (!raw) continue
     try {

@@ -3,14 +3,18 @@ import {
   ApiError,
   apiCreateAgentSession,
   apiCreateEvent,
+  apiCreateForm,
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
   apiDeleteEvent,
+  apiDeleteForm,
   apiGetEvent,
+  apiGetForm,
   apiGetGoal,
   apiGetIdea,
   apiUpdateEvent,
+  apiUpdateForm,
   apiListChatMessages,
   apiListChats,
   apiSendChatMessage,
@@ -214,9 +218,25 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'forms', 'read')
         return json(await apiListForms(auth.userId))
       }
-      if (method === 'GET' && id) {
+      if (method === 'POST' && !id) {
+        requireScope(auth, 'forms', 'write')
+        return json(await apiCreateForm(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && segments[2] === 'responses' && method === 'GET') {
         requireScope(auth, 'forms', 'read')
         return json(await apiListFormResponses(auth.userId, id))
+      }
+      if (id && method === 'GET') {
+        requireScope(auth, 'forms', 'read')
+        return json(await apiGetForm(auth.userId, id))
+      }
+      if (id && method === 'PATCH') {
+        requireScope(auth, 'forms', 'write')
+        return json(await apiUpdateForm(auth.userId, id, await bodyOf(request)))
+      }
+      if (id && method === 'DELETE') {
+        requireScope(auth, 'forms', 'write')
+        return json(await apiDeleteForm(auth.userId, id))
       }
     }
 

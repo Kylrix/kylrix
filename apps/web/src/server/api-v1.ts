@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { db } from './db/client'
 import {
   agenticSessionMessages,
@@ -18,6 +18,7 @@ import {
 } from './db/schema'
 import { appendAgentMessage } from './agents'
 import { sendChatMessageCore } from './chats'
+import { parseFields } from './forms'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 const LIST_LIMIT = 200
@@ -653,31 +654,215 @@ export async function apiPostAgentMessage(
   }
 }
 
+async function formScope(userId: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  return wsIds.length > 0
+    ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
+    : eq(forms.userId, userId)
+}
+
 export async function apiListForms(userId: string) {
+  const scope = await formScope(userId)
   const rows = await db
     .select()
     .from(forms)
-    .where(and(eq(forms.userId, userId), eq(forms.isTrash, false)))
+    .where(and(scope, eq(forms.isTrash, false)))
     .orderBy(desc(forms.updatedAt))
     .limit(LIST_LIMIT)
-  return rows.map((row) => ({
+  return rows.map((row) => {
+    const fields = parseFields(row.fields, row.schemaJson)
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      isPublished: Boolean(row.isPublished),
+      isClosed: Boolean(row.isClosed),
+      status: row.status,
+      workspaceId: row.workspaceId,
+      fieldCount: fields.length,
+      updatedAt: row.updatedAt,
+    }
+  })
+}
+
+const API_FORM_FIELD_TYPES = new Set([
+  'text',
+  'textarea',
+  'long_text',
+  'email',
+  'number',
+  'select',
+  'radio',
+  'checkbox',
+])
+
+type ApiFormField = {
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string[]
+}
+
+function normalizeFormFields(raw: unknown): ApiFormField[] {
+  const list = Array.isArray(raw) ? raw : []
+  const output: ApiFormField[] = []
+  for (const entry of list) {
+    if (output.length >= 50) break
+    if (typeof entry === 'string') {
+      const label = entry.trim().slice(0, 200)
+      if (label) {
+        output.push({ id: crypto.randomUUID(), label, type: 'text', required: false, options: [] })
+      }
+      continue
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    const label = str(record.label ?? record.title, 200).trim()
+    if (!label) continue
+    const type = API_FORM_FIELD_TYPES.has(String(record.type)) ? String(record.type) : 'text'
+    const options = Array.isArray(record.options)
+      ? record.options
+          .map((option) => String(option).trim().slice(0, 200))
+          .filter(Boolean)
+          .slice(0, 20)
+      : []
+    output.push({
+      id: optionalStr(record.id, 120) ?? crypto.randomUUID(),
+      label,
+      type,
+      required: bool(record.required),
+      options,
+    })
+  }
+  return output
+}
+
+async function loadFormForUser(userId: string, id: string) {
+  const scope = await formScope(userId)
+  const rows = await db
+    .select()
+    .from(forms)
+    .where(and(eq(forms.id, id), scope, eq(forms.isTrash, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Form not found')
+  const canEdit =
+    row.userId === userId || (row.workspaceId ? await canWriteToWorkspace(userId, row.workspaceId) : false)
+  return { row, canEdit }
+}
+
+export async function apiGetForm(userId: string, id: string) {
+  const { row } = await loadFormForUser(userId, id)
+  const fields = parseFields(row.fields, row.schemaJson)
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(formResponses)
+    .where(eq(formResponses.formId, row.id))
+  return {
     id: row.id,
     title: row.title,
     description: row.description ?? '',
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     status: row.status,
+    workspaceId: row.workspaceId,
+    fieldCount: fields.length,
+    responseCount: Number(total),
+    fields,
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-  }))
+  }
+}
+
+export async function apiCreateForm(userId: string, body: Record<string, unknown>) {
+  const title = str(body.title, 200).trim()
+  if (!title) throw new ApiError(400, 'Give the form a title')
+  const fields = normalizeFormFields(body.fields)
+  if (fields.length === 0) throw new ApiError(400, 'Add at least one question')
+  const workspaceId = optionalStr(body.workspaceId, 120)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(forms).values({
+    id,
+    userId,
+    title,
+    description: str(body.description, 2_000),
+    fields: JSON.stringify(fields),
+    schemaJson: JSON.stringify({ fields }),
+    isPublic: false,
+    isPublished: false,
+    isClosed: false,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    status: 'draft',
+    isTrash: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'form',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return apiGetForm(userId, id)
+}
+
+export async function apiUpdateForm(userId: string, id: string, body: Record<string, unknown>) {
+  const { row, canEdit } = await loadFormForUser(userId, id)
+  if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
+
+  const patch: Partial<typeof forms.$inferInsert> = { updatedAt: new Date().toISOString() }
+
+  if (body.title !== undefined) {
+    const title = str(body.title, 200).trim()
+    if (!title) throw new ApiError(400, 'Give the form a title')
+    patch.title = title
+  }
+  if (body.description !== undefined) patch.description = str(body.description, 2_000)
+  if (body.fields !== undefined) {
+    const fields = normalizeFormFields(body.fields)
+    if (fields.length === 0) throw new ApiError(400, 'Add at least one question')
+    patch.fields = JSON.stringify(fields)
+    patch.schemaJson = JSON.stringify({ fields })
+  }
+
+  const published =
+    body.isPublished !== undefined ? bool(body.isPublished) : Boolean(row.isPublished)
+  const closed = body.isClosed !== undefined ? bool(body.isClosed) : Boolean(row.isClosed)
+  if (body.isPublished !== undefined) {
+    patch.isPublished = published
+    patch.isPublic = published
+  }
+  if (body.isClosed !== undefined) patch.isClosed = closed
+  if (body.isPublished !== undefined || body.isClosed !== undefined) {
+    patch.status = closed ? 'closed' : published ? 'published' : 'draft'
+  }
+
+  await db.update(forms).set(patch).where(eq(forms.id, row.id))
+  return apiGetForm(userId, row.id)
+}
+
+export async function apiDeleteForm(userId: string, id: string) {
+  const { row, canEdit } = await loadFormForUser(userId, id)
+  if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
+  await db
+    .update(forms)
+    .set({ isTrash: true, updatedAt: new Date().toISOString() })
+    .where(eq(forms.id, row.id))
+  return { id: row.id, trashed: true, success: true }
 }
 
 export async function apiListFormResponses(userId: string, formId: string) {
-  const owned = await db
-    .select({ id: forms.id })
-    .from(forms)
-    .where(and(eq(forms.id, formId), eq(forms.userId, userId)))
-    .limit(1)
-  if (owned.length === 0) throw new ApiError(404, 'Form not found')
+  await loadFormForUser(userId, formId)
   const rows = await db
     .select()
     .from(formResponses)
