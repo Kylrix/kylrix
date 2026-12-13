@@ -28,6 +28,8 @@ import {
   revokeActiveSession,
   revokeOtherSessions,
 } from '../server/security'
+import type { TokenView } from '../server/pats'
+import { createToken, listTokens, revokeToken } from '../server/pats'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -38,7 +40,8 @@ import {
 export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
     const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
-    return { health, user }
+    const tokens = user ? await listTokens() : []
+    return { health, user, tokens }
   },
   component: SettingsPage,
 })
@@ -50,7 +53,7 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
 ]
 
 function SettingsPage() {
-  const { health, user } = Route.useLoaderData()
+  const { health, user, tokens } = Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
@@ -152,6 +155,17 @@ function SettingsPage() {
           <DataTransfer signedIn={Boolean(user)} />
         </section>
 
+        {user && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Developer</h2>
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+              Personal tokens let scripts, MCP clients, and agents talk to your workspace through
+              the API. Each token is shown once, so copy it before you close this page.
+            </p>
+            <DeveloperTokens initialTokens={tokens} />
+          </section>
+        )}
+
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Runtime</h2>
           <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
@@ -174,6 +188,219 @@ function SettingsPage() {
         </section>
       </div>
     </>
+  )
+}
+
+const TOKEN_SCOPE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'notes:read', label: 'Read ideas' },
+  { value: 'notes:write', label: 'Write ideas' },
+  { value: 'goals:read', label: 'Read goals' },
+  { value: 'goals:write', label: 'Write goals' },
+  { value: 'events:read', label: 'Read events' },
+  { value: 'events:write', label: 'Write events' },
+  { value: 'workspaces:read', label: 'Read workspaces' },
+  { value: 'tags:read', label: 'Read tags' },
+  { value: 'objects:read', label: 'Search everything' },
+  { value: 'profile:read', label: 'Read profile' },
+]
+
+const DEFAULT_SCOPES = [
+  'profile:read',
+  'notes:read',
+  'notes:write',
+  'goals:read',
+  'goals:write',
+  'events:read',
+  'events:write',
+  'workspaces:read',
+  'tags:read',
+  'objects:read',
+]
+
+function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
+  const router = useRouter()
+  const [tokens, setTokens] = useState(initialTokens)
+  const [name, setName] = useState('')
+  const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES)
+  const [expiry, setExpiry] = useState('0')
+  const [created, setCreated] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const toggleScope = (scope: string) => {
+    setScopes((current) =>
+      current.includes(scope) ? current.filter((value) => value !== scope) : [...current, scope],
+    )
+  }
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    setCopied(false)
+    try {
+      const result = await createToken({
+        data: { name, scopes, expiresInDays: Number(expiry) },
+      })
+      setCreated(result.token)
+      setName('')
+      setScopes(DEFAULT_SCOPES)
+      setExpiry('0')
+      setTokens(await listTokens())
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create the token')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const revoke = async (id: string) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await revokeToken({ data: { id } })
+      setTokens(await listTokens())
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not revoke the token')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const copy = async () => {
+    if (!created) return
+    try {
+      await navigator.clipboard.writeText(created)
+      setCopied(true)
+    } catch {
+      // clipboard may be unavailable
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-col gap-4">
+      {tokens.length > 0 && (
+        <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+          {tokens.map((token) => (
+            <li key={token.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <KeyRound size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
+                  {token.name}
+                  <span className="ml-2 font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                    {token.prefix}…
+                  </span>
+                </p>
+                <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                  {token.scopes.length} permissions
+                  {token.lastUsedAt ? ' · used recently' : ' · never used'}
+                  {token.status === 'revoked' ? ' · revoked' : ''}
+                </p>
+              </div>
+              {token.status === 'active' && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void revoke(token.id)}
+                  className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                >
+                  Revoke
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {created && (
+        <div className="rounded-xl border border-[var(--ob-primary)]/40 bg-[var(--ob-chip)] p-3">
+          <p className="text-xs font-medium text-[var(--ob-text-strong)]">
+            Copy this token now. It will not be shown again.
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--ob-surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ob-text)]">
+              {created}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="shrink-0 rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)]"
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreated(null)}
+            className="mt-2 text-[11px] font-medium text-[var(--ob-text-muted)] hover:underline"
+          >
+            I saved it
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-48 flex-1 flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Token name</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Claude Code on my laptop"
+              maxLength={128}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Expires</span>
+            <select
+              value={expiry}
+              onChange={(event) => setExpiry(event.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            >
+              <option value="0">Never</option>
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+              <option value="365">1 year</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {TOKEN_SCOPE_OPTIONS.map((option) => {
+            const active = scopes.includes(option.value)
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleScope(option.value)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                    : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+        {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+        <div>
+          <button
+            type="submit"
+            disabled={busy || !name.trim() || scopes.length === 0}
+            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            {busy ? 'Working…' : 'Create token'}
+          </button>
+        </div>
+      </form>
+    </div>
   )
 }
 

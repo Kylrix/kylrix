@@ -1,0 +1,443 @@
+import { and, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { db } from './db/client'
+import { events, goals, ideas, user, workspaceObjects, workspaces } from './db/schema'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+
+const LIST_LIMIT = 200
+const SEARCH_LIMIT = 25
+
+function parseTags(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (Array.isArray(value)) {
+      return value.filter((tag): tag is string => typeof tag === 'string')
+    }
+  } catch {
+    // fall through
+  }
+  return raw
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+}
+
+function str(value: unknown, max = 200_000): string {
+  return typeof value === 'string' ? value.slice(0, max) : ''
+}
+
+function optionalStr(value: unknown, max = 500): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null
+}
+
+function bool(value: unknown): boolean {
+  return value === true || value === 1 || value === 'true'
+}
+
+type ScopeField = 'read' | 'write'
+
+function scopeOk(scopes: readonly string[], resource: string, field: ScopeField): boolean {
+  return scopes.includes(`${resource}:${field}`) || scopes.includes(`${resource}:write`)
+}
+
+export { scopeOk }
+
+export async function apiProfile(userId: string) {
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+    })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Account not found')
+  return row
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export async function apiListWorkspaces(userId: string) {
+  const ids = await myWorkspaceIds(userId)
+  if (ids.length === 0) return []
+  return db
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      description: workspaces.description,
+      isAgentic: workspaces.isAgentic,
+    })
+    .from(workspaces)
+    .where(inArray(workspaces.id, ids))
+}
+
+async function ideaScope(userId: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  return wsIds.length > 0
+    ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
+    : eq(ideas.userId, userId)
+}
+
+async function goalScope(userId: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  return wsIds.length > 0
+    ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
+    : eq(goals.userId, userId)
+}
+
+export async function apiListIdeas(userId: string) {
+  const scope = await ideaScope(userId)
+  const rows = await db
+    .select()
+    .from(ideas)
+    .where(and(scope, eq(ideas.isTrashed, false)))
+    .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    summary: row.summary,
+    tags: parseTags(row.tags),
+    isPinned: Boolean(row.isPinned),
+    isLocked: Boolean(row.isLocked),
+    isEncrypted: Boolean(row.isEncrypted),
+    isPublic: Boolean(row.isPublished),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+}
+
+export async function apiCreateIdea(userId: string, body: Record<string, unknown>) {
+  const title = str(body.title, 206).trim()
+  const content = str(body.content)
+  if (!title && !content.trim()) throw new ApiError(400, 'Add a title or some content first')
+  const workspaceId = optionalStr(body.workspaceId, 120)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
+  const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(ideas).values({
+    id,
+    userId,
+    title: (title || content.trim().split('\n')[0]).slice(0, 206),
+    content,
+    tags: tags.length > 0 ? JSON.stringify(tags) : null,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'note',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return { id, title: title || content.trim().split('\n')[0], content, tags, workspaceId, createdAt: now, updatedAt: now }
+}
+
+async function loadWritableIdea(userId: string, id: string) {
+  const rows = await db.select().from(ideas).where(eq(ideas.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Idea not found')
+  if (row.userId !== userId) {
+    if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that idea')
+    }
+  }
+  return row
+}
+
+export async function apiUpdateIdea(userId: string, id: string, body: Record<string, unknown>) {
+  const row = await loadWritableIdea(userId, id)
+  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+  if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
+  if (body.content !== undefined) patch.content = str(body.content)
+  if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
+  if (body.tags !== undefined) {
+    const tags = Array.isArray(body.tags)
+      ? body.tags.filter((t): t is string => typeof t === 'string')
+      : []
+    patch.tags = JSON.stringify(tags)
+  }
+  await db.update(ideas).set(patch).where(eq(ideas.id, id))
+  return { id, updatedAt: patch.updatedAt }
+}
+
+export async function apiDeleteIdea(userId: string, id: string) {
+  await loadWritableIdea(userId, id)
+  await db
+    .update(ideas)
+    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .where(eq(ideas.id, id))
+  return { id, trashed: true }
+}
+
+export async function apiListGoals(userId: string) {
+  const scope = await goalScope(userId)
+  const rows = await db
+    .select()
+    .from(goals)
+    .where(and(scope, eq(goals.isTrashed, false)))
+    .orderBy(desc(goals.updatedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    status: row.status,
+    priority: row.priority ?? 'medium',
+    dueDate: row.dueDate,
+    completedAt: row.completedAt,
+    tags: parseTags(row.tags),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+}
+
+export async function apiCreateGoal(userId: string, body: Record<string, unknown>) {
+  const title = str(body.title, 206).trim()
+  if (!title) throw new ApiError(400, 'Give the goal a title')
+  const workspaceId = optionalStr(body.workspaceId, 120)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
+  const status = ['todo', 'in_progress', 'done', 'blocked'].includes(str(body.status))
+    ? str(body.status)
+    : 'todo'
+  const priority = ['low', 'medium', 'high'].includes(str(body.priority))
+    ? str(body.priority)
+    : 'medium'
+  const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(goals).values({
+    id,
+    userId,
+    title,
+    description: str(body.description, 20_000),
+    status,
+    priority,
+    dueDate: optionalStr(body.dueDate, 60),
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    tags: tags.length > 0 ? JSON.stringify(tags) : null,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'goal',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
+}
+
+async function loadWritableGoal(userId: string, id: string) {
+  const rows = await db.select().from(goals).where(eq(goals.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Goal not found')
+  if (row.userId !== userId) {
+    if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that goal')
+    }
+  }
+  return row
+}
+
+export async function apiUpdateGoal(userId: string, id: string, body: Record<string, unknown>) {
+  const row = await loadWritableGoal(userId, id)
+  const now = new Date().toISOString()
+  const patch: Record<string, unknown> = { updatedAt: now }
+  if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
+  if (body.description !== undefined) patch.description = str(body.description, 20_000)
+  if (body.status !== undefined && ['todo', 'in_progress', 'done', 'blocked'].includes(str(body.status))) {
+    patch.status = str(body.status)
+    patch.completedAt = str(body.status) === 'done' ? now : null
+  }
+  if (body.priority !== undefined && ['low', 'medium', 'high'].includes(str(body.priority))) {
+    patch.priority = str(body.priority)
+  }
+  if (body.dueDate !== undefined) patch.dueDate = optionalStr(body.dueDate, 60)
+  if (body.tags !== undefined) {
+    const tags = Array.isArray(body.tags)
+      ? body.tags.filter((t): t is string => typeof t === 'string')
+      : []
+    patch.tags = JSON.stringify(tags)
+  }
+  await db.update(goals).set(patch).where(eq(goals.id, id))
+  return { id, updatedAt: now }
+}
+
+export async function apiDeleteGoal(userId: string, id: string) {
+  await loadWritableGoal(userId, id)
+  await db
+    .update(goals)
+    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .where(eq(goals.id, id))
+  return { id, trashed: true }
+}
+
+export async function apiListEvents(userId: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  const scope =
+    wsIds.length > 0
+      ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+      : eq(events.creatorId, userId)
+  const rows = await db
+    .select()
+    .from(events)
+    .where(and(scope, eq(events.isTrash, false), eq(events.isDeleted, false)))
+    .orderBy(desc(events.startTime))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    startTime: row.startTime,
+    endTime: row.endTime,
+    location: row.location,
+    isAllDay: Boolean(row.isAllDay),
+    isPublic: Boolean(row.isPublic),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+}
+
+export async function apiCreateEvent(userId: string, body: Record<string, unknown>) {
+  const title = str(body.title, 206).trim()
+  if (!title) throw new ApiError(400, 'Give the event a title')
+  const startTime = optionalStr(body.startTime, 60)
+  if (!startTime) throw new ApiError(400, 'An event needs a start time')
+  const workspaceId = optionalStr(body.workspaceId, 120)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(events).values({
+    id,
+    creatorId: userId,
+    title,
+    description: str(body.description, 20_000),
+    startTime,
+    endTime: optionalStr(body.endTime, 60) ?? startTime,
+    location: optionalStr(body.location, 300),
+    isAllDay: bool(body.isAllDay),
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    isDeleted: false,
+    isTrash: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'event',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return { id, title, startTime, workspaceId, createdAt: now, updatedAt: now }
+}
+
+export async function apiListTags(userId: string) {
+  const [ideaRows, goalRows] = await Promise.all([
+    db
+      .select({ tags: ideas.tags })
+      .from(ideas)
+      .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+      .limit(2000),
+    db
+      .select({ tags: goals.tags })
+      .from(goals)
+      .where(and(eq(goals.userId, userId), eq(goals.isTrashed, false)))
+      .limit(2000),
+  ])
+  const counts = new Map<string, { tag: string; ideas: number; goals: number; total: number }>()
+  const bump = (tag: string, kind: 'ideas' | 'goals') => {
+    const key = tag.toLowerCase()
+    const existing = counts.get(key) ?? { tag, ideas: 0, goals: 0, total: 0 }
+    existing[kind] += 1
+    existing.total += 1
+    counts.set(key, existing)
+  }
+  for (const row of ideaRows) for (const tag of parseTags(row.tags)) bump(tag, 'ideas')
+  for (const row of goalRows) for (const tag of parseTags(row.tags)) bump(tag, 'goals')
+  return [...counts.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag))
+}
+
+export async function apiSearch(userId: string, query: string) {
+  const q = query.trim()
+  if (!q) return { ideas: [], goals: [], events: [] }
+  const pattern = `%${q.replace(/[%_]/g, '')}%`
+  const [ideaRows, goalRows, eventRows] = await Promise.all([
+    db
+      .select()
+      .from(ideas)
+      .where(
+        and(
+          eq(ideas.userId, userId),
+          eq(ideas.isTrashed, false),
+          or(like(ideas.title, pattern), like(ideas.content, pattern)),
+        ),
+      )
+      .limit(SEARCH_LIMIT),
+    db
+      .select()
+      .from(goals)
+      .where(
+        and(
+          eq(goals.userId, userId),
+          eq(goals.isTrashed, false),
+          or(like(goals.title, pattern), like(goals.description, pattern)),
+        ),
+      )
+      .limit(SEARCH_LIMIT),
+    db
+      .select()
+      .from(events)
+      .where(
+        and(
+          eq(events.creatorId, userId),
+          eq(events.isTrash, false),
+          or(like(events.title, pattern), like(events.description, pattern)),
+        ),
+      )
+      .limit(SEARCH_LIMIT),
+  ])
+  return {
+    ideas: ideaRows.map((row) => ({ id: row.id, title: row.title, summary: row.summary })),
+    goals: goalRows.map((row) => ({ id: row.id, title: row.title, status: row.status })),
+    events: eventRows.map((row) => ({ id: row.id, title: row.title, startTime: row.startTime })),
+  }
+}

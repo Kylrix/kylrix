@@ -40,6 +40,7 @@ import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -195,6 +196,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/chats/': typeof AppChatsIndexRoute
   '/events/': typeof AppEventsIndexRoute
@@ -249,6 +256,7 @@ export interface FileRoutesByTo {
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/agents': typeof AppAgentsIndexRoute
   '/chats': typeof AppChatsIndexRoute
   '/events': typeof AppEventsIndexRoute
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/events/': typeof AppEventsIndexRoute
@@ -317,6 +326,7 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/api/v1/$'
     | '/agents/'
     | '/chats/'
     | '/events/'
@@ -345,6 +355,7 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
+    | '/api/v1/$'
     | '/agents'
     | '/chats'
     | '/events'
@@ -378,6 +389,7 @@ export interface FileRouteTypes {
     | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/api/auth/$'
+    | '/api/v1/$'
     | '/_app/agents/'
     | '/_app/chats/'
     | '/_app/events/'
@@ -394,6 +406,7 @@ export interface RootRouteChildren {
   GIdRoute: typeof GIdRoute
   NoteIdRoute: typeof NoteIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -615,6 +628,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -722,6 +742,7 @@ const rootRouteChildren: RootRouteChildren = {
   GIdRoute: GIdRoute,
   NoteIdRoute: NoteIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
