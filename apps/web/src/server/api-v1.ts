@@ -45,7 +45,7 @@ import {
 import type { CheckpointState } from './agent-checkpoints'
 import { auth } from './auth'
 import { sendChatMessageCore } from './chats'
-import { getFlowForUser, listFlowsForUser } from './flows'
+import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
 import { parseFields } from './forms'
 import { createTokenForUser, PAT_SCOPES } from './pats'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
@@ -2805,6 +2805,29 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     createdAt: now,
     updatedAt: now,
   })
+  return apiGetFlow(userId, id)
+}
+
+export async function apiUpdateFlow(userId: string, id: string, body: Record<string, unknown>) {
+  const existing = await getFlowForUser(userId, id)
+  if (!existing) throw new ApiError(404, 'Flow not found')
+  const patch: {
+    name?: string
+    description?: string
+    steps?: { name: string; description: string }[]
+    triggers?: { name: string; description: string }[]
+  } = {}
+  if (body.name !== undefined || body.title !== undefined) {
+    patch.name = str(body.name, 200) || str(body.title, 200)
+  }
+  if (body.description !== undefined) patch.description = str(body.description, 20_000)
+  if (body.steps !== undefined) patch.steps = normalizeFlowSteps(body.steps)
+  if (body.triggers !== undefined) patch.triggers = normalizeFlowSteps(body.triggers)
+  try {
+    await updateFlowForUser(userId, id, patch)
+  } catch (error) {
+    throw new ApiError(404, error instanceof Error ? error.message : 'Flow not found')
+  }
   return apiGetFlow(userId, id)
 }
 

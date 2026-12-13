@@ -65,6 +65,7 @@ import {
   apiSubmitFeedback,
   apiUpdateAgentSession,
   apiUpdateEvent,
+  apiUpdateFlow,
   apiUpdateForm,
   apiUpdateGoal,
   apiUpdateIdea,
@@ -411,6 +412,24 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) => apiGetFlow(auth.userId, String(args.id)),
+  },
+  {
+    name: 'update_flow',
+    description: 'Rename a flow or replace its steps, triggers, or description.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Flow id or workflow id'),
+        name: stringProp('New name'),
+        description: stringProp('New description'),
+        steps: { type: 'array', items: { type: 'object' } },
+        triggers: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateFlow(auth.userId, String(args.id), args),
   },
   {
     name: 'delete_flow',

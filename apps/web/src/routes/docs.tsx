@@ -111,6 +111,7 @@ function DocsPage() {
               <li>GET /events · POST /events · GET/PATCH/DELETE /events/:id</li>
               <li>GET /forms · POST /forms · GET/PATCH/DELETE /forms/:id</li>
               <li>GET /forms/:id/responses</li>
+              <li>GET /flows · POST /flows · GET/PATCH/DELETE /flows/:id</li>
               <li>GET /vault · POST /vault · GET/PATCH/DELETE /vault/:id</li>
               <li>GET /vault/public/:id (shared secret, optional shareKey)</li>
               <li>GET /vault/keychain/status · GET/POST /vault/unlock</li>

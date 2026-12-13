@@ -24,6 +24,7 @@ import {
   apiDeleteAgentSession,
   apiDeleteEvent,
   apiDeleteFlow,
+  apiUpdateFlow,
   apiDeleteForm,
   apiGetAgentSession,
   apiGetChat,
@@ -785,6 +786,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'GET') {
         requireScope(auth, 'flows', 'read')
         return json(await apiGetFlow(auth.userId, id))
+      }
+      if (id && method === 'PATCH') {
+        requireScope(auth, 'flows', 'write')
+        return json(await apiUpdateFlow(auth.userId, id, await bodyOf(request)))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'flows', 'write')

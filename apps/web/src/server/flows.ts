@@ -242,6 +242,29 @@ export const createFlow = createServerFn({ method: 'POST' })
     return { id }
   })
 
+export type FlowPatch = {
+  name?: string
+  description?: string
+  steps?: { title?: string; name?: string; detail?: string; description?: string }[]
+  triggers?: { title?: string; name?: string; detail?: string; description?: string }[]
+}
+
+export async function updateFlowForUser(userId: string, id: string, patch: FlowPatch) {
+  const row = await loadFlowRow(id, userId)
+  if (!row) throw new Error('Flow not found')
+  const set: Partial<typeof workflows.$inferInsert> = { updatedAt: new Date().toISOString() }
+  if (patch.name !== undefined) set.name = patch.name.trim().slice(0, 200) || 'Untitled flow'
+  if (patch.description !== undefined) {
+    set.description = patch.description.trim().slice(0, 20_000)
+  }
+  if (patch.steps !== undefined) set.steps = JSON.stringify(normalizeInputSteps(patch.steps))
+  if (patch.triggers !== undefined) {
+    set.triggers = JSON.stringify(normalizeInputSteps(patch.triggers))
+  }
+  await db.update(workflows).set(set).where(eq(workflows.id, row.id))
+  return row.id
+}
+
 export const updateFlow = createServerFn({ method: 'POST' })
   .validator(
     (input: {
@@ -252,29 +275,22 @@ export const updateFlow = createServerFn({ method: 'POST' })
       triggers?: { title?: string; detail?: string }[]
     }) => ({
       id: String(input.id),
-      name: input.name === undefined ? undefined : String(input.name).trim().slice(0, 200),
-      description:
-        input.description === undefined
-          ? undefined
-          : String(input.description).trim().slice(0, 20_000),
-      steps: input.steps === undefined ? undefined : normalizeInputSteps(input.steps),
-      triggers: input.triggers === undefined ? undefined : normalizeInputSteps(input.triggers),
+      name: input.name,
+      description: input.description,
+      steps: input.steps,
+      triggers: input.triggers,
     }),
   )
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to edit this flow')
-    const row = await loadFlowRow(data.id, userId)
-    if (!row) throw new Error('Flow not found')
-    const patch: Partial<typeof workflows.$inferInsert> = {
-      updatedAt: new Date().toISOString(),
-    }
-    if (data.name !== undefined) patch.name = data.name || 'Untitled flow'
-    if (data.description !== undefined) patch.description = data.description
-    if (data.steps !== undefined) patch.steps = JSON.stringify(data.steps)
-    if (data.triggers !== undefined) patch.triggers = JSON.stringify(data.triggers)
-    await db.update(workflows).set(patch).where(eq(workflows.id, row.id))
-    return { id: row.id }
+    const id = await updateFlowForUser(userId, data.id, {
+      name: data.name,
+      description: data.description,
+      steps: data.steps,
+      triggers: data.triggers,
+    })
+    return { id }
   })
 
 export const deleteFlow = createServerFn({ method: 'POST' })
