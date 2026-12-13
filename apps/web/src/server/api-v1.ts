@@ -12,6 +12,7 @@ import {
   ideas,
   keychain,
   messages,
+  tags as tagsTable,
   user,
   totpSecrets,
   vaultItems,
@@ -21,9 +22,11 @@ import {
   workspaces,
 } from './db/schema'
 import { appendAgentMessage } from './agents'
+import { auth } from './auth'
 import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser } from './flows'
 import { parseFields } from './forms'
+import { createTokenForUser, PAT_SCOPES } from './pats'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import {
   deriveMekFromMasterPassword,
@@ -93,6 +96,103 @@ export class ApiError extends Error {
   constructor(status: number, message: string) {
     super(message)
     this.status = status
+  }
+}
+
+const authAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function authThrottle(key: string, max: number, windowMs: number): number {
+  if (authAttempts.size > 5000) authAttempts.clear()
+  const now = Date.now()
+  const entry = authAttempts.get(key)
+  if (!entry || entry.resetAt <= now) {
+    authAttempts.set(key, { count: 1, resetAt: now + windowMs })
+    return 0
+  }
+  entry.count += 1
+  return entry.count > max ? Math.ceil((entry.resetAt - now) / 1000) : 0
+}
+
+export async function apiAuthStatus(email?: string | null) {
+  if (!email) {
+    return { signupEnabled: true, authMethods: ['pat', 'oauth2', 'email_password'] }
+  }
+  const normalized = email.trim().toLowerCase()
+  const retry = authThrottle(`status:${normalized}`, 10, 60_000)
+  if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, normalized))
+    .limit(1)
+  return { exists: rows.length > 0, signupEnabled: true }
+}
+
+export async function apiSignUp(body: Record<string, unknown>) {
+  const email = str(body.email, 320).trim().toLowerCase()
+  const password = str(body.password, 200)
+  const name = str(body.name, 120).trim() || email.split('@')[0] || 'Kylrix user'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ApiError(400, 'Valid email address is required.')
+  }
+  if (password.length < 8) throw new ApiError(400, 'Password must be at least 8 characters.')
+  const retry = authThrottle(`signup:${email}`, 5, 60 * 60_000)
+  if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a few minutes and try again.')
+
+  const existing = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, email))
+    .limit(1)
+  if (existing.length > 0) {
+    throw new ApiError(409, 'An account with this email already exists. Please sign in.')
+  }
+
+  const created = await auth.api.signUpEmail({ body: { email, password, name } })
+  const userId = created.user.id
+  if (!userId) throw new ApiError(500, 'Account creation did not return a user')
+
+  const pat = await createTokenForUser(userId, {
+    name: 'CLI Key',
+    scopes: [...PAT_SCOPES],
+    expiresInDays: 0,
+  })
+  return {
+    user: { id: userId, email, name },
+    token: pat.token,
+    pat,
+    hint: 'Use Authorization: Bearer <token> or x-api-key: <token> for subsequent API/MCP calls.',
+  }
+}
+
+export async function apiSignIn(body: Record<string, unknown>) {
+  const email = str(body.email, 320).trim().toLowerCase()
+  const password = str(body.password, 200)
+  if (!email || !password) throw new ApiError(400, 'Email and password are required.')
+
+  const retry = authThrottle(`signin:${email}`, 10, 60_000)
+  if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
+
+  let signedIn: Awaited<ReturnType<typeof auth.api.signInEmail>> | null = null
+  try {
+    signedIn = await auth.api.signInEmail({ body: { email, password } })
+  } catch {
+    throw new ApiError(401, 'Invalid email or password.')
+  }
+  const userId = signedIn.user.id
+  if (!userId) throw new ApiError(401, 'Invalid email or password.')
+
+  const name = signedIn.user.name || email
+  const pat = await createTokenForUser(userId, {
+    name: 'CLI Session',
+    scopes: [...PAT_SCOPES],
+    expiresInDays: 0,
+  })
+  return {
+    user: { id: userId, email: signedIn.user.email || email, name },
+    token: pat.token,
+    pat,
+    hint: 'Use Authorization: Bearer <token> for subsequent API/MCP calls.',
   }
 }
 
@@ -519,7 +619,21 @@ export async function apiDeleteEvent(userId: string, id: string) {
   return { id: existing.id, trashed: true, success: true }
 }
 
-export async function apiListTags(userId: string) {
+function tagView(row: typeof tagsTable.$inferSelect) {
+  const meta = parseJsonMeta(row.metadata)
+  return {
+    id: row.id,
+    name: row.name || row.tag || row.id,
+    color: row.color || metaString(meta, 'color'),
+    description: metaString(meta, 'description') ?? '',
+    usageCount: Number(row.usageCount) || 0,
+    isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
+    createdAt: row.createdAt,
+  }
+}
+
+async function derivedTagSummaries(userId: string) {
   const [ideaRows, goalRows] = await Promise.all([
     db
       .select({ tags: ideas.tags })
@@ -543,6 +657,71 @@ export async function apiListTags(userId: string) {
   for (const row of ideaRows) for (const tag of parseTags(row.tags)) bump(tag, 'ideas')
   for (const row of goalRows) for (const tag of parseTags(row.tags)) bump(tag, 'goals')
   return [...counts.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag))
+}
+
+export async function apiListTags(userId: string) {
+  const rows = await db
+    .select()
+    .from(tagsTable)
+    .where(eq(tagsTable.userId, userId))
+    .orderBy(desc(tagsTable.createdAt))
+    .limit(200)
+  if (rows.length > 0) return rows.map((row) => tagView(row))
+  return (await derivedTagSummaries(userId)).map((summary) => ({
+    id: summary.tag.toLowerCase(),
+    name: summary.tag,
+    color: null,
+    description: '',
+    usageCount: summary.total,
+    isPublic: false,
+    isGuest: false,
+    createdAt: null,
+  }))
+}
+
+export async function apiCreateTag(userId: string, body: Record<string, unknown>) {
+  const name = str(body.name, 100).trim()
+  if (!name) throw new ApiError(400, 'Tag name is required')
+  const nameLower = name.toLowerCase()
+  const existing = await db
+    .select()
+    .from(tagsTable)
+    .where(and(eq(tagsTable.userId, userId), eq(tagsTable.nameLower, nameLower)))
+    .limit(1)
+  const found = existing.at(0)
+  if (found) return tagView(found)
+
+  const color = optionalStr(body.color, 32) ?? '#A855F7'
+  const description = optionalStr(body.description, 500) ?? ''
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(tagsTable).values({
+    id,
+    name,
+    nameLower,
+    userId,
+    metadata: JSON.stringify({ color, description }),
+    isPublic: bool(body.isPublic),
+    isGuest: bool(body.isGuest),
+    usageCount: 0,
+    isTrash: false,
+    createdAt: now,
+    tag: name,
+    color,
+  })
+  const rows = await db.select().from(tagsTable).where(eq(tagsTable.id, id)).limit(1)
+  return tagView(rows[0])
+}
+
+export async function apiDeleteTag(userId: string, id: string) {
+  const rows = await db
+    .select({ id: tagsTable.id })
+    .from(tagsTable)
+    .where(and(eq(tagsTable.id, id), eq(tagsTable.userId, userId)))
+    .limit(1)
+  if (rows.length === 0) throw new ApiError(404, 'Tag not found')
+  await db.delete(tagsTable).where(and(eq(tagsTable.id, id), eq(tagsTable.userId, userId)))
+  return { id, deleted: true, success: true }
 }
 
 export async function apiSearch(userId: string, query: string) {

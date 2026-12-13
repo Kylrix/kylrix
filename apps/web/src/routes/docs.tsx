@@ -103,6 +103,7 @@ function DocsPage() {
           <Section icon={<Terminal size={15} />} title="2. Call the REST API">
             <p>Base path is /api/v1. Supported resources today:</p>
             <ul className="list-inside list-disc">
+              <li>POST /auth/signin · POST /auth/signup · GET /auth/status</li>
               <li>GET /me</li>
               <li>GET /workspaces · POST /workspaces</li>
               <li>GET /notes · POST /notes · GET/PATCH/DELETE /notes/:id (alias: /ideas)</li>
@@ -115,7 +116,7 @@ function DocsPage() {
               <li>GET /totp · POST /totp · GET/PATCH/DELETE /totp/:id</li>
               <li>GET /trash · POST /trash/restore · POST /trash/purge</li>
               <li>GET /chats · GET/POST /chats/:id/messages</li>
-              <li>GET /tags · GET /search?q=</li>
+              <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · DELETE /token · GET/POST /pats · DELETE /pats/:id</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
@@ -128,7 +129,8 @@ function DocsPage() {
               Point Claude Code, Cursor, or any MCP client at /api/mcp and pass the same bearer
               token. Available tools: list_ideas, create_idea, update_idea, delete_idea,
               list_goals, create_goal, update_goal, delete_goal, list_events, create_event,
-              list_tags, list_forms, list_form_responses, create_form, update_form,
+              list_tags, create_tag, delete_tag, list_forms, list_form_responses, create_form,
+              update_form,
               delete_form, list_chats, send_chat_message, list_workspaces,
               list_agent_sessions, create_agent_session, list_agent_session_messages,
               post_agent_session_message, list_flows, create_flow, get_flow, delete_flow,

@@ -459,3 +459,22 @@ export const apikey = sqliteTable(
   },
   (table) => [index('apikey_user_idx').on(table.userId)],
 )
+
+export const tags = sqliteTable(
+  'tags',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    nameLower: text('name_lower').notNull(),
+    userId: text('user_id'),
+    metadata: text('metadata'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
+    usageCount: integer('usage_count').default(0),
+    isTrash: integer('is_trash', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at'),
+    tag: text('tag'),
+    color: text('color'),
+  },
+  (table) => [index('tags_user_idx').on(table.userId)],
+)

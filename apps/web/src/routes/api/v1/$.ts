@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import {
   ApiError,
+  apiAuthStatus,
   apiCreateAgentSession,
   apiCreateChat,
   apiCreateEvent,
@@ -50,6 +51,8 @@ import {
   apiUpdateTotp,
   apiUpdateWorkspace,
   apiRemoveWorkspaceCollaborator,
+  apiCreateTag,
+  apiDeleteTag,
   apiCreateVaultItem,
   apiDeleteVaultItem,
   apiGetVaultItem,
@@ -57,6 +60,8 @@ import {
   apiUnlockVault,
   apiUpdateVaultItem,
   apiVaultKeychainStatus,
+  apiSignIn,
+  apiSignUp,
   resolveMek,
   scopeOk,
 } from '../../../server/api-v1'
@@ -125,6 +130,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
       name: 'Kylrix API',
       version: 'v1',
       endpoints: [
+        '/auth/signin',
+        '/auth/signup',
+        '/auth/status',
         '/me',
         '/token',
         '/pats',
@@ -144,6 +152,34 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/search',
       ],
     })
+  }
+
+  const [authResource, authSub] = segments
+  if (authResource === 'auth') {
+    const sub = (authSub || '').toLowerCase()
+    if (method === 'GET' && (sub === 'status' || !sub)) {
+      const email = new URL(request.url).searchParams.get('email')
+      try {
+        return json(await apiAuthStatus(email))
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    if (method === 'POST' && (sub === 'signin' || sub === 'login')) {
+      try {
+        return json(await apiSignIn(await bodyOf(request)))
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    if (method === 'POST' && (sub === 'signup' || sub === 'register')) {
+      try {
+        return json(await apiSignUp(await bodyOf(request)), 201)
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+    return json({ error: 'Auth endpoint not found' }, 404)
   }
 
   const auth = await authenticate(request)
@@ -200,9 +236,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
-    if (resource === 'tags' && method === 'GET') {
-      requireScope(auth, 'tags', 'read')
-      return json(await apiListTags(auth.userId))
+    if (resource === 'tags') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'tags', 'read')
+        return json(await apiListTags(auth.userId))
+      }
+      if (method === 'POST' && !id) {
+        requireScope(auth, 'tags', 'write')
+        return json(await apiCreateTag(auth.userId, await bodyOf(request)), 201)
+      }
+      if (method === 'DELETE' && id) {
+        requireScope(auth, 'tags', 'write')
+        return json(await apiDeleteTag(auth.userId, id))
+      }
     }
 
     if (resource === 'search' && method === 'GET') {
