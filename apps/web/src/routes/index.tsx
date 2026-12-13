@@ -69,8 +69,8 @@ function LandingPage() {
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center justify-between px-4 sm:h-[88px] md:px-8">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-[88px] w-full items-center rounded-b-[28px] border-b-2 border-[var(--ob-border)] bg-[var(--ob-panel)] shadow-[0_16px_42px_rgba(0,0,0,0.35)]">
+        <div className="mx-auto flex h-full w-full max-w-[1440px] items-center justify-between px-4 md:px-8">
           <Logo size={32} />
           <div className="flex items-center gap-2">
             <Link
@@ -98,6 +98,8 @@ function LandingPage() {
           </div>
         </div>
       </header>
+
+      <div className="h-[88px]" aria-hidden="true" />
 
       <main className="mx-auto w-full max-w-5xl px-4 sm:px-6">
         <section className="py-16 text-center md:py-24">

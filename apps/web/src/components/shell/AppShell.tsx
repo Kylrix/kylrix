@@ -132,6 +132,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   const { active } = useWorkspace()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [online, setOnline] = useState(true)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -142,7 +143,16 @@ export function AppShell({ user }: { user: SessionUser | null }) {
     event.preventDefault()
     const q = query.trim()
     if (q.length < 2) return
+    setSearchOpen(false)
     void navigate({ to: '/search', search: { q } })
+  }
+
+  const openSearch = () => {
+    setSearchOpen(true)
+    window.requestAnimationFrame(() => {
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    })
   }
 
   useEffect(() => {
@@ -164,9 +174,13 @@ export function AppShell({ user }: { user: SessionUser | null }) {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
+        setSearchOpen(true)
+        window.requestAnimationFrame(() => {
+          searchRef.current?.focus()
+          searchRef.current?.select()
+        })
       }
+      if (event.key === 'Escape') setSearchOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -183,46 +197,66 @@ export function AppShell({ user }: { user: SessionUser | null }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="sticky top-0 z-30 flex h-[88px] w-full items-center border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-full w-full max-w-[1440px] items-center gap-2 px-4 sm:gap-3 md:px-8">
-          <button
-            type="button"
-            aria-label="Open menu"
-            onClick={() => setMobileOpen(true)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] lg:hidden"
-          >
-            <Menu size={17} />
-          </button>
+      <header className="fixed inset-x-0 top-0 z-40 flex h-[88px] w-full items-center rounded-b-[28px] border-b-2 border-[var(--ob-border)] bg-[var(--ob-panel)] shadow-[0_16px_42px_rgba(0,0,0,0.35)]">
+        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              aria-label="Open menu"
+              onClick={() => setMobileOpen(true)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] lg:hidden"
+            >
+              <Menu size={17} />
+            </button>
 
-          <Logo size={32} to={user ? '/app' : '/'} className="shrink-0" />
+            <Logo size={32} to={user ? '/app' : '/'} className="shrink-0" />
 
-          <div className="hidden min-w-0 items-center border-l border-[var(--ob-border)] pl-3 md:flex">
-            <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
-              {active ? active.name : 'Personal'}
-            </span>
+            <div className="hidden min-w-0 items-center border-l border-[var(--ob-border)] pl-3 md:flex">
+              <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
+                {active ? active.name : 'Personal'}
+              </span>
+            </div>
           </div>
 
-          <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
-            <form onSubmit={submitSearch} className="relative w-full max-w-[520px]">
-              <Search
-                size={14}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
-              />
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search everything"
-                aria-label="Search your workspace"
-                className="h-11 w-full rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-10 pr-14 text-sm font-medium text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] transition-colors focus:border-[var(--ob-primary)]"
-              />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] sm:block">
-                ⌘K
-              </kbd>
-            </form>
+          <div className="flex min-w-0 justify-center px-1 sm:px-4">
+            {searchOpen ? (
+              <form onSubmit={submitSearch} className="relative w-full max-w-[520px]">
+                <Search
+                  size={15}
+                  strokeWidth={2.5}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search everything"
+                  aria-label="Search your workspace"
+                  className="h-11 w-full rounded-full border border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] pl-10 pr-10 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] shadow-[0_0_26px_rgba(99,102,241,0.12)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  aria-label="Close search"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                >
+                  <X size={15} />
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={openSearch}
+                aria-label="Search"
+                className="inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-colors hover:border-[var(--ob-primary)]/40 hover:bg-[var(--ob-hover)] md:w-[160px]"
+              >
+                <Search size={17} strokeWidth={2.5} className="shrink-0" />
+                <span className="hidden text-sm font-semibold md:inline">Search</span>
+              </button>
+            )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center justify-end gap-1.5">
             {!online && (
               <span
                 className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] sm:inline-flex"
@@ -237,6 +271,8 @@ export function AppShell({ user }: { user: SessionUser | null }) {
           </div>
         </div>
       </header>
+
+      <div className="h-[88px] shrink-0" aria-hidden="true" />
 
       <div className="flex min-h-0 flex-1">
         <aside
