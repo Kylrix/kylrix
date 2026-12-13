@@ -27,6 +27,16 @@ export async function deleteLocalIdea(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalIdea(id: string): Promise<void> {
+  const row = await getLocalIdea(id)
+  if (!row?.pendingDelete) return
+  if (row.pendingAction) {
+    await store.save({ ...row, pendingDelete: undefined })
+  } else {
+    await store.remove(id)
+  }
+}
+
 export function buildLocalIdea(input: { title?: string; content?: string; workspaceId?: string | null }): LocalIdea {
   const content = String(input.content ?? '')
   const now = new Date().toISOString()

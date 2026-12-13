@@ -28,6 +28,16 @@ export async function deleteLocalEvent(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalEvent(id: string): Promise<void> {
+  const row = await getLocalEvent(id)
+  if (!row?.pendingDelete) return
+  if (row.pendingAction) {
+    await store.save({ ...row, pendingDelete: undefined })
+  } else {
+    await store.remove(id)
+  }
+}
+
 export function buildLocalEvent(input: {
   title: string
   description?: string

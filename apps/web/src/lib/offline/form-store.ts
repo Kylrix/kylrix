@@ -29,6 +29,16 @@ export async function deleteLocalForm(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalForm(id: string): Promise<void> {
+  const row = await getLocalForm(id)
+  if (!row?.pendingDelete) return
+  if (row.pendingAction) {
+    await store.save({ ...row, pendingDelete: undefined })
+  } else {
+    await store.remove(id)
+  }
+}
+
 export function buildLocalForm(input: {
   title: string
   description?: string

@@ -5,16 +5,16 @@ import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { readCache, writeCache } from '../lib/offline/store'
-import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
-import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
-import { deleteLocalGoal, listLocalGoals } from '../lib/offline/goal-store'
-import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import { deleteLocalEvent, listLocalEvents, restoreLocalEvent } from '../lib/offline/event-store'
+import { deleteLocalForm, listLocalForms, restoreLocalForm } from '../lib/offline/form-store'
+import { deleteLocalGoal, listLocalGoals, restoreLocalGoal } from '../lib/offline/goal-store'
+import { deleteLocalIdea, listLocalIdeas, restoreLocalIdea } from '../lib/offline/idea-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
 import type { TrashItem } from '../server/trash'
 import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
 
-type TrashView = TrashItem & { local?: boolean }
+type TrashView = TrashItem & { local?: boolean; pendingAction?: 'create' | 'update' }
 
 const KIND_LABELS: Record<TrashItem['kind'], string> = {
   idea: 'Idea',
@@ -54,6 +54,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       title: idea.title || 'Untitled idea',
       deletedAt: idea.updatedAt,
       local: true,
+      pendingAction: idea.pendingAction,
     })
   }
   for (const goal of goals) {
@@ -64,6 +65,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       title: goal.title || 'Untitled goal',
       deletedAt: goal.updatedAt,
       local: true,
+      pendingAction: goal.pendingAction,
     })
   }
   for (const event of events) {
@@ -74,6 +76,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       title: event.title || 'Untitled event',
       deletedAt: event.updatedAt,
       local: true,
+      pendingAction: event.pendingAction,
     })
   }
   for (const form of forms) {
@@ -84,12 +87,20 @@ async function listLocalTrash(): Promise<TrashView[]> {
       title: form.title || 'Untitled form',
       deletedAt: form.updatedAt,
       local: true,
+      pendingAction: form.pendingAction,
     })
   }
   return rows
 }
 
-async function clearLocalTrash(kind: TrashItem['kind'], id: string): Promise<void> {
+async function restoreLocalTrash(kind: TrashItem['kind'], id: string): Promise<void> {
+  if (kind === 'idea') await restoreLocalIdea(id)
+  if (kind === 'goal') await restoreLocalGoal(id)
+  if (kind === 'event') await restoreLocalEvent(id)
+  if (kind === 'form') await restoreLocalForm(id)
+}
+
+async function removeLocalTrash(kind: TrashItem['kind'], id: string): Promise<void> {
   if (kind === 'idea') await deleteLocalIdea(id)
   if (kind === 'goal') await deleteLocalGoal(id)
   if (kind === 'event') await deleteLocalEvent(id)
@@ -145,10 +156,10 @@ function TrashPage() {
     if (busyId) return
     setBusyId(item.id)
     try {
-      if (signedIn && !offline) {
+      if (signedIn && !offline && item.pendingAction !== 'create') {
         await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
       }
-      await clearLocalTrash(item.kind, item.id)
+      await restoreLocalTrash(item.kind, item.id)
       await refreshLocal()
       await router.invalidate()
     } finally {
@@ -160,8 +171,10 @@ function TrashPage() {
     if (busyId || !signedIn || offline) return
     setBusyId(item.id)
     try {
-      await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
-      await clearLocalTrash(item.kind, item.id)
+      if (item.pendingAction !== 'create') {
+        await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
+      }
+      await removeLocalTrash(item.kind, item.id)
       await refreshLocal()
       await router.invalidate()
     } finally {

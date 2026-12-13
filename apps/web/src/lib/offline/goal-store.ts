@@ -28,6 +28,16 @@ export async function deleteLocalGoal(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalGoal(id: string): Promise<void> {
+  const row = await getLocalGoal(id)
+  if (!row?.pendingDelete) return
+  if (row.pendingAction) {
+    await store.save({ ...row, pendingDelete: undefined })
+  } else {
+    await store.remove(id)
+  }
+}
+
 export function buildLocalGoal(input: {
   title: string
   description?: string
