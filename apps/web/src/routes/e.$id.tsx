@@ -5,6 +5,7 @@ import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import { listObjectComments } from '../server/comments'
 import { getPublicEvent } from '../server/events'
 import { getCurrentSession } from '../server/session'
+import { Logo } from '../components/brand/Logo'
 
 export const Route = createFileRoute('/e/$id')({
   loader: async ({ params }) => {
@@ -27,14 +28,7 @@ function PublicEventPage() {
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-sm font-bold text-[var(--ob-on-primary)]">
-              K
-            </span>
-            <span className="text-base font-semibold tracking-tight text-[var(--ob-text-strong)]">
-              Kylrix
-            </span>
-          </Link>
+          <Logo size={24} to="/" />
           <Link
             to="/sign-in"
             className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
