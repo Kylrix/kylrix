@@ -155,6 +155,7 @@ export function AppShell({
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [quickHits, setQuickHits] = useState<QuickHit[]>([])
+  const [hitIndex, setHitIndex] = useState(-1)
   const [online, setOnline] = useState(true)
   const [notifList, setNotifList] = useState(notifications)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -223,6 +224,7 @@ export function AppShell({
       return
     }
     const state = { cancelled: false }
+    setHitIndex(-1)
     const timer = window.setTimeout(() => {
       void searchLocalEverything(query).then((rows) => {
         if (!state.cancelled) setQuickHits(rows)
@@ -335,6 +337,19 @@ export function AppShell({
                     ref={searchRef}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (quickHits.length === 0) return
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault()
+                        setHitIndex((index) => (index + 1) % quickHits.length)
+                      } else if (event.key === 'ArrowUp') {
+                        event.preventDefault()
+                        setHitIndex((index) => (index <= 0 ? quickHits.length - 1 : index - 1))
+                      } else if (event.key === 'Enter' && hitIndex >= 0 && hitIndex < quickHits.length) {
+                        event.preventDefault()
+                        openQuickHit(quickHits[hitIndex])
+                      }
+                    }}
                     placeholder="Search everything"
                     aria-label="Search your workspace"
                     className="h-11 w-full rounded-full border border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] pl-10 pr-10 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] shadow-[0_0_26px_rgba(99,102,241,0.12)]"
@@ -357,7 +372,7 @@ export function AppShell({
                       </p>
                     ) : (
                       <ul className="max-h-80 overflow-y-auto py-1">
-                        {quickHits.map((hit) => {
+                        {quickHits.map((hit, index) => {
                           const meta = QUICK_KIND_META[hit.kind]
                           const Icon = meta.icon
                           return (
@@ -365,7 +380,10 @@ export function AppShell({
                               <button
                                 type="button"
                                 onClick={() => openQuickHit(hit)}
-                                className="flex w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)]"
+                                onMouseEnter={() => setHitIndex(index)}
+                                className={`flex w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)] ${
+                                  index === hitIndex ? 'bg-[var(--ob-hover)]' : ''
+                                }`}
                               >
                                 <Icon
                                   size={15}
