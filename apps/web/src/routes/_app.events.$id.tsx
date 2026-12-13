@@ -59,6 +59,13 @@ function EventDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
   const [pendingEvent, setPendingEvent] = useState<LocalEvent | null>(null)
+  const [offlineTitle, setOfflineTitle] = useState('')
+  const [offlineDescription, setOfflineDescription] = useState('')
+  const [offlineStart, setOfflineStart] = useState('')
+  const [offlineEnd, setOfflineEnd] = useState('')
+  const [offlineLocation, setOfflineLocation] = useState('')
+  const [offlineMeetingUrl, setOfflineMeetingUrl] = useState('')
+  const [offlineAllDay, setOfflineAllDay] = useState(false)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -142,6 +149,43 @@ function EventDetailPage() {
   }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
+    if (!offline || !cachedEvent) return
+    setOfflineTitle(cachedEvent.title)
+    setOfflineDescription(cachedEvent.description)
+    setOfflineStart(toLocalInput(cachedEvent.startTime))
+    setOfflineEnd(toLocalInput(cachedEvent.endTime))
+    setOfflineLocation(cachedEvent.location ?? '')
+    setOfflineMeetingUrl(cachedEvent.meetingUrl ?? '')
+    setOfflineAllDay(cachedEvent.isAllDay)
+  }, [offline, cachedEvent])
+
+  const saveOffline = async () => {
+    if (!cachedEvent || busy || !offlineTitle.trim() || !offlineStart) return
+    setBusy(true)
+    try {
+      const base = cachedEvent as LocalEvent
+      const local = buildPendingEventUpdate(
+        base,
+        {
+          title: offlineTitle,
+          description: offlineDescription,
+          startTime: new Date(offlineStart).toISOString(),
+          endTime: offlineEnd ? new Date(offlineEnd).toISOString() : new Date(offlineStart).toISOString(),
+          location: offlineLocation.trim() ? offlineLocation : null,
+          meetingUrl: offlineMeetingUrl.trim() ? offlineMeetingUrl : null,
+          isAllDay: offlineAllDay,
+        },
+        Boolean(base.shareChanged),
+      )
+      await saveLocalEvent(local)
+      setCachedEvent(local)
+      setSaved(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
     setTitle(event?.title ?? '')
     setDescription(event?.description ?? '')
     setStartTime(toLocalInput(event?.startTime ?? null))
@@ -191,17 +235,67 @@ function EventDetailPage() {
               {formatTimeLabel(cachedEvent.startTime, cachedEvent.isAllDay)}
             </span>
           </div>
-          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
-            {cachedEvent.title || 'Untitled event'}
-          </h1>
-          {cachedEvent.location && (
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">{cachedEvent.location}</p>
-          )}
-          {cachedEvent.description && (
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
-              {cachedEvent.description}
-            </p>
-          )}
+          <input
+            value={offlineTitle}
+            onChange={(input) => setOfflineTitle(input.target.value)}
+            placeholder="Event title"
+            maxLength={206}
+            className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <input
+              type="datetime-local"
+              value={offlineStart}
+              onChange={(input) => setOfflineStart(input.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            />
+            <input
+              type="datetime-local"
+              value={offlineEnd}
+              onChange={(input) => setOfflineEnd(input.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            />
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
+            <input
+              type="checkbox"
+              checked={offlineAllDay}
+              onChange={(input) => setOfflineAllDay(input.target.checked)}
+            />
+            All day
+          </label>
+          <div className="mt-3 flex flex-col gap-2">
+            <input
+              value={offlineLocation}
+              onChange={(input) => setOfflineLocation(input.target.value)}
+              placeholder="Location"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+            />
+            <input
+              value={offlineMeetingUrl}
+              onChange={(input) => setOfflineMeetingUrl(input.target.value)}
+              placeholder="Meeting link"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+            />
+          </div>
+          <textarea
+            value={offlineDescription}
+            onChange={(input) => setOfflineDescription(input.target.value)}
+            placeholder="What is this about?"
+            rows={5}
+            className="mt-3 w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+          <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
+            {saved && <span className="text-xs text-[var(--ob-success)]">Saved on this device</span>}
+            <button
+              type="button"
+              onClick={() => void saveOffline()}
+              disabled={busy || !offlineTitle.trim() || !offlineStart}
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
         </div>
       </>
     )
