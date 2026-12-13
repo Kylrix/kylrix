@@ -327,11 +327,15 @@ export const createConversation = createServerFn({ method: 'POST' })
       name?: string
       type?: string
       participantId?: string
+      participantIds?: string[]
       workspaceId?: string | null
     }) => ({
       name: String(input.name ?? '').trim().slice(0, 120),
       type: input.type === 'group' ? ('group' as const) : ('direct' as const),
-      participantId: input.participantId ? String(input.participantId) : null,
+      participantIds: [
+        ...(input.participantId ? [String(input.participantId)] : []),
+        ...(Array.isArray(input.participantIds) ? input.participantIds.map(String) : []),
+      ],
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
@@ -343,16 +347,23 @@ export const createConversation = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to that workspace')
     }
 
-    let participant: { id: string; name: string; username: string | null } | null = null
-    if (data.participantId) {
-      if (data.participantId === userId) throw new Error('Pick someone else to chat with')
-      const people = await db
+    const requested = [...new Set(data.participantIds.filter((id) => id && id !== userId))]
+    if (data.participantIds.includes(userId)) {
+      throw new Error('Pick someone else to chat with')
+    }
+    if (data.type === 'direct' && requested.length > 1) {
+      throw new Error('A direct chat is between two people')
+    }
+
+    let participants: { id: string; name: string; username: string | null }[] = []
+    if (requested.length > 0) {
+      participants = await db
         .select({ id: user.id, name: user.name, username: user.username })
         .from(user)
-        .where(eq(user.id, data.participantId))
-        .limit(1)
-      const person = people.at(0)
-      if (!person) throw new Error('That person could not be found')
+        .where(inArray(user.id, requested))
+      if (participants.length !== requested.length) {
+        throw new Error('Someone in that list could not be found')
+      }
 
       const mine = await db
         .select({ workspaceId: workspaceMembers.workspaceId })
@@ -361,26 +372,27 @@ export const createConversation = createServerFn({ method: 'POST' })
       const mineIds = mine
         .map((row) => row.workspaceId)
         .filter((value): value is string => Boolean(value))
-      const shared =
+      const sharedUsers =
         mineIds.length === 0
           ? []
           : await db
-              .select({ id: workspaceMembers.id })
+              .select({ userId: workspaceMembers.userId })
               .from(workspaceMembers)
               .where(
                 and(
                   inArray(workspaceMembers.workspaceId, mineIds),
-                  eq(workspaceMembers.userId, person.id),
+                  inArray(workspaceMembers.userId, requested),
                 ),
               )
-              .limit(1)
-      if (shared.length === 0) {
+      const reachable = new Set(sharedUsers.map((row) => row.userId))
+      if (requested.some((id) => !reachable.has(id))) {
         throw new Error('You can only message people who share a workspace with you')
       }
-      participant = person
     }
 
-    if (data.type === 'direct' && participant) {
+    const partner = data.type === 'direct' ? participants.at(0) : undefined
+
+    if (partner) {
       const mine = await db
         .select({ conversationId: conversationMembers.conversationId })
         .from(conversationMembers)
@@ -393,7 +405,7 @@ export const createConversation = createServerFn({ method: 'POST' })
           .where(
             and(
               inArray(conversationMembers.conversationId, mineIds),
-              eq(conversationMembers.userId, participant.id),
+              eq(conversationMembers.userId, partner.id),
             ),
           )
         const sharedIds = shared.map((row) => row.conversationId)
@@ -419,8 +431,8 @@ export const createConversation = createServerFn({ method: 'POST' })
     const id = crypto.randomUUID()
     const name =
       data.name ||
-      participant?.name ||
-      participant?.username ||
+      partner?.name ||
+      partner?.username ||
       (data.type === 'group' ? 'New group' : 'My notes')
 
     await db.insert(conversations).values({
@@ -428,7 +440,7 @@ export const createConversation = createServerFn({ method: 'POST' })
       creatorId: userId,
       type: data.type,
       name,
-      participantCount: participant ? 2 : 1,
+      participantCount: 1 + participants.length,
       isWorkspace: Boolean(data.workspaceId),
       workspaceId: data.workspaceId,
       createdAt: now,
@@ -443,7 +455,7 @@ export const createConversation = createServerFn({ method: 'POST' })
       joinedAt: Date.now(),
     })
 
-    if (participant) {
+    for (const participant of participants) {
       await db.insert(conversationMembers).values({
         id: crypto.randomUUID(),
         conversationId: id,

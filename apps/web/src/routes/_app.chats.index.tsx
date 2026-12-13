@@ -27,6 +27,7 @@ function ChatsPage() {
   const [newType, setNewType] = useState<'direct' | 'group'>('direct')
   const [members, setMembers] = useState<WorkspaceMemberView[]>([])
   const [participantId, setParticipantId] = useState('')
+  const [memberIds, setMemberIds] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
   const signature = conversations
@@ -39,6 +40,7 @@ function ChatsPage() {
     if (!creating || !active) {
       setMembers([])
       setParticipantId('')
+      setMemberIds([])
       return
     }
     let cancelled = false
@@ -95,6 +97,7 @@ function ChatsPage() {
           name: newType === 'group' ? newName : '',
           type: newType,
           participantId: newType === 'direct' ? participantId : undefined,
+          participantIds: newType === 'group' ? memberIds : undefined,
           workspaceId: active?.id ?? null,
         },
       })
@@ -102,6 +105,7 @@ function ChatsPage() {
       setNewName('')
       setNewType('direct')
       setParticipantId('')
+      setMemberIds([])
       await router.invalidate()
       await router.navigate({ to: '/chats/$id', params: { id } })
     } finally {
@@ -278,6 +282,38 @@ function ChatsPage() {
                 <p className="mt-1.5 text-[11px] text-[var(--ob-text-subtle)]">
                   Channels let you split topics: general, decisions, links.
                 </p>
+                {active && members.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2">
+                    <p className="px-1 pb-1 text-[10px] font-medium tracking-wider uppercase text-[var(--ob-text-subtle)]">
+                      Invite teammates
+                    </p>
+                    <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+                      {members.map((member) => {
+                        const checked = memberIds.includes(member.userId)
+                        return (
+                          <label
+                            key={member.userId}
+                            className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm text-[var(--ob-text)] hover:bg-[var(--ob-hover)]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setMemberIds((current) =>
+                                  checked
+                                    ? current.filter((id) => id !== member.userId)
+                                    : [...current, member.userId],
+                                )
+                              }
+                              className="accent-[var(--ob-primary)]"
+                            />
+                            {member.name || member.username || member.email}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </>
             )}
             <div className="mt-4 flex items-center justify-end gap-2">
