@@ -296,6 +296,212 @@ function collaboratorStatus(row: typeof collaborators.$inferSelect): string {
   return row.accepted ? 'accepted' : 'pending'
 }
 
+const COLLAB_TYPE_ALIASES: Record<string, string> = {
+  idea: 'note',
+  task: 'goal',
+  secret: 'vault',
+  credential: 'vault',
+  project: 'workspace',
+  workflow: 'flow',
+  agentsession: 'agent_session',
+  session: 'agent_session',
+}
+
+function canonicalCollaboratorType(raw: string): string {
+  const key = String(raw || '').trim().toLowerCase()
+  return COLLAB_TYPE_ALIASES[key] ?? key
+}
+
+function normalizeCollaboratorPermission(value: unknown): 'viewer' | 'editor' | 'admin' {
+  const v = String(value ?? '').trim().toLowerCase()
+  if (v === 'read' || v === 'viewer' || v === 'view' || v === 'readonly') return 'viewer'
+  if (v === 'admin' || v === 'manage' || v === 'owner') return 'admin'
+  return 'editor'
+}
+
+type CollabResource = { type: string; ownerId: string; title: string }
+
+async function loadCollabResource(
+  resourceType: string,
+  resourceId: string,
+): Promise<CollabResource | null> {
+  const type = canonicalCollaboratorType(resourceType)
+  if (!resourceId) return null
+  try {
+    switch (type) {
+      case 'note': {
+        const row = (
+          await db
+            .select({ ownerId: ideas.userId, title: ideas.title })
+            .from(ideas)
+            .where(eq(ideas.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'goal': {
+        const row = (
+          await db
+            .select({ ownerId: goals.userId, title: goals.title })
+            .from(goals)
+            .where(eq(goals.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'event': {
+        const row = (
+          await db
+            .select({ ownerId: events.creatorId, title: events.title })
+            .from(events)
+            .where(eq(events.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'form': {
+        const row = (
+          await db
+            .select({ ownerId: forms.userId, title: forms.title })
+            .from(forms)
+            .where(eq(forms.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'vault': {
+        const row = (
+          await db
+            .select({ ownerId: vaultItems.userId, title: vaultItems.title })
+            .from(vaultItems)
+            .where(eq(vaultItems.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'totp': {
+        const row = (
+          await db
+            .select({ ownerId: totpSecrets.userId, title: totpSecrets.account })
+            .from(totpSecrets)
+            .where(eq(totpSecrets.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'workspace': {
+        const row = (
+          await db
+            .select({ ownerId: workspaces.ownerId, creatorId: workspaces.creatorId, title: workspaces.name })
+            .from(workspaces)
+            .where(eq(workspaces.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId ?? row.creatorId, title: row.title } : null
+      }
+      case 'flow': {
+        const row = (
+          await db
+            .select({ ownerId: workflows.ownerId, title: workflows.name })
+            .from(workflows)
+            .where(eq(workflows.workflowId, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId ?? '', title: row.title } : null
+      }
+      case 'agent_session': {
+        const row = (
+          await db
+            .select({ ownerId: agenticSessions.userId, title: agenticSessions.sessionTitle })
+            .from(agenticSessions)
+            .where(eq(agenticSessions.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title ?? '' } : null
+      }
+      default:
+        return null
+    }
+  } catch {
+    return null
+  }
+}
+
+async function collaboratorAccess(userId: string, resource: CollabResource, resourceId: string) {
+  if (resource.ownerId === userId) return { canManage: true, isMember: true }
+  if (resource.type === 'workspace') {
+    const member = (
+      await db
+        .select({ role: workspaceMembers.role })
+        .from(workspaceMembers)
+        .where(and(eq(workspaceMembers.workspaceId, resourceId), eq(workspaceMembers.userId, userId)))
+        .limit(1)
+    ).at(0)
+    if (member && (member.role === 'owner' || member.role === 'admin')) {
+      return { canManage: true, isMember: true }
+    }
+  }
+  const selfRow = (
+    await db
+      .select()
+      .from(collaborators)
+      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
+      .limit(1)
+  ).at(0)
+  const canManage = selfRow ? normalizeCollaboratorPermission(selfRow.permission) === 'admin' : false
+  return { canManage, isMember: Boolean(selfRow) }
+}
+
+async function collaboratorTitles(rows: (typeof collaborators.$inferSelect)[]) {
+  const idsByType = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const type = canonicalCollaboratorType(row.resourceType)
+    const set = idsByType.get(type) ?? new Set<string>()
+    set.add(row.resourceId)
+    idsByType.set(type, set)
+  }
+  const titles = new Map<string, string>()
+  await Promise.all(
+    [...idsByType.entries()].map(async ([type, ids]) => {
+      const list = [...ids]
+      try {
+        switch (type) {
+          case 'note':
+            for (const row of await db.select({ id: ideas.id, title: ideas.title }).from(ideas).where(inArray(ideas.id, list))) titles.set(row.id, row.title)
+            break
+          case 'goal':
+            for (const row of await db.select({ id: goals.id, title: goals.title }).from(goals).where(inArray(goals.id, list))) titles.set(row.id, row.title)
+            break
+          case 'event':
+            for (const row of await db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, list))) titles.set(row.id, row.title)
+            break
+          case 'form':
+            for (const row of await db.select({ id: forms.id, title: forms.title }).from(forms).where(inArray(forms.id, list))) titles.set(row.id, row.title)
+            break
+          case 'vault':
+            for (const row of await db.select({ id: vaultItems.id, title: vaultItems.title }).from(vaultItems).where(inArray(vaultItems.id, list))) titles.set(row.id, row.title)
+            break
+          case 'totp':
+            for (const row of await db.select({ id: totpSecrets.id, title: totpSecrets.account }).from(totpSecrets).where(inArray(totpSecrets.id, list))) titles.set(row.id, row.title)
+            break
+          case 'workspace':
+            for (const row of await db.select({ id: workspaces.id, title: workspaces.name }).from(workspaces).where(inArray(workspaces.id, list))) titles.set(row.id, row.title)
+            break
+          case 'flow':
+            for (const row of await db.select({ id: workflows.workflowId, title: workflows.name }).from(workflows).where(inArray(workflows.workflowId, list))) titles.set(row.id, row.title)
+            break
+          case 'agent_session':
+            for (const row of await db.select({ id: agenticSessions.id, title: agenticSessions.sessionTitle }).from(agenticSessions).where(inArray(agenticSessions.id, list))) titles.set(row.id, row.title ?? '')
+            break
+        }
+      } catch {
+        // A drifted table should not blank the whole shared list.
+      }
+    }),
+  )
+  return titles
+}
+
 export async function apiListSharedWithMe(userId: string) {
   const rows = await db
     .select()
@@ -303,17 +509,21 @@ export async function apiListSharedWithMe(userId: string) {
     .where(eq(collaborators.userId, userId))
     .orderBy(desc(collaborators.invitedAt))
     .limit(LIST_LIMIT)
-  return rows.map((row) => ({
+  const titles = await collaboratorTitles(rows)
+  const shared = rows.map((row) => ({
     id: row.id,
     resourceId: row.resourceId,
-    resourceType: row.resourceType,
+    resourceType: canonicalCollaboratorType(row.resourceType),
     ownerId: row.inviterId,
     inviterId: row.inviterId,
-    permission: row.permission,
+    permission: normalizeCollaboratorPermission(row.permission),
     status: collaboratorStatus(row),
+    accepted: Boolean(row.accepted),
     invitedAt: row.invitedAt,
     createdAt: row.invitedAt,
+    title: titles.get(row.resourceId) ?? '',
   }))
+  return { shared, items: shared, count: shared.length }
 }
 
 export async function apiListResourceCollaborators(
@@ -321,57 +531,88 @@ export async function apiListResourceCollaborators(
   resourceType: string,
   resourceId: string,
 ) {
+  const resource = await loadCollabResource(resourceType, resourceId)
+  if (!resource) throw new ApiError(404, 'Resource not found')
+  const access = await collaboratorAccess(userId, resource, resourceId)
+  if (!access.isMember) throw new ApiError(403, 'You do not have access to this resource')
+
   const rows = await db
     .select()
     .from(collaborators)
-    .where(
-      and(
-        eq(collaborators.resourceType, resourceType),
-        eq(collaborators.resourceId, resourceId),
-        eq(collaborators.inviterId, userId),
-      ),
-    )
+    .where(eq(collaborators.resourceId, resourceId))
     .orderBy(desc(collaborators.invitedAt))
     .limit(LIST_LIMIT)
-  return rows.map((row) => ({
-    id: row.id,
-    userId: row.userId,
-    targetUserId: row.userId,
-    permission: row.permission,
-    status: collaboratorStatus(row),
-    accepted: Boolean(row.accepted),
-    invitedAt: row.invitedAt,
-    createdAt: row.invitedAt,
-  }))
+
+  const userIds = [...new Set(rows.map((row) => row.userId))]
+  const profiles = userIds.length
+    ? await db
+        .select({ id: user.id, name: user.name, username: user.username })
+        .from(user)
+        .where(inArray(user.id, userIds))
+    : []
+  const profileMap = new Map(profiles.map((profile) => [profile.id, profile]))
+
+  const collaboratorsOut = rows.map((row) => {
+    const profile = profileMap.get(row.userId)
+    return {
+      id: row.id,
+      userId: row.userId,
+      targetUserId: row.userId,
+      displayName: profile?.name || profile?.username || null,
+      username: profile?.username ?? null,
+      permission: normalizeCollaboratorPermission(row.permission),
+      status: collaboratorStatus(row),
+      accepted: Boolean(row.accepted),
+      invitedAt: row.invitedAt,
+      createdAt: row.invitedAt,
+    }
+  })
+  return { collaborators: collaboratorsOut, items: collaboratorsOut, canManage: access.canManage }
 }
 
 export async function apiInviteCollaborator(userId: string, body: Record<string, unknown>) {
-  const resourceType = str(body.resourceType, 40).trim()
+  const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   const targetUserId = str(body.targetUserId, 100).trim()
   if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
   if (!targetUserId) throw new ApiError(400, 'targetUserId is required')
-  if (targetUserId === userId) throw new ApiError(400, 'You already have access to this item')
+  if (targetUserId === userId) throw new ApiError(400, 'You cannot invite yourself')
 
-  const permission = (str(body.permission, 20).trim().toLowerCase() || 'write') === 'read' ? 'read' : 'write'
-  const existing = await db
-    .select()
-    .from(collaborators)
-    .where(
-      and(
-        eq(collaborators.resourceType, resourceType),
-        eq(collaborators.resourceId, resourceId),
-        eq(collaborators.userId, targetUserId),
-      ),
-    )
-    .limit(1)
-  if (existing.length > 0) {
-    const row = existing[0]
+  const resource = await loadCollabResource(resourceType, resourceId)
+  if (!resource) throw new ApiError(404, 'Resource not found')
+  const access = await collaboratorAccess(userId, resource, resourceId)
+  if (!access.canManage) {
+    throw new ApiError(403, 'Only the owner or an admin collaborator can invite')
+  }
+
+  const recipient = (
+    await db.select({ id: user.id }).from(user).where(eq(user.id, targetUserId)).limit(1)
+  ).at(0)
+  if (!recipient) throw new ApiError(400, 'Recipient not found')
+
+  const permission = normalizeCollaboratorPermission(body.permission ?? 'write')
+  const existing = (
+    await db
+      .select()
+      .from(collaborators)
+      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, targetUserId)))
+      .limit(1)
+  ).at(0)
+
+  if (existing) {
     await db
       .update(collaborators)
       .set({ permission, inviterId: userId })
-      .where(eq(collaborators.id, row.id))
-    return { id: row.id, resourceType, resourceId, targetUserId, permission, status: collaboratorStatus(row) }
+      .where(eq(collaborators.id, existing.id))
+    return {
+      id: existing.id,
+      resourceType,
+      resourceId,
+      targetUserId,
+      permission,
+      status: collaboratorStatus(existing),
+      alreadyCollaborator: Boolean(existing.accepted),
+    }
   }
 
   const now = new Date().toISOString()
@@ -391,42 +632,35 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
 }
 
 export async function apiRespondCollaborator(userId: string, body: Record<string, unknown>) {
-  const resourceType = str(body.resourceType, 40).trim()
+  const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
   const accept = body.accept !== false
   const rows = await db
     .update(collaborators)
     .set({ accepted: accept, status: accept ? 'accepted' : 'declined' })
-    .where(
-      and(
-        eq(collaborators.resourceType, resourceType),
-        eq(collaborators.resourceId, resourceId),
-        eq(collaborators.userId, userId),
-      ),
-    )
+    .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
     .returning({ id: collaborators.id })
   if (rows.length === 0) throw new ApiError(404, 'Invitation not found')
   return { success: true, status: accept ? 'accepted' : 'declined', count: rows.length }
 }
 
 export async function apiRemoveCollaborator(userId: string, body: Record<string, unknown>) {
-  const resourceType = str(body.resourceType, 40).trim()
+  const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   const targetUserId = str(body.targetUserId, 100).trim()
   if (!resourceType || !resourceId || !targetUserId) {
     throw new ApiError(400, 'resourceType, resourceId, and targetUserId are required')
   }
+  const resource = await loadCollabResource(resourceType, resourceId)
+  if (!resource) throw new ApiError(404, 'Resource not found')
+  const access = await collaboratorAccess(userId, resource, resourceId)
+  if (!access.canManage && targetUserId !== userId) {
+    throw new ApiError(403, 'Only the owner or an admin collaborator can remove others')
+  }
   const rows = await db
     .delete(collaborators)
-    .where(
-      and(
-        eq(collaborators.resourceType, resourceType),
-        eq(collaborators.resourceId, resourceId),
-        eq(collaborators.userId, targetUserId),
-        eq(collaborators.inviterId, userId),
-      ),
-    )
+    .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, targetUserId)))
     .returning({ id: collaborators.id })
   if (rows.length === 0) throw new ApiError(404, 'Collaborator not found')
   return { success: true, removed: rows.length }
