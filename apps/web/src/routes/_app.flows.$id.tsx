@@ -1,10 +1,30 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Globe, GlobeLock, Pencil, Plus, Trash2, Workflow, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  CloudOff,
+  Globe,
+  GlobeLock,
+  Pencil,
+  Plus,
+  Trash2,
+  Workflow,
+  X,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
-import type { FlowStep } from '../server/flows'
+import {
+  buildPendingFlowDelete,
+  buildPendingFlowUpdate,
+  deleteLocalFlow,
+  getLocalFlow,
+  saveLocalFlow,
+} from '../lib/offline/flow-store'
+import type { LocalFlow } from '../lib/offline/flow-store'
+import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
+import type { FlowDetail, FlowStep } from '../server/flows'
 import { deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
 
@@ -13,9 +33,9 @@ export const Route = createFileRoute('/_app/flows/$id')({
     try {
       const user = await getCurrentSession()
       const flow = user ? await getFlow({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), flow }
+      return { signedIn: Boolean(user), flow, offline: false }
     } catch {
-      return { signedIn: false, flow: null }
+      return { signedIn: false, flow: null, offline: true }
     }
   },
   component: FlowDetailPage,
@@ -130,30 +150,111 @@ function StepList({
 }
 
 function FlowDetailPage() {
-  const { signedIn, flow } = Route.useLoaderData()
+  const { signedIn, flow, offline } = Route.useLoaderData()
+  const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [nameDraft, setNameDraft] = useState(flow?.name ?? '')
-  const [descriptionDraft, setDescriptionDraft] = useState(flow?.description ?? '')
+  const [nameDraft, setNameDraft] = useState('')
+  const [descriptionDraft, setDescriptionDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(null)
+  const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
-  if (!signedIn) {
-    return (
-      <EmptyState
-        icon={<Workflow size={22} />}
-        title="Sign in to open this flow"
-        description="Flows are tied to your account."
-        action={
-          <SignInButton />
+  useEffect(() => {
+    if (!offline && flow) void writeCache(`flow:${id}`, [flow])
+  }, [offline, flow, id])
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void getLocalFlow(id).then((row) => {
+      if (!state.cancelled) setPendingFlow(row)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void readCache<FlowDetail>(`flow:${id}`).then((rows) => {
+      if (!state.cancelled) setCachedFlow(rows.find((row) => row.id === id) ?? null)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline, id])
+
+  useEffect(() => {
+    if (offline || !pendingFlow || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      try {
+        if (pendingFlow.pendingDelete) {
+          await deleteFlow({ data: { id } })
+        } else if (pendingFlow.pendingAction === 'update') {
+          await updateFlow({
+            data: {
+              id,
+              name: pendingFlow.name,
+              description: pendingFlow.description,
+              steps: pendingFlow.detailSteps ?? [],
+              triggers: pendingFlow.detailTriggers ?? [],
+            },
+          })
+          await setFlowPublic({ data: { id, isPublic: pendingFlow.isPublic } })
         }
-      />
-    )
-  }
+        await deleteLocalFlow(id)
+        setPendingFlow(null)
+        await router.invalidate()
+      } catch {
+        // Keep the queued change for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [offline, pendingFlow, id, router, onlineTick])
 
-  if (!flow) {
+  const current: FlowDetail | null = pendingFlow
+    ? {
+        ...pendingFlow,
+        steps: pendingFlow.detailSteps ?? [],
+        triggers: pendingFlow.detailTriggers ?? [],
+        isOwner: true,
+      }
+    : offline
+      ? cachedFlow
+      : flow
+
+  if (!current) {
+    if (offline) {
+      return (
+        <>
+          <PageHeader title="Flow" description="Automations and triggers." />
+          <EmptyState
+            icon={<Workflow size={22} />}
+            title="You are offline"
+            description="This flow is not saved on this device. Open it again when you reconnect."
+          />
+        </>
+      )
+    }
+    if (!signedIn) {
+      return (
+        <EmptyState
+          icon={<Workflow size={22} />}
+          title="Sign in to open this flow"
+          description="Flows are tied to your account."
+          action={
+            <SignInButton />
+          }
+        />
+      )
+    }
     return (
       <>
         <PageHeader title="Flow not found" description="It may have been removed." />
@@ -175,13 +276,16 @@ function FlowDetailPage() {
   }) => {
     if (busy) return
     setBusy(true)
-    setError(null)
     try {
-      await updateFlow({ data: { id: flow.id, ...patch } })
+      if (offline) throw new Error('offline')
+      await updateFlow({ data: { id: current.id, ...patch } })
       await router.invalidate()
       setEditing(false)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the flow')
+    } catch {
+      const queued = buildPendingFlowUpdate(current, patch)
+      await saveLocalFlow(queued)
+      setPendingFlow(queued)
+      setEditing(false)
     } finally {
       setBusy(false)
     }
@@ -191,8 +295,13 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      await setFlowPublic({ data: { id: flow.id, isPublic: !flow.isPublic } })
+      if (offline) throw new Error('offline')
+      await setFlowPublic({ data: { id: current.id, isPublic: !current.isPublic } })
       await router.invalidate()
+    } catch {
+      const queued = buildPendingFlowUpdate(current, { isPublic: !current.isPublic })
+      await saveLocalFlow(queued)
+      setPendingFlow(queued)
     } finally {
       setBusy(false)
     }
@@ -201,15 +310,14 @@ function FlowDetailPage() {
   const remove = async () => {
     if (busy) return
     setBusy(true)
-    setError(null)
     try {
-      await deleteFlow({ data: { id: flow.id } })
+      if (offline) throw new Error('offline')
+      await deleteFlow({ data: { id: current.id } })
       await router.invalidate()
-      await navigate({ to: '/flows' })
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not delete the flow')
-      setBusy(false)
+    } catch {
+      await saveLocalFlow(buildPendingFlowDelete(current))
     }
+    await navigate({ to: '/flows' })
   }
 
   return (
@@ -223,22 +331,40 @@ function FlowDetailPage() {
         </Link>
       </div>
 
+      {offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Changes are saved on this device and sync when you reconnect.</span>
+        </div>
+      )}
+
+      {pendingFlow && !offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>
+            {pendingFlow.pendingDelete
+              ? 'This flow will be deleted when you reconnect.'
+              : 'Saved on this device. It syncs when you reconnect.'}
+          </span>
+        </div>
+      )}
+
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
-            {flow.name || 'Untitled flow'}
+            {current.name || 'Untitled flow'}
           </h1>
           <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-            {flow.kind} · {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'} ·{' '}
-            {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'} · updated{' '}
-            {formatRelativeTime(flow.updatedAt)}
+            {current.kind} · {current.stepCount} {current.stepCount === 1 ? 'step' : 'steps'} ·{' '}
+            {current.triggerCount} {current.triggerCount === 1 ? 'trigger' : 'triggers'} · updated{' '}
+            {formatRelativeTime(current.updatedAt)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {flow.isPublic && (
+          {current.isPublic && (
             <Link
               to="/flow/$id"
-              params={{ id: flow.id }}
+              params={{ id: current.id }}
               className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               Public page
@@ -248,8 +374,8 @@ function FlowDetailPage() {
             type="button"
             disabled={busy}
             onClick={() => {
-              setNameDraft(flow.name)
-              setDescriptionDraft(flow.description)
+              setNameDraft(current.name)
+              setDescriptionDraft(current.description)
               setEditing((value) => !value)
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
@@ -262,13 +388,13 @@ function FlowDetailPage() {
             disabled={busy}
             onClick={() => void togglePublic()}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-              flow.isPublic
+              current.isPublic
                 ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)]'
                 : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
             }`}
           >
-            {flow.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
-            {flow.isPublic ? 'Public' : 'Private'}
+            {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
+            {current.isPublic ? 'Public' : 'Private'}
           </button>
           {confirmDelete ? (
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft,var(--ob-chip))] px-2.5 py-1.5 text-xs text-[var(--ob-danger)]">
@@ -302,8 +428,6 @@ function FlowDetailPage() {
           )}
         </div>
       </div>
-
-      {error && <p className="mb-3 text-xs text-[var(--ob-danger)]">{error}</p>}
 
       <div className="flex flex-col gap-4">
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
@@ -347,9 +471,9 @@ function FlowDetailPage() {
                 </button>
               </div>
             </form>
-          ) : flow.description ? (
+          ) : current.description ? (
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--ob-text-muted)]">
-              {flow.description}
+              {current.description}
             </p>
           ) : (
             <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
@@ -360,14 +484,14 @@ function FlowDetailPage() {
 
         <StepList
           title="Triggers"
-          steps={flow.triggers}
+          steps={current.triggers}
           empty="No triggers yet."
           busy={busy}
           onChange={(next) => void save({ triggers: next })}
         />
         <StepList
           title="Steps"
-          steps={flow.steps}
+          steps={current.steps}
           empty="This flow has no steps yet."
           busy={busy}
           onChange={(next) => void save({ steps: next })}

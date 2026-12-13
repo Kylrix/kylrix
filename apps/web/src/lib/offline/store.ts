@@ -9,6 +9,7 @@ const STORES: Record<string, string> = {
   forms: 'id',
   vault: 'id',
   totp: 'id',
+  flows: 'id',
   cache: 'name',
 }
 

@@ -1,0 +1,85 @@
+import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
+import { createLocalStore } from './store'
+
+export type LocalFlow = Flow & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  detailSteps?: FlowStep[]
+  detailTriggers?: FlowStep[]
+}
+
+const store = createLocalStore<LocalFlow>('flows')
+
+export async function listLocalFlows(): Promise<LocalFlow[]> {
+  const rows = await store.list()
+  return rows.sort((a, b) => ((a.updatedAt ?? '') < (b.updatedAt ?? '') ? 1 : -1))
+}
+
+export async function getLocalFlow(id: string): Promise<LocalFlow | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalFlow(flow: LocalFlow): Promise<void> {
+  await store.save(flow)
+}
+
+export async function deleteLocalFlow(id: string): Promise<void> {
+  await store.remove(id)
+}
+
+export function buildLocalFlow(input: {
+  name: string
+  description?: string
+  kind: string
+}): LocalFlow {
+  const now = new Date().toISOString()
+  return {
+    id: crypto.randomUUID(),
+    workflowId: `local_${crypto.randomUUID()}`,
+    name: input.name.trim().slice(0, 200) || 'Untitled flow',
+    description: String(input.description ?? '').slice(0, 20_000),
+    kind: input.kind,
+    isPublic: false,
+    reviewStatus: null,
+    stepCount: 0,
+    triggerCount: 0,
+    installCount: 0,
+    version: 1,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+  }
+}
+
+export function buildPendingFlowUpdate(
+  flow: FlowDetail,
+  patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
+    steps?: FlowStep[]
+    triggers?: FlowStep[]
+  },
+): LocalFlow {
+  const steps = patch.steps ?? flow.steps
+  const triggers = patch.triggers ?? flow.triggers
+  return {
+    ...flow,
+    ...patch,
+    stepCount: steps.length,
+    triggerCount: triggers.length,
+    detailSteps: steps,
+    detailTriggers: triggers,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingAction: 'update',
+  }
+}
+
+export function buildPendingFlowDelete(flow: FlowDetail): LocalFlow {
+  return {
+    ...flow,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingDelete: true,
+  }
+}

@@ -1,10 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { Plus, Workflow } from 'lucide-react'
+import { CloudOff, Plus, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
-import { createFlow, listFlows } from '../server/flows'
+import {
+  buildLocalFlow,
+  deleteLocalFlow,
+  listLocalFlows,
+  saveLocalFlow,
+} from '../lib/offline/flow-store'
+import type { LocalFlow } from '../lib/offline/flow-store'
+import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
+import type { Flow } from '../server/flows'
+import {
+  createFlow,
+  deleteFlow,
+  listFlows,
+  setFlowPublic,
+  updateFlow,
+} from '../server/flows'
 import { getCurrentSession } from '../server/session'
 
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
@@ -14,24 +30,124 @@ export const Route = createFileRoute('/_app/flows')({
     try {
       const user = await getCurrentSession()
       const flows = user ? await listFlows() : []
-      return { signedIn: Boolean(user), flows }
+      return { signedIn: Boolean(user), flows, offline: false }
     } catch {
-      return { signedIn: false, flows: [] }
+      return { signedIn: false, flows: [], offline: true }
     }
   },
   component: FlowsPage,
 })
 
+type FlowView = Flow & {
+  localOnly?: boolean
+  cachedOnly?: boolean
+  pendingAction?: 'create' | 'update'
+}
+
 function FlowsPage() {
-  const { signedIn, flows } = Route.useLoaderData()
+  const { signedIn, flows, offline } = Route.useLoaderData()
   const router = useRouter()
   const navigate = useNavigate()
+  const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
+  const [cachedFlows, setCachedFlows] = useState<Flow[]>([])
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void listLocalFlows().then((rows) => {
+      if (!state.cancelled) setLocalFlows(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (signedIn && !offline) void writeCache('flows', flows)
+  }, [signedIn, offline, flows])
+
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void readCache<Flow>('flows').then((rows) => {
+      if (!state.cancelled) setCachedFlows(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline])
+
+  useEffect(() => {
+    if (offline || !signedIn || localFlows.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const flow of localFlows) {
+          if (flow.pendingDelete) {
+            await deleteFlow({ data: { id: flow.id } })
+          } else if (flow.pendingAction === 'update') {
+            await updateFlow({
+              data: {
+                id: flow.id,
+                name: flow.name,
+                description: flow.description,
+                steps: flow.detailSteps ?? [],
+                triggers: flow.detailTriggers ?? [],
+              },
+            })
+            await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
+          } else {
+            await createFlow({ data: { name: flow.name, description: flow.description, kind: flow.kind } })
+          }
+          await deleteLocalFlow(flow.id)
+          pushed.push(flow.id)
+        }
+        setLocalFlows((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalFlows((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [offline, signedIn, localFlows, router, onlineTick])
+
+  const allFlows = useMemo<FlowView[]>(() => {
+    const localById = new Map(localFlows.map((row) => [row.id, row]))
+    const deletedIds = new Set(localFlows.filter((row) => row.pendingDelete).map((row) => row.id))
+    const seen = new Set<string>()
+    const merged: FlowView[] = []
+    for (const flow of flows) {
+      if (deletedIds.has(flow.id)) continue
+      seen.add(flow.id)
+      merged.push(localById.get(flow.id) ?? flow)
+    }
+    for (const flow of cachedFlows) {
+      if (seen.has(flow.id) || deletedIds.has(flow.id)) continue
+      seen.add(flow.id)
+      merged.push(localById.get(flow.id) ?? { ...flow, cachedOnly: true })
+    }
+    for (const flow of localFlows) {
+      if (seen.has(flow.id) || flow.pendingDelete) continue
+      seen.add(flow.id)
+      merged.push(flow)
+    }
+    return merged
+  }, [flows, cachedFlows, localFlows])
+
+  const refreshLocal = async () => {
+    setLocalFlows(await listLocalFlows())
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -39,15 +155,31 @@ function FlowsPage() {
     setBusy(true)
     setError(null)
     try {
-      const { id } = await createFlow({ data: { name, description, kind } })
+      if (signedIn && !offline) {
+        const { id } = await createFlow({ data: { name, description, kind } })
+        setCreating(false)
+        setName('')
+        setDescription('')
+        setKind('automation')
+        await router.invalidate()
+        await navigate({ to: '/flows/$id', params: { id } })
+        return
+      }
+      const local = buildLocalFlow({ name, description, kind })
+      await saveLocalFlow(local)
+      await refreshLocal()
       setCreating(false)
       setName('')
       setDescription('')
       setKind('automation')
-      await router.invalidate()
-      await navigate({ to: '/flows/$id', params: { id } })
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the flow')
+    } catch {
+      const local = buildLocalFlow({ name, description, kind })
+      await saveLocalFlow(local)
+      await refreshLocal()
+      setCreating(false)
+      setName('')
+      setDescription('')
+      setKind('automation')
     } finally {
       setBusy(false)
     }
@@ -59,20 +191,25 @@ function FlowsPage() {
         title="Flows"
         description="Automations that run the busywork while you do the real work."
         action={
-          signedIn ? (
-            <button
-              type="button"
-              onClick={() => setCreating(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              New flow
-            </button>
-          ) : undefined
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            New flow
+          </button>
         }
       />
 
-      {!signedIn ? (
+      {offline && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Showing flows saved on this device.</span>
+        </div>
+      )}
+
+      {!signedIn && !offline ? (
         <EmptyState
           icon={<Workflow size={22} />}
           title="Sign in to see your flows"
@@ -81,7 +218,7 @@ function FlowsPage() {
             <SignInButton />
           }
         />
-      ) : flows.length === 0 ? (
+      ) : allFlows.length === 0 ? (
         <EmptyState
           icon={<Workflow size={22} />}
           title="No flows yet"
@@ -98,46 +235,67 @@ function FlowsPage() {
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {flows.map((flow) => (
-            <Link
-              key={flow.id}
-              to="/flows/$id"
-              params={{ id: flow.id }}
-              className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-primary)]/50"
-            >
-              <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
-                {flow.name || 'Untitled flow'}
-              </h3>
-              {flow.description && (
-                <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
-                  {flow.description}
-                </p>
-              )}
-              <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium capitalize text-[var(--ob-text-subtle)]">
-                  {flow.kind}
-                </span>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
-                    flow.isPublic
-                      ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
-                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
-                  }`}
-                >
-                  {flow.isPublic ? 'Public' : 'Private'}
-                </span>
-                <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                  {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
-                </span>
-                <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                  {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
-                </span>
-                <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
-                  {formatRelativeTime(flow.updatedAt)}
-                </span>
-              </div>
-            </Link>
-          ))}
+          {allFlows.map((flow) => {
+            const cardClass =
+              'flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-primary)]/50'
+            const body = (
+              <>
+                <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                  {flow.name || 'Untitled flow'}
+                </h3>
+                {flow.description && (
+                  <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
+                    {flow.description}
+                  </p>
+                )}
+                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium capitalize text-[var(--ob-text-subtle)]">
+                    {flow.kind}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
+                      flow.isPublic
+                        ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
+                        : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
+                    }`}
+                  >
+                    {flow.isPublic ? 'Public' : 'Private'}
+                  </span>
+                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                    {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
+                  </span>
+                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                    {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
+                  </span>
+                  {flow.localOnly && (
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      {flow.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                    </span>
+                  )}
+                  {flow.cachedOnly && (
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      Saved copy
+                    </span>
+                  )}
+                  <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+                    {formatRelativeTime(flow.updatedAt)}
+                  </span>
+                </div>
+              </>
+            )
+            if (flow.localOnly && flow.pendingAction !== 'update') {
+              return (
+                <div key={flow.id} className={cardClass}>
+                  {body}
+                </div>
+              )
+            }
+            return (
+              <Link key={flow.id} to="/flows/$id" params={{ id: flow.id }} className={cardClass}>
+                {body}
+              </Link>
+            )
+          })}
         </div>
       )}
 
