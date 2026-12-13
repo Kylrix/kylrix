@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, FileSpreadsheet, FileText, Search, Target } from 'lucide-react'
+import { CalendarDays, FileSpreadsheet, FileText, Search, Target, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatRelativeTime } from '../lib/format'
 import { searchAll } from '../server/search'
@@ -10,6 +10,7 @@ const KIND_META = {
   goal: { label: 'Goal', icon: Target, to: '/goals/$id' },
   event: { label: 'Event', icon: CalendarDays, to: '/events/$id' },
   form: { label: 'Form', icon: FileSpreadsheet, to: '/forms/$id' },
+  flow: { label: 'Flow', icon: Workflow, to: '/flows/$id' },
 } as const
 
 export const Route = createFileRoute('/_app/search')({
@@ -33,7 +34,7 @@ function SearchPage() {
     <>
       <PageHeader
         title={query ? `Results for “${query}”` : 'Search'}
-        description="Find ideas, goals, events, and forms in one place."
+        description="Find ideas, goals, events, forms, and flows in one place."
       />
 
       {!signedIn ? (

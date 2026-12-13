@@ -3,10 +3,10 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, like, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { events, forms, goals, ideas } from './db/schema'
+import { events, forms, goals, ideas, workflows } from './db/schema'
 
 export type SearchHit = {
-  kind: 'idea' | 'goal' | 'event' | 'form'
+  kind: 'idea' | 'goal' | 'event' | 'form' | 'flow'
   id: string
   title: string
   snippet: string
@@ -154,6 +154,34 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: row.title || 'Untitled form',
         snippet: snippetOf(row.description, data.query),
         updatedAt: row.updatedAt,
+      })
+    }
+
+    const flowRows = await db
+      .select({
+        id: workflows.id,
+        name: workflows.name,
+        description: workflows.description,
+        updatedAt: workflows.updatedAt,
+        createdAt: workflows.createdAt,
+      })
+      .from(workflows)
+      .where(
+        and(
+          eq(workflows.ownerId, userId),
+          or(like(workflows.name, pattern), like(workflows.description, pattern)),
+        ),
+      )
+      .orderBy(desc(workflows.updatedAt))
+      .limit(PER_KIND_LIMIT)
+
+    for (const row of flowRows) {
+      hits.push({
+        kind: 'flow',
+        id: row.id,
+        title: row.name || 'Untitled flow',
+        snippet: snippetOf(row.description, data.query),
+        updatedAt: row.updatedAt ?? row.createdAt ?? '',
       })
     }
 
