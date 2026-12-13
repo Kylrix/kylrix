@@ -1,3 +1,5 @@
+import { useRouter } from '@tanstack/react-router'
+
 const EDGES = [
   { x1: 15, y1: 30, x2: 50, y2: 10, color: '#EC4899' },
   { x1: 50, y1: 10, x2: 85, y2: 30, color: '#10B981' },
@@ -69,9 +71,18 @@ export function Logo({
   to?: string
   className?: string
 }) {
+  const router = useRouter()
+
   return (
     <a
       href={to}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+          return
+        }
+        event.preventDefault()
+        void router.history.push(to)
+      }}
       className={`inline-flex items-center gap-2.5 no-underline ${className}`}
       aria-label="Kylrix"
     >
