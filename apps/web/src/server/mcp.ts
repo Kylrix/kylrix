@@ -7,12 +7,15 @@ import {
   apiCreateGoal,
   apiCreateIdea,
   apiCreateTag,
+  apiCreateVaultItem,
   apiCreateWorkspace,
   apiDeleteFlow,
   apiDeleteTag,
   apiDeleteForm,
+  apiDeleteVaultItem,
   apiGetAgentBrief,
   apiGetFlow,
+  apiGetVaultItem,
   apiListAgentCheckpoints,
   apiListFlows,
   apiDeleteGoal,
@@ -30,6 +33,7 @@ import {
   apiListSharedWithMe,
   apiListTags,
   apiListTotp,
+  apiListVaultItems,
   apiListWorkspaces,
   apiInviteCollaborator,
   apiPostAgentMessage,
@@ -42,6 +46,8 @@ import {
   apiUpdateForm,
   apiUpdateGoal,
   apiUpdateIdea,
+  apiUpdateVaultItem,
+  resolveMek,
   scopeOk,
 } from './api-v1'
 import { scopeCatalog, updateTokenScopesForUser } from './pats'
@@ -436,6 +442,101 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: (auth) => apiListTotp(auth.userId),
+  },
+  {
+    name: 'list_vault_items',
+    description: 'List vault items. Pass the vault key to reveal secrets on your side.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: stringProp('Optional workspace filter'),
+        mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
+        limit: { type: 'number', description: 'Max rows (default 50)' },
+      },
+    },
+    run: (auth, args) =>
+      apiListVaultItems(auth.userId, {
+        limit: typeof args.limit === 'number' ? args.limit : 50,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        mek: resolveMek(args.mek),
+      }),
+  },
+  {
+    name: 'get_vault_item',
+    description: 'Read one vault item. Pass the vault key to decrypt its secrets.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Vault item id'),
+        mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiGetVaultItem(auth.userId, String(args.id), { mek: resolveMek(args.mek) }),
+  },
+  {
+    name: 'create_vault_item',
+    description: 'Create a vault item. Requires the unlocked vault key.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Item name'),
+        username: stringProp('Username or email'),
+        password: stringProp('Password or secret value'),
+        url: stringProp('Website URL'),
+        notes: stringProp('Free-form notes'),
+        itemType: stringProp('login | note | card | identity | env (default login)'),
+        workspaceId: stringProp('Optional workspace to file it under'),
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['name', 'mek'],
+    },
+    run: (auth, args) =>
+      apiCreateVaultItem(auth.userId, args, {
+        mek: resolveMek(args.mek),
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+      }),
+  },
+  {
+    name: 'update_vault_item',
+    description: 'Update a vault item. Requires the unlocked vault key to change secrets.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Vault item id'),
+        name: stringProp('Item name'),
+        username: stringProp('Username or email'),
+        password: stringProp('Password or secret value'),
+        url: stringProp('Website URL'),
+        notes: stringProp('Free-form notes'),
+        itemType: stringProp('Item type'),
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiUpdateVaultItem(auth.userId, String(args.id), args, { mek: resolveMek(args.mek) }),
+  },
+  {
+    name: 'delete_vault_item',
+    description: 'Move a vault item to trash.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Vault item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteVaultItem(auth.userId, String(args.id)),
   },
   {
     name: 'list_agent_sessions',
