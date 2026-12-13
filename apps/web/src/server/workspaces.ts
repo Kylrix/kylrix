@@ -130,6 +130,8 @@ export const createWorkspace = createServerFn({ method: 'POST' })
       ownerId: userId,
       name: data.name,
       description: data.description,
+      slug: null,
+      inviteCode: mintInviteCode(),
       isPublic: false,
       isAgentic: false,
       isLocked: false,
@@ -342,4 +344,123 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
       )
 
     return { ok: true }
+  })
+
+function mintInviteCode(): string {
+  return crypto.randomUUID().replace(/-/g, '')
+}
+
+export type WorkspaceInvite = { workspaceId: string; name: string; code: string }
+
+export const getWorkspaceInvite = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: string }) => ({ workspaceId: String(input.workspaceId) }))
+  .handler(async ({ data }): Promise<WorkspaceInvite> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to view an invite link')
+    if (!(await canManageWorkspace(userId, data.workspaceId))) {
+      throw new Error('Only workspace owners can share an invite link')
+    }
+    const row = (
+      await db
+        .select({ name: workspaces.name, code: workspaces.inviteCode })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!row) throw new Error('Workspace not found')
+    let code = row.code
+    if (!code) {
+      code = mintInviteCode()
+      await db
+        .update(workspaces)
+        .set({ inviteCode: code, updatedAt: new Date().toISOString() })
+        .where(eq(workspaces.id, data.workspaceId))
+    }
+    return { workspaceId: data.workspaceId, name: row.name, code }
+  })
+
+export type WorkspaceJoinPreview = {
+  workspaceId: string
+  name: string
+  description: string
+  signedIn: boolean
+  alreadyMember: boolean
+}
+
+export const getWorkspaceJoinPreview = createServerFn({ method: 'GET' })
+  .validator((input: { code: string }) => ({ code: String(input.code).trim() }))
+  .handler(async ({ data }): Promise<WorkspaceJoinPreview | null> => {
+    if (!data.code) return null
+    const row = (
+      await db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          description: workspaces.description,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.inviteCode, data.code))
+        .limit(1)
+    ).at(0)
+    if (!row) return null
+    const userId = await currentUserId()
+    const alreadyMember = userId ? await canWriteToWorkspace(userId, row.id) : false
+    return {
+      workspaceId: row.id,
+      name: row.name,
+      description: row.description ?? '',
+      signedIn: Boolean(userId),
+      alreadyMember,
+    }
+  })
+
+export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
+  .validator((input: { code: string }) => ({ code: String(input.code).trim() }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to join this workspace')
+    if (!data.code) throw new Error('This invite link is not valid')
+    const workspace = (
+      await db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          creatorId: workspaces.creatorId,
+          ownerId: workspaces.ownerId,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.inviteCode, data.code))
+        .limit(1)
+    ).at(0)
+    if (!workspace) throw new Error('This invite link is no longer valid')
+    if (await canWriteToWorkspace(userId, workspace.id)) {
+      return { workspaceId: workspace.id, name: workspace.name, joined: false, alreadyMember: true }
+    }
+
+    const now = new Date().toISOString()
+    await db.insert(workspaceMembers).values({
+      id: crypto.randomUUID(),
+      workspaceId: workspace.id,
+      userId,
+      role: 'member',
+      createdAt: now,
+    })
+
+    try {
+      const ownerId = workspace.ownerId ?? workspace.creatorId
+      if (ownerId && ownerId !== userId) {
+        await createNotification({
+          userId: ownerId,
+          originatorId: userId,
+          title: 'Someone joined your workspace',
+          body: `A new member joined ${workspace.name}.`,
+          type: 'workspace',
+          pointer: `workspace:${workspace.id}`,
+        })
+      }
+    } catch {
+      // notifications are best-effort
+    }
+
+    return { workspaceId: workspace.id, name: workspace.name, joined: true, alreadyMember: false }
   })

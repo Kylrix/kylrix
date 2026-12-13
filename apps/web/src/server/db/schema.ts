@@ -409,6 +409,7 @@ export const workspaces = sqliteTable('workspaces', {
   name: text('name').notNull(),
   description: text('description').default(''),
   slug: text('slug'),
+  inviteCode: text('invite_code'),
   isPublic: integer('is_public', { mode: 'boolean' }).default(false),
   isAgentic: integer('is_agentic', { mode: 'boolean' }).default(false),
   isLocked: integer('is_locked', { mode: 'boolean' }).default(false),

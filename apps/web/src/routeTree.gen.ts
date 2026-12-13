@@ -28,6 +28,7 @@ import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
+import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
@@ -141,6 +142,11 @@ const GIdRoute = GIdRouteImport.update({
   path: '/g/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinCodeRoute = JoinCodeRouteImport.update({
+  id: '/join/$code',
+  path: '/join/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NoteIdRoute = NoteIdRouteImport.update({
   id: '/note/$id',
   path: '/note/$id',
@@ -251,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
+  '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/u/$username': typeof UUsernameRoute
   '/agents/$id': typeof AppAgentsIdRoute
@@ -284,6 +291,7 @@ export interface FileRoutesByTo {
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
+  '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/u/$username': typeof UUsernameRoute
   '/': typeof AppIndexRoute
@@ -324,6 +332,7 @@ export interface FileRoutesById {
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
+  '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
   '/u/$username': typeof UUsernameRoute
   '/_app/': typeof AppIndexRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/f/$id'
     | '/flow/$id'
     | '/g/$id'
+    | '/join/$code'
     | '/note/$id'
     | '/u/$username'
     | '/agents/$id'
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/f/$id'
     | '/flow/$id'
     | '/g/$id'
+    | '/join/$code'
     | '/note/$id'
     | '/u/$username'
     | '/'
@@ -437,6 +448,7 @@ export interface FileRouteTypes {
     | '/f/$id'
     | '/flow/$id'
     | '/g/$id'
+    | '/join/$code'
     | '/note/$id'
     | '/u/$username'
     | '/_app/'
@@ -467,6 +479,7 @@ export interface RootRouteChildren {
   FIdRoute: typeof FIdRoute
   FlowIdRoute: typeof FlowIdRoute
   GIdRoute: typeof GIdRoute
+  JoinCodeRoute: typeof JoinCodeRoute
   NoteIdRoute: typeof NoteIdRoute
   UUsernameRoute: typeof UUsernameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -606,6 +619,13 @@ declare module '@tanstack/react-router' {
       path: '/g/$id'
       fullPath: '/g/$id'
       preLoaderRoute: typeof GIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join/$code': {
+      id: '/join/$code'
+      path: '/join/$code'
+      fullPath: '/join/$code'
+      preLoaderRoute: typeof JoinCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/note/$id': {
@@ -854,6 +874,7 @@ const rootRouteChildren: RootRouteChildren = {
   FIdRoute: FIdRoute,
   FlowIdRoute: FlowIdRoute,
   GIdRoute: GIdRoute,
+  JoinCodeRoute: JoinCodeRoute,
   NoteIdRoute: NoteIdRoute,
   UUsernameRoute: UUsernameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

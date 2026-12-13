@@ -3756,6 +3756,7 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     ownerId: userId,
     name,
     description: str(body.description, 500).trim(),
+    inviteCode: crypto.randomUUID().replace(/-/g, ''),
     isPublic: false,
     isAgentic: bool(body.isAgentic),
     isLocked: false,

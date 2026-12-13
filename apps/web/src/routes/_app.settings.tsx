@@ -33,6 +33,7 @@ import { createToken, listTokens, revokeToken } from '../server/pats'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
+  getWorkspaceInvite,
   listWorkspaceMembers,
   removeWorkspaceMember,
 } from '../server/workspaces'
@@ -609,6 +610,23 @@ function WorkspaceMembers({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
+  const [inviteCode, setInviteCode] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!canManage) return
+    let cancelled = false
+    getWorkspaceInvite({ data: { workspaceId } })
+      .then((invite) => {
+        if (!cancelled) setInviteCode(invite.code)
+      })
+      .catch(() => {
+        if (!cancelled) setInviteCode(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId, canManage])
 
   useEffect(() => {
     let cancelled = false
@@ -650,6 +668,17 @@ function WorkspaceMembers({
       setRefresh((count) => count + 1)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not remove that member')
+    }
+  }
+
+  const copyInvite = async () => {
+    if (!inviteCode) return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/join/${inviteCode}`)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
     }
   }
 
@@ -717,6 +746,24 @@ function WorkspaceMembers({
             Add
           </button>
         </form>
+      )}
+
+      {canManage && inviteCode && (
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              Invite link
+            </p>
+            <p className="truncate text-xs text-[var(--ob-text-muted)]">/join/{inviteCode}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void copyInvite()}
+            className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
       )}
 
       {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
