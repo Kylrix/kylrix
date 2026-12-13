@@ -14,7 +14,11 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PairRouteImport } from './routes/pair'
+import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
@@ -31,8 +35,10 @@ import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
+import { Route as WorkspaceIdRouteImport } from './routes/workspace.$id'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
@@ -47,6 +53,8 @@ import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppIdeasIndexRouteImport } from './routes/_app.ideas.index'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
+import { Route as AppWorkspacesIndexRouteImport } from './routes/_app.workspaces.index'
+import { Route as AppWorkspacesProjectIdRouteImport } from './routes/_app.workspaces.$projectId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 
@@ -74,9 +82,29 @@ const PairRoute = PairRouteImport.update({
   path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundPolicyRoute = RefundPolicyRouteImport.update({
+  id: '/refund-policy',
+  path: '/refund-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
+  id: '/terms-of-service',
+  path: '/terms-of-service',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppEventsRoute = AppEventsRouteImport.update({
@@ -159,6 +187,11 @@ const NoteIdRoute = NoteIdRouteImport.update({
   path: '/note/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PairCodeRoute = PairCodeRouteImport.update({
   id: '/$code',
   path: '/$code',
@@ -167,6 +200,11 @@ const PairCodeRoute = PairCodeRouteImport.update({
 const UUsernameRoute = UUsernameRouteImport.update({
   id: '/u/$username',
   path: '/u/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspaceIdRoute = WorkspaceIdRouteImport.update({
+  id: '/workspace/$id',
+  path: '/workspace/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
@@ -239,6 +277,16 @@ const AppVaultTotpRoute = AppVaultTotpRouteImport.update({
   path: '/totp',
   getParentRoute: () => AppVaultRoute,
 } as any)
+const AppWorkspacesIndexRoute = AppWorkspacesIndexRouteImport.update({
+  id: '/workspaces/',
+  path: '/workspaces/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkspacesProjectIdRoute = AppWorkspacesProjectIdRouteImport.update({
+  id: '/workspaces/$projectId',
+  path: '/workspaces/$projectId',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -255,7 +303,11 @@ export interface FileRoutesByFullPath {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
+  '/pricing': typeof PricingRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
@@ -272,8 +324,10 @@ export interface FileRoutesByFullPath {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
+  '/workspace/$id': typeof WorkspaceIdRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
@@ -281,6 +335,7 @@ export interface FileRoutesByFullPath {
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
+  '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents/': typeof AppAgentsIndexRoute
@@ -290,13 +345,18 @@ export interface FileRoutesByFullPath {
   '/goals/': typeof AppGoalsIndexRoute
   '/ideas/': typeof AppIdeasIndexRoute
   '/vault/': typeof AppVaultIndexRoute
+  '/workspaces/': typeof AppWorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
+  '/pricing': typeof PricingRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
@@ -309,8 +369,10 @@ export interface FileRoutesByTo {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
+  '/workspace/$id': typeof WorkspaceIdRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
@@ -318,6 +380,7 @@ export interface FileRoutesByTo {
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
+  '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/agents': typeof AppAgentsIndexRoute
@@ -327,6 +390,7 @@ export interface FileRoutesByTo {
   '/goals': typeof AppGoalsIndexRoute
   '/ideas': typeof AppIdeasIndexRoute
   '/vault': typeof AppVaultIndexRoute
+  '/workspaces': typeof AppWorkspacesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -335,7 +399,11 @@ export interface FileRoutesById {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/pair': typeof PairRouteWithChildren
+  '/pricing': typeof PricingRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
@@ -352,8 +420,10 @@ export interface FileRoutesById {
   '/g/$id': typeof GIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/note/$id': typeof NoteIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/pair/$code': typeof PairCodeRoute
   '/u/$username': typeof UUsernameRoute
+  '/workspace/$id': typeof WorkspaceIdRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/events/$id': typeof AppEventsIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
@@ -361,6 +431,7 @@ export interface FileRoutesById {
   '/_app/goals/$id': typeof AppGoalsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
+  '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
@@ -370,6 +441,7 @@ export interface FileRoutesById {
   '/_app/goals/': typeof AppGoalsIndexRoute
   '/_app/ideas/': typeof AppIdeasIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
+  '/_app/workspaces/': typeof AppWorkspacesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -378,7 +450,11 @@ export interface FileRouteTypes {
     | '/docs'
     | '/login'
     | '/pair'
+    | '/pricing'
+    | '/privacy-policy'
+    | '/refund-policy'
     | '/sign-in'
+    | '/terms-of-service'
     | '/events'
     | '/flows'
     | '/forms'
@@ -395,8 +471,10 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/oauth/authorize'
     | '/pair/$code'
     | '/u/$username'
+    | '/workspace/$id'
     | '/agents/$id'
     | '/events/$id'
     | '/flows/$id'
@@ -404,6 +482,7 @@ export interface FileRouteTypes {
     | '/goals/$id'
     | '/idea/$id'
     | '/vault/totp'
+    | '/workspaces/$projectId'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents/'
@@ -413,13 +492,18 @@ export interface FileRouteTypes {
     | '/goals/'
     | '/ideas/'
     | '/vault/'
+    | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/docs'
     | '/login'
     | '/pair'
+    | '/pricing'
+    | '/privacy-policy'
+    | '/refund-policy'
     | '/sign-in'
+    | '/terms-of-service'
     | '/flows'
     | '/search'
     | '/settings'
@@ -432,8 +516,10 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/oauth/authorize'
     | '/pair/$code'
     | '/u/$username'
+    | '/workspace/$id'
     | '/agents/$id'
     | '/events/$id'
     | '/flows/$id'
@@ -441,6 +527,7 @@ export interface FileRouteTypes {
     | '/goals/$id'
     | '/idea/$id'
     | '/vault/totp'
+    | '/workspaces/$projectId'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/agents'
@@ -450,6 +537,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/ideas'
     | '/vault'
+    | '/workspaces'
   id:
     | '__root__'
     | '/'
@@ -457,7 +545,11 @@ export interface FileRouteTypes {
     | '/docs'
     | '/login'
     | '/pair'
+    | '/pricing'
+    | '/privacy-policy'
+    | '/refund-policy'
     | '/sign-in'
+    | '/terms-of-service'
     | '/_app/events'
     | '/_app/flows'
     | '/_app/forms'
@@ -474,8 +566,10 @@ export interface FileRouteTypes {
     | '/g/$id'
     | '/join/$code'
     | '/note/$id'
+    | '/oauth/authorize'
     | '/pair/$code'
     | '/u/$username'
+    | '/workspace/$id'
     | '/_app/agents/$id'
     | '/_app/events/$id'
     | '/_app/flows/$id'
@@ -483,6 +577,7 @@ export interface FileRouteTypes {
     | '/_app/goals/$id'
     | '/_app/idea/$id'
     | '/_app/vault/totp'
+    | '/_app/workspaces/$projectId'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/_app/agents/'
@@ -492,6 +587,7 @@ export interface FileRouteTypes {
     | '/_app/goals/'
     | '/_app/ideas/'
     | '/_app/vault/'
+    | '/_app/workspaces/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -500,7 +596,11 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRoute
   LoginRoute: typeof LoginRoute
   PairRoute: typeof PairRouteWithChildren
+  PricingRoute: typeof PricingRoute
+  PrivacyPolicyRoute: typeof PrivacyPolicyRoute
+  RefundPolicyRoute: typeof RefundPolicyRoute
   SignInRoute: typeof SignInRoute
+  TermsOfServiceRoute: typeof TermsOfServiceRoute
   ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
@@ -508,7 +608,9 @@ export interface RootRouteChildren {
   GIdRoute: typeof GIdRoute
   JoinCodeRoute: typeof JoinCodeRoute
   NoteIdRoute: typeof NoteIdRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   UUsernameRoute: typeof UUsernameRoute
+  WorkspaceIdRoute: typeof WorkspaceIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
@@ -550,11 +652,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund-policy': {
+      id: '/refund-policy'
+      path: '/refund-policy'
+      fullPath: '/refund-policy'
+      preLoaderRoute: typeof RefundPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign-in': {
       id: '/sign-in'
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms-of-service': {
+      id: '/terms-of-service'
+      path: '/terms-of-service'
+      fullPath: '/terms-of-service'
+      preLoaderRoute: typeof TermsOfServiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/events': {
@@ -669,6 +799,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pair/$code': {
       id: '/pair/$code'
       path: '/$code'
@@ -681,6 +818,13 @@ declare module '@tanstack/react-router' {
       path: '/u/$username'
       fullPath: '/u/$username'
       preLoaderRoute: typeof UUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspace/$id': {
+      id: '/workspace/$id'
+      path: '/workspace/$id'
+      fullPath: '/workspace/$id'
+      preLoaderRoute: typeof WorkspaceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/agents/': {
@@ -781,6 +925,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultTotpRouteImport
       parentRoute: typeof AppVaultRoute
     }
+    '/_app/workspaces/': {
+      id: '/_app/workspaces/'
+      path: '/workspaces'
+      fullPath: '/workspaces/'
+      preLoaderRoute: typeof AppWorkspacesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/workspaces/$projectId': {
+      id: '/_app/workspaces/$projectId'
+      path: '/workspaces/$projectId'
+      fullPath: '/workspaces/$projectId'
+      preLoaderRoute: typeof AppWorkspacesProjectIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -878,9 +1036,11 @@ interface AppRouteChildren {
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
   AppIdeaIdRoute: typeof AppIdeaIdRoute
+  AppWorkspacesProjectIdRoute: typeof AppWorkspacesProjectIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppAppIndexRoute: typeof AppAppIndexRoute
   AppIdeasIndexRoute: typeof AppIdeasIndexRoute
+  AppWorkspacesIndexRoute: typeof AppWorkspacesIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -895,9 +1055,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
   AppIdeaIdRoute: AppIdeaIdRoute,
+  AppWorkspacesProjectIdRoute: AppWorkspacesProjectIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppAppIndexRoute: AppAppIndexRoute,
   AppIdeasIndexRoute: AppIdeasIndexRoute,
+  AppWorkspacesIndexRoute: AppWorkspacesIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -918,7 +1080,11 @@ const rootRouteChildren: RootRouteChildren = {
   DocsRoute: DocsRoute,
   LoginRoute: LoginRoute,
   PairRoute: PairRouteWithChildren,
+  PricingRoute: PricingRoute,
+  PrivacyPolicyRoute: PrivacyPolicyRoute,
+  RefundPolicyRoute: RefundPolicyRoute,
   SignInRoute: SignInRoute,
+  TermsOfServiceRoute: TermsOfServiceRoute,
   ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
@@ -926,7 +1092,9 @@ const rootRouteChildren: RootRouteChildren = {
   GIdRoute: GIdRoute,
   JoinCodeRoute: JoinCodeRoute,
   NoteIdRoute: NoteIdRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   UUsernameRoute: UUsernameRoute,
+  WorkspaceIdRoute: WorkspaceIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }
