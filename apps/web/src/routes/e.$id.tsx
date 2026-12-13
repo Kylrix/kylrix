@@ -1,18 +1,27 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, Globe } from 'lucide-react'
+import { ObjectComments } from '../components/comments/ObjectComments'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
+import { listObjectComments } from '../server/comments'
 import { getPublicEvent } from '../server/events'
+import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/e/$id')({
   loader: async ({ params }) => {
-    const event = await getPublicEvent({ data: { id: params.id } })
-    return { event }
+    const [user, event] = await Promise.all([
+      getCurrentSession(),
+      getPublicEvent({ data: { id: params.id } }),
+    ])
+    const comments = event
+      ? await listObjectComments({ data: { targetType: 'event', targetId: event.id } })
+      : []
+    return { signedIn: Boolean(user), event, comments }
   },
   component: PublicEventPage,
 })
 
 function PublicEventPage() {
-  const { event } = Route.useLoaderData()
+  const { signedIn, event, comments } = Route.useLoaderData()
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -68,6 +77,15 @@ function PublicEventPage() {
               </div>
             )}
           </article>
+        )}
+
+        {event && (
+          <ObjectComments
+            targetType="event"
+            targetId={event.id}
+            signedIn={signedIn}
+            comments={comments}
+          />
         )}
       </main>
     </div>

@@ -1,12 +1,21 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Globe, Target } from 'lucide-react'
+import { ObjectComments } from '../components/comments/ObjectComments'
 import { formatDateLabel } from '../lib/format'
+import { listObjectComments } from '../server/comments'
 import { getPublicGoal } from '../server/goals'
+import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/g/$id')({
   loader: async ({ params }) => {
-    const goal = await getPublicGoal({ data: { id: params.id } })
-    return { goal }
+    const [user, goal] = await Promise.all([
+      getCurrentSession(),
+      getPublicGoal({ data: { id: params.id } }),
+    ])
+    const comments = goal
+      ? await listObjectComments({ data: { targetType: 'goal', targetId: goal.id } })
+      : []
+    return { signedIn: Boolean(user), goal, comments }
   },
   component: PublicGoalPage,
 })
@@ -19,7 +28,7 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 function PublicGoalPage() {
-  const { goal } = Route.useLoaderData()
+  const { signedIn, goal, comments } = Route.useLoaderData()
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -86,6 +95,15 @@ function PublicGoalPage() {
               </div>
             )}
           </article>
+        )}
+
+        {goal && (
+          <ObjectComments
+            targetType="goal"
+            targetId={goal.id}
+            signedIn={signedIn}
+            comments={comments}
+          />
         )}
       </main>
     </div>
