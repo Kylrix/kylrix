@@ -2,20 +2,31 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Bot, MessageSquare } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
+import { ObjectComments } from '../components/comments/ObjectComments'
 import { formatDateLabel, isCiphertext } from '../lib/format'
 import { getPublicAgentSession } from '../server/agents'
+import { listObjectComments } from '../server/comments'
+import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/agents/session/$id')({
   head: () => ({ meta: [{ title: 'Shared chat · Kylrix' }] }),
   loader: async ({ params }) => {
-    const session = await getPublicAgentSession({ data: { id: params.id } }).catch(() => null)
-    return { session }
+    const [user, session] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicAgentSession({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = session
+      ? await listObjectComments({
+          data: { targetType: 'agent_session', targetId: session.id },
+        }).catch(() => [])
+      : []
+    return { signedIn: Boolean(user), session, comments }
   },
   component: PublicAgentSessionPage,
 })
 
 function PublicAgentSessionPage() {
-  const { session } = Route.useLoaderData()
+  const { signedIn, session, comments } = Route.useLoaderData()
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -101,6 +112,13 @@ function PublicAgentSessionPage() {
             <p className="mt-6 text-xs leading-5 text-[var(--ob-text-subtle)]">
               Read-only view. Sign in to start your own chat with Kylrix.
             </p>
+
+            <ObjectComments
+              targetType="agent_session"
+              targetId={session.id}
+              signedIn={signedIn}
+              comments={comments}
+            />
           </>
         )}
       </main>
