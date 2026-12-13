@@ -205,6 +205,8 @@ const TOKEN_SCOPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'workspaces:read', label: 'Read workspaces' },
   { value: 'tags:read', label: 'Read tags' },
   { value: 'objects:read', label: 'Search everything' },
+  { value: 'agents:read', label: 'Read agent sessions' },
+  { value: 'agents:write', label: 'Write agent sessions' },
   { value: 'profile:read', label: 'Read profile' },
 ]
 

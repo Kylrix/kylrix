@@ -1,16 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
 import {
   ApiError,
+  apiCreateAgentSession,
   apiCreateEvent,
   apiCreateGoal,
   apiCreateIdea,
   apiDeleteGoal,
   apiDeleteIdea,
+  apiListAgentMessages,
+  apiListAgentSessions,
   apiListEvents,
   apiListGoals,
   apiListIdeas,
   apiListTags,
   apiListWorkspaces,
+  apiPostAgentMessage,
   apiProfile,
   apiSearch,
   apiUpdateGoal,
@@ -135,6 +139,30 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'DELETE') {
         requireScope(auth, 'goals', 'write')
         return json(await apiDeleteGoal(auth.userId, id))
+      }
+    }
+
+    if (resource === 'agents') {
+      const [, sub, agentId, leaf] = segments
+      if (sub === 'sessions' && !agentId) {
+        if (method === 'GET') {
+          requireScope(auth, 'agents', 'read')
+          return json(await apiListAgentSessions(auth.userId))
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(await apiCreateAgentSession(auth.userId, await bodyOf(request)), 201)
+        }
+      }
+      if (sub === 'sessions' && agentId && leaf === 'messages') {
+        if (method === 'GET') {
+          requireScope(auth, 'agents', 'read')
+          return json(await apiListAgentMessages(auth.userId, agentId))
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(await apiPostAgentMessage(auth.userId, agentId, await bodyOf(request)), 201)
+        }
       }
     }
 

@@ -126,6 +126,52 @@ export const listAgentMessages = createServerFn({ method: 'GET' })
       }))
   })
 
+export async function appendAgentMessage(
+  userId: string,
+  sessionId: string,
+  content: string,
+  source = 'kylrix-web',
+): Promise<{ id: string; createdAt: string }> {
+  const session = await ownSession(userId, sessionId)
+  if (!session) throw new Error('Session not found')
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+
+  await db.insert(agenticSessionMessages).values({
+    id,
+    sessionId,
+    userId,
+    role: 'user',
+    content,
+    source,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const history = parseHistory(session.chatHistory)
+  history.push({ role: 'user', content, at: now })
+  const trimmed = history.slice(-HISTORY_CAP)
+
+  const titleSeed = content.slice(0, 80)
+  const titleRows = await db
+    .select({ sessionTitle: agenticSessions.sessionTitle })
+    .from(agenticSessions)
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .limit(1)
+
+  await db
+    .update(agenticSessions)
+    .set({
+      chatHistory: JSON.stringify(trimmed),
+      updatedAt: now,
+      ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
+    })
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+
+  return { id, createdAt: now }
+}
+
 export const postAgentMessage = createServerFn({ method: 'POST' })
   .validator((input: { sessionId: string; content?: string }) => ({
     sessionId: String(input.sessionId),
@@ -137,44 +183,7 @@ export const postAgentMessage = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to post a message')
     if (!data.content) throw new Error('Write a message first')
-    const session = await ownSession(userId, data.sessionId)
-    if (!session) throw new Error('Session not found')
-
-    const now = new Date().toISOString()
-    const id = crypto.randomUUID()
-
-    await db.insert(agenticSessionMessages).values({
-      id,
-      sessionId: data.sessionId,
-      userId,
-      role: 'user',
-      content: data.content,
-      source: 'kylrix-web',
-      createdAt: now,
-      updatedAt: now,
-    })
-
-    const history = parseHistory(session.chatHistory)
-    history.push({ role: 'user', content: data.content, at: now })
-    const trimmed = history.slice(-HISTORY_CAP)
-
-    const titleSeed = data.content.slice(0, 80)
-    const titleRows = await db
-      .select({ sessionTitle: agenticSessions.sessionTitle })
-      .from(agenticSessions)
-      .where(and(eq(agenticSessions.id, data.sessionId), eq(agenticSessions.userId, userId)))
-      .limit(1)
-
-    await db
-      .update(agenticSessions)
-      .set({
-        chatHistory: JSON.stringify(trimmed),
-        updatedAt: now,
-        ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
-      })
-      .where(and(eq(agenticSessions.id, data.sessionId), eq(agenticSessions.userId, userId)))
-
-    return { id, createdAt: now }
+    return appendAgentMessage(userId, data.sessionId, data.content)
   })
 
 export const getAgentSession = createServerFn({ method: 'GET' })

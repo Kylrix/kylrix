@@ -1,6 +1,16 @@
 import { and, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { db } from './db/client'
-import { events, goals, ideas, user, workspaceObjects, workspaces } from './db/schema'
+import {
+  agenticSessionMessages,
+  agenticSessions,
+  events,
+  goals,
+  ideas,
+  user,
+  workspaceObjects,
+  workspaces,
+} from './db/schema'
+import { appendAgentMessage } from './agents'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 const LIST_LIMIT = 200
@@ -439,5 +449,80 @@ export async function apiSearch(userId: string, query: string) {
     ideas: ideaRows.map((row) => ({ id: row.id, title: row.title, summary: row.summary })),
     goals: goalRows.map((row) => ({ id: row.id, title: row.title, status: row.status })),
     events: eventRows.map((row) => ({ id: row.id, title: row.title, startTime: row.startTime })),
+  }
+}
+
+export async function apiListAgentSessions(userId: string) {
+  const rows = await db
+    .select()
+    .from(agenticSessions)
+    .where(eq(agenticSessions.userId, userId))
+    .orderBy(desc(agenticSessions.updatedAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.sessionTitle ?? '',
+    harness: row.harness,
+    status: row.status,
+    isPinned: Boolean(row.isPinned),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+}
+
+export async function apiCreateAgentSession(userId: string, body: Record<string, unknown>) {
+  const title = str(body.title, 120).trim() || 'New session'
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(agenticSessions).values({
+    id,
+    userId,
+    chatHistory: '[]',
+    sessionTitle: title,
+    harness: str(body.harness, 40) || 'api',
+    status: 'active',
+    isPinned: false,
+    isWorkspace: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  return { id, title, createdAt: now }
+}
+
+export async function apiListAgentMessages(userId: string, sessionId: string) {
+  const sessions = await db
+    .select({ id: agenticSessions.id })
+    .from(agenticSessions)
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .limit(1)
+  if (sessions.length === 0) throw new ApiError(404, 'Session not found')
+  const rows = await db
+    .select()
+    .from(agenticSessionMessages)
+    .where(eq(agenticSessionMessages.sessionId, sessionId))
+    .orderBy(agenticSessionMessages.createdAt)
+    .limit(500)
+  return rows.map((row) => ({
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    source: row.source,
+    author: row.author,
+    createdAt: row.createdAt,
+  }))
+}
+
+export async function apiPostAgentMessage(
+  userId: string,
+  sessionId: string,
+  body: Record<string, unknown>,
+) {
+  const content = str(body.content)
+  if (!content.trim()) throw new ApiError(400, 'Write a message first')
+  try {
+    return await appendAgentMessage(userId, sessionId, content, 'api')
+  } catch {
+    throw new ApiError(404, 'Session not found')
   }
 }
