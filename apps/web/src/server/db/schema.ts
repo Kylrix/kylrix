@@ -505,6 +505,36 @@ export const billingTransactions = sqliteTable(
   (table) => [index('billing_transactions_user_idx').on(table.userId)],
 )
 
+export const userSettings = sqliteTable('user_settings', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().unique(),
+  preferences: text('preferences'),
+  securityFlags: text('security_flags'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  theme: text('theme'),
+  currency: text('currency'),
+  language: text('language'),
+  autoLock: integer('auto_lock').default(0),
+  clipboardTimeout: integer('clipboard_timeout').default(30),
+  metadata: text('metadata'),
+  locale: text('locale'),
+  notifications: text('notifications'),
+  securityPreferences: text('security_preferences'),
+})
+
+export const billingWebhookLogs = sqliteTable('billing_webhook_logs', {
+  id: text('id').primaryKey(),
+  paymentId: text('payment_id'),
+  provider: text('provider').default('blockbee'),
+  payload: text('payload').notNull(),
+  headers: text('headers'),
+  status: text('status').default('processed'),
+  errorMessage: text('error_message'),
+  metadata: text('metadata'),
+  createdAt: text('created_at'),
+})
+
 export const verification = sqliteTable(
   'verification',
   {

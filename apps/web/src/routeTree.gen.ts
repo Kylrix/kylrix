@@ -34,6 +34,7 @@ import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
+import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
 import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
 import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
@@ -75,6 +76,7 @@ import { Route as AgentsChatIdRouteImport } from './routes/agents.chat.$id'
 import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
+import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
@@ -205,6 +207,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
 const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
   id: '/billing/checkout',
   path: '/billing/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingNotifyRoute = BillingNotifyRouteImport.update({
+  id: '/billing/notify',
+  path: '/billing/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingSuccessRoute = BillingSuccessRouteImport.update({
@@ -412,6 +419,11 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   path: '/api/v1/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingBachsNotifyRoute = BillingBachsNotifyRouteImport.update({
+  id: '/billing/bachs/notify',
+  path: '/billing/bachs/notify',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VaultIdSplatRoute = VaultIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -458,6 +470,7 @@ export interface FileRoutesByFullPath {
   '/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
@@ -491,6 +504,7 @@ export interface FileRoutesByFullPath {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -525,6 +539,7 @@ export interface FileRoutesByTo {
   '/trash': typeof AppTrashRoute
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
@@ -558,6 +573,7 @@ export interface FileRoutesByTo {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -598,6 +614,7 @@ export interface FileRoutesById {
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
@@ -631,6 +648,7 @@ export interface FileRoutesById {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -671,6 +689,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/api/mcp'
     | '/billing/checkout'
+    | '/billing/notify'
     | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
@@ -704,6 +723,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
+    | '/billing/bachs/notify'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -738,6 +758,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/api/mcp'
     | '/billing/checkout'
+    | '/billing/notify'
     | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
@@ -771,6 +792,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
+    | '/billing/bachs/notify'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -810,6 +832,7 @@ export interface FileRouteTypes {
     | '/_app/vault'
     | '/api/mcp'
     | '/billing/checkout'
+    | '/billing/notify'
     | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
@@ -843,6 +866,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/v1/$'
+    | '/billing/bachs/notify'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -874,6 +898,7 @@ export interface RootRouteChildren {
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiMcpRoute: typeof ApiMcpRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
+  BillingNotifyRoute: typeof BillingNotifyRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
   ConnectDiscordRoute: typeof ConnectDiscordRoute
   ConnectTelegramRoute: typeof ConnectTelegramRoute
@@ -894,6 +919,7 @@ export interface RootRouteChildren {
   AgentsSessionIdRoute: typeof AgentsSessionIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
+  BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
 }
 
@@ -1072,6 +1098,13 @@ declare module '@tanstack/react-router' {
       path: '/billing/checkout'
       fullPath: '/billing/checkout'
       preLoaderRoute: typeof BillingCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing/notify': {
+      id: '/billing/notify'
+      path: '/billing/notify'
+      fullPath: '/billing/notify'
+      preLoaderRoute: typeof BillingNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing/success': {
@@ -1361,6 +1394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing/bachs/notify': {
+      id: '/billing/bachs/notify'
+      path: '/billing/bachs/notify'
+      fullPath: '/billing/bachs/notify'
+      preLoaderRoute: typeof BillingBachsNotifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/vault/$id/$': {
       id: '/vault/$id/$'
       path: '/$'
@@ -1598,6 +1638,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiMcpRoute: ApiMcpRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
+  BillingNotifyRoute: BillingNotifyRoute,
   BillingSuccessRoute: BillingSuccessRoute,
   ConnectDiscordRoute: ConnectDiscordRoute,
   ConnectTelegramRoute: ConnectTelegramRoute,
@@ -1618,6 +1659,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsSessionIdRoute: AgentsSessionIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
+  BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport
