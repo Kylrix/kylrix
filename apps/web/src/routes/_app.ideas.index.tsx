@@ -12,7 +12,7 @@ import { readCache, writeCache } from '../lib/offline/store'
 import { useOnlineTick } from '../lib/offline/online'
 import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
-import { createIdea, deleteIdea, listIdeas } from '../server/ideas'
+import { createIdea, deleteIdea, listIdeas, updateIdea } from '../server/ideas'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
@@ -28,7 +28,7 @@ export const Route = createFileRoute('/_app/ideas/')({
   component: IdeasPage,
 })
 
-type IdeaView = Idea & { localOnly?: boolean; cachedOnly?: boolean }
+type IdeaView = Idea & { localOnly?: boolean; cachedOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 function IdeasPage() {
   const { signedIn, ideas, offline } = Route.useLoaderData()
@@ -75,9 +75,21 @@ function IdeasPage() {
       const pushed: string[] = []
       try {
         for (const idea of localIdeas) {
-          await createIdea({
-            data: { title: idea.title, content: idea.content, workspaceId: active?.id ?? null },
-          })
+          if (idea.pendingAction === 'update') {
+            await updateIdea({
+              data: {
+                id: idea.id,
+                title: idea.title,
+                content: idea.content,
+                tags: idea.tags,
+                isPinned: idea.isPinned,
+              },
+            })
+          } else {
+            await createIdea({
+              data: { title: idea.title, content: idea.content, workspaceId: active?.id ?? null },
+            })
+          }
           await deleteLocalIdea(idea.id)
           pushed.push(idea.id)
         }
@@ -94,16 +106,17 @@ function IdeasPage() {
   }, [signedIn, localIdeas, active, router, onlineTick])
 
   const allIdeas = useMemo<IdeaView[]>(() => {
+    const localById = new Map(localIdeas.map((row) => [row.id, row]))
     const seen = new Set<string>()
     const merged: IdeaView[] = []
     for (const idea of ideas) {
       seen.add(idea.id)
-      merged.push(idea)
+      merged.push(localById.get(idea.id) ?? idea)
     }
     for (const idea of cachedIdeas) {
       if (seen.has(idea.id)) continue
       seen.add(idea.id)
-      merged.push({ ...idea, cachedOnly: true })
+      merged.push(localById.get(idea.id) ?? { ...idea, cachedOnly: true })
     }
     for (const idea of localIdeas) {
       if (seen.has(idea.id)) continue
@@ -320,7 +333,7 @@ function IdeaCard({
     ? 'Unlock in a Kylrix app to read this idea.'
     : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 180)
   const updated = formatRelativeTime(idea.updatedAt)
-  const readOnly = Boolean(idea.localOnly)
+  const readOnly = Boolean(idea.localOnly) && idea.pendingAction !== 'update'
 
   return (
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
@@ -341,7 +354,7 @@ function IdeaCard({
         <div className="flex items-center gap-1">
           {idea.localOnly && (
             <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-              On this device
+              {idea.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
             </span>
           )}
           {idea.cachedOnly && (

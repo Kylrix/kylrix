@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Globe, Lock, Pin, Trash2 } from 'lucide-react'
+import { ArrowLeft, CloudOff, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
@@ -9,6 +9,14 @@ import { getCurrentSession } from '../server/session'
 import type { Idea } from '../server/ideas'
 import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
 import { readCache } from '../lib/offline/store'
+import {
+  buildPendingIdeaUpdate,
+  deleteLocalIdea,
+  getLocalIdea,
+  saveLocalIdea,
+} from '../lib/offline/idea-store'
+import type { LocalIdea } from '../lib/offline/idea-store'
+import { useOnlineTick } from '../lib/offline/online'
 
 export const Route = createFileRoute('/_app/idea/$id')({
   loader: async ({ params }) => {
@@ -38,6 +46,9 @@ function IdeaDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
+  const [pendingIdea, setPendingIdea] = useState<LocalIdea | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     setTitle(idea?.title ?? '')
@@ -46,14 +57,66 @@ function IdeaDetailPage() {
 
   useEffect(() => {
     if (!offline) return
-    let cancelled = false
-    void readCache<Idea>('ideas').then((rows) => {
-      if (!cancelled) setCachedIdea(rows.find((row) => row.id === id) ?? null)
-    })
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalIdea(id)
+      if (state.cancelled) return
+      if (local) {
+        setCachedIdea(local)
+        return
+      }
+      const rows = await readCache<Idea>('ideas')
+      setCachedIdea(rows.find((row) => row.id === id) ?? null)
+    })()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [offline, id])
+
+  useEffect(() => {
+    if (offline) return
+    const state = { cancelled: false }
+    void getLocalIdea(id).then((local) => {
+      if (state.cancelled || !local) return
+      setPendingIdea(local)
+      setTitle(local.title)
+      setContent(local.content)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline, id])
+
+  useEffect(() => {
+    if (offline || !signedIn || syncing.current) return
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalIdea(id)
+      if (!local || state.cancelled) return
+      syncing.current = true
+      try {
+        await updateIdea({
+          data: {
+            id: local.id,
+            title: local.title,
+            content: local.content,
+            tags: local.tags,
+            isPinned: local.isPinned,
+          },
+        })
+        await deleteLocalIdea(id)
+        setPendingIdea(null)
+        await router.invalidate()
+      } catch {
+        // Stays queued for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [onlineTick, offline, signedIn, id, router])
 
   if (offline) {
     if (!cachedIdea) {
@@ -137,8 +200,9 @@ function IdeaDetailPage() {
     )
   }
 
-  const locked = idea.isEncrypted || idea.isLocked
-  const dirty = !locked && (title !== idea.title || content !== idea.content)
+  const current = pendingIdea ?? idea
+  const locked = current.isEncrypted || current.isLocked
+  const dirty = !locked && (title !== current.title || content !== current.content)
 
   const save = async () => {
     if (busy || !dirty) return
@@ -146,10 +210,15 @@ function IdeaDetailPage() {
     setError(null)
     try {
       await updateIdea({ data: { id, title, content } })
+      await deleteLocalIdea(id)
+      setPendingIdea(null)
       await router.invalidate()
       setSavedAt(new Date().toISOString())
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the idea')
+    } catch {
+      const local = buildPendingIdeaUpdate(current, { title, content })
+      await saveLocalIdea(local)
+      setPendingIdea(local)
+      setSavedAt(new Date().toISOString())
     } finally {
       setBusy(false)
     }
@@ -159,8 +228,14 @@ function IdeaDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      await updateIdea({ data: { id, isPinned: !idea.isPinned } })
+      await updateIdea({ data: { id, isPinned: !current.isPinned } })
+      await deleteLocalIdea(id)
+      setPendingIdea(null)
       await router.invalidate()
+    } catch {
+      const local = buildPendingIdeaUpdate(current, { isPinned: !current.isPinned })
+      await saveLocalIdea(local)
+      setPendingIdea(local)
     } finally {
       setBusy(false)
     }
@@ -171,7 +246,13 @@ function IdeaDetailPage() {
     setBusy(true)
     try {
       await updateIdea({ data: { id, tags: next } })
+      await deleteLocalIdea(id)
+      setPendingIdea(null)
       await router.invalidate()
+    } catch {
+      const local = buildPendingIdeaUpdate(current, { tags: next })
+      await saveLocalIdea(local)
+      setPendingIdea(local)
     } finally {
       setBusy(false)
     }
@@ -180,20 +261,26 @@ function IdeaDetailPage() {
   const addTag = () => {
     const tag = tagDraft.trim().toLowerCase()
     if (!tag) return
-    if (idea.tags.includes(tag)) {
+    if (current.tags.includes(tag)) {
       setTagDraft('')
       return
     }
     setTagDraft('')
-    void setTags([...idea.tags, tag])
+    void setTags([...current.tags, tag])
   }
 
   const toggleShare = async () => {
     if (busy || locked) return
     setBusy(true)
     try {
-      await updateIdea({ data: { id, isPublic: !idea.isPublic } })
+      await updateIdea({ data: { id, isPublic: !current.isPublic } })
+      await deleteLocalIdea(id)
+      setPendingIdea(null)
       await router.invalidate()
+    } catch {
+      const local = buildPendingIdeaUpdate(current, { isPublic: !current.isPublic })
+      await saveLocalIdea(local)
+      setPendingIdea(local)
     } finally {
       setBusy(false)
     }
@@ -202,10 +289,14 @@ function IdeaDetailPage() {
   const remove = async () => {
     if (busy) return
     setBusy(true)
+    setError(null)
     try {
       await deleteIdea({ data: { id } })
+      await deleteLocalIdea(id)
       await router.invalidate()
       await navigate({ to: '/ideas' })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not move the idea to trash')
     } finally {
       setBusy(false)
     }
@@ -226,11 +317,11 @@ function IdeaDetailPage() {
             type="button"
             onClick={toggleShare}
             disabled={busy || locked}
-            aria-pressed={idea.isPublic}
-            aria-label={idea.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
-            title={idea.isPublic ? 'Public link is on' : 'Share publicly'}
+            aria-pressed={current.isPublic}
+            aria-label={current.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+            title={current.isPublic ? 'Public link is on' : 'Share publicly'}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
-              idea.isPublic
+              current.isPublic
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
                 : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
             }`}
@@ -241,10 +332,10 @@ function IdeaDetailPage() {
             type="button"
             onClick={togglePin}
             disabled={busy}
-            aria-pressed={idea.isPinned}
-            aria-label={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
+            aria-pressed={current.isPinned}
+            aria-label={current.isPinned ? 'Unpin idea' : 'Pin idea'}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
-              idea.isPinned
+              current.isPinned
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
                 : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
             }`}
@@ -275,7 +366,14 @@ function IdeaDetailPage() {
         </div>
       </div>
 
-      {idea.isPublic && !locked && (
+      {pendingIdea && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-xs text-[var(--ob-text-muted)]">
+          <CloudOff size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Saved on this device. It syncs automatically when you reconnect.</span>
+        </div>
+      )}
+
+      {current.isPublic && !locked && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
             <Globe size={13} className="text-[var(--ob-primary)]" />
@@ -326,7 +424,7 @@ function IdeaDetailPage() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              {idea.tags.map((tag) => (
+              {current.tags.map((tag) => (
                 <span
                   key={tag}
                   className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
@@ -334,7 +432,7 @@ function IdeaDetailPage() {
                   {tag}
                   <button
                     type="button"
-                    onClick={() => void setTags(idea.tags.filter((item) => item !== tag))}
+                    onClick={() => void setTags(current.tags.filter((item) => item !== tag))}
                     aria-label={`Remove tag ${tag}`}
                     className="text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-danger)]"
                   >
@@ -357,13 +455,15 @@ function IdeaDetailPage() {
                 className="w-20 rounded-full border border-dashed border-[var(--ob-border)] bg-transparent px-2 py-0.5 text-[10px] text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
               />
               <span className="text-[11px] text-[var(--ob-text-subtle)]">
-                Updated {formatRelativeTime(idea.updatedAt)}
-                {idea.createdAt && ` · Created ${formatDateLabel(idea.createdAt)}`}
+                Updated {formatRelativeTime(current.updatedAt)}
+                {current.createdAt && ` · Created ${formatDateLabel(current.createdAt)}`}
               </span>
             </div>
             <div className="flex items-center gap-2">
               {savedAt && !dirty && (
-                <span className="text-xs text-[var(--ob-success)]">Saved</span>
+                <span className="text-xs text-[var(--ob-success)]">
+                  {pendingIdea ? 'Saved on this device' : 'Saved'}
+                </span>
               )}
               <button
                 type="button"

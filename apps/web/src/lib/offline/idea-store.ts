@@ -1,13 +1,21 @@
 import type { Idea } from '../../server/ideas'
 import { createLocalStore } from './store'
 
-export type LocalIdea = Idea & { localOnly: true }
+export type LocalIdea = Idea & {
+  localOnly: true
+  pendingAction?: 'create' | 'update'
+}
 
 const store = createLocalStore<LocalIdea>('ideas')
 
 export async function listLocalIdeas(): Promise<LocalIdea[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+}
+
+export async function getLocalIdea(id: string): Promise<LocalIdea | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalIdea(idea: LocalIdea): Promise<void> {
@@ -39,5 +47,19 @@ export function buildLocalIdea(input: { title?: string; content?: string; worksp
     createdAt: now,
     updatedAt: now,
     localOnly: true,
+    pendingAction: 'create',
+  }
+}
+
+export function buildPendingIdeaUpdate(
+  idea: Idea,
+  patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>,
+): LocalIdea {
+  return {
+    ...idea,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingAction: 'update',
   }
 }
