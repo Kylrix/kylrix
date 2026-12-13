@@ -66,7 +66,7 @@ function EventsPage() {
   }, [signedIn, events])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     let cancelled = false
     void readCache<EventItem>('events').then((rows) => {
       if (!cancelled) setCachedEvents(rows)
@@ -74,7 +74,7 @@ function EventsPage() {
     return () => {
       cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (!signedIn || localEvents.length === 0 || syncing.current) return
@@ -156,10 +156,10 @@ function EventsPage() {
 
   const scoped = useMemo(
     () =>
-      offline
+      offline || !signedIn
         ? allEvents
         : allEvents.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
-    [allEvents, active, offline],
+    [allEvents, active, offline, signedIn],
   )
 
   const groups = useMemo(() => {

@@ -109,7 +109,7 @@ function TrashPage() {
   }, [signedIn, offline, items])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     const state = { cancelled: false }
     void readCache<TrashItem>('trash').then((rows) => {
       if (!state.cancelled) setCachedItems(rows)
@@ -117,7 +117,7 @@ function TrashPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -131,7 +131,7 @@ function TrashPage() {
 
   const source = useMemo<TrashView[]>(() => {
     const merged = new Map<string, TrashView>()
-    const base = signedIn && !offline ? items : offline ? cachedItems : []
+    const base = signedIn && !offline ? items : cachedItems
     for (const item of base) merged.set(`${item.kind}-${item.id}`, item)
     for (const item of localItems) merged.set(`${item.kind}-${item.id}`, item)
     return Array.from(merged.values()).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))

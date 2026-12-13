@@ -74,7 +74,7 @@ function FlowsPage() {
   }, [signedIn, offline, flows])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     const state = { cancelled: false }
     void readCache<Flow>('flows').then((rows) => {
       if (!state.cancelled) setCachedFlows(rows)
@@ -82,7 +82,7 @@ function FlowsPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (offline || !signedIn || localFlows.length === 0 || syncing.current) return

@@ -83,7 +83,7 @@ function GoalsPage() {
   }, [signedIn, goals])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     let cancelled = false
     void readCache<Goal>('goals').then((rows) => {
       if (!cancelled) setCachedGoals(rows)
@@ -91,7 +91,7 @@ function GoalsPage() {
     return () => {
       cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (!signedIn || localGoals.length === 0 || syncing.current) return
@@ -171,10 +171,10 @@ function GoalsPage() {
 
   const scoped = useMemo(
     () =>
-      offline
+      offline || !signedIn
         ? allGoals
         : allGoals.filter((goal) => (active ? goal.workspaceId === active.id : !goal.workspaceId)),
-    [allGoals, active, offline],
+    [allGoals, active, offline, signedIn],
   )
 
   const visible = useMemo(

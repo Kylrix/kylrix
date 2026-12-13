@@ -72,7 +72,7 @@ function FormsPage() {
   }, [signedIn, forms])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     let cancelled = false
     void readCache<Form>('forms').then((rows) => {
       if (!cancelled) setCachedForms(rows)
@@ -80,7 +80,7 @@ function FormsPage() {
     return () => {
       cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (!signedIn || localForms.length === 0 || syncing.current) return
@@ -159,10 +159,10 @@ function FormsPage() {
 
   const scoped = useMemo(
     () =>
-      offline
+      offline || !signedIn
         ? allForms
         : allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
-    [allForms, active, offline],
+    [allForms, active, offline, signedIn],
   )
 
   const remove = async (form: FormView) => {

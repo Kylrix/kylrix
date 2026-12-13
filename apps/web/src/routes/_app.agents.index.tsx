@@ -72,7 +72,7 @@ function AgentSessionsPage() {
   }, [signedIn, offline, sessions])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     const state = { cancelled: false }
     void readCache<AgentSession>('agent-sessions').then((rows) => {
       if (!state.cancelled) setCachedSessions(rows)
@@ -80,7 +80,7 @@ function AgentSessionsPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (offline || !signedIn || localSessions.length === 0 || syncing.current) return
@@ -116,7 +116,7 @@ function AgentSessionsPage() {
   }, [offline, signedIn, localSessions, router, onlineTick])
 
   const allSessions = useMemo<SessionView[]>(() => {
-    const source = offline ? cachedSessions : sessions
+    const source = offline || !signedIn ? cachedSessions : sessions
     const localById = new Map(localSessions.map((row) => [row.id, row]))
     const deletedIds = new Set(
       localSessions.filter((row) => row.pendingDelete).map((row) => row.id),
@@ -134,7 +134,7 @@ function AgentSessionsPage() {
       merged.push(session)
     }
     return merged
-  }, [offline, cachedSessions, sessions, localSessions])
+  }, [offline, signedIn, cachedSessions, sessions, localSessions])
 
   const refreshLocal = async () => {
     setLocalSessions(await listLocalAgentSessions())

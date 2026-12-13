@@ -64,7 +64,7 @@ function IdeasPage() {
   }, [signedIn, ideas])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     let cancelled = false
     void readCache<Idea>('ideas').then((rows) => {
       if (!cancelled) setCachedIdeas(rows)
@@ -72,7 +72,7 @@ function IdeasPage() {
     return () => {
       cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   useEffect(() => {
     if (!signedIn || localIdeas.length === 0 || syncing.current) return

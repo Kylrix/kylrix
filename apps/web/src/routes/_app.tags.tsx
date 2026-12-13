@@ -68,7 +68,7 @@ function TagsPage() {
   }, [])
 
   useEffect(() => {
-    if (!offline) return
+    if (signedIn && !offline) return
     const state = { cancelled: false }
     void readCache<TagSummary>('tags').then((rows) => {
       if (!state.cancelled) setCachedTags(rows)
@@ -76,12 +76,12 @@ function TagsPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline])
+  }, [offline, signedIn])
 
   const source = (() => {
     if (signedIn && !offline) return tags
     const merged = new Map<string, TagSummary>()
-    for (const row of offline ? cachedTags : []) merged.set(row.tag, { ...row })
+    for (const row of cachedTags) merged.set(row.tag, { ...row })
     for (const row of localTags) {
       const existing = merged.get(row.tag)
       merged.set(row.tag, {
