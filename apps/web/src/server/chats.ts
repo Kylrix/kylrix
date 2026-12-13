@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { conversationMembers, conversations, messages } from './db/schema'
+import { createNotification } from './notifications'
 
 export type Conversation = {
   id: string
@@ -203,6 +204,39 @@ export const sendChatMessage = createServerFn({ method: 'POST' })
         updatedAt: now,
       })
       .where(eq(conversations.id, data.conversationId))
+
+    try {
+      const [session, targets, conversation] = await Promise.all([
+        auth.api.getSession({ headers: getRequestHeaders() }),
+        db
+          .select({ userId: conversationMembers.userId })
+          .from(conversationMembers)
+          .where(eq(conversationMembers.conversationId, data.conversationId)),
+        db
+          .select({ title: conversations.title, name: conversations.name })
+          .from(conversations)
+          .where(eq(conversations.id, data.conversationId))
+          .limit(1),
+      ])
+      const senderName = session?.user.name ?? 'Someone'
+      const label = conversation.at(0)?.title || conversation.at(0)?.name || 'Chat'
+      await Promise.all(
+        targets
+          .filter((member) => member.userId !== userId)
+          .map((member) =>
+            createNotification({
+              userId: member.userId,
+              originatorId: userId,
+              title: `New message from ${senderName}`,
+              body: `${label}: ${data.content.slice(0, 120)}`,
+              type: 'chat',
+              pointer: `chat:${data.conversationId}`,
+            }),
+          ),
+      )
+    } catch {
+      // notifications are best-effort
+    }
 
     return { id, createdAt: now }
   })

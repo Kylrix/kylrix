@@ -46,6 +46,7 @@ function InboxPage() {
     if (kind === 'note') await navigate({ to: '/idea/$id', params: { id } })
     else if (kind === 'goal') await navigate({ to: '/goals/$id', params: { id } })
     else if (kind === 'event') await navigate({ to: '/events/$id', params: { id } })
+    else if (kind === 'chat') await navigate({ to: '/chats/$id', params: { id } })
     else if (kind === 'workspace') await navigate({ to: '/settings' })
   }
 
