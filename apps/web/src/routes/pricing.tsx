@@ -80,7 +80,10 @@ function PricingPage() {
       openLogin()
       return
     }
-    void navigate({ to: '/settings' })
+    void navigate({
+      to: '/billing/checkout',
+      search: { planId: `${plan.ledgerKey}_MONTH`, months: '1', method: 'CRYPTO' },
+    })
   }
 
   return (
@@ -208,7 +211,7 @@ function PricingPage() {
             <ul className="flex flex-col gap-2 text-xs leading-5 text-[var(--ob-text-muted)]">
               <li>
                 <span className="font-semibold text-[var(--ob-text-strong)]">Card:</span> Visa and
-                Mastercard, processed by Kelviq as merchant of record.
+                Mastercard, securely processed by Bachs.
               </li>
               <li>
                 <span className="font-semibold text-[var(--ob-text-strong)]">Crypto:</span> BTC, ETH,

@@ -33,6 +33,8 @@ import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
+import { Route as BillingSuccessRouteImport } from './routes/billing.success'
 import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
 import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
 import { Route as DocsSplatRouteImport } from './routes/docs.$'
@@ -198,6 +200,16 @@ const AppVaultRoute = AppVaultRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
+  id: '/billing/checkout',
+  path: '/billing/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingSuccessRoute = BillingSuccessRouteImport.update({
+  id: '/billing/success',
+  path: '/billing/success',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectDiscordRoute = ConnectDiscordRouteImport.update({
@@ -445,6 +457,8 @@ export interface FileRoutesByFullPath {
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -510,6 +524,8 @@ export interface FileRoutesByTo {
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -581,6 +597,8 @@ export interface FileRoutesById {
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/success': typeof BillingSuccessRoute
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -652,6 +670,8 @@ export interface FileRouteTypes {
     | '/trash'
     | '/vault'
     | '/api/mcp'
+    | '/billing/checkout'
+    | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -717,6 +737,8 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/api/mcp'
+    | '/billing/checkout'
+    | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -787,6 +809,8 @@ export interface FileRouteTypes {
     | '/_app/trash'
     | '/_app/vault'
     | '/api/mcp'
+    | '/billing/checkout'
+    | '/billing/success'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -849,6 +873,8 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  BillingCheckoutRoute: typeof BillingCheckoutRoute
+  BillingSuccessRoute: typeof BillingSuccessRoute
   ConnectDiscordRoute: typeof ConnectDiscordRoute
   ConnectTelegramRoute: typeof ConnectTelegramRoute
   EIdRoute: typeof EIdRoute
@@ -1039,6 +1065,20 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing/checkout': {
+      id: '/billing/checkout'
+      path: '/billing/checkout'
+      fullPath: '/billing/checkout'
+      preLoaderRoute: typeof BillingCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing/success': {
+      id: '/billing/success'
+      path: '/billing/success'
+      fullPath: '/billing/success'
+      preLoaderRoute: typeof BillingSuccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect/discord': {
@@ -1557,6 +1597,8 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiMcpRoute: ApiMcpRoute,
+  BillingCheckoutRoute: BillingCheckoutRoute,
+  BillingSuccessRoute: BillingSuccessRoute,
   ConnectDiscordRoute: ConnectDiscordRoute,
   ConnectTelegramRoute: ConnectTelegramRoute,
   EIdRoute: EIdRoute,

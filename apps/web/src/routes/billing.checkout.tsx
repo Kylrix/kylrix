@@ -1,0 +1,307 @@
+import { useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowLeft, Bitcoin, Check, CreditCard, Loader2, ShieldCheck } from 'lucide-react'
+import { Logo } from '../components/brand/Logo'
+import { SignInButton } from '../components/auth/SignInButton'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
+import { getBillingOptions, startCheckout } from '../server/billing/checkout'
+import { getCurrentSession } from '../server/session'
+
+type PaymentMethodId = 'CRYPTO' | 'CARD'
+
+export const Route = createFileRoute('/billing/checkout')({
+  head: () => ({ meta: [{ title: 'Checkout · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    planId: typeof search.planId === 'string' ? search.planId : undefined,
+    months: typeof search.months === 'string' ? search.months : undefined,
+    method:
+      typeof search.method === 'string'
+        ? search.method
+        : typeof search.paymentMethod === 'string'
+          ? search.paymentMethod
+          : undefined,
+    giftRecipientId: typeof search.giftRecipientId === 'string' ? search.giftRecipientId : undefined,
+    giftRecipientName:
+      typeof search.giftRecipientName === 'string' ? search.giftRecipientName : undefined,
+    giftMessage: typeof search.giftMessage === 'string' ? search.giftMessage : undefined,
+  }),
+  loader: async () => {
+    const [user, options] = await Promise.all([getCurrentSession(), getBillingOptions()])
+    return { user, options }
+  },
+  component: BillingCheckoutPage,
+})
+
+function ledgerFromPlanId(planId: string | undefined): string {
+  return (planId ?? 'PRO')
+    .toUpperCase()
+    .replace(/_MONTH$/, '')
+    .replace(/_YEAR$/, '')
+}
+
+function priceFor(priceUsd: number, months: number, method: PaymentMethodId): number {
+  const yearlyUnits = method === 'CARD' ? 10.5 : 10
+  if (months >= 12) {
+    const years = Math.floor(months / 12)
+    const remaining = months % 12
+    return (
+      Math.round((years * yearlyUnits * priceUsd + remaining * priceUsd) * 100) / 100
+    )
+  }
+  return Math.round(priceUsd * Math.max(1, months) * 100) / 100
+}
+
+function BillingCheckoutPage() {
+  const { user, options } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { open: openLogin } = useLoginDrawer()
+
+  const requestedMethod = search.method === 'CARD' ? 'CARD' : search.method === 'CRYPTO' ? 'CRYPTO' : null
+  const availableMethods = options.methods.map((method) => method.id)
+  const initialMethod: PaymentMethodId | null =
+    requestedMethod && availableMethods.includes(requestedMethod)
+      ? requestedMethod
+      : availableMethods[0] ?? null
+
+  const requestedMonths = Number.parseInt(search.months ?? '', 10)
+  const [months, setMonths] = useState<number>(requestedMonths >= 12 ? 12 : 1)
+  const [method, setMethod] = useState<PaymentMethodId | null>(initialMethod)
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+
+  const ledgerKey = ledgerFromPlanId(search.planId)
+  const plan =
+    options.plans.find((entry) => entry.ledgerKey === ledgerKey && entry.priceUsd > 0) ??
+    options.plans.find((entry) => entry.priceUsd > 0)
+
+  if (!options.enabled || !plan) {
+    return (
+      <BillingShell>
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
+          <h1 className="text-lg font-semibold text-[var(--ob-text-strong)]">
+            Checkout isn&apos;t available here
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            This deployment doesn&apos;t sell plans. Everything in the free tier still works.
+          </p>
+          <Link
+            to="/pricing"
+            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+          >
+            Back to pricing
+          </Link>
+        </div>
+      </BillingShell>
+    )
+  }
+
+  if (!user) {
+    return (
+      <BillingShell>
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-[var(--ob-primary)]">
+            <ShieldCheck size={24} />
+          </div>
+          <h1 className="mt-4 text-lg font-semibold text-[var(--ob-text-strong)]">
+            Sign in to continue checkout
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            Plans are tied to your account so they follow you across devices. Your local work stays
+            on this device either way.
+          </p>
+          <SignInButton
+            label="Sign in to continue"
+            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+          />
+          <Link
+            to="/pricing"
+            className="mt-3 inline-block text-[11px] text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]"
+          >
+            Back to pricing
+          </Link>
+        </div>
+      </BillingShell>
+    )
+  }
+
+  const onContinue = async () => {
+    if (!method || starting) return
+    setStarting(true)
+    setError(null)
+    try {
+      const result = await startCheckout({
+        data: {
+          planId: `${plan.ledgerKey}_${months >= 12 ? 'YEAR' : 'MONTH'}`,
+          method,
+          months,
+          countryCode: 'US',
+          giftRecipientId: search.giftRecipientId ?? null,
+          giftRecipientName: search.giftRecipientName ?? null,
+          giftMessage: search.giftMessage ?? null,
+        },
+      })
+      if (result.ok) {
+        window.location.assign(result.url)
+        return
+      }
+      if (result.authRequired) {
+        openLogin()
+      }
+      setError(result.error)
+    } catch {
+      setError('Could not reach the payment provider. Please try again.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const total = method ? priceFor(plan.priceUsd, months, method) : plan.priceUsd * months
+
+  return (
+    <BillingShell>
+      <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 sm:p-8">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+              {search.giftRecipientId ? 'Gift checkout' : 'Checkout'}
+            </p>
+            <h1 className="mt-2 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+              {plan.name} plan
+            </h1>
+            <p className="mt-1 text-xs text-[var(--ob-text-muted)]">{plan.description}</p>
+          </div>
+          <span className="rounded-full border border-[var(--ob-border)] px-3 py-1 text-[11px] font-medium text-[var(--ob-text-muted)]">
+            ${plan.priceUsd}/mo
+          </span>
+        </div>
+
+        {search.giftRecipientId && (
+          <p className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
+            This is a gift for {search.giftRecipientName || search.giftRecipientId}.
+            {search.giftMessage ? ` Message: “${search.giftMessage}”` : ''}
+          </p>
+        )}
+
+        <div className="mt-6 space-y-5">
+          <div>
+            <p className="mb-2 text-xs font-semibold text-[var(--ob-text-strong)]">Billing period</p>
+            <div className="grid grid-cols-2 gap-2">
+              {[1, 12].map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setMonths(option)}
+                  className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    months === option
+                      ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
+                      : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-[var(--ob-text-strong)]">
+                    {option === 1 ? 'Monthly' : 'Yearly'}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
+                    {option === 1 ? 'Cancel any time' : '2 months free on crypto'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-[var(--ob-text-strong)]">Payment method</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {options.methods.map((option) => {
+                const active = method === option.id
+                const Icon = option.id === 'CARD' ? CreditCard : Bitcoin
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setMethod(option.id)}
+                    className={`flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
+                      active
+                        ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
+                        : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
+                    }`}
+                  >
+                    <Icon size={16} className="mt-0.5 shrink-0 text-[var(--ob-primary)]" />
+                    <span>
+                      <span className="block text-xs font-semibold text-[var(--ob-text-strong)]">
+                        {option.label}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                        {option.description}
+                      </span>
+                    </span>
+                    {active && <Check size={14} className="ml-auto shrink-0 text-[var(--ob-primary)]" />}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+            <div className="flex items-center justify-between text-xs text-[var(--ob-text-muted)]">
+              <span>
+                {plan.name} · {months >= 12 ? '12 months' : '1 month'}
+              </span>
+              <span>${plan.priceUsd} / month</span>
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t border-[var(--ob-border)] pt-2">
+              <span className="text-xs font-semibold text-[var(--ob-text-strong)]">Total due today</span>
+              <span className="font-mono text-base font-semibold text-[var(--ob-text-strong)]">
+                ${total.toFixed(2)}
+              </span>
+            </div>
+            <p className="mt-2 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+              Prices in USD. Paid plans unlock higher API limits, teams, and AI features right after
+              payment confirms.
+            </p>
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-[var(--ob-danger)]">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void onContinue()}
+            disabled={!method || starting}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            {starting ? <Loader2 size={14} className="animate-spin" /> : null}
+            {starting ? 'Opening secure checkout…' : 'Continue to secure checkout'}
+          </button>
+
+          <p className="flex items-center justify-center gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">
+            <ShieldCheck size={11} />
+            Payment is handled by the selected provider. Kylrix never sees your card details.
+          </p>
+        </div>
+      </div>
+    </BillingShell>
+  )
+}
+
+function BillingShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+        <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
+          <Logo size={28} />
+          <Link
+            to="/pricing"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            <ArrowLeft size={13} />
+            Pricing
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-lg px-4 py-10 sm:px-6">{children}</main>
+    </div>
+  )
+}
