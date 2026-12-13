@@ -6,6 +6,8 @@ import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { createConversation, listConversations } from '../server/chats'
 import { getCurrentSession } from '../server/session'
+import type { WorkspaceMemberView } from '../server/workspaces'
+import { listWorkspaceMembers } from '../server/workspaces'
 
 export const Route = createFileRoute('/_app/chats/')({
   loader: async () => {
@@ -23,6 +25,8 @@ function ChatsPage() {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<'direct' | 'group'>('direct')
+  const [members, setMembers] = useState<WorkspaceMemberView[]>([])
+  const [participantId, setParticipantId] = useState('')
   const [busy, setBusy] = useState(false)
 
   const signature = conversations
@@ -30,6 +34,25 @@ function ChatsPage() {
     .join('|')
   const signatureRef = useRef(signature)
   signatureRef.current = signature
+
+  useEffect(() => {
+    if (!creating || !active) {
+      setMembers([])
+      setParticipantId('')
+      return
+    }
+    let cancelled = false
+    listWorkspaceMembers({ data: { workspaceId: active.id } })
+      .then((rows) => {
+        if (!cancelled) setMembers(rows.filter((member) => !member.isYou))
+      })
+      .catch(() => {
+        if (!cancelled) setMembers([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [creating, active])
 
   useEffect(() => {
     if (!signedIn) return
@@ -59,15 +82,26 @@ function ChatsPage() {
     }
   }, [signedIn, router])
 
+  const canDirect = Boolean(active) && members.length > 0
+
   const startChat = async (event: React.FormEvent) => {
     event.preventDefault()
     if (busy) return
+    if (newType === 'direct' && !participantId) return
     setBusy(true)
     try {
-      const { id } = await createConversation({ data: { name: newName, type: newType } })
+      const { id } = await createConversation({
+        data: {
+          name: newType === 'group' ? newName : '',
+          type: newType,
+          participantId: newType === 'direct' ? participantId : undefined,
+          workspaceId: active?.id ?? null,
+        },
+      })
       setCreating(false)
       setNewName('')
       setNewType('direct')
+      setParticipantId('')
       await router.invalidate()
       await router.navigate({ to: '/chats/$id', params: { id } })
     } finally {
@@ -209,19 +243,43 @@ function ChatsPage() {
                 </button>
               ))}
             </div>
-            <input
-              value={newName}
-              onChange={(event) => setNewName(event.target.value)}
-              placeholder="My notes"
-              autoFocus
-              maxLength={120}
-              className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-            />
-            <p className="mt-1.5 text-[11px] text-[var(--ob-text-subtle)]">
-              {newType === 'group'
-                ? 'Channels let you split topics: general, decisions, links.'
-                : 'A private one-to-one conversation.'}
-            </p>
+            {newType === 'direct' ? (
+              <>
+                <select
+                  value={participantId}
+                  onChange={(event) => setParticipantId(event.target.value)}
+                  className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text-strong)] outline-none focus:border-[var(--ob-primary)]"
+                >
+                  <option value="">
+                    {canDirect ? 'Choose someone' : 'No workspace teammates yet'}
+                  </option>
+                  {members.map((member) => (
+                    <option key={member.userId} value={member.userId}>
+                      {member.name || member.username || member.email}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] text-[var(--ob-text-subtle)]">
+                  {active
+                    ? `A private one-to-one conversation with someone in ${active.name}.`
+                    : 'Switch to a workspace to direct-message a teammate.'}
+                </p>
+              </>
+            ) : (
+              <>
+                <input
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  placeholder="Team standup"
+                  autoFocus
+                  maxLength={120}
+                  className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+                />
+                <p className="mt-1.5 text-[11px] text-[var(--ob-text-subtle)]">
+                  Channels let you split topics: general, decisions, links.
+                </p>
+              </>
+            )}
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
                 type="button"
@@ -233,7 +291,7 @@ function ChatsPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || (newType === 'direct' && !participantId)}
                 className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy ? 'Creating…' : 'Create chat'}

@@ -3,8 +3,9 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { conversationMembers, conversations, inboxChannels, messages } from './db/schema'
+import { conversationMembers, conversations, inboxChannels, messages, user, workspaceMembers } from './db/schema'
 import { createNotification } from './notifications'
+import { canWriteToWorkspace } from './workspaces'
 
 export type Conversation = {
   id: string
@@ -321,24 +322,115 @@ export const listChatMessages = createServerFn({ method: 'GET' })
   })
 
 export const createConversation = createServerFn({ method: 'POST' })
-  .validator((input: { name?: string; type?: string }) => ({
-    name: String(input.name ?? '').trim().slice(0, 120),
-    type: input.type === 'group' ? ('group' as const) : ('direct' as const),
-  }))
+  .validator(
+    (input: {
+      name?: string
+      type?: string
+      participantId?: string
+      workspaceId?: string | null
+    }) => ({
+      name: String(input.name ?? '').trim().slice(0, 120),
+      type: input.type === 'group' ? ('group' as const) : ('direct' as const),
+      participantId: input.participantId ? String(input.participantId) : null,
+      workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+    }),
+  )
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to start a chat')
 
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
+
+    let participant: { id: string; name: string; username: string | null } | null = null
+    if (data.participantId) {
+      if (data.participantId === userId) throw new Error('Pick someone else to chat with')
+      const people = await db
+        .select({ id: user.id, name: user.name, username: user.username })
+        .from(user)
+        .where(eq(user.id, data.participantId))
+        .limit(1)
+      const person = people.at(0)
+      if (!person) throw new Error('That person could not be found')
+
+      const mine = await db
+        .select({ workspaceId: workspaceMembers.workspaceId })
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.userId, userId))
+      const mineIds = mine
+        .map((row) => row.workspaceId)
+        .filter((value): value is string => Boolean(value))
+      const shared =
+        mineIds.length === 0
+          ? []
+          : await db
+              .select({ id: workspaceMembers.id })
+              .from(workspaceMembers)
+              .where(
+                and(
+                  inArray(workspaceMembers.workspaceId, mineIds),
+                  eq(workspaceMembers.userId, person.id),
+                ),
+              )
+              .limit(1)
+      if (shared.length === 0) {
+        throw new Error('You can only message people who share a workspace with you')
+      }
+      participant = person
+    }
+
+    if (data.type === 'direct' && participant) {
+      const mine = await db
+        .select({ conversationId: conversationMembers.conversationId })
+        .from(conversationMembers)
+        .where(eq(conversationMembers.userId, userId))
+      const mineIds = mine.map((row) => row.conversationId)
+      if (mineIds.length > 0) {
+        const shared = await db
+          .select({ conversationId: conversationMembers.conversationId })
+          .from(conversationMembers)
+          .where(
+            and(
+              inArray(conversationMembers.conversationId, mineIds),
+              eq(conversationMembers.userId, participant.id),
+            ),
+          )
+        const sharedIds = shared.map((row) => row.conversationId)
+        if (sharedIds.length > 0) {
+          const existing = await db
+            .select({ id: conversations.id })
+            .from(conversations)
+            .where(
+              and(
+                inArray(conversations.id, sharedIds),
+                eq(conversations.type, 'direct'),
+                eq(conversations.isDeleted, false),
+              ),
+            )
+            .limit(1)
+          const found = existing.at(0)
+          if (found) return { id: found.id }
+        }
+      }
+    }
+
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
-    const name = data.name || 'My notes'
+    const name =
+      data.name ||
+      participant?.name ||
+      participant?.username ||
+      (data.type === 'group' ? 'New group' : 'My notes')
 
     await db.insert(conversations).values({
       id,
       creatorId: userId,
       type: data.type,
       name,
-      participantCount: 1,
+      participantCount: participant ? 2 : 1,
+      isWorkspace: Boolean(data.workspaceId),
+      workspaceId: data.workspaceId,
       createdAt: now,
       updatedAt: now,
     })
@@ -350,6 +442,16 @@ export const createConversation = createServerFn({ method: 'POST' })
       role: 'owner',
       joinedAt: Date.now(),
     })
+
+    if (participant) {
+      await db.insert(conversationMembers).values({
+        id: crypto.randomUUID(),
+        conversationId: id,
+        userId: participant.id,
+        role: 'member',
+        joinedAt: Date.now(),
+      })
+    }
 
     return { id }
   })
