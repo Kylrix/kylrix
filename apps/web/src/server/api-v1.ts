@@ -12,6 +12,7 @@ import {
   ideas,
   messages,
   user,
+  workspaceMembers,
   workspaceObjects,
   workspaces,
 } from './db/schema'
@@ -703,4 +704,31 @@ export async function apiSendChatMessage(
     }
     throw error
   }
+}
+
+export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
+  const name = str(body.name, 120).trim()
+  if (!name) throw new ApiError(400, 'Give the workspace a name')
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+  await db.insert(workspaces).values({
+    id,
+    creatorId: userId,
+    ownerId: userId,
+    name,
+    description: str(body.description, 500).trim(),
+    isPublic: false,
+    isAgentic: bool(body.isAgentic),
+    isLocked: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  await db.insert(workspaceMembers).values({
+    id: crypto.randomUUID(),
+    workspaceId: id,
+    userId,
+    role: 'owner',
+    createdAt: now,
+  })
+  return { id, name, createdAt: now }
 }

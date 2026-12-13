@@ -3,6 +3,7 @@ import {
   apiCreateEvent,
   apiCreateGoal,
   apiCreateIdea,
+  apiCreateWorkspace,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -55,6 +56,21 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: (auth) => apiListWorkspaces(auth.userId),
+  },
+  {
+    name: 'create_workspace',
+    description: 'Create a workspace (project) and join it as owner.',
+    resource: 'workspaces',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Workspace name'),
+        description: stringProp('Short description'),
+      },
+      required: ['name'],
+    },
+    run: (auth, args) => apiCreateWorkspace(auth.userId, args),
   },
   {
     name: 'list_ideas',

@@ -5,6 +5,7 @@ import {
   apiCreateEvent,
   apiCreateGoal,
   apiCreateIdea,
+  apiCreateWorkspace,
   apiGetGoal,
   apiGetIdea,
   apiListChatMessages,
@@ -95,9 +96,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
       return json(await apiProfile(auth.userId))
     }
 
-    if (resource === 'workspaces' && method === 'GET') {
-      requireScope(auth, 'workspaces', 'read')
-      return json(await apiListWorkspaces(auth.userId))
+    if (resource === 'workspaces') {
+      if (method === 'GET') {
+        requireScope(auth, 'workspaces', 'read')
+        return json(await apiListWorkspaces(auth.userId))
+      }
+      if (method === 'POST') {
+        requireScope(auth, 'workspaces', 'write')
+        return json(await apiCreateWorkspace(auth.userId, await bodyOf(request)), 201)
+      }
     }
 
     if (resource === 'tags' && method === 'GET') {

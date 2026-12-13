@@ -104,7 +104,7 @@ function DocsPage() {
             <p>Base path is /api/v1. Supported resources today:</p>
             <ul className="list-inside list-disc">
               <li>GET /me</li>
-              <li>GET /workspaces</li>
+              <li>GET /workspaces · POST /workspaces</li>
               <li>GET /ideas · POST /ideas · GET/PATCH/DELETE /ideas/:id</li>
               <li>GET /goals · POST /goals · GET/PATCH/DELETE /goals/:id</li>
               <li>GET /events · POST /events</li>
