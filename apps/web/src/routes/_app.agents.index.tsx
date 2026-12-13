@@ -229,14 +229,12 @@ function AgentSessionsPage() {
         </div>
       )}
 
-      {!signedIn && !offline ? (
+      {!signedIn && !offline && allSessions.length === 0 ? (
         <EmptyState
           icon={<Bot size={22} />}
-          title="Sign in to see agent sessions"
-          description="Sessions belong to your account and follow you across harnesses."
-          action={
-            <SignInButton />
-          }
+          title="No sessions on this device yet"
+          description="Start one here and it is saved first. Sign in and it follows you across harnesses."
+          action={<SignInButton />}
         />
       ) : visible.length === 0 ? (
         <EmptyState

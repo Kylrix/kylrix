@@ -329,10 +329,11 @@ function AgentSessionPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+  const localMode = offline || !signedIn
 
   const current: AgentSession | null = pendingSession
     ? pendingSession
-    : offline
+    : localMode
       ? cachedThread?.session ?? null
       : session
 
@@ -365,7 +366,7 @@ function AgentSessionPage() {
   }, [sessionId])
 
   useEffect(() => {
-    if (!offline) return
+    if (!localMode) return
     const state = { cancelled: false }
     void Promise.all([
       readCache<AgentSession>(`agent:session:${sessionId}`),
@@ -382,10 +383,10 @@ function AgentSessionPage() {
     return () => {
       state.cancelled = true
     }
-  }, [offline, sessionId])
+  }, [localMode, sessionId])
 
   useEffect(() => {
-    if (offline || !signedIn || syncing.current) return
+    if (localMode || syncing.current) return
     const hasPending =
       Boolean(pendingSession) || pendingMessages.length > 0 || pendingCheckpoints.length > 0
     if (!hasPending) return
@@ -443,8 +444,8 @@ function AgentSessionPage() {
 
   const baseMessages = useMemo(() => {
     if (pendingSession?.pendingDelete) return []
-    return offline ? cachedThread?.messages ?? [] : messages
-  }, [pendingSession, offline, cachedThread, messages])
+    return localMode ? cachedThread?.messages ?? [] : messages
+  }, [pendingSession, localMode, cachedThread, messages])
 
   const allMessages = useMemo(
     () => [...baseMessages, ...pendingMessages],
@@ -453,8 +454,8 @@ function AgentSessionPage() {
 
   const displayHandoff = useMemo(() => {
     if (pendingSession?.pendingDelete) return null
-    return offline ? cachedThread?.handoff ?? null : handoff
-  }, [pendingSession, offline, cachedThread, handoff])
+    return localMode ? cachedThread?.handoff ?? null : handoff
+  }, [pendingSession, localMode, cachedThread, handoff])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -502,7 +503,7 @@ function AgentSessionPage() {
     if (!next || next === current?.title || busy) return
     setBusy(true)
     try {
-      if (!offline) {
+      if (!localMode) {
         try {
           await updateAgentSession({ data: { id: sessionId, title: next } })
           await router.invalidate()
@@ -521,7 +522,7 @@ function AgentSessionPage() {
     if (!current || busy) return
     setBusy(true)
     try {
-      if (!offline) {
+      if (!localMode) {
         try {
           await updateAgentSession({ data: { id: sessionId, isPinned: !current.isPinned } })
           await router.invalidate()
@@ -541,7 +542,7 @@ function AgentSessionPage() {
     setBusy(true)
     try {
       try {
-        if (offline) throw new Error('offline')
+        if (localMode) throw new Error('offline')
         await deleteAgentSession({ data: { id: sessionId } })
         await router.invalidate()
       } catch {
@@ -558,7 +559,7 @@ function AgentSessionPage() {
   }
 
   const saveCheckpoint = async (input: { summary: string; next?: string; kind: string }) => {
-    if (!offline) {
+    if (!localMode) {
       try {
         await addAgentCheckpoint({
           data: { id: sessionId, summary: input.summary, next: input.next, kind: input.kind },
@@ -579,7 +580,7 @@ function AgentSessionPage() {
     if (!content || sending) return
     setSending(true)
     try {
-      if (!offline) {
+      if (!localMode) {
         try {
           await postAgentMessage({ data: { sessionId, content } })
           setDraft('')
@@ -598,31 +599,20 @@ function AgentSessionPage() {
     }
   }
 
-  if (!signedIn && !offline) {
-    return (
-      <>
-        <PageHeader title="Session" description="Conversation shared with your harness." />
-        <EmptyState
-          icon={<Bot size={22} />}
-          title="Sign in to open this session"
-          description="Sessions are tied to your account."
-          action={
-            <SignInButton />
-          }
-        />
-      </>
-    )
-  }
-
   if (!current) {
-    if (offline) {
+    if (localMode) {
       return (
         <>
           <PageHeader title="Session" description="Conversation shared with your harness." />
           <EmptyState
             icon={<Bot size={22} />}
-            title="You are offline"
-            description="This session is not saved on this device. Open it again when you reconnect."
+            title={offline ? 'You are offline' : 'Not saved on this device'}
+            description={
+              offline
+                ? 'This session is not saved on this device. Open it again when you reconnect.'
+                : 'Sign in to open this session, or start a new one here and it will save first.'
+            }
+            action={offline ? undefined : <SignInButton />}
           />
         </>
       )

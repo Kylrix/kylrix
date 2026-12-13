@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { CloudOff, Plus, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
-import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import {
   buildLocalFlow,
@@ -217,20 +216,15 @@ function FlowsPage() {
         </div>
       )}
 
-      {!signedIn && !offline ? (
+      {allFlows.length === 0 ? (
         <EmptyState
           icon={<Workflow size={22} />}
-          title="Sign in to see your flows"
-          description="Flows you build belong to your account."
-          action={
-            <SignInButton />
+          title={!signedIn && !offline ? 'No flows on this device yet' : 'No flows yet'}
+          description={
+            !signedIn && !offline
+              ? 'Flows you build are saved here first. Sign in later and they will follow you to every device.'
+              : 'Write down the triggers and steps once, then reuse them whenever the work comes back.'
           }
-        />
-      ) : allFlows.length === 0 ? (
-        <EmptyState
-          icon={<Workflow size={22} />}
-          title="No flows yet"
-          description="Write down the triggers and steps once, then reuse them whenever the work comes back."
           action={
             <button
               type="button"
