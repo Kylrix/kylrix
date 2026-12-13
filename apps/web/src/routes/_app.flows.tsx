@@ -115,6 +115,16 @@ function FlowsPage() {
                 kind: flow.kind,
               },
             })
+            if (flow.detailSteps || flow.detailTriggers) {
+              await updateFlow({
+                data: {
+                  id: flow.id,
+                  steps: flow.detailSteps ?? [],
+                  triggers: flow.detailTriggers ?? [],
+                },
+              })
+            }
+            await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
           }
           await deleteLocalFlow(flow.id)
           pushed.push(flow.id)

@@ -25,7 +25,7 @@ import type { LocalFlow } from '../lib/offline/flow-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { FlowDetail, FlowStep } from '../server/flows'
-import { deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
+import { createFlow, deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/flows/$id')({
@@ -197,7 +197,28 @@ function FlowDetailPage() {
     void (async () => {
       try {
         if (pendingFlow.pendingDelete) {
-          await deleteFlow({ data: { id } })
+          if (pendingFlow.pendingAction !== 'create') {
+            await deleteFlow({ data: { id } })
+          }
+        } else if (pendingFlow.pendingAction === 'create') {
+          await createFlow({
+            data: {
+              id,
+              name: pendingFlow.name,
+              description: pendingFlow.description,
+              kind: pendingFlow.kind,
+            },
+          })
+          await updateFlow({
+            data: {
+              id,
+              name: pendingFlow.name,
+              description: pendingFlow.description,
+              steps: pendingFlow.detailSteps ?? [],
+              triggers: pendingFlow.detailTriggers ?? [],
+            },
+          })
+          await setFlowPublic({ data: { id, isPublic: pendingFlow.isPublic } })
         } else if (pendingFlow.pendingAction === 'update') {
           await updateFlow({
             data: {

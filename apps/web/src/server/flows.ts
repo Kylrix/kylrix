@@ -248,7 +248,7 @@ export const createFlow = createServerFn({ method: 'POST' })
       return { id: data.id as string }
     }
 
-    const id = crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
     await db.insert(workflows).values({
       id,
       workflowId: `wf_${crypto.randomUUID()}`,

@@ -54,7 +54,7 @@ export function buildLocalFlow(input: {
 }
 
 export function buildPendingFlowUpdate(
-  flow: FlowDetail,
+  flow: FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
     steps?: FlowStep[]
     triggers?: FlowStep[]
@@ -71,7 +71,7 @@ export function buildPendingFlowUpdate(
     detailTriggers: triggers,
     updatedAt: new Date().toISOString(),
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: flow.localOnly && flow.pendingAction === 'create' ? 'create' : 'update',
   }
 }
 
