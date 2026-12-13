@@ -50,6 +50,14 @@ import {
   apiUpdateTotp,
   apiUpdateWorkspace,
   apiRemoveWorkspaceCollaborator,
+  apiCreateVaultItem,
+  apiDeleteVaultItem,
+  apiGetVaultItem,
+  apiListVaultItems,
+  apiUnlockVault,
+  apiUpdateVaultItem,
+  apiVaultKeychainStatus,
+  resolveMek,
   scopeOk,
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
@@ -128,6 +136,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/forms',
         '/flows',
         '/chats',
+        '/vault',
         '/agents/sessions',
         '/tags',
         '/totp',
@@ -378,22 +387,76 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
+    if (resource === 'vault') {
+      const url = new URL(request.url)
+      const mek = resolveMek(request.headers.get('x-mek'))
+      const masterPassword = request.headers.get('x-master-password')
+      const sealed = url.searchParams.get('sealed') === '1' || url.searchParams.get('sealed') === 'true'
+      const workspaceId = url.searchParams.get('workspaceId') ?? undefined
+      const limitParam = Number(url.searchParams.get('limit'))
+      const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined
+
+      if ((id === 'unlock' || id === 'mek') && !segments[2]) {
+        if (method === 'GET' || method === 'POST') {
+          requireScope(auth, 'vault', 'read')
+          const body = method === 'POST' ? await bodyOf(request) : {}
+          const password =
+            masterPassword ||
+            (typeof body.masterPassword === 'string' ? body.masterPassword : null) ||
+            (typeof body.password === 'string' ? body.password : null)
+          return json(await apiUnlockVault(auth.userId, password))
+        }
+      }
+      if (id === 'keychain' && segments[2] === 'status' && !segments[3] && method === 'GET') {
+        requireScope(auth, 'vault', 'read')
+        return json(await apiVaultKeychainStatus(auth.userId))
+      }
+      if (!id) {
+        if (method === 'GET') {
+          requireScope(auth, 'vault', 'read')
+          return json(await apiListVaultItems(auth.userId, { limit, workspaceId, mek, sealed }))
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'vault', 'write')
+          return json(await apiCreateVaultItem(auth.userId, await bodyOf(request), { mek }), 201)
+        }
+      }
+      if (id && id !== 'unlock' && id !== 'mek' && id !== 'keychain' && !segments[2]) {
+        if (method === 'GET') {
+          requireScope(auth, 'vault', 'read')
+          return json(await apiGetVaultItem(auth.userId, id, { mek, sealed }))
+        }
+        if (method === 'PATCH' || method === 'PUT') {
+          requireScope(auth, 'vault', 'write')
+          return json(await apiUpdateVaultItem(auth.userId, id, await bodyOf(request), { mek }))
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'vault', 'write')
+          return json(await apiDeleteVaultItem(auth.userId, id))
+        }
+      }
+    }
+
     if (resource === 'totp') {
+      const url = new URL(request.url)
+      const mek = resolveMek(request.headers.get('x-mek'))
+      const sealed = url.searchParams.get('sealed') === '1' || url.searchParams.get('sealed') === 'true'
+      const workspaceId = url.searchParams.get('workspaceId') ?? undefined
       if (!id && method === 'GET') {
         requireScope(auth, 'vault', 'read')
-        return json(await apiListTotp(auth.userId))
+        return json(await apiListTotp(auth.userId, { mek, sealed }))
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiCreateTotp(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateTotp(auth.userId, await bodyOf(request), { mek, workspaceId }), 201)
       }
       if (id && method === 'GET') {
         requireScope(auth, 'vault', 'read')
-        return json(await apiGetTotp(auth.userId, id))
+        return json(await apiGetTotp(auth.userId, id, { mek, sealed }))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request), { mek }))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'vault', 'write')

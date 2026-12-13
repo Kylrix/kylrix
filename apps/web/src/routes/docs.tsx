@@ -110,6 +110,8 @@ function DocsPage() {
               <li>GET /events · POST /events · GET/PATCH/DELETE /events/:id</li>
               <li>GET /forms · POST /forms · GET/PATCH/DELETE /forms/:id</li>
               <li>GET /forms/:id/responses</li>
+              <li>GET /vault · POST /vault · GET/PATCH/DELETE /vault/:id</li>
+              <li>GET /vault/keychain/status · GET/POST /vault/unlock</li>
               <li>GET /totp · POST /totp · GET/PATCH/DELETE /totp/:id</li>
               <li>GET /trash · POST /trash/restore · POST /trash/purge</li>
               <li>GET /chats · GET/POST /chats/:id/messages</li>

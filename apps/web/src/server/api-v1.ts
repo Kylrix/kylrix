@@ -10,9 +10,11 @@ import {
   forms,
   goals,
   ideas,
+  keychain,
   messages,
   user,
   totpSecrets,
+  vaultItems,
   workspaceMembers,
   workspaceObjects,
   workflows,
@@ -23,6 +25,13 @@ import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser } from './flows'
 import { parseFields } from './forms'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  deriveMekFromMasterPassword,
+  parseKeyToBytes,
+  sealFields,
+  unsealFields,
+  VAULT_ENCRYPTED_FIELDS,
+} from '../lib/vault-crypto'
 
 const LIST_LIMIT = 200
 const SEARCH_LIMIT = 25
@@ -1146,37 +1155,82 @@ function metaString(meta: Record<string, unknown>, key: string): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
 
-function totpView(row: typeof totpSecrets.$inferSelect) {
-  const meta = parseJsonMeta(row.metadata)
-  const digits = Number(meta.digits)
-  const period = Number(meta.period)
-  return {
-    id: row.id,
-    account: row.account,
-    accountName: metaString(meta, 'accountName') ?? row.account,
-    encryptedSecret: row.encryptedSecret,
-    issuer: metaString(meta, 'issuer'),
-    url: metaString(meta, 'url'),
-    dek: metaString(meta, 'dek'),
-    algorithm: typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
-    digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
-    period: Number.isFinite(period) && period > 0 ? period : 30,
-    metadata: row.metadata,
-    createdAt: row.createdAt,
+export function resolveMek(raw: unknown): Uint8Array<ArrayBuffer> | null {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!value) return null
+  try {
+    const bytes = parseKeyToBytes(value)
+    return bytes.length === 32 ? bytes : null
+  } catch {
+    return null
   }
 }
 
-export async function apiListTotp(userId: string) {
+type TotpReadOptions = { mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean }
+
+async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpReadOptions) {
+  const meta = parseJsonMeta(row.metadata)
+  const digits = Number(meta.digits)
+  const period = Number(meta.period)
+  const dek = metaString(meta, 'dek')
+  const sealedRow = {
+    issuer: metaString(meta, 'issuer'),
+    accountName: metaString(meta, 'accountName'),
+    url: metaString(meta, 'url'),
+    secretKey: row.encryptedSecret,
+    dek,
+  }
+  const base = {
+    id: row.id,
+    account: row.account,
+    algorithm: typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
+    digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+    period: Number.isFinite(period) && period > 0 ? period : 30,
+    folderId: metaString(meta, 'folderId'),
+    isFavorite: meta.isFavorite === true,
+    tags: Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === 'string') : [],
+    hasSecret: Boolean(row.encryptedSecret),
+    createdAt: row.createdAt,
+    updatedAt: row.createdAt,
+  }
+
+  if (opts?.sealed) {
+    return {
+      ...base,
+      issuer: 'Encrypted Code',
+      accountName: null,
+      url: null,
+      dek,
+      sealed: sealedRow,
+    }
+  }
+
+  if (opts?.mek) {
+    const fields = await unsealFields(sealedRow, TOTP_SEALED_FIELDS, opts.mek)
+    return {
+      ...base,
+      issuer: fields.issuer || 'Smart Code',
+      accountName: fields.accountName ?? row.account,
+      url: fields.url,
+      dek,
+      secretKey: fields.secretKey ?? undefined,
+    }
+  }
+
+  return { ...base, issuer: 'Encrypted Code', accountName: null, url: null, dek }
+}
+
+export async function apiListTotp(userId: string, opts?: TotpReadOptions) {
   const rows = await db
     .select()
     .from(totpSecrets)
     .where(eq(totpSecrets.userId, userId))
     .orderBy(desc(totpSecrets.createdAt))
-    .limit(500)
-  return rows.map((row) => totpView(row))
+    .limit(200)
+  return Promise.all(rows.map((row) => totpViewAsync(row, opts)))
 }
 
-export async function apiGetTotp(userId: string, id: string) {
+export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOptions) {
   const rows = await db
     .select()
     .from(totpSecrets)
@@ -1184,7 +1238,7 @@ export async function apiGetTotp(userId: string, id: string) {
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
-  return totpView(row)
+  return totpViewAsync(row, opts)
 }
 
 function normalizedMetadata(value: unknown): string | null {
@@ -1195,52 +1249,599 @@ function normalizedMetadata(value: unknown): string | null {
   return null
 }
 
-export async function apiCreateTotp(userId: string, body: Record<string, unknown>) {
-  const account = (str(body.account, 200) || str(body.accountName, 200)).trim()
-  if (!account) throw new ApiError(400, 'Give the authenticator an account name')
-  const encryptedSecret = str(body.encryptedSecret, 20_000)
-  if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
-  const id = crypto.randomUUID()
-  await db.insert(totpSecrets).values({
-    id,
-    userId,
-    account,
-    encryptedSecret,
-    metadata: normalizedMetadata(body.metadata),
-    createdAt: new Date().toISOString(),
-  })
-  return apiGetTotp(userId, id)
+async function sealTotpPayload(
+  input: {
+    issuer?: string | null
+    accountName?: string | null
+    url?: string | null
+    secretKey?: string | null
+    algorithm?: string
+    digits?: number
+    period?: number
+  },
+  mek: Uint8Array<ArrayBuffer>,
+  existingWrappedDek?: string | null,
+) {
+  const { encryptedFields, wrappedDek } = await sealFields(
+    {
+      issuer: input.issuer ?? undefined,
+      accountName: input.accountName ?? undefined,
+      url: input.url ?? undefined,
+      secretKey: input.secretKey ?? undefined,
+    },
+    ['issuer', 'accountName', 'url', 'secretKey'],
+    mek,
+    existingWrappedDek,
+  )
+  return {
+    sealed: encryptedFields,
+    metadata: JSON.stringify({
+      issuer: encryptedFields.issuer ?? null,
+      accountName: encryptedFields.accountName ?? null,
+      url: encryptedFields.url ?? null,
+      algorithm: input.algorithm ?? 'SHA1',
+      digits: input.digits ?? 6,
+      period: input.period ?? 30,
+      dek: wrappedDek,
+    }),
+  }
 }
 
-export async function apiUpdateTotp(userId: string, id: string, body: Record<string, unknown>) {
-  await apiGetTotp(userId, id)
-  const patch: Partial<typeof totpSecrets.$inferInsert> = {}
-  if (body.account !== undefined || body.accountName !== undefined) {
-    const account = (str(body.account, 200) || str(body.accountName, 200)).trim()
-    if (!account) throw new ApiError(400, 'Give the authenticator an account name')
-    patch.account = account
+function totpOptionNumber(value: unknown, fallback: number): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+export async function apiCreateTotp(
+  userId: string,
+  body: Record<string, unknown>,
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null; workspaceId?: string | null },
+) {
+  const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
+  const mek = opts?.mek ?? resolveMek(body.mek)
+  const issuer = optionalStr(body.issuer, 200)
+  const accountName = str(body.accountName, 200)
+  const label = (
+    str(body.name, 200) ||
+    issuer ||
+    accountName ||
+    str(body.account, 200) ||
+    'Authenticator'
+  ).trim()
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId, 100)
+
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write to this workspace')
   }
-  if (body.encryptedSecret !== undefined) {
+
+  if (plainSecret) {
+    if (!mek) throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to store this secret')
+    const { sealed, metadata } = await sealTotpPayload(
+      {
+        issuer,
+        accountName: accountName || null,
+        url: optionalStr(body.url, 2_000),
+        secretKey: plainSecret.replace(/\s+/g, ''),
+        algorithm: optionalStr(body.algorithm, 20) ?? 'SHA1',
+        digits: totpOptionNumber(body.digits, 6),
+        period: totpOptionNumber(body.period, 30),
+      },
+      mek,
+    )
+    await db.insert(totpSecrets).values({
+      id,
+      userId,
+      account: label,
+      encryptedSecret: sealed.secretKey ?? '',
+      metadata,
+      createdAt: now,
+    })
+  } else {
     const encryptedSecret = str(body.encryptedSecret, 20_000)
     if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
-    patch.encryptedSecret = encryptedSecret
+    await db.insert(totpSecrets).values({
+      id,
+      userId,
+      account: label,
+      encryptedSecret,
+      metadata: normalizedMetadata(body.metadata),
+      createdAt: now,
+    })
   }
-  if (body.metadata !== undefined) patch.metadata = normalizedMetadata(body.metadata)
+
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'totp',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+
+  return apiGetTotp(userId, id, { mek })
+}
+
+export async function apiUpdateTotp(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null },
+) {
+  const rows = await db
+    .select()
+    .from(totpSecrets)
+    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Authenticator not found')
+
+  const patch: Partial<typeof totpSecrets.$inferInsert> = {}
+  const label = str(body.name, 200) || str(body.account, 200) || str(body.accountName, 200)
+  if (label.trim()) patch.account = label.trim()
+
+  const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
+  const existingMeta = parseJsonMeta(row.metadata)
+  const mek = opts?.mek ?? resolveMek(body.mek)
+
+  if (plainSecret) {
+    if (!mek) throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret')
+    const existingFields = await unsealFields(
+      {
+        issuer: metaString(existingMeta, 'issuer'),
+        accountName: metaString(existingMeta, 'accountName'),
+        url: metaString(existingMeta, 'url'),
+        secretKey: row.encryptedSecret,
+        dek: metaString(existingMeta, 'dek'),
+      },
+      TOTP_SEALED_FIELDS,
+      mek,
+    )
+    const { sealed, metadata } = await sealTotpPayload(
+      {
+        issuer: optionalStr(body.issuer, 200) ?? existingFields.issuer,
+        accountName: optionalStr(body.accountName, 200) ?? existingFields.accountName,
+        url: optionalStr(body.url, 2_000) ?? existingFields.url,
+        secretKey: plainSecret.replace(/\s+/g, ''),
+        algorithm: optionalStr(body.algorithm, 20) ?? (typeof existingMeta.algorithm === 'string' ? existingMeta.algorithm : 'SHA1'),
+        digits: totpOptionNumber(body.digits, totpOptionNumber(existingMeta.digits, 6)),
+        period: totpOptionNumber(body.period, totpOptionNumber(existingMeta.period, 30)),
+      },
+      mek,
+      metaString(existingMeta, 'dek'),
+    )
+    patch.encryptedSecret = sealed.secretKey ?? ''
+    patch.metadata = metadata
+  } else {
+    if (body.encryptedSecret !== undefined) {
+      const encryptedSecret = str(body.encryptedSecret, 20_000)
+      if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
+      patch.encryptedSecret = encryptedSecret
+    }
+    if (body.metadata !== undefined) patch.metadata = normalizedMetadata(body.metadata)
+  }
+
   if (Object.keys(patch).length > 0) {
     await db
       .update(totpSecrets)
       .set(patch)
       .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
   }
-  return apiGetTotp(userId, id)
+  return apiGetTotp(userId, id, { mek })
 }
 
 export async function apiDeleteTotp(userId: string, id: string) {
-  await apiGetTotp(userId, id)
-  await db
-    .delete(totpSecrets)
+  const rows = await db
+    .select({ id: totpSecrets.id })
+    .from(totpSecrets)
     .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+    .limit(1)
+  if (rows.length === 0) throw new ApiError(404, 'Authenticator not found')
+  await db.delete(totpSecrets).where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
   return { id, deleted: true, success: true }
+}
+
+type VaultReadOptions = { mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean }
+
+function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, string | null> {
+  return {
+    name: row.title,
+    username: row.username,
+    password: row.password ?? row.encryptedData,
+    url: row.url,
+    notes: row.notes,
+    customFields: row.customFields,
+    cardNumber: row.cardNumber,
+    cardholderName: row.cardholderName,
+    cardExpiry: row.cardExpiry,
+    cardCVV: row.cardCVV,
+    cardPIN: row.cardPIN,
+    dek: metaString(parseJsonMeta(row.metadata), 'dek'),
+  }
+}
+
+function vaultViewBase(row: typeof vaultItems.$inferSelect) {
+  const meta = parseJsonMeta(row.metadata)
+  return {
+    id: row.id,
+    userId: row.userId,
+    itemType: metaString(meta, 'itemType') ?? (row.type || 'login'),
+    storageVersion: Number(row.storageVersion) >= 2 ? 2 : 1,
+    folderId: metaString(meta, 'folderId'),
+    isFavorite: meta.isFavorite === true,
+    isPinned: meta.isPinned === true,
+    isEnv: meta.isEnv === true,
+    isWorkspace: Boolean(row.isWorkspace),
+    projectId: row.workspaceId,
+    tags: Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === 'string') : [],
+    updatedAt: row.updatedAt,
+    createdAt: row.createdAt,
+  }
+}
+
+async function vaultView(row: typeof vaultItems.$inferSelect, opts?: VaultReadOptions) {
+  const base = vaultViewBase(row)
+  const fields = vaultRowFields(row)
+
+  if (opts?.sealed) {
+    const sealed: Record<string, string | null> = {}
+    for (const field of VAULT_ENCRYPTED_FIELDS) {
+      if (field === 'name') continue
+      const value = fields[field]
+      sealed[field] = typeof value === 'string' && value.trim() ? value : null
+    }
+    return {
+      ...base,
+      name: 'Protected Secret',
+      username: null,
+      url: null,
+      hasSecret: !!(row.password || row.cardNumber),
+      sealed,
+    }
+  }
+
+  if (opts?.mek) {
+    const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, opts.mek)
+    return {
+      ...base,
+      name: unsealed.name || row.title || 'Untitled',
+      username: unsealed.username,
+      url: unsealed.url,
+      hasSecret: !!(unsealed.password || unsealed.cardNumber),
+      ...(unsealed.password ? { secret: unsealed.password, password: unsealed.password } : {}),
+      ...(unsealed.notes ? { notes: unsealed.notes } : {}),
+      ...(unsealed.customFields ? { customFields: unsealed.customFields } : {}),
+      ...(unsealed.cardNumber ? { cardNumber: unsealed.cardNumber } : {}),
+      ...(unsealed.cardholderName ? { cardholderName: unsealed.cardholderName } : {}),
+      ...(unsealed.cardExpiry ? { cardExpiry: unsealed.cardExpiry } : {}),
+      ...(unsealed.cardCVV ? { cardCVV: unsealed.cardCVV } : {}),
+      ...(unsealed.cardPIN ? { cardPIN: unsealed.cardPIN } : {}),
+    }
+  }
+
+  return {
+    ...base,
+    name: row.title || 'Untitled',
+    username: null,
+    url: null,
+    hasSecret: !!(row.password || row.cardNumber),
+  }
+}
+
+async function vaultScope(userId: string) {
+  const wsIds = await myWorkspaceIds(userId)
+  return wsIds.length > 0
+    ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
+    : eq(vaultItems.userId, userId)
+}
+
+async function loadVaultItem(userId: string, id: string) {
+  const rows = await db
+    .select()
+    .from(vaultItems)
+    .where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Vault item not found')
+  if (row.userId !== userId) {
+    const allowed = row.workspaceId ? (await myWorkspaceIds(userId)).includes(row.workspaceId) : false
+    if (!allowed) throw new ApiError(404, 'Vault item not found')
+  }
+  return row
+}
+
+export async function apiListVaultItems(
+  userId: string,
+  options: { limit?: number; workspaceId?: string | null; mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean } = {},
+) {
+  const scope = await vaultScope(userId)
+  const filters = [scope, eq(vaultItems.isTrashed, false)]
+  if (options.workspaceId) filters.push(eq(vaultItems.workspaceId, options.workspaceId))
+  const rows = await db
+    .select()
+    .from(vaultItems)
+    .where(and(...filters))
+    .orderBy(desc(vaultItems.updatedAt))
+    .limit(Math.min(200, Math.max(1, options.limit ?? 50)))
+  return Promise.all(rows.map((row) => vaultView(row, options)))
+}
+
+export async function apiGetVaultItem(
+  userId: string,
+  id: string,
+  opts?: VaultReadOptions,
+) {
+  return vaultView(await loadVaultItem(userId, id), opts)
+}
+
+function vaultString(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'object') return JSON.stringify(value)
+  const text = String(value)
+  return text
+}
+
+export async function apiCreateVaultItem(
+  userId: string,
+  body: Record<string, unknown>,
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null; workspaceId?: string | null },
+) {
+  const name = (str(body.name, 200) || str(body.title, 200)).trim()
+  if (!name) throw new ApiError(400, 'name required')
+  const mek = opts?.mek ?? resolveMek(body.mek)
+  if (!mek) {
+    throw new ApiError(400, 'Vault creation requires an unlocked vault key (X-MEK or mek)')
+  }
+
+  const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId ?? body.projectId, 100)
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write to this workspace')
+  }
+
+  const rawSecret =
+    body.encrypted_data != null
+      ? String(body.encrypted_data)
+      : body.encryptedData != null
+        ? String(body.encryptedData)
+        : body.secret != null
+          ? String(body.secret)
+          : body.password != null
+            ? String(body.password)
+            : ''
+  const itemType = (optionalStr(body.itemType, 50) ?? optionalStr(body.type, 50) ?? 'login').trim()
+  const payload = {
+    name,
+    username: vaultString(body.username),
+    password: rawSecret || null,
+    url: vaultString(body.url),
+    notes: vaultString(body.notes),
+    customFields: vaultString(body.customFields),
+    cardNumber: vaultString(body.cardNumber),
+    cardholderName: vaultString(body.cardholderName),
+    cardExpiry: vaultString(body.cardExpiry),
+    cardCVV: vaultString(body.cardCVV),
+    cardPIN: vaultString(body.cardPIN),
+  }
+
+  const { encryptedFields, wrappedDek } = await sealFields(payload, VAULT_ENCRYPTED_FIELDS, mek)
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  const metadata = JSON.stringify({
+    itemType,
+    dek: wrappedDek,
+    folderId: optionalStr(body.folderId, 100),
+    isFavorite: bool(body.isFavorite),
+    isPinned: bool(body.isPinned),
+    isEnv: bool(body.isEnv),
+    tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === 'string') : [],
+  })
+
+  await db.insert(vaultItems).values({
+    id,
+    userId,
+    title: name,
+    type: itemType,
+    encryptedData: encryptedFields.password ?? null,
+    iv: null,
+    metadata,
+    username: encryptedFields.username ?? null,
+    password: encryptedFields.password ?? null,
+    url: encryptedFields.url ?? null,
+    notes: encryptedFields.notes ?? null,
+    customFields: encryptedFields.customFields ?? null,
+    cardNumber: encryptedFields.cardNumber ?? null,
+    cardholderName: encryptedFields.cardholderName ?? null,
+    cardExpiry: encryptedFields.cardExpiry ?? null,
+    cardCVV: encryptedFields.cardCVV ?? null,
+    cardPIN: encryptedFields.cardPIN ?? null,
+    isTrashed: false,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId: workspaceId ?? null,
+    storageVersion: 2,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'credential',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+
+  return apiGetVaultItem(userId, id, { mek })
+}
+
+export async function apiUpdateVaultItem(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null },
+) {
+  const row = await loadVaultItem(userId, id)
+  if (row.userId !== userId && row.workspaceId) {
+    const writable = await canWriteToWorkspace(userId, row.workspaceId)
+    if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
+  }
+
+  const existingMeta = parseJsonMeta(row.metadata)
+  const meta: Record<string, unknown> = {
+    itemType:
+      optionalStr(body.itemType, 50) ??
+      optionalStr(body.type, 50) ??
+      metaString(existingMeta, 'itemType') ??
+      (row.type || 'login'),
+    dek: metaString(existingMeta, 'dek'),
+    folderId: optionalStr(body.folderId, 100) ?? metaString(existingMeta, 'folderId'),
+    isFavorite: body.isFavorite !== undefined ? bool(body.isFavorite) : existingMeta.isFavorite === true,
+    isPinned: body.isPinned !== undefined ? bool(body.isPinned) : existingMeta.isPinned === true,
+    isEnv: body.isEnv !== undefined ? bool(body.isEnv) : existingMeta.isEnv === true,
+    tags:
+      body.tags !== undefined
+        ? Array.isArray(body.tags)
+          ? body.tags.filter((tag) => typeof tag === 'string')
+          : []
+        : Array.isArray(existingMeta.tags)
+          ? existingMeta.tags
+          : [],
+  }
+
+  const patch: Partial<typeof vaultItems.$inferInsert> = {
+    updatedAt: new Date().toISOString(),
+    metadata: JSON.stringify(meta),
+  }
+
+  const name = (str(body.name, 200) || str(body.title, 200)).trim()
+  if (name) patch.title = name
+
+  const secretInput: Record<string, string | null | undefined> = {}
+  if (body.username !== undefined) secretInput.username = vaultString(body.username)
+  if (body.password !== undefined || body.secret !== undefined || body.encrypted_data !== undefined) {
+    secretInput.password = vaultString(body.password ?? body.secret ?? body.encrypted_data)
+  }
+  if (body.url !== undefined) secretInput.url = vaultString(body.url)
+  if (body.notes !== undefined) secretInput.notes = vaultString(body.notes)
+  if (body.customFields !== undefined) secretInput.customFields = vaultString(body.customFields)
+  if (body.cardNumber !== undefined) secretInput.cardNumber = vaultString(body.cardNumber)
+  if (body.cardholderName !== undefined) secretInput.cardholderName = vaultString(body.cardholderName)
+  if (body.cardExpiry !== undefined) secretInput.cardExpiry = vaultString(body.cardExpiry)
+  if (body.cardCVV !== undefined) secretInput.cardCVV = vaultString(body.cardCVV)
+  if (body.cardPIN !== undefined) secretInput.cardPIN = vaultString(body.cardPIN)
+
+  if (Object.keys(secretInput).length > 0) {
+    const mek = opts?.mek ?? resolveMek(body.mek)
+    if (!mek) throw new ApiError(400, 'Updating secret fields requires an unlocked vault key (X-MEK)')
+    const { encryptedFields, wrappedDek } = await sealFields(
+      secretInput,
+      VAULT_ENCRYPTED_FIELDS,
+      mek,
+      metaString(existingMeta, 'dek'),
+    )
+    meta.dek = wrappedDek
+    patch.metadata = JSON.stringify(meta)
+    const encrypted: Record<string, string | null | undefined> = encryptedFields
+    for (const key of ['username', 'password', 'url', 'notes', 'customFields', 'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN'] as const) {
+      if (encrypted[key] !== undefined) {
+        patch[key] = encrypted[key]
+      }
+    }
+    if (encrypted.password !== undefined) patch.encryptedData = encrypted.password
+    patch.storageVersion = 2
+  }
+
+  if (meta.itemType) patch.type = String(meta.itemType)
+
+  await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
+  return apiGetVaultItem(userId, id, { mek: opts?.mek ?? resolveMek(body.mek) })
+}
+
+export async function apiDeleteVaultItem(userId: string, id: string) {
+  const row = await loadVaultItem(userId, id)
+  if (row.userId !== userId && row.workspaceId) {
+    const writable = await canWriteToWorkspace(userId, row.workspaceId)
+    if (!writable) throw new ApiError(403, 'You cannot delete this workspace item')
+  }
+  await db
+    .update(vaultItems)
+    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .where(eq(vaultItems.id, id))
+  return { id, deleted: true, success: true }
+}
+
+export type VaultKeychainStatus = {
+  managedEnabled: boolean
+  managedAvailable: boolean
+  personalKeychain: boolean
+  mode: 'managed' | 'personal' | 'none'
+}
+
+export async function apiVaultKeychainStatus(userId: string): Promise<VaultKeychainStatus> {
+  const rows = await db
+    .select({ id: keychain.id })
+    .from(keychain)
+    .where(eq(keychain.userId, userId))
+    .limit(1)
+  const personalKeychain = rows.length > 0
+  return {
+    managedEnabled: false,
+    managedAvailable: false,
+    personalKeychain,
+    mode: personalKeychain ? 'personal' : 'none',
+  }
+}
+
+export async function apiUnlockVault(userId: string, masterPassword?: string | null) {
+  const rows = await db
+    .select()
+    .from(keychain)
+    .where(eq(keychain.userId, userId))
+    .limit(20)
+  const passwordRow = rows.find((row) => row.type === 'password') ?? rows.at(0)
+  if (!passwordRow) throw new ApiError(404, 'Keychain entry not found for user')
+
+  const salt = passwordRow.nonce ?? metaString(parseJsonMeta(passwordRow.metadata), 'salt') ?? ''
+  const wrappedKey = passwordRow.encryptedPayload
+  const params: unknown = parseJsonMeta(passwordRow.metadata).params ?? passwordRow.metadata
+  const saltIsArgon = salt.length === 32 || salt.length === 44
+  const paramsIsArgon =
+    typeof params === 'string'
+      ? params.includes('Argon2id')
+      : Boolean(params && typeof params === 'object' && 'algo' in params && (params as { algo?: unknown }).algo === 'Argon2id')
+  const isArgon = saltIsArgon || paramsIsArgon
+
+  if (!masterPassword) {
+    return {
+      success: true,
+      unlocked: false,
+      keychain: { wrappedKey, salt, params, isArgon },
+    }
+  }
+
+  const mek = await deriveMekFromMasterPassword({
+    password: masterPassword,
+    salt,
+    wrappedKey,
+    params,
+    isArgon,
+  })
+  if (!mek) throw new ApiError(401, 'Invalid master password')
+
+  let binary = ''
+  for (const byte of mek) binary += String.fromCharCode(byte)
+  return {
+    success: true,
+    unlocked: true,
+    mekHex: Array.from(mek, (byte) => byte.toString(16).padStart(2, '0')).join(''),
+    mekBase64: btoa(binary),
+    isArgon,
+  }
 }
 
 export async function apiGetWorkspace(userId: string, id: string) {
