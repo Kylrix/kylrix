@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { LogOut, Settings, UserRound } from 'lucide-react'
+import { LogOut, Settings, Sparkles, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import type { SessionUser } from '../../server/session'
@@ -49,14 +49,18 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
       >
-        {initial || <UserRound size={16} />}
+        {user.image ? (
+          <img src={user.image} alt="" className="h-full w-full object-cover" />
+        ) : (
+          initial || <UserRound size={16} />
+        )}
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-1 shadow-xl"
+          className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-1 shadow-xl"
         >
           <div className="px-3 py-2">
             <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">{user.name}</p>
@@ -65,6 +69,27 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
               {user.email}
             </p>
           </div>
+          {user.username && (
+            <Link
+              to="/u/$username"
+              params={{ username: user.username }}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+            >
+              <UserRound size={15} className="text-[var(--ob-text-muted)]" />
+              Your profile
+            </Link>
+          )}
+          <Link
+            to="/pricing"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+          >
+            <Sparkles size={15} className="text-[var(--ob-text-muted)]" />
+            Upgrade
+          </Link>
           <Link
             to="/settings"
             role="menuitem"
