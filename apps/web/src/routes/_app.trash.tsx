@@ -5,6 +5,11 @@ import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { readCache, writeCache } from '../lib/offline/store'
+import {
+  flushPendingTrashRestores,
+  queueTrashRestore,
+  settleTrashRestore,
+} from '../lib/offline/trash-restore-queue'
 import { deleteLocalEvent, listLocalEvents, restoreLocalEvent } from '../lib/offline/event-store'
 import { deleteLocalForm, listLocalForms, restoreLocalForm } from '../lib/offline/form-store'
 import { deleteLocalGoal, listLocalGoals, restoreLocalGoal } from '../lib/offline/goal-store'
@@ -140,6 +145,17 @@ function TrashPage() {
     }
   }, [onlineTick])
 
+  useEffect(() => {
+    if (!signedIn || offline) return
+    const state = { cancelled: false }
+    void flushPendingTrashRestores().then((restored) => {
+      if (!state.cancelled && restored > 0) void router.invalidate()
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [signedIn, offline, router, onlineTick])
+
   const source = useMemo<TrashView[]>(() => {
     const merged = new Map<string, TrashView>()
     const base = signedIn && !offline ? items : cachedItems
@@ -156,8 +172,12 @@ function TrashPage() {
     if (busyId) return
     setBusyId(item.id)
     try {
-      if (signedIn && !offline && item.pendingAction !== 'create') {
-        await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
+      if (item.pendingAction !== 'create') {
+        if (signedIn && !offline) {
+          await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
+        } else {
+          await queueTrashRestore(item.kind, item.id)
+        }
       }
       await restoreLocalTrash(item.kind, item.id)
       await refreshLocal()
@@ -168,11 +188,13 @@ function TrashPage() {
   }
 
   const purge = async (item: TrashView) => {
-    if (busyId || !signedIn || offline) return
+    const serverBacked = item.pendingAction !== 'create'
+    if (busyId || (serverBacked && (!signedIn || offline))) return
     setBusyId(item.id)
     try {
-      if (item.pendingAction !== 'create') {
+      if (serverBacked) {
         await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
+        await settleTrashRestore(item.kind, item.id)
       }
       await removeLocalTrash(item.kind, item.id)
       await refreshLocal()
@@ -182,8 +204,9 @@ function TrashPage() {
     }
   }
 
-  const canPurge = signedIn && !offline
-  const canRestore = (item: TrashView) => Boolean(item.local) || canPurge
+  const canPurge = (item: TrashView) =>
+    item.pendingAction === 'create' || (signedIn && !offline)
+  const canRestore = (item: TrashView) => Boolean(item.local) || (signedIn && !offline)
 
   return (
     <>
@@ -197,7 +220,7 @@ function TrashPage() {
           <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
           <span>
             You are offline. Showing deleted items saved on this device. You can restore them here;
-            deleting for good needs a connection.
+            items that were already synced need a connection to delete for good.
           </span>
         </div>
       )}
@@ -255,8 +278,10 @@ function TrashPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busyId === item.id || !canPurge}
-                  title={canPurge ? undefined : 'Sign in and reconnect to delete this for good'}
+                  disabled={busyId === item.id || !canPurge(item)}
+                  title={
+                    canPurge(item) ? undefined : 'Sign in and reconnect to delete this for good'
+                  }
                   onClick={() => void purge(item)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                 >

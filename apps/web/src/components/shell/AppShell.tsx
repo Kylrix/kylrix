@@ -35,6 +35,7 @@ import {
   settleNotificationRead,
 } from '../../lib/offline/notification-reads'
 import { searchLocalEverything } from '../../lib/offline/quick-search'
+import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
@@ -181,6 +182,17 @@ export function AppShell({
       state.cancelled = true
     }
   }, [notifications])
+
+  useEffect(() => {
+    if (!online || !user) return
+    const state = { cancelled: false }
+    void flushPendingTrashRestores().then((restored) => {
+      if (!state.cancelled && restored > 0) void router.invalidate()
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [online, user, router])
 
   useEffect(() => {
     if (!online || !user) return

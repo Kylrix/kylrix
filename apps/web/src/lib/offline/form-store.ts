@@ -89,7 +89,6 @@ export function buildPendingFormDelete(
   return {
     ...form,
     localOnly: true,
-    fields: [],
     pendingDelete: true,
   }
 }
