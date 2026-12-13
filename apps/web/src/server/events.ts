@@ -91,6 +91,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
 export const createEvent = createServerFn({ method: 'POST' })
   .validator(
     (input: {
+      id?: string
       title?: string
       description?: string
       startTime?: string
@@ -103,6 +104,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       const startTime = String(input.startTime ?? '')
       const endTime = String(input.endTime ?? '') || startTime
       return {
+        id: input.id ? String(input.id).slice(0, 64) : undefined,
         title: String(input.title ?? '').trim().slice(0, 206),
         description: String(input.description ?? '').slice(0, 20_000),
         startTime,
@@ -127,33 +129,76 @@ export const createEvent = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const existingRows = data.id
+      ? await db
+          .select({ creatorId: events.creatorId, isPublic: events.isPublic, createdAt: events.createdAt })
+          .from(events)
+          .where(eq(events.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+    if (existing && existing.creatorId !== userId) {
+      throw new Error('Event not found')
+    }
 
-    await db.insert(events).values({
-      id,
-      creatorId: userId,
-      title: data.title,
-      description: data.description,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      location: data.location,
-      meetingUrl: data.meetingUrl,
-      isAllDay: data.isAllDay,
-      isWorkspace: Boolean(data.workspaceId),
-      workspaceId: data.workspaceId,
-      createdAt: now,
-      updatedAt: now,
-    })
+    const id = existing ? (data.id as string) : crypto.randomUUID()
+
+    if (existing) {
+      await db
+        .update(events)
+        .set({
+          title: data.title,
+          description: data.description,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          location: data.location,
+          meetingUrl: data.meetingUrl,
+          isAllDay: data.isAllDay,
+          isWorkspace: Boolean(data.workspaceId),
+          workspaceId: data.workspaceId,
+          updatedAt: now,
+        })
+        .where(eq(events.id, id))
+    } else {
+      await db.insert(events).values({
+        id,
+        creatorId: userId,
+        title: data.title,
+        description: data.description,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        location: data.location,
+        meetingUrl: data.meetingUrl,
+        isAllDay: data.isAllDay,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
 
     if (data.workspaceId) {
-      await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
-        workspaceId: data.workspaceId,
-        entityKind: 'event',
-        entityId: id,
-        userId,
-        createdAt: now,
-      })
+      const joins = await db
+        .select({ id: workspaceObjects.id })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'event'),
+            eq(workspaceObjects.entityId, id),
+          ),
+        )
+        .limit(1)
+      if (!joins.at(0)) {
+        await db.insert(workspaceObjects).values({
+          id: crypto.randomUUID(),
+          workspaceId: data.workspaceId,
+          entityKind: 'event',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+      }
     }
 
     return {
@@ -165,9 +210,10 @@ export const createEvent = createServerFn({ method: 'POST' })
       location: data.location,
       meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
+      isPublic: Boolean(existing?.isPublic),
       workspaceId: data.workspaceId,
       status: null,
-      createdAt: now,
+      createdAt: existing?.createdAt ?? now,
     }
   })
 

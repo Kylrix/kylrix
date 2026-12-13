@@ -103,12 +103,14 @@ function EventsPage() {
           } else {
             await createEvent({
               data: {
+                id: event.id,
                 title: event.title,
                 description: event.description,
                 location: event.location ?? '',
                 meetingUrl: event.meetingUrl ?? '',
                 startTime: event.startTime,
                 endTime: event.endTime,
+                isAllDay: event.isAllDay,
                 workspaceId: event.workspaceId ?? active?.id ?? null,
               },
             })

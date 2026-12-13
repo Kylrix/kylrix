@@ -110,6 +110,7 @@ function FormsPage() {
           } else {
             await createForm({
               data: {
+                id: form.id,
                 title: form.title,
                 description: form.description,
                 fields: form.fields,

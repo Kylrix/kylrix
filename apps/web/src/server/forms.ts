@@ -114,11 +114,13 @@ export const listForms = createServerFn({ method: 'GET' }).handler(async (): Pro
 export const createForm = createServerFn({ method: 'POST' })
   .validator(
     (input: {
+      id?: string
       title?: string
       description?: string
       fields?: string[]
       workspaceId?: string | null
     }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 200),
       description: String(input.description ?? '').trim().slice(0, 2_000),
       fields: Array.isArray(input.fields)
@@ -143,7 +145,27 @@ export const createForm = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const existingRows = data.id
+      ? await db
+          .select({
+            userId: forms.userId,
+            isPublished: forms.isPublished,
+            isClosed: forms.isClosed,
+            status: forms.status,
+            createdAt: forms.createdAt,
+            fields: forms.fields,
+            schemaJson: forms.schemaJson,
+          })
+          .from(forms)
+          .where(eq(forms.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+    if (existing && existing.userId !== userId) {
+      throw new Error('Form not found')
+    }
+
+    const id = existing ? (data.id as string) : crypto.randomUUID()
     const fields = data.fields.map((label) => ({
       id: crypto.randomUUID(),
       label,
@@ -151,46 +173,74 @@ export const createForm = createServerFn({ method: 'POST' })
       required: false,
     }))
 
-    await db.insert(forms).values({
-      id,
-      userId,
-      title: data.title,
-      description: data.description,
-      fields: JSON.stringify(fields),
-      schemaJson: JSON.stringify({ fields }),
-      isPublic: false,
-      isPublished: false,
-      isClosed: false,
-      isWorkspace: Boolean(data.workspaceId),
-      workspaceId: data.workspaceId,
-      status: 'draft',
-      isTrash: false,
-      createdAt: now,
-      updatedAt: now,
-    })
+    if (existing) {
+      await db
+        .update(forms)
+        .set({
+          title: data.title,
+          description: data.description,
+          isWorkspace: Boolean(data.workspaceId),
+          workspaceId: data.workspaceId,
+          updatedAt: now,
+        })
+        .where(eq(forms.id, id))
+    } else {
+      await db.insert(forms).values({
+        id,
+        userId,
+        title: data.title,
+        description: data.description,
+        fields: JSON.stringify(fields),
+        schemaJson: JSON.stringify({ fields }),
+        isPublic: false,
+        isPublished: false,
+        isClosed: false,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        status: 'draft',
+        isTrash: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
 
     if (data.workspaceId) {
-      await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
-        workspaceId: data.workspaceId,
-        entityKind: 'form',
-        entityId: id,
-        userId,
-        createdAt: now,
-      })
+      const joins = await db
+        .select({ id: workspaceObjects.id })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'form'),
+            eq(workspaceObjects.entityId, id),
+          ),
+        )
+        .limit(1)
+      if (!joins.at(0)) {
+        await db.insert(workspaceObjects).values({
+          id: crypto.randomUUID(),
+          workspaceId: data.workspaceId,
+          entityKind: 'form',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+      }
     }
 
     return {
       id,
       title: data.title,
       description: data.description,
-      isPublished: false,
-      isClosed: false,
-      status: 'draft',
+      isPublished: Boolean(existing?.isPublished),
+      isClosed: Boolean(existing?.isClosed),
+      status: existing?.status ?? 'draft',
       workspaceId: data.workspaceId,
-      fieldCount: fields.length,
+      fieldCount: existing
+        ? countFields(existing.fields, existing.schemaJson)
+        : fields.length,
       responseCount: 0,
-      createdAt: now,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
   })

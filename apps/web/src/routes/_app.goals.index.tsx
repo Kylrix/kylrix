@@ -119,11 +119,13 @@ function GoalsPage() {
           } else {
             await createGoal({
               data: {
+                id: goal.id,
                 title: goal.title,
                 description: goal.description,
                 status: goal.status,
                 priority: goal.priority,
                 dueDate: goal.dueDate,
+                tags: goal.tags,
                 workspaceId: goal.workspaceId ?? active?.id ?? null,
               },
             })

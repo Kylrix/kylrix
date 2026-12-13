@@ -212,7 +212,8 @@ function normalizeInputSteps(raw: unknown): { name: string; description: string 
 }
 
 export const createFlow = createServerFn({ method: 'POST' })
-  .validator((input: { name?: string; description?: string; kind?: string }) => ({
+  .validator((input: { id?: string; name?: string; description?: string; kind?: string }) => ({
+    id: input.id ? String(input.id).slice(0, 64) : undefined,
     name: String(input.name ?? '').trim().slice(0, 200),
     description: String(input.description ?? '').trim().slice(0, 20_000),
     kind: String(input.kind ?? 'automation').trim().slice(0, 60) || 'automation',
@@ -221,6 +222,32 @@ export const createFlow = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a flow')
     const now = new Date().toISOString()
+
+    const existingRows = data.id
+      ? await db
+          .select({ ownerId: workflows.ownerId })
+          .from(workflows)
+          .where(eq(workflows.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+    if (existing && existing.ownerId !== userId) {
+      throw new Error('Flow not found')
+    }
+
+    if (existing) {
+      await db
+        .update(workflows)
+        .set({
+          name: data.name || 'Untitled flow',
+          description: data.description,
+          flowKind: data.kind,
+          updatedAt: now,
+        })
+        .where(eq(workflows.id, data.id as string))
+      return { id: data.id as string }
+    }
+
     const id = crypto.randomUUID()
     await db.insert(workflows).values({
       id,

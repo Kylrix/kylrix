@@ -105,7 +105,14 @@ function FlowsPage() {
             })
             await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
           } else {
-            await createFlow({ data: { name: flow.name, description: flow.description, kind: flow.kind } })
+            await createFlow({
+              data: {
+                id: flow.id,
+                name: flow.name,
+                description: flow.description,
+                kind: flow.kind,
+              },
+            })
           }
           await deleteLocalFlow(flow.id)
           pushed.push(flow.id)

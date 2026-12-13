@@ -104,13 +104,16 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
 export const createGoal = createServerFn({ method: 'POST' })
   .validator(
     (input: {
+      id?: string
       title?: string
       description?: string
       status?: string
       priority?: string
       dueDate?: string | null
+      tags?: string[]
       workspaceId?: string | null
     }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 206),
       description: String(input.description ?? '').slice(0, 20_000),
       status: normalizeStatus(String(input.status ?? 'todo')),
@@ -118,6 +121,13 @@ export const createGoal = createServerFn({ method: 'POST' })
         ? String(input.priority)
         : 'medium',
       dueDate: input.dueDate ? String(input.dueDate) : null,
+      tags: Array.isArray(input.tags)
+        ? input.tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 30)
+        : [],
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
@@ -131,32 +141,78 @@ export const createGoal = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const existingRows = data.id
+      ? await db
+          .select({ userId: goals.userId, completedAt: goals.completedAt, createdAt: goals.createdAt })
+          .from(goals)
+          .where(eq(goals.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+    if (existing && existing.userId !== userId) {
+      throw new Error('Goal not found')
+    }
 
-    await db.insert(goals).values({
-      id,
-      userId,
-      title: data.title,
-      description: data.description,
-      status: data.status,
-      priority: data.priority,
-      dueDate: data.dueDate,
-      completedAt: data.status === 'done' ? now : null,
-      isWorkspace: Boolean(data.workspaceId),
-      workspaceId: data.workspaceId,
-      createdAt: now,
-      updatedAt: now,
-    })
+    const id = existing ? (data.id as string) : crypto.randomUUID()
+    const completedAt = data.status === 'done' ? (existing?.completedAt ?? now) : null
+    const tags = JSON.stringify(data.tags)
+
+    if (existing) {
+      await db
+        .update(goals)
+        .set({
+          title: data.title,
+          description: data.description,
+          status: data.status,
+          priority: data.priority,
+          dueDate: data.dueDate,
+          completedAt,
+          tags,
+          isWorkspace: Boolean(data.workspaceId),
+          workspaceId: data.workspaceId,
+          updatedAt: now,
+        })
+        .where(eq(goals.id, id))
+    } else {
+      await db.insert(goals).values({
+        id,
+        userId,
+        title: data.title,
+        description: data.description,
+        status: data.status,
+        priority: data.priority,
+        dueDate: data.dueDate,
+        completedAt,
+        tags,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
 
     if (data.workspaceId) {
-      await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
-        workspaceId: data.workspaceId,
-        entityKind: 'goal',
-        entityId: id,
-        userId,
-        createdAt: now,
-      })
+      const joins = await db
+        .select({ id: workspaceObjects.id })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'goal'),
+            eq(workspaceObjects.entityId, id),
+          ),
+        )
+        .limit(1)
+      if (!joins.at(0)) {
+        await db.insert(workspaceObjects).values({
+          id: crypto.randomUUID(),
+          workspaceId: data.workspaceId,
+          entityKind: 'goal',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+      }
     }
 
     return {
@@ -166,10 +222,11 @@ export const createGoal = createServerFn({ method: 'POST' })
       status: data.status,
       priority: data.priority,
       dueDate: data.dueDate,
-      completedAt: data.status === 'done' ? now : null,
+      completedAt,
       workspaceId: data.workspaceId,
-      tags: [],
-      createdAt: now,
+      tags: data.tags,
+      isPublic: false,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
   })
