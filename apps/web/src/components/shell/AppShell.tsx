@@ -7,6 +7,8 @@ import {
   CloudOff,
   FileSpreadsheet,
   FileText,
+  Github,
+  Heart,
   Lock,
   Menu,
   PanelLeftClose,
@@ -125,6 +127,44 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         </Link>
       ))}
     </nav>
+  )
+}
+
+function SidebarSupportLinks({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean
+  onNavigate?: () => void
+}) {
+  const base = `group flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
+    collapsed ? 'justify-center px-0' : ''
+  }`
+
+  return (
+    <div className="mt-3 flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
+      <Link
+        to="/sponsor"
+        onClick={onNavigate}
+        title="Sponsor Kylrix"
+        aria-label="Sponsor Kylrix"
+        className={base}
+      >
+        <Heart size={17} className="shrink-0 text-[var(--ob-primary)]" />
+        {!collapsed && <span>Sponsor</span>}
+      </Link>
+      <a
+        href="https://github.com/Kylrix/kylrix"
+        target="_blank"
+        rel="noreferrer"
+        title="View source on GitHub"
+        aria-label="View source on GitHub"
+        className={base}
+      >
+        <Github size={17} className="shrink-0" />
+        {!collapsed && <span>Source</span>}
+      </a>
+    </div>
   )
 }
 
@@ -631,6 +671,8 @@ export function AppShell({
             <NavList collapsed={collapsed} />
           </div>
 
+          <SidebarSupportLinks collapsed={collapsed} />
+
           <button
             type="button"
             onClick={toggle}
@@ -668,6 +710,7 @@ export function AppShell({
               <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
                 <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
               </div>
+              <SidebarSupportLinks collapsed={false} onNavigate={() => setMobileOpen(false)} />
             </div>
           </div>
         )}
