@@ -1,0 +1,128 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, desc, eq } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import { ideas } from './db/schema'
+
+export type Idea = {
+  id: string
+  title: string
+  content: string
+  summary: string | null
+  tags: string[]
+  isPinned: boolean
+  isLocked: boolean
+  isEncrypted: boolean
+  workspaceId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+const LIST_LIMIT = 200
+
+function parseTags(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const value = JSON.parse(raw)
+    return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Promise<Idea[]> => {
+  const userId = await currentUserId()
+  if (!userId) return []
+
+  const rows = await db
+    .select({
+      id: ideas.id,
+      title: ideas.title,
+      content: ideas.content,
+      summary: ideas.summary,
+      tags: ideas.tags,
+      isPinned: ideas.isPinned,
+      isLocked: ideas.isLocked,
+      isEncrypted: ideas.isEncrypted,
+      workspaceId: ideas.workspaceId,
+      createdAt: ideas.createdAt,
+      updatedAt: ideas.updatedAt,
+    })
+    .from(ideas)
+    .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+    .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
+    .limit(LIST_LIMIT)
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    summary: row.summary,
+    tags: parseTags(row.tags),
+    isPinned: Boolean(row.isPinned),
+    isLocked: Boolean(row.isLocked),
+    isEncrypted: Boolean(row.isEncrypted),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+})
+
+export const createIdea = createServerFn({ method: 'POST' })
+  .validator((input: { title?: string; content?: string }) => ({
+    title: String(input.title ?? '').trim().slice(0, 206),
+    content: String(input.content ?? '').slice(0, 200_000),
+  }))
+  .handler(async ({ data }): Promise<Idea> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create an idea')
+    if (!data.title && !data.content.trim()) throw new Error('Add a title or some content first')
+
+    const now = new Date().toISOString()
+    const title = data.title || data.content.trim().split('\n')[0].slice(0, 206)
+    const id = crypto.randomUUID()
+
+    await db.insert(ideas).values({
+      id,
+      userId,
+      title,
+      content: data.content,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    return {
+      id,
+      title,
+      content: data.content,
+      summary: null,
+      tags: [],
+      isPinned: false,
+      isLocked: false,
+      isEncrypted: false,
+      workspaceId: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+  })
+
+export const deleteIdea = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete an idea')
+    if (!data.id) throw new Error('Missing idea id')
+
+    await db
+      .update(ideas)
+      .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+
+    return { id: data.id }
+  })

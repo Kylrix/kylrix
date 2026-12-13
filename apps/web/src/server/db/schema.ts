@@ -55,6 +55,31 @@ export const account = sqliteTable(
   (table) => [index('account_user_id_idx').on(table.userId)],
 )
 
+export const ideas = sqliteTable(
+  'ideas',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull().default(''),
+    content: text('content').notNull().default(''),
+    summary: text('summary'),
+    isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
+    isPublished: integer('is_published', { mode: 'boolean' }).default(false),
+    isPinned: integer('is_pinned', { mode: 'boolean' }).default(false),
+    isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    category: text('category'),
+    tags: text('tags'),
+    format: text('format'),
+    metadata: text('metadata'),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('ideas_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
 export const verification = sqliteTable(
   'verification',
   {
