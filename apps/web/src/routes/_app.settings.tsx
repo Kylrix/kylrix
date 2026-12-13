@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
+  AppWindow,
   Check,
   CloudOff,
   Download,
@@ -58,6 +59,8 @@ import {
 } from '../server/workspaces'
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
+import type { AuthorizedApp, LinkedIdentity } from '../server/identities'
+import { listIdentities, revokeAuthorizedApp, unlinkIdentity } from '../server/identities'
 import { getBillingStatus } from '../server/billing'
 
 function downloadJson(payload: unknown, filename: string) {
@@ -75,10 +78,15 @@ export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
     try {
       const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
-      const tokens = user ? await listTokens() : []
-      const profile = user ? await getMyProfileDetails() : null
-      const billing = user ? await getBillingStatus() : null
-      return { health, user, tokens, profile, billing, offline: false }
+      const [tokens, profile, billing, identities] = user
+        ? await Promise.all([
+            listTokens(),
+            getMyProfileDetails(),
+            getBillingStatus(),
+            listIdentities(),
+          ])
+        : [[], null, null, { identities: [], apps: [] }]
+      return { health, user, tokens, profile, billing, identities, offline: false }
     } catch {
       const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
@@ -87,6 +95,7 @@ export const Route = createFileRoute('/_app/settings')({
         tokens: [],
         profile: null,
         billing: null,
+        identities: { identities: [], apps: [] },
         offline: true,
       }
     }
@@ -118,7 +127,7 @@ function planSummary(tier: string): string {
 }
 
 function SettingsPage() {
-  const { health, user, tokens, profile, billing, offline } = Route.useLoaderData()
+  const { health, user, tokens, profile, billing, identities, offline } = Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
@@ -149,6 +158,17 @@ function SettingsPage() {
             </p>
           )}
         </section>
+
+        {user && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Connected accounts</h2>
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+              Link Google or GitHub to sign in with one tap, and review apps you allowed to use
+              Sign in with Kylrix.
+            </p>
+            <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
+          </section>
+        )}
 
         {user && (
           <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
@@ -1130,6 +1150,199 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
       )}
 
       {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+    </div>
+  )
+}
+
+const SIGN_IN_PROVIDERS: { key: 'google' | 'github'; name: string }[] = [
+  { key: 'google', name: 'Google' },
+  { key: 'github', name: 'GitHub' },
+]
+
+function ProviderMark({ name }: { name: string }) {
+  if (name === 'Google') {
+    return (
+      <svg width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+      </svg>
+    )
+  }
+  if (name === 'GitHub') {
+    return (
+      <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+        <path
+          fillRule="evenodd"
+          d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+          clipRule="evenodd"
+        />
+      </svg>
+    )
+  }
+  return <AppWindow size={16} />
+}
+
+function ConnectedAccounts({
+  identities,
+  apps,
+}: {
+  identities: LinkedIdentity[]
+  apps: AuthorizedApp[]
+}) {
+  const router = useRouter()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const identityFor = (provider: string) =>
+    identities.find((identity) => identity.provider.toLowerCase() === provider)
+
+  const connect = async (provider: 'google' | 'github') => {
+    if (busy) return
+    setBusy(provider)
+    setError(null)
+    try {
+      const result = await authClient.signIn.social({
+        provider,
+        callbackURL: `${window.location.origin}/settings`,
+      })
+      if (result.error) throw new Error(result.error.message || 'Could not connect this account')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not connect this account')
+      setBusy(null)
+    }
+  }
+
+  const disconnect = async (id: string) => {
+    if (busy) return
+    setBusy(id)
+    setError(null)
+    try {
+      await unlinkIdentity({ data: { id } })
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not disconnect this account')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const revoke = async (consentId: string) => {
+    if (busy) return
+    setBusy(consentId)
+    setError(null)
+    try {
+      await revokeAuthorizedApp({ data: { consentId } })
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not revoke this app')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-5">
+      {error && (
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-danger)]">
+          {error}
+        </p>
+      )}
+
+      <div>
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+          Sign-in methods
+        </h3>
+        <div className="mt-2 space-y-2">
+          {SIGN_IN_PROVIDERS.map((provider) => {
+            const linked = identityFor(provider.key)
+            const isBusy = busy === provider.key || busy === linked?.id
+            return (
+              <div
+                key={provider.key}
+                className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+                  <ProviderMark name={provider.name} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-[var(--ob-text-strong)]">
+                    {provider.name}
+                    {linked && <span className="h-2 w-2 rounded-full bg-[var(--ob-success)]" />}
+                  </p>
+                  <p className="truncate text-xs text-[var(--ob-text-subtle)]">
+                    {linked ? `Connected · ${linked.accountId}` : 'Not connected'}
+                  </p>
+                </div>
+                {linked ? (
+                  <button
+                    type="button"
+                    disabled={Boolean(isBusy)}
+                    onClick={() => void disconnect(linked.id)}
+                    className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  >
+                    {isBusy ? '…' : 'Disconnect'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(isBusy)}
+                    onClick={() => void connect(provider.key)}
+                    className="rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    {isBusy ? '…' : 'Connect'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+          Authorized apps
+        </h3>
+        {apps.length === 0 ? (
+          <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">
+            Apps you approve with Sign in with Kylrix will appear here.
+          </p>
+        ) : (
+          <div className="mt-2 space-y-2">
+            {apps.map((app) => (
+              <div
+                key={app.consentId}
+                className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                  {app.icon ? (
+                    <img src={app.icon} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <AppWindow size={16} />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
+                    {app.name}
+                  </p>
+                  <p className="truncate font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                    {app.clientId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy === app.consentId}
+                  onClick={() => void revoke(app.consentId)}
+                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                >
+                  {busy === app.consentId ? '…' : 'Revoke'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
