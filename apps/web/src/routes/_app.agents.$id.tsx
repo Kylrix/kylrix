@@ -1,33 +1,142 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Bot, Pin, PinOff, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ChevronDown, Copy, Pin, PinOff, Send, Trash2, Waypoints } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
 import {
   deleteAgentSession,
   getAgentSession,
+  getAgentSessionHandoff,
   listAgentMessages,
   postAgentMessage,
   updateAgentSession,
 } from '../server/agents'
+import type { AgentSessionHandoff } from '../server/agents'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/$id')({
   loader: async ({ params }) => {
     const user = await getCurrentSession()
-    const [messages, session] = user
+    const [messages, session, handoff] = user
       ? await Promise.all([
           listAgentMessages({ data: { sessionId: params.id } }),
           getAgentSession({ data: { id: params.id } }),
+          getAgentSessionHandoff({ data: { id: params.id } }),
         ])
-      : [[], null]
-    return { signedIn: Boolean(user), sessionId: params.id, messages, session }
+      : [[], null, null]
+    return { signedIn: Boolean(user), sessionId: params.id, messages, session, handoff }
   },
   component: AgentSessionPage,
 })
 
+
+function HandoffPanel({ handoff }: { handoff: NonNullable<AgentSessionHandoff> }) {
+  const [open, setOpen] = useState(Boolean(handoff.brief?.next))
+  const [copied, setCopied] = useState(false)
+  const { brief, checkpoints } = handoff
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(handoff.markdown)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <section className="mb-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left"
+      >
+        <Waypoints size={15} className="shrink-0 text-[var(--ob-text-muted)]" />
+        <span className="flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">Handoff</span>
+        <span className="text-[11px] text-[var(--ob-text-subtle)]">
+          {brief?.checkpointCount ?? checkpoints.length} checkpoint
+          {(brief?.checkpointCount ?? checkpoints.length) === 1 ? '' : 's'}
+        </span>
+        <ChevronDown
+          size={14}
+          className={`shrink-0 text-[var(--ob-text-subtle)] transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="border-t border-[var(--ob-border)] px-4 py-3">
+          {brief?.next && (
+            <div className="mb-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                Start here
+              </p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-[var(--ob-text)]">
+                {brief.next}
+              </p>
+            </div>
+          )}
+
+          {brief?.summary && (
+            <p className="mb-2 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ob-text-muted)]">
+              {brief.summary}
+            </p>
+          )}
+
+          {brief && (brief.blockers.length > 0 || brief.open.length > 0) && (
+            <div className="mb-2 flex flex-col gap-1.5">
+              {brief.blockers.length > 0 && (
+                <p className="text-xs text-[var(--ob-danger)]">
+                  Blockers: {brief.blockers.join('; ')}
+                </p>
+              )}
+              {brief.open.length > 0 && (
+                <p className="text-xs text-[var(--ob-text-muted)]">
+                  Open: {brief.open.slice(-6).join('; ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {checkpoints.length > 0 && (
+            <ul className="flex flex-col gap-1.5">
+              {checkpoints.slice(-6).map((checkpoint) => (
+                <li
+                  key={checkpoint.id}
+                  className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5"
+                >
+                  <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                    #{checkpoint.seq} · {checkpoint.kind}
+                    {checkpoint.harness ? ` · ${checkpoint.harness}` : ''}
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-[var(--ob-text)]">
+                    {checkpoint.title ? `${checkpoint.title}: ` : ''}
+                    {checkpoint.summary}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void copy()}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function AgentSessionPage() {
-  const { signedIn, sessionId, messages, session } = Route.useLoaderData()
+  const { signedIn, sessionId, messages, session, handoff } = Route.useLoaderData()
   const router = useRouter()
   const navigate = useNavigate()
   const [draft, setDraft] = useState('')
@@ -193,6 +302,7 @@ function AgentSessionPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        {handoff && <HandoffPanel handoff={handoff} />}
         {messages.length === 0 ? (
           <EmptyState
             icon={<Bot size={22} />}

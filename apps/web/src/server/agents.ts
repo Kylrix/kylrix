@@ -4,6 +4,13 @@ import { and, asc, desc, eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { agenticSessionMessages, agenticSessions, workspaceObjects } from './db/schema'
+import {
+  buildHandoffMarkdown,
+  listRecentCheckpoints,
+  loadOwnedSession,
+  summarizeSessionCheckpoints,
+} from './agent-checkpoints'
+import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
 import { canWriteToWorkspace } from './workspaces'
 
 export type AgentSession = {
@@ -296,4 +303,26 @@ export const deleteAgentSession = createServerFn({ method: 'POST' })
       .delete(agenticSessions)
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
     return { id: data.id }
+  })
+
+export type AgentSessionHandoff = {
+  brief: SessionBrief | null
+  checkpoints: CheckpointRow[]
+  markdown: string
+} | null
+
+export const getAgentSessionHandoff = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<AgentSessionHandoff> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+    const session = await loadOwnedSession(userId, data.id)
+    if (!session) return null
+    const { brief } = await summarizeSessionCheckpoints(session)
+    const checkpoints = await listRecentCheckpoints(session.id, 12)
+    return {
+      brief,
+      checkpoints,
+      markdown: buildHandoffMarkdown({ session, brief, checkpoints }),
+    }
   })
