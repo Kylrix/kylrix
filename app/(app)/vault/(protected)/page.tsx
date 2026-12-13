@@ -29,6 +29,15 @@ import { HangoutTabTrigger } from '@/components/hangout/HangoutTabTrigger';
 
 import { FlowTabTrigger } from '@/components/flows/FlowTabTrigger';
 import VaultAuditDrawer from '@/components/vault/VaultAuditDrawer';
+import { VaultMergePanel } from '@/components/vault/VaultMergePanel';
+import { useSelection } from '@/context/SelectionContext';
+import {
+  beginVaultMerge,
+  cancelVaultMerge,
+  syncVaultMergePool,
+  toggleVaultMergeId,
+  useVaultMerge,
+} from '@/lib/vault/merge-store';
 import { useOpenEcosystemPorter } from '@/components/porter/useOpenEcosystemPorter';
 
 
@@ -50,6 +59,8 @@ function DashboardPageContent() {
   const { isPinned: isResourcePinned, togglePin, setLocalPin } = useResourcePins();
   const { activeWorkspace } = useWorkspace();
   const { requestSudo } = useSudo();
+  const { exitSelectMode } = useSelection();
+  const merge = useVaultMerge();
   const router = useRouter();
   const { openOverlay, closeOverlay } = useOverlay();
   const { openSidebar, closeSidebar } = useDynamicSidebar();
@@ -122,6 +133,44 @@ function DashboardPageContent() {
     },
     [isVaultUnlocked, requestSudo]
   );
+
+  const handleStartMerge = useCallback(
+    (cred: Credentials) => {
+      const id = String(cred.$id || cred.id || '');
+      if (!id) return;
+      requireUnlock(() => {
+        exitSelectMode();
+        beginVaultMerge(id);
+      });
+    },
+    [requireUnlock, exitSelectMode],
+  );
+
+  useEffect(() => {
+    return () => cancelVaultMerge();
+  }, []);
+
+  const mergeWorkspaceKey = activeWorkspace?.id || 'personal';
+  useEffect(() => {
+    cancelVaultMerge();
+  }, [mergeWorkspaceKey]);
+
+  useEffect(() => {
+    const handleMerged = (event: Event) => {
+      const created = (event as CustomEvent).detail?.credential;
+      const id = created?.$id || created?.id;
+      if (!id) return;
+      const isWorkspaceMerge = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
+      const row = {
+        ...created,
+        $id: id,
+        ...(isWorkspaceMerge ? { projectId: activeWorkspace!.id, isWorkspace: true } : {}),
+      };
+      setAllCredentials((prev) => dedupeCredentialsById([row, ...prev]));
+    };
+    window.addEventListener('kylrix:vault-merge-complete', handleMerged);
+    return () => window.removeEventListener('kylrix:vault-merge-complete', handleMerged);
+  }, [activeWorkspace?.id, activeWorkspace?.isPersonal]);
 
   const openCredential = useCallback(
     (cred: Credentials) => {
@@ -493,6 +542,11 @@ function DashboardPageContent() {
     });
   }, [sortedCredentials, activeWorkspace, workspaceCredentialIds]);
 
+  useEffect(() => {
+    if (!merge.active) return;
+    syncVaultMergePool(workspaceScopedCredentials);
+  }, [merge.active, workspaceScopedCredentials]);
+
   const vaultGridClass =
     'grid gap-4 items-stretch [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]';
 
@@ -691,6 +745,10 @@ function DashboardPageContent() {
                                 prev.map(c => c.$id === id ? { ...c, isPublic: true, isGuest: true } : c)
                               );
                             }}
+                            onStartMerge={() => handleStartMerge(cred)}
+                            mergeMode={merge.active}
+                            mergeSelected={merge.selectedIds.includes(cred.$id)}
+                            onMergeToggle={() => toggleVaultMergeId(cred.$id)}
                             onClick={() => openCredential(cred)}
                           />
                         ))}
@@ -766,6 +824,12 @@ function DashboardPageContent() {
           credentials={workspaceScopedCredentials}
           workspace={activeWorkspace}
         />
+      )}
+
+      {merge.active && (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-[90] max-h-[76dvh] overflow-y-auto rounded-t-[24px] border-t-2 border-white/20 bg-[#161412] shadow-2xl">
+          <VaultMergePanel />
+        </div>
       )}
     </div>
   );

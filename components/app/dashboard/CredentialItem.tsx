@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 type Credentials = any;
-import { ExternalLink, Edit2, Trash2, User, Lock, Pin, CheckSquare, Sparkles, Wand2, Share2, ShieldCheck, FileCode2, FolderInput, Copy } from 'lucide-react';
+import { ExternalLink, Edit2, Trash2, User, Lock, Pin, CheckSquare, Sparkles, Wand2, Share2, ShieldCheck, FileCode2, FolderInput, Copy, GitMerge } from 'lucide-react';
 import { useUnifiedDrawer } from '@/context/UnifiedDrawerContext';
 import { useContextMenu } from '@/components/ui/ContextMenuContext';
 import { useResourcePins } from '@/context/ResourcePinContext';
@@ -26,7 +26,11 @@ export default function CredentialItem({
   isSelectMode: propSelectMode,
   isSelected: propSelected,
   onToggleSelect,
-  onShared}: {
+  onShared,
+  onStartMerge,
+  mergeMode = false,
+  mergeSelected = false,
+  onMergeToggle}: {
   credential: Credentials;
   onCopy: (value: string) => void;
   _isDesktop?: boolean;
@@ -39,11 +43,17 @@ export default function CredentialItem({
   isSelected?: boolean;
   onToggleSelect?: () => void;
   onShared?: (id: string) => void;
+  onStartMerge?: () => void;
+  mergeMode?: boolean;
+  mergeSelected?: boolean;
+  onMergeToggle?: () => void;
 }) {
   const { open: openUnified } = useUnifiedDrawer();
   const selection = useSelection();
   const isSelectMode = propSelectMode ?? (selection.isSelectMode && selection.activeKind === 'credential');
   const isSelected = propSelected ?? selection.isSelected(credential.$id, 'credential');
+  const showCheckbox = mergeMode || isSelectMode;
+  const visuallySelected = mergeMode ? mergeSelected : isSelected;
   const toggleSelectionHandler = onToggleSelect ?? (() => selection.toggleSelect(credential.$id, 'credential'));
   const { isPinned: isResourcePinned } = useResourcePins();
   const pinned = isResourcePinned('credential', credential.$id, credential.userId, credential.isPinned);
@@ -284,7 +294,12 @@ export default function CredentialItem({
         showInfo: (msg) => toast(msg),
       }),
     },
-    { label: "Select", icon: <CheckSquare size={16} className="text-[#10B981]" />, onClick: () => selection.enterSelectMode('credential', credential.$id) },
+    ...(onStartMerge && !mergeMode
+      ? [{ label: "Merge secrets…", icon: <GitMerge size={16} className="text-[#F59E0B]" />, onClick: onStartMerge }]
+      : []),
+    ...(!mergeMode
+      ? [{ label: "Select", icon: <CheckSquare size={16} className="text-[#10B981]" />, onClick: () => selection.enterSelectMode('credential', credential.$id) }]
+      : []),
     { label: "Copy Public Link (DEK)", icon: <Share2 size={16} className="text-emerald-500" />, onClick: handleShareLink },
     ...accessControlItems,
     { 
@@ -380,7 +395,9 @@ export default function CredentialItem({
   return (
     <div
       onClick={() => {
-        if (isSelectMode) {
+        if (mergeMode) {
+          onMergeToggle?.();
+        } else if (isSelectMode) {
           toggleSelectionHandler();
         } else if (onClick) {
           onClick();
@@ -388,17 +405,17 @@ export default function CredentialItem({
       }}
       onContextMenu={handleContextMenu}
       className={`group h-full px-[18px] py-[14px] rounded-[24px] border-2 cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] flex items-center gap-[12px] shadow-[0_4px_4px_-4px_rgba(0,0,0,0.9),0_2px_3px_-3px_rgba(37,35,33,0.9)] ${
-        isSelected 
+        visuallySelected 
           ? 'bg-[#000000] border-[#6366F1] shadow-[0_0_14px_rgba(99,102,241,0.35)]'
           : 'bg-[#000000] border-white/20 hover:border-[#6366F1] hover:shadow-[0_0_12px_rgba(99,102,241,0.2)] hover:-translate-y-0.5'
       }`}
     >
-      {isSelectMode && (
+      {showCheckbox && (
         <div className="shrink-0 flex items-center justify-center pr-1">
           <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${
-            isSelected ? 'bg-[#6366F1] border-[#6366F1] text-[#000000]' : 'border-white/50 bg-transparent'
+            visuallySelected ? 'bg-[#6366F1] border-[#6366F1] text-[#000000]' : 'border-white/50 bg-transparent'
           }`}>
-            {isSelected && <CheckSquare className="w-4 h-4 text-black" />}
+            {visuallySelected && <CheckSquare className="w-4 h-4 text-black" />}
           </div>
         </div>
       )}

@@ -18,6 +18,8 @@ import { isCommChatOverlayContent } from '@/components/objects/CommObjectDetail'
 import { AgenticPanelContent } from '@/components/overlays/AgenticPanelContent';
 import { useSelection } from '@/context/SelectionContext';
 import { UniversalSelectionActions } from '@/components/selection/UniversalSelectionActions';
+import { VaultMergePanel } from '@/components/vault/VaultMergePanel';
+import { cancelVaultMerge, useVaultMerge } from '@/lib/vault/merge-store';
 
 const DESKTOP_MQ = '(min-width: 768px)';
 
@@ -47,6 +49,7 @@ export function NativeSidebarBridge() {
   const agentic = useAgenticDrawer();
   const unified = useUnifiedDrawer();
   const selection = useSelection();
+  const merge = useVaultMerge();
   const isDesktop = useIsDesktopRail();
   const lastKeyRef = useRef<string | null>(null);
   const lastDynamicContentRef = useRef<React.ReactNode | null>(null);
@@ -63,6 +66,33 @@ export function NativeSidebarBridge() {
     dismissRef.current = dismiss;
     swapRef.current = swap;
   }, [open, close, dismiss, swap]);
+
+  useEffect(() => {
+    if (isDesktop && merge.active) {
+      if (lastKeyRef.current === 'vault-merge') return;
+      lastKeyRef.current = 'vault-merge';
+      openRef.current(<VaultMergePanel />, {
+        key: 'vault-merge',
+        width: NATIVE_SIDEBAR_WIDTHS.default,
+        sticky: true,
+        title: 'Merge secrets',
+      });
+      return;
+    }
+    if (lastKeyRef.current === 'vault-merge' && (!isDesktop || !merge.active)) {
+      lastKeyRef.current = null;
+      closeRef.current('vault-merge');
+    }
+  }, [isDesktop, merge.active]);
+
+  useEffect(() => {
+    // The rail's own close (X / dismiss) ends merge mode so the grid does not
+    // sit in a selection state with no panel to complete or cancel it.
+    if (!isOpen && lastKeyRef.current === 'vault-merge' && merge.active) {
+      lastKeyRef.current = null;
+      cancelVaultMerge();
+    }
+  }, [isOpen, merge.active]);
 
   useEffect(() => {
     if (isDesktop && selection.isSelectMode) {
