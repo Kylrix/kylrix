@@ -230,7 +230,11 @@ export const getAgentSession = createServerFn({ method: 'GET' })
   })
 
 export const createAgentSession = createServerFn({ method: 'POST' })
-  .validator((input: { title?: string; workspaceId?: string | null }) => ({
+  .validator((input: { id?: string; title?: string; workspaceId?: string | null }) => ({
+    id:
+      typeof input.id === 'string' && input.id.trim()
+        ? input.id.trim().slice(0, 64)
+        : null,
     title: String(input.title ?? '').trim().slice(0, 120),
     workspaceId:
       typeof input.workspaceId === 'string' && input.workspaceId.trim()
@@ -244,30 +248,36 @@ export const createAgentSession = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to that workspace')
     }
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
-    await db.insert(agenticSessions).values({
-      id,
-      userId,
-      chatHistory: '[]',
-      sessionTitle: data.title || 'New session',
-      harness: 'kylrix',
-      status: 'active',
-      isPinned: false,
-      isWorkspace: Boolean(data.workspaceId),
-      workspaceId: data.workspaceId,
-      projectId: data.workspaceId,
-      createdAt: now,
-      updatedAt: now,
-    })
-    if (data.workspaceId) {
-      await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
-        workspaceId: data.workspaceId,
-        entityKind: 'agent_session',
-        entityId: id,
+    const id = data.id ?? crypto.randomUUID()
+    await db
+      .insert(agenticSessions)
+      .values({
+        id,
         userId,
+        chatHistory: '[]',
+        sessionTitle: data.title || 'New session',
+        harness: 'kylrix',
+        status: 'active',
+        isPinned: false,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        projectId: data.workspaceId,
         createdAt: now,
+        updatedAt: now,
       })
+      .onConflictDoNothing()
+    if (data.workspaceId) {
+      await db
+        .insert(workspaceObjects)
+        .values({
+          id: crypto.randomUUID(),
+          workspaceId: data.workspaceId,
+          entityKind: 'agent_session',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+        .onConflictDoNothing()
     }
     return { id }
   })

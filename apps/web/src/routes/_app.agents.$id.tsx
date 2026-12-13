@@ -40,6 +40,7 @@ import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import {
   addAgentCheckpoint,
+  createAgentSession,
   deleteAgentSession,
   getAgentSession,
   getAgentSessionHandoff,
@@ -401,7 +402,17 @@ function AgentSessionPage() {
           await router.invalidate()
           return
         }
-        if (pendingSession?.pendingAction === 'update') {
+        if (pendingSession?.pendingAction === 'create') {
+          await createAgentSession({
+            data: {
+              id: sessionId,
+              title: pendingSession.title,
+              workspaceId: pendingSession.workspaceId,
+            },
+          })
+          await deleteLocalAgentSession(sessionId)
+          setPendingSession(null)
+        } else if (pendingSession?.pendingAction === 'update') {
           await updateAgentSession({
             data: { id: sessionId, title: pendingSession.title, isPinned: pendingSession.isPinned },
           })

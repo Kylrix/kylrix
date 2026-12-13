@@ -99,7 +99,7 @@ function AgentSessionsPage() {
             })
           } else {
             await createAgentSession({
-              data: { title: session.title, workspaceId: session.workspaceId },
+              data: { id: session.id, title: session.title, workspaceId: session.workspaceId },
             })
           }
           await deleteLocalAgentSession(session.id)
