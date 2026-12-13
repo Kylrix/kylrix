@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="logo.svg" width="110" alt="Kylrix logo">
+  <img src="public/logo.svg" width="110" alt="Kylrix logo">
 </p>
 
 <h1 align="center">Kylrix</h1>
 
 <p align="center">
   <strong>A private workspace your agents can actually remember.</strong><br>
-  <em>One shared memory and a vault only you can open — across the web app, CLI, MCP, and your coding tools.</em>
+  <em>Give every AI assistant one shared memory and a vault only you can open. Your passwords and notes are locked on your device before they are saved, and the same conversation follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
 </p>
 
 <p align="center">
@@ -15,108 +15,154 @@
 
 <p align="center">
   <a href="LICENSE">AGPL-3.0</a> ·
-  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://kylrix.github.io/kylrix/">Documentation</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="SELFHOST.md">Self-hosting</a> ·
   <a href="https://kylrix.space">kylrix.space</a>
+</p>
+
+<p align="center">
+  <a href="https://kylrix.space"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App"></a>
+  <a href="https://kylrix.github.io/kylrix/"><img src="https://img.shields.io/badge/Docs-Read-0EA5E9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentation"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/CLI-Install_%26_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI"></a>
+  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP_Server-Connect-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white" alt="MCP"></a>
+  <a href="docs/api.md"><img src="https://img.shields.io/badge/REST_API-Docs-10B981?style=for-the-badge&logo=fastapi&logoColor=white" alt="REST API"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode"><img src="https://img.shields.io/badge/VS_Code_Extension-Install-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension"></a>
+  <a href="https://kylrix.space/connect/discord"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot"></a>
+  <a href="https://kylrix.space/connect/telegram"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
+  <a href="docs/webmcp.md"><img src="https://img.shields.io/badge/WebMCP-Browser_Bridge-F59E0B?style=for-the-badge&logo=w3c&logoColor=white" alt="WebMCP"></a>
 </p>
 
 ---
 
-## About this branch
+## What it does
 
-This is the **TanStack Start** implementation of Kylrix. It is a ground-up rewrite of the web app on
-[TanStack Start](https://tanstack.com/start), React 19, Vite, Tailwind CSS 4, Better Auth, and
-Turso/libSQL, organised as a pnpm monorepo.
+Kylrix gives you and your agents two things that are usually missing: safe access to your secrets, and one memory that survives when you switch tools. Both work across the CLI, Claude Code, Codex, Cursor, VS Code, MCP, WebMCP, and the REST API.
 
-- This branch (`run`) is the active development line and the default branch.
-- The original Next.js application lives on `master` and is frozen; it remains as reference.
-- Feature parity is being shipped continuously. Some documentation pages still mention the Next.js
-  file layout until the corresponding page is rewritten.
+- **A vault only you can open.** Passwords and 2FA codes are locked on your device before they are saved. The server stores scrambled copies it cannot read.
+- **Your keys never leave your machine.** An assistant can use a secret when you allow it, but the key that unlocks it is never sent anywhere.
+- **Secrets are opened only while in use.** A password is unlocked in memory for the moment you need it, then wiped straight away.
+- **One memory across every tool.** Every agent session is a saved conversation, personal or shared with a workspace. Any connected tool can read it and reply in the same thread — only the conversation is shared, never the full tool history.
+- **Picks up where you left off.** Your history and the links between your notes are kept intact, so assistants continue the work instead of re-reading everything, burning tokens, or making things up.
 
-## What Kylrix does
-
-Kylrix combines two things that are usually missing from a workspace:
-
-- **A vault you control.** Secrets are locked on your device before they leave it.
-- **One memory for every tool.** Notes, goals, events, forms, flows, and agent sessions are shared
-  across the web app, the CLI, MCP clients, and coding agents. Everything belongs to your account,
-  and workspaces keep project context together.
-
-Kylrix is local-first: the UI keeps working from local state and reconciles with the server when it
-can. It is also fully self-hostable.
-
-## Repository layout
-
-```
-apps/web        The TanStack Start application (routes, server functions, UI)
-packages/       Shared TypeScript packages (@kylrix/sdk, @kylrix/protocol, ...)
-docs/           Product, API, MCP, security, and architecture documentation
-turso-schema.sql Canonical database schema (single source of truth)
-```
-
-## Requirements
-
-- Node.js 22 or newer
-- pnpm 10 or newer (`corepack enable`)
+---
 
 ## Quick start
 
+Two ways in. Pick one.
+
+### 1. Start with an agent (recommended)
+
+Three commands in a fresh terminal:
+
 ```bash
-pnpm install
-pnpm dev
+npm install -g @kylrix/cli   # install the CLI once
+kylrix setup --agent         # configure MCP + print the full guide
+kylrix login                 # optional: no agent? use this instead of step 2
 ```
 
-`pnpm dev` starts the app on `http://localhost:3005`.
+`kylrix setup --agent` is the recommended first step even if you are not wiring an agent. It signs you in if needed, configures Claude Code, Codex, Cursor, VS Code, Gemini, and Windsurf, then prints a readable guide covering what Kylrix is, how to connect, the available tools, the docs, and which skills to install for your task.
 
-The development script injects environment variables through the Kylrix CLI, so no secret values are
-stored in the repository. `apps/web/.env.local` only needs the id of the encrypted bundle:
+Already know your client? `kylrix connect` re-runs tool detection later, and `kylrix mcp` runs the local stdio server.
 
+### 2. Self-host
+
+Two commands: one container, one local SQLite file.
+
+Start it with Docker:
+
+```bash
+docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data \
+  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest
 ```
-SECRETS_ID=your_bundle_id
+
+Or, with the CLI installed, let it pull and run the same image:
+
+```bash
+kylrix selfhost
 ```
 
-Create the bundle once from the Kylrix repo with `kylrix env push`, then copy the printed id into
-`apps/web/.env.local`.
+Open **http://localhost:5003** when it is ready. Podman works the same way. Custom names, domains, backups, upgrades, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
 
-If you prefer plain environment variables, set these instead of `SECRETS_ID`:
+Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passkey, or a one-time email code.
 
-| Variable | Purpose |
+---
+
+## Features
+
+| Module | Purpose |
 |---|---|
-| `TURSO_DATABASE_URL` | libSQL/Turso database URL (a local `file:` path works) |
-| `TURSO_AUTH_TOKEN` | Turso auth token when using a remote database |
-| `BETTER_AUTH_SECRET` | Signing secret for sessions |
-| `BETTER_AUTH_URL` | Public base URL of the deployment |
-| `BLOCKBEE_API_KEY` | Crypto checkout (optional) |
-| `BACHS_SECRET_KEY` | Card checkout (optional) |
-| `BACHS_WEBHOOK_SECRET` | Card webhook signing secret (optional) |
+| **Ideas** | Persistent memory, tags, and linked objects |
+| **Goals** | Milestones, target metrics, and focus tracking |
+| **Events** | Calendar scheduling and shared timelines |
+| **Forms** | Structured data schemas and inputs |
+| **Vault** | Passwords and 2FA codes, locked on your device before they are saved |
+| **Agent Sessions** | Personal or per-workspace memory readable and writable by Claude Code, Codex, MCP, and the web app |
+| **Sidekick and Copilot** | Chat with agents about a single object or an entire workspace, with every turn saved to session memory |
+| **Workspaces** | Multi-agent coordination, permissions, and collaborator sharing |
+| **Inbox** | Channels, messages, and shared team context |
 
-Billing is only enabled when a payment provider is configured. Everything in the free tier works
-without it.
+---
 
-## Scripts
+## Pricing
 
-| Command | Description |
-|---|---|
-| `pnpm dev` | Start the app on port 3005 |
-| `pnpm lint` | Lint the web app |
-| `pnpm check` | Prettier check |
-| `pnpm build` | Production build |
-| `pnpm deploy` | Build and deploy to Cloudflare Workers |
+| Tier | Price | Highlights |
+|---|---|---|
+| **Free** | **$0** | Universal cloud sync, private vault, local MCP server, unlimited workspaces, unlimited collaborators, 30 API requests/min (500/day) |
+| **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
+| **Pro** | **$10/mo** | 20× API speed (600/min, 50k/day), unlimited agent keys, AI Sidekick, 2-hour Sudo window |
+| **Teams** | **$50/mo flat** | Everything in Pro plus shared vaults, team audit logs, group hangouts, and 3,000 API requests/min (500k/day) — unlimited seats and collaborators, never per-seat |
+
+---
+
+## Contributor program
+
+**Kylrix Pro is free forever for anyone with a merged pull request in the past 30 days.**
+
+- **Automatic activation.** Sign in with GitHub; merged PRs unlock Pro automatically.
+- **Perks.** Free Pro tier, priority triage on [TODO.md](TODO.md) and [ROADMAP.md](ROADMAP.md), and a Contributor badge at `/u/username`.
+- **Start here.** Read [CONTRIBUTING.md](CONTRIBUTING.md), then pick an issue or open a PR.
+
+---
 
 ## Documentation
 
-- [docs/README.md](docs/README.md) — documentation index
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system topology and data flow
-- [SELFHOST.md](SELFHOST.md) — hosting the app yourself
-- [CONTRIBUTING.md](CONTRIBUTING.md) — contributor guide
-- [TRADEMARK.md](TRADEMARK.md) — name and logo policy
+The full reference lives at **[kylrix.github.io/kylrix](https://kylrix.github.io/kylrix/)** and in the [`docs/`](docs/README.md) directory. This README covers only the high-level path; anything not covered here is documented there.
 
-## Security
+- [REST API and personal access tokens](docs/api.md)
+- [MCP server](docs/mcp.md)
+- [CLI reference](docs/cli.md)
+- [Agent integrations](docs/integrations.md)
+- [WebMCP](docs/webmcp.md)
+- [OAuth 2.1 / OIDC](docs/oauth2.md)
+- [Autonomous agents](docs/agents.md)
+- [Self-hosting](SELFHOST.md)
 
-Please do not open a public issue for a security problem. Report it privately to the maintainers so a
-fix can ship before disclosure.
+Agent skills for autonomous coding sessions live in [`.agents/skills/`](.agents/skills/SKILLS.md) and are catalogued alongside the documentation in [`docs/README.md`](docs/README.md).
 
-## License
+---
 
-Kylrix is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+## Development
+
+```bash
+git clone https://github.com/Kylrix/kylrix.git
+cd kylrix
+cp env.sample .env
+pnpm install
+pnpm dev        # http://localhost:3005
+```
+
+Run `pnpm test` and `pnpm lint` before opening a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
+
+---
+
+## Contributors
+
+<a href="https://github.com/Kylrix/kylrix/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Kylrix/kylrix&max=100" alt="Kylrix contributors">
+</a>
+
+Every merged pull request earns Pro. Thank you to everyone building Kylrix.
+
+---
+
+[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.space/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
