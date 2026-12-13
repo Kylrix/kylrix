@@ -10,6 +10,7 @@ export type Notification = {
   title: string
   body: string
   type: string
+  pointer: string | null
   isRead: boolean
   createdAt: string
 }
@@ -61,6 +62,7 @@ export const listNotifications = createServerFn({ method: 'GET' }).handler(
         title: meta.title || 'Notification',
         body: meta.body,
         type: row.type ?? 'direct',
+        pointer: row.targetPointer,
         isRead: Boolean(row.isRead),
         createdAt: row.createdAt ?? '',
       }

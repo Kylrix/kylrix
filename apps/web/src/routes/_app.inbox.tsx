@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { Bell, CheckCheck } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatRelativeTime } from '../lib/format'
@@ -23,6 +23,7 @@ export const Route = createFileRoute('/_app/inbox')({
 function InboxPage() {
   const { signedIn, items } = Route.useLoaderData()
   const router = useRouter()
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
 
   const unread = items.filter((item) => !item.isRead).length
@@ -36,6 +37,16 @@ function InboxPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const open = async (item: Notification) => {
+    if (!item.isRead) await markOne(item)
+    const [kind, id] = item.pointer?.split(':') ?? []
+    if (!id) return
+    if (kind === 'note') await navigate({ to: '/idea/$id', params: { id } })
+    else if (kind === 'goal') await navigate({ to: '/goals/$id', params: { id } })
+    else if (kind === 'event') await navigate({ to: '/events/$id', params: { id } })
+    else if (kind === 'workspace') await navigate({ to: '/settings' })
   }
 
   const markAll = async () => {
@@ -95,7 +106,7 @@ function InboxPage() {
             <li key={item.id}>
               <button
                 type="button"
-                onClick={() => void markOne(item)}
+                onClick={() => void open(item)}
                 className={`flex w-full items-start gap-3 rounded-2xl border px-4 py-3 text-left transition-colors ${
                   item.isRead
                     ? 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
