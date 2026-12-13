@@ -2140,6 +2140,84 @@ export async function apiGetChat(userId: string, conversationId: string) {
 }
 
 export async function apiCreateChat(userId: string, body: Record<string, unknown>) {
+  const conversationId = optionalStr(body.conversationId, 100)
+  if (conversationId) {
+    const sent = await apiSendChatMessage(userId, conversationId, body)
+    return { ...(await apiGetChat(userId, conversationId)), conversationId, sent }
+  }
+
+  const participantId = optionalStr(body.participantId, 100) ?? optionalStr(body.recipientId, 100)
+  if (participantId) {
+    if (participantId === userId) throw new ApiError(400, 'Pick someone else to chat with')
+    let chatId: string | null = null
+    const mine = await db
+      .select({ id: conversationMembers.conversationId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.userId, userId))
+      .limit(500)
+    const myIds = mine.map((row) => row.id)
+    if (myIds.length > 0) {
+      const shared = await db
+        .select({ id: conversationMembers.conversationId })
+        .from(conversationMembers)
+        .where(
+          and(
+            inArray(conversationMembers.conversationId, myIds),
+            eq(conversationMembers.userId, participantId),
+          ),
+        )
+        .limit(50)
+      const sharedIds = shared.map((row) => row.id)
+      if (sharedIds.length > 0) {
+        const found = (
+          await db
+            .select({ id: conversations.id })
+            .from(conversations)
+            .where(
+              and(
+                inArray(conversations.id, sharedIds),
+                eq(conversations.type, 'direct'),
+                eq(conversations.isDeleted, false),
+              ),
+            )
+            .limit(1)
+        ).at(0)
+        chatId = found?.id ?? null
+      }
+    }
+
+    const now = new Date().toISOString()
+    if (!chatId) {
+      chatId = crypto.randomUUID()
+      await db.insert(conversations).values({
+        id: chatId,
+        creatorId: userId,
+        type: 'direct',
+        name: optionalStr(body.name, 120),
+        participantCount: 2,
+        createdAt: now,
+        updatedAt: now,
+      })
+      await db.insert(conversationMembers).values([
+        { id: crypto.randomUUID(), conversationId: chatId, userId, role: 'owner', joinedAt: Date.now() },
+        {
+          id: crypto.randomUUID(),
+          conversationId: chatId,
+          userId: participantId,
+          role: 'member',
+          joinedAt: Date.now(),
+        },
+      ])
+    }
+
+    const initialText =
+      str(body.initialMessage) || str(body.message) || str(body.content)
+    const sent = initialText.trim()
+      ? await apiSendChatMessage(userId, chatId, { ...body, content: initialText })
+      : null
+    return { ...(await apiGetChat(userId, chatId)), conversationId: chatId, sent }
+  }
+
   const name = (str(body.name, 120) || str(body.title, 120)).trim() || 'My notes'
   const workspaceId = optionalStr(body.workspaceId, 100)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
