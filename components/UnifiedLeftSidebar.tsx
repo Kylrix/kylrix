@@ -252,7 +252,7 @@ export function UnifiedLeftSidebar() {
                     <span
                       style={{
                         display: 'block',
-                        color: '#FFFFFF',
+                        color: 'var(--ob-text-strong)',
                         fontWeight: 800,
                         fontSize: '0.82rem',
                         fontFamily: 'var(--font-satoshi)',
@@ -264,7 +264,7 @@ export function UnifiedLeftSidebar() {
                     >
                       {activeWorkspace?.title || 'Workspace'}
                     </span>
-                    <span style={{ display: 'block', color: '#FFFFFF', opacity: 0.6, fontWeight: 600, fontSize: '0.68rem', fontFamily: 'var(--font-satoshi)' }}>
+                    <span style={{ display: 'block', color: 'var(--ob-text-strong)', opacity: 0.6, fontWeight: 600, fontSize: '0.68rem', fontFamily: 'var(--font-satoshi)' }}>
                       {activeWorkspace?.isPersonal ? 'Default workspace' : activeWorkspace?.isAgentic ? 'Agent workspace' : 'Workspace'}
                     </span>
                   </Box>
@@ -274,7 +274,7 @@ export function UnifiedLeftSidebar() {
                 <WorkspaceChevronIcon
                   size={15}
                   style={{
-                    color: '#FFFFFF',
+                    color: 'var(--ob-text-strong)',
                     opacity: 0.7,
                     transition: 'transform 0.2s',
                     transform: workspacePanelOpen ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -333,7 +333,7 @@ export function UnifiedLeftSidebar() {
                   </Box>
                 ))}
               </Box>
-              <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'rgba(255,255,255,0.45)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'rgba(var(--ob-ink-rgb), 0.45)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {presencePeers.length} online
               </span>
             </Box>
@@ -539,9 +539,9 @@ export function UnifiedLeftSidebar() {
                 height: '34px',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                color: '#FFFFFF',
-                backgroundColor: '#161412',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                color: 'var(--ob-text-strong)',
+                backgroundColor: 'var(--ob-surface)',
+                border: '1px solid rgba(var(--ob-ink-rgb), 0.08)',
                 transition: 'all 0.2s ease',
                 textDecoration: 'none',
                 boxSizing: 'border-box',
@@ -550,13 +550,13 @@ export function UnifiedLeftSidebar() {
                 margin: isCollapsed ? '0 auto' : '0',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.color = '#FFFFFF';
-                e.currentTarget.style.backgroundColor = '#201D1A';
+                e.currentTarget.style.color = 'var(--ob-text-strong)';
+                e.currentTarget.style.backgroundColor = 'var(--ob-surface-alt)';
                 e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.18)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.color = '#FFFFFF';
-                e.currentTarget.style.backgroundColor = '#161412';
+                e.currentTarget.style.color = 'var(--ob-text-strong)';
+                e.currentTarget.style.backgroundColor = 'var(--ob-surface)';
                 e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
               }}
             >
@@ -601,8 +601,8 @@ export function UnifiedLeftSidebar() {
                 height: '34px',
                 borderRadius: '8px',
                 cursor: 'pointer',
-                color: '#FFFFFF',
-                backgroundColor: '#161412',
+                color: 'var(--ob-text-strong)',
+                backgroundColor: 'var(--ob-surface)',
                 border: '1px solid rgba(88, 101, 242, 0.3)',
                 transition: 'all 0.2s ease',
                 textDecoration: 'none',
@@ -612,13 +612,13 @@ export function UnifiedLeftSidebar() {
                 margin: isCollapsed ? '0 auto' : '0',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.color = '#FFFFFF';
-                e.currentTarget.style.backgroundColor = '#201D1A';
+                e.currentTarget.style.color = 'var(--ob-text-strong)';
+                e.currentTarget.style.backgroundColor = 'var(--ob-surface-alt)';
                 e.currentTarget.style.borderColor = 'rgba(88, 101, 242, 0.5)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.color = '#FFFFFF';
-                e.currentTarget.style.backgroundColor = '#161412';
+                e.currentTarget.style.color = 'var(--ob-text-strong)';
+                e.currentTarget.style.backgroundColor = 'var(--ob-surface)';
                 e.currentTarget.style.borderColor = 'rgba(88, 101, 242, 0.3)';
               }}
             >

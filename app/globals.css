@@ -27,21 +27,116 @@
 }
 
 :root {
-  --background: var(--color-background);
-  --foreground: var(--color-foreground);
-  --surface: var(--color-surface);
-  --surface-2: var(--color-surface-2);
-  --surface-border: var(--color-surface-border);
-  --surface-border-soft: var(--color-surface-border-soft);
+  /* OpenBricks semantic tokens — dark values are the original shipped bytes. */
+  --ob-canvas: #000000;
+  --ob-background: #161412;
+  --ob-paper: #161514;
+  --ob-surface: #161412;
+  --ob-surface-raised: #0A0908;
+  --ob-surface-alt: #1C1A18;
+  --ob-panel: #1C1917;
+  --ob-chip: #1E1B19;
+  --ob-input: #0B0A09;
+  --ob-hover: #141312;
+  --ob-border: rgba(255, 255, 255, 0.08);
+  --ob-border-soft: rgba(255, 255, 255, 0.05);
+  --ob-border-mid: #23211F;
+  --ob-border-strong: rgba(255, 255, 255, 0.2);
+  --ob-border-deep: #34322F;
+  --ob-line: #2C2A28;
+  --ob-line-soft: #1C1A18;
+  --ob-text: #F5F2ED;
+  --ob-text-strong: #FFFFFF;
+  --ob-text-contrast: #F8FAFC;
+  --ob-text-muted: #9B9691;
+  --ob-text-subtle: rgba(245, 242, 237, 0.55);
+  --ob-primary: #6366F1;
+  --ob-primary-dark: #4F46E5;
+  --ob-on-primary: #FFFFFF;
+  --ob-accent: #F59E0B;
+  --ob-warning: #D4A24A;
+  --ob-danger: #EF4444;
+  --ob-danger-soft: #f87171;
+  --ob-success: #10B981;
+  --ob-overlay: rgba(0, 0, 0, 0.7);
+  --ob-inverse-bg: #FFFFFF;
+  --ob-inverse-fg: #000000;
+  --ob-ink-rgb: 255, 255, 255;
+  --ob-skeleton-a: #121212;
+  --ob-skeleton-b: #1c1c1c;
+  --ob-inline-code: #a5b4fc;
+  --ob-link: #818CF8;
+}
+
+html[data-theme="light"] {
+  --ob-canvas: #FFFFFF;
+  --ob-background: #FFFFFF;
+  --ob-paper: #F6F3EF;
+  --ob-surface: #F6F3EF;
+  --ob-surface-raised: #FFFFFF;
+  --ob-surface-alt: #EDE9E3;
+  --ob-panel: #EDE9E3;
+  --ob-chip: #EDE9E3;
+  --ob-input: #FFFFFF;
+  --ob-hover: #EFEBE5;
+  --ob-border: rgba(20, 17, 14, 0.14);
+  --ob-border-soft: rgba(20, 17, 14, 0.08);
+  --ob-border-mid: #D3CDC4;
+  --ob-border-strong: #C4BDB2;
+  --ob-border-deep: #C4BDB2;
+  --ob-line: #C9C3BA;
+  --ob-line-soft: #D8D2C9;
+  --ob-text: #161412;
+  --ob-text-strong: #141210;
+  --ob-text-contrast: #141210;
+  --ob-text-muted: #6B655E;
+  --ob-text-subtle: rgba(22, 20, 18, 0.46);
+  --ob-primary: #6366F1;
+  --ob-primary-dark: #4F46E5;
+  --ob-on-primary: #FFFFFF;
+  --ob-accent: #F59E0B;
+  --ob-warning: #B45309;
+  --ob-danger: #DC2626;
+  --ob-danger-soft: #DC2626;
+  --ob-success: #059669;
+  --ob-overlay: rgba(15, 12, 10, 0.35);
+  --ob-inverse-bg: #161412;
+  --ob-inverse-fg: #FFFFFF;
+  --ob-ink-rgb: 20, 17, 14;
+  --ob-skeleton-a: #EDE9E3;
+  --ob-skeleton-b: #F6F3EF;
+  --ob-inline-code: #4F46E5;
+  --ob-link: #4F46E5;
+}
+
+:root {
+  --background: var(--ob-background);
+  --foreground: var(--ob-text-strong);
+  --surface: var(--ob-surface);
+  --surface-2: var(--ob-surface-alt);
+  --surface-border: var(--ob-border);
+  --surface-border-soft: var(--ob-border-soft);
   /* Alias: components use --color-surface (e.g. DynamicSidebar); must map to real tokens */
+  --color-background: var(--ob-background);
+  --color-foreground: var(--ob-text-strong);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-border: var(--ob-border);
+  --color-surface-border-soft: var(--ob-border-soft);
   --font-satoshi: var(--font-satoshi);
   --font-clash: var(--font-clash);
   --font-clash-display: var(--font-clash-display);
   --font-mono: var(--font-mono);
   --font-outfit: var(--font-outfit);
   --font-space-grotesk: var(--font-space-grotesk);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 html,
@@ -79,15 +174,17 @@ a {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: #000000;
+  background: var(--ob-canvas);
 }
 
-body[data-ui-mood="focus"] {
+html[data-theme="dark"] body[data-ui-mood="focus"],
+html:not([data-theme]) body[data-ui-mood="focus"] {
   --surface: #191715;
   --surface-2: #211E1B;
 }
 
-body[data-ui-mood="serious"] {
+html[data-theme="dark"] body[data-ui-mood="serious"],
+html:not([data-theme]) body[data-ui-mood="serious"] {
   --surface: #151311;
   --surface-2: #1B1917;
 }
@@ -104,7 +201,7 @@ html {
 
 /* Note markdown preview — readable rhythm on detail pages */
 .note-markdown-preview {
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(var(--ob-ink-rgb), 0.92);
   font-size: 0.95rem;
   line-height: 1.75;
 }
@@ -116,7 +213,7 @@ html {
 .note-markdown-preview h1,
 .note-markdown-preview h2,
 .note-markdown-preview h3 {
-  color: #fff;
+  color: var(--ob-text-strong);
   font-family: var(--font-clash), sans-serif;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -142,21 +239,21 @@ html {
   border-left: 3px solid #6366f1;
   padding-left: 1rem;
   margin: 1.25rem 0;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(var(--ob-ink-rgb), 0.78);
   font-style: italic;
 }
 
 .note-markdown-preview code {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--ob-ink-rgb), 0.08);
   padding: 0.1rem 0.35rem;
   border-radius: 0.35rem;
   font-size: 0.88em;
-  color: #a5b4fc;
+  color: var(--ob-inline-code, #a5b4fc);
 }
 
 .note-markdown-preview pre {
-  background: #0b0a09;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--ob-input);
+  border: 1px solid var(--ob-border);
   border-radius: 0.9rem;
   padding: 1rem;
   overflow-x: auto;
@@ -191,7 +288,7 @@ html {
 /* Math Mode — KaTeX + custom charts/solve */
 .kylrix-math-mode .katex {
   font-size: 1.05em;
-  color: #fff;
+  color: var(--ob-text-strong);
 }
 .kylrix-math-mode .katex-display {
   margin: 1.25rem 0;
@@ -212,34 +309,34 @@ html {
   gap: 0.75rem 1rem;
   padding: 0.85rem 1rem;
   border-radius: 14px;
-  background: #0A0908;
-  border: 1px solid #34322F;
+  background: var(--ob-surface-raised);
+  border: 1px solid var(--ob-border-deep);
 }
 .kylrix-solve-out {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-weight: 800;
-  color: #F59E0B;
+  color: var(--ob-accent);
   font-size: 0.9rem;
 }
 .kylrix-solve-err {
-  color: #f87171;
+  color: var(--ob-danger-soft);
   font-size: 0.85rem;
 }
 .kylrix-chart {
   margin: 1.25rem 0;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid #34322F;
+  border: 1px solid var(--ob-border-deep);
 }
 .kylrix-chart-err {
   padding: 1rem;
-  color: #9B9691;
+  color: var(--ob-text-muted);
   font-size: 0.85rem;
 }
 .kylrix-html-preview {
   margin: 1rem 0;
   padding: 1rem;
   border-radius: 14px;
-  border: 1px dashed #34322F;
-  background: #0A0908;
+  border: 1px dashed var(--ob-border-deep);
+  background: var(--ob-surface-raised);
 }

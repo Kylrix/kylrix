@@ -281,7 +281,7 @@ export default function PreferencesManager({ onSave }: { onSave?: () => void }) 
                 { id: 'light', label: 'Light', icon: Sun },
               ].map((item) => {
                 const Icon = item.icon;
-                const isSelected = (prefs.theme || theme) === item.id;
+                const isSelected = theme === item.id;
                 return (
                   <button
                     key={item.id}

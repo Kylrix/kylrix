@@ -896,7 +896,7 @@ export default function SudoModal({
                                     </defs>
                                 </svg>
                                 <div className={`absolute flex items-center justify-center ${passkeyLoading ? 'animate-pulseHex' : ''}`}>
-                                    <Fingerprint className="w-8 h-8" style={{ color: passkeyLoading ? accentColor : 'rgba(255, 255, 255, 0.4)' }} />
+                                    <Fingerprint className="w-8 h-8" style={{ color: passkeyLoading ? accentColor : 'rgba(var(--ob-ink-rgb), 0.4)' }} />
                                 </div>
                             </div>
 

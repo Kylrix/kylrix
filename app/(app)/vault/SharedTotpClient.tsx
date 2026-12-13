@@ -399,9 +399,9 @@ export default function SharedTotpClient({ totpId, keySegments, rawTotp }: Share
                 type="button" 
                 onClick={copyTitle} 
                 title="Copy title" 
-                style={{ background: 'none', border: 'none', color: '#9B9691', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', padding: '2px' }}
+                style={{ background: 'none', border: 'none', color: 'var(--ob-text-muted)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', padding: '2px' }}
               >
-                {copiedTitle ? <CheckCircle2 size={14} style={{ color: '#10B981' }} /> : <Copy size={14} />}
+                {copiedTitle ? <CheckCircle2 size={14} style={{ color: 'var(--ob-success)' }} /> : <Copy size={14} />}
               </button>
             </div>
             {state.isTemp && (
@@ -477,18 +477,18 @@ const styles = `
     align-items: center;
     justify-content: center;
     padding: 24px 16px;
-    background: #0a0a0c;
+    background: var(--ob-canvas);
     font-family: 'Inter', system-ui, sans-serif;
   }
 
   .shared-totp-card {
     width: 100%;
     max-width: 400px;
-    background: #111115;
-    border: 1px solid rgba(255,255,255,0.08);
+    background: var(--ob-surface);
+    border: 1px solid rgba(var(--ob-ink-rgb), 0.08);
     border-radius: 20px;
     padding: 32px;
-    box-shadow: 0 0 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04) inset;
+    box-shadow: 0 0 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(var(--ob-ink-rgb), 0.04) inset;
   }
 
   .stc-header {
@@ -507,7 +507,7 @@ const styles = `
   .stc-label {
     font-size: 17px;
     font-weight: 700;
-    color: #f1f1f1;
+    color: var(--ob-text-strong);
     margin: 0 0 4px;
     line-height: 1.3;
   }
@@ -515,7 +515,7 @@ const styles = `
   .stc-temp-badge {
     font-size: 11px;
     font-weight: 500;
-    color: #d4a24a;
+    color: var(--ob-warning);
     background: rgba(212,162,74,0.12);
     border-radius: 20px;
     padding: 2px 9px;
@@ -526,7 +526,7 @@ const styles = `
     align-items: center;
     gap: 7px;
     font-size: 12px;
-    color: #d4a24a;
+    color: var(--ob-warning);
     background: rgba(212,162,74,0.08);
     border: 1px solid rgba(212,162,74,0.15);
     border-radius: 10px;
@@ -546,14 +546,14 @@ const styles = `
     font-family: 'JetBrains Mono', 'Courier New', monospace;
     font-size: 36px;
     font-weight: 700;
-    color: #e0e0ff;
+    color: var(--ob-text-strong);
     letter-spacing: 0.12em;
     transition: color 0.3s;
     flex: 1;
   }
 
   .stc-code.urgent {
-    color: #ef4444;
+    color: var(--ob-danger);
     animation: pulse 1s ease-in-out infinite;
   }
 
@@ -563,10 +563,10 @@ const styles = `
   }
 
   .stc-copy-btn {
-    background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(var(--ob-ink-rgb), 0.06);
+    border: 1px solid rgba(var(--ob-ink-rgb), 0.08);
     border-radius: 10px;
-    color: #888;
+    color: var(--ob-text-muted);
     cursor: pointer;
     width: 42px;
     height: 42px;
@@ -578,8 +578,8 @@ const styles = `
   }
 
   .stc-copy-btn:hover {
-    background: rgba(255,255,255,0.1);
-    color: #e0e0e0;
+    background: rgba(var(--ob-ink-rgb), 0.1);
+    color: var(--ob-text-strong);
   }
 
   .copied-icon { color: #4ade80; }
@@ -611,18 +611,18 @@ const styles = `
     justify-content: center;
     font-size: 12px;
     font-weight: 700;
-    color: #aaa;
+    color: var(--ob-text-muted);
     font-family: 'JetBrains Mono', monospace;
   }
 
-  .stc-secs.urgent-text { color: #ef4444; }
+  .stc-secs.urgent-text { color: var(--ob-danger); }
 
   .stc-timer-label {
     display: flex;
     align-items: center;
     gap: 5px;
     font-size: 13px;
-    color: #555;
+    color: var(--ob-text-subtle);
   }
 
   .stc-footer {
@@ -631,18 +631,18 @@ const styles = `
     justify-content: center;
     gap: 6px;
     font-size: 12px;
-    color: #444;
-    border-top: 1px solid rgba(255,255,255,0.05);
+    color: var(--ob-text-subtle);
+    border-top: 1px solid rgba(var(--ob-ink-rgb), 0.05);
     padding-top: 20px;
   }
 
   .stc-brand {
-    color: #888;
+    color: var(--ob-text-muted);
     font-weight: 600;
     text-decoration: none;
   }
 
-  .stc-brand:hover { color: #ccc; }
+  .stc-brand:hover { color: var(--ob-text-strong); }
 
   /* Error */
   .error-card {
@@ -657,19 +657,19 @@ const styles = `
   .error-card h2 {
     font-size: 20px;
     font-weight: 700;
-    color: #f1f1f1;
+    color: var(--ob-text-strong);
     margin: 0;
   }
 
   .error-card p {
     font-size: 14px;
-    color: #888;
+    color: var(--ob-text-muted);
     margin: 0;
     max-width: 280px;
     line-height: 1.6;
   }
 
-  .err-icon { color: #888; }
+  .err-icon { color: var(--ob-text-muted); }
 
   /* Shimmer */
   .shimmer-card {
@@ -682,7 +682,7 @@ const styles = `
 
   .shimmer-line {
     height: 14px;
-    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+    background: linear-gradient(90deg, rgba(var(--ob-ink-rgb), 0.04) 25%, rgba(var(--ob-ink-rgb), 0.08) 50%, rgba(var(--ob-ink-rgb), 0.04) 75%);
     background-size: 200% 100%;
     border-radius: 8px;
     animation: shimmer 1.5s infinite;
@@ -695,7 +695,7 @@ const styles = `
     width: 180px;
     height: 44px;
     border-radius: 10px;
-    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+    background: linear-gradient(90deg, rgba(var(--ob-ink-rgb), 0.04) 25%, rgba(var(--ob-ink-rgb), 0.08) 50%, rgba(var(--ob-ink-rgb), 0.04) 75%);
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
   }

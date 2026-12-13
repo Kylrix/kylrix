@@ -37,7 +37,7 @@ export function TypeIntelToggle({
           <Sparkles
             size={14}
             className="shrink-0"
-            style={{ color: enabled ? accent : 'rgba(255,255,255,0.4)' }}
+            style={{ color: enabled ? accent : 'rgba(var(--ob-ink-rgb), 0.4)' }}
           />
           <p className="text-[11px] font-extrabold text-white truncate">Kylie assist</p>
           {locked && !enabled ? (
@@ -58,7 +58,7 @@ export function TypeIntelToggle({
             onToggle(!enabled);
           }}
           className="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer"
-          style={{ backgroundColor: enabled ? accent : 'rgba(255,255,255,0.1)' }}
+          style={{ backgroundColor: enabled ? accent : 'rgba(var(--ob-ink-rgb), 0.1)' }}
         >
           <span
             className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${

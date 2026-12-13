@@ -944,7 +944,7 @@ export default function ConnectTopbar({
             <Box sx={{ display: 'grid', gap: 1.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <Keyboard size={18} style={{ color: '#fff', flexShrink: 0 }} />
+                  <Keyboard size={18} style={{ color: 'var(--ob-text-strong)', flexShrink: 0 }} />
                   <Box>
                     <Typography sx={{ fontFamily: 'var(--font-clash)', fontWeight: 900, color: '#fff', fontSize: '1rem', lineHeight: 1.1 }}>
                       Keyboard shortcuts
@@ -1040,7 +1040,7 @@ export default function ConnectTopbar({
                       borderColor: 'rgba(255, 255, 255, 0.3)',
                       transform: 'translateX(2px)'}}}
                 >
-                  <Keyboard size={18} style={{ color: '#fff', flexShrink: 0 }} />
+                  <Keyboard size={18} style={{ color: 'var(--ob-text-strong)', flexShrink: 0 }} />
                   <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                     <Typography component="span" sx={{ color: '#fff', fontWeight: 800, fontSize: '0.86rem', lineHeight: 1.2 }}>
                       View all shortcuts
@@ -1376,7 +1376,7 @@ export default function ConnectTopbar({
                                 {r.subtitle || r.kind}
                               </Typography>
                             </Box>
-                            <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
+                            <ChevronRight size={15} style={{ color: 'var(--ob-text-strong)', opacity: 0.22, flexShrink: 0 }} />
                           </Box>
                         ))}
                       </Box>
@@ -1398,7 +1398,7 @@ export default function ConnectTopbar({
                   }}
                 >
                   <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                    <Search size={17} style={{ color: '#fff', opacity: 0.5 }} />
+                    <Search size={17} style={{ color: 'var(--ob-text-strong)', opacity: 0.5 }} />
                   </Box>
                   <Box sx={{ minWidth: 0 }}>
                     <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '0.84rem', lineHeight: 1.25 }}>
@@ -1444,7 +1444,7 @@ export default function ConnectTopbar({
                         }}
                       >
                         <Box sx={{ width: 34, height: 34, borderRadius: '10px', bgcolor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                          <Search size={17} style={{ color: '#fff' }} />
+                          <Search size={17} style={{ color: 'var(--ob-text-strong)' }} />
                         </Box>
                         <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                           <Typography component="span" sx={{ color: '#fff', fontWeight: 800, fontSize: '0.86rem', lineHeight: 1.2 }} noWrap>
@@ -1454,7 +1454,7 @@ export default function ConnectTopbar({
                             element: &lt;{match.tag}&gt;
                           </Typography>
                         </Box>
-                        <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
+                        <ChevronRight size={15} style={{ color: 'var(--ob-text-strong)', opacity: 0.22, flexShrink: 0 }} />
                       </Box>
                     ))}
                   </Box>
@@ -1565,7 +1565,7 @@ export default function ConnectTopbar({
                           {action.description}
                         </Typography>
                       </Box>
-                      <ChevronRight size={15} style={{ color: '#fff', opacity: 0.22, flexShrink: 0 }} />
+                      <ChevronRight size={15} style={{ color: 'var(--ob-text-strong)', opacity: 0.22, flexShrink: 0 }} />
                     </Box>
                   ))}
                 </Box>
@@ -1689,7 +1689,7 @@ export default function ConnectTopbar({
           },
         }}
       >
-        <Search size={17} style={{ color: '#fff', opacity: 0.5, flexShrink: 0 }} />
+        <Search size={17} style={{ color: 'var(--ob-text-strong)', opacity: 0.5, flexShrink: 0 }} />
         <InputBase
           id="topbar-search-field"
           inputRef={searchInputRef}

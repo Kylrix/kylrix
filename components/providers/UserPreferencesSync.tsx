@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '@/context/auth/AuthContext';
 import { useTheme } from '@/lib/theme-context';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { partyRealtime } from '@/lib/realtime/partykit';
-import { getUserPreferencesAction } from '@/lib/actions/user-settings';
+import { getUserPreferencesAction, updateUserPreferencesAction } from '@/lib/actions/user-settings';
 
 /**
  * Keeps the shared preference document (theme, notifications, feature flags)
@@ -21,8 +21,11 @@ function readThemeMode(value: unknown): ThemeMode | null {
 
 export function UserPreferencesSync({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { setTheme } = useTheme();
+  const { setTheme, theme } = useTheme();
   const userId = user?.$id;
+  const localThemeRef = useRef(theme);
+  const seededForRef = useRef<string | null>(null);
+  localThemeRef.current = theme;
 
   useEffect(() => {
     if (!userId) return;
@@ -31,8 +34,16 @@ export function UserPreferencesSync({ children }: { children: React.ReactNode })
       const prefs = await getUserPreferencesAction().catch(() => null);
       if (cancelled || !prefs || typeof prefs !== 'object') return;
       void LocalEngine.cacheSet('kylrix_user_prefs_cache', prefs);
-      const theme = readThemeMode(prefs.theme);
-      if (theme) void setTheme(theme);
+      const remoteTheme = readThemeMode(prefs.theme);
+      if (remoteTheme) {
+        void setTheme(remoteTheme);
+        return;
+      }
+      // No theme on the account yet — seed it once with this device's
+      // preference (default `system`) so the choice follows the user.
+      if (seededForRef.current === userId) return;
+      seededForRef.current = userId;
+      void updateUserPreferencesAction({ theme: localThemeRef.current }).catch(() => null);
     })();
     return () => {
       cancelled = true;

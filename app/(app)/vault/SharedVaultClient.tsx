@@ -435,9 +435,9 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
                       alignItems: 'center',
                       gap: '4px',
                       borderRadius: '8px',
-                      border: '1px solid rgba(255,255,255,0.2)',
-                      background: 'rgba(255,255,255,0.06)',
-                      color: copied === 'all-envs' ? '#10B981' : '#fff',
+                      border: '1px solid var(--ob-border-strong)',
+                      background: 'rgba(var(--ob-ink-rgb), 0.06)',
+                      color: copied === 'all-envs' ? 'var(--ob-success)' : 'var(--ob-text-strong)',
                       cursor: 'pointer',
                     }}
                   >
@@ -465,13 +465,13 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
                       <span className="svc-custom-key" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span>{field.label || `Field ${index + 1}`}</span>
                         {isRecovery && (
-                          <span style={{ fontSize: '10px', color: '#10B981', background: 'rgba(16,185,129,0.15)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(16,185,129,0.3)' }}>
+                          <span style={{ fontSize: '10px', color: 'var(--ob-success)', background: 'rgba(16,185,129,0.15)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(16,185,129,0.3)' }}>
                             Recovery Codes ({recoveryCodes.length})
                           </span>
                         )}
                       </span>
                       {isRecovery ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', background: '#000', padding: '8px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.2)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', background: 'var(--ob-canvas)', padding: '8px', borderRadius: '12px', border: '1px solid var(--ob-border-strong)' }}>
                           {recoveryCodes.map((code, codeIdx) => {
                             const fieldId = `cf-${index}-code-${codeIdx}`;
                             return (
@@ -483,9 +483,9 @@ export default function SharedVaultClient({ credentialId, dekFragment, rawCreden
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
                                   padding: '8px 10px',
-                                  background: '#161412',
+                                  background: 'var(--ob-surface)',
                                   borderRadius: '8px',
-                                  border: copied === fieldId ? '1px solid #10B981' : '1px solid rgba(255,255,255,0.1)',
+                                  border: copied === fieldId ? '1px solid var(--ob-success)' : '1px solid rgba(var(--ob-ink-rgb), 0.1)',
                                   cursor: 'pointer',
                                 }}
                               >
@@ -589,14 +589,14 @@ const sharedVaultStyles = `
     align-items: center;
     justify-content: center;
     padding: 24px 16px;
-    background: #161412;
+    background: var(--ob-surface);
   }
 
   .shared-vault-card {
     width: 100%;
     max-width: 480px;
-    background: #000000;
-    border: 1px solid rgba(255,255,255,0.2);
+    background: var(--ob-canvas);
+    border: 1px solid var(--ob-border-strong);
     border-radius: 20px;
     padding: 28px;
   }
@@ -611,14 +611,14 @@ const sharedVaultStyles = `
   .svc-icon-wrap {
     width: 52px;
     height: 52px;
-    background: rgba(255,255,255,0.06);
+    background: rgba(var(--ob-ink-rgb), 0.06);
     border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     overflow: hidden;
-    color: #aaa;
+    color: var(--ob-text-muted);
   }
 
   .svc-favicon {
@@ -634,7 +634,7 @@ const sharedVaultStyles = `
   .svc-name {
     font-size: 20px;
     font-weight: 700;
-    color: #f1f1f1;
+    color: var(--ob-text-strong);
     margin: 0 0 6px;
     white-space: nowrap;
     overflow: hidden;
@@ -647,8 +647,8 @@ const sharedVaultStyles = `
     gap: 4px;
     font-size: 11px;
     font-weight: 500;
-    color: #aaa;
-    background: rgba(255,255,255,0.06);
+    color: var(--ob-text-muted);
+    background: rgba(var(--ob-ink-rgb), 0.06);
     border-radius: 20px;
     padding: 3px 10px;
     letter-spacing: 0.02em;
@@ -659,7 +659,7 @@ const sharedVaultStyles = `
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #d4a24a;
+    color: var(--ob-warning);
     background: rgba(212,162,74,0.08);
     border: 1px solid rgba(212,162,74,0.15);
     border-radius: 10px;
@@ -678,7 +678,7 @@ const sharedVaultStyles = `
     display: block;
     font-size: 0.72rem;
     font-weight: 700;
-    color: #ffffff;
+    color: var(--ob-text-strong);
     text-transform: uppercase;
     letter-spacing: 0.08em;
     margin-bottom: 6px;
@@ -689,8 +689,8 @@ const sharedVaultStyles = `
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: #161412;
-    border: 1px solid rgba(255,255,255,0.2);
+    background: var(--ob-surface);
+    border: 1px solid var(--ob-border-strong);
     border-radius: 12px;
     padding: 10px 12px;
     min-height: 42px;
@@ -698,7 +698,7 @@ const sharedVaultStyles = `
 
   .svc-field-value span {
     font-size: 14px;
-    color: #ffffff;
+    color: var(--ob-text-strong);
     word-break: break-all;
     flex: 1;
     min-width: 0;
@@ -724,7 +724,7 @@ const sharedVaultStyles = `
   .svc-custom-key {
     font-size: 0.72rem;
     font-weight: 600;
-    color: #ffffff;
+    color: var(--ob-text-strong);
     font-family: ui-monospace, monospace;
     letter-spacing: 0.02em;
   }
@@ -745,7 +745,7 @@ const sharedVaultStyles = `
     background: none;
     border: none;
     cursor: pointer;
-    color: #666;
+    color: var(--ob-text-subtle);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -755,8 +755,8 @@ const sharedVaultStyles = `
   }
 
   .svc-btn:hover {
-    color: #e0e0e0;
-    background: rgba(255,255,255,0.06);
+    color: var(--ob-text-strong);
+    background: rgba(var(--ob-ink-rgb), 0.06);
   }
 
   .copied {
@@ -768,8 +768,8 @@ const sharedVaultStyles = `
     flex-direction: column;
     gap: 6px;
     padding: 12px 14px;
-    background: rgba(255,255,255,0.02);
-    border: 1px solid rgba(255,255,255,0.05);
+    background: rgba(var(--ob-ink-rgb), 0.02);
+    border: 1px solid rgba(var(--ob-ink-rgb), 0.05);
     border-radius: 12px;
     margin-bottom: 24px;
   }
@@ -783,14 +783,14 @@ const sharedVaultStyles = `
   }
 
   .svc-timestamp-label {
-    color: #666;
+    color: var(--ob-text-subtle);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
 
   .svc-timestamp-value {
-    color: #999;
+    color: var(--ob-text-muted);
     font-weight: 500;
   }
 
@@ -800,19 +800,19 @@ const sharedVaultStyles = `
     justify-content: center;
     gap: 6px;
     font-size: 12px;
-    color: #444;
-    border-top: 1px solid rgba(255,255,255,0.05);
+    color: var(--ob-text-subtle);
+    border-top: 1px solid rgba(var(--ob-ink-rgb), 0.05);
     padding-top: 20px;
   }
 
   .svc-brand {
-    color: #888;
+    color: var(--ob-text-muted);
     font-weight: 600;
     text-decoration: none;
     transition: color 0.15s;
   }
 
-  .svc-brand:hover { color: #ccc; }
+  .svc-brand:hover { color: var(--ob-text-strong); }
 
   /* Error card */
   .error-card {
@@ -827,19 +827,19 @@ const sharedVaultStyles = `
   .error-card h2 {
     font-size: 20px;
     font-weight: 700;
-    color: #f1f1f1;
+    color: var(--ob-text-strong);
     margin: 0;
   }
 
   .error-card p {
     font-size: 14px;
-    color: #888;
+    color: var(--ob-text-muted);
     margin: 0;
     max-width: 300px;
     line-height: 1.6;
   }
 
-  .error-icon { color: #888; }
+  .error-icon { color: var(--ob-text-muted); }
 
   /* Shimmer loading */
   .loading-shimmer {
@@ -851,7 +851,7 @@ const sharedVaultStyles = `
 
   .shimmer-line {
     height: 14px;
-    background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+    background: linear-gradient(90deg, rgba(var(--ob-ink-rgb), 0.04) 25%, rgba(var(--ob-ink-rgb), 0.08) 50%, rgba(var(--ob-ink-rgb), 0.04) 75%);
     background-size: 200% 100%;
     border-radius: 8px;
     animation: shimmer 1.5s infinite;

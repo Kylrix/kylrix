@@ -5,7 +5,7 @@ import { getProductName, getProductSiteUrl } from '@/lib/config/product';
 import './globals.css';
 import './chrome.css';
 import './lists.css';
-import ThemeRegistry from '@/theme/ThemeProvider';
+import './light.css';
 import { DataNexusProvider } from '@/context/DataNexusContext';
 import { LayoutProvider } from '@/context/LayoutContext';
 import { ClientProviders } from './ClientProviders';
@@ -70,7 +70,10 @@ export const metadata: Metadata = {
 export const preferredRegion = 'lhr1';
 
 export const viewport: Viewport = {
-  themeColor: '#161412',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F6F3EF' },
+    { media: '(prefers-color-scheme: dark)', color: '#161412' },
+  ],
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -82,6 +85,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning className={`${mono.variable} ${outfit.variable} ${spaceGrotesk.variable}`}>
       <head>
+        <Script id="kylrix-theme-bootstrap" strategy="beforeInteractive">{`
+          (function() {
+            try {
+              var stored = localStorage.getItem('kylrix_theme_pref') || localStorage.getItem('kylrix-theme-mode');
+              var mode = (stored === 'light' || stored === 'dark') ? stored : 'system';
+              var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+              var resolved = mode === 'system' ? (dark ? 'dark' : 'light') : mode;
+              document.documentElement.setAttribute('data-theme', resolved);
+              document.documentElement.style.colorScheme = resolved;
+            } catch (e) {}
+          })();
+        `}</Script>
         <Script id="kylrix-pulse-bootstrap" strategy="beforeInteractive">{`
           (function() {
             try {
@@ -109,17 +124,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={mono.className}>
         <AuthErrorBoundary>
           <AuthProvider>
-              <ThemeRegistry>
-                <DataNexusProvider>
-                  <LayoutProvider>
-                    <ClientProviders>
-                      <GlobalShell>
-                        {children}
-                      </GlobalShell>
-                    </ClientProviders>
-                  </LayoutProvider>
-                </DataNexusProvider>
-              </ThemeRegistry>
+              <DataNexusProvider>
+                <LayoutProvider>
+                  <ClientProviders>
+                    <GlobalShell>
+                      {children}
+                    </GlobalShell>
+                  </ClientProviders>
+                </LayoutProvider>
+              </DataNexusProvider>
           </AuthProvider>
         </AuthErrorBoundary>
       </body>

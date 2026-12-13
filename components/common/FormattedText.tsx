@@ -126,7 +126,7 @@ export const FormattedText: React.FC<FormattedTextProps> = ({
 
                     if (!linkPreviewsEnabled) {
                         return (
-                            <span key={i} style={{ color: '#818CF8', wordBreak: 'break-all' }}>
+                            <span key={i} style={{ color: 'var(--ob-link)', wordBreak: 'break-all' }}>
                                 {part}
                             </span>
                         );

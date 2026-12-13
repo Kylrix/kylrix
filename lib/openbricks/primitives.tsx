@@ -4,15 +4,23 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Close as CloseIcon } from './icons';
 import { Identicon } from '@/components/Identicon';
+import {
+  currentThemeTokens,
+  getResolvedTheme,
+  hasAccentBackground,
+  resolveSxColor,
+  resolveSxPaletteToken,
+  subscribeResolvedTheme,
+} from '@/lib/theme/tokens';
 
 const OPENBRICKS_TOKENS = {
-  shell: '#000000',
-  surface: '#161412',
-  surfaceAlt: '#1C1917',
-  border: 'rgba(255,255,255,0.08)',
-  borderSoft: 'rgba(255,255,255,0.05)',
-  text: '#F5F2ED',
-  textMuted: 'rgba(245,242,237,0.68)',
+  shell: 'var(--ob-canvas)',
+  surface: 'var(--ob-surface)',
+  surfaceAlt: 'var(--ob-panel)',
+  border: 'var(--ob-border)',
+  borderSoft: 'var(--ob-border-soft)',
+  text: 'var(--ob-text)',
+  textMuted: 'rgba(var(--ob-ink-rgb), 0.68)',
   connectAccent: '#F59E0B',
   primary: '#6366F1'} as const;
 
@@ -50,28 +58,42 @@ export const alpha = (color: string, value: number) => {
 
   return input;
 };
-export const useTheme = () => ({
-  palette: {
-    mode: 'dark',
-    primary: { main: '#6366F1', dark: '#4F46E5' },
-    secondary: { main: '#6366F1', dark: '#4F46E5' },
-    background: { default: '#000000', paper: '#161514' },
-    text: { primary: '#F8FAFC', secondary: '#9B9691' },
-    divider: 'rgba(255, 255, 255, 0.05)'},
-  breakpoints: {
-    down: (key: string) => {
-      const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
-      return `(max-width: ${map[key] ?? 768}px)`;
+const buildSxPalette = () => {
+  const tokens = currentThemeTokens();
+  return {
+    palette: {
+      mode: tokens.mode,
+      primary: { main: tokens.primary, dark: tokens.primaryDark },
+      secondary: { main: tokens.primary, dark: tokens.primaryDark },
+      background: { default: tokens.canvas, paper: tokens.paper },
+      text: { primary: tokens.textContrast, secondary: tokens.textMuted, disabled: tokens.textSubtle },
+      divider: tokens.borderSoft,
     },
-    up: (key: string) => {
-      const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
-      return `(min-width: ${map[key] ?? 768}px)`;
+  };
+};
+
+export const useTheme = () => {
+  // Re-render consumers (icons, computed styles) when the resolved mode flips.
+  React.useSyncExternalStore(subscribeResolvedTheme, getResolvedTheme, () => 'dark');
+  return {
+    ...buildSxPalette(),
+    breakpoints: {
+      down: (key: string) => {
+        const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
+        return `(max-width: ${map[key] ?? 768}px)`;
+      },
+      up: (key: string) => {
+        const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
+        return `(min-width: ${map[key] ?? 768}px)`;
+      },
+      between: (start: string, end: string) => {
+        const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
+        return `(min-width: ${map[start] ?? 768}px) and (max-width: ${map[end] ?? 1280}px)`;
+      },
     },
-    between: (start: string, end: string) => {
-      const map: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280 };
-      return `(min-width: ${map[start] ?? 768}px) and (max-width: ${map[end] ?? 1280}px)`;
-    }},
-  spacing: (...values: number[]) => values.map((value) => `${value * 8}px`).join(' ')});
+    spacing: (...values: number[]) => values.map((value) => `${value * 8}px`).join(' '),
+  };
+};
 export const useMediaQuery = (query: string, _options?: { noSsr?: boolean }) => {
   if (typeof window === 'undefined') return false;
   return window.matchMedia(query).matches;
@@ -148,42 +170,45 @@ const splitSx = (sx: any) => {
   return { root, nested };
 };
 
-const THEME_FOR_SX = {
-  palette: {
-    mode: 'dark',
-    primary: { main: '#6366F1', dark: '#4F46E5' },
-    secondary: { main: '#6366F1', dark: '#4F46E5' },
-    background: { default: '#000000', paper: '#161514' },
-    text: { primary: '#F8FAFC', secondary: '#9B9691' },
-    divider: 'rgba(255, 255, 255, 0.05)'}};
-
 const resolvePaletteToken = (value: any): any => {
   if (typeof value === 'function') {
     try {
-      return resolvePaletteToken(value(THEME_FOR_SX));
+      return resolvePaletteToken(value(buildSxPalette()));
     } catch {
       return value;
     }
   }
-  if (typeof value !== 'string') return value;
-  const [group, key] = value.split('.');
-  const paletteGroup = (THEME_FOR_SX.palette as any)[group];
-  if (paletteGroup && key && paletteGroup[key] !== undefined) return paletteGroup[key];
-  return value;
+  return resolveSxPaletteToken(value);
 };
 
 const cleanSx = (sx: any) => {
   const { root } = splitSx(sx);
   if (!root || typeof root !== 'object') return root;
+  const accentSurface = hasAccentBackground(root);
   const resolved: Record<string, any> = {};
   for (const key in root) {
     const val = root[key];
-    if (key === 'color' || key === 'backgroundColor' || key === 'borderColor' || key === 'bgcolor' || key === 'background') {
-      const mappedKey = (key === 'bgcolor' || key === 'background') ? 'backgroundColor' : key;
-      resolved[mappedKey] = resolvePaletteToken(val);
+    const normalizedKey = (key === 'bgcolor' || key === 'background') ? 'backgroundColor' : key;
+    if (
+      normalizedKey === 'color' ||
+      normalizedKey === 'backgroundColor' ||
+      normalizedKey === 'borderColor' ||
+      normalizedKey === 'border' ||
+      /^border(Top|Right|Bottom|Left)$/.test(normalizedKey) ||
+      normalizedKey === 'outline' ||
+      normalizedKey === 'fill' ||
+      normalizedKey === 'stroke' ||
+      normalizedKey === 'backgroundImage'
+    ) {
+      let next = resolvePaletteToken(val);
+      if (accentSurface && typeof next === 'string' && /^#(?:fff(?:fff)?|ffffff)$/i.test(next.trim())) {
+        // White text/icons on a brand accent fill must stay white in both modes.
+        next = 'var(--ob-on-primary)';
+      }
+      resolved[normalizedKey] = resolveSxColor(normalizedKey, next);
       continue;
     }
-    resolved[key] = val;
+    resolved[normalizedKey] = val;
   }
   return resolved;
 };

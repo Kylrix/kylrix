@@ -537,7 +537,7 @@ export function ShareNoteDrawer({ isOpen, onClose, noteId, noteTitle, resourceTy
                     <button 
                       type="button"
                       onClick={handleCopyLink} 
-                      style={{ color: copiedLink ? '#10B981' : undefined }}
+                      style={{ color: copiedLink ? 'var(--ob-success)' : undefined }}
                       className="p-2.5 rounded-xl bg-[#161412] border border-white/5 hover:border-white/10 hover:bg-white/5 transition flex items-center justify-center text-white flex-shrink-0"
                     >
                       {copiedLink ? <Check size={16} /> : <Copy size={16} />}

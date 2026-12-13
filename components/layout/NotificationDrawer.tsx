@@ -925,7 +925,7 @@ export function NotificationContent({
               >
                 <CloseIcon size={13} />
               </IconButton>
-              <ChevronRight size={15} style={{ color: '#FFFFFF', opacity: 0.4 }} />
+              <ChevronRight size={15} style={{ color: 'var(--ob-text-strong)', opacity: 0.4 }} />
             </Box>
           </Box>
         ))}

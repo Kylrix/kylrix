@@ -1,8 +1,8 @@
 /* Kylrix Absolute Layout Isolation — no will-change: keeps chrome off permanent GPU layers */
 .kylrix-sidebar, .kylrix-topbar, .kylrix-bottombar {
   contain: layout style paint;
-  background-color: #161412;
-  border-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--ob-surface);
+  border-color: var(--ob-border);
 }
 
 @media (max-width: 899px) {
@@ -55,7 +55,7 @@
 /* Skeleton pulse — CPU-friendly, no forced compositor layers */
 .nexus-skeleton-pulse {
   animation: visual-fade 1.2s infinite ease-in-out;
-  background: linear-gradient(90deg, #121212 25%, #1c1c1c 50%, #121212 75%);
+  background: linear-gradient(90deg, var(--ob-skeleton-a) 25%, var(--ob-skeleton-b) 50%, var(--ob-skeleton-a) 75%);
   background-size: 200% 100%;
 }
 
@@ -66,6 +66,6 @@
 
 /* Eliminate layout thrashing from dynamic Emotion interpolations */
 .static-surface {
-    background-color: #0A0908 !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background-color: var(--ob-surface-raised) !important;
+    border: 1px solid var(--ob-border) !important;
 }

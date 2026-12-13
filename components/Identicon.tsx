@@ -108,7 +108,7 @@ export function Identicon({
       className={`inline-block shrink-0 select-none overflow-hidden ${className}`}
       style={{
         borderRadius: borderStyle,
-        backgroundColor: '#0E0D0C',
+        backgroundColor: 'var(--ob-surface-raised)',
         border: '1px solid rgba(255,255,255,0.08)',
         ...style,
       }}

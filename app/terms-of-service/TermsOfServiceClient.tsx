@@ -363,7 +363,7 @@ export default function TermsOfServiceClient() {
               <strong>Crypto Payments:</strong> Cryptocurrency payments are processed by BlockBee. Blockchain transactions are irreversible and cannot be reversed, refunded or charged back.
               <br /><br />
               <strong>Refunds & Cancellations:</strong> Refund eligibility is described in our{' '}
-              <a href="/refund-policy" style={{ color: '#818CF8' }}>Refund Policy</a>. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.
+              <a href="/refund-policy" style={{ color: 'var(--ob-link)' }}>Refund Policy</a>. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.
             </Typography>
           </LegalCard>
 

@@ -202,7 +202,7 @@ export function SecureChatSetupDrawer() {
               </Box>
             </Stack>
             {loading && <CircularProgress size={18} sx={{ color: '#F59E0B' }} />}
-            {hasMasterpass && !hasIdentity && !loading && <ArrowRight size={18} style={{ color: '#F59E0B' }} />}
+            {hasMasterpass && !hasIdentity && !loading && <ArrowRight size={18} style={{ color: 'var(--ob-accent)' }} />}
           </Stack>
         </Box>
       </Stack>
