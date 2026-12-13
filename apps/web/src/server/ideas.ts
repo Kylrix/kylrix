@@ -179,12 +179,26 @@ export const getIdea = createServerFn({ method: 'GET' })
 
 export const updateIdea = createServerFn({ method: 'POST' })
   .validator(
-    (input: { id: string; title?: string; content?: string; isPinned?: boolean; isPublic?: boolean }) => ({
+    (input: {
+      id: string
+      title?: string
+      content?: string
+      isPinned?: boolean
+      isPublic?: boolean
+      tags?: string[]
+    }) => ({
       id: String(input.id),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
       isPublic: input.isPublic,
+      tags: Array.isArray(input.tags)
+        ? input.tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 30)
+        : undefined,
     }),
   )
   .handler(async ({ data }) => {
@@ -201,6 +215,7 @@ export const updateIdea = createServerFn({ method: 'POST' })
 
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
+    if (data.tags !== undefined) patch.tags = JSON.stringify(data.tags)
     if (data.isPublic !== undefined) {
       patch.isPublic = data.isPublic
       patch.isPublished = data.isPublic

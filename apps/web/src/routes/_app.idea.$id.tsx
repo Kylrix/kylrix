@@ -62,6 +62,7 @@ function IdeaDetailPage() {
     )
   }
 
+  const [tagDraft, setTagDraft] = useState('')
   const locked = idea.isEncrypted || idea.isLocked
   const dirty = !locked && (title !== idea.title || content !== idea.content)
 
@@ -89,6 +90,28 @@ function IdeaDetailPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const setTags = async (next: string[]) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await updateIdea({ data: { id, tags: next } })
+      await router.invalidate()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const addTag = () => {
+    const tag = tagDraft.trim().toLowerCase()
+    if (!tag) return
+    if (idea.tags.includes(tag)) {
+      setTagDraft('')
+      return
+    }
+    setTagDraft('')
+    void setTags([...idea.tags, tag])
   }
 
   const toggleShare = async () => {
@@ -220,11 +243,33 @@ function IdeaDetailPage() {
               {idea.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
                 >
                   {tag}
+                  <button
+                    type="button"
+                    onClick={() => void setTags(idea.tags.filter((item) => item !== tag))}
+                    aria-label={`Remove tag ${tag}`}
+                    className="text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-danger)]"
+                  >
+                    ×
+                  </button>
                 </span>
               ))}
+              <input
+                value={tagDraft}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ',') {
+                    event.preventDefault()
+                    addTag()
+                  }
+                }}
+                onBlur={addTag}
+                placeholder="Add tag"
+                maxLength={40}
+                className="w-20 rounded-full border border-dashed border-[var(--ob-border)] bg-transparent px-2 py-0.5 text-[10px] text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+              />
               <span className="text-[11px] text-[var(--ob-text-subtle)]">
                 Updated {formatRelativeTime(idea.updatedAt)}
                 {idea.createdAt && ` · Created ${formatDateLabel(idea.createdAt)}`}
