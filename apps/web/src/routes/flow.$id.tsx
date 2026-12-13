@@ -128,7 +128,7 @@ function PublicFlowPage() {
               targetType="flow"
               targetId={flow.id}
               signedIn={signedIn}
-              initialComments={comments}
+              comments={comments}
             />
           </div>
         )}
