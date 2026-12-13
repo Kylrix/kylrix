@@ -6,12 +6,18 @@ import { GoalComposer } from '../components/goals/GoalComposer'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
-import { deleteLocalGoal, listLocalGoals, saveLocalGoal } from '../lib/offline/goal-store'
+import {
+  buildPendingGoalDelete,
+  buildPendingGoalUpdate,
+  deleteLocalGoal,
+  listLocalGoals,
+  saveLocalGoal,
+} from '../lib/offline/goal-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalGoal } from '../lib/offline/goal-store'
 import type { Goal, GoalStatus } from '../server/goals'
-import { createGoal, deleteGoal, listGoals, updateGoalStatus } from '../server/goals'
+import { createGoal, deleteGoal, listGoals, setGoalPublic, updateGoal, updateGoalStatus } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/goals/')({
@@ -27,7 +33,11 @@ export const Route = createFileRoute('/_app/goals/')({
   component: GoalsPage,
 })
 
-type GoalView = Goal & { localOnly?: boolean; cachedOnly?: boolean }
+type GoalView = Goal & {
+  localOnly?: boolean
+  cachedOnly?: boolean
+  pendingAction?: 'create' | 'update'
+}
 
 const STATUS_META: Record<GoalStatus, { label: string; className: string }> = {
   todo: { label: 'To do', className: 'text-[var(--ob-text-muted)]' },
@@ -89,16 +99,35 @@ function GoalsPage() {
       const pushed: string[] = []
       try {
         for (const goal of localGoals) {
-          await createGoal({
-            data: {
-              title: goal.title,
-              description: goal.description,
-              status: goal.status,
-              priority: goal.priority,
-              dueDate: goal.dueDate,
-              workspaceId: active?.id ?? null,
-            },
-          })
+          if (goal.pendingDelete) {
+            await deleteGoal({ data: { id: goal.id } })
+          } else if (goal.pendingAction === 'update') {
+            await updateGoal({
+              data: {
+                id: goal.id,
+                title: goal.title,
+                description: goal.description,
+                status: goal.status,
+                priority: goal.priority,
+                dueDate: goal.dueDate,
+                tags: goal.tags,
+              },
+            })
+            if (goal.shareChanged) {
+              await setGoalPublic({ data: { id: goal.id, isPublic: goal.isPublic } })
+            }
+          } else {
+            await createGoal({
+              data: {
+                title: goal.title,
+                description: goal.description,
+                status: goal.status,
+                priority: goal.priority,
+                dueDate: goal.dueDate,
+                workspaceId: active?.id ?? null,
+              },
+            })
+          }
           await deleteLocalGoal(goal.id)
           pushed.push(goal.id)
         }
@@ -115,19 +144,22 @@ function GoalsPage() {
   }, [signedIn, localGoals, active, router, onlineTick])
 
   const allGoals = useMemo<GoalView[]>(() => {
+    const localById = new Map(localGoals.map((row) => [row.id, row]))
+    const deletedIds = new Set(localGoals.filter((row) => row.pendingDelete).map((row) => row.id))
     const seen = new Set<string>()
     const merged: GoalView[] = []
     for (const goal of goals) {
+      if (deletedIds.has(goal.id)) continue
       seen.add(goal.id)
-      merged.push(goal)
+      merged.push(localById.get(goal.id) ?? goal)
     }
     for (const goal of cachedGoals) {
-      if (seen.has(goal.id)) continue
+      if (seen.has(goal.id) || deletedIds.has(goal.id)) continue
       seen.add(goal.id)
-      merged.push({ ...goal, cachedOnly: true })
+      merged.push(localById.get(goal.id) ?? { ...goal, cachedOnly: true })
     }
     for (const goal of localGoals) {
-      if (seen.has(goal.id)) continue
+      if (seen.has(goal.id) || goal.pendingDelete) continue
       seen.add(goal.id)
       merged.push(goal)
     }
@@ -160,8 +192,18 @@ function GoalsPage() {
         await saveLocalGoal(updated)
         setLocalGoals((rows) => rows.map((row) => (row.id === goal.id ? updated : row)))
       } else {
-        await updateGoalStatus({ data: { id: goal.id, status } })
-        await router.invalidate()
+        try {
+          await updateGoalStatus({ data: { id: goal.id, status } })
+          await router.invalidate()
+        } catch {
+          const updated = buildPendingGoalUpdate(goal, { status })
+          await saveLocalGoal(updated)
+          setLocalGoals((rows) =>
+            rows.some((row) => row.id === goal.id)
+              ? rows.map((row) => (row.id === goal.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
       }
     } finally {
       setBusyId(null)
@@ -175,8 +217,18 @@ function GoalsPage() {
         await deleteLocalGoal(goal.id)
         setLocalGoals((rows) => rows.filter((row) => row.id !== goal.id))
       } else {
-        await deleteGoal({ data: { id: goal.id } })
-        await router.invalidate()
+        try {
+          await deleteGoal({ data: { id: goal.id } })
+          await router.invalidate()
+        } catch {
+          const pending = buildPendingGoalDelete(goal)
+          await saveLocalGoal(pending)
+          setLocalGoals((rows) =>
+            rows.some((row) => row.id === goal.id)
+              ? rows.map((row) => (row.id === goal.id ? pending : row))
+              : [pending, ...rows],
+          )
+        }
       }
     } finally {
       setBusyId(null)
@@ -322,7 +374,7 @@ function GoalsPage() {
                 <div className="flex items-center gap-2">
                   {goal.localOnly && (
                     <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      On this device
+                      {goal.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                     </span>
                   )}
                   {goal.cachedOnly && (

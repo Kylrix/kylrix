@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
@@ -8,6 +8,15 @@ import type { Goal, GoalStatus } from '../server/goals'
 import { deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 import { readCache } from '../lib/offline/store'
+import {
+  buildPendingGoalDelete,
+  buildPendingGoalUpdate,
+  deleteLocalGoal,
+  getLocalGoal,
+  saveLocalGoal,
+} from '../lib/offline/goal-store'
+import type { LocalGoal } from '../lib/offline/goal-store'
+import { useOnlineTick } from '../lib/offline/online'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
   { value: 'todo', label: 'To do' },
@@ -50,17 +59,86 @@ function GoalDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cachedGoal, setCachedGoal] = useState<Goal | null>(null)
+  const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     if (!offline) return
-    let cancelled = false
-    void readCache<Goal>('goals').then((rows) => {
-      if (!cancelled) setCachedGoal(rows.find((row) => row.id === id) ?? null)
-    })
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalGoal(id)
+      if (state.cancelled) return
+      if (local) {
+        setCachedGoal(local)
+        return
+      }
+      const rows = await readCache<Goal>('goals')
+      setCachedGoal(rows.find((row) => row.id === id) ?? null)
+    })()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [offline, id])
+
+  useEffect(() => {
+    if (offline) return
+    const state = { cancelled: false }
+    void getLocalGoal(id).then((local) => {
+      if (state.cancelled || !local) return
+      setPendingGoal(local)
+      setTitle(local.title)
+      setDescription(local.description)
+      setStatus(local.status)
+      setPriority(local.priority)
+      setDueDate(local.dueDate?.slice(0, 10) ?? '')
+      setTags(local.tags)
+      setIsPublic(local.isPublic)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline, id])
+
+  useEffect(() => {
+    if (offline || !signedIn || syncing.current) return
+    const state = { cancelled: false }
+    void (async () => {
+      const local = await getLocalGoal(id)
+      if (!local) return
+      syncing.current = true
+      try {
+        if (local.pendingDelete) {
+          await deleteGoal({ data: { id: local.id } })
+        } else {
+          await updateGoal({
+            data: {
+              id: local.id,
+              title: local.title,
+              description: local.description,
+              status: local.status,
+              priority: local.priority,
+              dueDate: local.dueDate,
+              tags: local.tags,
+            },
+          })
+          if (local.shareChanged) {
+            await setGoalPublic({ data: { id: local.id, isPublic: local.isPublic } })
+          }
+        }
+        await deleteLocalGoal(id)
+        setPendingGoal(null)
+        await router.invalidate()
+      } catch {
+        // Stays queued for the next reconnect.
+      } finally {
+        syncing.current = false
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
     setTitle(goal?.title ?? '')
@@ -161,6 +239,7 @@ function GoalDetailPage() {
     if (busy || !title.trim()) return
     setBusy(true)
     setError(null)
+    const base = pendingGoal ?? goal
     try {
       await updateGoal({
         data: {
@@ -173,10 +252,26 @@ function GoalDetailPage() {
           tags,
         },
       })
+      await deleteLocalGoal(id)
+      setPendingGoal(null)
       await router.invalidate()
       setSaved(true)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the goal')
+    } catch {
+      const local = buildPendingGoalUpdate(
+        base,
+        {
+          title,
+          description,
+          status,
+          priority,
+          dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
+          tags,
+        },
+        Boolean(pendingGoal?.shareChanged),
+      )
+      await saveLocalGoal(local)
+      setPendingGoal(local)
+      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -185,12 +280,18 @@ function GoalDetailPage() {
   const toggleShare = async () => {
     setBusy(true)
     setError(null)
+    const base = pendingGoal ?? goal
     try {
       const result = await setGoalPublic({ data: { id, isPublic: !isPublic } })
       setIsPublic(result.isPublic)
+      await deleteLocalGoal(id)
+      setPendingGoal(null)
       await router.invalidate()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not change sharing')
+    } catch {
+      const local = buildPendingGoalUpdate(base, { isPublic: !isPublic }, true)
+      await saveLocalGoal(local)
+      setPendingGoal(local)
+      setIsPublic(!isPublic)
     } finally {
       setBusy(false)
     }
@@ -200,7 +301,13 @@ function GoalDetailPage() {
     setBusy(true)
     try {
       await deleteGoal({ data: { id } })
+      await deleteLocalGoal(id)
       await router.invalidate()
+      await navigate({ to: '/goals' })
+    } catch {
+      const local = buildPendingGoalDelete(pendingGoal ?? goal)
+      await saveLocalGoal(local)
+      setPendingGoal(local)
       await navigate({ to: '/goals' })
     } finally {
       setBusy(false)
@@ -268,6 +375,13 @@ function GoalDetailPage() {
           </button>
         </div>
       </div>
+
+      {pendingGoal && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-xs text-[var(--ob-text-muted)]">
+          <CloudOff size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>Saved on this device. It syncs automatically when you reconnect.</span>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
         <input
@@ -393,7 +507,11 @@ function GoalDetailPage() {
               : 'Not completed yet'}
           </span>
           <div className="flex items-center gap-2">
-            {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
+            {saved && (
+              <span className="text-xs text-[var(--ob-success)]">
+                {pendingGoal ? 'Saved on this device' : 'Saved'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => void save()}

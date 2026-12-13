@@ -1,13 +1,23 @@
 import type { Goal } from '../../server/goals'
 import { createLocalStore } from './store'
 
-export type LocalGoal = Goal & { localOnly: true }
+export type LocalGoal = Goal & {
+  localOnly: true
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  shareChanged?: boolean
+}
 
 const store = createLocalStore<LocalGoal>('goals')
 
 export async function listLocalGoals(): Promise<LocalGoal[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+}
+
+export async function getLocalGoal(id: string): Promise<LocalGoal | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalGoal(goal: LocalGoal): Promise<void> {
@@ -40,5 +50,30 @@ export function buildLocalGoal(input: {
     createdAt: now,
     updatedAt: now,
     localOnly: true,
+    pendingAction: 'create',
+  }
+}
+
+export function buildPendingGoalUpdate(
+  goal: Goal,
+  patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic'>>,
+  shareChanged = false,
+): LocalGoal {
+  return {
+    ...goal,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingAction: 'update',
+    shareChanged,
+  }
+}
+
+export function buildPendingGoalDelete(goal: Goal): LocalGoal {
+  return {
+    ...goal,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingDelete: true,
   }
 }
