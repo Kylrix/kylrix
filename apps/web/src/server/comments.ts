@@ -4,6 +4,7 @@ import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { comments, events, goals, ideas, user } from './db/schema'
+import { createNotification } from './notifications'
 
 export type NoteComment = {
   id: string
@@ -17,6 +18,56 @@ const MAX_COMMENT_LENGTH = 10_000
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
+}
+
+async function currentActor(): Promise<{ id: string; name: string } | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session ? { id: session.user.id, name: session.user.name } : null
+}
+
+async function notifyCommentOwner(
+  resourceType: 'note' | 'goal' | 'event',
+  resourceId: string,
+  actor: { id: string; name: string },
+  content: string,
+): Promise<void> {
+  try {
+    const owner =
+      resourceType === 'note'
+        ? (
+            await db
+              .select({ userId: ideas.userId, title: ideas.title })
+              .from(ideas)
+              .where(eq(ideas.id, resourceId))
+              .limit(1)
+          ).at(0)
+        : resourceType === 'goal'
+          ? (
+              await db
+                .select({ userId: goals.userId, title: goals.title })
+                .from(goals)
+                .where(eq(goals.id, resourceId))
+                .limit(1)
+            ).at(0)
+          : (
+              await db
+                .select({ userId: events.creatorId, title: events.title })
+                .from(events)
+                .where(eq(events.id, resourceId))
+                .limit(1)
+            ).at(0)
+    if (!owner) return
+    await createNotification({
+      userId: owner.userId,
+      originatorId: actor.id,
+      title: `New comment from ${actor.name}`,
+      body: `${owner.title}: ${content.slice(0, 120)}`,
+      type: resourceType,
+      pointer: `${resourceType}:${resourceId}`,
+    })
+  } catch {
+    // notifications are best-effort
+  }
 }
 
 async function canReadNote(userId: string | null, noteId: string): Promise<boolean> {
@@ -83,12 +134,13 @@ export const addNoteComment = createServerFn({ method: 'POST' })
       .slice(0, MAX_COMMENT_LENGTH),
   }))
   .handler(async ({ data }) => {
-    const userId = await currentUserId()
-    if (!userId) throw new Error('Sign in to comment')
+    const actor = await currentActor()
+    if (!actor) throw new Error('Sign in to comment')
     if (!data.content) throw new Error('Write a comment first')
-    if (!(await canReadNote(userId, data.noteId))) {
+    if (!(await canReadNote(actor.id, data.noteId))) {
       throw new Error('This note is not open for comments')
     }
+    const userId = actor.id
 
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
@@ -108,6 +160,8 @@ export const addNoteComment = createServerFn({ method: 'POST' })
       createdAt: now,
       updatedAt: now,
     })
+
+    await notifyCommentOwner('note', data.noteId, actor, data.content)
 
     return { id, createdAt: now }
   })
@@ -193,12 +247,13 @@ export const addObjectComment = createServerFn({ method: 'POST' })
       .slice(0, MAX_COMMENT_LENGTH),
   }))
   .handler(async ({ data }) => {
-    const userId = await currentUserId()
-    if (!userId) throw new Error('Sign in to comment')
+    const actor = await currentActor()
+    if (!actor) throw new Error('Sign in to comment')
     if (!data.content) throw new Error('Write a comment first')
-    if (!(await canReadTarget(userId, data.targetType, data.targetId))) {
+    if (!(await canReadTarget(actor.id, data.targetType, data.targetId))) {
       throw new Error('This item is not open for comments')
     }
+    const userId = actor.id
 
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
@@ -216,6 +271,8 @@ export const addObjectComment = createServerFn({ method: 'POST' })
       createdAt: now,
       updatedAt: now,
     })
+
+    await notifyCommentOwner(data.targetType, data.targetId, actor, data.content)
 
     return { id, createdAt: now }
   })

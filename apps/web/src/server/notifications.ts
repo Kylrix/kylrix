@@ -107,3 +107,25 @@ export const markAllNotificationsRead = createServerFn({ method: 'POST' }).handl
 
   return { ok: true }
 })
+
+export async function createNotification(input: {
+  userId: string
+  originatorId: string
+  title: string
+  body: string
+  type: string
+  pointer?: string | null
+}): Promise<void> {
+  if (input.userId === input.originatorId) return
+  const now = new Date().toISOString()
+  await db.insert(notifications).values({
+    id: crypto.randomUUID(),
+    originatorId: input.originatorId,
+    targets: JSON.stringify([input.userId]),
+    targetPointer: input.pointer ?? null,
+    type: input.type,
+    metadata: JSON.stringify({ title: input.title, body: input.body }),
+    isRead: false,
+    createdAt: now,
+  })
+}

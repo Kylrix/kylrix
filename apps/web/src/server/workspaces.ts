@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { user, workspaceMembers, workspaces } from './db/schema'
+import { createNotification } from './notifications'
 
 export type Workspace = {
   id: string
@@ -124,6 +125,24 @@ export const createWorkspace = createServerFn({ method: 'POST' })
       updatedAt: now,
     })
 
+    try {
+      const workspaceRows = await db
+        .select({ name: workspaces.name })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+      await createNotification({
+        userId: found.id,
+        originatorId: userId,
+        title: 'Added to a workspace',
+        body: `You now have access to ${workspaceRows.at(0)?.name ?? 'a workspace'}.`,
+        type: 'workspace',
+        pointer: `workspace:${data.workspaceId}`,
+      })
+    } catch {
+      // notifications are best-effort
+    }
+
     await db.insert(workspaceMembers).values({
       id: crypto.randomUUID(),
       workspaceId: id,
@@ -241,6 +260,24 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       )
       .limit(1)
     if (existing.length > 0) throw new Error('That person is already a member')
+
+    try {
+      const workspaceRows = await db
+        .select({ name: workspaces.name })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+      await createNotification({
+        userId: found.id,
+        originatorId: userId,
+        title: 'Added to a workspace',
+        body: `You now have access to ${workspaceRows.at(0)?.name ?? 'a workspace'}.`,
+        type: 'workspace',
+        pointer: `workspace:${data.workspaceId}`,
+      })
+    } catch {
+      // notifications are best-effort
+    }
 
     await db.insert(workspaceMembers).values({
       id: crypto.randomUUID(),

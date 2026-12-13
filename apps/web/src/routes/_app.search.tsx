@@ -7,8 +7,8 @@ import { getCurrentSession } from '../server/session'
 
 const KIND_META = {
   idea: { label: 'Idea', icon: FileText, to: '/idea/$id' },
-  goal: { label: 'Goal', icon: Target, to: '/goals' },
-  event: { label: 'Event', icon: CalendarDays, to: '/events' },
+  goal: { label: 'Goal', icon: Target, to: '/goals/$id' },
+  event: { label: 'Event', icon: CalendarDays, to: '/events/$id' },
   form: { label: 'Form', icon: FileSpreadsheet, to: '/forms/$id' },
 } as const
 
@@ -67,12 +67,11 @@ function SearchPage() {
           {hits.map((hit) => {
             const meta = KIND_META[hit.kind]
             const Icon = meta.icon
-            const isForm = hit.kind === 'form'
             return (
               <li key={`${hit.kind}-${hit.id}`}>
                 <Link
-                  to={isForm ? '/forms/$id' : hit.kind === 'idea' ? '/idea/$id' : meta.to}
-                  params={isForm || hit.kind === 'idea' ? { id: hit.id } : undefined}
+                  to={meta.to}
+                  params={{ id: hit.id }}
                   className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
