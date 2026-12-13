@@ -61,6 +61,7 @@ const QUICK_KIND_META: Record<QuickHit['kind'], { label: string; icon: typeof Fi
   event: { label: 'Event', icon: CalendarDays },
   form: { label: 'Form', icon: FileSpreadsheet },
   flow: { label: 'Flow', icon: Workflow },
+  agent_session: { label: 'Session', icon: Bot },
 }
 
 const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
@@ -244,7 +245,8 @@ export function AppShell({
     else if (hit.kind === 'goal') void navigate({ to: '/goals/$id', params })
     else if (hit.kind === 'event') void navigate({ to: '/events/$id', params })
     else if (hit.kind === 'form') void navigate({ to: '/forms/$id', params })
-    else void navigate({ to: '/flows/$id', params })
+    else if (hit.kind === 'flow') void navigate({ to: '/flows/$id', params })
+    else void navigate({ to: '/agents/$id', params })
   }
 
   useEffect(() => {
