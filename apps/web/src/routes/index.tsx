@@ -70,8 +70,8 @@ function LandingPage() {
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Logo size={30} />
+        <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center justify-between px-4 sm:h-[88px] md:px-8">
+          <Logo size={32} />
           <div className="flex items-center gap-2">
             <Link
               to="/docs"
