@@ -1,9 +1,14 @@
 import { useMemo } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, FileSpreadsheet, Trash2 } from 'lucide-react'
+import { ArrowLeft, FileSpreadsheet, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
-import { deleteForm, getFormDetail, listFormResponses } from '../server/forms'
+import {
+  deleteForm,
+  getFormDetail,
+  listFormResponses,
+  setFormPublished,
+} from '../server/forms'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/$id')({
@@ -69,6 +74,11 @@ function FormDetailPage() {
     await router.navigate({ to: '/forms' })
   }
 
+  const togglePublished = async () => {
+    await setFormPublished({ data: { id: form.id, published: !form.isPublished } })
+    await router.invalidate()
+  }
+
   return (
     <>
       <Link
@@ -88,14 +98,28 @@ function FormDetailPage() {
             <p className="mt-1 max-w-2xl text-sm text-[var(--ob-text-muted)]">{form.description}</p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => void remove()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)]"
-        >
-          <Trash2 size={13} />
-          Move to trash
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void togglePublished()}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              form.isPublished
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)]'
+            }`}
+          >
+            {form.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
+            {form.isPublished ? 'Unpublish' : 'Publish'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)]"
+          >
+            <Trash2 size={13} />
+            Move to trash
+          </button>
+        </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
@@ -120,6 +144,23 @@ function FormDetailPage() {
           Updated {formatRelativeTime(form.updatedAt)}
         </span>
       </div>
+
+      {form.isPublished && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] px-4 py-3">
+          <p className="flex items-center gap-1.5 text-xs text-[var(--ob-text-muted)]">
+            <Globe size={13} className="text-[var(--ob-primary)]" />
+            Anyone with this link can fill out the form.
+          </p>
+          <Link
+            to="/f/$id"
+            params={{ id: form.id }}
+            target="_blank"
+            className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Open public form
+          </Link>
+        </div>
+      )}
 
       {form.fields.length > 0 && (
         <section className="mt-8">

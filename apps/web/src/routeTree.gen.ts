@@ -21,6 +21,7 @@ import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
@@ -92,6 +93,11 @@ const AppVaultRoute = AppVaultRouteImport.update({
   path: '/vault',
   getParentRoute: () => AppRoute,
 } as any)
+const FIdRoute = FIdRouteImport.update({
+  id: '/f/$id',
+  path: '/f/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NoteIdRoute = NoteIdRouteImport.update({
   id: '/note/$id',
   path: '/note/$id',
@@ -160,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/f/$id': typeof FIdRoute
   '/note/$id': typeof NoteIdRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/trash': typeof AppTrashRoute
+  '/f/$id': typeof FIdRoute
   '/note/$id': typeof NoteIdRoute
   '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
+  '/f/$id': typeof FIdRoute
   '/note/$id': typeof NoteIdRoute
   '/_app/': typeof AppIndexRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trash'
     | '/vault'
+    | '/f/$id'
     | '/note/$id'
     | '/agents/$id'
     | '/chats/$id'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/trash'
+    | '/f/$id'
     | '/note/$id'
     | '/'
     | '/agents/$id'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/trash'
     | '/_app/vault'
+    | '/f/$id'
     | '/note/$id'
     | '/_app/'
     | '/_app/agents/$id'
@@ -297,6 +309,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
+  FIdRoute: typeof FIdRoute
   NoteIdRoute: typeof NoteIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -386,6 +399,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault'
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/f/$id': {
+      id: '/f/$id'
+      path: '/f/$id'
+      fullPath: '/f/$id'
+      preLoaderRoute: typeof FIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/note/$id': {
       id: '/note/$id'
@@ -536,6 +556,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
+  FIdRoute: FIdRoute,
   NoteIdRoute: NoteIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

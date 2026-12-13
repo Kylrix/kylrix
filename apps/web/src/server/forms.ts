@@ -321,3 +321,103 @@ export const deleteForm = createServerFn({ method: 'POST' })
 
     return { id: data.id }
   })
+
+export const setFormPublished = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; published: boolean }) => ({
+    id: String(input.id),
+    published: Boolean(input.published),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to publish a form')
+
+    await db
+      .update(forms)
+      .set({
+        isPublished: data.published,
+        isPublic: data.published,
+        status: data.published ? 'published' : 'draft',
+        updatedAt: new Date().toISOString(),
+      })
+      .where(and(eq(forms.id, data.id), eq(forms.userId, userId)))
+
+    return { id: data.id, published: data.published }
+  })
+
+export type PublicForm = {
+  id: string
+  title: string
+  description: string
+  isClosed: boolean
+  fields: FormField[]
+}
+
+export const getPublicForm = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicForm | null> => {
+    const rows = await db
+      .select()
+      .from(forms)
+      .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row || (!row.isPublic && !row.isPublished)) return null
+
+    return {
+      id: row.id,
+      title: row.title || 'Untitled form',
+      description: row.description ?? '',
+      isClosed: Boolean(row.isClosed),
+      fields: parseFields(row.fields, row.schemaJson),
+    }
+  })
+
+export const submitFormResponse = createServerFn({ method: 'POST' })
+  .validator((input: { formId: string; answers?: Record<string, string> }) => ({
+    formId: String(input.formId),
+    answers:
+      input.answers && typeof input.answers === 'object'
+        ? Object.fromEntries(
+            Object.entries(input.answers)
+              .map(([key, value]) => [String(key), String(value).slice(0, 5_000)] as const)
+              .filter(([, value]) => value.trim().length > 0),
+          )
+        : {},
+  }))
+  .handler(async ({ data }) => {
+    const rows = await db
+      .select({
+        fields: forms.fields,
+        schemaJson: forms.schemaJson,
+        isPublic: forms.isPublic,
+        isPublished: forms.isPublished,
+        isClosed: forms.isClosed,
+        isTrash: forms.isTrash,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.formId))
+      .limit(1)
+    const form = rows.at(0)
+    if (!form || form.isTrash) throw new Error('Form not found')
+    if (!form.isPublic && !form.isPublished) throw new Error('This form is not open')
+    if (form.isClosed) throw new Error('This form is closed')
+
+    const fields = parseFields(form.fields, form.schemaJson)
+    const missing = fields.filter((field) => field.required && !data.answers[field.id])
+    if (missing.length > 0) {
+      throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
+    }
+
+    const userId = await currentUserId()
+    const now = new Date().toISOString()
+
+    await db.insert(formResponses).values({
+      id: crypto.randomUUID(),
+      formId: data.formId,
+      respondentId: userId,
+      dataJson: JSON.stringify(data.answers),
+      createdAt: now,
+    })
+
+    return { ok: true }
+  })
