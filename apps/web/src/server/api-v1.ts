@@ -291,6 +291,87 @@ export async function apiSyncHandshake(userId: string, tokenId: string) {
   }
 }
 
+export async function apiSyncAccount(userId: string, body: Record<string, unknown>) {
+  const accountObj =
+    body.account && typeof body.account === 'object'
+      ? (body.account as Record<string, unknown>)
+      : {}
+  const rawEntries = Array.isArray(body.keychain)
+    ? body.keychain
+    : Array.isArray(accountObj.keychain)
+      ? accountObj.keychain
+      : []
+
+  const existing = await db
+    .select()
+    .from(keychain)
+    .where(eq(keychain.userId, userId))
+    .limit(50)
+  const byType = new Map(existing.map((row) => [row.type, row]))
+
+  let replicatedKeychain = false
+  let syncedKeychainCount = 0
+  const now = new Date().toISOString()
+
+  for (const raw of rawEntries) {
+    if (!raw || typeof raw !== 'object') continue
+    const entry = raw as Record<string, unknown>
+    const wrapped = str(entry.encryptedPayload) || str(entry.wrappedKey)
+    const salt = str(entry.nonce) || str(entry.salt)
+    if (!wrapped || !salt) continue
+
+    const type = (str(entry.type, 40) || 'password').trim()
+    const account = (str(entry.account, 120) || type).trim()
+    const params =
+      typeof entry.params === 'string'
+        ? entry.params
+        : JSON.stringify(
+            entry.params ?? { algo: 'Argon2id', memory: 65536, iterations: 3, parallelism: 4 },
+          )
+    const existingRow = byType.get(type)
+
+    if (!existingRow) {
+      await db.insert(keychain).values({
+        id: `keychain_${userId}_${type}`,
+        userId,
+        account,
+        type,
+        encryptedPayload: wrapped,
+        nonce: salt,
+        metadata: params,
+        createdAt: now,
+        updatedAt: now,
+      })
+      replicatedKeychain = true
+      syncedKeychainCount += 1
+      continue
+    }
+
+    if (existingRow.encryptedPayload !== wrapped || existingRow.nonce !== salt) {
+      await db
+        .update(keychain)
+        .set({ encryptedPayload: wrapped, nonce: salt, metadata: params, updatedAt: now })
+        .where(and(eq(keychain.id, existingRow.id), eq(keychain.userId, userId)))
+      replicatedKeychain = true
+    }
+    syncedKeychainCount += 1
+  }
+
+  const email = String(accountObj.email ?? body.email ?? '').trim().toLowerCase()
+  return {
+    success: true,
+    targetUserId: userId,
+    email: email || undefined,
+    replicatedAccount: false,
+    replicatedKeychain,
+    syncedKeychainCount,
+    node: {
+      isCloud: false,
+      isSelfHosted: true,
+    },
+  }
+}
+
 function collaboratorStatus(row: typeof collaborators.$inferSelect): string {
   if (row.status) return row.status
   return row.accepted ? 'accepted' : 'pending'

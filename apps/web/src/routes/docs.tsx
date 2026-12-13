@@ -124,7 +124,7 @@ function DocsPage() {
               <li>GET /token · GET/POST /token/scopes · DELETE /token</li>
               <li>GET/POST /pats · DELETE /pats/:id</li>
               <li>POST /feedback (bug reports and feature requests)</li>
-              <li>GET /objects · GET /identities · GET /sync/handshake</li>
+              <li>GET /objects · GET /identities · GET /sync/handshake · POST /sync/account</li>
               <li>GET/POST/PATCH/DELETE /collaborators (union sharing)</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
