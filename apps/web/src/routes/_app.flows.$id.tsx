@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { formatRelativeTime } from '../lib/format'
 import {
   buildPendingFlowDelete,
@@ -382,13 +383,19 @@ function FlowDetailPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {current.isPublic && (
-            <Link
-              to="/flow/$id"
-              params={{ id: current.id }}
-              className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Public page
-            </Link>
+            <>
+              <Link
+                to="/flow/$id"
+                params={{ id: current.id }}
+                className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              >
+                Public page
+              </Link>
+              <CopyPublicLinkButton
+                path={`/flow/${current.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              />
+            </>
           )}
           <button
             type="button"

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
@@ -445,14 +446,17 @@ function GoalDetailPage() {
         </Link>
         <div className="flex items-center gap-1.5">
           {isPublic && (
-            <Link
-              to="/g/$id"
-              params={{ id }}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              <Globe size={12} />
-              Public page
-            </Link>
+            <>
+              <Link
+                to="/g/$id"
+                params={{ id }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              >
+                <Globe size={12} />
+                Public page
+              </Link>
+              <CopyPublicLinkButton path={`/g/${id}`} />
+            </>
           )}
           <button
             type="button"

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import type { FormDetail } from '../server/forms'
 import { readCache, writeCache } from '../lib/offline/store'
@@ -559,6 +560,22 @@ function FormDetailPage() {
             {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
             {current.isPublished ? 'Unpublish' : 'Publish'}
           </button>
+          {current.isPublished && (
+            <Link
+              to="/f/$id"
+              params={{ id }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Globe size={13} />
+              Public page
+            </Link>
+          )}
+          {current.isPublished && (
+            <CopyPublicLinkButton
+              path={`/f/${id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            />
+          )}
           <button
             type="button"
             onClick={() => void toggleClosed()}

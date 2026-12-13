@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, CloudOff, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
+import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
@@ -393,6 +394,17 @@ function IdeaDetailPage() {
           Ideas
         </Link>
         <div className="flex items-center gap-1.5">
+          {current.isPublic && (
+            <Link
+              to="/note/$id"
+              params={{ id }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            >
+              <Globe size={12} />
+              Public page
+            </Link>
+          )}
+          {current.isPublic && <CopyPublicLinkButton path={`/note/${id}`} />}
           <button
             type="button"
             onClick={toggleShare}
