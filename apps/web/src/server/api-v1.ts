@@ -619,6 +619,54 @@ export async function apiCreateAgentSession(userId: string, body: Record<string,
   return { id, title, createdAt: now }
 }
 
+export async function apiGetAgentSession(userId: string, id: string) {
+  const rows = await db
+    .select()
+    .from(agenticSessions)
+    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Session not found')
+  return {
+    id: row.id,
+    title: row.sessionTitle ?? '',
+    harness: row.harness,
+    status: row.status,
+    isPinned: Boolean(row.isPinned),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function apiUpdateAgentSession(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  const existing = await apiGetAgentSession(userId, id)
+  const patch: Partial<typeof agenticSessions.$inferInsert> = {
+    updatedAt: new Date().toISOString(),
+  }
+  if (body.title !== undefined) patch.sessionTitle = str(body.title, 120).trim() || 'Untitled session'
+  if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
+  if (body.status !== undefined) patch.status = optionalStr(body.status, 40) ?? existing.status
+  await db
+    .update(agenticSessions)
+    .set(patch)
+    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+  return apiGetAgentSession(userId, id)
+}
+
+export async function apiDeleteAgentSession(userId: string, id: string) {
+  await apiGetAgentSession(userId, id)
+  await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, id))
+  await db
+    .delete(agenticSessions)
+    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+  return { id, deleted: true, success: true }
+}
+
 export async function apiListAgentMessages(userId: string, sessionId: string) {
   const sessions = await db
     .select({ id: agenticSessions.id })

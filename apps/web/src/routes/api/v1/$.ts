@@ -9,15 +9,18 @@ import {
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
+  apiDeleteAgentSession,
   apiDeleteEvent,
   apiDeleteFlow,
   apiDeleteForm,
+  apiGetAgentSession,
   apiGetChat,
   apiGetEvent,
   apiGetFlow,
   apiGetForm,
   apiGetGoal,
   apiGetIdea,
+  apiUpdateAgentSession,
   apiUpdateEvent,
   apiUpdateForm,
   apiListChatMessages,
@@ -265,6 +268,20 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
           return json(await apiCreateAgentSession(auth.userId, await bodyOf(request)), 201)
+        }
+      }
+      if (sub === 'sessions' && agentId && !leaf) {
+        if (method === 'GET') {
+          requireScope(auth, 'agents', 'read')
+          return json(await apiGetAgentSession(auth.userId, agentId))
+        }
+        if (method === 'PATCH') {
+          requireScope(auth, 'agents', 'write')
+          return json(await apiUpdateAgentSession(auth.userId, agentId, await bodyOf(request)))
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'agents', 'write')
+          return json(await apiDeleteAgentSession(auth.userId, agentId))
         }
       }
       if (sub === 'sessions' && agentId && leaf === 'messages') {
