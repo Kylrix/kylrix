@@ -156,3 +156,93 @@ export const deleteEvent = createServerFn({ method: 'POST' })
 
     return { id: data.id }
   })
+
+export const getEvent = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<EventItem | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const rows = await db
+      .select({
+        id: events.id,
+        title: events.title,
+        description: events.description,
+        startTime: events.startTime,
+        endTime: events.endTime,
+        location: events.location,
+        isAllDay: events.isAllDay,
+        workspaceId: events.workspaceId,
+        status: events.status,
+        createdAt: events.createdAt,
+      })
+      .from(events)
+      .where(
+        and(
+          eq(events.id, data.id),
+          eq(events.creatorId, userId),
+          eq(events.isDeleted, false),
+          eq(events.isTrash, false),
+        ),
+      )
+      .limit(1)
+
+    const row = rows.at(0)
+    if (!row) return null
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      startTime: row.startTime,
+      endTime: row.endTime,
+      location: row.location,
+      isAllDay: Boolean(row.isAllDay),
+      workspaceId: row.workspaceId,
+      status: row.status,
+      createdAt: row.createdAt,
+    }
+  })
+
+export const updateEvent = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      title?: string
+      description?: string
+      startTime?: string
+      endTime?: string
+      location?: string | null
+      isAllDay?: boolean
+    }) => ({
+      id: String(input.id),
+      title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
+      description: input.description === undefined ? undefined : String(input.description).slice(0, 20_000),
+      startTime: input.startTime === undefined ? undefined : String(input.startTime),
+      endTime: input.endTime === undefined ? undefined : String(input.endTime),
+      location: input.location === undefined ? undefined : input.location ? String(input.location).slice(0, 300) : null,
+      isAllDay: input.isAllDay,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update an event')
+
+    const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
+    if (data.title !== undefined && data.title) patch.title = data.title
+    if (data.description !== undefined) patch.description = data.description
+    if (data.startTime !== undefined) {
+      if (Number.isNaN(new Date(data.startTime).getTime())) throw new Error('Pick a valid start time')
+      patch.startTime = data.startTime
+    }
+    if (data.endTime !== undefined) patch.endTime = data.endTime
+    if (data.location !== undefined) patch.location = data.location
+    if (data.isAllDay !== undefined) patch.isAllDay = data.isAllDay
+
+    await db
+      .update(events)
+      .set(patch)
+      .where(and(eq(events.id, data.id), eq(events.creatorId, userId)))
+
+    return { id: data.id }
+  })
