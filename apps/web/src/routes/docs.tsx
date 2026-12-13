@@ -119,7 +119,11 @@ function DocsPage() {
               <li>GET /chats · POST /chats · GET /chats/:id</li>
               <li>GET/POST /chats/:id/messages · GET/POST /chats/:id/channels</li>
               <li>PATCH/DELETE /chats/:id/channels/:channelId</li>
-              <li>GET /threads · GET /threads/:id · GET/POST /threads/:id/messages</li>
+              <li>GET/POST /threads · GET /threads/:id · GET/POST /threads/:id/messages</li>
+              <li>
+                POST /pairing/request · GET /pairing/verify · POST /pairing/approve · POST
+                /pairing/exchange (device pairing for CLI and self-hosted nodes)
+              </li>
               <li>GET /tags · POST /tags · DELETE /tags/:id · GET /search?q=</li>
               <li>GET /token · GET/POST /token/scopes · DELETE /token</li>
               <li>GET/POST /pats · DELETE /pats/:id</li>
@@ -139,15 +143,10 @@ function DocsPage() {
           <Section icon={<BookOpen size={15} />} title="3. Connect an MCP client">
             <p>
               Point Claude Code, Cursor, or any MCP client at /api/mcp and pass the same bearer
-              token. Available tools: list_ideas, create_idea, update_idea, delete_idea,
-              list_goals, create_goal, update_goal, delete_goal, list_events, create_event,
-              list_tags, create_tag, delete_tag, list_forms, list_form_responses, create_form,
-              update_form,
-              delete_form, list_chats, send_chat_message, list_workspaces,
-              list_agent_sessions, create_agent_session, list_agent_session_messages,
-              post_agent_session_message, list_flows, create_flow, get_flow, delete_flow,
-              list_trash, restore_trash_item, purge_trash_item, list_authenticators,
-              search, and whoami.
+              token. The full catalog is exposed through <code>tools/list</code>; highlights include
+              notes, goals, events, forms and responses, flows, chats and channels, discussion
+              threads, vault metadata and unlock, agent sessions and checkpoints, workspaces,
+              collaborators, tags, trash, token introspection, and account export.
             </p>
             <Code>{MCP_EXAMPLE}</Code>
           </Section>
