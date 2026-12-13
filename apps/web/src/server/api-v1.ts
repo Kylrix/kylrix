@@ -3,16 +3,20 @@ import { db } from './db/client'
 import {
   agenticSessionMessages,
   agenticSessions,
+  conversationMembers,
+  conversations,
   events,
   formResponses,
   forms,
   goals,
   ideas,
+  messages,
   user,
   workspaceObjects,
   workspaces,
 } from './db/schema'
 import { appendAgentMessage } from './agents'
+import { sendChatMessageCore } from './chats'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 
 const LIST_LIMIT = 200
@@ -614,4 +618,89 @@ export async function apiListFormResponses(userId: string, formId: string) {
     data: row.dataJson,
     createdAt: row.createdAt,
   }))
+}
+
+async function conversationAccess(userId: string, conversationId: string): Promise<boolean> {
+  const member = await db
+    .select({ id: conversationMembers.id })
+    .from(conversationMembers)
+    .where(
+      and(
+        eq(conversationMembers.conversationId, conversationId),
+        eq(conversationMembers.userId, userId),
+      ),
+    )
+    .limit(1)
+  if (member.length > 0) return true
+  const owned = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.creatorId, userId)))
+    .limit(1)
+  return owned.length > 0
+}
+
+export async function apiListChats(userId: string) {
+  const memberships = await db
+    .select({ conversationId: conversationMembers.conversationId })
+    .from(conversationMembers)
+    .where(eq(conversationMembers.userId, userId))
+  const ids = [...new Set(memberships.map((row) => row.conversationId))]
+  const scope =
+    ids.length > 0
+      ? or(eq(conversations.creatorId, userId), inArray(conversations.id, ids))
+      : eq(conversations.creatorId, userId)
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(scope, eq(conversations.isDeleted, false)))
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(LIST_LIMIT)
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.title || row.name || 'Chat',
+    type: row.type,
+    lastMessage: row.lastMessageText ?? '',
+    lastMessageAt: row.lastMessageAt,
+    participantCount: row.participantCount ?? 1,
+    workspaceId: row.workspaceId,
+  }))
+}
+
+export async function apiListChatMessages(userId: string, conversationId: string) {
+  if (!(await conversationAccess(userId, conversationId))) {
+    throw new ApiError(404, 'Conversation not found')
+  }
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(desc(messages.createdAt))
+    .limit(200)
+  return rows.reverse().map((row) => ({
+    id: row.id,
+    senderId: row.senderId,
+    type: row.type,
+    content: row.content,
+    createdAt: row.createdAt,
+    mine: row.senderId === userId,
+  }))
+}
+
+export async function apiSendChatMessage(
+  userId: string,
+  conversationId: string,
+  body: Record<string, unknown>,
+) {
+  const content = str(body.content)
+  if (!content.trim()) throw new ApiError(400, 'Write a message first')
+  const profile = await apiProfile(userId)
+  try {
+    return await sendChatMessageCore(userId, conversationId, content, profile.name)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('access')) {
+      throw new ApiError(404, 'Conversation not found')
+    }
+    throw error
+  }
 }

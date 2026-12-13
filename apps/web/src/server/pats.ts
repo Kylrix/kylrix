@@ -27,6 +27,8 @@ export const PAT_SCOPES = [
   'vault:write',
   'agents:read',
   'agents:write',
+  'chats:read',
+  'chats:write',
 ] as const
 
 export type PatScope = (typeof PAT_SCOPES)[number]

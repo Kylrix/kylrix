@@ -166,6 +166,74 @@ export const createConversation = createServerFn({ method: 'POST' })
     return { id }
   })
 
+export async function sendChatMessageCore(
+  userId: string,
+  conversationId: string,
+  content: string,
+  senderName = 'Someone',
+): Promise<{ id: string; createdAt: string }> {
+  if (!(await canAccessConversation(userId, conversationId))) {
+    throw new Error('You do not have access to this conversation')
+  }
+
+  const now = new Date().toISOString()
+  const id = crypto.randomUUID()
+
+  await db.insert(messages).values({
+    id,
+    conversationId,
+    senderId: userId,
+    type: 'text',
+    content,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  await db
+    .update(conversations)
+    .set({
+      lastMessageId: id,
+      lastMessageAt: now,
+      lastMessageText: content.slice(0, 160),
+      lastMessageSenderId: userId,
+      updatedAt: now,
+    })
+    .where(eq(conversations.id, conversationId))
+
+  try {
+    const [targets, conversation] = await Promise.all([
+      db
+        .select({ userId: conversationMembers.userId })
+        .from(conversationMembers)
+        .where(eq(conversationMembers.conversationId, conversationId)),
+      db
+        .select({ title: conversations.title, name: conversations.name })
+        .from(conversations)
+        .where(eq(conversations.id, conversationId))
+        .limit(1),
+    ])
+    const label = conversation.at(0)?.title || conversation.at(0)?.name || 'Chat'
+    await Promise.all(
+      targets
+        .filter((member) => member.userId !== userId)
+        .map((member) =>
+          createNotification({
+            userId: member.userId,
+            originatorId: userId,
+            title: `New message from ${senderName}`,
+            body: `${label}: ${content.slice(0, 120)}`,
+            type: 'chat',
+            pointer: `chat:${conversationId}`,
+          }),
+        ),
+    )
+  } catch {
+    // notifications are best-effort
+  }
+
+  return { id, createdAt: now }
+}
+
 export const sendChatMessage = createServerFn({ method: 'POST' })
   .validator((input: { conversationId: string; content?: string }) => ({
     conversationId: String(input.conversationId),
@@ -174,69 +242,13 @@ export const sendChatMessage = createServerFn({ method: 'POST' })
       .slice(0, MAX_MESSAGE_LENGTH),
   }))
   .handler(async ({ data }) => {
-    const userId = await currentUserId()
-    if (!userId) throw new Error('Sign in to send a message')
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    if (!session) throw new Error('Sign in to send a message')
     if (!data.content) throw new Error('Write a message first')
-    if (!(await canAccessConversation(userId, data.conversationId))) {
-      throw new Error('You do not have access to this conversation')
-    }
-
-    const now = new Date().toISOString()
-    const id = crypto.randomUUID()
-
-    await db.insert(messages).values({
-      id,
-      conversationId: data.conversationId,
-      senderId: userId,
-      type: 'text',
-      content: data.content,
-      createdAt: now,
-      updatedAt: now,
-    })
-
-    await db
-      .update(conversations)
-      .set({
-        lastMessageId: id,
-        lastMessageAt: now,
-        lastMessageText: data.content.slice(0, 160),
-        lastMessageSenderId: userId,
-        updatedAt: now,
-      })
-      .where(eq(conversations.id, data.conversationId))
-
-    try {
-      const [session, targets, conversation] = await Promise.all([
-        auth.api.getSession({ headers: getRequestHeaders() }),
-        db
-          .select({ userId: conversationMembers.userId })
-          .from(conversationMembers)
-          .where(eq(conversationMembers.conversationId, data.conversationId)),
-        db
-          .select({ title: conversations.title, name: conversations.name })
-          .from(conversations)
-          .where(eq(conversations.id, data.conversationId))
-          .limit(1),
-      ])
-      const senderName = session?.user.name ?? 'Someone'
-      const label = conversation.at(0)?.title || conversation.at(0)?.name || 'Chat'
-      await Promise.all(
-        targets
-          .filter((member) => member.userId !== userId)
-          .map((member) =>
-            createNotification({
-              userId: member.userId,
-              originatorId: userId,
-              title: `New message from ${senderName}`,
-              body: `${label}: ${data.content.slice(0, 120)}`,
-              type: 'chat',
-              pointer: `chat:${data.conversationId}`,
-            }),
-          ),
-      )
-    } catch {
-      // notifications are best-effort
-    }
-
-    return { id, createdAt: now }
+    return sendChatMessageCore(
+      session.user.id,
+      data.conversationId,
+      data.content,
+      session.user.name,
+    )
   })

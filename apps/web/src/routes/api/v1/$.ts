@@ -7,6 +7,9 @@ import {
   apiCreateIdea,
   apiGetGoal,
   apiGetIdea,
+  apiListChatMessages,
+  apiListChats,
+  apiSendChatMessage,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -151,6 +154,21 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'DELETE') {
         requireScope(auth, 'goals', 'write')
         return json(await apiDeleteGoal(auth.userId, id))
+      }
+    }
+
+    if (resource === 'chats') {
+      if (!id && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        return json(await apiListChats(auth.userId))
+      }
+      if (id && segments[2] === 'messages' && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        return json(await apiListChatMessages(auth.userId, id))
+      }
+      if (id && segments[2] === 'messages' && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await apiSendChatMessage(auth.userId, id, await bodyOf(request)), 201)
       }
     }
 
