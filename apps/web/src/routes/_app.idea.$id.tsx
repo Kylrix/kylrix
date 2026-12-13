@@ -47,6 +47,8 @@ function IdeaDetailPage() {
   const [tagDraft, setTagDraft] = useState('')
   const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
   const [pendingIdea, setPendingIdea] = useState<LocalIdea | null>(null)
+  const [offlineTitle, setOfflineTitle] = useState('')
+  const [offlineContent, setOfflineContent] = useState('')
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -118,6 +120,29 @@ function IdeaDetailPage() {
     }
   }, [onlineTick, offline, signedIn, id, router])
 
+  useEffect(() => {
+    if (!offline || !cachedIdea) return
+    setOfflineTitle(cachedIdea.title)
+    setOfflineContent(cachedIdea.content)
+  }, [offline, cachedIdea])
+
+  const saveOffline = async () => {
+    if (!cachedIdea || busy) return
+    if (offlineTitle === cachedIdea.title && offlineContent === cachedIdea.content) return
+    setBusy(true)
+    try {
+      const local = buildPendingIdeaUpdate(cachedIdea, {
+        title: offlineTitle,
+        content: offlineContent,
+      })
+      await saveLocalIdea(local)
+      setCachedIdea(local)
+      setSavedAt(new Date().toISOString())
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (offline) {
     if (!cachedIdea) {
       return (
@@ -154,12 +179,45 @@ function IdeaDetailPage() {
               {formatRelativeTime(cachedIdea.updatedAt)}
             </span>
           </div>
-          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
-            {hidden ? 'Encrypted idea' : cachedIdea.title || 'Untitled idea'}
-          </h1>
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
-            {hidden ? 'Unlock in a Kylrix app to read this idea.' : cachedIdea.content}
-          </p>
+          {hidden ? (
+            <>
+              <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">Encrypted idea</h1>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
+                Unlock in a Kylrix app to read this idea.
+              </p>
+            </>
+          ) : (
+            <>
+              <input
+                value={offlineTitle}
+                onChange={(event) => setOfflineTitle(event.target.value)}
+                placeholder="Untitled idea"
+                maxLength={206}
+                className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+              />
+              <textarea
+                value={offlineContent}
+                onChange={(event) => setOfflineContent(event.target.value)}
+                placeholder="Write here…"
+                rows={12}
+                className="mt-3 w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+              />
+              <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
+                {savedAt && <span className="text-xs text-[var(--ob-success)]">Saved on this device</span>}
+                <button
+                  type="button"
+                  onClick={() => void saveOffline()}
+                  disabled={
+                    busy ||
+                    (offlineTitle === cachedIdea.title && offlineContent === cachedIdea.content)
+                  }
+                  className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </>
+          )}
           {cachedIdea.tags.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-1.5">
               {cachedIdea.tags.map((tag) => (
