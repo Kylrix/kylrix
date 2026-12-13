@@ -14,8 +14,8 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "paths": {
-      "@/*": ["../../*"]
+      "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "../../sdk/**/*", "../../lib/security/zero-knowledge.ts"]
+  "include": ["src/**/*"]
 }

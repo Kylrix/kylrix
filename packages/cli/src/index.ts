@@ -575,7 +575,9 @@ envCmd
   .option('--share-key <key>', 'Decryption share key for public link')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
-    const rawArgs = process.argv.slice(process.argv.indexOf('run') + 2);
+    // Include the token after `run` verbatim: when it is `--`, the separator
+    // must survive so argv resolution can tell the secret from the command.
+    const rawArgs = process.argv.slice(process.argv.indexOf('run') + 1);
     const sep = rawArgs.indexOf('--');
     const resolvedId =
       sep >= 0 ? rawArgs.slice(0, sep).filter((a) => !a.startsWith('-'))[0] : idOrUrl;
@@ -614,7 +616,9 @@ program
   .option('--json', 'Print loaded item names as JSON')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
-    const rawArgs = process.argv.slice(process.argv.indexOf('exec') + 2);
+    // Include the token after `exec` verbatim: when it is `--`, the separator
+    // must survive so argv resolution can tell the secret from the command.
+    const rawArgs = process.argv.slice(process.argv.indexOf('exec') + 1);
     const resolved = resolveExecArgs(idOrUrl, commandArgs, rawArgs, false);
     return execCommand(resolved.idOrUrl, resolved.command, { ...program.opts(), ...cmdOpts });
   });
