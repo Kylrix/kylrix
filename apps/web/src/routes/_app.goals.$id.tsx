@@ -60,6 +60,11 @@ function GoalDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [cachedGoal, setCachedGoal] = useState<Goal | null>(null)
   const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
+  const [offlineTitle, setOfflineTitle] = useState('')
+  const [offlineDescription, setOfflineDescription] = useState('')
+  const [offlineStatus, setOfflineStatus] = useState<GoalStatus>('todo')
+  const [offlinePriority, setOfflinePriority] = useState('medium')
+  const [offlineDueDate, setOfflineDueDate] = useState('')
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -141,6 +146,49 @@ function GoalDetailPage() {
   }, [onlineTick, offline, signedIn, id, router])
 
   useEffect(() => {
+    if (!offline || !cachedGoal) return
+    setOfflineTitle(cachedGoal.title)
+    setOfflineDescription(cachedGoal.description)
+    setOfflineStatus(cachedGoal.status)
+    setOfflinePriority(cachedGoal.priority)
+    setOfflineDueDate(cachedGoal.dueDate?.slice(0, 10) ?? '')
+  }, [offline, cachedGoal])
+
+  const saveOffline = async () => {
+    if (!cachedGoal || busy) return
+    const dueDateValue = offlineDueDate ? new Date(`${offlineDueDate}T00:00:00`).toISOString() : null
+    if (
+      offlineTitle === cachedGoal.title &&
+      offlineDescription === cachedGoal.description &&
+      offlineStatus === cachedGoal.status &&
+      offlinePriority === cachedGoal.priority &&
+      dueDateValue === cachedGoal.dueDate
+    ) {
+      return
+    }
+    setBusy(true)
+    try {
+      const base = cachedGoal as LocalGoal
+      const local = buildPendingGoalUpdate(
+        base,
+        {
+          title: offlineTitle,
+          description: offlineDescription,
+          status: offlineStatus,
+          priority: offlinePriority,
+          dueDate: dueDateValue,
+        },
+        Boolean(base.shareChanged),
+      )
+      await saveLocalGoal(local)
+      setCachedGoal(local)
+      setSaved(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
     setTitle(goal?.title ?? '')
     setDescription(goal?.description ?? '')
     setStatus(goal?.status ?? 'todo')
@@ -182,14 +230,70 @@ function GoalDetailPage() {
               {formatDateLabel(cachedGoal.dueDate)}
             </span>
           </div>
-          <h1 className="text-xl font-semibold text-[var(--ob-text-strong)]">
-            {cachedGoal.title || 'Untitled goal'}
-          </h1>
-          {cachedGoal.description && (
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--ob-text)]">
-              {cachedGoal.description}
-            </p>
-          )}
+          <input
+            value={offlineTitle}
+            onChange={(event) => setOfflineTitle(event.target.value)}
+            placeholder="Goal title"
+            maxLength={206}
+            className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+          <textarea
+            value={offlineDescription}
+            onChange={(event) => setOfflineDescription(event.target.value)}
+            placeholder="What does done look like?"
+            rows={5}
+            className="mt-3 w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              Status
+              <select
+                value={offlineStatus}
+                onChange={(event) => setOfflineStatus(event.target.value as GoalStatus)}
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              Priority
+              <select
+                value={offlinePriority}
+                onChange={(event) => setOfflinePriority(event.target.value)}
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] capitalize outline-none focus:border-[var(--ob-primary)]"
+              >
+                {PRIORITIES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              Due date
+              <input
+                type="date"
+                value={offlineDueDate}
+                onChange={(event) => setOfflineDueDate(event.target.value)}
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+              />
+            </label>
+          </div>
+          <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
+            {saved && <span className="text-xs text-[var(--ob-success)]">Saved on this device</span>}
+            <button
+              type="button"
+              onClick={() => void saveOffline()}
+              disabled={busy}
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
           {cachedGoal.tags.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-1.5">
               {cachedGoal.tags.map((tag) => (
