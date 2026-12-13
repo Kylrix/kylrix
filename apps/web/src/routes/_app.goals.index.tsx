@@ -8,6 +8,7 @@ import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
 import { deleteLocalGoal, listLocalGoals, saveLocalGoal } from '../lib/offline/goal-store'
 import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalGoal } from '../lib/offline/goal-store'
 import type { Goal, GoalStatus } from '../server/goals'
 import { createGoal, deleteGoal, listGoals, updateGoalStatus } from '../server/goals'
@@ -18,15 +19,15 @@ export const Route = createFileRoute('/_app/goals/')({
     try {
       const user = await getCurrentSession()
       const goals = user ? await listGoals() : []
-      return { signedIn: Boolean(user), goals }
+      return { signedIn: Boolean(user), goals, offline: false }
     } catch {
-      return { signedIn: false, goals: [] }
+      return { signedIn: false, goals: [], offline: true }
     }
   },
   component: GoalsPage,
 })
 
-type GoalView = Goal & { localOnly?: boolean }
+type GoalView = Goal & { localOnly?: boolean; cachedOnly?: boolean }
 
 const STATUS_META: Record<GoalStatus, { label: string; className: string }> = {
   todo: { label: 'To do', className: 'text-[var(--ob-text-muted)]' },
@@ -44,11 +45,12 @@ const FILTERS: { value: GoalStatus | 'all'; label: string }[] = [
 ]
 
 function GoalsPage() {
-  const { signedIn, goals } = Route.useLoaderData()
+  const { signedIn, goals, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localGoals, setLocalGoals] = useState<LocalGoal[]>([])
+  const [cachedGoals, setCachedGoals] = useState<Goal[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -64,6 +66,21 @@ function GoalsPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (signedIn) void writeCache('goals', goals)
+  }, [signedIn, goals])
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Goal>('goals').then((rows) => {
+      if (!cancelled) setCachedGoals(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline])
 
   useEffect(() => {
     if (!signedIn || localGoals.length === 0 || syncing.current) return
@@ -98,13 +115,31 @@ function GoalsPage() {
   }, [signedIn, localGoals, active, router, onlineTick])
 
   const allGoals = useMemo<GoalView[]>(() => {
-    const serverIds = new Set(goals.map((goal) => goal.id))
-    return [...goals, ...localGoals.filter((goal) => !serverIds.has(goal.id))]
-  }, [goals, localGoals])
+    const seen = new Set<string>()
+    const merged: GoalView[] = []
+    for (const goal of goals) {
+      seen.add(goal.id)
+      merged.push(goal)
+    }
+    for (const goal of cachedGoals) {
+      if (seen.has(goal.id)) continue
+      seen.add(goal.id)
+      merged.push({ ...goal, cachedOnly: true })
+    }
+    for (const goal of localGoals) {
+      if (seen.has(goal.id)) continue
+      seen.add(goal.id)
+      merged.push(goal)
+    }
+    return merged
+  }, [goals, cachedGoals, localGoals])
 
   const scoped = useMemo(
-    () => allGoals.filter((goal) => (active ? goal.workspaceId === active.id : !goal.workspaceId)),
-    [allGoals, active],
+    () =>
+      offline
+        ? allGoals
+        : allGoals.filter((goal) => (active ? goal.workspaceId === active.id : !goal.workspaceId)),
+    [allGoals, active, offline],
   )
 
   const visible = useMemo(
@@ -169,18 +204,25 @@ function GoalsPage() {
         }
       />
 
-      {!signedIn && (
+      {offline ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
           <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>Goals save on this device first. Nothing is lost when the network drops.</span>
-          <button
-            type="button"
-            onClick={openLogin}
-            className="font-semibold text-[var(--ob-primary)] hover:underline"
-          >
-            Sign in to sync
-          </button>
+          <span>You are offline. Showing goals saved on this device.</span>
         </div>
+      ) : (
+        !signedIn && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+            <span>Goals save on this device first. Nothing is lost when the network drops.</span>
+            <button
+              type="button"
+              onClick={openLogin}
+              className="font-semibold text-[var(--ob-primary)] hover:underline"
+            >
+              Sign in to sync
+            </button>
+          </div>
+        )
       )}
 
       <div className="mb-5 flex flex-wrap gap-1.5">
@@ -242,7 +284,7 @@ function GoalsPage() {
               >
                 <select
                   value={goal.status}
-                  disabled={busyId === goal.id}
+                  disabled={busyId === goal.id || Boolean(goal.cachedOnly)}
                   onChange={(event) => changeStatus(goal, event.target.value as GoalStatus)}
                   aria-label="Goal status"
                   className={`rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-1 text-xs font-medium outline-none ${meta.className}`}
@@ -262,7 +304,7 @@ function GoalsPage() {
                         : 'text-[var(--ob-text-strong)]'
                     }`}
                   >
-                    {goal.localOnly ? (
+                    {goal.localOnly || goal.cachedOnly ? (
                       goal.title
                     ) : (
                       <Link to="/goals/$id" params={{ id: goal.id }} className="hover:underline">
@@ -283,21 +325,28 @@ function GoalsPage() {
                       On this device
                     </span>
                   )}
+                  {goal.cachedOnly && (
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      Saved copy
+                    </span>
+                  )}
                   {goal.priority !== 'medium' && (
                     <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
                       {goal.priority}
                     </span>
                   )}
                   {due && <span className="text-[11px] text-[var(--ob-text-subtle)]">{due}</span>}
-                  <button
-                    type="button"
-                    aria-label="Move goal to trash"
-                    disabled={busyId === goal.id}
-                    onClick={() => remove(goal)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {!goal.cachedOnly && (
+                    <button
+                      type="button"
+                      aria-label="Move goal to trash"
+                      disabled={busyId === goal.id}
+                      onClick={() => remove(goal)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </li>
             )

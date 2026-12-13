@@ -8,6 +8,7 @@ import { listLocalEvents } from '../lib/offline/event-store'
 import { listLocalForms } from '../lib/offline/form-store'
 import { listLocalGoals } from '../lib/offline/goal-store'
 import { listLocalIdeas } from '../lib/offline/idea-store'
+import { readCache } from '../lib/offline/store'
 import { searchAll } from '../server/search'
 import type { SearchHit } from '../server/search'
 import { getCurrentSession } from '../server/session'
@@ -30,15 +31,24 @@ export const Route = createFileRoute('/_app/search')({
     try {
       const user = await getCurrentSession()
       const hits = user && query.length >= 2 ? await searchAll({ data: { query } }) : []
-      return { signedIn: Boolean(user), query, hits }
+      return { signedIn: Boolean(user), query, hits, offline: false }
     } catch {
-      return { signedIn: false, query, hits: [] }
+      return { signedIn: false, query, hits: [], offline: true }
     }
   },
   component: SearchPage,
 })
 
-type HitView = SearchHit & { localOnly?: boolean }
+type HitView = SearchHit & { localOnly?: boolean; cachedOnly?: boolean }
+
+type SearchSource = {
+  id: string
+  title: string
+  description?: string
+  content?: string
+  location?: string
+  updatedAt: string
+}
 
 function snippetOf(text: string | null | undefined, query: string): string {
   if (!text) return ''
@@ -55,7 +65,7 @@ function matches(query: string, ...fields: (string | null | undefined)[]): boole
 }
 
 function SearchPage() {
-  const { signedIn, query, hits } = Route.useLoaderData()
+  const { signedIn, query, hits, offline } = Route.useLoaderData()
   const [localHits, setLocalHits] = useState<HitView[]>([])
 
   useEffect(() => {
@@ -65,12 +75,17 @@ function SearchPage() {
     }
     const state = { cancelled: false }
     void (async () => {
-      const [ideas, goals, events, forms] = await Promise.all([
-        listLocalIdeas(),
-        listLocalGoals(),
-        listLocalEvents(),
-        listLocalForms(),
-      ])
+      const [ideas, goals, events, forms, cachedIdeas, cachedGoals, cachedEvents, cachedForms] =
+        await Promise.all([
+          listLocalIdeas(),
+          listLocalGoals(),
+          listLocalEvents(),
+          listLocalForms(),
+          offline ? readCache<SearchSource>('ideas') : Promise.resolve([]),
+          offline ? readCache<SearchSource>('goals') : Promise.resolve([]),
+          offline ? readCache<SearchSource>('events') : Promise.resolve([]),
+          offline ? readCache<SearchSource>('forms') : Promise.resolve([]),
+        ])
       if (state.cancelled) return
       const found: HitView[] = []
       for (const idea of ideas) {
@@ -121,12 +136,60 @@ function SearchPage() {
           })
         }
       }
+      for (const idea of cachedIdeas) {
+        if (matches(query, idea.title, idea.content)) {
+          found.push({
+            kind: 'idea',
+            id: idea.id,
+            title: idea.title || 'Untitled idea',
+            snippet: snippetOf(idea.content, query),
+            updatedAt: idea.updatedAt,
+            cachedOnly: true,
+          })
+        }
+      }
+      for (const goal of cachedGoals) {
+        if (matches(query, goal.title, goal.description)) {
+          found.push({
+            kind: 'goal',
+            id: goal.id,
+            title: goal.title || 'Untitled goal',
+            snippet: snippetOf(goal.description, query),
+            updatedAt: goal.updatedAt,
+            cachedOnly: true,
+          })
+        }
+      }
+      for (const event of cachedEvents) {
+        if (matches(query, event.title, event.description, event.location)) {
+          found.push({
+            kind: 'event',
+            id: event.id,
+            title: event.title || 'Untitled event',
+            snippet: snippetOf(event.description, query),
+            updatedAt: event.updatedAt,
+            cachedOnly: true,
+          })
+        }
+      }
+      for (const form of cachedForms) {
+        if (matches(query, form.title, form.description)) {
+          found.push({
+            kind: 'form',
+            id: form.id,
+            title: form.title || 'Untitled form',
+            snippet: snippetOf(form.description, query),
+            updatedAt: form.updatedAt,
+            cachedOnly: true,
+          })
+        }
+      }
       setLocalHits(found)
     })()
     return () => {
       state.cancelled = true
     }
-  }, [query])
+  }, [query, offline])
 
   const results = useMemo<HitView[]>(() => {
     const seen = new Set(hits.map((hit) => `${hit.kind}-${hit.id}`))
@@ -182,7 +245,11 @@ function SearchPage() {
                     {meta.label}
                   </span>
                   <span className="text-[11px] text-[var(--ob-text-subtle)]">
-                    {hit.localOnly ? 'On this device' : formatRelativeTime(hit.updatedAt)}
+                    {hit.localOnly
+                      ? 'On this device'
+                      : hit.cachedOnly
+                        ? 'Saved copy'
+                        : formatRelativeTime(hit.updatedAt)}
                   </span>
                 </div>
               </>
@@ -191,7 +258,7 @@ function SearchPage() {
               'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3'
             return (
               <li key={`${hit.kind}-${hit.id}`}>
-                {hit.localOnly ? (
+                {hit.localOnly || hit.cachedOnly ? (
                   <div className={cardClass}>{body}</div>
                 ) : (
                   <Link

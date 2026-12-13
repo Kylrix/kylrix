@@ -8,6 +8,7 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import { readCache, writeCache } from '../lib/offline/store'
 import { useOnlineTick } from '../lib/offline/online'
 import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
@@ -19,22 +20,23 @@ export const Route = createFileRoute('/_app/ideas/')({
     try {
       const user = await getCurrentSession()
       const ideas = user ? await listIdeas() : []
-      return { signedIn: Boolean(user), ideas }
+      return { signedIn: Boolean(user), ideas, offline: false }
     } catch {
-      return { signedIn: false, ideas: [] }
+      return { signedIn: false, ideas: [], offline: true }
     }
   },
   component: IdeasPage,
 })
 
-type IdeaView = Idea & { localOnly?: boolean }
+type IdeaView = Idea & { localOnly?: boolean; cachedOnly?: boolean }
 
 function IdeasPage() {
-  const { signedIn, ideas } = Route.useLoaderData()
+  const { signedIn, ideas, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
+  const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -50,6 +52,21 @@ function IdeasPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (signedIn) void writeCache('ideas', ideas)
+  }, [signedIn, ideas])
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Idea>('ideas').then((rows) => {
+      if (!cancelled) setCachedIdeas(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline])
 
   useEffect(() => {
     if (!signedIn || localIdeas.length === 0 || syncing.current) return
@@ -77,16 +94,33 @@ function IdeasPage() {
   }, [signedIn, localIdeas, active, router, onlineTick])
 
   const allIdeas = useMemo<IdeaView[]>(() => {
-    const serverIds = new Set(ideas.map((idea) => idea.id))
-    return [...ideas, ...localIdeas.filter((idea) => !serverIds.has(idea.id))]
-  }, [ideas, localIdeas])
+    const seen = new Set<string>()
+    const merged: IdeaView[] = []
+    for (const idea of ideas) {
+      seen.add(idea.id)
+      merged.push(idea)
+    }
+    for (const idea of cachedIdeas) {
+      if (seen.has(idea.id)) continue
+      seen.add(idea.id)
+      merged.push({ ...idea, cachedOnly: true })
+    }
+    for (const idea of localIdeas) {
+      if (seen.has(idea.id)) continue
+      seen.add(idea.id)
+      merged.push(idea)
+    }
+    return merged
+  }, [ideas, cachedIdeas, localIdeas])
 
   const scoped = useMemo(
     () =>
-      allIdeas.filter((idea) =>
-        active ? idea.workspaceId === active.id : !idea.workspaceId,
-      ),
-    [allIdeas, active],
+      offline
+        ? allIdeas
+        : allIdeas.filter((idea) =>
+            active ? idea.workspaceId === active.id : !idea.workspaceId,
+          ),
+    [allIdeas, active, offline],
   )
 
   const tags = useMemo(() => {
@@ -144,18 +178,25 @@ function IdeasPage() {
         }
       />
 
-      {!signedIn && (
+      {offline ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
           <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>Ideas save on this device first. Nothing is lost when the network drops.</span>
-          <button
-            type="button"
-            onClick={openLogin}
-            className="font-semibold text-[var(--ob-primary)] hover:underline"
-          >
-            Sign in to sync
-          </button>
+          <span>You are offline. Showing ideas saved on this device.</span>
         </div>
+      ) : (
+        !signedIn && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+            <span>Ideas save on this device first. Nothing is lost when the network drops.</span>
+            <button
+              type="button"
+              onClick={openLogin}
+              className="font-semibold text-[var(--ob-primary)] hover:underline"
+            >
+              Sign in to sync
+            </button>
+          </div>
+        )
       )}
 
       {tags.length > 0 && (
@@ -279,12 +320,13 @@ function IdeaCard({
     ? 'Unlock in a Kylrix app to read this idea.'
     : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 180)
   const updated = formatRelativeTime(idea.updatedAt)
+  const readOnly = Boolean(idea.localOnly || idea.cachedOnly)
 
   return (
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-          {idea.localOnly ? (
+          {readOnly ? (
             <span className="line-clamp-2">{title}</span>
           ) : (
             <Link
@@ -302,18 +344,25 @@ function IdeaCard({
               On this device
             </span>
           )}
+          {idea.cachedOnly && (
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+              Saved copy
+            </span>
+          )}
           {encrypted && <Lock size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPublic && <Globe size={13} className="text-[var(--ob-text-subtle)]" />}
           {idea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}
-          <button
-            type="button"
-            aria-label="Move idea to trash"
-            disabled={deleting}
-            onClick={onDelete}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-          >
-            <Trash2 size={14} />
-          </button>
+          {!idea.cachedOnly && (
+            <button
+              type="button"
+              aria-label="Move idea to trash"
+              disabled={deleting}
+              onClick={onDelete}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 

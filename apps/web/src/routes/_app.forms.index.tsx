@@ -8,6 +8,7 @@ import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
 import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
 import { createForm, deleteForm, listForms } from '../server/forms'
@@ -18,22 +19,23 @@ export const Route = createFileRoute('/_app/forms/')({
     try {
       const user = await getCurrentSession()
       const forms = user ? await listForms() : []
-      return { signedIn: Boolean(user), forms }
+      return { signedIn: Boolean(user), forms, offline: false }
     } catch {
-      return { signedIn: false, forms: [] }
+      return { signedIn: false, forms: [], offline: true }
     }
   },
   component: FormsPage,
 })
 
-type FormView = Form & { localOnly?: boolean }
+type FormView = Form & { localOnly?: boolean; cachedOnly?: boolean }
 
 function FormsPage() {
-  const { signedIn, forms } = Route.useLoaderData()
+  const { signedIn, forms, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localForms, setLocalForms] = useState<LocalForm[]>([])
+  const [cachedForms, setCachedForms] = useState<Form[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
@@ -47,6 +49,21 @@ function FormsPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (signedIn) void writeCache('forms', forms)
+  }, [signedIn, forms])
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<Form>('forms').then((rows) => {
+      if (!cancelled) setCachedForms(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline])
 
   useEffect(() => {
     if (!signedIn || localForms.length === 0 || syncing.current) return
@@ -79,13 +96,31 @@ function FormsPage() {
   }, [signedIn, localForms, active, router, onlineTick])
 
   const allForms = useMemo<FormView[]>(() => {
-    const serverIds = new Set(forms.map((form) => form.id))
-    return [...forms, ...localForms.filter((form) => !serverIds.has(form.id))]
-  }, [forms, localForms])
+    const seen = new Set<string>()
+    const merged: FormView[] = []
+    for (const form of forms) {
+      seen.add(form.id)
+      merged.push(form)
+    }
+    for (const form of cachedForms) {
+      if (seen.has(form.id)) continue
+      seen.add(form.id)
+      merged.push({ ...form, cachedOnly: true })
+    }
+    for (const form of localForms) {
+      if (seen.has(form.id)) continue
+      seen.add(form.id)
+      merged.push(form)
+    }
+    return merged
+  }, [forms, cachedForms, localForms])
 
   const scoped = useMemo(
-    () => allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
-    [allForms, active],
+    () =>
+      offline
+        ? allForms
+        : allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
+    [allForms, active, offline],
   )
 
   const remove = async (form: FormView) => {
@@ -115,18 +150,25 @@ function FormsPage() {
         }
       />
 
-      {!signedIn && (
+      {offline ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
           <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>Forms save on this device first. Nothing is lost when the network drops.</span>
-          <button
-            type="button"
-            onClick={openLogin}
-            className="font-semibold text-[var(--ob-primary)] hover:underline"
-          >
-            Sign in to sync
-          </button>
+          <span>You are offline. Showing forms saved on this device.</span>
         </div>
+      ) : (
+        !signedIn && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+            <span>Forms save on this device first. Nothing is lost when the network drops.</span>
+            <button
+              type="button"
+              onClick={openLogin}
+              className="font-semibold text-[var(--ob-primary)] hover:underline"
+            >
+              Sign in to sync
+            </button>
+          </div>
+        )
       )}
 
       {scoped.length === 0 ? (
@@ -155,7 +197,7 @@ function FormsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {form.localOnly ? (
+                    {form.localOnly || form.cachedOnly ? (
                       <span>{encrypted ? 'Encrypted form' : form.title || 'Untitled form'}</span>
                     ) : (
                       <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">
@@ -163,14 +205,16 @@ function FormsPage() {
                       </Link>
                     )}
                   </h3>
-                  <button
-                    type="button"
-                    aria-label="Move form to trash"
-                    onClick={() => void remove(form)}
-                    className="rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100"
-                  >
-                    Delete
-                  </button>
+                  {!form.cachedOnly && (
+                    <button
+                      type="button"
+                      aria-label="Move form to trash"
+                      onClick={() => void remove(form)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
 
                 {form.description && !encrypted && (
@@ -201,6 +245,11 @@ function FormsPage() {
                   {form.localOnly && (
                     <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
                       On this device
+                    </span>
+                  )}
+                  {form.cachedOnly && (
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      Saved copy
                     </span>
                   )}
                   <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">

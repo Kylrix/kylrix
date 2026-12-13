@@ -8,6 +8,7 @@ import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
 import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
 import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
 import type { LocalEvent } from '../lib/offline/event-store'
 import type { EventItem } from '../server/events'
 import { createEvent, deleteEvent, listEvents } from '../server/events'
@@ -18,22 +19,23 @@ export const Route = createFileRoute('/_app/events/')({
     try {
       const user = await getCurrentSession()
       const events = user ? await listEvents() : []
-      return { signedIn: Boolean(user), events }
+      return { signedIn: Boolean(user), events, offline: false }
     } catch {
-      return { signedIn: false, events: [] }
+      return { signedIn: false, events: [], offline: true }
     }
   },
   component: EventsPage,
 })
 
-type EventView = EventItem & { localOnly?: boolean }
+type EventView = EventItem & { localOnly?: boolean; cachedOnly?: boolean }
 
 function EventsPage() {
-  const { signedIn, events } = Route.useLoaderData()
+  const { signedIn, events, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
+  const [cachedEvents, setCachedEvents] = useState<EventItem[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const syncing = useRef(false)
@@ -48,6 +50,21 @@ function EventsPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (signedIn) void writeCache('events', events)
+  }, [signedIn, events])
+
+  useEffect(() => {
+    if (!offline) return
+    let cancelled = false
+    void readCache<EventItem>('events').then((rows) => {
+      if (!cancelled) setCachedEvents(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [offline])
 
   useEffect(() => {
     if (!signedIn || localEvents.length === 0 || syncing.current) return
@@ -83,13 +100,31 @@ function EventsPage() {
   }, [signedIn, localEvents, active, router, onlineTick])
 
   const allEvents = useMemo<EventView[]>(() => {
-    const serverIds = new Set(events.map((event) => event.id))
-    return [...events, ...localEvents.filter((event) => !serverIds.has(event.id))]
-  }, [events, localEvents])
+    const seen = new Set<string>()
+    const merged: EventView[] = []
+    for (const event of events) {
+      seen.add(event.id)
+      merged.push(event)
+    }
+    for (const event of cachedEvents) {
+      if (seen.has(event.id)) continue
+      seen.add(event.id)
+      merged.push({ ...event, cachedOnly: true })
+    }
+    for (const event of localEvents) {
+      if (seen.has(event.id)) continue
+      seen.add(event.id)
+      merged.push(event)
+    }
+    return merged
+  }, [events, cachedEvents, localEvents])
 
   const scoped = useMemo(
-    () => allEvents.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
-    [allEvents, active],
+    () =>
+      offline
+        ? allEvents
+        : allEvents.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
+    [allEvents, active, offline],
   )
 
   const groups = useMemo(() => {
@@ -139,18 +174,25 @@ function EventsPage() {
         }
       />
 
-      {!signedIn && (
+      {offline ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
           <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>Events save on this device first. Nothing is lost when the network drops.</span>
-          <button
-            type="button"
-            onClick={openLogin}
-            className="font-semibold text-[var(--ob-primary)] hover:underline"
-          >
-            Sign in to sync
-          </button>
+          <span>You are offline. Showing events saved on this device.</span>
         </div>
+      ) : (
+        !signedIn && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+            <span>Events save on this device first. Nothing is lost when the network drops.</span>
+            <button
+              type="button"
+              onClick={openLogin}
+              className="font-semibold text-[var(--ob-primary)] hover:underline"
+            >
+              Sign in to sync
+            </button>
+          </div>
+        )
       )}
 
       {scoped.length === 0 ? (
@@ -185,7 +227,7 @@ function EventsPage() {
                       {formatTimeLabel(event.startTime, event.isAllDay)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      {event.localOnly ? (
+                      {event.localOnly || event.cachedOnly ? (
                         <p className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                           {event.title}
                         </p>
@@ -215,15 +257,22 @@ function EventsPage() {
                         On this device
                       </span>
                     )}
-                    <button
-                      type="button"
-                      aria-label="Delete event"
-                      disabled={deletingId === event.id}
-                      onClick={() => remove(event)}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {event.cachedOnly && (
+                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                        Saved copy
+                      </span>
+                    )}
+                    {!event.cachedOnly && (
+                      <button
+                        type="button"
+                        aria-label="Delete event"
+                        disabled={deletingId === event.id}
+                        onClick={() => remove(event)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
