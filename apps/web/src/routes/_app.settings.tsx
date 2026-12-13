@@ -20,6 +20,16 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
 import { readCache } from '../lib/offline/store'
+import { listLocalEvents } from '../lib/offline/event-store'
+import { listLocalFlows } from '../lib/offline/flow-store'
+import { listLocalForms } from '../lib/offline/form-store'
+import { listLocalGoals } from '../lib/offline/goal-store'
+import { listLocalIdeas } from '../lib/offline/idea-store'
+import type { EventItem } from '../server/events'
+import type { Flow } from '../server/flows'
+import type { Form } from '../server/forms'
+import type { Goal } from '../server/goals'
+import type { Idea } from '../server/ideas'
 import { systemHealth } from '../server/health'
 import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
@@ -49,6 +59,16 @@ import {
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
 import { getBillingStatus } from '../server/billing'
+
+function downloadJson(payload: unknown, filename: string) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
 
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
@@ -998,18 +1018,42 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
   const [error, setError] = useState<string | null>(null)
 
   const doExport = async () => {
-    if (busy || !signedIn) return
+    if (busy) return
     setBusy('export')
     setError(null)
     try {
+      if (!signedIn) {
+        const [ideas, goals, events, forms, flows, cachedIdeas, cachedGoals, cachedEvents, cachedForms, cachedFlows] =
+          await Promise.all([
+            listLocalIdeas(),
+            listLocalGoals(),
+            listLocalEvents(),
+            listLocalForms(),
+            listLocalFlows(),
+            readCache<Idea>('ideas'),
+            readCache<Goal>('goals'),
+            readCache<EventItem>('events'),
+            readCache<Form>('forms'),
+            readCache<Flow>('flows'),
+          ])
+        const payload = {
+          format: 'kylrix-device-export',
+          exportedAt: new Date().toISOString(),
+          deviceOnly: true,
+          pendingChanges: { ideas, goals, events, forms, flows },
+          savedCopies: {
+            ideas: cachedIdeas,
+            goals: cachedGoals,
+            events: cachedEvents,
+            forms: cachedForms,
+            flows: cachedFlows,
+          },
+        }
+        downloadJson(payload, `kylrix-device-export-${payload.exportedAt.slice(0, 10)}.json`)
+        return
+      }
       const payload = await exportAccountData()
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `kylrix-export-${payload.exportedAt.slice(0, 10)}.json`
-      anchor.click()
-      URL.revokeObjectURL(url)
+      downloadJson(payload, `kylrix-export-${payload.exportedAt.slice(0, 10)}.json`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not export your data')
     } finally {
@@ -1042,11 +1086,11 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
         <button
           type="button"
           onClick={() => void doExport()}
-          disabled={busy !== null || !signedIn}
+          disabled={busy !== null}
           className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
         >
           <Download size={15} />
-          {busy === 'export' ? 'Exporting…' : 'Export'}
+          {busy === 'export' ? 'Exporting…' : signedIn ? 'Export' : 'Export this device'}
         </button>
         <label
           className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] ${
@@ -1067,7 +1111,10 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
           />
         </label>
         {!signedIn && (
-          <span className="text-xs text-[var(--ob-text-subtle)]">Sign in to transfer data.</span>
+          <span className="text-xs text-[var(--ob-text-subtle)]">
+            Export downloads everything saved on this device. Sign in to import or sync across
+            devices.
+          </span>
         )}
       </div>
 
