@@ -1,0 +1,626 @@
+{
+  "name": "kylrix-vscode",
+  "displayName": "Kylrix - AI Vault, Ideas & Sovereign Assistant",
+  "description": "Zero-leak vault, sovereign local ideas, 2FA authenticator, and AI context sidebar for VS Code",
+  "version": "1.0.3",
+  "publisher": "nathfavour",
+  "homepage": "https://kylrix.space",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kylrix/kylrix"
+  },
+  "main": "./dist/extension.cjs",
+  "icon": "assets/icon.png",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other",
+    "Snippets"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kylrix-sidebar",
+          "title": "Kylrix",
+          "icon": "assets/kylrix.svg"
+        }
+      ]
+    },
+    "views": {
+      "kylrix-sidebar": [
+        {
+          "id": "kylrix.view.status",
+          "name": "Home",
+          "icon": "$(home)"
+        },
+        {
+          "id": "kylrix.view.ideas",
+          "name": "Ideas",
+          "icon": "$(notebook)"
+        },
+        {
+          "id": "kylrix.view.goals",
+          "name": "Goals",
+          "icon": "$(target)"
+        },
+        {
+          "id": "kylrix.view.workspaces",
+          "name": "Workspaces",
+          "icon": "$(briefcase)"
+        },
+        {
+          "id": "kylrix.view.vault",
+          "name": "Vault",
+          "icon": "$(lock)"
+        },
+        {
+          "id": "kylrix.view.totp",
+          "name": "Authenticator",
+          "icon": "$(shield)"
+        },
+        {
+          "id": "kylrix.view.events",
+          "name": "Activity",
+          "icon": "$(calendar)"
+        },
+        {
+          "id": "kylrix.view.chats",
+          "name": "Conversations",
+          "icon": "$(comment-discussion)"
+        },
+        {
+          "id": "kylrix.view.agents",
+          "name": "Assistant",
+          "icon": "$(sparkle)"
+        },
+        {
+          "id": "kylrix.view.trash",
+          "name": "Archive",
+          "icon": "$(archive)"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "kylrix.login",
+        "title": "Login / Pair Device",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.loginWithApiKey",
+        "title": "Login with API Key",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.loginWithBrowser",
+        "title": "Login with Browser",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.logout",
+        "title": "Logout Account",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.whoami",
+        "title": "WhoAmI / Account Info",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.switchAccount",
+        "title": "Switch Account",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.switchServer",
+        "title": "Switch Server",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.switchWorkspace",
+        "title": "Switch Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.createNote",
+        "title": "Create Idea",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.openNote",
+        "title": "Open Idea in Editor",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.deleteNote",
+        "title": "Delete Idea",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.createGoal",
+        "title": "Create Goal",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.updateGoalProgress",
+        "title": "Update Goal Progress",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.unlockVault",
+        "title": "Unlock Vault",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.lockVault",
+        "title": "Lock Vault",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.createSecret",
+        "title": "Create Secret / .env",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.pullEnv",
+        "title": "Pull Environment (.env) to Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.pushEnv",
+        "title": "Push Workspace .env to Vault",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.copyTotpCode",
+        "title": "Copy 2FA TOTP Code",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.addTotp",
+        "title": "Add 2FA TOTP Account",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.createEvent",
+        "title": "Create Event",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.search",
+        "title": "Global Sovereign Search",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.sync",
+        "title": "Synchronize Local to Cloud",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.connectWorkspace",
+        "title": "Connect Workspace Tool Context",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.refreshViews",
+        "title": "Refresh Kylrix Sidebar",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.editNote",
+        "title": "Edit Idea",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.list",
+        "title": "List Workspaces",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.create",
+        "title": "Create Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.update",
+        "title": "Update Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.delete",
+        "title": "Delete Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.switch",
+        "title": "Switch Workspace (Picker)",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.switchById",
+        "title": "Switch to Workspace",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.invite",
+        "title": "Invite Workspace Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.workspaces.collaborators",
+        "title": "List Workspace Collaborators",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.list",
+        "title": "Shared With Me",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.invite",
+        "title": "Invite Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.respond",
+        "title": "Respond to Invitation",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.collaborators.remove",
+        "title": "Remove Collaborator",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.objects.list",
+        "title": "List Graph Objects",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.identities.list",
+        "title": "List Identities",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.status",
+        "title": "Billing Status",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.coins",
+        "title": "List Crypto Payment Coins",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.checkout",
+        "title": "Upgrade / Checkout",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.billing.coupon",
+        "title": "Redeem Coupon",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.list",
+        "title": "List Tags",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.create",
+        "title": "Create Tag",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.tags.delete",
+        "title": "Delete Tag",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.list",
+        "title": "Open Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.restore",
+        "title": "Restore From Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.trash.purge",
+        "title": "Permanently Delete From Trash",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.data.export",
+        "title": "Export Kylrix Data",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.list",
+        "title": "List Events",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.create",
+        "title": "Create Event",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.events.delete",
+        "title": "Delete Event",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.forms.create",
+        "title": "Create Form",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.forms.delete",
+        "title": "Delete Form",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.flows.create",
+        "title": "Create Flow",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.flows.delete",
+        "title": "Delete Flow",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.share",
+        "title": "Copy Share Link",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.open",
+        "title": "Open Conversation",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.send",
+        "title": "Send Chat Message",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.chats.channels",
+        "title": "Manage Chat Channels",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.list",
+        "title": "List Agent Sessions",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.start",
+        "title": "Start Agent Session",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.agents.delete",
+        "title": "Delete Agent Session",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.copyAgentKey",
+        "title": "Copy Agent Key",
+        "category": "Kylrix"
+      },
+      {
+        "command": "kylrix.injectTerminalSecrets",
+        "title": "Open Terminal With Agent Key",
+        "category": "Kylrix"
+      }
+    ],
+    "viewsWelcome": [
+      {
+        "view": "kylrix.view.status",
+        "contents": "Connect Kylrix to bring your ideas, goals, and secure workspace into VS Code.\n\n[Sign in with browser](command:kylrix.loginWithBrowser)  [Use an API key](command:kylrix.loginWithApiKey)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "kylrix.loginWithApiKey"
+        },
+        {
+          "command": "kylrix.loginWithBrowser"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "kylrix.refreshViews",
+          "when": "view =~ /^kylrix\\.view\\./",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.createNote",
+          "when": "view == kylrix.view.ideas",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.createGoal",
+          "when": "view == kylrix.view.goals",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.unlockVault",
+          "when": "view == kylrix.view.vault",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.sync",
+          "when": "view == kylrix.view.status",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.workspaces.create",
+          "when": "view == kylrix.view.workspaces",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.workspaces.switch",
+          "when": "view == kylrix.view.workspaces",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.events.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.forms.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.flows.create",
+          "when": "view == kylrix.view.events",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.agents.start",
+          "when": "view == kylrix.view.agents",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.agents.list",
+          "when": "view == kylrix.view.agents",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.chats.send",
+          "when": "view == kylrix.view.chats",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.tags.create",
+          "when": "view == kylrix.view.trash",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.trash.list",
+          "when": "view == kylrix.view.trash",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kylrix.editNote",
+          "when": "view == kylrix.view.ideas && viewItem == ideaItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.deleteNote",
+          "when": "view == kylrix.view.ideas && viewItem == ideaItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.invite",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.collaborators",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.update",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.workspaces.delete",
+          "when": "view == kylrix.view.workspaces && viewItem == workspaceItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.events.delete",
+          "when": "view == kylrix.view.events && viewItem == eventItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.forms.delete",
+          "when": "view == kylrix.view.events && viewItem == formItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.flows.delete",
+          "when": "view == kylrix.view.events && viewItem == flowItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.tags.delete",
+          "when": "view == kylrix.view.trash && viewItem == tagItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.trash.restore",
+          "when": "view == kylrix.view.trash && viewItem == trashSubItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.trash.purge",
+          "when": "view == kylrix.view.trash && viewItem == trashSubItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.chats.open",
+          "when": "view == kylrix.view.chats && viewItem == chatItem",
+          "group": "navigation"
+        },
+        {
+          "command": "kylrix.chats.channels",
+          "when": "view == kylrix.view.chats && viewItem == chatItem",
+          "group": "inline"
+        },
+        {
+          "command": "kylrix.agents.delete",
+          "when": "view == kylrix.view.agents && viewItem == agentItem",
+          "group": "inline"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Kylrix",
+      "properties": {
+        "kylrix.apiUrl": {
+          "type": "string",
+          "default": "https://kylrix.space",
+          "description": "Kylrix server URL. API requests use its /api/v1 endpoint."
+        },
+        "kylrix.autoSync": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically sync local items with your Kylrix workspace"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "lint": "tsc --noEmit --skipLibCheck"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.0",
+    "@types/vscode": "^1.80.0",
+    "@vscode/vsce": "^4.0.0",
+    "ovsx": "^1.3.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.9.3"
+  },
+  "license": "AGPL-3.0-only"
+}

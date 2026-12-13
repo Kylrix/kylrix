@@ -1,0 +1,28 @@
+{
+  "name": "@kylrix/sdk",
+  "version": "0.0.0",
+  "description": "Kylrix client SDK: auth, realtime, CRUD, and client-side vault crypto. Runtime-agnostic.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@kylrix/protocol": "workspace:*"
+  }
+}

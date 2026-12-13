@@ -1,0 +1,25 @@
+{
+  "name": "@kylrix/protocol",
+  "version": "0.0.0",
+  "description": "Runtime-agnostic Kylrix contracts: entity kinds, sync operation log, wire formats.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

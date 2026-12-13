@@ -1,0 +1,17 @@
+<svg width="24" height="24" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15 30 L50 10 L85 30 L85 70 L50 90 L15 70 Z" />
+    <path d="M50 50 L15 30" />
+    <path d="M50 50 L85 30" />
+    <path d="M50 50 L50 90" />
+  </g>
+  <g fill="currentColor">
+    <circle cx="50" cy="10" r="7" />
+    <circle cx="85" cy="30" r="7" />
+    <circle cx="85" cy="70" r="7" />
+    <circle cx="50" cy="90" r="7" />
+    <circle cx="15" cy="70" r="7" />
+    <circle cx="15" cy="30" r="7" />
+    <circle cx="50" cy="50" r="8" />
+  </g>
+</svg>

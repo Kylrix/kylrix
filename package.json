@@ -1,0 +1,21 @@
+{
+  "name": "kylrix-tanstack",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "dev": "pnpm --filter @kylrix/web dev",
+    "build": "pnpm --filter @kylrix/web build",
+    "lint": "pnpm --filter @kylrix/web lint",
+    "check": "pnpm --filter @kylrix/web check",
+    "deploy": "pnpm --filter @kylrix/web deploy"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "lightningcss",
+      "sharp",
+      "workerd"
+    ]
+  }
+}
