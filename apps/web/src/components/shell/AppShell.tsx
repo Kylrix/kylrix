@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import {
   Bot,
   CalendarDays,
+  CloudOff,
   FileSpreadsheet,
   FileText,
   Lock,
@@ -98,6 +99,8 @@ export function AppShell({ user }: { user: SessionUser | null }) {
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [online, setOnline] = useState(true)
+  const searchRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
   const submitSearch = (event: React.FormEvent) => {
@@ -106,6 +109,30 @@ export function AppShell({ user }: { user: SessionUser | null }) {
     if (q.length < 2) return
     void navigate({ to: '/search', search: { q } })
   }
+
+  useEffect(() => {
+    setOnline(navigator.onLine)
+    const goOnline = () => setOnline(true)
+    const goOffline = () => setOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -129,7 +156,7 @@ export function AppShell({ user }: { user: SessionUser | null }) {
             <Menu size={17} />
           </button>
 
-          <Logo size={34} to={user ? '/app' : '/'} className="shrink-0" />
+          <Logo size={38} to={user ? '/app' : '/'} className="shrink-0" />
 
           <div className="hidden min-w-0 items-center border-l border-[var(--ob-border)] pl-3 md:flex">
             <span className="truncate text-sm font-medium text-[var(--ob-text-muted)]">
@@ -138,22 +165,35 @@ export function AppShell({ user }: { user: SessionUser | null }) {
           </div>
 
           <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
-            <form onSubmit={submitSearch} className="relative w-full max-w-[420px]">
+            <form onSubmit={submitSearch} className="relative w-full max-w-[440px]">
               <Search
                 size={14}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
               />
               <input
+                ref={searchRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search everything"
                 aria-label="Search your workspace"
-                className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-9 pr-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+                className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-9 pr-14 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
               />
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] sm:block">
+                ⌘K
+              </kbd>
             </form>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {!online && (
+              <span
+                className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] sm:inline-flex"
+                title="You are offline. Changes stay on this device and sync when you reconnect."
+              >
+                <CloudOff size={12} />
+                Offline
+              </span>
+            )}
             <ThemeMenu />
             <AccountMenu user={user} />
           </div>

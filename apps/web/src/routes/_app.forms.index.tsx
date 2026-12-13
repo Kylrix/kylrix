@@ -7,6 +7,7 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { deleteLocalForm, listLocalForms } from '../lib/offline/form-store'
+import { useOnlineTick } from '../lib/offline/online'
 import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
 import { createForm, deleteForm, listForms } from '../server/forms'
@@ -31,6 +32,7 @@ function FormsPage() {
   const [localForms, setLocalForms] = useState<LocalForm[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     let cancelled = false
@@ -70,7 +72,7 @@ function FormsPage() {
         syncing.current = false
       }
     })()
-  }, [signedIn, localForms, active, router])
+  }, [signedIn, localForms, active, router, onlineTick])
 
   const allForms = useMemo<FormView[]>(() => {
     const serverIds = new Set(forms.map((form) => form.id))

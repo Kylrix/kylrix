@@ -106,12 +106,14 @@ export const createGoal = createServerFn({ method: 'POST' })
     (input: {
       title?: string
       description?: string
+      status?: string
       priority?: string
       dueDate?: string | null
       workspaceId?: string | null
     }) => ({
       title: String(input.title ?? '').trim().slice(0, 206),
       description: String(input.description ?? '').slice(0, 20_000),
+      status: normalizeStatus(String(input.status ?? 'todo')),
       priority: ['low', 'medium', 'high'].includes(String(input.priority))
         ? String(input.priority)
         : 'medium',
@@ -136,9 +138,10 @@ export const createGoal = createServerFn({ method: 'POST' })
       userId,
       title: data.title,
       description: data.description,
-      status: 'todo',
+      status: data.status,
       priority: data.priority,
       dueDate: data.dueDate,
+      completedAt: data.status === 'done' ? now : null,
       isWorkspace: Boolean(data.workspaceId),
       workspaceId: data.workspaceId,
       createdAt: now,
@@ -160,10 +163,10 @@ export const createGoal = createServerFn({ method: 'POST' })
       id,
       title: data.title,
       description: data.description,
-      status: 'todo',
+      status: data.status,
       priority: data.priority,
       dueDate: data.dueDate,
-      completedAt: null,
+      completedAt: data.status === 'done' ? now : null,
       workspaceId: data.workspaceId,
       tags: [],
       createdAt: now,

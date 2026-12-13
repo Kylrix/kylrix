@@ -48,8 +48,14 @@ export function GoalComposer({
         await saveLocalGoal(goal)
         onLocalSaved?.(goal)
       } else {
-        await createGoal({ data: { title, description, priority, dueDate: dueDate || null, workspaceId } })
-        await router.invalidate()
+        try {
+          await createGoal({ data: { title, description, priority, dueDate: dueDate || null, workspaceId } })
+          await router.invalidate()
+        } catch {
+          const goal = buildLocalGoal({ title, description, priority, dueDate: dueDate || null, workspaceId })
+          await saveLocalGoal(goal)
+          onLocalSaved?.(goal)
+        }
       }
       setTitle('')
       setDescription('')

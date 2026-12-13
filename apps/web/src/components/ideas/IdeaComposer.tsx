@@ -46,8 +46,14 @@ export function IdeaComposer({
         await saveLocalIdea(idea)
         onLocalSaved?.(idea)
       } else {
-        await createIdea({ data: { title, content, workspaceId } })
-        await router.invalidate()
+        try {
+          await createIdea({ data: { title, content, workspaceId } })
+          await router.invalidate()
+        } catch {
+          const idea = buildLocalIdea({ title, content, workspaceId })
+          await saveLocalIdea(idea)
+          onLocalSaved?.(idea)
+        }
       }
       setTitle('')
       setContent('')

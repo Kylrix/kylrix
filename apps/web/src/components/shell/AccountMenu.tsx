@@ -81,7 +81,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
               setOpen(false)
               await authClient.signOut()
               await router.invalidate()
-              await router.navigate({ to: '/sign-in' })
+              await router.navigate({ to: '/' })
             }}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
           >

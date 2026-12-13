@@ -76,8 +76,21 @@ export function EventComposer({
         await saveLocalEvent(saved)
         onLocalSaved?.(saved)
       } else {
-        await createEvent({
-          data: {
+        try {
+          await createEvent({
+            data: {
+              title,
+              description,
+              location,
+              meetingUrl,
+              startTime: start,
+              endTime: end,
+              workspaceId,
+            },
+          })
+          await router.invalidate()
+        } catch {
+          const saved = buildLocalEvent({
             title,
             description,
             location,
@@ -85,9 +98,10 @@ export function EventComposer({
             startTime: start,
             endTime: end,
             workspaceId,
-          },
-        })
-        await router.invalidate()
+          })
+          await saveLocalEvent(saved)
+          onLocalSaved?.(saved)
+        }
       }
       setTitle('')
       setDescription('')

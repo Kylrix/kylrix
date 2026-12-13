@@ -7,6 +7,7 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
 import { deleteLocalGoal, listLocalGoals, saveLocalGoal } from '../lib/offline/goal-store'
+import { useOnlineTick } from '../lib/offline/online'
 import type { LocalGoal } from '../lib/offline/goal-store'
 import type { Goal, GoalStatus } from '../server/goals'
 import { createGoal, deleteGoal, listGoals, updateGoalStatus } from '../server/goals'
@@ -48,6 +49,7 @@ function GoalsPage() {
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     let cancelled = false
@@ -70,6 +72,7 @@ function GoalsPage() {
             data: {
               title: goal.title,
               description: goal.description,
+              status: goal.status,
               priority: goal.priority,
               dueDate: goal.dueDate,
               workspaceId: active?.id ?? null,
@@ -88,7 +91,7 @@ function GoalsPage() {
         syncing.current = false
       }
     })()
-  }, [signedIn, localGoals, active, router])
+  }, [signedIn, localGoals, active, router, onlineTick])
 
   const allGoals = useMemo<GoalView[]>(() => {
     const serverIds = new Set(goals.map((goal) => goal.id))

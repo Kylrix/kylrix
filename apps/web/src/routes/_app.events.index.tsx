@@ -7,6 +7,7 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
 import { deleteLocalEvent, listLocalEvents } from '../lib/offline/event-store'
+import { useOnlineTick } from '../lib/offline/online'
 import type { LocalEvent } from '../lib/offline/event-store'
 import type { EventItem } from '../server/events'
 import { createEvent, deleteEvent, listEvents } from '../server/events'
@@ -32,6 +33,7 @@ function EventsPage() {
   const [composerOpen, setComposerOpen] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     let cancelled = false
@@ -74,7 +76,7 @@ function EventsPage() {
         syncing.current = false
       }
     })()
-  }, [signedIn, localEvents, active, router])
+  }, [signedIn, localEvents, active, router, onlineTick])
 
   const allEvents = useMemo<EventView[]>(() => {
     const serverIds = new Set(events.map((event) => event.id))

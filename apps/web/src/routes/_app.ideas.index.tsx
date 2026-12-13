@@ -8,6 +8,7 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import { deleteLocalIdea, listLocalIdeas } from '../lib/offline/idea-store'
+import { useOnlineTick } from '../lib/offline/online'
 import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
 import { createIdea, deleteIdea, listIdeas } from '../server/ideas'
@@ -34,6 +35,7 @@ function IdeasPage() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     let cancelled = false
@@ -68,7 +70,7 @@ function IdeasPage() {
         syncing.current = false
       }
     })()
-  }, [signedIn, localIdeas, active, router])
+  }, [signedIn, localIdeas, active, router, onlineTick])
 
   const allIdeas = useMemo<IdeaView[]>(() => {
     const serverIds = new Set(ideas.map((idea) => idea.id))

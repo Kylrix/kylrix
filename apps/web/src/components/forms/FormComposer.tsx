@@ -52,8 +52,14 @@ export function FormComposer({
         await saveLocalForm(saved)
         onLocalSaved?.(saved)
       } else {
-        await createForm({ data: { title, description, fields, workspaceId } })
-        await router.invalidate()
+        try {
+          await createForm({ data: { title, description, fields, workspaceId } })
+          await router.invalidate()
+        } catch {
+          const saved = buildLocalForm({ title, description, fields, workspaceId })
+          await saveLocalForm(saved)
+          onLocalSaved?.(saved)
+        }
       }
       setTitle('')
       setDescription('')
