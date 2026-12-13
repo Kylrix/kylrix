@@ -131,6 +131,86 @@ export const createIdea = createServerFn({ method: 'POST' })
     }
   })
 
+export const getIdea = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<Idea | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const rows = await db
+      .select({
+        id: ideas.id,
+        title: ideas.title,
+        content: ideas.content,
+        summary: ideas.summary,
+        tags: ideas.tags,
+        isPinned: ideas.isPinned,
+        isLocked: ideas.isLocked,
+        isEncrypted: ideas.isEncrypted,
+        workspaceId: ideas.workspaceId,
+        createdAt: ideas.createdAt,
+        updatedAt: ideas.updatedAt,
+      })
+      .from(ideas)
+      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+      .limit(1)
+
+    const row = rows.at(0)
+    if (!row) return null
+
+    return {
+      id: row.id,
+      title: row.title,
+      content: row.content,
+      summary: row.summary,
+      tags: parseTags(row.tags),
+      isPinned: Boolean(row.isPinned),
+      isLocked: Boolean(row.isLocked),
+      isEncrypted: Boolean(row.isEncrypted),
+      workspaceId: row.workspaceId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  })
+
+export const updateIdea = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { id: string; title?: string; content?: string; isPinned?: boolean }) => ({
+      id: String(input.id),
+      title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
+      content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
+      isPinned: input.isPinned,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update an idea')
+
+    const rows = await db
+      .select({ isEncrypted: ideas.isEncrypted, isLocked: ideas.isLocked })
+      .from(ideas)
+      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+      .limit(1)
+    const existing = rows.at(0)
+    if (!existing) throw new Error('Idea not found')
+
+    const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
+    if (data.isPinned !== undefined) patch.isPinned = data.isPinned
+
+    const contentLocked = Boolean(existing.isEncrypted) || Boolean(existing.isLocked)
+    if (!contentLocked) {
+      if (data.title !== undefined) patch.title = data.title
+      if (data.content !== undefined) patch.content = data.content
+    }
+
+    await db
+      .update(ideas)
+      .set(patch)
+      .where(and(eq(ideas.id, data.id), eq(ideas.userId, userId)))
+
+    return { id: data.id }
+  })
+
 export const deleteIdea = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {

@@ -17,6 +17,7 @@ import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -60,6 +61,11 @@ const AppVaultRoute = AppVaultRouteImport.update({
   path: '/vault',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIdeaIdRoute = AppIdeaIdRouteImport.update({
+  id: '/idea/$id',
+  path: '/idea/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppVaultIndexRoute = AppVaultIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/vault/': typeof AppVaultIndexRoute
@@ -95,6 +102,7 @@ export interface FileRoutesByTo {
   '/goals': typeof AppGoalsRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
+  '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/vault': typeof AppVaultIndexRoute
@@ -109,6 +117,7 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/vault/': typeof AppVaultIndexRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/vault'
+    | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
     | '/vault/'
@@ -134,6 +144,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/settings'
     | '/'
+    | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
     | '/vault'
@@ -147,6 +158,7 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/vault'
     | '/_app/'
+    | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/api/auth/$'
     | '/_app/vault/'
@@ -216,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/idea/$id': {
+      id: '/_app/idea/$id'
+      path: '/idea/$id'
+      fullPath: '/idea/$id'
+      preLoaderRoute: typeof AppIdeaIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/vault/': {
       id: '/_app/vault/'
       path: '/'
@@ -261,6 +280,7 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppIdeaIdRoute: typeof AppIdeaIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -270,6 +290,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppIdeaIdRoute: AppIdeaIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

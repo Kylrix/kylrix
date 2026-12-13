@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+
 import { FileText, Lock, Pin, Plus, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
@@ -226,7 +227,13 @@ function IdeaCard({
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-          {title}
+          <Link
+            to="/idea/$id"
+            params={{ id: idea.id }}
+            className="line-clamp-2 hover:underline"
+          >
+            {title}
+          </Link>
         </h3>
         <div className="flex items-center gap-1">
           {encrypted && <Lock size={13} className="text-[var(--ob-text-subtle)]" />}

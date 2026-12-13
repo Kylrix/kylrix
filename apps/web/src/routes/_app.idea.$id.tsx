@@ -1,0 +1,205 @@
+import { useEffect, useState } from 'react'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { ArrowLeft, Lock, Pin, Trash2 } from 'lucide-react'
+import { formatDateLabel, formatRelativeTime } from '../lib/format'
+import { getCurrentSession } from '../server/session'
+import { deleteIdea, getIdea, updateIdea } from '../server/ideas'
+
+export const Route = createFileRoute('/_app/idea/$id')({
+  loader: async ({ params }) => {
+    const user = await getCurrentSession()
+    const idea = user ? await getIdea({ data: { id: params.id } }) : null
+    return { signedIn: Boolean(user), idea }
+  },
+  component: IdeaDetailPage,
+})
+
+function IdeaDetailPage() {
+  const { signedIn, idea } = Route.useLoaderData()
+  const { id } = Route.useParams()
+  const router = useRouter()
+  const navigate = useNavigate()
+
+  const [title, setTitle] = useState(idea?.title ?? '')
+  const [content, setContent] = useState(idea?.content ?? '')
+  const [busy, setBusy] = useState(false)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTitle(idea?.title ?? '')
+    setContent(idea?.content ?? '')
+  }, [idea?.id, idea?.title, idea?.content])
+
+  if (!signedIn) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
+        <p className="text-sm text-[var(--ob-text-muted)]">Sign in to open this idea.</p>
+        <Link
+          to="/sign-in"
+          className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+        >
+          Sign in
+        </Link>
+      </div>
+    )
+  }
+
+  if (!idea) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center">
+        <p className="text-sm text-[var(--ob-text-muted)]">This idea could not be found.</p>
+        <Link
+          to="/"
+          className="mt-4 inline-flex rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+        >
+          Back to ideas
+        </Link>
+      </div>
+    )
+  }
+
+  const locked = idea.isEncrypted || idea.isLocked
+  const dirty = !locked && (title !== idea.title || content !== idea.content)
+
+  const save = async () => {
+    if (busy || !dirty) return
+    setBusy(true)
+    setError(null)
+    try {
+      await updateIdea({ data: { id, title, content } })
+      await router.invalidate()
+      setSavedAt(new Date().toISOString())
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the idea')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const togglePin = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await updateIdea({ data: { id, isPinned: !idea.isPinned } })
+      await router.invalidate()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await deleteIdea({ data: { id } })
+      await router.invalidate()
+      await navigate({ to: '/' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text)]"
+        >
+          <ArrowLeft size={15} />
+          Ideas
+        </Link>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={togglePin}
+            disabled={busy}
+            aria-pressed={idea.isPinned}
+            aria-label={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              idea.isPinned
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            <Pin size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            aria-label="Move idea to trash"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {locked ? (
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
+          <Lock size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
+          <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">Encrypted idea</h1>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
+            This idea is encrypted on the client. Open it in a Kylrix app with your vault unlocked to
+            read or edit it.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Untitled idea"
+            maxLength={206}
+            className="w-full bg-transparent text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+          <textarea
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            placeholder="Write here…"
+            rows={16}
+            className="mt-4 min-h-[320px] w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          />
+
+          {error && (
+            <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
+              {error}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {idea.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+                >
+                  {tag}
+                </span>
+              ))}
+              <span className="text-[11px] text-[var(--ob-text-subtle)]">
+                Updated {formatRelativeTime(idea.updatedAt)}
+                {idea.createdAt && ` · Created ${formatDateLabel(idea.createdAt)}`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {savedAt && !dirty && (
+                <span className="text-xs text-[var(--ob-success)]">Saved</span>
+              )}
+              <button
+                type="button"
+                onClick={save}
+                disabled={busy || !dirty}
+                className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
