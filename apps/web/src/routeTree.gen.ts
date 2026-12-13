@@ -33,6 +33,8 @@ import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
+import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
 import { Route as DocsSplatRouteImport } from './routes/docs.$'
 import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
@@ -196,6 +198,16 @@ const AppVaultRoute = AppVaultRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectDiscordRoute = ConnectDiscordRouteImport.update({
+  id: '/connect/discord',
+  path: '/connect/discord',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectTelegramRoute = ConnectTelegramRouteImport.update({
+  id: '/connect/telegram',
+  path: '/connect/telegram',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsSplatRoute = DocsSplatRouteImport.update({
@@ -433,6 +445,8 @@ export interface FileRoutesByFullPath {
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/connect/discord': typeof ConnectDiscordRoute
+  '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
@@ -496,6 +510,8 @@ export interface FileRoutesByTo {
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/connect/discord': typeof ConnectDiscordRoute
+  '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
@@ -565,6 +581,8 @@ export interface FileRoutesById {
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/connect/discord': typeof ConnectDiscordRoute
+  '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
@@ -634,6 +652,8 @@ export interface FileRouteTypes {
     | '/trash'
     | '/vault'
     | '/api/mcp'
+    | '/connect/discord'
+    | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
     | '/f/$id'
@@ -697,6 +717,8 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/api/mcp'
+    | '/connect/discord'
+    | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
     | '/f/$id'
@@ -765,6 +787,8 @@ export interface FileRouteTypes {
     | '/_app/trash'
     | '/_app/vault'
     | '/api/mcp'
+    | '/connect/discord'
+    | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
     | '/f/$id'
@@ -825,6 +849,8 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ConnectDiscordRoute: typeof ConnectDiscordRoute
+  ConnectTelegramRoute: typeof ConnectTelegramRoute
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
   FlowIdRoute: typeof FlowIdRoute
@@ -1013,6 +1039,20 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/discord': {
+      id: '/connect/discord'
+      path: '/connect/discord'
+      fullPath: '/connect/discord'
+      preLoaderRoute: typeof ConnectDiscordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/telegram': {
+      id: '/connect/telegram'
+      path: '/connect/telegram'
+      fullPath: '/connect/telegram'
+      preLoaderRoute: typeof ConnectTelegramRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs/$': {
@@ -1517,6 +1557,8 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ConnectDiscordRoute: ConnectDiscordRoute,
+  ConnectTelegramRoute: ConnectTelegramRoute,
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
   FlowIdRoute: FlowIdRoute,
