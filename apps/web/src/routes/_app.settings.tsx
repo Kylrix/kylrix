@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { Check, Monitor, Moon, Sun, UserPlus, X } from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
@@ -9,6 +9,12 @@ import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
 import { applyTheme, readThemeChoice } from '../lib/theme'
+import type { WorkspaceMemberView } from '../server/workspaces'
+import {
+  addWorkspaceMember,
+  listWorkspaceMembers,
+  removeWorkspaceMember,
+} from '../server/workspaces'
 
 export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
@@ -73,6 +79,7 @@ function SettingsPage() {
               ))}
             </ul>
           )}
+          {active && <WorkspaceMembers workspaceId={active.id} canManage={active.role === 'owner'} />}
         </section>
 
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
@@ -224,5 +231,132 @@ function ProfileForm({ user }: { user: SessionUser }) {
         {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
       </div>
     </form>
+  )
+}
+
+function WorkspaceMembers({
+  workspaceId,
+  canManage,
+}: {
+  workspaceId: string
+  canManage: boolean
+}) {
+  const [members, setMembers] = useState<WorkspaceMemberView[]>([])
+  const [identifier, setIdentifier] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const rows = await listWorkspaceMembers({ data: { workspaceId } })
+        if (!cancelled) setMembers(rows)
+      } catch {
+        if (!cancelled) setMembers([])
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId, refresh])
+
+  const invite = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const value = identifier.trim()
+    if (!value || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await addWorkspaceMember({ data: { workspaceId, identifier: value } })
+      setIdentifier('')
+      setRefresh((count) => count + 1)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not add that member')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (userId: string) => {
+    setError(null)
+    try {
+      await removeWorkspaceMember({ data: { workspaceId, userId } })
+      setRefresh((count) => count + 1)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not remove that member')
+    }
+  }
+
+  const inputClass =
+    'h-9 flex-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+
+  return (
+    <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+        Members
+      </h3>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {members.map((member) => (
+          <li
+            key={member.userId}
+            className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3 py-2"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm text-[var(--ob-text-strong)]">
+                {member.name}
+                {member.isYou ? ' (you)' : ''}
+              </p>
+              <p className="truncate text-xs text-[var(--ob-text-muted)]">
+                {member.username ? `@${member.username} · ` : ''}
+                {member.email}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+              {member.role}
+            </span>
+            {canManage && member.role !== 'owner' && !member.isYou && (
+              <button
+                type="button"
+                onClick={() => void remove(member.userId)}
+                aria-label={`Remove ${member.name}`}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </li>
+        ))}
+        {members.length === 0 && (
+          <li className="text-xs text-[var(--ob-text-subtle)]">No members yet.</li>
+        )}
+      </ul>
+
+      {canManage && (
+        <form onSubmit={(event) => void invite(event)} className="mt-3 flex items-center gap-2">
+          <input
+            value={identifier}
+            onChange={(event) => {
+              setIdentifier(event.target.value)
+              setError(null)
+            }}
+            placeholder="Email or username"
+            className={inputClass}
+          />
+          <button
+            type="submit"
+            disabled={busy || !identifier.trim()}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            <UserPlus size={14} />
+            Add
+          </button>
+        </form>
+      )}
+
+      {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
+    </div>
   )
 }

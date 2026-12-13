@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { workspaceMembers, workspaces } from './db/schema'
+import { user, workspaceMembers, workspaces } from './db/schema'
 
 export type Workspace = {
   id: string
@@ -133,4 +133,164 @@ export const createWorkspace = createServerFn({ method: 'POST' })
     })
 
     return { id, name: data.name }
+  })
+
+export type WorkspaceMemberView = {
+  userId: string
+  name: string
+  email: string
+  username: string | null
+  role: string
+  isYou: boolean
+}
+
+async function canManageWorkspace(userId: string, workspaceId: string): Promise<boolean> {
+  const owned = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.id, workspaceId),
+        or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)),
+      ),
+    )
+    .limit(1)
+  if (owned.length > 0) return true
+
+  const admin = await db
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspaceId),
+        eq(workspaceMembers.userId, userId),
+        inArray(workspaceMembers.role, ['owner', 'admin']),
+      ),
+    )
+    .limit(1)
+  return admin.length > 0
+}
+
+export const listWorkspaceMembers = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: string }) => ({ workspaceId: String(input.workspaceId) }))
+  .handler(async ({ data }): Promise<WorkspaceMemberView[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    if (!(await canWriteToWorkspace(userId, data.workspaceId))) return []
+
+    const rows = await db
+      .select({
+        userId: workspaceMembers.userId,
+        role: workspaceMembers.role,
+        name: user.name,
+        email: user.email,
+        username: user.username,
+      })
+      .from(workspaceMembers)
+      .innerJoin(user, eq(user.id, workspaceMembers.userId))
+      .where(eq(workspaceMembers.workspaceId, data.workspaceId))
+      .orderBy(asc(workspaceMembers.createdAt))
+
+    return rows.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      email: row.email,
+      username: row.username ?? null,
+      role: row.role,
+      isYou: row.userId === userId,
+    }))
+  })
+
+export const addWorkspaceMember = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: string; identifier: string }) => ({
+    workspaceId: String(input.workspaceId),
+    identifier: String(input.identifier).trim().slice(0, 320),
+  }))
+  .handler(async ({ data }): Promise<WorkspaceMemberView> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to manage members')
+    if (!data.identifier) throw new Error('Enter an email or username')
+    if (!(await canManageWorkspace(userId, data.workspaceId))) {
+      throw new Error('Only workspace owners can add members')
+    }
+
+    const identifier = data.identifier
+    const candidates = await db
+      .select({ id: user.id, name: user.name, email: user.email, username: user.username })
+      .from(user)
+      .where(
+        or(
+          eq(user.email, identifier),
+          eq(user.username, identifier),
+          eq(user.username, identifier.toLowerCase()),
+        ),
+      )
+      .limit(1)
+    const found = candidates.at(0)
+    if (!found) throw new Error('No Kylrix account matches that email or username')
+    if (found.id === userId) throw new Error('You are already in this workspace')
+
+    const existing = await db
+      .select({ id: workspaceMembers.id })
+      .from(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, data.workspaceId),
+          eq(workspaceMembers.userId, found.id),
+        ),
+      )
+      .limit(1)
+    if (existing.length > 0) throw new Error('That person is already a member')
+
+    await db.insert(workspaceMembers).values({
+      id: crypto.randomUUID(),
+      workspaceId: data.workspaceId,
+      userId: found.id,
+      role: 'member',
+      createdAt: new Date().toISOString(),
+    })
+
+    return {
+      userId: found.id,
+      name: found.name,
+      email: found.email,
+      username: found.username ?? null,
+      role: 'member',
+      isYou: false,
+    }
+  })
+
+export const removeWorkspaceMember = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: string; userId: string }) => ({
+    workspaceId: String(input.workspaceId),
+    userId: String(input.userId),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to manage members')
+    if (!(await canManageWorkspace(userId, data.workspaceId))) {
+      throw new Error('Only workspace owners can remove members')
+    }
+
+    const workspaceRows = await db
+      .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, data.workspaceId))
+      .limit(1)
+    const workspace = workspaceRows.at(0)
+    if (!workspace) throw new Error('Workspace not found')
+    if (data.userId === workspace.creatorId || data.userId === workspace.ownerId) {
+      throw new Error('The workspace owner cannot be removed')
+    }
+
+    await db
+      .delete(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, data.workspaceId),
+          eq(workspaceMembers.userId, data.userId),
+        ),
+      )
+
+    return { ok: true }
   })
