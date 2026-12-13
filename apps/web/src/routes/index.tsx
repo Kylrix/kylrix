@@ -74,6 +74,12 @@ function LandingPage() {
           <Logo size={32} />
           <div className="flex items-center gap-2">
             <Link
+              to="/pricing"
+              className="hidden rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] sm:inline-flex"
+            >
+              Pricing
+            </Link>
+            <Link
               to="/docs"
               className="hidden rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] sm:inline-flex"
             >
@@ -222,6 +228,9 @@ function LandingPage() {
         <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[var(--ob-text-subtle)] sm:flex-row sm:px-6">
           <span>Kylrix — private by default, yours to keep.</span>
           <div className="flex items-center gap-4">
+            <Link to="/pricing" className="hover:text-[var(--ob-text)]">
+              Pricing
+            </Link>
             <Link to="/docs" className="hover:text-[var(--ob-text)]">
               Docs
             </Link>
