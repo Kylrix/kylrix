@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useNavigate, useRouter } from '@tanstack/react-router'
 import {
+  Bell,
   Bot,
   CalendarDays,
   CloudOff,
@@ -24,6 +25,9 @@ import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
+import { formatRelativeTime } from '../../lib/format'
+import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
+import type { Notification } from '../../server/notifications'
 import type { SessionUser } from '../../server/session'
 
 type NavItem = {
@@ -128,16 +132,63 @@ function MobileTabBar() {
   )
 }
 
-export function AppShell({ user }: { user: SessionUser | null }) {
+export function AppShell({
+  user,
+  notifications,
+}: {
+  user: SessionUser | null
+  notifications: Notification[]
+}) {
   const { open: openLogin } = useLoginDrawer()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [online, setOnline] = useState(true)
+  const [notifList, setNotifList] = useState(notifications)
+  const [notifOpen, setNotifOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const router = useRouter()
+
+  useEffect(() => {
+    setNotifList(notifications)
+  }, [notifications])
+
+  useEffect(() => {
+    if (!notifOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!notifRef.current?.contains(event.target as Node)) setNotifOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotifOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [notifOpen])
+
+  const unreadCount = notifList.filter((item) => !item.isRead).length
+
+  const openNotification = (item: Notification) => {
+    setNotifOpen(false)
+    if (!item.isRead) {
+      setNotifList((rows) =>
+        rows.map((row) => (row.id === item.id ? { ...row, isRead: true } : row)),
+      )
+      void markNotificationRead({ data: { id: item.id } }).catch(() => {})
+    }
+    if (item.pointer) router.history.push(item.pointer)
+  }
+
+  const markAllRead = () => {
+    setNotifList((rows) => rows.map((row) => ({ ...row, isRead: true })))
+    void markAllNotificationsRead().catch(() => {})
+  }
 
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault()
@@ -279,6 +330,91 @@ export function AppShell({ user }: { user: SessionUser | null }) {
                 <CloudOff size={12} />
                 Offline
               </span>
+            )}
+            {user && (
+              <div ref={notifRef} className="relative">
+                <button
+                  type="button"
+                  aria-label={
+                    unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+                  }
+                  aria-haspopup="menu"
+                  aria-expanded={notifOpen}
+                  onClick={() => setNotifOpen((value) => !value)}
+                  className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                >
+                  <Bell size={16} />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ob-primary)] px-1 text-[9px] font-bold text-[var(--ob-on-primary)]">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] shadow-2xl"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--ob-border)] px-3.5 py-2.5">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                        Notifications
+                      </span>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="text-[11px] font-medium text-[var(--ob-primary)] transition-opacity hover:opacity-80"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    {notifList.length === 0 ? (
+                      <p className="px-3.5 py-8 text-center text-xs text-[var(--ob-text-subtle)]">
+                        Nothing yet. Mentions, invites, and updates land here.
+                      </p>
+                    ) : (
+                      <ul className="max-h-80 overflow-y-auto">
+                        {notifList.slice(0, 12).map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => openNotification(item)}
+                              className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--ob-hover)]"
+                            >
+                              <span
+                                className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                                  item.isRead ? 'bg-transparent' : 'bg-[var(--ob-primary)]'
+                                }`}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span
+                                  className={`block truncate text-sm ${
+                                    item.isRead
+                                      ? 'text-[var(--ob-text-muted)]'
+                                      : 'font-semibold text-[var(--ob-text-strong)]'
+                                  }`}
+                                >
+                                  {item.title}
+                                </span>
+                                {item.body && (
+                                  <span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+                                    {item.body}
+                                  </span>
+                                )}
+                                <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
+                                  {formatRelativeTime(item.createdAt)}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             <ThemeMenu />
             <AccountMenu user={user} />
