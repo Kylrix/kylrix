@@ -15,6 +15,18 @@ import {
 } from '@/lib/comments/object-comments';
 import { ensureCommentsSchema } from '@/lib/comments/schema';
 
+/**
+ * Public-safe author identity. Never carries email or private profile data.
+ * `isPrivate` is the pro private-profile provision: when a profile opts out
+ * (`profiles.is_public = 0`) the username is withheld and the UI falls back
+ * to a stable identicon.
+ */
+export type ObjectCommentAuthor = {
+  username: string | null;
+  displayName: string | null;
+  isPrivate: boolean;
+};
+
 export type ObjectCommentRow = {
   $id: string;
   id: string;
@@ -29,6 +41,7 @@ export type ObjectCommentRow = {
   isEncrypted: boolean;
   isVoiceNote: boolean;
   metadata?: string | null;
+  author: ObjectCommentAuthor | null;
   $createdAt: string;
   $updatedAt: string;
 };
@@ -71,9 +84,115 @@ function rowToDto(row: RawComment): ObjectCommentRow {
     isEncrypted: Number(row.is_encrypted) === 1 || Boolean(row.is_encrypted),
     isVoiceNote: Number(row.is_voice) === 1 || Boolean(row.is_voice),
     metadata: publicMetadata(metadata),
+    author: null,
     $createdAt: String(row.created_at || ''),
     $updatedAt: String(row.updated_at || row.created_at || ''),
   };
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Resolves commenter identities in one place so read DTOs and realtime
+ * payloads carry the same public-safe author. Profiles are authoritative;
+ * the Better Auth `user` row is a fallback for accounts without a profile.
+ */
+async function loadCommentAuthors(rows: RawComment[]): Promise<Map<string, ObjectCommentAuthor>> {
+  const authors = new Map<string, ObjectCommentAuthor>();
+  const userIds = Array.from(
+    new Set(
+      rows
+        .filter((row) => Number(row.is_guest) !== 1)
+        .map((row) => String(row.user_id || ''))
+        .filter((id) => id && id !== 'guest'),
+    ),
+  );
+  if (!userIds.length) return authors;
+
+  const profiles = new Map<string, RawComment>();
+  for (const ids of chunk(userIds, 100)) {
+    const res = await client
+      .execute({
+        sql: `SELECT user_id, username, display_name, is_public FROM profiles
+          WHERE user_id IN (${ids.map(() => '?').join(', ')})`,
+        args: ids,
+      })
+      .catch(() => null);
+    for (const row of (res?.rows as RawComment[]) || []) {
+      profiles.set(String(row.user_id), row);
+    }
+  }
+
+  const users = new Map<string, RawComment>();
+  const missing = userIds.filter((id) => !profiles.has(id));
+  for (const ids of chunk(missing, 100)) {
+    const res = await client
+      .execute({
+        sql: `SELECT id, name, username, display_username FROM \`user\`
+          WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        args: ids,
+      })
+      .catch(() => null);
+    for (const row of (res?.rows as RawComment[]) || []) {
+      users.set(String(row.id), row);
+    }
+  }
+
+  for (const userId of userIds) {
+    const profile = profiles.get(userId);
+    if (profile) {
+      // Missing/NULL reads as public; only an explicit opt-out hides identity.
+      const profilePublic =
+        profile.is_public === null || profile.is_public === undefined
+          ? true
+          : Number(profile.is_public) !== 0;
+      if (!profilePublic) {
+        authors.set(userId, { username: null, displayName: null, isPrivate: true });
+        continue;
+      }
+      const username = profile.username ? String(profile.username) : null;
+      authors.set(userId, {
+        username,
+        displayName: profile.display_name ? String(profile.display_name) : username,
+        isPrivate: false,
+      });
+      continue;
+    }
+
+    const fallback = users.get(userId);
+    const username = fallback?.username
+      ? String(fallback.username)
+      : fallback?.display_username
+        ? String(fallback.display_username)
+        : null;
+    authors.set(userId, {
+      username,
+      displayName: fallback?.name ? String(fallback.name) : username,
+      isPrivate: false,
+    });
+  }
+
+  return authors;
+}
+
+async function attachAuthors(rows: RawComment[]): Promise<ObjectCommentRow[]> {
+  const authors = await loadCommentAuthors(rows).catch(() => new Map<string, ObjectCommentAuthor>());
+  return rows.map((row) => {
+    const dto = rowToDto(row);
+    return { ...dto, author: dto.isGuest ? null : authors.get(dto.userId) || null };
+  });
+}
+
+async function attachAuthor(dto: ObjectCommentRow): Promise<ObjectCommentRow> {
+  if (dto.isGuest || !dto.userId || dto.userId === 'guest') return dto;
+  const authors = await loadCommentAuthors([{ user_id: dto.userId, is_guest: 0 }]).catch(
+    () => new Map<string, ObjectCommentAuthor>(),
+  );
+  return { ...dto, author: authors.get(dto.userId) || null };
 }
 
 async function isModerator(target: CommentTarget, actorId: string | null): Promise<boolean> {
@@ -112,9 +231,15 @@ function guestTokenFor(row: RawComment): string | null {
 }
 
 // ── Guest rate limiting (in-memory, per server instance) ────────────────────
+// Cloudflare rules are the edge backstop; this is the application-level cap for
+// anonymous commenters on guest-shared, public objects.
 const guestHits = new Map<string, number[]>();
-const GUEST_WINDOW_MS = 60_000;
-const GUEST_MAX_PER_WINDOW = 12;
+const GUEST_WINDOWS = [
+  { windowMs: 60_000, max: 2 }, // burst: 2 per minute
+  { windowMs: 60 * 60_000, max: 10 }, // sustained: 10 per hour
+  { windowMs: 24 * 60 * 60_000, max: 40 }, // daily ceiling: 40 per day
+] as const;
+const GUEST_HITS_LIMIT = 5_000;
 
 async function guestIdentity(): Promise<string> {
   try {
@@ -127,16 +252,19 @@ async function guestIdentity(): Promise<string> {
   }
 }
 
-function takeGuestSlot(identity: string, limit = GUEST_MAX_PER_WINDOW): boolean {
+function takeGuestSlot(identity: string): boolean {
   const now = Date.now();
-  const hits = (guestHits.get(identity) || []).filter((t) => now - t < GUEST_WINDOW_MS);
-  if (hits.length >= limit) {
-    guestHits.set(identity, hits);
-    return false;
+  const longestWindow = GUEST_WINDOWS[GUEST_WINDOWS.length - 1].windowMs;
+  const hits = (guestHits.get(identity) || []).filter((t) => now - t < longestWindow);
+  for (const { windowMs, max } of GUEST_WINDOWS) {
+    if (hits.filter((t) => now - t < windowMs).length >= max) {
+      guestHits.set(identity, hits);
+      return false;
+    }
   }
   hits.push(now);
   guestHits.set(identity, hits);
-  if (guestHits.size > 5_000) guestHits.clear();
+  if (guestHits.size > GUEST_HITS_LIMIT) guestHits.clear();
   return true;
 }
 
@@ -160,13 +288,14 @@ export async function getObjectCommentsStateAction(params: {
 }) {
   const target = await loadCommentTarget(params.resourceType, params.resourceId);
   if (!target) {
-    return { enabled: false, isPublic: false, canModerate: false, exists: false };
+    return { enabled: false, isPublic: false, guestCanComment: false, canModerate: false, exists: false };
   }
   const actor = await getActor(params.jwt).catch(() => null);
   const canModerate = await isModerator(target, actor?.$id || null).catch(() => false);
   return {
     enabled: target.commentsEnabled,
     isPublic: target.isPublic,
+    guestCanComment: target.isPublic && target.isGuest,
     canModerate,
     exists: true,
   };
@@ -186,8 +315,9 @@ export async function getObjectCommentsAction(params: {
   const readable = await canReadObject(target, actor?.$id || null).catch(() => false);
   if (!readable) throw new Error('Forbidden');
 
+  const guestCanComment = target.isPublic && target.isGuest;
   if (!target.commentsEnabled && !canModerate) {
-    return { enabled: false, canModerate, rows: [] as ObjectCommentRow[] };
+    return { enabled: false, guestCanComment, canModerate, rows: [] as ObjectCommentRow[] };
   }
 
   const resourceType = canonicalCommentResourceType(target.kind);
@@ -209,8 +339,8 @@ export async function getObjectCommentsAction(params: {
     args,
   });
 
-  const rows = (res.rows as RawComment[]).map(rowToDto);
-  return { enabled: target.commentsEnabled, canModerate, rows };
+  const rows = await attachAuthors(res.rows as RawComment[]);
+  return { enabled: target.commentsEnabled, guestCanComment, canModerate, rows };
 }
 
 export async function createObjectCommentAction(params: {
@@ -238,10 +368,16 @@ export async function createObjectCommentAction(params: {
   if (!readable) throw new Error('Forbidden');
 
   const isGuest = !actor?.$id;
-  if (isGuest && !target.isPublic) throw new Error('Sign in to comment on this item');
+  // Guests may only comment when the object is both public and guest-shared.
+  // Public-only objects follow "who can sign in can comment".
+  if (isGuest && !(target.isPublic && target.isGuest)) {
+    throw new Error('Sign in to comment on this item');
+  }
   if (isGuest) {
     const identity = await guestIdentity();
-    if (!takeGuestSlot(identity)) throw new Error('You are commenting too quickly. Try again shortly.');
+    if (!takeGuestSlot(identity)) {
+      throw new Error('You are commenting too quickly. Please wait a few minutes and try again.');
+    }
   }
 
   let parentCommentId: string | null = null;
@@ -304,12 +440,14 @@ export async function createObjectCommentAction(params: {
     isEncrypted: Boolean(params.isEncrypted),
     isVoiceNote: Boolean(params.isVoiceNote),
     metadata: publicMetadata(metadata),
+    author: null,
     $createdAt: now,
     $updatedAt: now,
   };
 
-  await broadcastComment('create', comment);
-  return { comment, guestToken: guestToken || undefined };
+  const withAuthor = await attachAuthor(comment);
+  await broadcastComment('create', withAuthor);
+  return { comment: withAuthor, guestToken: guestToken || undefined };
 }
 
 export async function updateObjectCommentAction(params: {
@@ -337,7 +475,7 @@ export async function updateObjectCommentAction(params: {
     args: [content, now, params.commentId],
   });
 
-  const updated = rowToDto({ ...row, content, updated_at: now });
+  const updated = await attachAuthor(rowToDto({ ...row, content, updated_at: now }));
   await broadcastComment('update', updated);
   return { comment: updated };
 }
@@ -382,9 +520,10 @@ export async function deleteObjectCommentAction(params: {
     args: [params.commentId],
   }).catch(() => {});
 
-  await broadcastComment(hasChildren ? 'update' : 'delete', {
-    ...rowToDto({ ...row, content: hasChildren ? '[Deleted]' : row.content, updated_at: now }),
-  });
+  const removed = await attachAuthor(
+    rowToDto({ ...row, content: hasChildren ? '[Deleted]' : row.content, updated_at: now }),
+  );
+  await broadcastComment(hasChildren ? 'update' : 'delete', removed);
   return { deleted: true, softDeleted: hasChildren };
 }
 

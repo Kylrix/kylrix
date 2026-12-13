@@ -80,6 +80,8 @@ export type CommentTarget = {
   rowId: string;
   ownerId: string | null;
   isPublic: boolean;
+  /** Guest share flag: anonymous visitors may comment when public + guest. */
+  isGuest: boolean;
   commentsEnabled: boolean;
   row: Record<string, any>;
 };
@@ -124,6 +126,33 @@ function resolvePublic(kind: ObjectKind, row: Record<string, any>): boolean {
   }
 }
 
+/**
+ * Guest share mirrors `getResourcePublicGuestSecure`: notes/forms/events/
+ * workspaces treat public as guest-readable, while goals, vault items, TOTP
+ * secrets, flows and agent sessions need their own explicit guest flag.
+ */
+function resolveGuest(kind: ObjectKind, row: Record<string, any>, isPublic: boolean): boolean {
+  const meta = parseMetadata(row.metadata);
+  switch (kind) {
+    case 'note':
+      return isPublic;
+    case 'goal':
+      return meta.isGuest === true;
+    case 'vault':
+    case 'totp':
+      return meta.isGuest === true || meta.isShared === true;
+    case 'event':
+    case 'form':
+    case 'workspace':
+      return isPublic;
+    case 'flow':
+    case 'agent_session':
+      return flag(row.is_guest);
+    default:
+      return false;
+  }
+}
+
 async function loadRow(kind: ObjectKind, id: string): Promise<Record<string, any> | null> {
   const table = KIND_TABLE[kind];
   if (!table || !id) return null;
@@ -161,12 +190,14 @@ export async function loadCommentTarget(
   if (!row) return null;
 
   const rawOwner = row.user_id || row.owner_id || row.creator_id || null;
+  const isPublic = resolvePublic(kind, row);
   return {
     kind,
     resourceId: String(resourceId),
     rowId: String(row.id || resourceId),
     ownerId: rawOwner ? String(rawOwner) : null,
-    isPublic: resolvePublic(kind, row),
+    isPublic,
+    isGuest: resolveGuest(kind, row, isPublic),
     // Missing/NULL means "not specified" and must read as enabled.
     commentsEnabled: row.comments_enabled === null || row.comments_enabled === undefined
       ? true

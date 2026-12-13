@@ -40,9 +40,16 @@ owning object is shared publicly.
 - Read: object is public (`is_public`/`is_published`, or metadata `isPublic`/
   `isShared`/`isGuest` for goals/vault/totp) → anyone, including guests. Private
   objects require `canAccessObject(..., 'read')`.
-- Create: object must be readable **and** comments enabled. Guests only on public
-  objects, rate-limited per IP (12/min). Signed-in collaborators can comment on
-  private objects they can read.
+- Guest-share resolution (`resolveGuest` in `lib/comments/object-comments.ts`)
+  mirrors `getResourcePublicGuestSecure`: notes/forms/events/workspaces treat
+  public as guest; goals need metadata `isGuest`; vault/TOTP need
+  `isGuest`/`isShared`; flows and agent sessions read the `is_guest` column.
+- Create: object must be readable **and** comments enabled. Guests only when the
+  object is **public and guest-shared** (`target.isPublic && target.isGuest`) —
+  public-only items require an authenticated actor ("who can sign in can
+  comment"). Guest comments are rate-limited per IP with three windows: 2/min,
+  10/hour, 40/day (`takeGuestSlot`); Cloudflare edge rules are the backstop.
+  Signed-in collaborators can comment on private objects they can read.
 - Update: author only. Guest authors prove authorship with the random
   `guestToken` minted at create time and stored in comment metadata.
 - Delete: author, guest author with token, or moderator (owner / admin
@@ -51,6 +58,26 @@ owning object is shared publicly.
 - Toggle: `setObjectCommentsEnabledAction` requires moderator rights.
 
 `guestToken` is never returned in list payloads (`publicMetadata` strips it).
+
+## Author identity (do not regress)
+
+- Comment DTOs carry a public-safe `author: { username, displayName, isPrivate }`
+  resolved server-side by `loadCommentAuthors` (batched `profiles` lookup, with
+  the Better Auth `user` row as a fallback). Never ship email or private profile
+  fields. `create/update/delete` responses and realtime payloads include the
+  same `author`.
+- **Do not resolve comment identities on the client.** `getSharedProfilesSecure`
+  is auth-gated (guests would see "Unknown") and returns profile row ids, which
+  never match `comments.user_id` — the old `userMap[comment.userId]` lookup was
+  the "Unknown + blue avatar" bug. The UI now reads `comment.author` and renders
+  the deterministic `Identicon` for everyone (seed: `@username`, guest name, or
+  `private:<userId>`).
+- **Private-profile provision (not launched):** `profiles.is_public = 0` makes
+  the server withhold username/displayName and set `isPrivate`; the UI shows
+  "Private profile" plus an identicon seeded by user id. Missing/NULL
+  `is_public` always reads as public. Do not gate this behind a live flag yet.
+- Guests are identified by `guestName` only (no profile lookup, no identicon
+  access to a real account).
 
 ## Surfaces
 

@@ -4,11 +4,17 @@ import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, ty
 import { Box, Typography, TextField, Button, List, ListItem, ListItemText, Divider, IconButton, Collapse, Avatar, Link, Popover, Tooltip, ListItemAvatar, ListItemButton, CircularProgress, alpha } from '@/lib/openbricks/primitives';
 import { Reply as ReplyIcon, ExpandMore, ExpandLess, Edit as EditIcon, Delete as DeleteIcon, MoreVert as MoreIcon, Block as BlockIcon, EmojiEmotionsOutlined } from '@/lib/openbricks/icons';
 import { TargetType } from './NoteReactions';
-import { getEffectiveDisplayName, getEffectiveUsername, getUserProfilePicId } from '@/lib/utils';
 import { useAuth } from '@/context/auth/AuthContext';
+import { Identicon } from '@/components/Identicon';
 import { getEcosystemUrl } from '@/constants/ecosystem';
 import { Menu, MenuItem, ListItemIcon } from '@/lib/openbricks/primitives';
 import NoteReactions from './NoteReactions';
+
+export interface CommentAuthor {
+  username: string | null;
+  displayName: string | null;
+  isPrivate: boolean;
+}
 
 export interface Comments {
   $id: string;
@@ -23,20 +29,9 @@ export interface Comments {
   isGuest?: boolean;
   guestName?: string | null;
   metadata?: string | null;
+  author?: CommentAuthor | null;
   $createdAt?: string;
   $updatedAt?: string;
-}
-
-export interface Users {
-  $id: string;
-  id?: string;
-  name?: string;
-  displayName?: string;
-  username?: string;
-  avatar?: string | null;
-  profilePicId?: string | null;
-  prefs?: Record<string, any>;
-  email?: string;
 }
 
 import {
@@ -46,19 +41,12 @@ import {
   updateObjectCommentAction,
 } from '@/lib/actions/comments';
 
-async function getUsersByIds(ids: string[]): Promise<Users[]> {
-  if (!ids.length) return [];
-  const { getSharedProfilesSecure } = await import('@/lib/actions/secure-ops');
-  const profilesRes = await getSharedProfilesSecure(ids);
-  return ((profilesRes.rows as any) || []) as Users[];
-}
-
 async function deleteReactionsForTarget(_targetType: any, _targetId: string): Promise<boolean> {
   return true;
 }
 
 import { fetchProfilePreview, getCachedProfilePreview } from '@/lib/profile-preview';
-import { getCachedCommentIdentity, getCachedCommentIdentities, upsertCommentIdentity, upsertCommentIdentities } from '@/lib/commentIdentityCache';
+import { getCachedCommentIdentity, upsertCommentIdentities } from '@/lib/commentIdentityCache';
 import { searchGlobalUsers } from '@/lib/ecosystem/identity';
 import { encryptThreadData, decryptThreadData } from '@/lib/encryption/thread-crypto';
 
@@ -108,11 +96,6 @@ interface MentionResult {
 
 function toDisplayUsername(value?: string | null) {
   return String(value || '').replace(/^@+/, '').trim().toLowerCase() || null;
-}
-
-function isRenderableImageSrc(value?: string | null): value is string {
-  if (!value) return false;
-  return /^(https?:)?\/\//.test(value) || value.startsWith('data:') || value.startsWith('blob:');
 }
 
 function getActiveMentionToken(value: string, caret: number | null | undefined) {
@@ -441,11 +424,10 @@ interface CommentItemProps {
   onUpdate: (commentId: string, content: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
   depth?: number;
-  userMap: Record<string, Users>;
   noteId: string;
 }
 
-function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap, noteId, decryptionKey }: CommentItemProps & { decryptionKey?: string }) {
+function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, noteId, decryptionKey }: CommentItemProps & { decryptionKey?: string }) {
   const { user } = useAuth();
   const [isReplying, setIsReplying] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -493,28 +475,34 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
     } catch {}
   }, [comment.$id]);
 
-  const commentUser = userMap[comment.userId] || getCachedCommentIdentity(comment.userId) || undefined;
+  const author = comment.author || null;
+  const cachedIdentity = getCachedCommentIdentity(comment.userId) || undefined;
   const isOwner = user?.$id === comment.userId || isDeviceOwner;
   const isDeleted = comment.content === '[Deleted]';
-  const profilePicId = getUserProfilePicId(commentUser);
-  const avatarSrc = isDeleted
-    ? undefined
-    : isRenderableImageSrc(commentUser?.avatar)
-      ? commentUser.avatar
-      : profilePicId
-        ? (getCachedProfilePreview(profilePicId) || undefined)
-        : undefined;
+  const isPrivateAuthor = Boolean(author?.isPrivate);
 
-  // Efficient identity fallback using canonized helpers
-  const displayName = isDeleted 
-    ? 'Deleted' 
-    : isDeviceOwner 
-      ? 'You' 
+  const displayName = isDeleted
+    ? 'Deleted'
+    : isDeviceOwner
+      ? 'You'
       : comment.isGuest
         ? (comment.guestName || 'Guest')
-        : getEffectiveDisplayName(commentUser);
-  const username = isDeleted || comment.isGuest ? null : getEffectiveUsername(commentUser);
-  const profileLink = username ? `${getEcosystemUrl('connect')}/u/${username}` : '#';
+        : isPrivateAuthor
+          ? 'Private profile'
+          : author?.displayName || author?.username || cachedIdentity?.displayName || cachedIdentity?.name || 'Member';
+  const username =
+    isDeleted || comment.isGuest || isPrivateAuthor
+      ? null
+      : author?.username || cachedIdentity?.username || null;
+  const identityLabel = username ? `@${username}` : displayName;
+  const profileLink = username ? `${getEcosystemUrl('connect')}/u/${username}` : null;
+  const identiconSeed = isDeleted
+    ? `deleted:${comment.$id}`
+    : comment.isGuest
+      ? `guest:${comment.guestName || comment.$id}`
+      : isPrivateAuthor
+        ? `private:${comment.userId}`
+        : username || comment.userId || comment.$id;
 
   const handleReplySubmit = async () => {
     if (!replyContent.trim()) return;
@@ -617,20 +605,18 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
           </Box>
         }
       >
-        <Avatar
-          src={avatarSrc}
+        <Box
           sx={{
             width: 32,
             height: 32,
             mr: 2,
             mt: 0.5,
-            bgcolor: isDeleted ? 'grey.500' : 'primary.main',
-            fontSize: 14,
+            flexShrink: 0,
             opacity: isDeleted ? 0.6 : 1
           }}
         >
-          {displayName.charAt(0).toUpperCase()}
-        </Avatar>
+          <Identicon seed={identiconSeed} size={32} />
+        </Box>
         <ListItemText
           primaryTypographyProps={{ component: 'div' }}
           secondaryTypographyProps={{ component: 'div' }}
@@ -674,19 +660,27 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
           secondary={
             <Box component="span" sx={{ display: 'block', mt: 0.5 }}>
               <Typography variant="caption" color="text.secondary">
-                by <Link
-                  href={profileLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  sx={{
-                    fontWeight: 600,
-                    color: 'primary.main',
-                    textDecoration: 'none',
-                    '&:hover': { textDecoration: 'underline' }
-                  }}
-                >
-                  {username ? `@${username}` : displayName}
-                </Link> • {new Date(comment.$createdAt || Date.now()).toLocaleString()}
+                by{' '}
+                {profileLink ? (
+                  <Link
+                    href={profileLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{
+                      fontWeight: 600,
+                      color: 'primary.main',
+                      textDecoration: 'none',
+                      '&:hover': { textDecoration: 'underline' }
+                    }}
+                  >
+                    {identityLabel}
+                  </Link>
+                ) : (
+                  <Box component="span" sx={{ fontWeight: 600, color: 'text.secondary' }}>
+                    {identityLabel}
+                  </Box>
+                )}{' '}
+                • {new Date(comment.$createdAt || Date.now()).toLocaleString()}
               </Typography>
               {!isDeleted && (
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
@@ -763,7 +757,6 @@ function CommentItem({ comment, onReply, onUpdate, onDelete, depth = 0, userMap,
               onUpdate={onUpdate}
               onDelete={onDelete}
               depth={depth + 1}
-              userMap={userMap}
               noteId={noteId}
               decryptionKey={decryptionKey}
             />
@@ -783,7 +776,7 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
   const [comments, setComments] = useState<Comments[]>([]);
   const [newComment, setNewComment] = useState('');
   const [guestName, setGuestName] = useState('');
-  const [userMap, setUserMap] = useState<Record<string, Users>>({});
+  const [guestCanComment, setGuestCanComment] = useState(true);
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
 
@@ -826,55 +819,6 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
     }
   }, []);
 
-  const normalizeUsersForComments = useCallback(async (users: Users[]) => {
-    const normalized = await Promise.all(
-      users.map(async (u) => {
-        const userId = u.$id || u.id;
-        if (!userId) return null;
-
-        const profilePicId = getUserProfilePicId(u);
-        let avatar = u.avatar || null;
-
-        if (profilePicId) {
-          const cachedPreview = getCachedProfilePreview(profilePicId);
-          if (cachedPreview !== undefined) {
-            avatar = cachedPreview;
-          } else {
-            try {
-              avatar = await fetchProfilePreview(profilePicId, 64, 64);
-            } catch {
-              avatar = null;
-            }
-          }
-        }
-
-        return {
-          ...u,
-          $id: userId,
-          id: u.id || userId,
-          profilePicId,
-          avatar} as Users;
-      })
-    );
-
-    return normalized.filter((item): item is Users => Boolean(item && item.$id));
-  }, []);
-
-  const normalizeAndStoreUsers = useCallback(async (users: Users[]) => {
-    const normalized = await normalizeUsersForComments(users);
-    if (!normalized.length) return;
-
-    const map: Record<string, Users> = {};
-    normalized.forEach((u) => {
-      if (u.$id) map[u.$id] = u;
-    });
-
-    if (Object.keys(map).length > 0) {
-      setUserMap((prev) => ({ ...prev, ...map }));
-      upsertCommentIdentities(normalized);
-    }
-  }, [normalizeUsersForComments]);
-
   const fetchComments = useCallback(async () => {
     if (!targetId) return;
     setCommentsError(null);
@@ -885,29 +829,12 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
         (a, b) => new Date(a.$createdAt || 0).getTime() - new Date(b.$createdAt || 0).getTime()
       );
       setComments(sorted);
-
-      const uniqueUserIds = Array.from(
-        new Set(docs.filter((c) => !c.isGuest && c.userId && c.userId !== 'guest').map((c) => c.userId))
-      );
-      if (uniqueUserIds.length > 0) {
-        const cachedUsers = getCachedCommentIdentities(uniqueUserIds);
-        const cachedUserList = Object.values(cachedUsers);
-        if (cachedUserList.length > 0) {
-          await normalizeAndStoreUsers(cachedUserList);
-        }
-
-        try {
-          const users = await getUsersByIds(uniqueUserIds);
-          await normalizeAndStoreUsers(users);
-        } catch (err) {
-          console.warn('Comments fetch: profile resolution failed', err);
-        }
-      }
+      setGuestCanComment(res.guestCanComment !== false);
     } catch (error: any) {
       console.error('Failed to fetch comments:', error);
       setCommentsError(error?.message || 'Comments are unavailable right now.');
     }
-  }, [targetId, targetType, normalizeAndStoreUsers]);
+  }, [targetId, targetType]);
 
   useEffect(() => {
     fetchComments();
@@ -967,15 +894,6 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
       setComments((prev) => [...prev, newCommentDoc]);
       rememberLocalComment(newCommentDoc.$id, result.guestToken);
 
-      if (user?.$id) {
-        upsertCommentIdentity(user as unknown as Users);
-        setUserMap((prev) => ({
-          ...prev,
-          [user.$id]: {
-            ...(prev[user.$id] || {}),
-            ...(user as unknown as Users)}}));
-      }
-
       if (!parentId) setNewComment('');
     } catch (error: any) {
       console.error('Failed to add comment:', error);
@@ -1029,29 +947,41 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
 
   if (!targetId) return null;
 
+  const canCompose = Boolean(user) || guestCanComment;
+
   return (
     <Box sx={{ mt: 4 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>Comments ({comments.length})</Typography>
       <Box sx={{ mb: 3 }}>
-        {!user && (
-          <TextField
-            fullWidth
-            size="small"
-            label="Your name (optional)"
-            value={guestName}
-            onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setGuestName(e.target.value.slice(0, 60))}
-            sx={{ mb: 1.5 }}
-          />
+        {!canCompose ? (
+          <Box sx={{ px: 2, py: 1.5, borderRadius: 2, border: '1px solid rgba(255,255,255,0.08)', bgcolor: 'rgba(255,255,255,0.03)' }}>
+            <Typography variant="body2" color="text.secondary">
+              Sign in to comment on this item.
+            </Typography>
+          </Box>
+        ) : (
+          <>
+            {!user && (
+              <TextField
+                fullWidth
+                size="small"
+                label="Your name (optional)"
+                value={guestName}
+                onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setGuestName(e.target.value.slice(0, 60))}
+                sx={{ mb: 1.5 }}
+              />
+            )}
+            <MentionComposer
+              value={newComment}
+              onChange={setNewComment}
+              onSubmit={() => handleAddComment(null)}
+              placeholder="Share your thoughts..."
+              submitLabel={isPosting ? 'Posting…' : 'Post Comment'}
+              minRows={3}
+              disabled={isPosting}
+            />
+          </>
         )}
-        <MentionComposer
-          value={newComment}
-          onChange={setNewComment}
-          onSubmit={() => handleAddComment(null)}
-          placeholder="Share your thoughts..."
-          submitLabel={isPosting ? 'Posting…' : 'Post Comment'}
-          minRows={3}
-          disabled={isPosting}
-        />
       </Box>
       <Divider />
       {commentsError && (
@@ -1067,7 +997,6 @@ export default function CommentsSection({ noteId, resourceId, resourceType, decr
               onReply={(parentId, content) => handleAddComment(parentId, content)}
               onUpdate={handleUpdateComment}
               onDelete={handleDeleteComment}
-              userMap={userMap}
               noteId={targetId}
               decryptionKey={decryptionKey}
             />
