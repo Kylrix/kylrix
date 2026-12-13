@@ -501,6 +501,9 @@ export async function apiBillingStatus(userId: string) {
   }
 }
 
+export type BillingTier = BillingUiTier
+export type BillingStatus = Awaited<ReturnType<typeof apiBillingStatus>>
+
 function collaboratorStatus(row: typeof collaborators.$inferSelect): string {
   if (row.status) return row.status
   return row.accepted ? 'accepted' : 'pending'

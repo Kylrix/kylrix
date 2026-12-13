@@ -38,13 +38,15 @@ import {
 } from '../server/workspaces'
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
+import { getBillingStatus } from '../server/billing'
 
 export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
     const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
     const tokens = user ? await listTokens() : []
     const profile = user ? await getMyProfileDetails() : null
-    return { health, user, tokens, profile }
+    const billing = user ? await getBillingStatus() : null
+    return { health, user, tokens, profile, billing }
   },
   component: SettingsPage,
 })
@@ -55,8 +57,25 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
   { value: 'dark', label: 'Dark', icon: Moon },
 ]
 
+function planSummary(tier: string): string {
+  switch (tier) {
+    case 'CONTRIBUTOR':
+      return 'Contributor thanks: everything is unlocked.'
+    case 'PRO':
+      return 'Everything unlocked for one person.'
+    case 'TEAMS':
+      return 'Shared workspaces for a small team.'
+    case 'ORG':
+      return 'Organization-wide access and controls.'
+    case 'LIFETIME':
+      return 'Lifetime access, no renewal.'
+    default:
+      return 'Free plan. Your data stays yours.'
+  }
+}
+
 function SettingsPage() {
-  const { health, user, tokens, profile } = Route.useLoaderData()
+  const { health, user, tokens, profile, billing } = Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
@@ -87,6 +106,26 @@ function SettingsPage() {
               Control your password and the devices signed in to your account.
             </p>
             <AccountSecurity />
+          </section>
+        )}
+
+        {user && billing && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Plan</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-full border border-[var(--ob-primary)] bg-[var(--ob-chip)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ob-text-strong)]">
+                {billing.tier}
+              </span>
+              <span className="text-[var(--ob-text-muted)]">{planSummary(billing.tier)}</span>
+            </div>
+            {billing.expiresAt && (
+              <p className="mt-1 text-xs text-[var(--ob-text-subtle)]">
+                Active until {new Date(billing.expiresAt).toLocaleDateString()}
+              </p>
+            )}
+            <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">
+              Billing and receipts live on the web account page. Nothing here changes your plan.
+            </p>
           </section>
         )}
 
