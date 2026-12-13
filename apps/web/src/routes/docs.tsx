@@ -105,8 +105,8 @@ function DocsPage() {
             <ul className="list-inside list-disc">
               <li>GET /me</li>
               <li>GET /workspaces</li>
-              <li>GET /ideas · POST /ideas · PATCH /ideas/:id · DELETE /ideas/:id</li>
-              <li>GET /goals · POST /goals · PATCH /goals/:id · DELETE /goals/:id</li>
+              <li>GET /ideas · POST /ideas · GET/PATCH/DELETE /ideas/:id</li>
+              <li>GET /goals · POST /goals · GET/PATCH/DELETE /goals/:id</li>
               <li>GET /events · POST /events</li>
               <li>GET /forms · GET /forms/:id (responses)</li>
               <li>GET /tags · GET /search?q=</li>

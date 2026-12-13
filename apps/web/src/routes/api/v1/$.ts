@@ -5,6 +5,8 @@ import {
   apiCreateEvent,
   apiCreateGoal,
   apiCreateIdea,
+  apiGetGoal,
+  apiGetIdea,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -115,6 +117,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'notes', 'write')
         return json(await apiCreateIdea(auth.userId, await bodyOf(request)), 201)
       }
+      if (id && method === 'GET') {
+        requireScope(auth, 'notes', 'read')
+        return json(await apiGetIdea(auth.userId, id))
+      }
       if (id && method === 'PATCH') {
         requireScope(auth, 'notes', 'write')
         return json(await apiUpdateIdea(auth.userId, id, await bodyOf(request)))
@@ -133,6 +139,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'POST' && !id) {
         requireScope(auth, 'goals', 'write')
         return json(await apiCreateGoal(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && method === 'GET') {
+        requireScope(auth, 'goals', 'read')
+        return json(await apiGetGoal(auth.userId, id))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'goals', 'write')

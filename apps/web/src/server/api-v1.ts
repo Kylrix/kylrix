@@ -166,6 +166,31 @@ export async function apiCreateIdea(userId: string, body: Record<string, unknown
   return { id, title: title || content.trim().split('\n')[0], content, tags, workspaceId, createdAt: now, updatedAt: now }
 }
 
+export async function apiGetIdea(userId: string, id: string) {
+  const scope = await ideaScope(userId)
+  const rows = await db
+    .select()
+    .from(ideas)
+    .where(and(eq(ideas.id, id), scope, eq(ideas.isTrashed, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Idea not found')
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    summary: row.summary,
+    tags: parseTags(row.tags),
+    isPinned: Boolean(row.isPinned),
+    isLocked: Boolean(row.isLocked),
+    isEncrypted: Boolean(row.isEncrypted),
+    isPublic: Boolean(row.isPublished),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
 async function loadWritableIdea(userId: string, id: string) {
   const rows = await db.select().from(ideas).where(eq(ideas.id, id)).limit(1)
   const row = rows.at(0)
@@ -268,6 +293,30 @@ export async function apiCreateGoal(userId: string, body: Record<string, unknown
     })
   }
   return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
+}
+
+export async function apiGetGoal(userId: string, id: string) {
+  const scope = await goalScope(userId)
+  const rows = await db
+    .select()
+    .from(goals)
+    .where(and(eq(goals.id, id), scope, eq(goals.isTrashed, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Goal not found')
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    status: row.status,
+    priority: row.priority ?? 'medium',
+    dueDate: row.dueDate,
+    completedAt: row.completedAt,
+    tags: parseTags(row.tags),
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
 }
 
 async function loadWritableGoal(userId: string, id: string) {
