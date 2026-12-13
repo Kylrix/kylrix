@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   Check,
+  CloudOff,
   Download,
   KeyRound,
   LogOut,
@@ -17,6 +18,7 @@ import { PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
+import { readCache } from '../lib/offline/store'
 import { systemHealth } from '../server/health'
 import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
@@ -54,14 +56,16 @@ export const Route = createFileRoute('/_app/settings')({
       const tokens = user ? await listTokens() : []
       const profile = user ? await getMyProfileDetails() : null
       const billing = user ? await getBillingStatus() : null
-      return { health, user, tokens, profile, billing }
+      return { health, user, tokens, profile, billing, offline: false }
     } catch {
+      const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
         health: { processKeys: 0, hasTursoUrl: false, hasTursoToken: false, workerEnvKeys: 0 },
-        user: null,
+        user: cached[0]?.user ?? null,
         tokens: [],
         profile: null,
         billing: null,
+        offline: true,
       }
     }
   },
@@ -92,13 +96,23 @@ function planSummary(tier: string): string {
 }
 
 function SettingsPage() {
-  const { health, user, tokens, profile, billing } = Route.useLoaderData()
+  const { health, user, tokens, profile, billing, offline } = Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
   return (
     <>
       <PageHeader title="Settings" description="Appearance, workspace, and runtime details." />
+
+      {offline && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>
+            You are offline. Appearance still works; account, workspace, and security changes need a
+            connection.
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-col gap-4">
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
@@ -273,8 +287,6 @@ const TOKEN_SCOPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'objects:read', label: 'Search everything' },
   { value: 'agents:read', label: 'Read agent sessions' },
   { value: 'agents:write', label: 'Write agent sessions' },
-  { value: 'chats:read', label: 'Read chats' },
-  { value: 'chats:write', label: 'Write chats' },
   { value: 'profile:read', label: 'Read profile' },
 ]
 
