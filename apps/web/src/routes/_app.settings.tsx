@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { Check, Download, Monitor, Moon, Sun, Upload, UserPlus, X } from 'lucide-react'
+import {
+  Check,
+  Download,
+  KeyRound,
+  Monitor,
+  Moon,
+  Sun,
+  Upload,
+  UserPlus,
+  X,
+} from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { authClient } from '../lib/auth-client'
@@ -11,6 +21,13 @@ import type { ThemeChoice } from '../lib/theme'
 import { applyTheme, readThemeChoice } from '../lib/theme'
 import type { ImportSummary } from '../server/data-transfer'
 import { exportAccountData, importAccountData } from '../server/data-transfer'
+import type { ActiveSession } from '../server/security'
+import {
+  changeAccountPassword,
+  listActiveSessions,
+  revokeActiveSession,
+  revokeOtherSessions,
+} from '../server/security'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -56,6 +73,16 @@ function SettingsPage() {
             </p>
           )}
         </section>
+
+        {user && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Security</h2>
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+              Control your password and the devices signed in to your account.
+            </p>
+            <AccountSecurity />
+          </section>
+        )}
 
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Workspace</h2>
@@ -464,6 +491,193 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
       )}
 
       {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+    </div>
+  )
+}
+
+function AccountSecurity() {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const [sessions, setSessions] = useState<ActiveSession[] | null>(null)
+  const [sessionsRefresh, setSessionsRefresh] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const rows = await listActiveSessions()
+        if (!cancelled) setSessions(rows)
+      } catch {
+        if (!cancelled) setSessions([])
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [sessionsRefresh])
+
+  const changePassword = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    if (next.length < 8) {
+      setError('New password must be at least 8 characters')
+      return
+    }
+    if (next !== confirm) {
+      setError('New passwords do not match')
+      return
+    }
+    setBusy(true)
+    try {
+      await changeAccountPassword({ data: { currentPassword: current, newPassword: next } })
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+      setNotice('Password updated. Other devices were signed out.')
+      setSessionsRefresh((count) => count + 1)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not change your password')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const revoke = async (sessionId: string) => {
+    setError(null)
+    try {
+      await revokeActiveSession({ data: { sessionId } })
+      setSessionsRefresh((count) => count + 1)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not sign out that device')
+    }
+  }
+
+  const revokeAll = async () => {
+    setError(null)
+    try {
+      await revokeOtherSessions()
+      setSessionsRefresh((count) => count + 1)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not sign out other devices')
+    }
+  }
+
+  const inputClass =
+    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+
+  const otherCount = sessions?.filter((session) => !session.isCurrent).length ?? 0
+
+  return (
+    <div className="mt-4 flex flex-col gap-4">
+      <form onSubmit={(event) => void changePassword(event)} className="flex flex-col gap-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+          <KeyRound size={12} />
+          Password
+        </h3>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <input
+            type="password"
+            value={current}
+            onChange={(event) => {
+              setCurrent(event.target.value)
+              setNotice(null)
+            }}
+            placeholder="Current password"
+            autoComplete="current-password"
+            className={inputClass}
+          />
+          <input
+            type="password"
+            value={next}
+            onChange={(event) => {
+              setNext(event.target.value)
+              setNotice(null)
+            }}
+            placeholder="New password"
+            autoComplete="new-password"
+            className={inputClass}
+          />
+          <input
+            type="password"
+            value={confirm}
+            onChange={(event) => {
+              setConfirm(event.target.value)
+              setNotice(null)
+            }}
+            placeholder="Confirm new password"
+            autoComplete="new-password"
+            className={inputClass}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="submit"
+            disabled={busy || !current || !next || !confirm}
+            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            {busy ? 'Updating…' : 'Update password'}
+          </button>
+          {notice && <span className="text-xs text-[var(--ob-success)]">{notice}</span>}
+        </div>
+      </form>
+
+      <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+            Signed-in devices
+          </h3>
+          {otherCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void revokeAll()}
+              className="text-xs font-medium text-[var(--ob-danger)] transition-opacity hover:opacity-80"
+            >
+              Sign out other devices
+            </button>
+          )}
+        </div>
+        {sessions === null ? (
+          <p className="text-xs text-[var(--ob-text-subtle)]">Loading…</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {sessions.map((session) => (
+              <li
+                key={session.id}
+                className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-[var(--ob-text-strong)]">
+                    {session.userAgent?.split(' ').slice(0, 3).join(' ') || 'Unknown device'}
+                    {session.isCurrent ? ' · this device' : ''}
+                  </p>
+                  <p className="truncate text-xs text-[var(--ob-text-muted)]">
+                    Started {session.createdAt.slice(0, 10)}
+                    {session.ipAddress ? ` · ${session.ipAddress}` : ''}
+                  </p>
+                </div>
+                {!session.isCurrent && (
+                  <button
+                    type="button"
+                    onClick={() => void revoke(session.id)}
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+                  >
+                    Sign out
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+      </div>
     </div>
   )
 }
