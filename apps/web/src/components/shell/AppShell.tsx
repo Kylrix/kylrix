@@ -25,6 +25,15 @@ import { AccountMenu } from './AccountMenu'
 import { ThemeMenu } from './ThemeMenu'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { formatRelativeTime } from '../../lib/format'
+import {
+  applyPendingReads,
+  clearAllNotificationReads,
+  flushPendingNotificationReads,
+  getPendingNotificationReads,
+  queueAllNotificationsRead,
+  queueNotificationRead,
+  settleNotificationRead,
+} from '../../lib/offline/notification-reads'
 import { searchLocalEverything } from '../../lib/offline/quick-search'
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
@@ -164,8 +173,29 @@ export function AppShell({
   const router = useRouter()
 
   useEffect(() => {
-    setNotifList(notifications)
+    const state = { cancelled: false }
+    void getPendingNotificationReads().then((pending) => {
+      if (!state.cancelled) setNotifList(applyPendingReads(notifications, pending))
+    })
+    return () => {
+      state.cancelled = true
+    }
   }, [notifications])
+
+  useEffect(() => {
+    if (!online || !user) return
+    const state = { cancelled: false }
+    void getPendingNotificationReads().then((pending) => {
+      if (state.cancelled) return
+      if (!pending.all && pending.ids.length === 0) return
+      void flushPendingNotificationReads().then(() => {
+        if (!state.cancelled) void router.invalidate()
+      })
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [online, user, router])
 
   useEffect(() => {
     if (!notifOpen) return
@@ -191,14 +221,32 @@ export function AppShell({
       setNotifList((rows) =>
         rows.map((row) => (row.id === item.id ? { ...row, isRead: true } : row)),
       )
-      void markNotificationRead({ data: { id: item.id } }).catch(() => {})
+      void (async () => {
+        await queueNotificationRead(item.id)
+        if (!online) return
+        try {
+          await markNotificationRead({ data: { id: item.id } })
+          await settleNotificationRead(item.id)
+        } catch {
+          // stays queued and flushes on the next reconnect
+        }
+      })()
     }
     if (item.pointer) router.history.push(item.pointer)
   }
 
   const markAllRead = () => {
     setNotifList((rows) => rows.map((row) => ({ ...row, isRead: true })))
-    void markAllNotificationsRead().catch(() => {})
+    void (async () => {
+      await queueAllNotificationsRead()
+      if (!online) return
+      try {
+        await markAllNotificationsRead()
+        await clearAllNotificationReads()
+      } catch {
+        // stays queued and flushes on the next reconnect
+      }
+    })()
   }
 
   const submitSearch = (event: React.FormEvent) => {

@@ -78,6 +78,9 @@ type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 function fingerprint(items: unknown[]): string {
   const first = items[0] as { id?: string; updatedAt?: string } | undefined
   const last = items.at(-1) as { id?: string; updatedAt?: string } | undefined
+  if (first && first.id === undefined && first.updatedAt === undefined) {
+    return JSON.stringify(items)
+  }
   return `${items.length}|${first?.id ?? ''}|${first?.updatedAt ?? ''}|${last?.id ?? ''}|${last?.updatedAt ?? ''}`
 }
 
