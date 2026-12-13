@@ -170,6 +170,7 @@ function TrashPage() {
   }
 
   const canPurge = signedIn && !offline
+  const canRestore = (item: TrashView) => Boolean(item.local) || canPurge
 
   return (
     <>
@@ -229,7 +230,10 @@ function TrashPage() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={busyId === item.id}
+                  disabled={busyId === item.id || !canRestore(item)}
+                  title={
+                    canRestore(item) ? undefined : 'Sign in and reconnect to restore this item'
+                  }
                   onClick={() => void restore(item)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                 >
