@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { workflows } from './db/schema'
@@ -76,3 +76,129 @@ export const listFlows = createServerFn({ method: 'GET' }).handler(async (): Pro
     updatedAt: row.updatedAt,
   }))
 })
+
+
+export type FlowStep = {
+  title: string
+  detail: string
+}
+
+export type FlowDetail = Flow & {
+  steps: FlowStep[]
+  triggers: FlowStep[]
+  isOwner: boolean
+}
+
+function parseSteps(raw: string | null): FlowStep[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((entry, index) => {
+      if (!entry || typeof entry !== 'object') {
+        return { title: String(entry ?? 'Step'), detail: '' }
+      }
+      const record = entry as Record<string, unknown>
+      const title =
+        (typeof record.name === 'string' && record.name) ||
+        (typeof record.title === 'string' && record.title) ||
+        (typeof record.type === 'string' && record.type) ||
+        (typeof record.tool === 'string' && record.tool) ||
+        `Step ${index + 1}`
+      const detail =
+        (typeof record.description === 'string' && record.description) ||
+        (typeof record.prompt === 'string' && record.prompt) ||
+        (typeof record.instruction === 'string' && record.instruction) ||
+        ''
+      return { title, detail }
+    })
+  } catch {
+    return []
+  }
+}
+
+async function loadFlowRow(id: string, userId: string) {
+  const rows = await db
+    .select()
+    .from(workflows)
+    .where(and(or(eq(workflows.id, id), eq(workflows.workflowId, id)), eq(workflows.ownerId, userId)))
+    .limit(1)
+  return rows.at(0) ?? null
+}
+
+export const getFlow = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FlowDetail | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) return null
+    return {
+      id: row.id,
+      workflowId: row.workflowId,
+      name: row.name,
+      description: row.description ?? '',
+      kind: row.flowKind ?? 'automation',
+      isPublic: Boolean(row.isPublic),
+      reviewStatus: row.reviewStatus,
+      stepCount: listLength(row.steps),
+      triggerCount: listLength(row.triggers),
+      installCount: row.installCount ?? 0,
+      version: row.version ?? 1,
+      updatedAt: row.updatedAt,
+      steps: parseSteps(row.steps),
+      triggers: parseSteps(row.triggers),
+      isOwner: true,
+    }
+  })
+
+export const getPublicFlow = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FlowDetail | null> => {
+    const rows = await db
+      .select()
+      .from(workflows)
+      .where(
+        and(
+          or(eq(workflows.id, data.id), eq(workflows.workflowId, data.id)),
+          eq(workflows.isPublic, true),
+        ),
+      )
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+    return {
+      id: row.id,
+      workflowId: row.workflowId,
+      name: row.name,
+      description: row.description ?? '',
+      kind: row.flowKind ?? 'automation',
+      isPublic: true,
+      reviewStatus: row.reviewStatus,
+      stepCount: listLength(row.steps),
+      triggerCount: listLength(row.triggers),
+      installCount: row.installCount ?? 0,
+      version: row.version ?? 1,
+      updatedAt: row.updatedAt,
+      steps: parseSteps(row.steps),
+      triggers: parseSteps(row.triggers),
+      isOwner: false,
+    }
+  })
+
+export const setFlowPublic = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isPublic: boolean }) => ({
+    id: String(input.id),
+    isPublic: input.isPublic === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    await db
+      .update(workflows)
+      .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
+      .where(eq(workflows.id, row.id))
+    return { id: row.id, isPublic: data.isPublic }
+  })

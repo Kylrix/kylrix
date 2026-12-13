@@ -25,6 +25,7 @@ import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as EIdRouteImport } from './routes/e.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
+import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
@@ -33,6 +34,7 @@ import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
 import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
 import { Route as AppEventsIdRouteImport } from './routes/_app.events.$id'
+import { Route as AppFlowsIdRouteImport } from './routes/_app.flows.$id'
 import { Route as AppFormsIndexRouteImport } from './routes/_app.forms.index'
 import { Route as AppFormsIdRouteImport } from './routes/_app.forms.$id'
 import { Route as AppGoalsIndexRouteImport } from './routes/_app.goals.index'
@@ -122,6 +124,11 @@ const FIdRoute = FIdRouteImport.update({
   path: '/f/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FlowIdRoute = FlowIdRouteImport.update({
+  id: '/flow/$id',
+  path: '/flow/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GIdRoute = GIdRouteImport.update({
   id: '/g/$id',
   path: '/g/$id',
@@ -161,6 +168,11 @@ const AppEventsIdRoute = AppEventsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => AppEventsRoute,
+} as any)
+const AppFlowsIdRoute = AppFlowsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppFlowsRoute,
 } as any)
 const AppFormsIndexRoute = AppFormsIndexRouteImport.update({
   id: '/',
@@ -212,7 +224,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRouteWithChildren
-  '/flows': typeof AppFlowsRoute
+  '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRouteWithChildren
   '/inbox': typeof AppInboxRoute
@@ -224,11 +236,13 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
+  '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
+  '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
@@ -244,7 +258,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
-  '/flows': typeof AppFlowsRoute
+  '/flows': typeof AppFlowsRouteWithChildren
   '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
@@ -253,12 +267,14 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
+  '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
   '/': typeof AppIndexRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/events/$id': typeof AppEventsIdRoute
+  '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
@@ -277,7 +293,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/events': typeof AppEventsRouteWithChildren
-  '/_app/flows': typeof AppFlowsRoute
+  '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRouteWithChildren
   '/_app/inbox': typeof AppInboxRoute
@@ -289,12 +305,14 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/e/$id': typeof EIdRoute
   '/f/$id': typeof FIdRoute
+  '/flow/$id': typeof FlowIdRoute
   '/g/$id': typeof GIdRoute
   '/note/$id': typeof NoteIdRoute
   '/_app/': typeof AppIndexRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/events/$id': typeof AppEventsIdRoute
+  '/_app/flows/$id': typeof AppFlowsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
   '/_app/goals/$id': typeof AppGoalsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
@@ -326,11 +344,13 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
+    | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
     | '/agents/$id'
     | '/chats/$id'
     | '/events/$id'
+    | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
     | '/idea/$id'
@@ -355,12 +375,14 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
+    | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
     | '/'
     | '/agents/$id'
     | '/chats/$id'
     | '/events/$id'
+    | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
     | '/idea/$id'
@@ -390,12 +412,14 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/e/$id'
     | '/f/$id'
+    | '/flow/$id'
     | '/g/$id'
     | '/note/$id'
     | '/_app/'
     | '/_app/agents/$id'
     | '/_app/chats/$id'
     | '/_app/events/$id'
+    | '/_app/flows/$id'
     | '/_app/forms/$id'
     | '/_app/goals/$id'
     | '/_app/idea/$id'
@@ -416,6 +440,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   EIdRoute: typeof EIdRoute
   FIdRoute: typeof FIdRoute
+  FlowIdRoute: typeof FlowIdRoute
   GIdRoute: typeof GIdRoute
   NoteIdRoute: typeof NoteIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -536,6 +561,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/flow/$id': {
+      id: '/flow/$id'
+      path: '/flow/$id'
+      fullPath: '/flow/$id'
+      preLoaderRoute: typeof FlowIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/g/$id': {
       id: '/g/$id'
       path: '/g/$id'
@@ -591,6 +623,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/events/$id'
       preLoaderRoute: typeof AppEventsIdRouteImport
       parentRoute: typeof AppEventsRoute
+    }
+    '/_app/flows/$id': {
+      id: '/_app/flows/$id'
+      path: '/$id'
+      fullPath: '/flows/$id'
+      preLoaderRoute: typeof AppFlowsIdRouteImport
+      parentRoute: typeof AppFlowsRoute
     }
     '/_app/forms/': {
       id: '/_app/forms/'
@@ -672,6 +711,18 @@ const AppEventsRouteWithChildren = AppEventsRoute._addFileChildren(
   AppEventsRouteChildren,
 )
 
+interface AppFlowsRouteChildren {
+  AppFlowsIdRoute: typeof AppFlowsIdRoute
+}
+
+const AppFlowsRouteChildren: AppFlowsRouteChildren = {
+  AppFlowsIdRoute: AppFlowsIdRoute,
+}
+
+const AppFlowsRouteWithChildren = AppFlowsRoute._addFileChildren(
+  AppFlowsRouteChildren,
+)
+
 interface AppFormsRouteChildren {
   AppFormsIdRoute: typeof AppFormsIdRoute
   AppFormsIndexRoute: typeof AppFormsIndexRoute
@@ -716,7 +767,7 @@ const AppVaultRouteWithChildren = AppVaultRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppEventsRoute: typeof AppEventsRouteWithChildren
-  AppFlowsRoute: typeof AppFlowsRoute
+  AppFlowsRoute: typeof AppFlowsRouteWithChildren
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
   AppInboxRoute: typeof AppInboxRoute
@@ -735,7 +786,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppEventsRoute: AppEventsRouteWithChildren,
-  AppFlowsRoute: AppFlowsRoute,
+  AppFlowsRoute: AppFlowsRouteWithChildren,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRouteWithChildren,
   AppInboxRoute: AppInboxRoute,
@@ -760,6 +811,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   EIdRoute: EIdRoute,
   FIdRoute: FIdRoute,
+  FlowIdRoute: FlowIdRoute,
   GIdRoute: GIdRoute,
   NoteIdRoute: NoteIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

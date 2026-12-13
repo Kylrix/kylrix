@@ -47,9 +47,11 @@ function FlowsPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {flows.map((flow) => (
-            <article
+            <Link
               key={flow.id}
-              className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+              to="/flows/$id"
+              params={{ id: flow.id }}
+              className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-primary)]/50"
             >
               <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
                 {flow.name || 'Untitled flow'}
@@ -82,7 +84,7 @@ function FlowsPage() {
                   {formatRelativeTime(flow.updatedAt)}
                 </span>
               </div>
-            </article>
+            </Link>
           ))}
         </div>
       )}

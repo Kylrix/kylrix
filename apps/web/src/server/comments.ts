@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { comments, events, goals, ideas, user } from './db/schema'
+import { comments, events, goals, ideas, user, workflows } from './db/schema'
 import { createNotification } from './notifications'
 
 export type NoteComment = {
@@ -26,7 +26,7 @@ async function currentActor(): Promise<{ id: string; name: string } | null> {
 }
 
 async function notifyCommentOwner(
-  resourceType: 'note' | 'goal' | 'event',
+  resourceType: 'note' | 'goal' | 'event' | 'flow',
   resourceId: string,
   actor: { id: string; name: string },
   content: string,
@@ -49,13 +49,21 @@ async function notifyCommentOwner(
                 .where(eq(goals.id, resourceId))
                 .limit(1)
             ).at(0)
-          : (
-              await db
-                .select({ userId: events.creatorId, title: events.title })
-                .from(events)
-                .where(eq(events.id, resourceId))
-                .limit(1)
-            ).at(0)
+          : resourceType === 'event'
+            ? (
+                await db
+                  .select({ userId: events.creatorId, title: events.title })
+                  .from(events)
+                  .where(eq(events.id, resourceId))
+                  .limit(1)
+              ).at(0)
+            : (
+                await db
+                  .select({ userId: workflows.ownerId, title: workflows.name })
+                  .from(workflows)
+                  .where(eq(workflows.id, resourceId))
+                  .limit(1)
+              ).at(0)
     if (!owner) return
     await createNotification({
       userId: owner.userId,
@@ -166,13 +174,25 @@ export const addNoteComment = createServerFn({ method: 'POST' })
     return { id, createdAt: now }
   })
 
-export type CommentTargetType = 'goal' | 'event'
+export type CommentTargetType = 'goal' | 'event' | 'flow'
 
 async function canReadTarget(
   userId: string | null,
   targetType: CommentTargetType,
   targetId: string,
 ): Promise<boolean> {
+  if (targetType === 'flow') {
+    const rows = await db
+      .select({ ownerId: workflows.ownerId, isPublic: workflows.isPublic })
+      .from(workflows)
+      .where(eq(workflows.id, targetId))
+      .limit(1)
+    const flow = rows.at(0)
+    if (!flow) return false
+    if (flow.isPublic) return true
+    return Boolean(userId) && flow.ownerId === userId
+  }
+
   if (targetType === 'event') {
     const rows = await db
       .select({ ownerId: events.creatorId, isPublic: events.isPublic })
@@ -204,7 +224,12 @@ async function canReadTarget(
 
 export const listObjectComments = createServerFn({ method: 'GET' })
   .validator((input: { targetType: string; targetId: string }) => ({
-    targetType: input.targetType === 'event' ? ('event' as const) : ('goal' as const),
+    targetType:
+      input.targetType === 'event'
+        ? ('event' as const)
+        : input.targetType === 'flow'
+          ? ('flow' as const)
+          : ('goal' as const),
     targetId: String(input.targetId),
   }))
   .handler(async ({ data }): Promise<NoteComment[]> => {
@@ -240,7 +265,12 @@ export const listObjectComments = createServerFn({ method: 'GET' })
 
 export const addObjectComment = createServerFn({ method: 'POST' })
   .validator((input: { targetType: string; targetId: string; content?: string }) => ({
-    targetType: input.targetType === 'event' ? ('event' as const) : ('goal' as const),
+    targetType:
+      input.targetType === 'event'
+        ? ('event' as const)
+        : input.targetType === 'flow'
+          ? ('flow' as const)
+          : ('goal' as const),
     targetId: String(input.targetId),
     content: String(input.content ?? '')
       .trim()
