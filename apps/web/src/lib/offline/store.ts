@@ -1,12 +1,14 @@
 export type LocalRecord = { id: string }
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 3
+const DB_VERSION = 4
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
   events: 'id',
   forms: 'id',
+  vault: 'id',
+  totp: 'id',
   cache: 'name',
 }
 

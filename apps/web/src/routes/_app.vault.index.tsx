@@ -1,6 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, Copy, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Check,
+  CloudOff,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -8,8 +20,17 @@ import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { formatRelativeTime } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import { VAULT_ENCRYPTED_FIELDS, sealFields, unsealVaultRow } from '../lib/vault-crypto'
+import { useOnlineTick } from '../lib/offline/online'
+import { readCache, writeCache } from '../lib/offline/store'
+import {
+  deleteLocalVaultItem,
+  listLocalVaultItems,
+  saveLocalVaultItem,
+  vaultFieldsFromRow,
+} from '../lib/offline/vault-store'
+import type { LocalVaultItem } from '../lib/offline/vault-store'
 import { getCurrentSession } from '../server/session'
-import type { VaultSecretRow } from '../server/vault'
+import type { VaultKeychainEntry, VaultSecretRow } from '../server/vault'
 import {
   createVaultSecret,
   deleteVaultSecret,
@@ -25,13 +46,18 @@ export const Route = createFileRoute('/_app/vault/')({
       const [keychain, secrets] = user
         ? await Promise.all([getVaultKeychain(), getVaultSecrets()])
         : [[], []]
-      return { signedIn: Boolean(user), keychain, secrets }
+      return { signedIn: Boolean(user), keychain, secrets, offline: false }
     } catch {
-      return { signedIn: false, keychain: [], secrets: [] }
+      return { signedIn: false, keychain: [], secrets: [], offline: true }
     }
   },
   component: VaultPage,
 })
+
+type VaultView = VaultSecretRow & {
+  localOnly?: boolean
+  pendingKind?: 'create' | 'update' | 'delete'
+}
 
 const TYPE_LABELS: Record<string, string> = {
   login: 'Login',
@@ -125,12 +151,14 @@ function VaultDetail({
   row,
   unsealed,
   mek,
+  offline,
   onDelete,
   onSaved,
 }: {
   row: VaultSecretRow
   unsealed: UnsealedVaultItem
   mek: Uint8Array<ArrayBuffer>
+  offline: boolean
   onDelete: () => void
   onSaved: () => Promise<void>
 }) {
@@ -167,18 +195,35 @@ function VaultDetail({
         mek,
         row.dek,
       )
-      await updateVaultSecret({
-        data: {
-          id: row.id,
-          title: encryptedFields.name ?? draft.name.trim(),
-          fields: {
-            username: encryptedFields.username ?? null,
-            password: encryptedFields.password ?? null,
-            url: encryptedFields.url ?? null,
-            notes: encryptedFields.notes ?? null,
+      const fields = {
+        username: encryptedFields.username ?? null,
+        password: encryptedFields.password ?? null,
+        url: encryptedFields.url ?? null,
+        notes: encryptedFields.notes ?? null,
+      }
+      try {
+        if (offline) throw new Error('offline')
+        await updateVaultSecret({
+          data: {
+            id: row.id,
+            title: encryptedFields.name ?? draft.name.trim(),
+            fields,
           },
-        },
-      })
+        })
+      } catch {
+        const pending: LocalVaultItem = {
+          ...row,
+          name: encryptedFields.name ?? draft.name.trim(),
+          username: fields.username,
+          password: fields.password,
+          url: fields.url,
+          notes: fields.notes,
+          updatedAt: new Date().toISOString(),
+          localOnly: true,
+          pendingKind: 'update',
+        }
+        await saveLocalVaultItem(pending)
+      }
       setEditing(false)
       await onSaved()
     } catch (caught) {
@@ -318,9 +363,11 @@ const NEW_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
 
 function NewVaultItem({
   mek,
+  offline,
   onSaved,
 }: {
   mek: Uint8Array<ArrayBuffer>
+  offline: boolean
   onSaved: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -347,19 +394,50 @@ function NewVaultItem({
         VAULT_ENCRYPTED_FIELDS,
         mek,
       )
-      await createVaultSecret({
-        data: {
-          type,
-          title: encryptedFields.name ?? name.trim(),
-          metadata: JSON.stringify({ itemType: type, dek: wrappedDek }),
-          fields: {
-            username: encryptedFields.username ?? null,
-            password: encryptedFields.password ?? null,
-            url: encryptedFields.url ?? null,
-            notes: encryptedFields.notes ?? null,
+      const metadata = JSON.stringify({ itemType: type, dek: wrappedDek })
+      const fields = {
+        username: encryptedFields.username ?? null,
+        password: encryptedFields.password ?? null,
+        url: encryptedFields.url ?? null,
+        notes: encryptedFields.notes ?? null,
+      }
+      try {
+        if (offline) throw new Error('offline')
+        await createVaultSecret({
+          data: {
+            type,
+            title: encryptedFields.name ?? name.trim(),
+            metadata,
+            fields,
           },
-        },
-      })
+        })
+      } catch {
+        const pending: LocalVaultItem = {
+          id: crypto.randomUUID(),
+          type,
+          itemType: type,
+          storageVersion: 2,
+          workspaceId: null,
+          updatedAt: new Date().toISOString(),
+          name: encryptedFields.name ?? name.trim(),
+          username: fields.username,
+          password: fields.password,
+          url: fields.url,
+          notes: fields.notes,
+          customFields: null,
+          cardNumber: null,
+          cardholderName: null,
+          cardExpiry: null,
+          cardCVV: null,
+          cardPIN: null,
+          dek: wrappedDek,
+          localOnly: true,
+          pendingKind: 'create',
+          pendingType: type,
+          pendingMetadata: metadata,
+        }
+        await saveLocalVaultItem(pending)
+      }
       setName('')
       setUsername('')
       setPassword('')
@@ -463,38 +541,138 @@ function NewVaultItem({
 }
 
 function VaultPage() {
-  const { signedIn, keychain, secrets } = Route.useLoaderData()
+  const { signedIn, keychain, secrets, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const router = useRouter()
   const [mek, setMek] = useState<Uint8Array<ArrayBuffer> | null>(null)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [cachedKeychain, setCachedKeychain] = useState<VaultKeychainEntry[]>([])
+  const [cachedSecrets, setCachedSecrets] = useState<VaultSecretRow[]>([])
+  const [localItems, setLocalItems] = useState<LocalVaultItem[]>([])
+  const syncing = useRef(false)
+  const onlineTick = useOnlineTick()
+
+  const refreshLocal = async () => {
+    setLocalItems(await listLocalVaultItems())
+  }
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void listLocalVaultItems().then((rows) => {
+      if (!state.cancelled) setLocalItems(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (offline || !signedIn) return
+    void writeCache('vault:keychain', keychain)
+    void writeCache('vault:secrets', secrets)
+  }, [offline, signedIn, keychain, secrets])
+
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void Promise.all([
+      readCache<VaultKeychainEntry>('vault:keychain'),
+      readCache<VaultSecretRow>('vault:secrets'),
+    ]).then(([cachedChain, cachedRows]) => {
+      if (state.cancelled) return
+      setCachedKeychain(cachedChain)
+      setCachedSecrets(cachedRows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline])
+
+  useEffect(() => {
+    if (offline || localItems.length === 0 || syncing.current) return
+    syncing.current = true
+    void (async () => {
+      const pushed: string[] = []
+      try {
+        for (const item of localItems) {
+          if (item.pendingKind === 'delete') {
+            await deleteVaultSecret({ data: { id: item.id } })
+          } else if (item.pendingKind === 'update') {
+            await updateVaultSecret({
+              data: { id: item.id, title: item.name, fields: vaultFieldsFromRow(item) },
+            })
+          } else {
+            await createVaultSecret({
+              data: {
+                type: item.pendingType ?? item.type,
+                title: item.name,
+                metadata: item.pendingMetadata ?? null,
+                fields: vaultFieldsFromRow(item),
+              },
+            })
+          }
+          await deleteLocalVaultItem(item.id)
+          pushed.push(item.id)
+        }
+        setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        await router.invalidate()
+      } catch {
+        if (pushed.length > 0) {
+          setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
+        }
+      } finally {
+        syncing.current = false
+      }
+    })()
+  }, [offline, localItems, router, onlineTick])
+
+  const allSecrets = useMemo<VaultView[]>(() => {
+    const source = offline ? cachedSecrets : secrets
+    const localById = new Map(localItems.map((row) => [row.id, row]))
+    const deletedIds = new Set(
+      localItems.filter((row) => row.pendingKind === 'delete').map((row) => row.id),
+    )
+    const seen = new Set<string>()
+    const merged: VaultView[] = []
+    for (const secret of source) {
+      if (deletedIds.has(secret.id)) continue
+      seen.add(secret.id)
+      merged.push(localById.get(secret.id) ?? secret)
+    }
+    for (const item of localItems) {
+      if (seen.has(item.id) || item.pendingKind === 'delete') continue
+      seen.add(item.id)
+      merged.push(item)
+    }
+    return merged
+  }, [offline, cachedSecrets, secrets, localItems])
 
   useEffect(() => {
     if (!mek) {
       setUnsealed({})
       return
     }
-    let cancelled = false
+    const state = { cancelled: false }
     const run = async () => {
       const entries = await Promise.all(
-        secrets.map(async (secret) => {
+        allSecrets.map(async (secret) => {
           const fields = await unsealVaultRow({ ...secret }, mek)
           return [secret.id, fields] as const
         }),
       )
-      if (!cancelled) setUnsealed(Object.fromEntries(entries))
+      if (!state.cancelled) setUnsealed(Object.fromEntries(entries))
     }
     void run()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
-  }, [mek, secrets])
+  }, [mek, allSecrets])
 
   const scoped = useMemo(
-    () => secrets.filter((item) => (active ? item.workspaceId === active.id : !item.workspaceId)),
-    [secrets, active],
+    () => allSecrets.filter((item) => (active ? item.workspaceId === active.id : !item.workspaceId)),
+    [allSecrets, active],
   )
 
   const types = useMemo(() => {
@@ -526,8 +704,29 @@ function VaultPage() {
   }
 
   const removeItem = async (id: string) => {
-    await deleteVaultSecret({ data: { id } })
-    await router.invalidate()
+    const row = allSecrets.find((item) => item.id === id)
+    if (row?.pendingKind === 'create') {
+      await deleteLocalVaultItem(id)
+      setExpandedId(null)
+      await refreshLocal()
+      return
+    }
+    try {
+      if (offline) throw new Error('offline')
+      await deleteVaultSecret({ data: { id } })
+      await router.invalidate()
+    } catch {
+      if (!row) return
+      await saveLocalVaultItem({ ...row, localOnly: true, pendingKind: 'delete' })
+      setExpandedId(null)
+      await refreshLocal()
+    }
+  }
+
+  const chain = offline ? cachedKeychain : keychain
+  const refreshAfterSave = async () => {
+    await refreshLocal()
+    if (!offline) await router.invalidate()
   }
 
   return (
@@ -553,7 +752,20 @@ function VaultPage() {
         }
       />
 
-      {!signedIn ? (
+      {offline && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Showing vault items saved on this device.</span>
+        </div>
+      )}
+
+      {offline && chain.length === 0 && allSecrets.length === 0 ? (
+        <EmptyState
+          icon={<Lock size={22} />}
+          title="Vault not saved on this device"
+          description="Open your vault once while online so it can unlock here next time."
+        />
+      ) : !signedIn && !offline ? (
         <EmptyState
           icon={<Lock size={22} />}
           title="Sign in to see your vault"
@@ -564,8 +776,14 @@ function VaultPage() {
         />
       ) : (
         <>
-          {!unlocked && <VaultUnlock keychain={keychain} onUnlock={setMek} />}
-          {mek && <NewVaultItem mek={mek} onSaved={() => void router.invalidate()} />}
+          {!unlocked && <VaultUnlock keychain={chain} onUnlock={setMek} />}
+          {mek && (
+            <NewVaultItem
+              mek={mek}
+              offline={offline}
+              onSaved={() => void refreshAfterSave()}
+            />
+          )}
 
           {scoped.length === 0 ? (
             <div className="mt-4">
@@ -645,16 +863,20 @@ function VaultPage() {
                         <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
                           {unlocked && fields?.name ? 'Open' : 'Locked'}
                         </span>
+                        {item.localOnly && (
+                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                            {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
+                          </span>
+                        )}
                       </button>
                       {isOpen && fields && mek && (
                         <VaultDetail
                           row={item}
                           unsealed={fields}
                           mek={mek}
+                          offline={offline}
                           onDelete={() => void removeItem(item.id)}
-                          onSaved={async () => {
-                            await router.invalidate()
-                          }}
+                          onSaved={refreshAfterSave}
                         />
                       )}
                       {isOpen && !fields && (
