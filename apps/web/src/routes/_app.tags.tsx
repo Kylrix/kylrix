@@ -1,25 +1,46 @@
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Tag } from 'lucide-react'
+import { CloudOff, Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { readCache, writeCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 import { listTags } from '../server/tags'
+import type { TagSummary } from '../server/tags'
 
 export const Route = createFileRoute('/_app/tags')({
   loader: async () => {
     try {
       const user = await getCurrentSession()
       const tags = user ? await listTags() : []
-      return { signedIn: Boolean(user), tags }
+      return { signedIn: Boolean(user), tags, offline: false }
     } catch {
-      return { signedIn: false, tags: [] }
+      return { signedIn: false, tags: [], offline: true }
     }
   },
   component: TagsPage,
 })
 
 function TagsPage() {
-  const { signedIn, tags } = Route.useLoaderData()
+  const { signedIn, tags, offline } = Route.useLoaderData()
+  const [cachedTags, setCachedTags] = useState<TagSummary[]>([])
+
+  useEffect(() => {
+    if (signedIn && !offline) void writeCache('tags', tags)
+  }, [signedIn, offline, tags])
+
+  useEffect(() => {
+    if (!offline) return
+    const state = { cancelled: false }
+    void readCache<TagSummary>('tags').then((rows) => {
+      if (!state.cancelled) setCachedTags(rows)
+    })
+    return () => {
+      state.cancelled = true
+    }
+  }, [offline])
+
+  const source = offline ? cachedTags : tags
 
   return (
     <>
@@ -28,7 +49,14 @@ function TagsPage() {
         description="Everything you have tagged across ideas and goals."
       />
 
-      {!signedIn ? (
+      {offline && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
+          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <span>You are offline. Showing tags saved on this device.</span>
+        </div>
+      )}
+
+      {!signedIn && !offline ? (
         <EmptyState
           icon={<Tag size={22} />}
           title="Sign in to see your tags"
@@ -37,15 +65,19 @@ function TagsPage() {
             <SignInButton />
           }
         />
-      ) : tags.length === 0 ? (
+      ) : source.length === 0 ? (
         <EmptyState
           icon={<Tag size={22} />}
-          title="No tags yet"
-          description="Add tags to an idea or goal and they will collect here."
+          title={offline ? 'Tags not saved on this device' : 'No tags yet'}
+          description={
+            offline
+              ? 'Open this page once while online so tags can show here next time.'
+              : 'Add tags to an idea or goal and they will collect here.'
+          }
         />
       ) : (
         <ul className="flex flex-wrap gap-2">
-          {tags.map((tag) => (
+          {source.map((tag) => (
             <li key={tag.tag}>
               <Link
                 to="/search"
