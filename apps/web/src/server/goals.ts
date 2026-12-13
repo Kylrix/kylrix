@@ -187,3 +187,91 @@ export const deleteGoal = createServerFn({ method: 'POST' })
 
     return { id: data.id }
   })
+
+export const getGoal = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<Goal | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const rows = await db
+      .select({
+        id: goals.id,
+        title: goals.title,
+        description: goals.description,
+        status: goals.status,
+        priority: goals.priority,
+        dueDate: goals.dueDate,
+        completedAt: goals.completedAt,
+        workspaceId: goals.workspaceId,
+        tags: goals.tags,
+        createdAt: goals.createdAt,
+        updatedAt: goals.updatedAt,
+      })
+      .from(goals)
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId), eq(goals.isTrashed, false)))
+      .limit(1)
+
+    const row = rows.at(0)
+    if (!row) return null
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      status: normalizeStatus(row.status),
+      priority: row.priority ?? 'medium',
+      dueDate: row.dueDate,
+      completedAt: row.completedAt,
+      workspaceId: row.workspaceId,
+      tags: parseTags(row.tags),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  })
+
+export const updateGoal = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      title?: string
+      description?: string
+      priority?: string
+      dueDate?: string | null
+      status?: string
+    }) => ({
+      id: String(input.id),
+      title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
+      description: input.description === undefined ? undefined : String(input.description).slice(0, 20_000),
+      priority:
+        input.priority === undefined
+          ? undefined
+          : ['low', 'medium', 'high'].includes(String(input.priority))
+            ? String(input.priority)
+            : 'medium',
+      dueDate: input.dueDate === undefined ? undefined : input.dueDate ? String(input.dueDate) : null,
+      status: input.status === undefined ? undefined : normalizeStatus(String(input.status)),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a goal')
+
+    const now = new Date().toISOString()
+    const patch: Partial<typeof goals.$inferInsert> = { updatedAt: now }
+    if (data.title !== undefined && data.title) patch.title = data.title
+    if (data.description !== undefined) patch.description = data.description
+    if (data.priority !== undefined) patch.priority = data.priority
+    if (data.dueDate !== undefined) patch.dueDate = data.dueDate
+    if (data.status !== undefined) {
+      patch.status = data.status
+      patch.completedAt = data.status === 'done' ? now : null
+    }
+
+    await db
+      .update(goals)
+      .set(patch)
+      .where(and(eq(goals.id, data.id), eq(goals.userId, userId)))
+
+    return { id: data.id }
+  })

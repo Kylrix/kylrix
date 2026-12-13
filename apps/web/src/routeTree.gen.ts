@@ -29,6 +29,8 @@ import { Route as AppChatsIndexRouteImport } from './routes/_app.chats.index'
 import { Route as AppChatsIdRouteImport } from './routes/_app.chats.$id'
 import { Route as AppFormsIndexRouteImport } from './routes/_app.forms.index'
 import { Route as AppFormsIdRouteImport } from './routes/_app.forms.$id'
+import { Route as AppGoalsIndexRouteImport } from './routes/_app.goals.index'
+import { Route as AppGoalsIdRouteImport } from './routes/_app.goals.$id'
 import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
 import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
@@ -133,6 +135,16 @@ const AppFormsIdRoute = AppFormsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AppFormsRoute,
 } as any)
+const AppGoalsIndexRoute = AppGoalsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppGoalsRoute,
+} as any)
+const AppGoalsIdRoute = AppGoalsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppGoalsRoute,
+} as any)
 const AppIdeaIdRoute = AppIdeaIdRouteImport.update({
   id: '/idea/$id',
   path: '/idea/$id',
@@ -160,7 +172,7 @@ export interface FileRoutesByFullPath {
   '/events': typeof AppEventsRoute
   '/flows': typeof AppFlowsRoute
   '/forms': typeof AppFormsRouteWithChildren
-  '/goals': typeof AppGoalsRoute
+  '/goals': typeof AppGoalsRouteWithChildren
   '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
@@ -171,19 +183,20 @@ export interface FileRoutesByFullPath {
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
+  '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/chats/': typeof AppChatsIndexRoute
   '/forms/': typeof AppFormsIndexRoute
+  '/goals/': typeof AppGoalsIndexRoute
   '/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/events': typeof AppEventsRoute
   '/flows': typeof AppFlowsRoute
-  '/goals': typeof AppGoalsRoute
   '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
@@ -194,12 +207,14 @@ export interface FileRoutesByTo {
   '/agents/$id': typeof AppAgentsIdRoute
   '/chats/$id': typeof AppChatsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
+  '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/agents': typeof AppAgentsIndexRoute
   '/chats': typeof AppChatsIndexRoute
   '/forms': typeof AppFormsIndexRoute
+  '/goals': typeof AppGoalsIndexRoute
   '/vault': typeof AppVaultIndexRoute
 }
 export interface FileRoutesById {
@@ -209,7 +224,7 @@ export interface FileRoutesById {
   '/_app/events': typeof AppEventsRoute
   '/_app/flows': typeof AppFlowsRoute
   '/_app/forms': typeof AppFormsRouteWithChildren
-  '/_app/goals': typeof AppGoalsRoute
+  '/_app/goals': typeof AppGoalsRouteWithChildren
   '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -221,12 +236,14 @@ export interface FileRoutesById {
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/chats/$id': typeof AppChatsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
+  '/_app/goals/$id': typeof AppGoalsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/vault/totp': typeof AppVaultTotpRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/chats/': typeof AppChatsIndexRoute
   '/_app/forms/': typeof AppFormsIndexRoute
+  '/_app/goals/': typeof AppGoalsIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
 }
 export interface FileRouteTypes {
@@ -248,19 +265,20 @@ export interface FileRouteTypes {
     | '/agents/$id'
     | '/chats/$id'
     | '/forms/$id'
+    | '/goals/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
     | '/agents/'
     | '/chats/'
     | '/forms/'
+    | '/goals/'
     | '/vault/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
     | '/events'
     | '/flows'
-    | '/goals'
     | '/inbox'
     | '/search'
     | '/settings'
@@ -271,12 +289,14 @@ export interface FileRouteTypes {
     | '/agents/$id'
     | '/chats/$id'
     | '/forms/$id'
+    | '/goals/$id'
     | '/idea/$id'
     | '/vault/totp'
     | '/api/auth/$'
     | '/agents'
     | '/chats'
     | '/forms'
+    | '/goals'
     | '/vault'
   id:
     | '__root__'
@@ -297,12 +317,14 @@ export interface FileRouteTypes {
     | '/_app/agents/$id'
     | '/_app/chats/$id'
     | '/_app/forms/$id'
+    | '/_app/goals/$id'
     | '/_app/idea/$id'
     | '/_app/vault/totp'
     | '/api/auth/$'
     | '/_app/agents/'
     | '/_app/chats/'
     | '/_app/forms/'
+    | '/_app/goals/'
     | '/_app/vault/'
   fileRoutesById: FileRoutesById
 }
@@ -456,6 +478,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFormsIdRouteImport
       parentRoute: typeof AppFormsRoute
     }
+    '/_app/goals/': {
+      id: '/_app/goals/'
+      path: '/'
+      fullPath: '/goals/'
+      preLoaderRoute: typeof AppGoalsIndexRouteImport
+      parentRoute: typeof AppGoalsRoute
+    }
+    '/_app/goals/$id': {
+      id: '/_app/goals/$id'
+      path: '/$id'
+      fullPath: '/goals/$id'
+      preLoaderRoute: typeof AppGoalsIdRouteImport
+      parentRoute: typeof AppGoalsRoute
+    }
     '/_app/idea/$id': {
       id: '/_app/idea/$id'
       path: '/idea/$id'
@@ -501,6 +537,20 @@ const AppFormsRouteWithChildren = AppFormsRoute._addFileChildren(
   AppFormsRouteChildren,
 )
 
+interface AppGoalsRouteChildren {
+  AppGoalsIdRoute: typeof AppGoalsIdRoute
+  AppGoalsIndexRoute: typeof AppGoalsIndexRoute
+}
+
+const AppGoalsRouteChildren: AppGoalsRouteChildren = {
+  AppGoalsIdRoute: AppGoalsIdRoute,
+  AppGoalsIndexRoute: AppGoalsIndexRoute,
+}
+
+const AppGoalsRouteWithChildren = AppGoalsRoute._addFileChildren(
+  AppGoalsRouteChildren,
+)
+
 interface AppVaultRouteChildren {
   AppVaultTotpRoute: typeof AppVaultTotpRoute
   AppVaultIndexRoute: typeof AppVaultIndexRoute
@@ -519,7 +569,7 @@ interface AppRouteChildren {
   AppEventsRoute: typeof AppEventsRoute
   AppFlowsRoute: typeof AppFlowsRoute
   AppFormsRoute: typeof AppFormsRouteWithChildren
-  AppGoalsRoute: typeof AppGoalsRoute
+  AppGoalsRoute: typeof AppGoalsRouteWithChildren
   AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -537,7 +587,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppEventsRoute: AppEventsRoute,
   AppFlowsRoute: AppFlowsRoute,
   AppFormsRoute: AppFormsRouteWithChildren,
-  AppGoalsRoute: AppGoalsRoute,
+  AppGoalsRoute: AppGoalsRouteWithChildren,
   AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,

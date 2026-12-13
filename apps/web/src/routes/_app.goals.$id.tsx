@@ -1,0 +1,241 @@
+import { useEffect, useState } from 'react'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { ArrowLeft, Target, Trash2 } from 'lucide-react'
+import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { formatDateLabel } from '../lib/format'
+import type { GoalStatus } from '../server/goals'
+import { deleteGoal, getGoal, updateGoal } from '../server/goals'
+import { getCurrentSession } from '../server/session'
+
+const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
+  { value: 'todo', label: 'To do' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'done', label: 'Done' },
+  { value: 'blocked', label: 'Blocked' },
+]
+
+const PRIORITIES = ['low', 'medium', 'high'] as const
+
+export const Route = createFileRoute('/_app/goals/$id')({
+  loader: async ({ params }) => {
+    const user = await getCurrentSession()
+    const goal = user ? await getGoal({ data: { id: params.id } }) : null
+    return { signedIn: Boolean(user), goal }
+  },
+  component: GoalDetailPage,
+})
+
+function GoalDetailPage() {
+  const { signedIn, goal } = Route.useLoaderData()
+  const { id } = Route.useParams()
+  const router = useRouter()
+  const navigate = useNavigate()
+
+  const [title, setTitle] = useState(goal?.title ?? '')
+  const [description, setDescription] = useState(goal?.description ?? '')
+  const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'todo')
+  const [priority, setPriority] = useState(goal?.priority ?? 'medium')
+  const [dueDate, setDueDate] = useState(goal?.dueDate?.slice(0, 10) ?? '')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTitle(goal?.title ?? '')
+    setDescription(goal?.description ?? '')
+    setStatus(goal?.status ?? 'todo')
+    setPriority(goal?.priority ?? 'medium')
+    setDueDate(goal?.dueDate?.slice(0, 10) ?? '')
+  }, [goal?.id, goal?.title, goal?.description, goal?.status, goal?.priority, goal?.dueDate])
+
+  if (!signedIn) {
+    return (
+      <EmptyState
+        icon={<Target size={22} />}
+        title="Sign in to open this goal"
+        description="Goals are tied to your account."
+        action={
+          <Link
+            to="/sign-in"
+            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+          >
+            Sign in
+          </Link>
+        }
+      />
+    )
+  }
+
+  if (!goal) {
+    return (
+      <>
+        <PageHeader title="Goal not found" description="It may have been moved to trash." />
+        <Link
+          to="/goals"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+        >
+          <ArrowLeft size={14} />
+          Back to goals
+        </Link>
+      </>
+    )
+  }
+
+  const save = async () => {
+    if (busy || !title.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await updateGoal({
+        data: {
+          id,
+          title,
+          description,
+          status,
+          priority,
+          dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
+        },
+      })
+      await router.invalidate()
+      setSaved(true)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the goal')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    try {
+      await deleteGoal({ data: { id } })
+      await router.invalidate()
+      await navigate({ to: '/goals' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const selectClass =
+    'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link
+          to="/goals"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text)]"
+        >
+          <ArrowLeft size={15} />
+          Goals
+        </Link>
+        <button
+          type="button"
+          onClick={() => void remove()}
+          disabled={busy}
+          aria-label="Move goal to trash"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+
+      <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
+        <input
+          value={title}
+          onChange={(event) => {
+            setTitle(event.target.value)
+            setSaved(false)
+          }}
+          placeholder="Goal title"
+          maxLength={206}
+          className="w-full bg-transparent text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+        />
+        <textarea
+          value={description}
+          onChange={(event) => {
+            setDescription(event.target.value)
+            setSaved(false)
+          }}
+          placeholder="What does done look like?"
+          rows={6}
+          className="mt-4 min-h-[140px] w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+        />
+
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            Status
+            <select
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value as GoalStatus)
+                setSaved(false)
+              }}
+              className={selectClass}
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            Priority
+            <select
+              value={priority}
+              onChange={(event) => {
+                setPriority(event.target.value)
+                setSaved(false)
+              }}
+              className={`${selectClass} capitalize`}
+            >
+              {PRIORITIES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            Due date
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(event) => {
+                setDueDate(event.target.value)
+                setSaved(false)
+              }}
+              className={selectClass}
+            />
+          </label>
+        </div>
+
+        {error && (
+          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
+          <span className="text-[11px] text-[var(--ob-text-subtle)]">
+            {goal.completedAt
+              ? `Completed ${formatDateLabel(goal.completedAt)}`
+              : 'Not completed yet'}
+          </span>
+          <div className="flex items-center gap-2">
+            {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={busy || !title.trim()}
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
