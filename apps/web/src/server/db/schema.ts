@@ -110,6 +110,41 @@ export const totpSecrets = sqliteTable(
   (table) => [index('totp_user_idx').on(table.userId)],
 )
 
+export const forms = sqliteTable(
+  'forms',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    description: text('description').default(''),
+    schemaJson: text('schema_json'),
+    fields: text('fields'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isPublished: integer('is_published', { mode: 'boolean' }).default(false),
+    isClosed: integer('is_closed', { mode: 'boolean' }).default(false),
+    isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
+    workspaceId: text('workspace_id'),
+    status: text('status'),
+    metadata: text('metadata'),
+    isTrash: integer('is_trash', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('forms_user_updated_idx').on(table.userId, table.updatedAt)],
+)
+
+export const formResponses = sqliteTable(
+  'form_responses',
+  {
+    id: text('id').primaryKey(),
+    formId: text('form_id').notNull(),
+    respondentId: text('respondent_id'),
+    dataJson: text('data_json'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('form_responses_form_idx').on(table.formId)],
+)
+
 export const goals = sqliteTable(
   'goals',
   {
