@@ -1,14 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, FileSpreadsheet, FileText, Search, Target, Workflow } from 'lucide-react'
+import {
+  Bot,
+  CalendarDays,
+  FileSpreadsheet,
+  FileText,
+  Search,
+  Target,
+  Workflow,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { listLocalEvents } from '../lib/offline/event-store'
+import { listLocalFlows } from '../lib/offline/flow-store'
 import { listLocalForms } from '../lib/offline/form-store'
 import { listLocalGoals } from '../lib/offline/goal-store'
 import { listLocalIdeas } from '../lib/offline/idea-store'
 import { readCache } from '../lib/offline/store'
+import type { AgentSession } from '../server/agents'
+import type { Flow } from '../server/flows'
 import { searchAll } from '../server/search'
 import type { SearchHit } from '../server/search'
 import { getCurrentSession } from '../server/session'
@@ -19,6 +30,7 @@ const KIND_META = {
   event: { label: 'Event', icon: CalendarDays, to: '/events/$id' },
   form: { label: 'Form', icon: FileSpreadsheet, to: '/forms/$id' },
   flow: { label: 'Flow', icon: Workflow, to: '/flows/$id' },
+  agent_session: { label: 'Session', icon: Bot, to: '/agents/$id' },
 } as const
 
 export const Route = createFileRoute('/_app/search')({
@@ -39,7 +51,15 @@ export const Route = createFileRoute('/_app/search')({
   component: SearchPage,
 })
 
-type HitView = SearchHit & { localOnly?: boolean; cachedOnly?: boolean }
+type LocalHit = {
+  kind: 'agent_session'
+  id: string
+  title: string
+  snippet: string
+  updatedAt: string
+}
+
+type HitView = (SearchHit | LocalHit) & { localOnly?: boolean; cachedOnly?: boolean }
 
 type SearchSource = {
   id: string
@@ -75,17 +95,31 @@ function SearchPage() {
     }
     const state = { cancelled: false }
     void (async () => {
-      const [ideas, goals, events, forms, cachedIdeas, cachedGoals, cachedEvents, cachedForms] =
-        await Promise.all([
-          listLocalIdeas(),
-          listLocalGoals(),
-          listLocalEvents(),
-          listLocalForms(),
-          offline ? readCache<SearchSource>('ideas') : Promise.resolve([]),
-          offline ? readCache<SearchSource>('goals') : Promise.resolve([]),
-          offline ? readCache<SearchSource>('events') : Promise.resolve([]),
-          offline ? readCache<SearchSource>('forms') : Promise.resolve([]),
-        ])
+      const [
+        ideas,
+        goals,
+        events,
+        forms,
+        flows,
+        cachedIdeas,
+        cachedGoals,
+        cachedEvents,
+        cachedForms,
+        cachedFlows,
+        cachedSessions,
+      ] = await Promise.all([
+        listLocalIdeas(),
+        listLocalGoals(),
+        listLocalEvents(),
+        listLocalForms(),
+        listLocalFlows(),
+        offline ? readCache<SearchSource>('ideas') : Promise.resolve([]),
+        offline ? readCache<SearchSource>('goals') : Promise.resolve([]),
+        offline ? readCache<SearchSource>('events') : Promise.resolve([]),
+        offline ? readCache<SearchSource>('forms') : Promise.resolve([]),
+        offline ? readCache<Flow>('flows') : Promise.resolve([]),
+        offline ? readCache<AgentSession>('agent-sessions') : Promise.resolve([]),
+      ])
       if (state.cancelled) return
       const found: HitView[] = []
       for (const idea of ideas) {
@@ -132,6 +166,18 @@ function SearchPage() {
             title: form.title || 'Untitled form',
             snippet: snippetOf(form.description, query),
             updatedAt: form.updatedAt,
+            localOnly: true,
+          })
+        }
+      }
+      for (const flow of flows) {
+        if (matches(query, flow.name, flow.description)) {
+          found.push({
+            kind: 'flow',
+            id: flow.id,
+            title: flow.name || 'Untitled flow',
+            snippet: snippetOf(flow.description, query),
+            updatedAt: flow.updatedAt,
             localOnly: true,
           })
         }
@@ -184,6 +230,30 @@ function SearchPage() {
           })
         }
       }
+      for (const flow of cachedFlows) {
+        if (matches(query, flow.name, flow.description)) {
+          found.push({
+            kind: 'flow',
+            id: flow.id,
+            title: flow.name || 'Untitled flow',
+            snippet: snippetOf(flow.description, query),
+            updatedAt: flow.updatedAt ?? '',
+            cachedOnly: true,
+          })
+        }
+      }
+      for (const session of cachedSessions) {
+        if (matches(query, session.title, session.harness)) {
+          found.push({
+            kind: 'agent_session',
+            id: session.id,
+            title: session.title || 'Untitled session',
+            snippet: snippetOf(session.harness, query),
+            updatedAt: session.updatedAt ?? '',
+            cachedOnly: true,
+          })
+        }
+      }
       setLocalHits(found)
     })()
     return () => {
@@ -200,7 +270,7 @@ function SearchPage() {
     <>
       <PageHeader
         title={query ? `Results for “${query}”` : 'Search'}
-        description="Find ideas, goals, events, and forms on this device or in your account."
+        description="Find ideas, goals, events, forms, flows, and sessions on this device or in your account."
       />
 
       {!signedIn && (
