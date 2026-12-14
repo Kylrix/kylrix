@@ -48,6 +48,7 @@ import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
 import { parseFields } from './forms'
 import { createTokenForUser, PAT_SCOPES } from './pats'
+import { syncGoalReminder } from './reminders'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import {
   deriveMekFromMasterPassword,
@@ -1200,6 +1201,7 @@ export async function apiCreateGoal(userId: string, body: Record<string, unknown
       createdAt: now,
     })
   }
+  await syncGoalReminder(userId, id)
   return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
 }
 
@@ -1260,6 +1262,7 @@ export async function apiUpdateGoal(userId: string, id: string, body: Record<str
     patch.tags = JSON.stringify(tags)
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
+  await syncGoalReminder(userId, id)
   return { id, updatedAt: now }
 }
 
@@ -1269,6 +1272,7 @@ export async function apiDeleteGoal(userId: string, id: string) {
     .update(goals)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(goals.id, id))
+  await syncGoalReminder(userId, id)
   return { id, trashed: true, success: true }
 }
 

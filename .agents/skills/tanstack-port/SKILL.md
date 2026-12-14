@@ -205,6 +205,13 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   expressible as `resource:read/write`).
 - `flow.run` jobs call `runServerFlow(..., surface:'api', trigger:'schedule')`,
   so the flow must be installed, enabled, and allowed on the `api` surface.
+- Goal deadlines auto-schedule through `server/reminders.ts`
+  (`syncGoalReminder`), called from both web server functions and
+  `api-v1` goal create/update/delete. Future due dates get one `notify.user`
+  job at `dueDate - 10m`; done/trashed/overdue goals cancel it. The job id,
+  due ms, title and run-at live in `goals.metadata`
+  (`reminderJobId`/`reminderDueMs`/`reminderTitle`/`reminderRunAt`), and
+  unchanged deadline+title is a no-op so autosaves never churn jobs.
 
 ## Schema
 

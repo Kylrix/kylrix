@@ -215,6 +215,8 @@ export const createGoal = createServerFn({ method: 'POST' })
       }
     }
 
+    await syncGoalReminder(userId, id)
+
     return {
       id,
       title: data.title,
@@ -272,6 +274,8 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
       })
       .where(eq(goals.id, data.id))
 
+    await syncGoalReminder(userId, data.id)
+
     return { id: data.id, status: data.status }
   })
 
@@ -295,6 +299,8 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .update(goals)
       .set({ isTrashed: true, updatedAt: new Date().toISOString() })
       .where(eq(goals.id, data.id))
+
+    await syncGoalReminder(userId, data.id)
 
     return { id: data.id }
   })
@@ -408,6 +414,8 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .update(goals)
       .set(patch)
       .where(eq(goals.id, data.id))
+
+    await syncGoalReminder(userId, data.id)
 
     return { id: data.id }
   })
