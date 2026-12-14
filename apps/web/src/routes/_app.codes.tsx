@@ -46,6 +46,7 @@ import {
   LOCAL_FIRST_TTL_MS,
   readVaultTotpCache,
   resolveCachedShelfUserId,
+  vaultItemMatchesScope,
   vaultTotpCacheKey,
   vaultTotpFallbackKey,
   writeVaultTotpCache,
@@ -379,7 +380,8 @@ function TotpPage() {
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
   const [creating, setCreating] = useState(false)
-  const cacheKey = userId ? vaultTotpCacheKey(userId, null) : '__totp_empty__'
+  const activeScope = active?.id ?? null
+  const cacheKey = userId ? vaultTotpCacheKey(userId, activeScope) : '__totp_empty__'
   const fallbackKey = userId ? vaultTotpFallbackKey(userId) : undefined
   const cachedItems = useCachedRows<TotpSecretRow>(cacheKey, fallbackKey)
   const { rows: localItems } = useLocalRows<LocalTotpItem>('totp')
@@ -428,7 +430,7 @@ function TotpPage() {
     if (!signedIn || !userId || offline) return
     let cancelled = false
     const run = async () => {
-      const cache = await readVaultTotpCache(userId).catch(() => null)
+      const cache = await readVaultTotpCache(userId, activeScope).catch(() => null)
       const savedAt = cache?.savedAt ? Date.parse(cache.savedAt) : 0
       const fresh =
         Boolean(cache && cache.items.length > 0) &&
@@ -444,7 +446,7 @@ function TotpPage() {
         const rows = await getTotpSecrets()
         if (cancelled) return
         setItems(rows)
-        await writeVaultTotpCache(userId, rows)
+        await writeVaultTotpCache(userId, activeScope, rows)
       } catch {
         if (!cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
@@ -455,7 +457,7 @@ function TotpPage() {
     return () => {
       cancelled = true
     }
-  }, [signedIn, userId, offline, revalidateTick])
+  }, [signedIn, userId, activeScope, offline, revalidateTick])
 
   useEffect(() => {
     if (!signedIn || offline || mek) return
@@ -471,6 +473,11 @@ function TotpPage() {
   const allItems = useMemo<TotpView[]>(() => {
     return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems)
   }, [cachedItems, items, localItems])
+
+  const scopedItems = useMemo(
+    () => allItems.filter((item) => vaultItemMatchesScope(item, activeScope)),
+    [allItems, activeScope],
+  )
 
   useEffect(() => {
     if (!mek) {
@@ -640,8 +647,8 @@ function TotpPage() {
   }
 
   const codes = useMemo(
-    () => allItems.map((item) => ({ item, fields: unsealed[item.id] })),
-    [allItems, unsealed],
+    () => scopedItems.map((item) => ({ item, fields: unsealed[item.id] })),
+    [scopedItems, unsealed],
   )
 
   return (
@@ -666,11 +673,6 @@ function TotpPage() {
           ) : undefined
         }
       />
-
-      {active && (
-        <p className="mb-4 text-xs text-[var(--ob-text-subtle)]">
-          Authenticators are personal and not shared into workspaces.        </p>
-      )}
 
       {offline && (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
@@ -713,11 +715,17 @@ function TotpPage() {
             offline={offline}
             onSaved={() => setCreating(false)}
           />
-          {allItems.length === 0 ? (
+          {scopedItems.length === 0 ? (
             <EmptyState
               icon={<ShieldCheck size={22} />}
-              title="No authenticators yet"
-              description="Authenticator entries you add will appear here with live codes."
+              title={
+                allItems.length > 0 ? 'No auth codes in this workspace' : 'No authenticators yet'
+              }
+              description={
+                allItems.length > 0
+                  ? 'Switch back to Personal or another workspace to see your other auth codes.'
+                  : 'Authenticator entries you add will appear here with live codes.'
+              }
             />
           ) : (
             <ul className="flex max-w-3xl flex-col gap-3.5">

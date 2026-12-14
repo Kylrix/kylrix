@@ -28,6 +28,8 @@ export type TotpSecretRow = {
   digits: number
   period: number
   workspaceId: string | null
+  workspaceIds?: string[]
+  isWorkspace?: boolean
   metadata: string | null
   isPublic?: boolean
   isGuest?: boolean
@@ -143,6 +145,29 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
+    const wsIds = await myWorkspaceIds(userId)
+    const joinedRows =
+      wsIds.length > 0
+        ? await db
+            .select({
+              entityId: workspaceObjects.entityId,
+              workspaceId: workspaceObjects.workspaceId,
+            })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.workspaceId, wsIds),
+                eq(workspaceObjects.entityKind, 'totp'),
+              ),
+            )
+        : []
+    const membership = new Map<string, Set<string>>()
+    for (const link of joinedRows) {
+      const set = membership.get(link.entityId) ?? new Set<string>()
+      set.add(link.workspaceId)
+      membership.set(link.entityId, set)
+    }
+
     const rows = await db
       .select()
       .from(totpSecrets)
@@ -154,6 +179,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
       const meta = parseMetadata(row.metadata)
       const digits = Number(meta.digits)
       const period = Number(meta.period)
+      const workspaceIds = Array.from(membership.get(row.id) ?? [])
       return {
         id: row.id,
         createdAt: row.createdAt,
@@ -167,7 +193,9 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
           typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
         digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
         period: Number.isFinite(period) && period > 0 ? period : 30,
-        workspaceId: null,
+        workspaceId: workspaceIds[0] ?? null,
+        workspaceIds,
+        isWorkspace: workspaceIds.length > 0,
         metadata: row.metadata ?? null,
         isPublic: meta.isPublic === true,
         isGuest: meta.isGuest === true,
@@ -807,6 +835,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       account: string
       encryptedSecret: string
       metadata?: string | Record<string, unknown> | null
+      workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       account: String(input.account).trim().slice(0, 200),
@@ -815,6 +844,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         input.metadata !== undefined && input.metadata !== null
           ? metadataStringify(normalizeMetadataInput(input.metadata))
           : null,
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {
@@ -822,6 +852,10 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to save an authenticator')
     if (!data.account) throw new Error('Give the authenticator an account name')
     if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
+    const workspaceId = data.workspaceId
+    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new Error('You cannot write to this workspace')
+    }
 
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
@@ -839,6 +873,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         const previousMeta = parseMetadata(existing.metadata)
         const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
         const mergedMeta = { ...previousMeta, ...incomingMeta }
+        if (workspaceId) mergedMeta.isWorkspace = true
         await db
           .update(totpSecrets)
           .set({
@@ -847,10 +882,14 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
             metadata: metadataStringify(mergedMeta),
           })
           .where(eq(totpSecrets.id, id))
+        if (workspaceId) {
+          await attachWorkspaceObject(workspaceId, 'totp', id, userId)
+        }
         return { id }
       }
     }
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
+    if (workspaceId) incomingMeta.isWorkspace = true
     await db.insert(totpSecrets).values({
       id,
       userId,
@@ -860,6 +899,9 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
       createdAt: now,
     })
+    if (workspaceId) {
+      await attachWorkspaceObject(workspaceId, 'totp', id, userId)
+    }
 
     return { id }
   })
@@ -871,6 +913,7 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       account?: string
       encryptedSecret?: string
       metadata?: string | Record<string, unknown> | null
+      workspaceId?: string | null
     }) => ({
       id: String(input.id),
       account:
@@ -881,6 +924,7 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
         input.metadata !== undefined && input.metadata !== null
           ? metadataStringify(normalizeMetadataInput(input.metadata))
           : null,
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {
@@ -895,18 +939,25 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     if (data.encryptedSecret !== undefined && !data.encryptedSecret) {
       throw new Error('Missing encrypted secret')
     }
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You cannot write to this workspace')
+    }
 
     const previous = parseMetadata(existing.metadata)
     const incoming = data.metadata ? parseMetadata(data.metadata) : null
-    const merged = incoming ? { ...previous, ...incoming } : previous
+    const merged = incoming ? { ...previous, ...incoming } : { ...previous }
+    if (data.workspaceId) merged.isWorkspace = true
 
     const patch: Record<string, unknown> = {}
     if (data.account !== undefined) patch.account = data.account
     if (data.encryptedSecret !== undefined) patch.encryptedSecret = data.encryptedSecret
-    if (incoming) patch.metadata = metadataStringify(merged)
+    if (incoming || data.workspaceId) patch.metadata = metadataStringify(merged)
 
     if (Object.keys(patch).length > 0) {
       await db.update(totpSecrets).set(patch).where(eq(totpSecrets.id, data.id))
+    }
+    if (data.workspaceId) {
+      await attachWorkspaceObject(data.workspaceId, 'totp', data.id, userId)
     }
     return { id: data.id }
   })
@@ -923,6 +974,14 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
     await db
       .delete(totpSecrets)
       .where(eq(totpSecrets.id, data.id))
+    await db
+      .delete(workspaceObjects)
+      .where(
+        and(
+          eq(workspaceObjects.entityKind, 'totp'),
+          eq(workspaceObjects.entityId, data.id),
+        ),
+      )
 
     return { id: data.id }
   })

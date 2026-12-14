@@ -137,30 +137,24 @@ export async function writeVaultSecretsCache(
 
 export async function readVaultTotpCache(
   userId: string,
+  scope?: string | null,
 ): Promise<ScopedCacheRead<TotpSecretRow>> {
   if (!userId) return { items: [], savedAt: null, fromFallback: false }
-  const scoped = await readCacheEntry<TotpSecretRow>(vaultTotpCacheKey(userId, null))
-  if (scoped && scoped.items.length > 0) {
-    return { items: scoped.items, savedAt: scoped.savedAt, fromFallback: false }
-  }
-  const fallback = await readCacheEntry<TotpSecretRow>(vaultTotpFallbackKey(userId))
-  if (fallback && fallback.items.length > 0) {
-    return { items: fallback.items, savedAt: fallback.savedAt, fromFallback: true }
-  }
-  return {
-    items: scoped?.items ?? [],
-    savedAt: scoped?.savedAt ?? fallback?.savedAt ?? null,
-    fromFallback: false,
-  }
+  return readScopedCache<TotpSecretRow>(
+    vaultTotpCacheKey(userId, scope),
+    vaultTotpFallbackKey(userId),
+    scope,
+  )
 }
 
 export async function writeVaultTotpCache(
   userId: string,
+  scope: string | null | undefined,
   rows: TotpSecretRow[],
 ): Promise<TotpSecretRow[]> {
   if (!userId) return []
   const all = sortTotpRows(dedupeById(rows))
-  const scopedKey = vaultTotpCacheKey(userId, null)
+  const scopedKey = vaultTotpCacheKey(userId, scope)
   const fallbackKey = vaultTotpFallbackKey(userId)
   const existingScoped = await readCacheEntry<TotpSecretRow>(scopedKey).catch(() => null)
   const existingFallback = await readCacheEntry<TotpSecretRow>(fallbackKey).catch(() => null)
@@ -170,11 +164,12 @@ export async function writeVaultTotpCache(
   ) {
     return existingScoped?.items ?? []
   }
-  await writeCache(scopedKey, all)
+  const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
+  await writeCache(scopedKey, scoped)
   if (all.length > 0 || !existingFallback?.items.length) {
     await writeCache(fallbackKey, all)
   }
-  return all
+  return scoped
 }
 
 export async function resolveCachedShelfUserId(): Promise<string | null> {
@@ -251,14 +246,20 @@ export async function removeVaultCacheRow(id: string, userIdHint?: string | null
 }
 
 async function upsertTotpCacheRow(userId: string, row: TotpSecretRow): Promise<void> {
-  const scopedKey = vaultTotpCacheKey(userId, null)
   const fallbackKey = vaultTotpFallbackKey(userId)
-  for (const key of new Set([scopedKey, fallbackKey])) {
+  const existingFallback = await readCache<TotpSecretRow>(fallbackKey).catch(() => [])
+  await writeCache(
+    fallbackKey,
+    sortTotpRows(dedupeById(existingFallback.filter((item) => item.id !== row.id).concat(row))),
+  )
+  const keys = await listCacheKeys(`${TOTP_CACHE_PREFIX}${userId}_`)
+  for (const key of keys) {
+    const scope = parseScopedKey(key, TOTP_CACHE_PREFIX, userId)
+    if (scope === null) continue
     const existing = await readCache<TotpSecretRow>(key).catch(() => [])
-    await writeCache(
-      key,
-      sortTotpRows(dedupeById(existing.filter((item) => item.id !== row.id).concat(row))),
-    )
+    const filtered = existing.filter((item) => item.id !== row.id)
+    if (vaultItemMatchesScope(row, scope)) filtered.push(row)
+    await writeCache(key, sortTotpRows(filtered))
   }
 }
 
@@ -277,7 +278,16 @@ export async function removeVaultTotpCacheRow(
 ): Promise<void> {
   const userId = userIdHint || (await resolveCachedShelfUserId())
   if (!userId) return
-  for (const key of new Set([vaultTotpCacheKey(userId, null), vaultTotpFallbackKey(userId)])) {
+  const fallbackKey = vaultTotpFallbackKey(userId)
+  const fallback = await readCache<TotpSecretRow>(fallbackKey).catch(() => [])
+  if (fallback.some((row) => row.id === id)) {
+    await writeCache(
+      fallbackKey,
+      fallback.filter((row) => row.id !== id),
+    )
+  }
+  const keys = await listCacheKeys(`${TOTP_CACHE_PREFIX}${userId}_`)
+  for (const key of keys) {
     const existing = await readCache<TotpSecretRow>(key).catch(() => [])
     if (!existing.some((row) => row.id === id)) continue
     await writeCache(

@@ -504,6 +504,7 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
         account,
         encryptedSecret: row.encryptedSecret,
         metadata,
+        workspaceId: row.workspaceId ?? null,
       },
     })
     if (row.shareChanged || row.isPublic) {
@@ -517,6 +518,7 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
       account,
       encryptedSecret: row.encryptedSecret,
       metadata,
+      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
     },
   })
   if (row.shareChanged) {

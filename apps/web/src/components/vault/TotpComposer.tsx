@@ -14,6 +14,7 @@ import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { useWorkspace } from '../workspace/WorkspaceProvider'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 
@@ -27,6 +28,7 @@ function TotpComposerContent({
   onSaved?: () => void
 }) {
   const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { active } = useWorkspace()
   const [issuer, setIssuer] = useState('')
   const [accountName, setAccountName] = useState('')
   const [secret, setSecret] = useState('')
@@ -124,6 +126,7 @@ function TotpComposerContent({
         algorithm: algorithmNorm,
         digits: digitsNum,
         period: periodNum,
+        workspaceId: active?.id ?? null,
       })
       await saveLocalTotpItem(pending)
       await enqueuePending('totp', pending.id, 'upsert')

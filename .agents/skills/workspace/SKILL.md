@@ -57,3 +57,9 @@ description: Workspaces architecture, projects table, project_objects join mappi
 - The panel owns switch (closes on select), create (`openUnified('new-project')`), share (`executeInstantShare('project', …)` + `openUnified('share-context')`) and settings (`openUnified('workspace-options', { workspace })`). Every workspace — including the personal one — exposes the same share/settings actions, and the surface is labelled "Agent Workspaces" (same language in `ConnectTopbar` and `ContextMenuContext`).
 - Local open state syncs to the shared rail: another surface taking `activeKey`, a route change, or the user's own collapsed-nav preference closes the panel. Do NOT key dismissal off the effective `isCollapsed` — opening any native rail sets `isRightRailPushing` and forces `isCollapsed` true (the left nav contracts by design), which instantly reclosed this panel and produced an open/close pop loop. Use `userCollapsed` from `useSidebar()`.
 - Mobile keeps the topbar ecosystem drawer (`ConnectTopbar` workspaceSwitcher path); `UnifiedLeftSidebar` is `display: { xs: 'none', md: 'block' }`.
+
+## TOTP / Auth Codes Workspace Scope
+- `totp_secrets` has no `workspace_id` column; workspace membership lives in `workspace_objects` with `entity_kind = 'totp'`.
+- `getTotpSecrets` joins those links into `workspaceIds` + `isWorkspace`; `/codes` filters with `vaultItemMatchesScope` and scopes its local cache exactly like `/vault`.
+- `createTotpSecret` / `updateTotpSecret` accept `workspaceId`, validate `canWriteToWorkspace`, and attach the join; `deleteTotpSecret` removes join rows. UI creation stamps the active workspace via `TotpComposer`, and `syncTotp` forwards `workspaceId`.
+- Unlinked TOTP rows belong to Personal; never render all rows in a workspace or claim authenticators are always personal.
