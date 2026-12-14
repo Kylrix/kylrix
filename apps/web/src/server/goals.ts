@@ -6,6 +6,7 @@ import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
+import { isReminderEnabled, setGoalReminderEnabled as applyGoalReminderToggle } from './reminders'
 
 export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
 
@@ -20,6 +21,7 @@ export type Goal = {
   workspaceId: string | null
   tags: string[]
   isPublic: boolean
+  reminderEnabled: boolean
   createdAt: string
   updatedAt: string
 }
@@ -97,6 +99,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
     workspaceId: row.workspaceId,
     tags: parseTags(row.tags),
     isPublic: parseIsPublic(row.metadata),
+    reminderEnabled: isReminderEnabled(row.metadata),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }))
@@ -239,6 +242,7 @@ export const createGoal = createServerFn({ method: 'POST' })
       workspaceId: data.workspaceId,
       tags: data.tags,
       isPublic: false,
+      reminderEnabled: true,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -359,6 +363,7 @@ export const getGoal = createServerFn({ method: 'GET' })
         completedAt: goals.completedAt,
         workspaceId: goals.workspaceId,
         tags: goals.tags,
+        metadata: goals.metadata,
         createdAt: goals.createdAt,
         updatedAt: goals.updatedAt,
       })
@@ -379,6 +384,7 @@ export const getGoal = createServerFn({ method: 'GET' })
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
+      reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }
@@ -530,4 +536,27 @@ export const getPublicGoal = createServerFn({ method: 'GET' })
       dueDate: row.dueDate,
       tags: parseTags(row.tags),
     }
+  })
+
+export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; enabled: boolean }) => ({
+    id: String(input.id),
+    enabled: input.enabled === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change this goal reminder')
+
+    const rows = await db
+      .select({ userId: goals.userId })
+      .from(goals)
+      .where(eq(goals.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Goal not found')
+    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
+      throw new Error('You do not have access to this goal')
+    }
+
+    await applyGoalReminderToggle(userId, data.id, data.enabled)
+    return { id: data.id, reminderEnabled: data.enabled }
   })

@@ -59,6 +59,7 @@ export function buildLocalEvent(input: {
     isPublic: false,
     workspaceId: input.workspaceId ?? null,
     status: null,
+    reminderEnabled: true,
     createdAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: 'create',

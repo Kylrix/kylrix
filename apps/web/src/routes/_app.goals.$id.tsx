@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
-import { createGoal, deleteGoal, getGoal, setGoalPublic, updateGoal } from '../server/goals'
+import { createGoal, deleteGoal, getGoal, setGoalPublic, setGoalReminderEnabled, updateGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 import { readCache } from '../lib/offline/store'
 import {
@@ -56,6 +56,7 @@ function GoalDetailPage() {
   const [tags, setTags] = useState<string[]>(goal?.tags ?? [])
   const [tagDraft, setTagDraft] = useState('')
   const [isPublic, setIsPublic] = useState(goal?.isPublic ?? false)
+  const [reminderEnabled, setReminderEnabled] = useState(goal?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -414,6 +415,21 @@ function GoalDetailPage() {
     }
   }
 
+  const toggleReminder = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await setGoalReminderEnabled({ data: { id, enabled: !reminderEnabled } })
+      setReminderEnabled(result.reminderEnabled)
+      await router.invalidate()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change this reminder')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     setBusy(true)
     try {
@@ -458,6 +474,20 @@ function GoalDetailPage() {
               <CopyPublicLinkButton path={`/g/${id}`} />
             </>
           )}
+          <button
+            type="button"
+            onClick={() => void toggleReminder()}
+            disabled={busy}
+            aria-pressed={reminderEnabled}
+            aria-label={reminderEnabled ? 'Turn off the due-date reminder' : 'Remind me before the due date'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              reminderEnabled
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+          </button>
           <button
             type="button"
             onClick={() => void toggleShare()}

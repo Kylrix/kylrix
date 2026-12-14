@@ -5,7 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { events, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
-import { syncEventReminder } from './reminders'
+import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
 
 export type EventItem = {
@@ -20,6 +20,7 @@ export type EventItem = {
   isPublic: boolean
   workspaceId: string | null
   status: string | null
+  reminderEnabled: boolean
   createdAt: string
 }
 
@@ -66,6 +67,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
         isPublic: events.isPublic,
         workspaceId: events.workspaceId,
         status: events.status,
+        metadata: events.metadata,
         createdAt: events.createdAt,
       })
       .from(events)
@@ -85,6 +87,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
       isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       status: row.status,
+      reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
     }))
   },
@@ -227,6 +230,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       isPublic: Boolean(existing?.isPublic),
       workspaceId: data.workspaceId,
       status: null,
+      reminderEnabled: true,
       createdAt: existing?.createdAt ?? now,
     }
   })
@@ -292,6 +296,7 @@ export const getEvent = createServerFn({ method: 'GET' })
         isPublic: events.isPublic,
         workspaceId: events.workspaceId,
         status: events.status,
+        metadata: events.metadata,
         createdAt: events.createdAt,
       })
       .from(events)
@@ -320,6 +325,7 @@ export const getEvent = createServerFn({ method: 'GET' })
       isPublic: Boolean(row.isPublic),
       workspaceId: row.workspaceId,
       status: row.status,
+      reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
     }
   })
@@ -468,4 +474,27 @@ export const getPublicEvent = createServerFn({ method: 'GET' })
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
     }
+  })
+
+export const setEventReminderEnabled = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; enabled: boolean }) => ({
+    id: String(input.id),
+    enabled: input.enabled === true,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change this event reminder')
+
+    const rows = await db
+      .select({ creatorId: events.creatorId })
+      .from(events)
+      .where(eq(events.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Event not found')
+    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+      throw new Error('You do not have access to this event')
+    }
+
+    await applyEventReminderToggle(userId, data.id, data.enabled)
+    return { id: data.id, reminderEnabled: data.enabled }
   })

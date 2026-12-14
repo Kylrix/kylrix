@@ -57,6 +57,7 @@ export function buildLocalGoal(input: {
     workspaceId: input.workspaceId ?? null,
     tags: [],
     isPublic: false,
+    reminderEnabled: true,
     createdAt: now,
     updatedAt: now,
     localOnly: true,

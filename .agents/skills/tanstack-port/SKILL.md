@@ -233,6 +233,13 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
 - Event start times get the same treatment via `syncEventReminder` (metadata
   keys identical, cta `/event/<id>`). Cancel when deleted/trashed, status is
   done/completed/cancelled, or `startTime` has already passed.
+- Opt-out is `metadata.scheduled === false` (honored by both sync functions;
+  the flag survives the reminder-key cleanup). `setGoalReminderEnabled` /
+  `setEventReminderEnabled` cancel the tracked job, then either strip the
+  tracking keys (on) or persist the opt-out (off). Goal/event detail pages
+  expose a bell toggle wired to those server functions, and `Goal` /
+  `EventItem` carry `reminderEnabled` (true unless explicitly opted out).
+  Local offline builders must include `reminderEnabled: true`.
 
 ## Schema
 

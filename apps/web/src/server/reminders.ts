@@ -29,6 +29,11 @@ function withoutReminder(metadata: Record<string, unknown>): Record<string, unkn
   return next
 }
 
+/** Automatic reminders are on unless the user explicitly turned them off. */
+export function isReminderEnabled(raw: string | null): boolean {
+  return parseMetadata(raw).scheduled !== false
+}
+
 /**
  * One auto reminder per goal at `dueDate - 10m`. Completed, trashed, and
  * overdue goals keep no pending job (overdue must not hot-loop). Routine
@@ -55,7 +60,9 @@ export async function syncGoalReminder(userId: string, goalId: string): Promise<
       typeof metadata.reminderJobId === 'string' ? metadata.reminderJobId : null
     const dueMs = goal.dueDate ? Date.parse(goal.dueDate) : Number.NaN
     const now = Date.now()
+    const optedOut = metadata.scheduled === false
     const active =
+      !optedOut &&
       Number.isFinite(dueMs) &&
       goal.status !== 'done' &&
       !goal.isTrashed &&
@@ -63,10 +70,12 @@ export async function syncGoalReminder(userId: string, goalId: string): Promise<
 
     if (!active) {
       if (existingJobId) await cancelScheduledJob(userId, existingJobId)
-      if (Object.keys(metadata).length !== Object.keys(withoutReminder(metadata)).length) {
+      const cleaned = withoutReminder(metadata)
+      const next = optedOut ? { ...cleaned, scheduled: false } : cleaned
+      if (JSON.stringify(next) !== JSON.stringify(metadata)) {
         await db
           .update(goals)
-          .set({ metadata: JSON.stringify(withoutReminder(metadata)) })
+          .set({ metadata: JSON.stringify(next) })
           .where(eq(goals.id, goalId))
       }
       return
@@ -143,7 +152,9 @@ export async function syncEventReminder(userId: string, eventId: string): Promis
       typeof metadata.reminderJobId === 'string' ? metadata.reminderJobId : null
     const startMs = Date.parse(event.startTime)
     const now = Date.now()
+    const optedOut = metadata.scheduled === false
     const active =
+      !optedOut &&
       Number.isFinite(startMs) &&
       !event.isTrash &&
       !event.isDeleted &&
@@ -152,10 +163,12 @@ export async function syncEventReminder(userId: string, eventId: string): Promis
 
     if (!active) {
       if (existingJobId) await cancelScheduledJob(userId, existingJobId)
-      if (Object.keys(metadata).length !== Object.keys(withoutReminder(metadata)).length) {
+      const cleaned = withoutReminder(metadata)
+      const next = optedOut ? { ...cleaned, scheduled: false } : cleaned
+      if (JSON.stringify(next) !== JSON.stringify(metadata)) {
         await db
           .update(events)
-          .set({ metadata: JSON.stringify(withoutReminder(metadata)) })
+          .set({ metadata: JSON.stringify(next) })
           .where(eq(events.id, eventId))
       }
       return
@@ -201,4 +214,48 @@ export async function syncEventReminder(userId: string, eventId: string): Promis
   } catch (error) {
     console.warn('[reminders] event reminder sync skipped:', error)
   }
+}
+
+/** Turn the automatic deadline reminder on or off for a goal. */
+export async function setGoalReminderEnabled(
+  userId: string,
+  goalId: string,
+  enabled: boolean,
+): Promise<void> {
+  const rows = await db
+    .select({ metadata: goals.metadata })
+    .from(goals)
+    .where(eq(goals.id, goalId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) return
+  const metadata = parseMetadata(row.metadata)
+  const existingJobId = typeof metadata.reminderJobId === 'string' ? metadata.reminderJobId : null
+  if (existingJobId) await cancelScheduledJob(userId, existingJobId)
+  const cleaned = withoutReminder(metadata)
+  const next = enabled ? cleaned : { ...cleaned, scheduled: false }
+  await db.update(goals).set({ metadata: JSON.stringify(next) }).where(eq(goals.id, goalId))
+  if (enabled) await syncGoalReminder(userId, goalId)
+}
+
+/** Turn the automatic start reminder on or off for an event. */
+export async function setEventReminderEnabled(
+  userId: string,
+  eventId: string,
+  enabled: boolean,
+): Promise<void> {
+  const rows = await db
+    .select({ metadata: events.metadata })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) return
+  const metadata = parseMetadata(row.metadata)
+  const existingJobId = typeof metadata.reminderJobId === 'string' ? metadata.reminderJobId : null
+  if (existingJobId) await cancelScheduledJob(userId, existingJobId)
+  const cleaned = withoutReminder(metadata)
+  const next = enabled ? cleaned : { ...cleaned, scheduled: false }
+  await db.update(events).set({ metadata: JSON.stringify(next) }).where(eq(events.id, eventId))
+  if (enabled) await syncEventReminder(userId, eventId)
 }

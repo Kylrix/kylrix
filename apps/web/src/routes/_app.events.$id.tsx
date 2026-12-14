@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router'
-import { ArrowLeft, CalendarDays, CloudOff, Globe, GlobeLock, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, CalendarDays, CloudOff, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import type { EventItem } from '../server/events'
-import { createEvent, deleteEvent, getEvent, getPublicEvent, setEventPublic, updateEvent } from '../server/events'
+import {
+  createEvent,
+  deleteEvent,
+  getEvent,
+  getPublicEvent,
+  setEventPublic,
+  setEventReminderEnabled,
+  updateEvent,
+} from '../server/events'
 import { readCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
 import {
@@ -74,6 +82,7 @@ function EventDetailPage() {
   const [meetingUrl, setMeetingUrl] = useState(event?.meetingUrl ?? '')
   const [isAllDay, setIsAllDay] = useState(event?.isAllDay ?? false)
   const [isPublic, setIsPublic] = useState(event?.isPublic ?? false)
+  const [reminderEnabled, setReminderEnabled] = useState(event?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -406,6 +415,21 @@ function EventDetailPage() {
     }
   }
 
+  const toggleReminder = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await setEventReminderEnabled({ data: { id, enabled: !reminderEnabled } })
+      setReminderEnabled(result.reminderEnabled)
+      await router.invalidate()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change this reminder')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const toggleShare = async () => {
     setBusy(true)
     setError(null)
@@ -470,6 +494,20 @@ function EventDetailPage() {
               <CopyPublicLinkButton path={`/e/${id}`} />
             </>
           )}
+          <button
+            type="button"
+            onClick={() => void toggleReminder()}
+            disabled={busy}
+            aria-pressed={reminderEnabled}
+            aria-label={reminderEnabled ? 'Turn off the start reminder' : 'Remind me before it starts'}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              reminderEnabled
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+            }`}
+          >
+            {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+          </button>
           <button
             type="button"
             onClick={() => void toggleShare()}
