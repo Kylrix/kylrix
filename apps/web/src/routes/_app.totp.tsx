@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, CloudOff, Copy, Globe, GlobeLock, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Check,
+  CloudOff,
+  Copy,
+  Lock,
+  Plus,
+  Share2,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
@@ -8,10 +17,10 @@ import { TotpComposer } from '../components/vault/TotpComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
-import { formatDateLabel } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
   encodeDekFragment,
+  looksEncrypted,
   TOTP_FIELDS,
   unsealFields,
   unwrapDekBase64,
@@ -76,6 +85,7 @@ function TotpCard({
   const [shareBusy, setShareBusy] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
   const [shareError, setShareError] = useState<string | null>(null)
+  const [faviconFailed, setFaviconFailed] = useState(false)
 
   const secret = fields?.secretKey ?? null
   const readable = Boolean(secret) && secret !== item.encryptedSecret
@@ -89,6 +99,30 @@ function TotpCard({
     : null
   const remaining = secondsRemaining(item.period, now)
   const progress = Math.round((remaining / item.period) * 100)
+  const radius = 10
+  const circumference = 2 * Math.PI * radius
+  const strokeDashoffset = circumference - (progress / 100) * circumference
+
+  const rawIssuer = fields?.issuer ?? item.issuer
+  const issuerEncrypted = looksEncrypted(rawIssuer)
+  const issuerTitle = issuerEncrypted
+    ? 'Encrypted Code'
+    : rawIssuer || 'Smart Code'
+  const rawAccount = fields?.accountName ?? item.accountName
+  const accountLabel = looksEncrypted(rawAccount)
+    ? '••••••••'
+    : rawAccount || 'No account info'
+  const rawUrl = fields?.url ?? item.url
+  const faviconUrl = (() => {
+    if (!rawUrl || looksEncrypted(rawUrl)) return null
+    try {
+      const host = new URL(rawUrl).hostname
+      return `https://www.google.com/s2/favicons?domain=${host}&sz=64`
+    } catch {
+      return null
+    }
+  })()
+  const issuerInitials = !issuerEncrypted && rawIssuer ? rawIssuer.trim().charAt(0).toUpperCase() : '?'
 
   const copy = async () => {
     if (!code) return
@@ -119,96 +153,147 @@ function TotpCard({
   }
 
   return (
-    <li className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label="Open authenticator details"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]"
-        >
-          <ShieldCheck size={14} className={readable ? 'text-[var(--ob-primary)]' : undefined} />
-        </button>
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-          <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-            {fields?.issuer || (readable ? 'Authenticator' : 'Encrypted authenticator')}
-          </p>
-          <p className="truncate text-xs text-[var(--ob-text-muted)]">
-            {fields?.accountName || `Added ${formatDateLabel(item.createdAt)}`}
-          </p>
-        </button>
-        {code ? (
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-lg font-semibold tracking-[0.18em] text-[var(--ob-text-strong)]">
-              {code.slice(0, Math.ceil(code.length / 2))} {code.slice(Math.ceil(code.length / 2))}
+    <li
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen()
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      className="group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[#000000] p-5 shadow-[0_4px_4px_-4px_rgba(0,0,0,0.9),0_2px_3px_-3px_rgba(37,35,33,0.9)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981] hover:shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+    >
+      <div className="flex w-full min-w-0 items-center gap-3.5">
+        <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] transition-colors group-hover:border-[#10B981]/60">
+          {faviconUrl && !faviconFailed ? (
+            <img
+              src={faviconUrl}
+              alt={issuerTitle}
+              onError={() => setFaviconFailed(true)}
+              className="h-7 w-7 rounded-md"
+            />
+          ) : (
+            <span className="text-xl font-black text-emerald-500 [font-family:var(--font-display)]">
+              {issuerInitials}
             </span>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              aria-label="Copy code"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              {copied ? <Check size={14} className="text-[var(--ob-success)]" /> : <Copy size={14} />}
-            </button>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <div className="min-w-0 flex-1 truncate text-[1.05rem] font-extrabold leading-tight text-white [font-family:var(--font-display)]">
+              {issuerTitle}
+            </div>
+            {item.localOnly && (
+              <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
+              </span>
+            )}
           </div>
-        ) : (
-          <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-            {fields ? 'Unreadable' : 'Locked'}
+          <div className="mt-0.5 truncate text-sm font-medium text-white/70">
+            {accountLabel}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-auto flex w-full items-center justify-between gap-4 border-t-2 border-white/10 pt-4">
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xl font-black tracking-wider text-emerald-500">
+            {code
+              ? `${code.substring(0, 3)} ${code.substring(3)}`
+              : '••• •••'}
           </span>
-        )}
-        {item.localOnly && (
-          <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-            {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              void copy()
+            }}
+            disabled={!code}
+            aria-label="Copy code"
+            className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-2 text-emerald-500 transition-colors hover:bg-emerald-500/10 disabled:opacity-40"
+          >
+            {copied ? (
+              <Check className="h-[15px] w-[15px]" />
+            ) : (
+              <Copy className="h-[15px] w-[15px]" />
+            )}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span
+            className={`min-w-[22px] text-right text-xs font-black ${
+              remaining <= 5 ? 'text-red-500' : 'text-[#9B9691]'
+            }`}
+          >
+            {remaining}s
           </span>
-        )}
-        {fields && (
+          <div className="relative inline-flex items-center justify-center">
+            <svg className="h-7 w-7 -rotate-90">
+              <circle
+                cx="14"
+                cy="14"
+                r={radius}
+                className="fill-transparent stroke-white/5"
+                strokeWidth="2.5"
+              />
+              <circle
+                cx="14"
+                cy="14"
+                r={radius}
+                className={`fill-transparent transition-[stroke-dashoffset] duration-1000 ${
+                  remaining <= 5 ? 'stroke-[#EF4444]' : 'stroke-[#10B981]'
+                }`}
+                strokeWidth="2.5"
+                strokeDasharray={circumference}
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </div>
+
+        <div
+          className="flex items-center gap-0.5"
+          onClick={(event) => event.stopPropagation()}
+        >
           <button
             type="button"
             onClick={() => void share()}
             disabled={shareBusy}
+            title={
+              shareCopied
+                ? 'Link copied'
+                : item.isPublic
+                  ? 'Stop sharing'
+                  : 'Share publicly'
+            }
             aria-label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
-            title={shareCopied ? 'Link copied' : item.isPublic ? 'Stop sharing' : 'Share'}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-300 hover:scale-110 disabled:opacity-50 ${
               item.isPublic
-                ? 'text-[var(--ob-success)] hover:bg-[var(--ob-hover)]'
-                : 'text-[var(--ob-text-subtle)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                ? 'border-emerald-500/30 bg-emerald-500/15 text-[#10B981] hover:bg-emerald-500/25'
+                : 'border-transparent text-white/40 hover:bg-white/[0.08] hover:text-white'
             }`}
           >
-            {shareCopied ? (
-              <Check size={13} />
-            ) : item.isPublic ? (
-              <GlobeLock size={13} />
-            ) : (
-              <Globe size={13} />
-            )}
+            {shareCopied ? <Check size={14} /> : <Share2 size={14} />}
           </button>
-        )}
-        {fields && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Delete authenticator"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
+          {fields && (
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Delete authenticator"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-white/40 opacity-100 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
       </div>
       {shareError && (
-        <p className="mt-1 text-right text-[10px] text-[var(--ob-danger)]">{shareError}</p>
-      )}
-      {code && (
-        <div className="mt-2 flex items-center gap-2">
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--ob-chip)]">
-            <div
-              className="h-full rounded-full bg-[var(--ob-primary)] transition-[width] duration-1000 ease-linear"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <span className="w-8 shrink-0 text-right text-[10px] font-medium text-[var(--ob-text-subtle)]">
-            {remaining}s
-          </span>
-        </div>
+        <p className="text-right text-[10px] text-red-400">{shareError}</p>
       )}
     </li>
   )
@@ -501,7 +586,7 @@ function TotpPage() {
               />
             </>
           )}
-          <ul className="flex flex-col gap-2">
+          <ul className="flex max-w-3xl flex-col gap-3.5">
             {codes.map(({ item, fields }) => (
               <TotpCard
                 key={item.id}

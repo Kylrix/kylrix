@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CloudOff, KeyRound, Lock, Plus } from 'lucide-react'
+import { Check, CloudOff, FileCode2, Lock, Plus, Share2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -8,10 +8,14 @@ import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { VaultComposer } from '../components/vault/VaultComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
-import { formatRelativeTime } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import { unsealVaultRow } from '../lib/vault-crypto'
-import { vaultTypeLabel } from '../lib/vault-display'
+import {
+  encodeDekFragment,
+  looksEncrypted,
+  unsealVaultRow,
+  unwrapDekBase64,
+} from '../lib/vault-crypto'
+import { customFieldPairs, vaultTypeLabel } from '../lib/vault-display'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import {
@@ -28,6 +32,7 @@ import {
   deleteVaultSecret,
   getVaultKeychain,
   getVaultSecrets,
+  setVaultSecretPublic,
   updateVaultSecret,
 } from '../server/vault'
 
@@ -64,6 +69,9 @@ function VaultPage() {
   const [cachedKeychain, setCachedKeychain] = useState<VaultKeychainEntry[]>([])
   const [cachedSecrets, setCachedSecrets] = useState<VaultSecretRow[]>([])
   const [localItems, setLocalItems] = useState<LocalVaultItem[]>([])
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [shareError, setShareError] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -213,15 +221,46 @@ function VaultPage() {
 
   const unlocked = Boolean(mek)
 
-  const displayName = (item: VaultSecretRow): string => {
-    const name = unsealed[item.id]?.name
-    if (!name) return `Encrypted ${vaultTypeLabel(item).toLowerCase()}`
-    return name
-  }
-
   const lock = () => {
     setMek(null)
     setUnsealed({})
+  }
+
+  const toggleShare = async (item: VaultView) => {
+    if (!mek) {
+      setShareError('Unlock your vault first')
+      return
+    }
+    if (item.localOnly) {
+      setShareError('Sync this item first')
+      return
+    }
+    if (offline) {
+      setShareError('Connect to change sharing')
+      return
+    }
+    setShareBusyId(item.id)
+    setShareError(null)
+    try {
+      const next = !item.isPublic
+      await setVaultSecretPublic({ data: { id: item.id, isPublic: next } })
+      if (next) {
+        const dek = await unwrapDekBase64(item, mek)
+        if (!dek) throw new Error('This item has no unlock key yet')
+        const url = `${window.location.origin}/vault/${item.id}#${encodeDekFragment(dek)}`
+        await navigator.clipboard.writeText(url)
+        setCopiedId(item.id)
+        window.setTimeout(() => {
+          setCopiedId((current) => (current === item.id ? null : current))
+        }, 1600)
+      }
+      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      await router.invalidate()
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
+    } finally {
+      setShareBusyId(null)
+    }
   }
 
   const chain = offline ? cachedKeychain : keychain
@@ -340,48 +379,136 @@ function VaultPage() {
                 })}
               </div>
 
-              <ul className="flex flex-col gap-2">
+              {shareError && (
+                <p className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+                  {shareError}
+                </p>
+              )}
+
+              <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
                 {visible.map((item) => {
                   const fields = unsealed[item.id]
+                  const isEnv = (item.itemType || item.type).toLowerCase() === 'env'
+                  const rawName = fields?.name || item.name
+                  const nameEncrypted = looksEncrypted(rawName)
+                  const title =
+                    nameEncrypted || !rawName
+                      ? isEnv
+                        ? 'Encrypted Env'
+                        : 'Encrypted Secret'
+                      : rawName
+                  const rawUrl = fields?.url || item.url
+                  let faviconUrl: string | null = null
+                  if (rawUrl && !looksEncrypted(rawUrl)) {
+                    try {
+                      const host = new URL(rawUrl).hostname
+                      faviconUrl = `https://www.google.com/s2/favicons?domain=${host}&sz=64`
+                    } catch {
+                      faviconUrl = null
+                    }
+                  }
+                  const rawCustom = fields?.customFields ?? item.customFields
+                  const customCount =
+                    rawCustom && !looksEncrypted(rawCustom)
+                      ? customFieldPairs(rawCustom).length
+                      : 0
+                  const rawUsername = fields?.username ?? item.username
+                  const usernameText =
+                    isEnv
+                      ? customCount > 0
+                        ? `${customCount} variable${customCount === 1 ? '' : 's'}`
+                        : 'Environment bundle'
+                      : rawUsername && looksEncrypted(rawUsername)
+                        ? '••••••••'
+                        : rawUsername || vaultTypeLabel(item)
+                  const initial = (title === 'Encrypted Secret' || title === 'Encrypted Env'
+                    ? 'E'
+                    : title.charAt(0) || 'E'
+                  ).toUpperCase()
+                  const isShareBusy = shareBusyId === item.id
+                  const isCopied = copiedId === item.id
+
                   return (
-                    <li
+                    <div
                       key={item.id}
-                      className="overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)]"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openDetail('vault', item.id)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          openDetail('vault', item.id)
+                        }
+                      }}
+                      className="group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[#000000] px-[18px] py-[14px] shadow-[0_4px_4px_-4px_rgba(0,0,0,0.9),0_2px_3px_-3px_rgba(37,35,33,0.9)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1] hover:shadow-[0_0_12px_rgba(99,102,241,0.2)]"
                     >
-                      <button
-                        type="button"
-                        onClick={() => openDetail('vault', item.id)}
-                        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--ob-hover)]"
-                      >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
-                          {unlocked && fields?.name ? (
-                            <KeyRound size={14} className="text-[var(--ob-primary)]" />
-                          ) : (
-                            <Lock size={14} />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold capitalize text-[var(--ob-text-strong)]">
-                            {displayName(item)}
-                          </p>
-                          <p className="text-xs text-[var(--ob-text-muted)]">
-                            {vaultTypeLabel(item)} · Updated{' '}
-                            {formatRelativeTime(item.updatedAt)}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-                          {unlocked && fields?.name ? 'Open' : 'Locked'}
-                        </span>
-                        {item.localOnly && (
-                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                            {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
+                      <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[16px] border-2 border-white/20 bg-[#161412] transition-all duration-300 group-hover:border-[#6366F1]/60 group-hover:bg-[#6366F1]/5">
+                        {faviconUrl ? (
+                          <img src={faviconUrl} className="h-8 w-8 object-contain" alt="" />
+                        ) : (
+                          <span className="text-[1.3rem] font-black text-[#6366F1] [font-family:var(--font-display)]">
+                            {initial}
                           </span>
                         )}
-                      </button>
-                    </li>
+                      </div>
+
+                      <div className="flex min-w-0 flex-1 flex-col gap-[3px] pr-2">
+                        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+                          <span className="min-w-0 flex-1 truncate text-base font-black leading-tight text-white [font-family:var(--font-display)]">
+                            {title}
+                          </span>
+                          {isEnv && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-black px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
+                              <FileCode2 className="h-2.5 w-2.5 text-[#6366F1]" />
+                              Env
+                            </span>
+                          )}
+                          {item.localOnly && (
+                            <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                              {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
+                            </span>
+                          )}
+                          {item.cachedOnly && (
+                            <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                              Saved copy
+                            </span>
+                          )}
+                        </div>
+                        <span className="truncate text-[0.85rem] font-medium leading-[1.35] text-white/70">
+                          {usernameText}
+                        </span>
+                      </div>
+
+                      <div
+                        className="relative flex shrink-0 items-center gap-0.5"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void toggleShare(item)}
+                          disabled={isShareBusy}
+                          title={
+                            isCopied
+                              ? 'Link copied'
+                              : item.isPublic
+                                ? 'Stop sharing'
+                                : 'Share publicly'
+                          }
+                          aria-label={item.isPublic ? 'Stop sharing' : 'Share publicly'}
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-300 hover:scale-110 disabled:opacity-50 ${
+                            item.isPublic
+                              ? 'border-[#6366F1]/30 bg-[#6366F1]/15 text-[#6366F1] hover:bg-[#6366F1]/25'
+                              : 'border-transparent text-white/40 hover:bg-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          {isCopied ? <Check size={14} /> : <Share2 size={14} />}
+                        </button>
+                      </div>
+                    </div>
                   )
                 })}
-              </ul>
+              </div>
             </>
           )}
         </>

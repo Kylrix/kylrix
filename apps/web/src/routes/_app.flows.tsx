@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
-import { CloudOff, Plus, Workflow } from 'lucide-react'
+import { ChevronRight, CloudOff, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FlowComposer } from '../components/flows/FlowComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -245,68 +245,81 @@ function FlowsPage() {
           }
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {allFlows.map((flow) => {
-            const cardClass =
-              'flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-primary)]/50'
-            const body = (
-              <>
-                <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
-                  {flow.name || 'Untitled flow'}
-                </h3>
-                {flow.description && (
-                  <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
-                    {flow.description}
-                  </p>
-                )}
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium capitalize text-[var(--ob-text-subtle)]">
-                    {flow.kind}
-                  </span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
-                      flow.isPublic
-                        ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
-                        : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
-                    }`}
-                  >
-                    {flow.isPublic ? 'Public' : 'Private'}
-                  </span>
-                  {flow.installed && (
-                    <span className="rounded-full border border-[var(--ob-primary)]/50 px-2 py-0.5 text-[10px] font-medium text-[var(--ob-primary)]">
-                      Installed
-                    </span>
-                  )}
-                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
-                  </span>
-                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
-                  </span>
-                  {flow.localOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      {flow.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                    </span>
-                  )}
-                  {flow.cachedOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      Saved copy
-                    </span>
-                  )}
-                  <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
-                    {formatRelativeTime(flow.updatedAt)}
-                  </span>
-                </div>
-              </>
-            )
+            const updated = formatRelativeTime(flow.updatedAt)
             return (
               <button
                 key={flow.id}
                 type="button"
                 onClick={() => openDetail('flow', flow.id)}
-                className={`${cardClass} text-left`}
+                className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 text-left transition hover:border-white/25"
               >
-                {body}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-[#A855F7]">
+                      <Zap size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-white">
+                        {flow.name || 'Untitled flow'}
+                      </p>
+                      <span className="block truncate text-[11px] text-white/50">
+                        {flow.kind || 'automation'}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                      flow.isPublic
+                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                        : 'border-white/15 bg-white/5 text-white/50'
+                    }`}
+                  >
+                    {flow.isPublic ? 'Public' : 'Private'}
+                  </span>
+                </div>
+                {flow.description && (
+                  <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white/60">
+                    {flow.description}
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/60">
+                    {flow.kind || 'automation'}
+                  </span>
+                  <span className="text-[10px] text-white/35">
+                    {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
+                  </span>
+                  <span className="text-[10px] text-white/35">
+                    {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
+                  </span>
+                  {flow.installed && (
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                      Installed
+                    </span>
+                  )}
+                  {flow.localOnly && (
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50">
+                      {flow.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                    </span>
+                  )}
+                  {flow.cachedOnly && (
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50">
+                      Saved copy
+                    </span>
+                  )}
+                </div>
+                <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                  <span className="flex items-center gap-1 text-[11px] font-semibold text-white/50 transition group-hover:text-white">
+                    Details <ChevronRight size={12} />
+                  </span>
+                  {updated && (
+                    <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                      {updated}
+                    </span>
+                  )}
+                </div>
               </button>
             )
           })}
@@ -319,40 +332,70 @@ function FlowsPage() {
           <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
             Public flows shared by others. Install one to let it run here.
           </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {discover.map((flow) => {
               const installed = installedIds.includes(flow.id)
               return (
                 <div
                   key={flow.id}
-                  className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+                  className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 transition hover:border-white/25"
                 >
-                  <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {flow.name || 'Untitled flow'}
-                  </h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-[#A855F7]">
+                        <Zap size={15} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-white">
+                          {flow.name || 'Untitled flow'}
+                        </p>
+                        <span className="block truncate text-[11px] text-white/50">
+                          {flow.kind || 'automation'}
+                        </span>
+                      </div>
+                    </div>
+                    {installed && (
+                      <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                        Installed
+                      </span>
+                    )}
+                  </div>
                   {flow.description && (
-                    <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
+                    <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white/60">
                       {flow.description}
                     </p>
                   )}
-                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium capitalize text-[var(--ob-text-subtle)]">
-                      {flow.kind}
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/60">
+                      {flow.kind || 'automation'}
                     </span>
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                    <span className="text-[10px] text-white/35">
                       {flow.installCount} {flow.installCount === 1 ? 'install' : 'installs'}
+                    </span>
+                  </div>
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                    <span className="flex items-center gap-1 text-[11px] font-semibold text-white/50">
+                      Details <ChevronRight size={12} />
                     </span>
                     <button
                       type="button"
                       disabled={installBusyId === flow.id}
                       onClick={() => void toggleShared(flow.id)}
-                      className={`ml-auto rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
                         installed
-                          ? 'border-[var(--ob-primary)]/50 text-[var(--ob-primary)]'
-                          : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                          ? 'border-white/15 bg-white/5 text-white/70 hover:bg-white/10'
+                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
                       }`}
                     >
-                      {installed ? 'Installed' : 'Install'}
+                      {installed ? (
+                        <>
+                          <Trash2 size={12} /> Remove
+                        </>
+                      ) : (
+                        <>
+                          <Download size={12} /> Install
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>

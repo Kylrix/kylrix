@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, MapPin, Plus, Trash2, WifiOff } from 'lucide-react'
+import { CalendarDays, Clock, Globe, MapPin, Plus, Trash2, Users, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { EventComposer } from '../components/events/EventComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
-import { formatDayLabel, formatTimeLabel } from '../lib/format'
+import { generateEventPattern } from '../lib/event-pattern'
+import { formatRelativeTime, formatTimeLabel } from '../lib/format'
 import {
   buildPendingEventDelete,
   deleteLocalEvent,
@@ -42,6 +43,16 @@ type EventView = EventItem & {
   localOnly?: boolean
   cachedOnly?: boolean
   pendingAction?: 'create' | 'update'
+}
+
+function dayLabel(date: Date): 'Today' | 'Tomorrow' | null {
+  if (Number.isNaN(date.getTime())) return null
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const today = startOf(new Date())
+  const target = startOf(date)
+  if (target === today) return 'Today'
+  if (target === today + 86_400_000) return 'Tomorrow'
+  return null
 }
 
 function EventsPage() {
@@ -183,17 +194,6 @@ function EventsPage() {
     [allEvents, active, offline, signedIn],
   )
 
-  const groups = useMemo(() => {
-    const map = new Map<string, EventView[]>()
-    for (const event of scoped) {
-      const key = formatDayLabel(event.startTime)
-      const list = map.get(key) ?? []
-      list.push(event)
-      map.set(key, list)
-    }
-    return Array.from(map.entries())
-  }, [scoped])
-
   const remove = async (event: EventView) => {
     setDeletingId(event.id)
     try {
@@ -277,67 +277,132 @@ function EventsPage() {
           }
         />
       ) : (
-        <div className="flex flex-col gap-6">
-          {groups.map(([day, items]) => (
-            <section key={day}>
-              <h2 className="mb-2 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
-                {day}
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {items.map((event) => (
-                  <li
-                    key={event.id}
-                    className="group flex items-start gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
+        <div className="grid items-stretch gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+          {scoped.map((event) => {
+            const start = new Date(event.startTime)
+            const validStart = !Number.isNaN(start.getTime())
+            const month = validStart
+              ? new Intl.DateTimeFormat(undefined, { month: 'short' }).format(start)
+              : '—'
+            const day = validStart ? start.getDate() : '—'
+            const dayBadge = dayLabel(start)
+            const timeLabel = event.isAllDay
+              ? 'All day'
+              : `${formatTimeLabel(event.startTime, false)} – ${formatTimeLabel(event.endTime, false)}`
+            const updated = formatRelativeTime(event.updatedAt)
+            const pattern = generateEventPattern(event.id + (event.title || ''))
+            return (
+              <div
+                key={event.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openDetail('event', event.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openDetail('event', event.id)
+                  }
+                }}
+                className="group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#000000] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 hover:bg-[#080808] hover:shadow-[0_12px_24px_rgba(0,0,0,0.5)] sm:min-w-[280px]"
+              >
+                <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden">
+                  <div
+                    className="h-full w-full transition-transform duration-400 group-hover:scale-105"
+                    style={{ background: pattern }}
+                    aria-hidden
+                  />
+
+                  <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-white/5 bg-black/85 px-2.5 py-1.5">
+                    <span className="mb-1 font-mono text-[10px] font-extrabold uppercase leading-none tracking-wider text-[#22C55E]">
+                      {month}
+                    </span>
+                    <span className="text-lg font-black leading-none text-white [font-family:var(--font-display)]">
+                      {day}
+                    </span>
+                  </div>
+
+                  <div
+                    className="absolute right-3 top-3 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="w-16 shrink-0 pt-0.5 text-xs font-semibold text-[var(--ob-primary)]">
-                      {formatTimeLabel(event.startTime, event.isAllDay)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => openDetail('event', event.id)}
-                        className="block max-w-full truncate text-left text-sm font-semibold text-[var(--ob-text-strong)] hover:underline"
+                    {event.isPublic && (
+                      <span
+                        title="Public"
+                        className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-[#22C55E]"
                       >
-                        {event.title}
-                      </button>
-                      {event.location && (
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--ob-text-muted)]">
-                          <MapPin size={11} className="shrink-0" />
+                        <Globe size={14} />
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Delete event"
+                      disabled={deletingId === event.id}
+                      onClick={() => void remove(event)}
+                      className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-white transition-all duration-200 hover:text-[#EF4444] disabled:opacity-40"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+
+                  {dayBadge ? (
+                    <span
+                      className={`absolute bottom-3 left-3 rounded-md border border-black/10 px-2 py-0.5 font-mono text-[9px] font-black tracking-wider text-black ${
+                        dayBadge === 'Today' ? 'bg-[#10B981]' : 'bg-[#3B82F6]'
+                      }`}
+                    >
+                      {dayBadge.toUpperCase()}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-grow flex-col justify-between gap-3 p-5">
+                  <div>
+                    <div className="mb-2 flex min-w-0 items-center gap-1.5 overflow-hidden">
+                      <h2 className="line-clamp-2 min-w-0 flex-1 text-base font-bold leading-snug tracking-tight text-white [font-family:var(--font-display)]">
+                        {event.title || 'Untitled'}
+                      </h2>
+                    </div>
+                    <div className="mb-1.5 flex items-center gap-2 text-white opacity-80">
+                      <Clock size={14} className="shrink-0" />
+                      <span className="text-[11px] font-semibold">{timeLabel}</span>
+                    </div>
+                    {event.location ? (
+                      <div className="flex items-center gap-2 text-white opacity-70">
+                        <MapPin size={14} className="shrink-0" />
+                        <span className="truncate text-[11px] font-semibold">
                           {event.location}
-                        </p>
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-auto flex items-center justify-between border-t border-white/[0.08] pt-3">
+                    <div className="flex items-center gap-1.5 text-white opacity-50">
+                      <Users size={14} />
+                      <span className="text-xs font-semibold">No attendees</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {event.localOnly && (
+                        <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                          {event.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                        </span>
                       )}
-                      {event.description && (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-[var(--ob-text-muted)]">
-                          {event.description}
-                        </p>
+                      {event.cachedOnly && (
+                        <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                          Saved copy
+                        </span>
+                      )}
+                      {updated && (
+                        <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                          {updated}
+                        </span>
                       )}
                     </div>
-                    {event.localOnly && (
-                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                        {event.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                      </span>
-                    )}
-                    {event.cachedOnly && (
-                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                        Saved copy
-                      </span>
-                    )}
-                    {(
-                      <button
-                        type="button"
-                        aria-label="Delete event"
-                        disabled={deletingId === event.id}
-                        onClick={() => remove(event)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
 

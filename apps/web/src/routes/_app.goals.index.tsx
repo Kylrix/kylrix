@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Plus, Target, Trash2, WifiOff } from 'lucide-react'
+import { Check, Globe, Plus, Target, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
+import { ObjectCard } from '../components/objects/ObjectCard'
+import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardMeta'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
-import { formatDateLabel } from '../lib/format'
+import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import {
   buildPendingGoalDelete,
   buildPendingGoalUpdate,
@@ -357,85 +359,114 @@ function GoalsPage() {
           }
         />
       ) : (
-        <ul className="flex flex-col gap-2">
+        <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
           {visible.map((goal) => {
-            const meta = STATUS_META[goal.status]
             const due = formatDateLabel(goal.dueDate)
+            const updated = formatRelativeTime(goal.updatedAt)
+            const description = goal.description
+              ? goal.description.replace(/\s+/g, ' ').trim().slice(0, 160)
+              : ''
             return (
-              <li
+              <div
                 key={goal.id}
-                className="group flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
+                className={
+                  goal.status === 'done'
+                    ? 'opacity-60 grayscale transition-all hover:opacity-100 hover:grayscale-0'
+                    : undefined
+                }
               >
-                <select
-                  value={goal.status}
-                  disabled={busyId === goal.id}
-                  onChange={(event) => changeStatus(goal, event.target.value as GoalStatus)}
-                  aria-label="Goal status"
-                  className={`rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-1 text-xs font-medium outline-none ${meta.className}`}
-                >
-                  {(Object.keys(STATUS_META) as GoalStatus[]).map((status) => (
-                    <option key={status} value={status} className="text-[var(--ob-text)]">
-                      {STATUS_META[status].label}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`truncate text-sm font-semibold ${
-                      goal.status === 'done'
-                        ? 'text-[var(--ob-text-subtle)] line-through'
-                        : 'text-[var(--ob-text-strong)]'
-                    }`}
-                  >
+                <ObjectCard
+                  variant="task"
+                  uniform
+                  railColor={priorityColor(goal.priority)}
+                  onClick={() => openDetail('goal', goal.id)}
+                  leading={
                     <button
                       type="button"
-                      onClick={() => openDetail('goal', goal.id)}
-                      className="max-w-full truncate text-left hover:underline"
-                    >
-                      {goal.title}
-                    </button>
-                  </p>
-                  {goal.description && (
-                    <p className="truncate text-xs text-[var(--ob-text-muted)]">
-                      {goal.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {goal.localOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      {goal.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                    </span>
-                  )}
-                  {goal.cachedOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      Saved copy
-                    </span>
-                  )}
-                  {goal.priority !== 'medium' && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-                      {goal.priority}
-                    </span>
-                  )}
-                  {due && <span className="text-[11px] text-[var(--ob-text-subtle)]">{due}</span>}
-                  {(
-                    <button
-                      type="button"
-                      aria-label="Move goal to trash"
                       disabled={busyId === goal.id}
-                      onClick={() => remove(goal)}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                      aria-label={
+                        goal.status === 'done' ? 'Mark goal as to do' : 'Mark goal as done'
+                      }
+                      onClick={() =>
+                        void changeStatus(goal, goal.status === 'done' ? 'todo' : 'done')
+                      }
+                      className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0908] disabled:opacity-50 ${
+                        goal.status === 'done'
+                          ? 'border-[#A855F7] bg-[#A855F7] text-[#0A0908]'
+                          : 'border-[#4A4744] text-transparent hover:border-[#A855F7]'
+                      }`}
                     >
-                      <Trash2 size={14} />
+                      <Check className="h-3 w-3 stroke-[3]" />
                     </button>
-                  )}
-                </div>
-              </li>
+                  }
+                  title={goal.title || 'Untitled goal'}
+                  titleClassName={
+                    goal.status === 'done'
+                      ? 'line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-semibold tracking-[-0.01em] text-white/50 line-through'
+                      : undefined
+                  }
+                  subtitle={description || undefined}
+                  trailing={
+                    <>
+                      {goal.isPublic && <Globe size={13} className="shrink-0 text-[#10B981]" />}
+                      <select
+                        value={goal.status}
+                        disabled={busyId === goal.id}
+                        onChange={(event) =>
+                          void changeStatus(goal, event.target.value as GoalStatus)
+                        }
+                        aria-label="Goal status"
+                        title="Goal status"
+                        className="cursor-pointer rounded-lg border border-white/15 bg-black px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white/70 outline-none transition-colors hover:border-white/35 disabled:opacity-40"
+                      >
+                        {(Object.keys(STATUS_META) as GoalStatus[]).map((status) => (
+                          <option key={status} value={status} className="bg-black text-white">
+                            {STATUS_META[status].label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        aria-label="Move goal to trash"
+                        disabled={busyId === goal.id}
+                        onClick={() => void remove(goal)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  }
+                  footer={
+                    <div className="flex items-center justify-between gap-2">
+                      <ObjectCardMeta
+                        tags={goal.tags}
+                        priority={goal.priority}
+                        dueLabel={due || null}
+                      />
+                      <div className="flex shrink-0 items-center gap-1.5 pb-0.5">
+                        {goal.localOnly && (
+                          <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                            {goal.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                          </span>
+                        )}
+                        {goal.cachedOnly && (
+                          <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                            Saved copy
+                          </span>
+                        )}
+                        {updated && (
+                          <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                            {updated}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  }
+                />
+              </div>
             )
           })}
-        </ul>
+        </div>
       )}
 
       <GoalComposer

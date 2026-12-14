@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { FileSpreadsheet, Plus, Reply, WifiOff } from 'lucide-react'
+import { ChevronRight, FileSpreadsheet, Plus, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FormComposer } from '../components/forms/FormComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
-import { formatRelativeTime, isCiphertext } from '../lib/format'
+import { formatDateLabel, isCiphertext } from '../lib/format'
 import {
   buildPendingFormDelete,
   deleteLocalForm,
@@ -259,74 +259,108 @@ function FormsPage() {
           }
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {scoped.map((form) => {
             const encrypted = isCiphertext(form.title)
+            const updatedDate = formatDateLabel(form.updatedAt || form.createdAt)
+            const statusLabel = form.isClosed
+              ? 'closed'
+              : form.status || (form.isPublished ? 'published' : 'draft')
             return (
               <article
                 key={form.id}
-                className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]"
+                onClick={() => openDetail('form', form.id)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    openDetail('form', form.id)
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                className="group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[#000000] p-5 shadow-sm transition-all hover:border-white/40 hover:bg-[#080808]"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    <button
-                      type="button"
-                      onClick={() => openDetail('form', form.id)}
-                      className="max-w-full truncate text-left hover:underline"
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[#161412] text-[#6366F1] transition-colors group-hover:border-[#6366F1]/60">
+                        <FileSpreadsheet size={15} />
+                      </div>
+                      <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-[#6366F1] [font-family:var(--font-display)]">
+                        {encrypted ? 'Encrypted form' : form.title || 'Untitled Form'}
+                      </h3>
+                    </div>
+
+                    <div
+                      className="flex shrink-0 items-center gap-1.5"
+                      onClick={(event) => event.stopPropagation()}
                     >
-                      {encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
-                    </button>
-                  </h3>
-                  {(
-                    <button
-                      type="button"
-                      aria-label="Move form to trash"
-                      onClick={() => void remove(form)}
-                      className="rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      Delete
-                    </button>
-                  )}
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${
+                          form.isPublished && !form.isClosed
+                            ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                            : 'border-amber-500/20 bg-amber-500/10 text-amber-400'
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Move form to trash"
+                        onClick={() => void remove(form)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/10 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-white opacity-70">
+                    {encrypted
+                      ? 'Encrypted form.'
+                      : form.description || 'No description provided.'}
+                  </p>
                 </div>
 
-                {form.description && !encrypted && (
-                  <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
-                    {form.description}
-                  </p>
-                )}
+                <div className="mt-4 flex items-center justify-between border-t-2 border-white/20 pt-4">
+                  <div className="flex items-center gap-2 font-mono text-[11px] text-white opacity-70">
+                    <span>{updatedDate}</span>
+                    <span>•</span>
+                    <span>
+                      {form.fieldCount} {form.fieldCount === 1 ? 'field' : 'fields'}
+                    </span>
+                    {form.localOnly && (
+                      <>
+                        <span>•</span>
+                        <span className="text-white/60">
+                          {form.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+                        </span>
+                      </>
+                    )}
+                    {form.cachedOnly && (
+                      <>
+                        <span>•</span>
+                        <span className="text-white/60">Saved copy</span>
+                      </>
+                    )}
+                  </div>
 
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
-                      form.isClosed
-                        ? 'border-[var(--ob-border)] text-[var(--ob-text-subtle)]'
-                        : form.isPublished
-                          ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
-                          : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
-                    }`}
-                  >
-                    {form.isClosed ? 'Closed' : form.isPublished ? 'Live' : 'Draft'}
-                  </span>
-                  <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    {form.fieldCount} {form.fieldCount === 1 ? 'field' : 'fields'}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    <Reply size={10} />
-                    {form.responseCount}
-                  </span>
-                  {form.localOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      {form.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                    </span>
-                  )}
-                  {form.cachedOnly && (
-                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                      Saved copy
-                    </span>
-                  )}
-                  <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
-                    {formatRelativeTime(form.updatedAt)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        openDetail('form', form.id)
+                      }}
+                      className="cursor-pointer rounded-lg border-2 border-white/20 bg-[#161412] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40 hover:bg-[#6366F1]/15"
+                    >
+                      Edit
+                    </button>
+                    <div className="text-white opacity-50 transition-opacity group-hover:opacity-100">
+                      <ChevronRight size={14} />
+                    </div>
+                  </div>
                 </div>
               </article>
             )

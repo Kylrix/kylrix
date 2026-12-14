@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
-import { FileText, Globe, Lock, Pin, Plus, Trash2, WifiOff } from 'lucide-react'
+import { FileText, Globe, KeyRound, Lock, Pin, Plus, Shield, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
+import { ObjectCard } from '../components/objects/ObjectCard'
+import { ObjectCardMeta } from '../components/objects/ObjectCardMeta'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -316,10 +318,10 @@ function IdeasPage() {
         <div className="flex flex-col gap-6">
           {pinned.length > 0 && (
             <section>
-              <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+              <h2 className="px-1 pt-2 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
                 Pinned
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {pinned.map((idea) => (
                   <IdeaCard
                     key={idea.id}
@@ -335,11 +337,11 @@ function IdeasPage() {
 
           <section>
             {pinned.length > 0 && (
-              <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
-                All ideas
+              <h2 className="px-1 pt-2 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
+                All Ideas ({rest.length})
               </h2>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${pinned.length > 0 ? 'mt-3' : ''}`}>
               {rest.map((idea) => (
                 <IdeaCard
                   key={idea.id}
@@ -378,70 +380,96 @@ function IdeaCard({
   onOpen: () => void
   onDelete: () => void
 }) {
-  const encrypted = idea.isEncrypted || idea.isLocked || isCiphertext(idea.title) || isCiphertext(idea.content)
-  const title = encrypted ? 'Encrypted idea' : idea.title || 'Untitled'
+  const encrypted =
+    idea.isEncrypted || isCiphertext(idea.title) || isCiphertext(idea.content)
+  const locked = idea.isLocked && !encrypted
   const excerpt = encrypted
-    ? 'Unlock in a Kylrix app to read this idea.'
-    : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 180)
+    ? ''
+    : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 240)
   const updated = formatRelativeTime(idea.updatedAt)
+  const sealed = encrypted || locked
+
+  const titleNode = locked ? (
+    <>
+      <Lock size={14} className="shrink-0 text-[#10B981]" />
+      <span className="text-[0.88rem] font-bold tracking-tight text-[#10B981]">Locked Idea</span>
+    </>
+  ) : encrypted ? (
+    <>
+      <Shield size={14} className="shrink-0 text-[#818CF8]" />
+      <span className="text-[0.88rem] font-bold tracking-tight text-[#818CF8]">Encrypted Idea</span>
+    </>
+  ) : (
+    idea.title || 'Untitled'
+  )
+
+  const subtitleNode = locked ? (
+    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#10B981]/30 bg-[#000000] p-2">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#10B981]/20">
+        <Lock size={13} className="text-[#10B981]" />
+      </span>
+      <span className="text-[0.76rem] font-medium leading-tight text-white">
+        Protected with personal vault key. Click to unlock.
+      </span>
+    </div>
+  ) : encrypted ? (
+    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[#000000] p-2">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#6366F1]/20">
+        <KeyRound size={13} className="text-[#818CF8]" />
+      </span>
+      <span className="text-[0.76rem] font-medium leading-tight text-white">
+        End-to-end encrypted. Sealed with recipient or group keys.
+      </span>
+    </div>
+  ) : excerpt ? (
+    <p className="line-clamp-3 break-words text-sm font-medium leading-relaxed text-white">
+      {excerpt}
+    </p>
+  ) : undefined
 
   return (
-    <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
+    <ObjectCard
+      variant="idea"
+      uniform
+      onClick={onOpen}
+      title={titleNode}
+      titleClassName={sealed ? 'flex min-w-0 items-center gap-1.5' : undefined}
+      subtitle={subtitleNode}
+      trailing={
+        <>
+          {idea.isPublic && <Globe size={13} className="shrink-0 text-[#10B981]" />}
+          {idea.isPinned && <Pin size={13} className="shrink-0 text-[#F59E0B]" />}
           <button
             type="button"
-            onClick={onOpen}
-            className="line-clamp-2 text-left hover:underline"
+            aria-label="Move idea to trash"
+            disabled={deleting}
+            onClick={onDelete}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
           >
-            {title}
+            <Trash2 size={14} />
           </button>
-        </h3>
-        <div className="flex items-center gap-1">
-          {idea.localOnly && (
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-              {idea.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-            </span>
-          )}
-          {idea.cachedOnly && (
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-              Saved copy
-            </span>
-          )}
-          {encrypted && <Lock size={13} className="text-[var(--ob-text-subtle)]" />}
-          {idea.isPublic && <Globe size={13} className="text-[var(--ob-text-subtle)]" />}
-          {idea.isPinned && <Pin size={13} className="text-[var(--ob-primary)]" />}
-          {(
-            <button
-              type="button"
-              aria-label="Move idea to trash"
-              disabled={deleting}
-              onClick={onDelete}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] opacity-0 transition-all hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
+        </>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <ObjectCardMeta tags={idea.tags} />
+          <div className="flex shrink-0 items-center gap-1.5 pt-2">
+            {idea.localOnly && (
+              <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                {idea.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
+              </span>
+            )}
+            {idea.cachedOnly && (
+              <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
+                Saved copy
+              </span>
+            )}
+            {updated && (
+              <span className="shrink-0 text-[10px] font-semibold text-white/35">{updated}</span>
+            )}
+          </div>
         </div>
-      </div>
-
-      {excerpt && (
-        <p className="line-clamp-3 text-sm leading-6 text-[var(--ob-text-muted)]">{excerpt}</p>
-      )}
-
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {idea.tags.slice(0, 4).map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-        {updated && <span className="shrink-0 text-[11px] text-[var(--ob-text-subtle)]">{updated}</span>}
-      </div>
-    </article>
+      }
+    />
   )
 }
