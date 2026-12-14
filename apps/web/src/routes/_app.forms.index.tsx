@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { ChevronRight, FileSpreadsheet, Plus, WifiOff } from 'lucide-react'
-import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { EmptyState } from '../components/shell/PageHeader'
+import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { FormComposer } from '../components/forms/FormComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -170,17 +171,18 @@ function FormsPage() {
 
   return (
     <>
-      <PageHeader
+      <EntitySwitchHeader
+        group="ideas"
+        active="forms"
         title="Forms"
-        description="Ask the right questions and keep every response in one workspace."
         action={
           <button
             type="button"
             onClick={() => setComposerOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            className="hidden items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] md:inline-flex"
           >
-            <Plus size={16} strokeWidth={2.5} />
-            New form
+            <Plus size={15} strokeWidth={2.5} />
+            Create Form
           </button>
         }
       />

@@ -658,6 +658,9 @@ export function SearchPanel({
   useSidebarPanel(open, {
     key: 'search',
     width: 560,
+    presentation: 'top',
+    mobileHeight: 64,
+    onClose,
     render: (api) => (
       <SearchPanelContent
         api={{

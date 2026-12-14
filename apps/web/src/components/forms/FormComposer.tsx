@@ -170,6 +170,7 @@ export function FormComposer({
   useSidebarPanel(open, {
     key: 'form-composer',
     width: 480,
+    onClose,
     render: (api) => (
       <FormComposerContent
         api={{

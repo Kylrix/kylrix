@@ -339,34 +339,17 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
 - The repo fork sync stays off now that Vercel is retired; pushing the fork
   triggers Vercel builds.
 
-## Shell parity (topbar, panels, create, settings)
+## Shell parity (topbar, panels, drawers, bottom bar, settings)
 
-- **One panel primitive, two presentations.** `components/shell/Panel.tsx`
-  renders a right rail below the 88px header on `md+` and a bottom sheet with
-  scrim on mobile. It is conditionally rendered (`if (!open) return null`), and
-  the desktop wrapper is `pointer-events-none` so the page stays clickable
-  while the rail is open. Every composer, search, notifications, profile,
-  workspaces, and create surface uses it; never reintroduce centered modals or
-  inline dropdowns for these.
-- **Guest topbar has no "Sign in" button.** Guests see the logo plus a `Sync`
-  button that opens the login drawer. Signed-in users see a centered search
-  pill + notification bell (both open panels), and an avatar that opens the
-  profile panel. `⌘K` / `Ctrl+K` opens the search panel.
-- **Logo click is contextual:** guest → login drawer; desktop → toggle sidebar;
-  mobile → open the nav drawer.
-- **Create is a shell-level panel, not a page-local dialog.** Sidebar `Create`
-  and the mobile FAB open `CreatePanel`, whose entries navigate to
-  `/ideas?new=true`, `/goals?new=true`, etc. Each board route declares
-  `validateSearch` returning `{ new?: boolean }` and opens its composer when
-  `new` is true. Closing the composer navigates back with `search: {}` so the
-  same URL can reopen it.
-- **Settings tabs are URL state.** `/_app/settings` validates `?tab=` against
-  `general|security|workspace|billing|developers|data`; only the active section
-  renders. Desktop shows a vertical 176px nav, mobile a horizontal pill row.
-  Do not add a tab without adding it to `SETTINGS_TABS` and gating its section.
-- **Workspace switching opens a right rail.** `WorkspaceSwitcher` is a pure
-  trigger; the list/create UI lives in `WorkspacesPanel` so switching feels
-  identical on desktop and mobile.
+- **Native sidebars/drawers are responsive by surface, not by reusing one shape.** `components/sidebar/NativeSidebar.tsx` owns the stacked layer system (`open`/`push`/`swap`/`update`/`back`/`close`/`dismiss`). Layers accept `presentation: 'fullscreen' | 'bottom' | 'top'`. On `md+` every layer becomes the right rail below the 88px header and pushes content via `--rail-w`/`md:mr-[var(--rail-w)]`. On mobile `top` layers drop from below the 88px topbar full width with rounded bottom corners (`SearchPanel`, `NotificationsPanel`, `ProfilePanel`), `bottom` layers rise from the bottom (`WorkspacesPanel`, panel-style confirmations), and `fullscreen` layers use the full viewport (`WorkspaceCopilotPanel`, object sidebars). Never render a right sidebar on mobile or a bottom sheet on desktop. Mobile scroll lock and Escape handling live in the provider. `NativeSidebarHost` is exported separately from the provider and must be mounted **inside** `ObjectSidebarProvider`/`VaultSessionProvider`/`LoginDrawerProvider` in `routes/__root.tsx` so layer payloads can call `useObjectSidebar`, `useLoginDrawer`, etc.; mounting it outside those providers caused `useObjectSidebar must be used inside ObjectSidebarProvider` when opening search.
+- **Closing a layer notifies the owning wrapper.** Provider `close`/`back`/`dismiss`/`dismissNonSticky` call each removed layer's `onClose`; `useSidebarPanel(open, { ..., onClose })` wires that back to component state. This keeps backdrop/Escape/route-change closes from leaving stale `panel`/composer state so the same trigger reopens correctly. If you add a panel wrapper, pass `onClose` to the hook (do not rely on only wrapping `api.close`).
+- **Guest topbar has no "Sign in" button.** Guests see the logo plus a `Sync` button that opens the login drawer. Signed-in users see a centered search pill + notification bell (both open top drawers on mobile / right rails on desktop), plus the copilot Bot button and avatar/profile panel. `⌘K` / `Ctrl+K` opens the search panel.
+- **Logo click is contextual:** guest → login drawer; desktop (`md+`) → toggle sidebar; mobile → open the nav drawer.
+- **Left sidebar holds only the primary domains.** `AppShell` desktop sidebar nav is exactly Ideas, Forms, Goals, Events, Vault, TOTPs, Settings. Trash, Tags, Flows, and Agents are not sidebar items; there is no desktop Create button (the old `CreatePanel`, `Panel`, and `ThemeMenu` components are deleted). Tags and Trash live in SearchPanel quick apps and the Ideas filter row; Flows has a purple `GitFork` trigger in the page content header; Agents is in the topbar.
+- **Content headers own section switching and page actions.** `components/shell/EntitySwitchHeader.tsx` renders the black pill switcher (Ideas ↔ Forms, Goals ↔ Events), the top-right Flows link (`/flows`, purple fork icon), and optional page action. Entity index routes use it instead of `PageHeader`; mobile FAB context handling is in `AppShell`.
+- **Mobile bottom bar mirrors Next `UnifiedBottomBar` and is hidden outside core surfaces.** Black full-width bar `rounded-t-[24px]` with `border-t-2 border-white/30`, 64px nav, Ideas/Goals on the left, indigo rounded-2xl FAB in the center, Vault/Settings on the right, indigo active icon/label/dot with drop shadow, Satoshi 10px labels, safe-area padding, z-1300. It renders only on ideas/forms/goals/events/vault/totp surfaces (including `/idea/*`, `/form/*`, `/goal/*`, `/event/*`, `/totp`, `/vault/totp`, excluding `/vault/reset`), matching Next's `isAllowedSurface`; it is hidden on settings/tags/trash/flows/agents/workspaces. `handleMobileCreate` maps context to the right composer or custom event.
+- **Settings tabs are URL state and mirror Next exactly.** `/_app/settings` validates `?tab=` against `general|security|identities|workspace|audit|agents|developers|billing` (legacy aliases like `account`, `data`, `privacy`, `api`, `plans` map into these) and `/_app/settings/agents` redirects to `?tab=agents`. Desktop uses a sticky 240px vertical nav card (`Navigation` label, `OpenBricks` badge, indigo active button) with content in a second column; mobile uses a horizontally scrollable snap pill row and hides the aside (`lg` breakpoint). Every tab translates the Next sections: General (profile, appearance theme, connections, reminders, export/import, trash, referral, sign out), Security & 2FA, Connected Apps, Agent Workspace, Audit Logs (TEAMS/ORG gate), Smart Agents, Agent Keys, Billing & Plans. Do not add a tab without adding it to `SETTINGS_TABS` and gating its section.
+- **Workspace switching opens the native workspace panel.** `WorkspaceSwitcher` is a pure trigger; the list/create UI lives in `WorkspacesPanel` (bottom drawer on mobile, right rail on desktop). `WorkspaceProvider` mirrors active/workspaces into an external store (`useSyncExternalStore`) because global host panels render above the route provider; the fallback `setActive` persists localStorage, updates the external snapshot, and notifies the route provider through `setActiveEverywhere`. Do not turn the fallback into a no-op.
 - **ESLint must ignore Cloudflare build output.** `apps/web/.cloudflare/**`,
   `dist/**`, and `.wrangler/**` contain generated JS with no TS project, which
   makes `@typescript-eslint/parser` fail with hundreds of parsing errors. They
@@ -406,12 +389,13 @@ pathname and switches the marketing variant's logo behavior.
 - **Bar chrome is identical everywhere:** black, 88px, 2px white/25 bottom
   border, 28px radius, same shadow, `1fr auto 1fr` grid (auto/1fr/auto on
   mobile) inside `max-w-[1440px]`. Fixed pages offset content with `pt-[88px]`.
-- **Logo behavior:** app → `onLogoClick` (guest login, `lg+` sidebar toggle,
+- **Logo behavior:** app → `onLogoClick` (guest login, `md+` sidebar toggle,
   else mobile drawer). Landing → opens login for guests. Public → `Link to="/"`
   so the logo always returns home.
-- **App center/right:** signed-in search island + dot bell and copilot +
-  avatar (`?` fallback) via callbacks; guests get a spacer and `Sync`.
-  The logo label is route-aware (FLOW/VAULT/PROJECTS/CONNECT/IDEA).
+- **App center/right:** signed-in search island + dot bell and copilot Bot +
+  avatar via callbacks; guests get a spacer and `Sync`. The theme switcher is
+  not in the topbar; theme choice lives only in Settings > General. The logo
+  label is route-aware (FLOW/VAULT/PROJECTS/CONNECT/IDEA).
 - **Marketing center/right:** desktop nav (`Secrets`, `Memory`, `Sponsor`,
   `Pricing`); anchors point at `#vault`/`#architecture` on `/` and
   `/#vault`/`/#architecture` elsewhere. Right side is hamburger (mobile) plus
@@ -513,8 +497,9 @@ The five login methods share Next's Better Auth instance and Turso database; do 
 - **Still Next-only in TanStack auth**: `twoFactor`/MFA challenge and vault masterpass provisioning/unlock after password sign-in (`provisionVaultPasswordAction`, `ensureMasterPassVaultConfigured`) are not ported. Password sign-in here is plain Better Auth `signIn.email`.
 - **Verification recipe**: curl the three social endpoints and read `url`/`redirect_uri`, GET the passkey options, POST bogus email creds (expect 401 `INVALID_EMAIL_OR_PASSWORD`), and POST a short signup (expect 400) — all without writing to the shared database.
 
-## Topbar native sidebars (search, notifications, profile, workspaces, copilot)
+## Topbar native sidebars and drawers (search, notifications, profile, workspaces, copilot, login)
 - Topbar profile circle uses `IdentityAvatar` (image fallback to deterministic `Identicon`, not initials). Pass `userId`/`username`/`displayName`/`email` so the seed matches Next.
+- **Mobile uses top/bottom drawers; desktop uses right rail.** `SearchPanel` (key `search`, 560), `NotificationsPanel` (`notifications`, 440) and `ProfilePanel` (`profile`, 380) pass `presentation: 'top'` so mobile drops them below the 88px topbar full width; desktop slides/pushes them as the right rail. `WorkspacesPanel` (`workspaces`, 380) uses `presentation: 'bottom'`; `WorkspaceCopilotPanel` (`agent`, 520) and object detail/composer sidebars use fullscreen/bottom on mobile and right-rail push on desktop. `LoginDrawer` is a 92dvh rounded-top bottom sheet on mobile and a right drawer below the topbar on `md+`, with a scrim only on mobile.
 - `SearchPanel` now merges local `searchLocalEverything` hits with remote `searchAll` hits; both carry optional `workspaceId` (flows have no workspace column so they stay unfiltered). Workspace-only toggle filters by the active workspace id on the client.
 - Notification dismissal is local-only: TanStack `server/notifications.ts` has no delete/dismiss endpoint, so `NotificationsPanel` persists dismissed ids in `localStorage` under `kylrix_notif_dismissed_<userId>_default` and continues using the pending-read queue for `isRead`.
 - `WorkspaceCopilotPanel` (native sidebar key `agent`, width 520) opens directly into chat, with session history behind the header `History` icon. `listAgentSessions()` returns every owned session (no scope filter), so Workspace/Personal/All scopes are filtered client-side from one fetch. There is no AI reply endpoint in TanStack: `handleSend` posts the user turn through `postAgentMessage`, queues offline failures via `agent-store`, and polls `listAgentMessages` every 9s for external Claude Code/Codex/MCP replies. Never fabricate an assistant bubble.
@@ -534,13 +519,13 @@ The browser default context menu must NEVER appear anywhere in the app; right-cl
 - **Resolution priority in the global resolver**: selected text → `img` media actions → sidebar (`[data-testid="sidebar"]`) navigation hub → topbar (`header`) actions → route-specific actions (`/ideas`, `/tags`, `/app`, `/vault`, `/totp`, `/goals`, `/events`, `/flows`, `/forms`, `/agents`, `/connect`, `/settings`, `/workspaces`) → generic quick actions. Region text is prepended as **Copy Text**; selection offers copy, create idea with selection (writes `kylrix:draft:prefill`, consumed by `IdeaComposer`), and search selection.
 - **Card menus**: card surfaces call `onContextMenu` with `preventDefault()` + `stopPropagation()` and `openMenu`. Cards without native right-click use `ContextMenuTarget` (wraps long-press + right-click + click suppression) or `useLongPress` directly inside a per-card component (never inside `.map` — Rules of Hooks). Long-press fires at 480ms and the following synthetic click is swallowed.
 - **Desktop rendering**: `openMenu` pushes/updates the stacked native rail layer key `object-context-actions` at compact width when `matchMedia('(min-width: 768px)')` matches — no backdrop, no fixed floating panel, starts below the topbar and pushes content. `ContextMenuPanel` renders inside the `NativeSidebar` layer render closure (which lives outside `ContextMenuProvider`, so it must not call `useContextMenu`); it supplies the "Actions" header, title, Close, submenu stack with Back, and matching item styling.
-- **Mobile rendering**: below 768px the provider renders a portal bottom sheet (`max-h-[60dvh]`, scrim `z-[10090]`, sheet `z-[10100]`, drag handle, `animate-slide-up`) on `document.body`. Right sidebars are NEVER used on mobile (OpenBricks 03 — Responsive Chrome); mobile native sidebars are fullscreen.
+- **Mobile rendering**: below 768px the provider renders a portal bottom sheet (`max-h-[60dvh]`, scrim `z-[10090]`, sheet `z-[10100]`, drag handle, `animate-slide-up`) on `document.body`. Right sidebars are NEVER used on mobile (OpenBricks 03 — Responsive Chrome); mobile native sidebars are top/bottom drawers or fullscreen, never a desktop-style rail. Desktop right-click menus push the native right rail below the topbar and push content.
 - **Dismissal**: closes on Escape, outside `pointerdown` (ignoring the menu itself and `aside[aria-label="Side panel"]`), route pathname change, sidebar layer removal, and crossing the 768px breakpoint. Workspace AppShell marks the left `<aside>` with `data-testid="sidebar"` so the navigation-hub menu resolves correctly.
-- **Provider nesting**: `ContextMenuProvider` must stay inside `NativeSidebarProvider` (it calls `useNativeSidebar` to push the desktop rail) and wrap the app shell.
+- **Provider nesting**: `ContextMenuProvider` must stay inside `NativeSidebarProvider` (it calls `useNativeSidebar` to push the desktop rail) and wrap the app shell. `NativeSidebarHost` must be mounted inside `ObjectSidebarProvider`, `VaultSessionProvider`, and `LoginDrawerProvider` in `routes/__root.tsx`; those providers must wrap `RootFrame` so host layers can call their hooks.
 
 ## OpenBricks depth / solidity in TanStack
 - `context-menu.css` defines `.ob-depth-card`, `.ob-depth-rail`, `.ob-depth-sidebar`, `.ob-depth-chip` (layered inset rims + directional drop shadows) with `html[data-theme='light']` overrides. Import it in `styles.css`.
-- Applied to object cards (ideas/goals via `ObjectCard`, plus event/form/flow/vault/totp), tag cards, sidebar/panel shells (`AppShell` left sidebar, `NativeSidebar` right rail, `Panel`, `SidebarChrome` cards/chips), and metadata chips. Cards use black furniture on the ash canvas with crisp borders and hover lift; tags are full black cards with accent icon tiles and counts, never background-blending pills.
+- Applied to object cards (ideas/goals via `ObjectCard`, plus event/form/flow/vault/totp), tag cards, sidebar/panel shells (`AppShell` left sidebar, `NativeSidebar` right rail, `SidebarChrome` cards/chips), and metadata chips. Cards use black furniture on the ash canvas with crisp borders and hover lift; tags are full black cards with accent icon tiles and counts, never background-blending pills.
 
 
 ## Canonical object routes & shared pages (2026-12)
@@ -554,7 +539,7 @@ The browser default context menu must NEVER appear anywhere in the app; right-cl
 
 ## Light mode / OpenBricks Light (2026-12)
 - **Dark is frozen; light is a scoped sibling.** `theme.css` keeps every dark `--ob-*` value byte-identical to the shipped Next palette; light values live under `html[data-theme='light']`. Never edit an existing dark token to make light easier — add a new semantic or tone token.
-- **CSS-only flip + shared store.** `routes/__root.tsx` sets `data-theme` + `style.colorScheme` + meta `theme-color` before paint from `kylrix_theme_pref` (`system | light | dark`). `lib/theme.ts` + `lib/use-theme.ts` keep `ThemeMenu`, Settings, OS `prefers-color-scheme` changes, and cross-tab `storage` events in sync. `ThemeMenu` is mounted in the topbar.
+- **CSS-only flip + shared store.** `routes/__root.tsx` sets `data-theme` + `style.colorScheme` + meta `theme-color` before paint from `kylrix_theme_pref` (`system | light | dark`). `lib/theme.ts` + `lib/use-theme.ts` keep Settings > General, OS `prefers-color-scheme` changes, and cross-tab `storage` events in sync. The theme switcher lives only in Settings > General (the topbar `ThemeMenu` was removed).
 - **Adapter import order (Tailwind v4).** `styles.css` imports `theme.css`, `context-menu.css`, `tailwindcss`, then `light.css`. All utility remaps in `light.css` live inside `@layer utilities`; unlayered rules would beat Tailwind's layered hover/focus utilities regardless of specificity. The `.landing-shell` override in `light.css` is intentionally unlayered (the base `.landing-shell` is unlayered too, and the higher-specificity `html[data-theme='light'] .landing-shell` wins).
 - **Token role swap.** Dark `#161412` canvas → light `#f6f3ef` warm paper; dark `#000000` surface → light `#ffffff`; dark `#161412` panel → light `#ede9e3`; raised input `#0A0908` → white; chip/alt `#1C1917`/`#1C1A18` → `#ede9e3`. Right rail (`NativeSidebar`), login drawer, `SidebarFrame`, and share mobile sheet use `bg-[var(--ob-panel)]` so they separate from white cards in light while staying `#161412` in dark. Left sidebar uses `var(--ob-surface)`.
 - **Adapter remaps, not rewrites.** `light.css` maps legacy dark hex utilities, white-alpha text/borders/backgrounds to warm ink-alpha with boosted floors, `.bg-white` inverse buttons (`.bg-white.text-black`), white labels on solid brand fills (`--ob-on-primary`), hardcoded accent text hexes, placeholders, hover/focus variants, SVGs, and black shadows. New code should prefer semantic `--ob-*` tokens.

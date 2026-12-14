@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Bell, Bot, Heart, Menu, Search, X } from 'lucide-react'
 import { LogoMark } from '../brand/Logo'
-import { ThemeMenu } from './ThemeMenu'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 
 const MARKETING_NAV = [
@@ -167,8 +166,7 @@ export function Topbar({
           )}
 
           <div className="flex items-center justify-end gap-1.5">
-            <ThemeMenu />
-            {showMarketingChrome && (
+              {showMarketingChrome && (
               <button
                 type="button"
                 aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}

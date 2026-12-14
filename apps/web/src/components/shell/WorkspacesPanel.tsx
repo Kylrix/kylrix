@@ -293,6 +293,9 @@ export function WorkspacesPanel({
   useSidebarPanel(open, {
     key: 'workspaces',
     width: 380,
+    presentation: 'bottom',
+    mobileHeight: 74,
+    onClose,
     render: (api) => (
       <WorkspacesPanelContent
         api={{

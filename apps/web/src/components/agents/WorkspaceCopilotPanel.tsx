@@ -126,6 +126,7 @@ export function WorkspaceCopilotPanel({
   useSidebarPanel(open, {
     key: 'agent',
     width: 520,
+    onClose,
     render: (api) => (
       <WorkspaceCopilotPanelContent
         api={{

@@ -227,6 +227,7 @@ export function TotpComposer({
   useSidebarPanel(open, {
     key: 'totp-composer',
     width: 560,
+    onClose,
     render: (api) => (
       <TotpComposerContent
         api={{

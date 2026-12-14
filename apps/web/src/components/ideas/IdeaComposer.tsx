@@ -257,6 +257,7 @@ export function IdeaComposer({
   useSidebarPanel(open, {
     key: 'idea-composer',
     width: 480,
+    onClose,
     render: (api) => (
       <IdeaComposerContent
         api={{

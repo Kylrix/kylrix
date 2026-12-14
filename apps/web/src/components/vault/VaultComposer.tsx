@@ -330,6 +330,7 @@ export function VaultComposer({
   useSidebarPanel(open, {
     key: 'vault-composer',
     width: 520,
+    onClose,
     render: (api) => (
       <VaultComposerContent
         api={{

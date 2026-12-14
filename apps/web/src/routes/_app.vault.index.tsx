@@ -82,6 +82,12 @@ function VaultPage() {
     void writeCache('vault:secrets', secrets)
   }, [offline, signedIn, keychain, secrets])
 
+  useEffect(() => {
+    const openComposer = () => setCreating(true)
+    window.addEventListener('kylrix:vault-add', openComposer)
+    return () => window.removeEventListener('kylrix:vault-add', openComposer)
+  }, [])
+
   const allSecrets = useMemo<VaultView[]>(() => {
     return mergeLocalRows<VaultSecretRow>(secrets, cachedSecrets, localItems) as VaultView[]
   }, [cachedSecrets, secrets, localItems])

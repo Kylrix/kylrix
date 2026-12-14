@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, Clock, MapPin, Plus, Users, WifiOff } from 'lucide-react'
-import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { CalendarDays, Clock, MapPin, Users, WifiOff } from 'lucide-react'
+import { EmptyState } from '../components/shell/PageHeader'
+import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { EventComposer } from '../components/events/EventComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -16,7 +17,6 @@ import {
   buildPendingEventDelete,
   buildPendingEventUpdate,
   deleteLocalEvent,
-  listLocalEvents,
   saveLocalEvent,
 } from '../lib/offline/event-store'
 import { writeCache } from '../lib/offline/store'
@@ -171,24 +171,7 @@ function EventsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Events"
-        description={
-          active
-            ? `Dates and sessions on the ${active.name} timeline.`
-            : 'Keep dates, sessions, and reminders on the same timeline as the work.'
-        }
-        action={
-          <button
-            type="button"
-            onClick={() => setComposerOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-          >
-            <Plus size={16} strokeWidth={2.5} />
-            New event
-          </button>
-        }
-      />
+      <EntitySwitchHeader group="goals" active="events" title="Events" />
 
       {offline ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">

@@ -5,7 +5,7 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import appCss from '../styles.css?url'
 import { LoginDrawer } from '../components/auth/LoginDrawer'
 import { LoginDrawerProvider, useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { NativeSidebarProvider } from '../components/sidebar/NativeSidebar'
+import { NativeSidebarHost, NativeSidebarProvider } from '../components/sidebar/NativeSidebar'
 import { ContextMenuProvider } from '../components/context-menu/ContextMenuProvider'
 import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
@@ -154,7 +154,7 @@ function RootFrame({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={`min-h-dvh transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
-        isOpen ? 'sm:mr-[480px] lg:mr-[520px]' : 'sm:mr-0'
+        isOpen ? 'md:mr-[480px] lg:mr-[520px]' : 'md:mr-0'
       }`}
     >
       {children}
@@ -176,6 +176,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             <VaultSessionProvider>
               <LoginDrawerProvider>
                 <RootFrame>{children}</RootFrame>
+                <NativeSidebarHost />
                 <LoginDrawer />
               </LoginDrawerProvider>
             </VaultSessionProvider>

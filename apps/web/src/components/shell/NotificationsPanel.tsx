@@ -433,6 +433,9 @@ export function NotificationsPanel({
   useSidebarPanel(open, {
     key: 'notifications',
     width: 440,
+    presentation: 'top',
+    mobileHeight: 64,
+    onClose,
     render: (api) => (
       <NotificationsPanelContent
         api={{

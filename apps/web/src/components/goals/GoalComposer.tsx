@@ -337,6 +337,7 @@ export function GoalComposer({
   useSidebarPanel(open, {
     key: 'goal-composer',
     width: 480,
+    onClose,
     render: (api) => (
       <GoalComposerContent
         api={{

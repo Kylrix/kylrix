@@ -47,6 +47,7 @@ export function FlowComposer({
   useSidebarPanel(open, {
     key: 'flow-composer',
     width: 480,
+    onClose,
     render: (api) => (
       <FlowComposerContent
         api={api}

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Check, Plus, Target, WifiOff } from 'lucide-react'
-import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { EmptyState } from '../components/shell/PageHeader'
+import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardMeta'
@@ -198,21 +199,18 @@ function GoalsPage() {
 
   return (
     <>
-      <PageHeader
+      <EntitySwitchHeader
+        group="goals"
+        active="goals"
         title="Goals"
-        description={
-          active
-            ? `Track what matters in ${active.name}.`
-            : 'Turn intentions into tracked work with clear status and owners.'
-        }
         action={
           <button
             type="button"
             onClick={() => setComposerOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            className="hidden items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] md:inline-flex"
           >
-            <Plus size={16} strokeWidth={2.5} />
-            New goal
+            <Plus size={15} strokeWidth={2.5} />
+            New Goal
           </button>
         }
       />

@@ -170,7 +170,7 @@ function ProfilePanelContent({
               {!username && (
                 <Link
                   to="/settings"
-                  search={{ tab: 'account' }}
+                  search={{ tab: 'general' }}
                   onClick={() => api.close()}
                   className="flex shrink-0 items-center gap-1 rounded-lg bg-[#6366F1]/20 px-2.5 py-0.5 text-[10px] font-bold leading-tight text-[#818CF8]"
                 >
@@ -294,6 +294,9 @@ export function ProfilePanel({
   useSidebarPanel(open, {
     key: 'profile',
     width: 380,
+    presentation: 'top',
+    mobileHeight: 58,
+    onClose,
     render: (api) => (
       <ProfilePanelContent
         api={{

@@ -329,6 +329,7 @@ export function EventComposer({
   useSidebarPanel(open, {
     key: 'event-composer',
     width: 480,
+    onClose,
     render: (api) => (
       <EventComposerContent
         api={{

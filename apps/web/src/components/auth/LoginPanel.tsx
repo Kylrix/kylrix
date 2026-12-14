@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, X } from 'lucide-react'
 import { AuthForm } from './AuthForm'
@@ -16,7 +16,7 @@ export function LoginPanel({
   const [step, setStep] = useState<AuthStep>('initial')
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div className="flex h-full min-h-0 w-full flex-col">
       <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#161412] px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           {step !== 'initial' && (

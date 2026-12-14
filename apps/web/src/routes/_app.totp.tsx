@@ -329,6 +329,12 @@ function TotpPage() {
     void writeCache('vault:totp', items)
   }, [offline, signedIn, keychain, items])
 
+  useEffect(() => {
+    const openComposer = () => setCreating(true)
+    window.addEventListener('kylrix:totp-add', openComposer)
+    return () => window.removeEventListener('kylrix:totp-add', openComposer)
+  }, [])
+
   const allItems = useMemo<TotpView[]>(() => {
     return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems) as TotpView[]
   }, [cachedItems, items, localItems])

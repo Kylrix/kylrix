@@ -33,14 +33,19 @@ export type SidebarLayerApi = {
   subscribe: (listener: (payload: unknown) => void) => () => void
 }
 
+export type SidebarPresentation = 'fullscreen' | 'bottom' | 'top'
+
 export type SidebarLayerInput = {
   key?: string
   width?: SidebarWidth
   title?: string
   sticky?: boolean
+  presentation?: SidebarPresentation
+  mobileHeight?: number
   render: (api: SidebarLayerApi) => ReactNode
   onResult?: (result: unknown) => void
   onMessage?: (payload: unknown, api: SidebarLayerApi) => void
+  onClose?: () => void
 }
 
 type SidebarLayerRecord = {
@@ -48,11 +53,21 @@ type SidebarLayerRecord = {
   width: number
   title?: string
   sticky: boolean
+  presentation: SidebarPresentation
+  mobileHeight: number
   render: (api: SidebarLayerApi) => ReactNode
   api: SidebarLayerApi
   onResult?: (result: unknown) => void
   onMessage?: (payload: unknown, api: SidebarLayerApi) => void
+  onClose?: () => void
   listeners: Set<(payload: unknown) => void>
+}
+
+type NativeSidebarHostValue = {
+  displayLayers: SidebarLayerRecord[]
+  slideIn: boolean
+  hasOpenLayers: boolean
+  back: () => void
 }
 
 type NativeSidebarContextValue = {
@@ -72,6 +87,7 @@ type NativeSidebarContextValue = {
 }
 
 const NativeSidebarContext = createContext<NativeSidebarContextValue | null>(null)
+const NativeSidebarHostContext = createContext<NativeSidebarHostValue | null>(null)
 
 let layerSequence = 0
 
@@ -121,6 +137,10 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     for (const listener of target.listeners) listener(payload)
   }, [])
 
+  const notifyClosed = useCallback((closed: SidebarLayerRecord[]) => {
+    for (const layer of closed) layer.onClose?.()
+  }, [])
+
   const makeLayer = useCallback(
     (input: SidebarLayerInput, reservedKeys: string[]): SidebarLayerRecord => {
       const baseKey = input.key || `layer-${++layerSequence}`
@@ -139,6 +159,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
           if (result !== undefined) record.onResult?.(result)
           const current = layersRef.current
           const next = current.slice(0, index)
+          const removed = current.slice(index)
           if (next.length === 0) {
             cancelExit()
             commitLayers([])
@@ -153,12 +174,14 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
           } else {
             commitLayers(next)
           }
+          notifyClosed(removed)
         },
         back: () => {
           const index = layersRef.current.findIndex((layer) => layer.key === key)
           if (index < 0) return
           const current = layersRef.current
           const next = current.slice(0, index)
+          const removed = current.slice(index)
           if (next.length === 0) {
             cancelExit()
             commitLayers([])
@@ -173,6 +196,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
           } else {
             commitLayers(next)
           }
+          notifyClosed(removed)
         },
         send: (targetKey: string, payload: unknown) => sendToLayer(targetKey, payload),
         subscribe: (listener: (payload: unknown) => void) => {
@@ -184,14 +208,19 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       record.width = resolveSidebarWidth(input.width)
       record.title = input.title
       record.sticky = Boolean(input.sticky)
+      record.presentation = input.presentation ?? 'fullscreen'
+      record.mobileHeight =
+        input.mobileHeight ??
+        (record.presentation === 'top' ? 64 : record.presentation === 'bottom' ? 68 : 100)
       record.render = input.render
       record.api = api
       record.onResult = input.onResult
       record.onMessage = input.onMessage
+      record.onClose = input.onClose
       record.listeners = listeners
       return record
     },
-    [cancelExit, clearAnimationFrames, commitLayers, sendToLayer],
+    [cancelExit, clearAnimationFrames, commitLayers, notifyClosed, sendToLayer],
   )
 
   const processNext = useCallback(
@@ -270,6 +299,10 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
         width: patch.width !== undefined ? resolveSidebarWidth(patch.width) : layer.width,
         title: patch.title !== undefined ? patch.title : layer.title,
         sticky: patch.sticky !== undefined ? patch.sticky : layer.sticky,
+        presentation:
+          patch.presentation !== undefined ? patch.presentation : layer.presentation,
+        mobileHeight:
+          patch.mobileHeight !== undefined ? patch.mobileHeight : layer.mobileHeight,
         render: patch.render ? patch.render : layer.render,
         onResult: patch.onResult !== undefined ? patch.onResult : layer.onResult,
         onMessage: patch.onMessage !== undefined ? patch.onMessage : layer.onMessage,
@@ -289,6 +322,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
         const target = current[index]
         if (explicitResult !== undefined) target.onResult?.(explicitResult)
         const next = current.slice(0, index)
+        const removed = current.slice(index)
         if (next.length === 0) {
           cancelExit()
           layersRef.current = []
@@ -304,6 +338,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
         } else {
           commitLayers(next)
         }
+        notifyClosed(removed)
         return
       }
       const top = current[current.length - 1]
@@ -324,8 +359,9 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       } else {
         commitLayers(next)
       }
+      notifyClosed([top])
     },
-    [cancelExit, clearAnimationFrames, commitLayers, clearExitTimer],
+    [cancelExit, clearAnimationFrames, commitLayers, clearExitTimer, notifyClosed],
   )
 
   const back = useCallback(() => close(), [close])
@@ -344,19 +380,22 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       slideInRef.current = false
       setSlideIn(false)
     }, 300)
-  }, [cancelExit, clearAnimationFrames, clearExitTimer])
+    notifyClosed(current)
+  }, [cancelExit, clearAnimationFrames, clearExitTimer, notifyClosed])
 
   const dismissNonSticky = useCallback(() => {
     const current = layersRef.current
     if (current.length === 0) return
     const next = current.filter((layer) => layer.sticky)
     if (next.length === current.length) return
+    const removed = current.filter((layer) => !layer.sticky)
     if (next.length === 0) {
       dismiss()
     } else {
       commitLayers(next)
+      notifyClosed(removed)
     }
-  }, [commitLayers, dismiss])
+  }, [commitLayers, dismiss, notifyClosed])
 
   useEffect(() => {
     const hasOpen = layers.length > 0
@@ -439,44 +478,82 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  const hostOpen = displayLayers.length > 0
+  const hostValue = useMemo<NativeSidebarHostValue>(
+    () => ({
+      displayLayers,
+      slideIn,
+      hasOpenLayers: layers.length > 0,
+      back,
+    }),
+    [displayLayers, slideIn, layers.length, back],
+  )
 
   return (
     <NativeSidebarContext.Provider value={value}>
-      {children}
-      {hostOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Close sidebar"
-            onClick={() => back()}
-            className={`fixed inset-0 z-[1270] bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
-              slideIn && layers.length > 0 ? 'opacity-100' : 'pointer-events-none opacity-0'
-            }`}
-          />
-          <aside
-            aria-label="Side panel"
-            style={{ '--sb-w': `${displayWidth}px` } as React.CSSProperties}
-            className={`ob-depth-rail fixed inset-0 z-[1280] flex h-dvh w-full flex-col overflow-hidden bg-[var(--ob-panel)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:border-l md:border-white/[0.14] ${
-              slideIn ? 'translate-x-0' : 'translate-x-full'
-            }`}
-          >
-            {displayLayers.map((layer, index) => {
-              const isTop = index === displayLayers.length - 1
-              return (
-                <div
-                  key={layer.key}
-                  className={isTop ? 'flex h-full min-h-0 w-full flex-col' : 'hidden'}
-                >
-                  {layer.render(layer.api)}
-                </div>
-              )
-            })}
-          </aside>
-        </>
-      )}
+      <NativeSidebarHostContext.Provider value={hostValue}>
+        {children}
+      </NativeSidebarHostContext.Provider>
     </NativeSidebarContext.Provider>
   )
+}
+
+export function NativeSidebarHost() {
+  const host = useContext(NativeSidebarHostContext)
+  if (!host || host.displayLayers.length === 0) return null
+  const { displayLayers, slideIn, hasOpenLayers, back } = host
+  const active = displayLayers[displayLayers.length - 1]
+  const presentation = active.presentation
+  const width = active.width
+  const height = active.mobileHeight
+  const isTop = presentation === 'top'
+  const isBottom = presentation === 'bottom'
+
+  const mobilePosition = isTop
+    ? 'inset-x-0 top-[88px] h-[var(--sb-h)] w-full rounded-b-[24px] border-b border-white/[0.16] shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
+    : isBottom
+      ? 'inset-x-0 bottom-0 h-[var(--sb-h)] w-full rounded-t-[28px] border-t border-white/[0.08] shadow-[0_-24px_60px_rgba(0,0,0,0.85)]'
+      : 'inset-0 h-dvh w-full'
+
+  const transform = slideIn
+    ? 'translate-y-0 md:translate-x-0 md:translate-y-0'
+    : `${isTop ? '-translate-y-[110%]' : 'translate-y-full'} md:translate-x-full md:translate-y-0`
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Close sidebar"
+        onClick={() => back()}
+        className={`fixed z-[1270] bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
+          isTop ? 'inset-x-0 bottom-0 top-[88px]' : 'inset-0'
+        } ${slideIn && hasOpenLayers ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      />
+      <aside
+        aria-label="Side panel"
+        aria-modal="true"
+        style={
+          {
+            '--sb-w': `${width}px`,
+            '--sb-h': `${height}dvh`,
+          } as React.CSSProperties
+        }
+        className={`ob-depth-rail fixed z-[1280] flex flex-col overflow-hidden bg-[var(--ob-panel)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${mobilePosition} md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:rounded-none md:border-t-0 md:border-b-0 md:border-l md:border-white/[0.14] md:shadow-none ${transform}`}
+      >
+        {displayLayers.map((layer, index) => {
+          const isTopLayer = index === displayLayers.length - 1
+          return (
+            <div
+              key={layer.key}
+              className={isTopLayer ? 'flex h-full min-h-0 w-full flex-col' : 'hidden'}
+            >
+              {layer.render(layer.api)}
+            </div>
+          )
+        })}
+      </aside>
+    </>
+  )
+
 }
 
 export function useNativeSidebar(): NativeSidebarContextValue {
@@ -493,13 +570,18 @@ export function useSidebarPanel(
     key: string
     width?: SidebarWidth
     sticky?: boolean
+    presentation?: SidebarPresentation
+    mobileHeight?: number
     render: (api: SidebarLayerApi) => ReactNode
+    onClose?: () => void
   },
 ) {
   const sidebar = useNativeSidebar()
   const renderRef = useRef(options.render)
   renderRef.current = options.render
-  const { key, width, sticky } = options
+  const onCloseRef = useRef(options.onClose)
+  onCloseRef.current = options.onClose
+  const { key, width, sticky, presentation, mobileHeight } = options
 
   useEffect(() => {
     if (!open) {
@@ -510,11 +592,14 @@ export function useSidebarPanel(
       key,
       width,
       sticky,
+      presentation,
+      mobileHeight,
+      onClose: () => onCloseRef.current?.(),
       render: (api) => renderRef.current(api),
     })
     // The layer is created once per open transition. Render closures read refs;
     // route-driven page state remains inside the rendered child component.
-  }, [open, key, width, sticky])
+  }, [open, key, width, sticky, presentation, mobileHeight])
 }
 
 export function SidebarCloseButton({ onClick }: { onClick: () => void }) {

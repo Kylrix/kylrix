@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
 import {
-  Bot,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -12,18 +11,14 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
-  Tag,
   ShieldCheck,
   Target,
-  Trash2,
-  Workflow,
   X,
 } from 'lucide-react'
 import { Logo } from '../brand/Logo'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { WorkspaceCopilotPanel } from '../agents/WorkspaceCopilotPanel'
 import { Topbar } from './Topbar'
-import { CreatePanel } from './CreatePanel'
 import { NotificationsPanel } from './NotificationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
@@ -46,33 +41,20 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
-  { to: '/agents', label: 'Agents', icon: Bot },
-  { to: '/flows', label: 'Flows', icon: Workflow },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
   { to: '/totp', label: 'TOTPs', icon: ShieldCheck },
-  { to: '/tags', label: 'Tags', icon: Tag },
-  { to: '/trash', label: 'Trash', icon: Trash2 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 const COLLAPSE_KEY = 'kylrix_sidebar_collapsed'
-
-const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
-  { to: '/ideas', label: 'Ideas', icon: FileText },
-  { to: '/goals', label: 'Goals', icon: Target },
-  { to: '/events', label: 'Events', icon: CalendarDays },
-  { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
-  { to: '/vault', label: 'Vault', icon: Lock },
-]
 
 type PanelKey =
   | 'search'
   | 'notifications'
   | 'profile'
   | 'workspaces'
-  | 'create'
   | 'agent'
   | null
 
@@ -159,64 +141,120 @@ function SidebarSupportLinks({
   )
 }
 
-function CreateButton({
-  collapsed,
-  onOpen,
-}: {
-  collapsed: boolean
-  onOpen: () => void
-}) {
+function isCoreSurface(pathname: string) {
+  if (pathname.startsWith('/vault/reset')) return false
+  if (pathname.startsWith('/vault/totp') || pathname.startsWith('/totp')) return true
+  if (pathname.startsWith('/vault') || pathname.startsWith('/credentials')) return true
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title="Create"
-      aria-label="Create"
-      className={
-        collapsed
-          ? 'mb-2 flex h-9 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] transition-opacity hover:opacity-90'
-          : 'mb-2 flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90'
-      }
-    >
-      <Plus size={17} />
-      {!collapsed && <span>Create</span>}
-    </button>
+    pathname.startsWith('/ideas') ||
+    pathname.startsWith('/idea') ||
+    pathname.startsWith('/notes') ||
+    pathname === '/app' ||
+    pathname.startsWith('/app/') ||
+    pathname.startsWith('/forms') ||
+    pathname.startsWith('/form') ||
+    pathname.startsWith('/goals') ||
+    pathname.startsWith('/goal') ||
+    pathname.startsWith('/events') ||
+    pathname.startsWith('/event')
   )
 }
 
-function MobileTabBar({ onCreate }: { onCreate: () => void }) {
-  const base =
-    'flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-medium text-[var(--ob-text-muted)]'
-  const active = `${base} text-[var(--ob-text-strong)]`
+function MobileBottomBar({
+  pathname,
+  onCreate,
+}: {
+  pathname: string
+  onCreate: (target: string) => void
+}) {
+  if (!isCoreSurface(pathname)) return null
+  const currentTab = pathname.startsWith('/ideas') ||
+    pathname.startsWith('/idea') ||
+    pathname.startsWith('/notes') ||
+    pathname === '/app' ||
+    pathname.startsWith('/app/')
+    ? 'idea'
+    : pathname.startsWith('/goals') ||
+        pathname.startsWith('/goal') ||
+        pathname.startsWith('/events') ||
+        pathname.startsWith('/event') ||
+        pathname.startsWith('/forms') ||
+        pathname.startsWith('/form')
+      ? 'goal'
+      : pathname.startsWith('/vault')
+        ? 'vault'
+        : pathname.startsWith('/totp')
+          ? 'vault'
+          : pathname.startsWith('/settings')
+            ? 'settings'
+            : null
+
+  const leftItems = [
+    { key: 'idea', to: '/ideas', label: 'Ideas', icon: FileText },
+    { key: 'goal', to: '/goals', label: 'Goals', icon: Target },
+  ] as const
+  const rightItems = [
+    { key: 'vault', to: '/vault', label: 'Vault', icon: Lock },
+    { key: 'settings', to: '/settings', label: 'Settings', icon: Settings },
+  ] as const
+  const item = (entry: (typeof leftItems)[number] | (typeof rightItems)[number]) => {
+    const Icon = entry.icon
+    const isSelected = currentTab === entry.key
+    return (
+      <Link
+        key={entry.key}
+        to={entry.to}
+        aria-current={isSelected ? 'page' : undefined}
+        className="group flex h-full flex-1 flex-col items-center justify-center rounded-xl py-1 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+        style={{ color: isSelected ? '#6366F1' : '#FFFFFF' }}
+      >
+        <div className="relative flex items-center justify-center transition-all">
+          <Icon
+            size={22}
+            strokeWidth={isSelected ? 2.3 : 1.8}
+            style={{
+              color: isSelected ? '#6366F1' : '#FFFFFF',
+              filter: isSelected ? 'drop-shadow(0 0 6px #6366F180)' : undefined,
+            }}
+          />
+          {isSelected && (
+            <span className="absolute -bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#6366F1]" />
+          )}
+        </div>
+        <span
+          className="mt-1 text-[10px] font-bold tracking-tight [font-family:var(--font-satoshi)]"
+          style={{ color: isSelected ? '#6366F1' : '#FFFFFF' }}
+        >
+          {entry.label}
+        </span>
+      </Link>
+    )
+  }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={onCreate}
-        aria-label="Create"
-        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ob-primary)] text-[var(--ob-on-primary)] shadow-2xl transition-transform active:scale-95 lg:hidden"
-      >
-        <Plus size={22} />
-      </button>
-      <nav
-        aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 lg:hidden"
-      >
-        {MOBILE_TABS.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            activeProps={{ className: active }}
-            className={base}
-            aria-label={label}
-          >
-            <Icon size={18} />
-            <span>{label}</span>
-          </Link>
-        ))}
-      </nav>
-    </>
+    <footer
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-[1300] block select-none md:hidden"
+      style={{ touchAction: 'manipulation' }}
+    >
+      <div className="w-full rounded-t-[24px] border-t-2 border-white/30 bg-black px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <nav className="flex h-[64px] w-full items-center justify-around" aria-label="Bottom Navigation">
+          {leftItems.map(item)}
+          <div className="flex items-center justify-center px-1">
+            <button
+              type="button"
+              onClick={() => onCreate(pathname)}
+              aria-label="Create new item"
+              title="Create new item"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl border border-black/20 bg-[#6366F1] text-black shadow-lg transition-all duration-300 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+              style={{ boxShadow: '0 6px 20px #6366F166' }}
+            >
+              <Plus size={26} strokeWidth={3} className="text-black transition-transform duration-200" />
+            </button>
+          </div>
+          {rightItems.map(item)}
+        </nav>
+      </div>
+    </footer>
   )
 }
 
@@ -329,8 +367,34 @@ export function AppShell({
       openLogin()
       return
     }
-    if (window.matchMedia('(min-width: 1024px)').matches) toggle()
+    if (window.matchMedia('(min-width: 768px)').matches) toggle()
     else setMobileOpen(true)
+  }
+
+  const handleMobileCreate = (currentPath: string) => {
+    if (currentPath.startsWith('/goals') || currentPath.startsWith('/goal')) {
+      window.dispatchEvent(new CustomEvent('kylrix:open-create-goal'))
+      void router.navigate({ to: '/goals', search: { new: true } })
+      return
+    }
+    if (currentPath.startsWith('/events') || currentPath.startsWith('/event')) {
+      window.dispatchEvent(new CustomEvent('kylrix:open-create-event'))
+      void router.navigate({ to: '/events', search: { new: true } })
+      return
+    }
+    if (currentPath.startsWith('/forms') || currentPath.startsWith('/form')) {
+      void router.navigate({ to: '/forms', search: { new: true } })
+      return
+    }
+    if (currentPath.startsWith('/totp')) {
+      window.dispatchEvent(new CustomEvent('kylrix:totp-add'))
+      return
+    }
+    if (currentPath.startsWith('/vault')) {
+      window.dispatchEvent(new CustomEvent('kylrix:vault-add'))
+      return
+    }
+    void router.navigate({ to: '/ideas', search: { new: true } })
   }
 
   return (
@@ -364,7 +428,7 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         <aside
           data-testid="sidebar"
-          className={`ob-depth-sidebar sticky top-[88px] z-10 hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-2.5 py-3 lg:flex ${
+          className={`ob-depth-sidebar sticky top-[88px] z-10 hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-2.5 py-3 md:flex ${
             collapsed ? 'w-[72px]' : 'w-[232px]'
           }`}
         >
@@ -375,8 +439,6 @@ export function AppShell({
               onOpen={() => openPanel('workspaces')}
             />
           </div>
-          <CreateButton collapsed={collapsed} onOpen={() => openPanel('create')} />
-
           <div className="min-h-0 flex-1 overflow-y-auto">
             <NavList collapsed={collapsed} />
           </div>
@@ -397,15 +459,16 @@ export function AppShell({
         </aside>
 
         {mobileOpen && (
-          <div className="fixed inset-x-0 bottom-0 top-[88px] z-40 lg:hidden">
+          <div className="fixed inset-0 top-[88px] z-40 md:hidden">
             <button
               type="button"
               aria-label="Close menu"
               className="absolute inset-0 bg-black/50"
               onClick={() => setMobileOpen(false)}
             />
-            <div className="ob-depth-sidebar relative flex h-full w-[264px] flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-3 py-3">
-              <div className="flex items-center justify-between px-1.5 pb-4">
+            <div className="animate-slide-up absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-100px)] flex-col rounded-t-[28px] border-t border-white/[0.14] bg-[var(--ob-surface)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.75)]">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
+              <div className="flex items-center justify-between px-1.5 pb-3">
                 <Logo size={26} to={user ? '/app' : '/'} />
                 <button
                   type="button"
@@ -421,10 +484,7 @@ export function AppShell({
                 open={panel === 'workspaces'}
                 onOpen={() => openPanel('workspaces')}
               />
-              <div className="mt-2">
-                <CreateButton collapsed={false} onOpen={() => openPanel('create')} />
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="min-h-0 flex-1 overflow-y-auto pt-2">
                 <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
               </div>
               <SidebarSupportLinks collapsed={false} onNavigate={() => setMobileOpen(false)} />
@@ -436,13 +496,19 @@ export function AppShell({
           style={{ '--rail-w': `${railWidth}px` } as React.CSSProperties}
           className="min-w-0 flex-1 transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--rail-w)]"
         >
-          <main className="mx-auto w-full max-w-[1200px] px-4 pb-24 py-6 sm:px-6 md:py-10 lg:pb-10">
+          <main
+            className={`mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 md:py-10 ${
+              isCoreSurface(pathname)
+                ? 'pb-[calc(96px+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(24px+env(safe-area-inset-bottom))]'
+            }`}
+          >
             <Outlet />
           </main>
         </div>
       </div>
 
-      <MobileTabBar onCreate={() => openPanel('create')} />
+      <MobileBottomBar pathname={pathname} onCreate={handleMobileCreate} />
 
       <SearchPanel
         open={panel === 'search'}
@@ -474,7 +540,6 @@ export function AppShell({
         onClose={() => setPanel(null)}
         signedIn={Boolean(user)}
       />
-      <CreatePanel open={panel === 'create'} onClose={() => setPanel(null)} />
     </div>
   )
 }

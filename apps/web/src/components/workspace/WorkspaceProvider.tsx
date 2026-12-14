@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Workspace } from '../../server/workspaces'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
@@ -9,11 +9,38 @@ type WorkspaceContextValue = {
   setActive: (id: string | null) => void
 }
 
-const WorkspaceContext = createContext<WorkspaceContextValue>({
-  workspaces: [],
-  active: null,
-  setActive: () => {},
-})
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
+
+// Panels rendered by the global sidebar host sit above the route workspace
+// provider, so mirror the active provider into a tiny external store they can
+// still read from.
+let externalWorkspaces: Workspace[] = []
+let externalActiveId: string | null = null
+let externalSetActive: ((id: string | null) => void) | null = null
+const externalListeners = new Set<() => void>()
+
+function emitExternal() {
+  for (const listener of externalListeners) listener()
+}
+
+function subscribeExternal(listener: () => void) {
+  externalListeners.add(listener)
+  return () => {
+    externalListeners.delete(listener)
+  }
+}
+
+function getExternalSnapshot() {
+  return `${externalActiveId ?? ''}::${externalWorkspaces.map((w) => w.id).join(',')}`
+}
+
+function setActiveEverywhere(id: string | null) {
+  if (id) localStorage.setItem(STORAGE_KEY, id)
+  else localStorage.removeItem(STORAGE_KEY)
+  externalActiveId = id
+  externalSetActive?.(id)
+  emitExternal()
+}
 
 export function WorkspaceProvider({
   workspaces,
@@ -36,11 +63,26 @@ export function WorkspaceProvider({
 
   const active = workspaces.find((workspace) => workspace.id === activeId) ?? null
 
-  const setActive = (id: string | null) => {
+  useEffect(() => {
+    externalWorkspaces = workspaces
+    externalActiveId = active?.id ?? activeId
+    emitExternal()
+  }, [workspaces, active, activeId])
+
+  const setActive = useCallback((id: string | null) => {
     if (id) localStorage.setItem(STORAGE_KEY, id)
     else localStorage.removeItem(STORAGE_KEY)
     setActiveId(id)
-  }
+    externalActiveId = id
+    emitExternal()
+  }, [])
+
+  useEffect(() => {
+    externalSetActive = setActive
+    return () => {
+      if (externalSetActive === setActive) externalSetActive = null
+    }
+  }, [setActive])
 
   return (
     <WorkspaceContext.Provider value={{ workspaces, active, setActive }}>
@@ -49,6 +91,13 @@ export function WorkspaceProvider({
   )
 }
 
-export function useWorkspace() {
-  return useContext(WorkspaceContext)
+export function useWorkspace(): WorkspaceContextValue {
+  const context = useContext(WorkspaceContext)
+  useSyncExternalStore(subscribeExternal, getExternalSnapshot, getExternalSnapshot)
+  if (context) return context
+  return {
+    workspaces: externalWorkspaces,
+    active: externalWorkspaces.find((workspace) => workspace.id === externalActiveId) ?? null,
+    setActive: setActiveEverywhere,
+  }
 }
