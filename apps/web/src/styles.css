@@ -2,6 +2,44 @@
 @import './theme.css';
 @import "tailwindcss";
 
+@theme {
+  --font-display: 'Clash Display', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+}
+
+.landing-shell {
+  --font-sans: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-sans);
+  background: #161412;
+  color: #ffffff;
+  color-scheme: dark;
+}
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.landing-rise {
+  animation: landing-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.landing-rise-late {
+  animation-delay: 0.08s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-rise {
+    animation: none;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

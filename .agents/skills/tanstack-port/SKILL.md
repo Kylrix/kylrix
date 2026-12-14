@@ -371,3 +371,28 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   `dist/**`, and `.wrangler/**` contain generated JS with no TS project, which
   makes `@typescript-eslint/parser` fail with hundreds of parsing errors. They
   are in `eslint.config.js` `ignores`; keep them there.
+
+## Landing page (translated from the Next reference)
+
+- **Source of truth is `~/Downloads/kylrix`.** The landing is a composition of
+  `components/landing/{LandingShell,HeroSection,ArchitectureShowcase,WorkflowExplorer,PricingSection,LandingFooter,GetStartedModal}.tsx`.
+  The reference Navbar is intentionally excluded; the landing starts at the hero.
+- **Dark editorial page, hardcoded palette.** The landing does not use the
+  `--ob-*` tokens. It pins `#161412` / `#000000` / `#1C1917` surfaces and the
+  indigo/emerald/amber/purple accents, so a light app theme never washes it out.
+  `.landing-shell` in `styles.css` owns the fonts and color scheme.
+- **Fonts are route-scoped.** Clash Display + Satoshi come from Fontshare and
+  JetBrains Mono + Manrope from Google Fonts, linked in the `/` route head.
+  `@theme` defines `--font-display`; `.landing-shell` overrides `--font-sans`
+  and `--font-mono` so utilities inside the landing use Satoshi/JetBrains
+  without changing the rest of the app.
+- **No `motion` dependency.** Entrance animations are the `landing-rise` /
+  `landing-rise-late` CSS keyframes in `styles.css`, disabled under
+  `prefers-reduced-motion`. Do not add `motion/react` for two fade-ins.
+- **CTAs are real.** Signed-out CTAs open `GetStartedModal` (plan picker +
+  CLI/docker snippets); its Continue button closes the modal and opens the
+  login drawer. Signed-in users skip the modal: free → `/app`, pro/teams →
+  `/pricing`. Self-host stays informational with docker commands.
+- **The WebCrypto demo is client-only by construction.** It derives AES-GCM
+  keys inside a click handler; there is no SSR guard needed and lint rejects
+  `typeof window` / `crypto?.subtle` checks as unnecessary.
