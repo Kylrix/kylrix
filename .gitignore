@@ -16,3 +16,5 @@ todos.json
 
 # disposable local scripts and snapshots (never commit)
 .ignore/
+
+.cloudflare

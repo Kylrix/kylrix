@@ -1,1 +1,0 @@
-import{a as e}from"./rolldown-runtime-DoHqwKmD.js";import{pi as t}from"./index-biT1Rr8R.js";var n=e(t(),1);function r(){let[e,t]=(0,n.useState)(0);return(0,n.useEffect)(()=>{let e=()=>t(e=>e+1);return window.addEventListener(`online`,e),()=>window.removeEventListener(`online`,e)},[]),e}export{r as t};
