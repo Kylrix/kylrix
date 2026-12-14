@@ -1,0 +1,1 @@
+import{di as e,oi as t}from"./index-biT1Rr8R.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

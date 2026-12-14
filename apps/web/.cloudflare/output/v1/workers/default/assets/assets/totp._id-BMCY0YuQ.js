@@ -1,0 +1,1 @@
+import{t as e}from"./PublicTotpView-uhNIVNPz.js";import{I as t,di as n}from"./index-biT1Rr8R.js";var r=n();function i(){let{signedIn:n,secret:i,comments:a}=t.useLoaderData();return(0,r.jsx)(e,{secret:i,signedIn:n,comments:a})}export{i as component};

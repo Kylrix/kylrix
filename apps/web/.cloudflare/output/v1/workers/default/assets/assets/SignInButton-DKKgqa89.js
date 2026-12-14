@@ -1,0 +1,1 @@
+import{di as e,ir as t}from"./index-biT1Rr8R.js";var n=e();function r({className:e,label:r=`Sign in`}){let{open:i}=t();return(0,n.jsx)(`button`,{type:`button`,onClick:i,className:e??`rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]`,children:r})}export{r as t};

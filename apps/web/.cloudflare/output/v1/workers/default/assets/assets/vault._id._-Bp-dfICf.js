@@ -1,0 +1,1 @@
+import{t as e}from"./PublicVaultView-Bw6fTXqe.js";import{di as t,i as n}from"./index-biT1Rr8R.js";var r=t();function i(){let{signedIn:t,secret:i,comments:a}=n.useLoaderData(),{_splat:o}=n.useParams();return(0,r.jsx)(e,{secret:i,legacyKey:o?o.split(`/`)[0]:void 0,signedIn:t,comments:a})}export{i as component};
