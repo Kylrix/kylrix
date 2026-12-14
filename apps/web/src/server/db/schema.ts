@@ -248,6 +248,72 @@ export const workflows = sqliteTable(
   (table) => [index('workflows_owner_idx').on(table.ownerId)],
 )
 
+export const flowInstalls = sqliteTable(
+  'flow_installs',
+  {
+    id: text('id').primaryKey(),
+    flowId: text('flow_id').notNull(),
+    installerId: text('installer_id').notNull(),
+    scopeKey: text('scope_key').notNull(),
+    scopeType: text('scope_type').notNull(),
+    grants: text('grants'),
+    status: text('status').default('installed'),
+    pinnedVersion: integer('pinned_version').default(1),
+    autoUpdate: integer('auto_update', { mode: 'boolean' }).default(true),
+    installedHash: text('installed_hash'),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+    userId: text('user_id'),
+    installedAt: text('installed_at'),
+    config: text('config'),
+  },
+  (table) => [index('flow_installs_installer_idx').on(table.installerId, table.status)],
+)
+
+export const flowBindings = sqliteTable(
+  'flow_bindings',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    flowId: text('flow_id').notNull(),
+    scopeType: text('scope_type').notNull().default('user'),
+    scopeKey: text('scope_key').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    surfaces: text('surfaces'),
+    config: text('config'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('flow_bindings_user_idx').on(table.userId, table.enabled),
+    index('flow_bindings_scope_idx').on(table.userId, table.scopeType, table.scopeKey),
+  ],
+)
+
+export const flowRuns = sqliteTable(
+  'flow_runs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    flowId: text('flow_id').notNull(),
+    trigger: text('trigger').notNull(),
+    surface: text('surface').notNull().default('web'),
+    status: text('status').notNull().default('ok'),
+    entityKind: text('entity_kind'),
+    entityId: text('entity_id'),
+    workspaceId: text('workspace_id'),
+    input: text('input'),
+    output: text('output'),
+    error: text('error'),
+    durationMs: integer('duration_ms'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('flow_runs_user_idx').on(table.userId, table.createdAt),
+    index('flow_runs_flow_idx').on(table.flowId, table.createdAt),
+  ],
+)
+
 export const agenticSessions = sqliteTable(
   'agentic_sessions',
   {

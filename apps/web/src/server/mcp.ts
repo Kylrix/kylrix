@@ -80,6 +80,16 @@ import { exportAccountDataForUser } from './data-transfer'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import {
+  FlowBindingService,
+  objectScopeKey,
+  workspaceScopeKey,
+} from './flow-bindings'
+import type { FlowSurface } from './flow-bindings'
+import { FlowInstallService } from './flow-installs'
+import { db } from './db/client'
+import { workflows } from './db/schema'
+import { inArray } from 'drizzle-orm'
+import {
   isTrashKind,
   listTrashForUser,
   purgeTrashItemForUser,
@@ -443,6 +453,158 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) => apiDeleteFlow(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_flow_plugins',
+    description: 'List installed live flow plugins with their enabled state and allowed surfaces.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: numberProp('Maximum plugins to return') },
+    },
+    run: async (auth, args) => {
+      const limit = Math.min(Math.max(typeof args.limit === 'number' ? args.limit : 50, 1), 200)
+      const installs = await FlowInstallService.listForInstaller(auth.userId)
+      const limited = installs.slice(0, limit)
+      const bindings = await FlowBindingService.listForUser(auth.userId)
+      const ids = [...new Set(limited.map((row) => row.flowId))]
+      const nameRows =
+        ids.length > 0
+          ? await db
+              .select({
+                id: workflows.id,
+                workflowId: workflows.workflowId,
+                name: workflows.name,
+              })
+              .from(workflows)
+              .where(inArray(workflows.id, ids))
+          : []
+      const nameById = new Map<string, string>()
+      for (const row of nameRows) {
+        nameById.set(row.id, row.name)
+        nameById.set(row.workflowId, row.name)
+      }
+      return limited.map((row) => {
+        const binding = bindings.find(
+          (entry) => entry.flowId === row.flowId && entry.scopeType === 'user',
+        )
+        return {
+          flowId: row.flowId,
+          name: nameById.get(row.flowId) ?? row.flowId,
+          enabled: binding ? binding.enabled : true,
+          surfaces: binding?.surfaces ?? null,
+          scopeType: row.scopeType,
+          scopeKey: row.scopeKey,
+          installedAt: row.createdAt,
+        }
+      })
+    },
+  },
+  {
+    name: 'install_flow',
+    description: 'Install a flow plugin so it becomes active immediately across web, MCP and API.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Flow id to install') },
+      required: ['id'],
+    },
+    run: async (auth, args) => {
+      const flowId = String(args.id ?? args.flowId ?? '').trim()
+      if (!flowId) throw new Error('id required')
+      const result = await FlowInstallService.install(auth.userId, flowId, { type: 'user' })
+      return { success: true, flowId, created: result.created, installCount: result.installCount }
+    },
+  },
+  {
+    name: 'uninstall_flow',
+    description: 'Uninstall a flow plugin, revoking all installs for the caller.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Flow id to uninstall') },
+      required: ['id'],
+    },
+    run: async (auth, args) => {
+      const flowId = String(args.id ?? args.flowId ?? '').trim()
+      if (!flowId) throw new Error('id required')
+      const installs = await FlowInstallService.listForInstaller(auth.userId)
+      const matches = installs.filter((row) => row.flowId === flowId)
+      for (const row of matches) {
+        await FlowInstallService.revoke(row.id, auth.userId)
+      }
+      return { success: true, flowId, revoked: matches.length }
+    },
+  },
+  {
+    name: 'set_flow_binding',
+    description:
+      'Enable, disable, restrict surfaces, or set config for a flow at user, workspace, or object scope.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowId: stringProp('Flow id to configure'),
+        enabled: { type: 'boolean', description: 'Enable or disable the flow for this scope' },
+        surfaces: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Allowed surfaces (web, mcp, api)',
+        },
+        workspaceId: stringProp('Workspace id to scope the binding'),
+        entityKind: stringProp('Object kind to scope the binding'),
+        entityId: stringProp('Object id to scope the binding'),
+        config: { type: 'object', description: 'Flow config values for this scope' },
+      },
+      required: ['flowId'],
+    },
+    run: async (auth, args) => {
+      const flowId = String(args.flowId ?? '').trim()
+      if (!flowId) throw new Error('flowId required')
+      let scopeType: 'user' | 'workspace' | 'object' = 'user'
+      let scopeKey = 'user'
+      if (args.entityKind && args.entityId) {
+        scopeType = 'object'
+        scopeKey = objectScopeKey(String(args.entityKind), String(args.entityId))
+      } else if (args.workspaceId) {
+        scopeType = 'workspace'
+        scopeKey = workspaceScopeKey(String(args.workspaceId))
+      }
+      let surfaces: FlowSurface[] | undefined
+      if (Array.isArray(args.surfaces)) {
+        surfaces = args.surfaces.filter(
+          (value): value is FlowSurface => value === 'web' || value === 'mcp' || value === 'api',
+        )
+        if (surfaces.length === 0) throw new Error('At least one surface (web, mcp, api) required')
+      }
+      const config =
+        args.config && typeof args.config === 'object'
+          ? (args.config as Record<string, unknown>)
+          : undefined
+      const row = await FlowBindingService.upsert({
+        userId: auth.userId,
+        flowId,
+        scopeType,
+        scopeKey,
+        enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
+        surfaces,
+        config,
+      })
+      return {
+        success: true,
+        data: {
+          flowId: row.flowId,
+          scopeType: row.scopeType,
+          scopeKey: row.scopeKey,
+          enabled: row.enabled,
+          surfaces: row.surfaces,
+        },
+      }
+    },
   },
   {
     name: 'create_form',

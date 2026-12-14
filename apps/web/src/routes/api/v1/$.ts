@@ -112,6 +112,13 @@ import {
   apiInitAgentIdentity,
   apiProvisionAgent,
 } from '../../../server/agent-keys'
+import {
+  FlowBindingService,
+  objectScopeKey,
+  workspaceScopeKey,
+} from '../../../server/flow-bindings'
+import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bindings'
+import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
 import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
 import {
   decidePairing,
@@ -928,6 +935,85 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'flows') {
+      if (id === 'installations' && !segments[2] && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        const rows = await FlowInstallService.listForInstaller(auth.userId)
+        return json(
+          rows.map((row) => ({
+            id: row.id,
+            flowId: row.flowId,
+            scopeKey: row.scopeKey,
+            createdAt: row.createdAt,
+          })),
+        )
+      }
+      if (id && segments[2] === 'installations' && !segments[3]) {
+        if (method === 'POST') {
+          if (!auth.scopes.includes('flows:install') && !scopeOk(auth.scopes, 'flows', 'write')) {
+            throw new ApiError(403, 'This token lacks the flows:install permission')
+          }
+          const body = await bodyOf(request)
+          return json(
+            await FlowInstallService.install(auth.userId, id, normalizeScope(body.scope)),
+          )
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'flows', 'write')
+          const installs = await FlowInstallService.listForInstaller(auth.userId)
+          const matches = installs.filter((row) => row.flowId === id)
+          for (const row of matches) {
+            await FlowInstallService.revoke(row.id, auth.userId)
+          }
+          return json({ success: true, flowId: id, revoked: matches.length })
+        }
+      }
+      if (id && segments[2] === 'bindings' && !segments[3]) {
+        if (method === 'GET') {
+          requireScope(auth, 'flows', 'read')
+          const rows = await FlowBindingService.listForUser(auth.userId)
+          return json(rows.filter((row) => row.flowId === id))
+        }
+        if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+          requireScope(auth, 'flows', 'write')
+          const body = await bodyOf(request)
+          let scopeType: FlowBindingScopeType = 'user'
+          let scopeKey = 'user'
+          if (body.entityKind && body.entityId) {
+            scopeType = 'object'
+            scopeKey = objectScopeKey(String(body.entityKind), String(body.entityId))
+          } else if (body.workspaceId) {
+            scopeType = 'workspace'
+            scopeKey = workspaceScopeKey(String(body.workspaceId))
+          }
+          if (method === 'DELETE') {
+            await FlowBindingService.remove({ userId: auth.userId, flowId: id, scopeType, scopeKey })
+            return json({ success: true, flowId: id, scopeType, scopeKey })
+          }
+          let surfaces: FlowSurface[] | undefined
+          if (Array.isArray(body.surfaces)) {
+            surfaces = body.surfaces.filter(
+              (value): value is FlowSurface => value === 'web' || value === 'mcp' || value === 'api',
+            )
+            if (surfaces.length === 0) {
+              return json({ success: false, error: 'At least one surface (web, mcp, api) required' })
+            }
+          }
+          const config =
+            body.config && typeof body.config === 'object'
+              ? (body.config as Record<string, unknown>)
+              : undefined
+          const row = await FlowBindingService.upsert({
+            userId: auth.userId,
+            flowId: id,
+            scopeType,
+            scopeKey,
+            enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+            surfaces,
+            config,
+          })
+          return json({ success: true, data: row })
+        }
+      }
       if (!id && method === 'GET') {
         requireScope(auth, 'flows', 'read')
         const limitParam = Number(new URL(request.url).searchParams.get('limit'))

@@ -124,6 +124,30 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   `CREATE TABLE IF NOT EXISTS` before the first read/write. Profiles upsert is
   best-effort (it is cosmetic and must never fail provisioning).
 
+## Flow installs, bindings, and plugins
+
+- Tables: `flow_installs`, `flow_bindings`, `flow_runs` (Drizzle declarations
+  in `schema.ts`; DDL already in `turso-schema.sql`). Installs are keyed by
+  `(installer_id, scope_key)`; bindings by `(user_id, flow_id, scope_type,
+  scope_key)` with default `enabled = 1`.
+- `server/flow-installs.ts` builds deterministic scope keys
+  (`user` / `all` / `kind:<k>` / `object:<kind>:<id>`) and refuses private
+  flows to non-owners. Installs are idempotent; `installCount` is bumped with
+  `COALESCE(install_count, 0) + 1`, never read-modify-write.
+- `server/flow-bindings.ts` holds scope helpers (`objectScopeKey`,
+  `workspaceScopeKey`), the precedence resolver (object > workspace > user,
+  most specific row decides `enabled`, surfaces/config fall back), and the
+  upsert. Upsert must not rewrite `surfaces`/`config` when the caller omitted
+  them — only explicit values override.
+- REST: `GET /flows/installations`, `POST|DELETE /flows/:id/installations`
+  (POST accepts `flows:install` OR `flows:write`), and
+  `GET|PUT|PATCH|DELETE /flows/:id/bindings`. Place these checks **before**
+  the generic `/flows/:id` GET/PATCH/DELETE handlers or they get swallowed as
+  flow ids.
+- MCP: `list_flow_plugins`, `install_flow`, `uninstall_flow`,
+  `set_flow_binding` (all `flows:read`/`flows:write`). `run_flow` and
+  `list_flow_runs` wait on the execution runtime slice.
+
 ## Schema
 
 Every new table must be added in three places: Drizzle in
