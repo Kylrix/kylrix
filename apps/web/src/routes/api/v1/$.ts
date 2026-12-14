@@ -99,6 +99,7 @@ import type { BearerAuth } from '../../../server/pats'
 import {
   PAT_SCOPES,
   createTokenForUser,
+  getEnclaveEnvelopeForPat,
   getOwnedToken,
   listTokensForUser,
   revokeTokenForUser,
@@ -106,6 +107,11 @@ import {
   updateTokenScopesForUser,
   verifyBearer,
 } from '../../../server/pats'
+import {
+  apiCreateAgentKey,
+  apiInitAgentIdentity,
+  apiProvisionAgent,
+} from '../../../server/agent-keys'
 import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
 import {
   decidePairing,
@@ -123,7 +129,11 @@ import {
   restoreTrashItemForUser,
 } from '../../../server/trash'
 
-function json(body: unknown, status = 200): Response {
+function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -131,6 +141,7 @@ function json(body: unknown, status = 200): Response {
       'access-control-allow-origin': '*',
       'access-control-allow-headers': 'authorization, content-type, x-api-key',
       'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+      ...headers,
     },
   })
 }
@@ -791,6 +802,33 @@ async function handle(request: Request, method: string, splat: string): Promise<
 
     if (resource === 'agents') {
       const [, sub, agentId, leaf] = segments
+      const canProvision =
+        auth.scopes.includes('agents:provision') ||
+        scopeOk(auth.scopes, 'agents', 'write') ||
+        scopeOk(auth.scopes, 'pats', 'write')
+      const isAgentActor = Boolean(auth.agentId) || auth.category === 'agent_enclave_token'
+      if (sub === 'keys' && !agentId && method === 'POST') {
+        if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot mint provisioning keys')
+        if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
+        const body = await bodyOf(request)
+        if (body.keyCategory === 'agent_enclave_token' || body.aetEnvelope !== undefined) {
+          throw new ApiError(400, 'Agent keys are created in Settings, not over this endpoint')
+        }
+        return json(await apiCreateAgentKey(auth.userId, body), 201)
+      }
+      if (sub === 'provision' && !agentId && method === 'POST') {
+        if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot provision agents')
+        if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
+        return json(await apiProvisionAgent(auth.userId, auth.scopes, await bodyOf(request)), 201)
+      }
+      if (sub && segments[2] === 'identity' && !leaf && method === 'POST') {
+        if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot provision agent identities')
+        if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
+        return json(
+          await apiInitAgentIdentity(auth.userId, auth.scopes, sub, await bodyOf(request)),
+          201,
+        )
+      }
       if (sub === 'sessions' && !agentId) {
         if (method === 'GET') {
           requireScope(auth, 'agents', 'read')
@@ -1070,8 +1108,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'POST' && !id) {
         requireScope(auth, 'pats', 'write')
         try {
-          return json(await createTokenForUser(auth.userId, await bodyOf(request)), 201)
+          const body = await bodyOf(request)
+          if (body.keyCategory === 'agent_enclave_token' || body.aetEnvelope !== undefined) {
+            throw new ApiError(400, 'Agent keys are created in Settings, not over this endpoint')
+          }
+          return json(await createTokenForUser(auth.userId, body), 201)
         } catch (error) {
+          if (error instanceof ApiError) throw error
           throw new ApiError(400, error instanceof Error ? error.message : 'Could not create token')
         }
       }
@@ -1105,6 +1148,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (method === 'GET' && !id) {
         return json(await tokenMe())
+      }
+      if (method === 'GET' && id === 'enclave') {
+        if (auth.category !== 'agent_enclave_token' || auth.tokenId.startsWith('oauth:')) {
+          throw new ApiError(403, 'This endpoint requires an agent key')
+        }
+        return json(await getEnclaveEnvelopeForPat(auth.userId, auth.tokenId), 200, {
+          'cache-control': 'no-store',
+        })
       }
       if (
         (method === 'GET' || method === 'POST' || method === 'PATCH') &&

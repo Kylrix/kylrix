@@ -91,6 +91,39 @@ The Next `/api/forms/[id]/submissions` GET existed because Next server actions
 were flaky. TanStack server functions are reliable, so the Responses tab uses
 `listFormResponses` directly; do not add the API route.
 
+## Agent keys, AET enclaves, and provisioning
+
+- `server/pats.ts` owns every token grammar. Categories map to prefixes:
+  `user_pat`→`kyl_pat_`, `agent_provisioning_key`→`kyl_apk_`,
+  `agentic_pat`→`kyl_apat_`, `workspace_pat`→`kyl_wpat_`, `punch_token`→
+  `kyl_punch_`, `agent_enclave_token`→`kyl_aet_`. Never add a bare-prefix
+  branch for a new category — extend `CATEGORY_PREFIX` so `parseToken`,
+  `verifyBearer` cache entries, and `TokenView.category` stay in sync.
+- AET grammar lives in `server/zero-knowledge.ts`: bearer =
+  `kyl_aet_<8hex>_<32 base64url>`, full key appends `.etk_<64hex>`.
+  `toBearerCredential` strips the unlock half before hashing; anything with a
+  stray `.` is rejected (legacy `kyl_apk_x.etk_…` must not authenticate).
+  `verifyBearer` returns `category`/`agentId`; OAuth actors leave them unset.
+- Envelopes are stored at `apikey.metadata.aet`, size-capped
+  (`AET_MAX_ENVELOPE_CHARS`), shape-validated by `validateAetEnvelope` before
+  insert. `GET /api/v1/token/enclave` serves `{envelope, scopes, expiresAt}`
+  with `Cache-Control: no-store`, and only to the authenticating
+  `agent_enclave_token`. REST `POST /pats` must reject `keyCategory:
+  'agent_enclave_token'` and any `aetEnvelope` — AETs are minted client-side
+  (MEK never leaves the browser).
+- Provisioning lives in `server/agent-keys.ts`. `POST /agents/keys` mints an
+  `agent_provisioning_key` force-scoped to `agents:provision`; agents
+  themselves may not mint keys. `POST /agents/provision` (and
+  `POST /agents/:id/identity`) creates/updates the `agents` row, an
+  `is_agentic` workspace, and a profile row keyed by `agent_<id>`, then mints
+  an `agentic_pat`. Identity sealing is one-way: repeat calls return 409
+  unless `forceReset`. Provisioning tokens are allowed by any of
+  `agents:provision`, `agents:write`, or `pats:write`.
+- TanStack's `agents` table matches the live SQLite shape; because installs
+  predating it exist, `ensureAgentsSchema` runs memoized
+  `CREATE TABLE IF NOT EXISTS` before the first read/write. Profiles upsert is
+  best-effort (it is cosmetic and must never fail provisioning).
+
 ## Schema
 
 Every new table must be added in three places: Drizzle in

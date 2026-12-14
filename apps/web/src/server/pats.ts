@@ -3,12 +3,64 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { apikey } from './db/schema'
+import { apikey, workspaceObjects } from './db/schema'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
+import {
+  AET_BEARER_REGEX,
+  AET_MAX_ENVELOPE_CHARS,
+  toBearerCredential,
+  validateAetEnvelope,
+  ZeroKnowledgeError,
+} from './zero-knowledge'
+import type { AetEnvelope } from './zero-knowledge'
 
 export { PAT_SCOPES }
 export type { PatScope }
+
+export const PAT_CATEGORIES = [
+  'user_pat',
+  'agent_provisioning_key',
+  'agentic_pat',
+  'workspace_pat',
+  'punch_token',
+  'agent_enclave_token',
+] as const
+
+export type PatCategory = (typeof PAT_CATEGORIES)[number]
+
+const CATEGORY_PREFIX: Record<PatCategory, string> = {
+  user_pat: 'kyl_pat_',
+  agent_provisioning_key: 'kyl_apk_',
+  agentic_pat: 'kyl_apat_',
+  workspace_pat: 'kyl_wpat_',
+  punch_token: 'kyl_punch_',
+  agent_enclave_token: 'kyl_aet_',
+}
+
+export function isPatCategory(value: unknown): value is PatCategory {
+  return typeof value === 'string' && (PAT_CATEGORIES as readonly string[]).includes(value)
+}
+
+function asPatCategory(value: string | null): PatCategory {
+  return isPatCategory(value) ? value : 'user_pat'
+}
+
+function formatPatToken(category: PatCategory, prefix: string, secret: string): string {
+  return `${CATEGORY_PREFIX[category]}${prefix}_${secret}`
+}
+
+function parseMeta(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
 
 export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean }> = {
   'profile:read': { label: 'Read profile' },
@@ -62,6 +114,8 @@ export type TokenView = {
   id: string
   name: string
   prefix: string
+  category: PatCategory
+  agentId: string | null
   scopes: PatScope[]
   status: 'active' | 'revoked'
   expiresAt: string | null
@@ -74,10 +128,19 @@ export type CreatedToken = {
   view: TokenView
 }
 
-const TOKEN_PREFIX = 'kyl_pat_'
 const VERIFY_CACHE_TTL = 60_000
 
-const verifyCache = new Map<string, { userId: string; scopes: PatScope[]; tokenId: string; ts: number }>()
+const verifyCache = new Map<
+  string,
+  {
+    userId: string
+    scopes: PatScope[]
+    tokenId: string
+    category: PatCategory | null
+    agentId: string | null
+    ts: number
+  }
+>()
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -146,15 +209,20 @@ function toView(row: {
   prefix: string | null
   start: string | null
   permissions: string | null
+  metadata: string | null
+  category: string | null
   enabled: boolean | null
   expiresAt: Date | null
   lastUsedAt: Date | null
   createdAt: Date
 }): TokenView {
+  const meta = parseMeta(row.metadata)
   return {
     id: row.id,
     name: row.name ?? '',
     prefix: row.prefix ?? row.start ?? '',
+    category: asPatCategory(row.category),
+    agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
     scopes: parseStoredScopes(row.permissions),
     status: row.enabled ? 'active' : 'revoked',
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
@@ -245,6 +313,11 @@ export type CreateTokenInput = {
   name?: unknown
   scopes?: unknown
   expiresInDays?: unknown
+  expiresAt?: unknown
+  keyCategory?: unknown
+  agentId?: unknown
+  aetEnvelope?: unknown
+  workspaceId?: unknown
 }
 
 export async function createTokenForUser(
@@ -253,18 +326,49 @@ export async function createTokenForUser(
 ): Promise<CreatedToken> {
   const name = String(input.name ?? '').trim().slice(0, 128)
   if (!name) throw new Error('Give the token a name')
+  const category: PatCategory = isPatCategory(input.keyCategory) ? input.keyCategory : 'user_pat'
   const scopes = normalizeScopes(input.scopes)
   if (scopes.length === 0) throw new Error('Select at least one permission')
+
+  let aet: AetEnvelope | null = null
+  if (category === 'agent_enclave_token') {
+    if (input.aetEnvelope == null) throw new Error('An agent key needs its unlock envelope')
+    const serialized = JSON.stringify(input.aetEnvelope)
+    if (serialized.length > AET_MAX_ENVELOPE_CHARS) throw new Error('Agent key envelope is too large')
+    aet = validateAetEnvelope(input.aetEnvelope)
+  } else if (input.aetEnvelope !== undefined) {
+    throw new Error('An unlock envelope is only valid for agent keys')
+  }
+
+  const agentId =
+    typeof input.agentId === 'string' && input.agentId.trim() ? input.agentId.trim() : null
+  const workspaceId =
+    typeof input.workspaceId === 'string' && input.workspaceId.trim() ? input.workspaceId.trim() : null
+
   const expiresInDays = Number(input.expiresInDays) || 0
+  const explicitExpiry = input.expiresAt != null ? new Date(String(input.expiresAt)) : null
+  const now = new Date()
 
   const id = `pat_${base64url(randomBytes(12))}`
-    const prefix = base64url(randomBytes(6)).slice(0, 8)
-    const secret = base64url(randomBytes(24))
-    const token = `${TOKEN_PREFIX}${prefix}_${secret}`
-    const keyHash = await sha256Hex(token)
-    const now = new Date()
+  const prefix =
+    category === 'agent_enclave_token'
+      ? [...randomBytes(4)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+      : base64url(randomBytes(6)).slice(0, 8)
+  const secret = base64url(randomBytes(24))
+  const token = formatPatToken(category, prefix, secret)
+  const keyHash = await sha256Hex(token)
+
   const expiresAt =
-    expiresInDays > 0 ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null
+    explicitExpiry && !Number.isNaN(explicitExpiry.getTime())
+      ? explicitExpiry
+      : expiresInDays > 0
+        ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000)
+        : null
+
+  const metaPayload: Record<string, unknown> = {}
+  if (agentId) metaPayload.agentId = agentId
+  if (aet) metaPayload.aet = aet
+  const metadata = Object.keys(metaPayload).length > 0 ? JSON.stringify(metaPayload) : null
 
   await db.insert(apikey).values({
     id,
@@ -278,9 +382,22 @@ export async function createTokenForUser(
     createdAt: now,
     updatedAt: now,
     permissions: JSON.stringify(scopes),
-    category: 'user_pat',
-    isWorkspace: false,
+    metadata,
+    category,
+    workspaceId,
+    isWorkspace: Boolean(workspaceId),
   })
+
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: crypto.randomUUID(),
+      workspaceId,
+      entityKind: 'pat',
+      entityId: id,
+      userId,
+      createdAt: now.toISOString(),
+    })
+  }
 
   return {
     token,
@@ -288,6 +405,8 @@ export async function createTokenForUser(
       id,
       name,
       prefix,
+      category,
+      agentId,
       scopes,
       status: 'active',
       expiresAt: expiresAt ? expiresAt.toISOString() : null,
@@ -331,16 +450,41 @@ export type BearerAuth = {
   userId: string
   scopes: PatScope[]
   tokenId: string
+  category?: PatCategory | null
+  agentId?: string | null
 }
 
-function parseToken(raw: string): { prefix: string; token: string } | null {
-  if (!raw.startsWith(TOKEN_PREFIX) && !raw.startsWith('pat_')) return null
-  const rest = raw.startsWith(TOKEN_PREFIX) ? raw.slice(TOKEN_PREFIX.length) : raw.slice(4)
+type ParsedToken = { prefix: string; token: string; category: PatCategory }
+
+function parseToken(raw: string): ParsedToken | null {
+  const bearer = toBearerCredential(raw)
+  if (!bearer) return null
+
+  if (bearer.startsWith(CATEGORY_PREFIX.agent_enclave_token)) {
+    const match = AET_BEARER_REGEX.exec(bearer)
+    if (!match) return null
+    return { prefix: match[1], token: bearer, category: 'agent_enclave_token' }
+  }
+  if (bearer.includes('.')) return null
+
+  let category: PatCategory = 'user_pat'
+  let rest: string
+  const prefixed = (Object.entries(CATEGORY_PREFIX) as [PatCategory, string][]).find(
+    ([kind, prefix]) => kind !== 'agent_enclave_token' && bearer.startsWith(prefix),
+  )
+  if (prefixed) {
+    category = prefixed[0]
+    rest = bearer.slice(prefixed[1].length)
+  } else if (bearer.startsWith('pat_')) {
+    rest = bearer.slice(4)
+  } else {
+    return null
+  }
+
   const idx = rest.indexOf('_')
   if (idx < 4) return null
-  const prefix = rest.slice(0, idx)
   if (rest.length <= idx + 8) return null
-  return { prefix, token: raw }
+  return { prefix: rest.slice(0, idx), token: bearer, category }
 }
 
 export async function verifyBearer(rawToken: string): Promise<BearerAuth | null> {
@@ -350,7 +494,13 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
 
   const cached = verifyCache.get(hash)
   if (cached && Date.now() - cached.ts < VERIFY_CACHE_TTL) {
-    return { userId: cached.userId, scopes: cached.scopes, tokenId: cached.tokenId }
+    return {
+      userId: cached.userId,
+      scopes: cached.scopes,
+      tokenId: cached.tokenId,
+      category: cached.category,
+      agentId: cached.agentId,
+    }
   }
 
   const rows = await db
@@ -360,6 +510,7 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
       and(
         or(eq(apikey.prefix, parsed.prefix), eq(apikey.start, parsed.prefix)),
         eq(apikey.enabled, true),
+        eq(apikey.category, parsed.category),
       ),
     )
     .limit(1)
@@ -376,11 +527,55 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
       .catch(() => null)
   }
 
+  const meta = parseMeta(row.metadata)
   const result: BearerAuth = {
     userId: row.userId,
     scopes: parseStoredScopes(row.permissions),
     tokenId: row.id,
+    category: asPatCategory(row.category),
+    agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
   }
-  verifyCache.set(hash, { ...result, ts: Date.now() })
+  verifyCache.set(hash, {
+    userId: result.userId,
+    scopes: result.scopes,
+    tokenId: result.tokenId,
+    category: result.category ?? null,
+    agentId: result.agentId ?? null,
+    ts: Date.now(),
+  })
   return result
 }
+
+export type EnclaveEnvelopeView = {
+  envelope: unknown
+  scopes: PatScope[]
+  expiresAt: string | null
+}
+
+/** Serves the stored unlock envelope to the authenticating agent key only. */
+export async function getEnclaveEnvelopeForPat(
+  userId: string,
+  patId: string,
+): Promise<EnclaveEnvelopeView> {
+  const rows = await db
+    .select()
+    .from(apikey)
+    .where(and(eq(apikey.id, patId), eq(apikey.userId, userId)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw tokenError('Token not found', 404)
+  if (asPatCategory(row.category) !== 'agent_enclave_token') {
+    throw tokenError('This endpoint requires an agent key', 403)
+  }
+  const envelope = parseMeta(row.metadata)?.aet
+  if (!envelope || typeof envelope !== 'object') {
+    throw tokenError('Agent key envelope is missing', 404)
+  }
+  return {
+    envelope,
+    scopes: parseStoredScopes(row.permissions),
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+  }
+}
+
+export { ZeroKnowledgeError }

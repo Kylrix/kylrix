@@ -444,10 +444,29 @@ export const workspaceObjects = sqliteTable(
   (table) => [index('workspace_objects_entity_idx').on(table.entityKind, table.entityId)],
 )
 
-export const collaborators = sqliteTable(
-  'collaborators',
+export const agents = sqliteTable(
+  'agents',
   {
     id: text('id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    parentId: text('parent_id'),
+    publicKey: text('public_key').notNull(),
+    config: text('config').notNull(),
+    status: text('status').default('idle'),
+    isPublic: integer('is_public', { mode: 'boolean' }).default(false),
+    isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+  },
+  (table) => [
+    index('agents_owner_idx').on(table.ownerId),
+    index('agents_parent_idx').on(table.parentId),
+  ],
+)
+
+export const collaborators = sqliteTable(
+  'collaborators',
+  {    id: text('id').primaryKey(),
     resourceId: text('resource_id').notNull(),
     resourceType: text('resource_type').notNull(),
     userId: text('user_id').notNull(),
