@@ -44,7 +44,7 @@ import {
   updateAgentSession,
 } from '../../server/agents'
 import type { AgentMessage, AgentSession } from '../../server/agents'
-import { MarkdownContent } from './MarkdownContent'
+import { MarkdownContent } from '../markdown/MarkdownContent'
 
 type Scope = 'workspace' | 'personal' | 'all'
 type SessionRow = LocalAgentSession

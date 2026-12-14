@@ -78,7 +78,7 @@ function FormsPage() {
   }, [signedIn, forms])
 
   const allForms = useMemo<FormView[]>(
-    () => mergeLocalRows<Form>(forms, cachedForms, localForms) as FormView[],
+    () => mergeLocalRows<Form>(forms, cachedForms, localForms),
     [forms, cachedForms, localForms],
   )
 

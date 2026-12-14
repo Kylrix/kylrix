@@ -78,7 +78,7 @@ function IdeasPage() {
   }, [signedIn, ideas])
 
   const allIdeas = useMemo<IdeaView[]>(
-    () => mergeLocalRows<Idea>(ideas, cachedIdeas, localIdeas) as IdeaView[],
+    () => mergeLocalRows<Idea>(ideas, cachedIdeas, localIdeas),
     [ideas, cachedIdeas, localIdeas],
   )
 

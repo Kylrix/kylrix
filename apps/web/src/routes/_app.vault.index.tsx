@@ -89,7 +89,7 @@ function VaultPage() {
   }, [])
 
   const allSecrets = useMemo<VaultView[]>(() => {
-    return mergeLocalRows<VaultSecretRow>(secrets, cachedSecrets, localItems) as VaultView[]
+    return mergeLocalRows<VaultSecretRow>(secrets, cachedSecrets, localItems)
   }, [cachedSecrets, secrets, localItems])
 
   useEffect(() => {

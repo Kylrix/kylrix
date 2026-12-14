@@ -114,7 +114,7 @@ function GoalDetailPage() {
   useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'goal' || detail.id !== id) return
+      if (detail.kind !== 'goal' || detail.id !== id) return
       setPendingGoal(null)
       void router.invalidate()
     }
@@ -379,14 +379,10 @@ function GoalDetailPage() {
   const remove = async () => {
     setBusy(true)
     try {
-      if (
-        (activeGoal as LocalGoal).localOnly &&
-        !(activeGoal as LocalGoal).pendingAction &&
-        !goal
-      ) {
+      if (pendingGoal && !pendingGoal.pendingAction && !goal) {
         await deleteLocalGoal(id)
         await cancelPending('goal', id)
-      } else if ((activeGoal as LocalGoal).localOnly && (activeGoal as LocalGoal).pendingAction === 'create') {
+      } else if (pendingGoal?.pendingAction === 'create') {
         await deleteLocalGoal(id)
         await cancelPending('goal', id)
       } else {

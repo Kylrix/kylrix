@@ -97,7 +97,7 @@ function GoalsPage() {
   }, [signedIn, goals])
 
   const allGoals = useMemo<GoalView[]>(
-    () => mergeLocalRows<Goal>(goals, cachedGoals, localGoals) as GoalView[],
+    () => mergeLocalRows<Goal>(goals, cachedGoals, localGoals),
     [goals, cachedGoals, localGoals],
   )
 

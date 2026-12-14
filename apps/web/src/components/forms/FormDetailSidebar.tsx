@@ -126,7 +126,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       let remote: FormDetail | null = null
       let remoteResponses: FormResponse[] = []
-      if (!local || !local.localOnly) {
+      if (!local) {
         try {
           remote = await getFormDetail({ data: { id } }).catch(() => null)
           if (remote) {

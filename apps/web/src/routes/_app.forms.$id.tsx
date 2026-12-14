@@ -117,7 +117,7 @@ function FormDetailPage() {
   useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'form' || detail.id !== id) return
+      if (detail.kind !== 'form' || detail.id !== id) return
       setPendingForm(null)
       void router.invalidate()
     }
@@ -170,7 +170,7 @@ function FormDetailPage() {
   }
 
   const remove = async () => {
-    if ((current as LocalForm).localOnly && (current as LocalForm).pendingAction === 'create') {
+    if (pendingForm?.pendingAction === 'create') {
       await deleteLocalForm(current.id)
       await cancelPending('form', current.id)
     } else {

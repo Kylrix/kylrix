@@ -78,6 +78,10 @@ function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false
 }
 
+function isSyncEnabled(): boolean {
+  return enabled
+}
+
 function dispatchSynced(entry: PendingEntry): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(
@@ -406,7 +410,7 @@ async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promi
     await createVaultSecret({
       data: {
         id: row.id,
-        type: row.pendingType ?? row.itemType ?? row.type ?? 'login',
+        type: row.pendingType || row.itemType || row.type || 'login',
         title: row.name,
         metadata: row.pendingMetadata ?? null,
         fields,
@@ -593,7 +597,7 @@ async function flushQueue(force = false): Promise<void> {
     const pending = await listPending()
     let earliestRetry: number | null = null
     for (const entry of pending) {
-      if (!enabled) break
+      if (!isSyncEnabled()) break
       if (!isOnline()) break
       if (entry.nextAttemptAt && entry.nextAttemptAt > Date.now() && !force) {
         earliestRetry =
@@ -632,15 +636,15 @@ async function flushQueue(force = false): Promise<void> {
           earliestRetry === null ? nextAttemptAt : Math.min(earliestRetry, nextAttemptAt)
       }
     }
-    if (enabled && isOnline()) {
+    if (isSyncEnabled() && isOnline()) {
       await flushAgentExtras()
     }
-    if (earliestRetry !== null && enabled) {
+    if (earliestRetry !== null && isSyncEnabled()) {
       scheduleRetry(earliestRetry)
     }
   } finally {
     flushing = false
-    if (rerunRequested && enabled) {
+    if (rerunRequested && isSyncEnabled()) {
       rerunRequested = false
       scheduleFlush(0)
     }
@@ -714,8 +718,10 @@ export function initSyncEngine(): () => void {
   started = true
 
   const onQueued = (event: Event) => {
-    const detail = (event as CustomEvent<{ entry: PendingEntry; typing: boolean }>).detail
-    if (!detail?.entry || !enabled) return
+    const detail = (
+      event as CustomEvent<{ entry?: PendingEntry; typing?: boolean } | null>
+    ).detail
+    if (!enabled || !detail?.entry) return
     const elapsed = Date.now() - detail.entry.queuedAt
     let delay = detail.typing ? TYPING_DEBOUNCE : DISCRETE_DEBOUNCE
     if (elapsed + delay > HARD_CEILING) delay = Math.max(0, HARD_CEILING - elapsed)

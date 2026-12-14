@@ -262,7 +262,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       const nextName = encryptedFields.name ?? draft.name.trim()
       const pendingMetadata = JSON.stringify({
-        itemType: row.itemType ?? row.type ?? 'login',
+        itemType: row.itemType || row.type || 'login',
         dek: wrappedDek,
       })
       const pending = buildPendingVaultUpdate(row, {

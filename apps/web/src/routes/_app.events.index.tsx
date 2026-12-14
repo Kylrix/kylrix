@@ -90,7 +90,7 @@ function EventsPage() {
   }, [signedIn, events])
 
   const allEvents = useMemo<EventView[]>(
-    () => mergeLocalRows<EventItem>(events, cachedEvents, localEvents) as EventView[],
+    () => mergeLocalRows<EventItem>(events, cachedEvents, localEvents),
     [events, cachedEvents, localEvents],
   )
 

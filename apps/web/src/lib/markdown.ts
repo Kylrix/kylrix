@@ -13,6 +13,7 @@ function escapeHtml(value: string): string {
 function isSafeUrl(raw: string, allowDataImage = false): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
+  // eslint-disable-next-line no-control-regex -- strip control characters before URL scheme validation
   const probe = trimmed.replace(/[\u0000-\u001f\u007f]/g, '')
   const scheme = probe.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
   if (!scheme) return trimmed
@@ -31,11 +32,7 @@ class SafeRenderer extends Renderer {
   }
 
   override link({ href, title, text, tokens, autolink }: Tokens.Link): string {
-    const label = autolink
-      ? escapeHtml(text)
-      : tokens
-        ? this.parser.parseInline(tokens)
-        : escapeHtml(text)
+    const label = autolink ? escapeHtml(text) : this.parser.parseInline(tokens)
     const safe = isSafeUrl(href)
     if (!safe) return label
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''

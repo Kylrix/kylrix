@@ -141,7 +141,7 @@ function IdeaPage() {
   useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'idea' || detail.id !== id) return
+      if (detail.kind !== 'idea' || detail.id !== id) return
       setPendingIdea(null)
       void router.invalidate()
     }
@@ -449,7 +449,7 @@ function IdeaPage() {
     setBusy(true)
     setError(null)
     try {
-      if ((current as LocalIdea).localOnly && (current as LocalIdea).pendingAction === 'create') {
+      if (pendingIdea?.pendingAction === 'create') {
         await deleteLocalIdea(id)
         await cancelPending('idea', id)
       } else {

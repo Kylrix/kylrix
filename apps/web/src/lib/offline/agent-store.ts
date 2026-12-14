@@ -96,8 +96,7 @@ export async function listPendingAgentMessages(): Promise<LocalAgentMessage[]> {
 }
 
 export async function listPendingAgentCheckpoints(): Promise<LocalAgentCheckpoint[]> {
-  const rows = await checkpointStore.list()
-  return rows.filter((row) => row.localOnly)
+  return checkpointStore.list()
 }
 
 export async function listLocalAgentMessages(sessionId: string): Promise<LocalAgentMessage[]> {

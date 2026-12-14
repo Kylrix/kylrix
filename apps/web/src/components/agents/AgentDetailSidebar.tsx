@@ -134,7 +134,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     })()
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'agent' || detail.id !== id) return
+      if (detail.kind !== 'agent' || detail.id !== id) return
       void Promise.all([
         listLocalAgentMessages(id).catch(() => []),
         listLocalAgentCheckpoints(id).catch(() => []),

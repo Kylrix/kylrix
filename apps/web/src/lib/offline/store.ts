@@ -42,10 +42,10 @@ export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => v
   if (typeof window === 'undefined') return () => {}
   const onEvent = (event: Event) => {
     const detail = (event as CustomEvent<LocalChangeDetail>).detail
-    if (detail?.store) listener(detail)
+    if (detail.store) listener(detail)
   }
   const onMessage = (event: MessageEvent<LocalChangeDetail>) => {
-    if (event.data?.store) listener(event.data)
+    if (event.data.store) listener(event.data)
   }
   window.addEventListener('kylrix-local-change', onEvent)
   changeChannel?.addEventListener('message', onMessage)

@@ -198,9 +198,9 @@ function EventDetailPage() {
   }, [id, shared])
 
   useEffect(() => {
-    const onSynced = (event: Event) => {
-      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'event' || detail.id !== id) return
+    const onSynced = (syncEvent: Event) => {
+      const detail = (syncEvent as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail.kind !== 'event' || detail.id !== id) return
       setPendingEvent(null)
       void router.invalidate()
     }
@@ -600,7 +600,7 @@ function EventDetailPage() {
   const remove = async () => {
     setBusy(true)
     try {
-      if ((current as LocalEvent).localOnly && (current as LocalEvent).pendingAction === 'create') {
+      if (pendingEvent?.pendingAction === 'create') {
         await deleteLocalEvent(id)
         await cancelPending('event', id)
       } else {

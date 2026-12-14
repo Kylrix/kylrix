@@ -213,7 +213,7 @@ function FlowDetailPage() {
   useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
-      if (detail?.kind !== 'flow' || detail.id !== id) return
+      if (detail.kind !== 'flow' || detail.id !== id) return
       setPendingFlow(null)
       void router.invalidate()
     }

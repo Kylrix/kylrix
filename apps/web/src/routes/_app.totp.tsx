@@ -336,7 +336,7 @@ function TotpPage() {
   }, [])
 
   const allItems = useMemo<TotpView[]>(() => {
-    return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems) as TotpView[]
+    return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems)
   }, [cachedItems, items, localItems])
 
   useEffect(() => {
