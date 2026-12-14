@@ -375,8 +375,8 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
 ## Landing page (translated from the Next reference)
 
 - **Source of truth is `~/Downloads/kylrix`.** The landing is a composition of
-  `components/landing/{LandingShell,HeroSection,ArchitectureShowcase,WorkflowExplorer,PricingSection,LandingFooter,GetStartedModal}.tsx`.
-  The reference Navbar is intentionally excluded; the landing starts at the hero.
+  `components/landing/{LandingShell,LandingTopbar,HeroSection,ArchitectureShowcase,WorkflowExplorer,PricingSection,LandingFooter,GetStartedModal}.tsx`.
+  The landing uses its own topbar (see below); it is not wrapped by `AppShell`.
 - **Dark editorial page, hardcoded palette.** The landing does not use the
   `--ob-*` tokens. It pins `#161412` / `#000000` / `#1C1917` surfaces and the
   indigo/emerald/amber/purple accents, so a light app theme never washes it out.
@@ -415,3 +415,25 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   glow) plus a 38px circular avatar. Guests see the icon-less indigo `Sync`
   button. The offline pill that used to live here was removed to match Next;
   offline state still drives panel behavior.
+
+## Landing topbar (`components/landing/LandingTopbar.tsx`)
+
+- **The landing is standalone.** `/` renders `LandingShell` outside `_app`, so
+  `AppShell`'s topbar never mounts there. `LandingTopbar` is a separate,
+  landing-scoped topbar; do not try to reuse the app topbar component.
+- **Bar chrome is identical** to the app topbar (black, 88px, 2px white/25
+  bottom border, 28px radius, same shadow, `1fr auto 1fr` grid). Content is
+  offset by `pt-[88px]` on the `.landing-shell` wrapper — keep that offset if
+  the bar height ever changes.
+- **Guests:** logo click opens the login drawer (same as Next), desktop center
+  is the marketing nav (`Secrets → #vault`, `Memory → #architecture`,
+  `Sponsor → /sponsor`, `Pricing → /pricing`, mono 10px uppercase), and the
+  right cluster is hamburger + `Sync`. Below `md` the hamburger opens a fixed
+  dropdown under the bar (same rows, Clash Display, Sponsor gets the heart
+  icon); Escape and the scrim close it.
+- **Signed-in visitors** get an `Open workspace` link to `/app` instead of
+  `Sync`. The full search/bell/copilot cluster is intentionally not mounted on
+  the landing: notifications/panels are loaded by the `_app` shell, and the
+  landing loader only resolves the session.
+- Anchor ids live on the landing sections (`#vault`, `#architecture`); the
+  reference's `#secrets`/`#memory` ids were renamed during the translation.

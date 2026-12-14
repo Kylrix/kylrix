@@ -4,6 +4,7 @@ import { ArchitectureShowcase } from './ArchitectureShowcase'
 import { GetStartedModal } from './GetStartedModal'
 import { HeroSection } from './HeroSection'
 import { LandingFooter } from './LandingFooter'
+import { LandingTopbar } from './LandingTopbar'
 import { PricingSection } from './PricingSection'
 import { WorkflowExplorer } from './WorkflowExplorer'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
@@ -33,7 +34,8 @@ export function LandingShell({ user }: { user: SessionUser | null }) {
   }
 
   return (
-    <div className="landing-shell min-h-dvh bg-[#161412] text-white">
+    <div className="landing-shell min-h-dvh bg-[#161412] pt-[88px] text-white">
+      <LandingTopbar user={user} />
       <HeroSection onGetStarted={() => enter('free')} />
       <ArchitectureShowcase />
       <WorkflowExplorer />
