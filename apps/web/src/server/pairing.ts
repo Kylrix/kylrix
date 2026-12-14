@@ -330,6 +330,28 @@ export async function exchangePairingDeviceCode(deviceCode: string): Promise<Pai
   return { status: 'approved', token, userId, scopes }
 }
 
+export type PairingPeek = {
+  status: 'pending' | 'approved' | 'denied' | 'expired'
+  userId?: string
+}
+
+// Read-only status check so clients can poll without consuming the one-time
+// punch token before the account is actually linked.
+export async function peekPairingStatus(deviceCode: string): Promise<PairingPeek> {
+  const clean = deviceCode.trim()
+  if (!clean) return { status: 'expired' }
+  const record = (await readRecord(deviceIdentifier(clean))) ?? store.byDeviceCode.get(clean) ?? null
+  if (!record) return { status: 'expired' }
+  if (isExpired(record) || record.status === 'expired') {
+    record.status = 'expired'
+    await persistRecord(record)
+    return { status: 'expired' }
+  }
+  if (record.status === 'denied') return { status: 'denied' }
+  if (record.status === 'pending') return { status: 'pending' }
+  return { status: 'approved', userId: record.userId ?? record.statusMeta.grantedUserId }
+}
+
 export const verifyPairing = createServerFn({ method: 'GET' })
   .validator((input: { code: string }) => ({ code: String(input.code) }))
   .handler(async ({ data }) => {

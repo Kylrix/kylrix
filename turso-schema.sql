@@ -848,6 +848,16 @@ CREATE TABLE telegram_connections (
   created_at TEXT
 , user_id TEXT, telegram_user_id TEXT, username TEXT);
 
+CREATE TABLE discord_connections (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  discord_name TEXT,
+  active_workspace_id TEXT,
+  active_workspace_name TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+
 CREATE TABLE tool_calls (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

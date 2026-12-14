@@ -941,3 +941,13 @@ export const telegramConnections = sqliteTable('telegram_connections', {
   isVerified: integer('is_verified', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at'),
 })
+
+export const discordConnections = sqliteTable('discord_connections', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  discordName: text('discord_name'),
+  activeWorkspaceId: text('active_workspace_id'),
+  activeWorkspaceName: text('active_workspace_name'),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
+})

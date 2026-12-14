@@ -33,6 +33,7 @@ import { Route as AppSponsorRouteImport } from './routes/_app.sponsor'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
+import { Route as ApiDiscordRouteImport } from './routes/api/discord'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
@@ -79,6 +80,7 @@ import { Route as AgentsChatIdRouteImport } from './routes/agents.chat.$id'
 import { Route as AgentsSessionIdRouteImport } from './routes/agents.session.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevLogsRouteImport } from './routes/api/dev/logs'
+import { Route as ApiDiscordInteractionsRouteImport } from './routes/api/discord/interactions'
 import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
@@ -89,6 +91,7 @@ import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
 import { Route as ApiV1McpMessagesRouteImport } from './routes/api/v1/mcp/messages'
+import { Route as ApiV1SearchSemanticRouteImport } from './routes/api/v1/search/semantic'
 import { Route as VaultTotpIdSplatRouteImport } from './routes/vault.totp.$id.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -212,6 +215,11 @@ const AppVaultRoute = AppVaultRouteImport.update({
   id: '/vault',
   path: '/vault',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiDiscordRoute = ApiDiscordRouteImport.update({
+  id: '/api/discord',
+  path: '/api/discord',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
@@ -443,6 +451,11 @@ const ApiDevLogsRoute = ApiDevLogsRouteImport.update({
   path: '/api/dev/logs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDiscordInteractionsRoute = ApiDiscordInteractionsRouteImport.update({
+  id: '/interactions',
+  path: '/interactions',
+  getParentRoute: () => ApiDiscordRoute,
+} as any)
 const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
   id: '/api/github/webhook',
   path: '/api/github/webhook',
@@ -493,6 +506,11 @@ const ApiV1McpMessagesRoute = ApiV1McpMessagesRouteImport.update({
   path: '/messages',
   getParentRoute: () => ApiV1McpRoute,
 } as any)
+const ApiV1SearchSemanticRoute = ApiV1SearchSemanticRouteImport.update({
+  id: '/api/v1/search/semantic',
+  path: '/api/v1/search/semantic',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -523,6 +541,7 @@ export interface FileRoutesByFullPath {
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
+  '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
@@ -561,6 +580,7 @@ export interface FileRoutesByFullPath {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -579,6 +599,7 @@ export interface FileRoutesByFullPath {
   '/vault/': typeof AppVaultIndexRoute
   '/workspaces/': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRoutesByTo {
@@ -601,6 +622,7 @@ export interface FileRoutesByTo {
   '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/trash': typeof AppTrashRoute
+  '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
@@ -639,6 +661,7 @@ export interface FileRoutesByTo {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -657,6 +680,7 @@ export interface FileRoutesByTo {
   '/vault': typeof AppVaultIndexRoute
   '/workspaces': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRoutesById {
@@ -685,6 +709,7 @@ export interface FileRoutesById {
   '/_app/tags': typeof AppTagsRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
+  '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
@@ -723,6 +748,7 @@ export interface FileRoutesById {
   '/agents/session/$id': typeof AgentsSessionIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/logs': typeof ApiDevLogsRoute
+  '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -741,6 +767,7 @@ export interface FileRoutesById {
   '/_app/vault/': typeof AppVaultIndexRoute
   '/_app/workspaces/': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
 export interface FileRouteTypes {
@@ -769,6 +796,7 @@ export interface FileRouteTypes {
     | '/tags'
     | '/trash'
     | '/vault'
+    | '/api/discord'
     | '/api/health'
     | '/api/mcp'
     | '/api/sync-beacon'
@@ -807,6 +835,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/dev/logs'
+    | '/api/discord/interactions'
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
@@ -825,6 +854,7 @@ export interface FileRouteTypes {
     | '/vault/'
     | '/workspaces/'
     | '/api/v1/mcp/messages'
+    | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -847,6 +877,7 @@ export interface FileRouteTypes {
     | '/sponsor'
     | '/tags'
     | '/trash'
+    | '/api/discord'
     | '/api/health'
     | '/api/mcp'
     | '/api/sync-beacon'
@@ -885,6 +916,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/dev/logs'
+    | '/api/discord/interactions'
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
@@ -903,6 +935,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspaces'
     | '/api/v1/mcp/messages'
+    | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   id:
     | '__root__'
@@ -930,6 +963,7 @@ export interface FileRouteTypes {
     | '/_app/tags'
     | '/_app/trash'
     | '/_app/vault'
+    | '/api/discord'
     | '/api/health'
     | '/api/mcp'
     | '/api/sync-beacon'
@@ -968,6 +1002,7 @@ export interface FileRouteTypes {
     | '/agents/session/$id'
     | '/api/auth/$'
     | '/api/dev/logs'
+    | '/api/discord/interactions'
     | '/api/github/webhook'
     | '/api/telegram/webhook'
     | '/api/v1/$'
@@ -986,6 +1021,7 @@ export interface FileRouteTypes {
     | '/_app/vault/'
     | '/_app/workspaces/'
     | '/api/v1/mcp/messages'
+    | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   fileRoutesById: FileRoutesById
 }
@@ -1004,6 +1040,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
+  ApiDiscordRoute: typeof ApiDiscordRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiSyncBeaconRoute: typeof ApiSyncBeaconRoute
@@ -1036,6 +1073,7 @@ export interface RootRouteChildren {
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
   VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
+  ApiV1SearchSemanticRoute: typeof ApiV1SearchSemanticRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1207,6 +1245,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault'
       preLoaderRoute: typeof AppVaultRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/discord': {
+      id: '/api/discord'
+      path: '/api/discord'
+      fullPath: '/api/discord'
+      preLoaderRoute: typeof ApiDiscordRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/health': {
       id: '/api/health'
@@ -1530,6 +1575,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDevLogsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/discord/interactions': {
+      id: '/api/discord/interactions'
+      path: '/interactions'
+      fullPath: '/api/discord/interactions'
+      preLoaderRoute: typeof ApiDiscordInteractionsRouteImport
+      parentRoute: typeof ApiDiscordRoute
+    }
     '/api/github/webhook': {
       id: '/api/github/webhook'
       path: '/api/github/webhook'
@@ -1599,6 +1651,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/mcp/messages'
       preLoaderRoute: typeof ApiV1McpMessagesRouteImport
       parentRoute: typeof ApiV1McpRoute
+    }
+    '/api/v1/search/semantic': {
+      id: '/api/v1/search/semantic'
+      path: '/api/v1/search/semantic'
+      fullPath: '/api/v1/search/semantic'
+      preLoaderRoute: typeof ApiV1SearchSemanticRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/vault/totp/$id/$': {
       id: '/vault/totp/$id/$'
@@ -1764,6 +1823,18 @@ const PairRouteChildren: PairRouteChildren = {
 
 const PairRouteWithChildren = PairRoute._addFileChildren(PairRouteChildren)
 
+interface ApiDiscordRouteChildren {
+  ApiDiscordInteractionsRoute: typeof ApiDiscordInteractionsRoute
+}
+
+const ApiDiscordRouteChildren: ApiDiscordRouteChildren = {
+  ApiDiscordInteractionsRoute: ApiDiscordInteractionsRoute,
+}
+
+const ApiDiscordRouteWithChildren = ApiDiscordRoute._addFileChildren(
+  ApiDiscordRouteChildren,
+)
+
 interface VaultIdRouteChildren {
   VaultIdSplatRoute: typeof VaultIdSplatRoute
 }
@@ -1828,6 +1899,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
+  ApiDiscordRoute: ApiDiscordRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiSyncBeaconRoute: ApiSyncBeaconRoute,
@@ -1860,6 +1932,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
   VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
+  ApiV1SearchSemanticRoute: ApiV1SearchSemanticRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
