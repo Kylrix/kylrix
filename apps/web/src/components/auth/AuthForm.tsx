@@ -118,10 +118,14 @@ export function AuthForm({
     setLoadingMethod(provider)
     try {
       rememberMethod(provider)
-      await authClient.signIn.social({
+      const result = await authClient.signIn.social({
         provider,
         callbackURL: `${window.location.origin}/app`,
       })
+      if (result.error) {
+        setError(result.error.message || 'Could not start that sign-in.')
+        setLoadingMethod(null)
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not start that sign-in.')
       setLoadingMethod(null)

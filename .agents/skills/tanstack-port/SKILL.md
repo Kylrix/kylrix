@@ -502,3 +502,12 @@ first browser exception, which is faster and more reliable than guessing.
 
 Gotcha: a splat route (`docs.$.tsx`) also matches its parent URL (`/docs`) with
 an empty `_splat`, so beforeLoad guards must bail when no segments remain.
+
+## Auth method parity with Next (verified 2026-12)
+The five login methods share Next's Better Auth instance and Turso database; do not re-implement providers per-app.
+
+- **Google / GitHub / AgentID**: `POST /api/auth/sign-in/social` returns provider authorize URLs with `redirect_uri=http://localhost:3005/api/auth/callback/<provider>` in dev. `getAuthMethods` (server fn) gates the rows from `GOOGLE_*`, `GITHUB_*`, `AGENTID_*` env. AgentID rides `genericOAuth` with provider id `agentid`, callback `/api/auth/callback/agentid`. All three callbacks resolve (302 `state_not_found` without a state cookie). `signIn.social` resolves `{error}` instead of throwing on failure — always check it or the spinner sticks.
+- **Passkey**: plugin endpoints are `GET /api/auth/passkey/generate-authenticate-options` and `POST /api/auth/passkey/verify-authentication`; options return `rpId: localhost` in dev. Headless Chrome has no authenticator, so the ceremony hangs — verify the options request, not completion. Only Better Auth passkeys work here; Next also supports its legacy keychain passkeys through server actions.
+- **Email**: password sign-in (`/api/auth/sign-in/email`) and signup (`/api/auth/sign-up/email`) use the same `user`/`account` tables as Next (TanStack's Drizzle blocks mirror Next's columns). Signup name is required; username is optional (plugin min 3).
+- **Known Next-only surfaces**: Next adds `emailOTP` (code emails; passwordless accounts) and `twoFactor`/MFA challenge. TanStack has neither, so passwordless accounts cannot use email login and accounts with 2FA enabled are not challenged here. Porting these needs an email sender and an MFA step before claiming full parity.
+- **Verification recipe**: curl the three social endpoints and read `url`/`redirect_uri`, GET the passkey options, POST bogus email creds (expect 401 `INVALID_EMAIL_OR_PASSWORD`), and POST a short signup (expect 400) — all without writing to the shared database.
