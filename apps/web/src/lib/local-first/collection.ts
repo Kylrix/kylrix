@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  readCacheEntry,
+  readCacheSync,
+  subscribeLocalChanges,
+  writeCache,
+} from '../offline/store'
+import { LOCAL_FIRST_TTL_MS } from './freshness'
+
+export type LocalFirstCollectionOptions<T> = {
+  cacheName: string
+  fallbackName?: string
+  initialRows?: T[]
+  initialFromServer?: boolean
+  initialOffline?: boolean
+  enabled?: boolean
+  fetchRemote?: () => Promise<T[]>
+  writeRemote?: (rows: T[]) => Promise<unknown> | unknown
+  revalidateKey?: string
+  onFetched?: (rows: T[]) => void
+}
+
+export type LocalFirstCollectionResult<T> = {
+  rows: T[]
+  setRows: (rows: T[]) => void
+  offline: boolean
+  error: Error | null
+  loaded: boolean
+  refresh: (force?: boolean) => void
+}
+
+function isFreshEntry(entry: { savedAt?: string | null } | null): boolean {
+  if (!entry?.savedAt) return false
+  const savedAt = Date.parse(entry.savedAt)
+  return Number.isFinite(savedAt) && Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+}
+
+export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<T>): LocalFirstCollectionResult<T> {
+  const {
+    cacheName,
+    fallbackName,
+    initialRows,
+    initialFromServer = false,
+    initialOffline = false,
+    enabled = true,
+    revalidateKey = '',
+  } = options
+  const optionsRef = useRef(options)
+  optionsRef.current = options
+  const seededKeyRef = useRef<string | null>(null)
+  const previousCacheKeyRef = useRef(cacheName)
+
+  const [rows, setRowsState] = useState<T[]>(() => {
+    if (initialFromServer && initialRows) return initialRows
+    const memory =
+      readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
+    return memory?.items ?? initialRows ?? []
+  })
+  const rowsRef = useRef(rows)
+  const setRows = useCallback((next: T[]) => {
+    rowsRef.current = next
+    setRowsState(next)
+  }, [])
+
+  const [offline, setOffline] = useState(initialOffline)
+  const [error, setError] = useState<Error | null>(null)
+  const [loaded, setLoaded] = useState(() => {
+    if (initialFromServer) return true
+    return Boolean(readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null))
+  })
+  const [retry, setRetry] = useState({ tick: 0, force: false })
+  const refresh = useCallback((force = true) => {
+    setRetry((previous) => ({ tick: previous.tick + 1, force }))
+  }, [])
+
+  const persist = useCallback(async (items: T[], key: string) => {
+    const writer = optionsRef.current.writeRemote
+    if (writer) {
+      await writer(items)
+      return
+    }
+    await writeCache(key, items)
+  }, [])
+
+  useEffect(() => {
+    if (previousCacheKeyRef.current === cacheName) return
+    previousCacheKeyRef.current = cacheName
+    const memory =
+      readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
+    setRows(memory?.items ?? (initialFromServer && initialRows ? initialRows : []))
+    setError(null)
+    setOffline(initialOffline)
+    setLoaded(Boolean(memory) || initialFromServer)
+  }, [cacheName, fallbackName, initialFromServer, initialOffline, initialRows, setRows])
+
+  useEffect(() => {
+    if (!initialFromServer || !initialRows) return
+    if (seededKeyRef.current === cacheName) return
+    seededKeyRef.current = cacheName
+    const existing =
+      readCacheSync<T>(cacheName) ??
+      (fallbackName ? readCacheSync<T>(fallbackName) : null)
+    if (initialRows.length === 0 && existing && existing.items.length > 0) return
+    setRows(initialRows)
+    void persist(initialRows, cacheName).catch(() => undefined)
+  }, [cacheName, fallbackName, initialFromServer, initialRows, persist, setRows])
+
+  useEffect(() => {
+    let cancelled = false
+    const applyEntry = (entry: { items: T[] } | null, forceApply: boolean) => {
+      if (!entry) return
+      if (!forceApply && rowsRef.current.length > 0) return
+      if (rowsRef.current === entry.items) return
+      setRows(entry.items)
+      setLoaded(true)
+    }
+    const read = async (fromNotification: boolean) => {
+      const scoped = await readCacheEntry<T>(cacheName).catch(() => null)
+      let chosen = scoped
+      if ((!chosen || chosen.items.length === 0) && fallbackName) {
+        const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
+        if (fallback && fallback.items.length > 0) chosen = fallback
+      }
+      if (cancelled) return
+      if (fromNotification) {
+        if (chosen) applyEntry(chosen, true)
+        else if (rowsRef.current.length > 0) setRows([])
+      } else if (!initialFromServer || rowsRef.current.length === 0) {
+        applyEntry(chosen, rowsRef.current.length === 0)
+      }
+      setLoaded(true)
+    }
+    void read(false)
+    const unsubscribe = subscribeLocalChanges((change) => {
+      if (change.store !== 'cache') return
+      if (change.id !== cacheName && change.id !== fallbackName) return
+      void read(true)
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [cacheName, fallbackName, initialFromServer, setRows])
+
+  useEffect(() => {
+    const current = optionsRef.current
+    if (!enabled || !current.fetchRemote) return
+    let cancelled = false
+    const run = async () => {
+      const scoped = await readCacheEntry<T>(cacheName).catch(() => null)
+      let entry = scoped
+      if ((!entry || entry.items.length === 0) && fallbackName) {
+        const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
+        if (fallback && fallback.items.length > 0) entry = fallback
+      }
+      if (cancelled) return
+      const seededFresh =
+        initialFromServer &&
+        seededKeyRef.current === cacheName &&
+        (initialRows?.length ?? 0) > 0
+      if (!retry.force && (seededFresh || isFreshEntry(entry))) {
+        if (entry && rowsRef.current.length === 0) setRows(entry.items)
+        setOffline(false)
+        setError(null)
+        setLoaded(true)
+        return
+      }
+      try {
+        const remote = await current.fetchRemote!()
+        if (cancelled) return
+        const existing = entry?.items ?? rowsRef.current
+        const keepExisting = remote.length === 0 && (existing.length > 0 || rowsRef.current.length > 0)
+        if (!keepExisting) {
+          setRows(remote)
+          await persist(remote, cacheName)
+        }
+        setOffline(false)
+        setError(null)
+        setLoaded(true)
+        optionsRef.current.onFetched?.(remote)
+      } catch (caught) {
+        if (cancelled) return
+        const fallbackEntry = entry ?? (await readCacheEntry<T>(cacheName).catch(() => null))
+        if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
+        setOffline(true)
+        setError(caught instanceof Error ? caught : new Error('Could not refresh'))
+        setLoaded(true)
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheName, fallbackName, enabled, revalidateKey, retry.tick, retry.force])
+
+  return { rows, setRows, offline, error, loaded, refresh }
+}
+
+export async function readFreshCollection<T>(
+  cacheName: string,
+  fallbackName?: string,
+): Promise<{ items: T[]; fresh: boolean; savedAt: string | null }> {
+  const entry =
+    (await readCacheEntry<T>(cacheName).catch(() => null)) ??
+    (fallbackName ? await readCacheEntry<T>(fallbackName).catch(() => null) : null)
+  return {
+    items: entry?.items ?? [],
+    fresh: isFreshEntry(entry),
+    savedAt: entry?.savedAt ?? null,
+  }
+}

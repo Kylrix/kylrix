@@ -4,7 +4,6 @@ import { CloudOff, RotateCcw, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
-import { readCache, writeCache } from '../lib/offline/store'
 import {
   flushPendingTrashRestores,
   queueTrashRestore,
@@ -16,6 +15,9 @@ import { deleteLocalGoal, listLocalGoals, restoreLocalGoal } from '../lib/offlin
 import { deleteLocalIdea, listLocalIdeas, restoreLocalIdea } from '../lib/offline/idea-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import type { TrashItem } from '../server/trash'
 import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
 
@@ -32,11 +34,20 @@ const KIND_LABELS: Record<TrashItem['kind'], string> = {
 export const Route = createFileRoute('/_app/trash')({
   head: () => ({ meta: [{ title: 'Trash · Kylrix' }] }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        items: [] as TrashItem[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, items] = await Promise.all([getCurrentSession(), listTrash()])
-      return { signedIn: Boolean(user), items, offline: false }
+      return { signedIn: Boolean(user), items, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, items: [], offline: true }
+      return { signedIn: false, items: [] as TrashItem[], offline: true, fromServer: false }
     }
   },
   component: TrashPage,
@@ -112,27 +123,21 @@ async function removeLocalTrash(kind: TrashItem['kind'], id: string): Promise<vo
 }
 
 function TrashPage() {
-  const { signedIn, items, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const { rows: items, offline, refresh } = useLocalFirstCollection<TrashItem>({
+    cacheName: 'trash',
+    initialRows: loaderData.items,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listTrash(),
+  })
   const router = useRouter()
   const onlineTick = useOnlineTick()
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [cachedItems, setCachedItems] = useState<TrashItem[]>([])
   const [localItems, setLocalItems] = useState<TrashView[]>([])
-
-  useEffect(() => {
-    if (signedIn && !offline) void writeCache('trash', items)
-  }, [signedIn, offline, items])
-
-  useEffect(() => {
-    if (signedIn && !offline) return
-    const state = { cancelled: false }
-    void readCache<TrashItem>('trash').then((rows) => {
-      if (!state.cancelled) setCachedItems(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline, signedIn])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -148,20 +153,19 @@ function TrashPage() {
     if (!signedIn || offline) return
     const state = { cancelled: false }
     void flushPendingTrashRestores().then((restored) => {
-      if (!state.cancelled && restored > 0) void router.invalidate()
+      if (!state.cancelled && restored > 0) refresh(true)
     })
     return () => {
       state.cancelled = true
     }
-  }, [signedIn, offline, router, onlineTick])
+  }, [signedIn, offline, refresh, onlineTick])
 
   const source = useMemo<TrashView[]>(() => {
     const merged = new Map<string, TrashView>()
-    const base = signedIn && !offline ? items : cachedItems
-    for (const item of base) merged.set(`${item.kind}-${item.id}`, item)
+    for (const item of items) merged.set(`${item.kind}-${item.id}`, item)
     for (const item of localItems) merged.set(`${item.kind}-${item.id}`, item)
     return Array.from(merged.values()).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))
-  }, [signedIn, offline, items, cachedItems, localItems])
+  }, [items, localItems])
 
   const refreshLocal = async () => {
     setLocalItems(await listLocalTrash())
@@ -180,6 +184,7 @@ function TrashPage() {
       }
       await restoreLocalTrash(item.kind, item.id)
       await refreshLocal()
+      refresh(true)
       await router.invalidate()
     } finally {
       setBusyId(null)
@@ -197,6 +202,7 @@ function TrashPage() {
       }
       await removeLocalTrash(item.kind, item.id)
       await refreshLocal()
+      refresh(true)
       await router.invalidate()
     } finally {
       setBusyId(null)

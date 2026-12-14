@@ -19,6 +19,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
+import { listCacheSync } from '../../lib/offline/store'
 import {
   LOCAL_FIRST_TTL_MS,
   findCachedTotpSecret,
@@ -63,9 +64,13 @@ const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { mek, ensureVaultReadyForUse } = useVaultSession()
-  const [row, setRow] = useState<TotpView | null>(null)
+  const initialCachedRow =
+    listCacheSync<TotpView>('vault_totp_')
+      .flatMap((entry) => entry.items)
+      .find((item) => item.id === id) ?? null
+  const [row, setRow] = useState<TotpView | null>(initialCachedRow)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialCachedRow)
   const [editing, setEditing] = useState(false)
   const [issuer, setIssuer] = useState('')
   const [accountName, setAccountName] = useState('')

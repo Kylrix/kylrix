@@ -118,6 +118,24 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
 
 export type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
+const memoryCache = new Map<string, CacheEntry<unknown>>()
+
+export function listCacheSync<T = unknown>(namePrefix?: string): CacheEntry<T>[] {
+  const entries = Array.from(memoryCache.values()) as CacheEntry<T>[]
+  if (!namePrefix) return entries
+  return entries.filter((entry) => entry.name.startsWith(namePrefix))
+}
+
+export function readCacheSync<T>(name: string): CacheEntry<T> | null {
+  const entry = memoryCache.get(name)
+  return (entry as CacheEntry<T> | undefined) ?? null
+}
+
+function rememberCacheEntry<T>(entry: CacheEntry<T>): void {
+  if (typeof window === 'undefined') return
+  memoryCache.set(entry.name, entry as CacheEntry<unknown>)
+}
+
 function fingerprint(items: unknown[]): string {
   if (
     items.every(
@@ -139,6 +157,16 @@ function fingerprint(items: unknown[]): string {
 }
 
 export async function writeCache<T>(name: string, items: T[]): Promise<void> {
+  if (typeof window !== 'undefined') {
+    const previous = memoryCache.get(name) as CacheEntry<T> | undefined
+    const changed = !previous || fingerprint(previous.items) !== fingerprint(items)
+    rememberCacheEntry({
+      name,
+      items: changed ? items : previous!.items,
+      savedAt: new Date().toISOString(),
+    })
+    if (changed) notifyChange('cache', name)
+  }
   const db = await openDb()
   if (!db) return
   await new Promise<void>((resolve) => {
@@ -165,6 +193,8 @@ export async function readCache<T>(name: string): Promise<T[]> {
 }
 
 export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | null> {
+  const memory = readCacheSync<T>(name)
+  if (memory) return memory
   const db = await openDb()
   if (!db) return null
   return new Promise((resolve) => {
@@ -172,6 +202,7 @@ export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | n
     const request = tx.objectStore('cache').get(name)
     request.onsuccess = () => {
       const entry = request.result as CacheEntry<T> | undefined
+      if (entry) rememberCacheEntry(entry)
       resolve(entry ?? null)
     }
     request.onerror = () => resolve(null)

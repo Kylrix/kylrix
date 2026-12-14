@@ -9,21 +9,32 @@ import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
 import type { LocalAgentSession } from '../lib/offline/agent-store'
-import { writeCache } from '../lib/offline/store'
 import type { AgentSession } from '../server/agents'
 import { listAgentSessions } from '../server/agents'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
   head: () => ({ meta: [{ title: 'Agents · Kylrix' }] }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        sessions: [] as AgentSession[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, sessions] = await Promise.all([getCurrentSession(), listAgentSessions()])
-      return { signedIn: Boolean(user), sessions, offline: false }
+      return { signedIn: Boolean(user), sessions, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, sessions: [], offline: true }
+      return { signedIn: false, sessions: [] as AgentSession[], offline: true, fromServer: false }
     }
   },
   component: AgentSessionsPage,
@@ -38,17 +49,23 @@ type SessionView = AgentSession & {
 }
 
 function AgentSessionsPage() {
-  const { signedIn, sessions, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const { rows: sessions, offline } = useLocalFirstCollection<AgentSession>({
+    cacheName: 'agent-sessions',
+    initialRows: loaderData.sessions,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listAgentSessions(),
+  })
   const { active } = useWorkspace()
   const { openDetail } = useObjectSidebar()
   const [composerOpen, setComposerOpen] = useState(false)
   const [chosenScope, setChosenScope] = useState<AgentSessionScope | null>(null)
   const { rows: localSessions } = useLocalRows<LocalAgentSession>('agent')
   const cachedSessions = useCachedRows<AgentSession>('agent-sessions')
-
-  useEffect(() => {
-    if (signedIn && !offline) void writeCache('agent-sessions', sessions)
-  }, [signedIn, offline, sessions])
 
   const allSessions = useMemo<SessionView[]>(() => {
     const merged = mergeLocalRows<AgentSession>(sessions, cachedSessions, localSessions)

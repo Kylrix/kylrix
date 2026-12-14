@@ -23,6 +23,9 @@ import type { Flow } from '../server/flows'
 import { searchAll } from '../server/search'
 import type { SearchHit } from '../server/search'
 import { getCurrentSession } from '../server/session'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 
 const KIND_META = {
   idea: { label: 'Idea', icon: FileText, to: '/idea/$id' },
@@ -41,12 +44,22 @@ export const Route = createFileRoute('/_app/search')({
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => {
     const query = deps.q.trim()
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        query,
+        hits: [] as SearchHit[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const user = await getCurrentSession()
       const hits = user && query.length >= 2 ? await searchAll({ data: { query } }) : []
-      return { signedIn: Boolean(user), query, hits, offline: false }
+      return { signedIn: Boolean(user), query, hits, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, query, hits: [], offline: true }
+      return { signedIn: false, query, hits: [] as SearchHit[], offline: true, fromServer: false }
     }
   },
   component: SearchPage,
@@ -86,7 +99,19 @@ function matches(query: string, ...fields: (string | null | undefined)[]): boole
 }
 
 function SearchPage() {
-  const { signedIn, query, hits, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const query = loaderData.query
+  const offline = loaderData.offline
+  const { rows: hits } = useLocalFirstCollection<SearchHit>({
+    cacheName: query.length >= 2 ? `search_${query.toLowerCase()}` : 'search_empty',
+    initialRows: loaderData.hits,
+    initialFromServer: loaderData.fromServer,
+    enabled: signedIn && query.length >= 2 && !offline,
+    fetchRemote: () => searchAll({ data: { query } }),
+    revalidateKey: query,
+  })
   const navigate = useNavigate()
   const [term, setTerm] = useState(query)
   const [localHits, setLocalHits] = useState<HitView[]>([])

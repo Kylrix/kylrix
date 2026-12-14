@@ -49,19 +49,29 @@ import type {
   LocalAgentCheckpoint,
   LocalAgentMessage,
 } from '../../lib/offline/agent-store'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 
 const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
 
 type AgentView = AgentSession & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const [session, setSession] = useState<AgentView | null>(null)
-  const [messages, setMessages] = useState<AgentMessage[]>([])
-  const [handoff, setHandoff] = useState<NonNullable<AgentSessionHandoff> | null>(null)
+  const initialSession =
+    readCacheSync<AgentSession>(`agent:session:${id}`)?.items.find((row) => row.id === id) ??
+    readCacheSync<AgentSession>('agent-sessions')?.items.find((row) => row.id === id) ??
+    null
+  const initialMessages = readCacheSync<AgentMessage>(`agent:messages:${id}`)?.items ?? []
+  const initialHandoff =
+    readCacheSync<NonNullable<AgentSessionHandoff>>(`agent:handoff:${id}`)?.items[0] ?? null
+  const [session, setSession] = useState<AgentView | null>(initialSession)
+  const [messages, setMessages] = useState<AgentMessage[]>(initialMessages)
+  const [handoff, setHandoff] = useState<NonNullable<AgentSessionHandoff> | null>(
+    initialHandoff,
+  )
   const [pendingMessages, setPendingMessages] = useState<LocalAgentMessage[]>([])
   const [pendingCheckpoints, setPendingCheckpoints] = useState<LocalAgentCheckpoint[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialSession)
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
   const [title, setTitle] = useState('')
@@ -93,6 +103,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       ])
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        applySession(null, false)
         setLoading(false)
         return
       }
@@ -102,16 +113,42 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       setPendingMessages(localMessages)
       setPendingCheckpoints(localCheckpoints)
+      const [sessionEntry, messagesEntry, handoffEntry] = await Promise.all([
+        readCacheEntry<AgentSession>(`agent:session:${id}`).catch(() => null),
+        readCacheEntry<AgentMessage>(`agent:messages:${id}`).catch(() => null),
+        readCacheEntry<NonNullable<AgentSessionHandoff>>(`agent:handoff:${id}`).catch(
+          () => null,
+        ),
+      ])
+      if (isCancelled()) return
+      const cachedSession =
+        sessionEntry?.items.find((row) => row.id === id) ??
+        readCacheSync<AgentSession>('agent-sessions')?.items.find((row) => row.id === id) ??
+        null
+      if (!local) {
+        if (cachedSession) {
+          applySession(cachedSession, false)
+          setLoading(false)
+        }
+        if (messagesEntry) setMessages(messagesEntry.items)
+        if (handoffEntry) setHandoff(handoffEntry.items[0] ?? null)
+      }
+      const savedAt = sessionEntry?.savedAt ? Date.parse(sessionEntry.savedAt) : 0
+      const fresh =
+        Boolean(sessionEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && !local) return
       let remote: AgentSession | null = null
-      let remoteMessages: AgentMessage[] = []
-      let remoteHandoff: NonNullable<AgentSessionHandoff> | null = null
+      let remoteMessages: AgentMessage[] | null = null
+      let remoteHandoff: NonNullable<AgentSessionHandoff> | null | undefined = undefined
       try {
         ;[remote, remoteMessages, remoteHandoff] = await Promise.all([
           !local || !local.localOnly
             ? getAgentSession({ data: { id } }).catch(() => null)
             : Promise.resolve(null),
-          listAgentMessages({ data: { sessionId: id } }).catch(() => []),
-          getAgentSessionHandoff({ data: { id } }).catch(() => null),
+          listAgentMessages({ data: { sessionId: id } }).catch(() => null),
+          getAgentSessionHandoff({ data: { id } }).catch(() => undefined),
         ])
       } catch {
         remote = null
@@ -120,17 +157,27 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       if (local) {
         if (remote && !local.pendingAction && !local.pendingDelete) {
           const localRow = local
-          if ((remote.updatedAt ?? '') > (localRow.updatedAt ?? '')) applySession(remote, false)
+          if ((remote.updatedAt ?? '') > (localRow.updatedAt ?? '')) {
+            applySession(remote, false)
+            void writeCache(`agent:session:${id}`, [remote]).catch(() => undefined)
+          }
         }
       } else if (remote) {
         applySession(remote, false)
-      } else {
-        const cached = await readCache<AgentSession>(`agent:session:${id}`).catch(() => [])
-        const hit = cached.find((row) => row.id === id) ?? null
-        if (!isCancelled()) applySession(hit, false)
+        void writeCache(`agent:session:${id}`, [remote]).catch(() => undefined)
+      } else if (!cachedSession) {
+        applySession(null, false)
       }
-      setMessages(remoteMessages)
-      setHandoff(remoteHandoff)
+      if (remoteMessages) {
+        setMessages(remoteMessages)
+        void writeCache(`agent:messages:${id}`, remoteMessages).catch(() => undefined)
+      }
+      if (remoteHandoff !== undefined) {
+        setHandoff(remoteHandoff)
+        void writeCache(`agent:handoff:${id}`, remoteHandoff ? [remoteHandoff] : []).catch(
+          () => undefined,
+        )
+      }
       setLoading(false)
     })()
     const onSynced = (event: Event) => {

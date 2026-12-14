@@ -20,12 +20,14 @@ import {
   deleteLocalEvent,
   saveLocalEvent,
 } from '../lib/offline/event-store'
-import { writeCache } from '../lib/offline/store'
 import type { LocalEvent } from '../lib/offline/event-store'
 import { listEvents } from '../server/events'
 import type { EventItem } from '../server/events'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
@@ -37,11 +39,20 @@ export const Route = createFileRoute('/_app/events/')({
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
   }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        events: [] as EventItem[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, events] = await Promise.all([getCurrentSession(), listEvents()])
-      return { signedIn: Boolean(user), events, offline: false }
+      return { signedIn: Boolean(user), events, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, events: [], offline: true }
+      return { signedIn: false, events: [] as EventItem[], offline: true, fromServer: false }
     }
   },
   component: EventsPage,
@@ -64,9 +75,21 @@ function dayLabel(date: Date): 'Today' | 'Tomorrow' | null {
 }
 
 function EventsPage() {
-  const { signedIn, events, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
+  const { rows: events, offline: refreshOffline } = useLocalFirstCollection<EventItem>({
+    cacheName: 'events',
+    initialRows: loaderData.events,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listEvents(),
+    revalidateKey: active?.id ?? 'personal',
+  })
+  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
@@ -85,10 +108,6 @@ function EventsPage() {
     setComposerOpen(false)
     if (search.new) void router.navigate({ to: '/events', search: {}, replace: true })
   }
-
-  useEffect(() => {
-    if (signedIn) void writeCache('events', events)
-  }, [signedIn, events])
 
   const allEvents = useMemo<EventView[]>(
     () => mergeLocalRows<EventItem>(events, cachedEvents, localEvents),

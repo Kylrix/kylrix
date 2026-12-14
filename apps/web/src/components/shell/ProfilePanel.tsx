@@ -40,7 +40,6 @@ function ProfilePanelContent({
   const router = useRouter()
   const [profile, setProfile] = useState<{ displayName: string | null } | null>(null)
   const [billing, setBilling] = useState<BillingStatus | null>(null)
-  const [loading, setLoading] = useState(Boolean(user))
   const [originHost, setOriginHost] = useState('')
   const [copyState, setCopyState] = useState<'copied-username' | 'copied-referral' | null>(null)
 
@@ -49,10 +48,7 @@ function ProfilePanelContent({
   }, [])
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false)
-      return
-    }
+    if (!user) return
     const state = { cancelled: false }
     void Promise.allSettled([getMyProfileDetails(), getBillingStatus()]).then((results) => {
       if (state.cancelled) return
@@ -60,7 +56,6 @@ function ProfilePanelContent({
       const status = results[1].status === 'fulfilled' ? results[1].value : null
       setProfile(details)
       setBilling(status)
-      setLoading(false)
     })
     return () => {
       state.cancelled = true
@@ -160,7 +155,7 @@ function ProfilePanelContent({
 
             <div className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden">
               <span className="shrink-0 rounded-full bg-[#6366F1]/15 px-2.5 py-0.5 font-mono text-[9px] font-black uppercase leading-tight tracking-[0.06em] text-[#6366F1]">
-                {loading ? 'RESOLVING…' : `${(TIER_LABELS[tier] ?? tier).toUpperCase()} PLAN`}
+                {`${(TIER_LABELS[tier] ?? tier).toUpperCase()} PLAN`}
               </span>
               {username && profileDisplayName && profileDisplayName !== username && (
                 <span className="min-w-0 flex-1 truncate text-[11.5px] leading-tight text-white/50">

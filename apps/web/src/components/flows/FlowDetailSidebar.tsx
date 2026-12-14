@@ -26,7 +26,8 @@ import {
 import { formatRelativeTime } from '../../lib/format'
 import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
 import { getFlow, runFlowNow } from '../../server/flows'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingFlowDelete,
   buildPendingFlowUpdate,
@@ -57,8 +58,13 @@ function plainFrom(steps: DraftStep[]): FlowStep[] {
 }
 
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const [flow, setFlow] = useState<FlowView | null>(null)
-  const [loading, setLoading] = useState(true)
+  const initialDetail = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find((row) => row.id === id) ?? null
+  const initialListHit = readCacheSync<Flow>('flows')?.items.find((row) => row.id === id) ?? null
+  const initialCached =
+    initialDetail ??
+    (initialListHit ? ({ ...initialListHit, steps: [], triggers: [], isOwner: false } as FlowDetail) : null)
+  const [flow, setFlow] = useState<FlowView | null>(initialCached)
+  const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -83,6 +89,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        setFlow(null)
         setLoading(false)
         return
       }
@@ -112,25 +119,44 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           localOnly: true,
         })
         setLoading(false)
+        return
       }
+      const [detailEntry, listEntry] = await Promise.all([
+        readCacheEntry<FlowDetail>(`flow:${id}`).catch(() => null),
+        readCacheEntry<Flow>('flows').catch(() => null),
+      ])
+      if (isCancelled()) return
+      const detailCached = detailEntry?.items.find((row) => row.id === id) ?? null
+      const listHit = listEntry?.items.find((row) => row.id === id) ?? null
+      const cached =
+        detailCached ?? (listHit ? ({ ...listHit, steps: [], triggers: [], isOwner: false } as FlowView) : null)
+      if (cached) {
+        setFlow(cached)
+        setLoading(false)
+      }
+      const savedAt = detailEntry?.savedAt ? Date.parse(detailEntry.savedAt) : 0
+      const fresh =
+        Boolean(detailEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && detailCached) return
       let remote: FlowDetail | null = null
-      if (!local || !local.localOnly) {
-        try {
-          remote = await getFlow({ data: { id } }).catch(() => null)
-        } catch {
-          remote = null
-        }
+      try {
+        remote = await getFlow({ data: { id } }).catch(() => null)
+      } catch {
+        remote = null
       }
       if (isCancelled()) return
-      if (!local) {
-        let next: FlowView | null = remote
-        if (!next) {
-          const cached = await readCache<Flow>('flows').catch(() => [])
-          const hit = cached.find((row) => row.id === id)
-          next = hit ? { ...hit, steps: [], triggers: [], isOwner: false } : null
-        }
-        if (isCancelled()) return
-        setFlow(next)
+      if (remote) {
+        setFlow(remote)
+        void writeCache(`flow:${id}`, [remote]).catch(() => undefined)
+        const rows = listEntry?.items ?? []
+        const nextRows = rows.some((row) => row.id === remote.id)
+          ? rows.map((row) => (row.id === remote.id ? remote : row))
+          : [remote, ...rows]
+        void writeCache('flows', nextRows).catch(() => undefined)
+      } else if (!cached) {
+        setFlow(null)
       }
       setLoading(false)
     })()

@@ -32,7 +32,8 @@ import type {
 } from '../sidebar/SidebarPickers'
 import { getEvent } from '../../server/events'
 import type { EventItem } from '../../server/events'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingEventDelete,
   buildPendingEventUpdate,
@@ -48,16 +49,17 @@ type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | '
 
 export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
-  const [event, setEvent] = useState<EventView | null>(null)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
-  const [location, setLocation] = useState('')
-  const [meetingUrl, setMeetingUrl] = useState('')
-  const [isAllDay, setIsAllDay] = useState(false)
-  const [reminderEnabled, setReminderEnabled] = useState(true)
-  const [loading, setLoading] = useState(true)
+  const initialCached = readCacheSync<EventItem>('events')?.items.find((row) => row.id === id) ?? null
+  const [event, setEvent] = useState<EventView | null>(initialCached)
+  const [title, setTitle] = useState(initialCached?.title ?? '')
+  const [description, setDescription] = useState(initialCached?.description ?? '')
+  const [startTime, setStartTime] = useState(initialCached?.startTime ?? '')
+  const [endTime, setEndTime] = useState(initialCached?.endTime ?? '')
+  const [location, setLocation] = useState(initialCached?.location ?? '')
+  const [meetingUrl, setMeetingUrl] = useState(initialCached?.meetingUrl ?? '')
+  const [isAllDay, setIsAllDay] = useState(initialCached?.isAllDay ?? false)
+  const [reminderEnabled, setReminderEnabled] = useState(initialCached?.reminderEnabled ?? true)
+  const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -87,6 +89,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        applyEvent(null)
         setLoading(false)
         return
       }
@@ -94,22 +97,29 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         applyEvent(local)
         setLoading(false)
       }
+      const cacheEntry = await readCacheEntry<EventItem>('events').catch(() => null)
+      if (isCancelled()) return
+      const cached = cacheEntry?.items.find((row) => row.id === id) ?? null
+      if (!local && cached) {
+        applyEvent(cached)
+        setLoading(false)
+      }
+      if (!local && !cached) setLoading(false)
+      if (local?.localOnly) return
+      const savedAt = cacheEntry?.savedAt ? Date.parse(cacheEntry.savedAt) : 0
+      const fresh =
+        Boolean(cacheEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && (cached || local)) return
       let remote: EventItem | null = null
-      if (!local || !local.localOnly) {
-        try {
-          remote = await getEvent({ data: { id } }).catch(() => null)
-        } catch {
-          remote = null
-        }
+      try {
+        remote = await getEvent({ data: { id } }).catch(() => null)
+      } catch {
+        remote = null
       }
       if (isCancelled()) return
-      let next: EventView | null = local ?? remote
-      if (!next) {
-        const cached = await readCache<EventItem>('events').catch(() => [])
-        next = cached.find((row) => row.id === id) ?? null
-      }
-      if (isCancelled()) return
-      if (!local && next) applyEvent(next)
+      if (remote && !local) applyEvent(remote)
       setLoading(false)
     })()
     return () => {

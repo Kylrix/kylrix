@@ -8,34 +8,50 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { colorForTag } from '../components/objects/ObjectCardMeta'
 import { listLocalGoals } from '../lib/offline/goal-store'
 import { listLocalIdeas } from '../lib/offline/idea-store'
-import { readCache, writeCache } from '../lib/offline/store'
 import { getCurrentSession } from '../server/session'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { listTags } from '../server/tags'
 import type { TagSummary } from '../server/tags'
 
 export const Route = createFileRoute('/_app/tags')({
   head: () => ({ meta: [{ title: 'Tags · Kylrix' }] }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        tags: [] as TagSummary[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, tags] = await Promise.all([getCurrentSession(), listTags()])
-      return { signedIn: Boolean(user), tags, offline: false }
+      return { signedIn: Boolean(user), tags, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, tags: [], offline: true }
+      return { signedIn: false, tags: [] as TagSummary[], offline: true, fromServer: false }
     }
   },
   component: TagsPage,
 })
 
 function TagsPage() {
-  const { signedIn, tags, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const { rows: tags, offline } = useLocalFirstCollection<TagSummary>({
+    cacheName: 'tags',
+    initialRows: loaderData.tags,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listTags(),
+  })
   const navigate = useNavigate()
   const { openMenu } = useContextMenu()
-  const [cachedTags, setCachedTags] = useState<TagSummary[]>([])
   const [localTags, setLocalTags] = useState<TagSummary[]>([])
-
-  useEffect(() => {
-    if (signedIn && !offline) void writeCache('tags', tags)
-  }, [signedIn, offline, tags])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -71,21 +87,10 @@ function TagsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    const state = { cancelled: false }
-    void readCache<TagSummary>('tags').then((rows) => {
-      if (!state.cancelled) setCachedTags(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline, signedIn])
-
   const source = (() => {
     if (signedIn && !offline) return tags
     const merged = new Map<string, TagSummary>()
-    for (const row of cachedTags) merged.set(row.tag, { ...row })
+    for (const row of tags) merged.set(row.tag, { ...row })
     for (const row of localTags) {
       const existing = merged.get(row.tag)
       merged.set(row.tag, {

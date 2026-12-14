@@ -18,12 +18,14 @@ import {
   deleteLocalForm,
   saveLocalForm,
 } from '../lib/offline/form-store'
-import { writeCache } from '../lib/offline/store'
 import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
 import { listForms } from '../server/forms'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
@@ -35,11 +37,20 @@ export const Route = createFileRoute('/_app/forms/')({
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
   }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        forms: [] as Form[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, forms] = await Promise.all([getCurrentSession(), listForms()])
-      return { signedIn: Boolean(user), forms, offline: false }
+      return { signedIn: Boolean(user), forms, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, forms: [], offline: true }
+      return { signedIn: false, forms: [] as Form[], offline: true, fromServer: false }
     }
   },
   component: FormsPage,
@@ -52,9 +63,21 @@ type FormView = Form & {
 }
 
 function FormsPage() {
-  const { signedIn, forms, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
+  const { rows: forms, offline: refreshOffline } = useLocalFirstCollection<Form>({
+    cacheName: 'forms',
+    initialRows: loaderData.forms,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listForms(),
+    revalidateKey: active?.id ?? 'personal',
+  })
+  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
@@ -73,10 +96,6 @@ function FormsPage() {
     setComposerOpen(false)
     if (search.new) void router.navigate({ to: '/forms', search: {}, replace: true })
   }
-
-  useEffect(() => {
-    if (signedIn) void writeCache('forms', forms)
-  }, [signedIn, forms])
 
   const allForms = useMemo<FormView[]>(
     () => mergeLocalRows<Form>(forms, cachedForms, localForms),

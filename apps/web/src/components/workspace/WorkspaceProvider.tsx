@@ -49,7 +49,14 @@ export function WorkspaceProvider({
   workspaces: Workspace[]
   children: React.ReactNode
 }) {
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null
+    try {
+      return localStorage.getItem(STORAGE_KEY)
+    } catch {
+      return null
+    }
+  })
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY)

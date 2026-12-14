@@ -29,7 +29,8 @@ import {
 import { formatDateLabel, formatRelativeTime } from '../../lib/format'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
 import { getFormDetail, listFormResponses } from '../../server/forms'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingFormDelete,
   buildPendingFormUpdate,
@@ -78,9 +79,15 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
 }
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const [form, setForm] = useState<FormView | null>(null)
-  const [responses, setResponses] = useState<FormResponse[]>([])
-  const [loading, setLoading] = useState(true)
+  const initialDetail =
+    readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
+  const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
+  const initialCached =
+    initialDetail ?? (initialListHit ? ({ ...initialListHit, fields: [] } as FormDetail) : null)
+  const initialResponses = readCacheSync<FormResponse>(`form-responses:${id}`)?.items ?? []
+  const [form, setForm] = useState<FormView | null>(initialCached)
+  const [responses, setResponses] = useState<FormResponse[]>(initialResponses)
+  const [loading, setLoading] = useState(!initialCached)
   const [tab, setTab] = useState<Tab>('responses')
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -103,6 +110,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        setForm(null)
         setLoading(false)
         return
       }
@@ -124,31 +132,48 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           pendingAction: local.pendingAction,
         })
         setLoading(false)
+        return
       }
+      const [detailEntry, listEntry, responsesEntry] = await Promise.all([
+        readCacheEntry<FormDetail>(`form:${id}`).catch(() => null),
+        readCacheEntry<Form>('forms').catch(() => null),
+        readCacheEntry<FormResponse>(`form-responses:${id}`).catch(() => null),
+      ])
+      if (isCancelled()) return
+      const detailCached = detailEntry?.items.find((row) => row.id === id) ?? null
+      const listHit = listEntry?.items.find((row) => row.id === id) ?? null
+      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] } as FormView) : null)
+      if (cached) {
+        setForm(cached)
+        setLoading(false)
+      }
+      if (responsesEntry) setResponses(responsesEntry.items)
+      const savedAt = detailEntry?.savedAt ? Date.parse(detailEntry.savedAt) : 0
+      const fresh =
+        Boolean(detailEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && detailCached) return
       let remote: FormDetail | null = null
       let remoteResponses: FormResponse[] = []
-      if (!local) {
-        try {
-          remote = await getFormDetail({ data: { id } }).catch(() => null)
-          if (remote) {
-            remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
-          }
-        } catch {
-          remote = null
+      try {
+        remote = await getFormDetail({ data: { id } }).catch(() => null)
+        if (remote) {
+          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
         }
+      } catch {
+        remote = null
       }
       if (isCancelled()) return
-      if (!local) {
-        let next: FormView | null = remote
-        if (!next) {
-          const cached = await readCache<Form>('forms').catch(() => [])
-          const hit = cached.find((row) => row.id === id)
-          next = hit ? { ...hit, fields: [] } : null
-        }
-        if (isCancelled()) return
-        setForm(next)
+      if (remote) {
+        setForm(remote)
+        setResponses(remoteResponses)
+        void writeCache(`form:${id}`, [remote]).catch(() => undefined)
+        void writeCache(`form-responses:${id}`, remoteResponses).catch(() => undefined)
+      } else if (!cached) {
+        setForm(null)
+        setResponses([])
       }
-      setResponses(remoteResponses)
       setLoading(false)
     })()
     return () => {

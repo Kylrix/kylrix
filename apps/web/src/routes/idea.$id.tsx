@@ -15,11 +15,14 @@ import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
+import type { NoteComment } from '../server/comments'
 import { getPublicIdea } from '../server/public'
+import type { PublicIdea } from '../server/public'
 import { getCurrentSession } from '../server/session'
 import type { Idea } from '../server/ideas'
 import { getIdea } from '../server/ideas'
-import { readCache } from '../lib/offline/store'
+import { readCache, readCacheSync } from '../lib/offline/store'
+import { getShellState } from '../lib/local-first/shell-store'
 import {
   buildPendingIdeaDelete,
   buildPendingIdeaUpdate,
@@ -36,6 +39,20 @@ import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 export const Route = createFileRoute('/idea/$id')({
   head: () => ({ meta: [{ title: 'Idea · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      const cached = snapshot?.user
+        ? (readCacheSync<Idea>('ideas')?.items.find((row) => row.id === params.id) ?? null)
+        : null
+      return {
+        signedIn: Boolean(snapshot?.user),
+        idea: cached,
+        shared: null as PublicIdea | null,
+        comments: [] as NoteComment[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
       user = await getCurrentSession()
@@ -57,7 +74,7 @@ export const Route = createFileRoute('/idea/$id')({
       const comments = idea.isPublic
         ? await listNoteComments({ data: { noteId: idea.id } }).catch(() => [])
         : []
-      return { signedIn: true, idea, shared: null, comments, offline: false }
+      return { signedIn: true, idea, shared: null, comments, offline: false, fromServer: true }
     }
 
     const shared = await getPublicIdea({ data: { id: params.id } }).catch(() => null)
@@ -70,16 +87,34 @@ export const Route = createFileRoute('/idea/$id')({
       shared,
       comments,
       offline: loadFailed && !shared,
+      fromServer: true,
     }
   },
   component: IdeaPage,
 })
 
+type IdeaRouteData = {
+  signedIn: boolean
+  idea: Idea | null
+  shared: PublicIdea | null
+  comments: NoteComment[]
+  offline: boolean
+  fromServer: boolean
+}
+
 function IdeaPage() {
-  const { signedIn, idea, shared, comments, offline } = Route.useLoaderData()
+  const { id } = Route.useParams()
+  return <IdeaPageContent key={id} />
+}
+
+function IdeaPageContent() {
+  const loaderData = Route.useLoaderData() as IdeaRouteData
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
+  const [data, setData] = useState<IdeaRouteData>(loaderData)
+  const { signedIn, idea, shared, comments, offline } = data
+  const [hydrated, setHydrated] = useState(loaderData.fromServer || Boolean(loaderData.idea))
 
   const [title, setTitle] = useState(idea?.title ?? '')
   const [content, setContent] = useState(idea?.content ?? '')
@@ -93,6 +128,81 @@ function IdeaPage() {
   const [offlineTitle, setOfflineTitle] = useState('')
   const [offlineContent, setOfflineContent] = useState('')
   const localMode = !idea && (offline || !signedIn)
+
+  useEffect(() => {
+    if (loaderData.fromServer) {
+      setData(loaderData)
+      setHydrated(true)
+      return
+    }
+    setData(loaderData)
+    setHydrated(Boolean(loaderData.idea))
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    const load = async () => {
+      const snapshot = getShellState()
+      const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
+      let failed = false
+      if (user) {
+        let remote: Idea | null = null
+        try {
+          remote = await getIdea({ data: { id } })
+        } catch {
+          failed = true
+        }
+        if (cancelled) return
+        if (remote) {
+          setData({
+            signedIn: true,
+            idea: remote,
+            shared: null,
+            comments: [],
+            offline: false,
+            fromServer: false,
+          })
+          setHydrated(true)
+          if (remote.isPublic) {
+            const nextComments = await listNoteComments({ data: { noteId: remote.id } }).catch(
+              () => [],
+            )
+            if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+          }
+          return
+        }
+      }
+      const sharedIdea = await getPublicIdea({ data: { id } }).catch(() => null)
+      if (cancelled) return
+      if (sharedIdea) {
+        setData({
+          signedIn: Boolean(user),
+          idea: null,
+          shared: sharedIdea,
+          comments: [],
+          offline: false,
+          fromServer: false,
+        })
+        setHydrated(true)
+        const nextComments = await listNoteComments({ data: { noteId: sharedIdea.id } }).catch(
+          () => [],
+        )
+        if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+        return
+      }
+      setData({
+        signedIn: Boolean(user),
+        idea: loaderData.idea,
+        shared: null,
+        comments: [],
+        offline: failed && !loaderData.idea,
+        fromServer: false,
+      })
+      setHydrated(true)
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [id, loaderData])
 
   useEffect(() => {
     if (pendingIdea) return
@@ -148,6 +258,14 @@ function IdeaPage() {
     window.addEventListener('kylrix-local-synced', onSynced)
     return () => window.removeEventListener('kylrix-local-synced', onSynced)
   }, [id, router])
+
+  if (!hydrated && !idea && !shared) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <div className="min-h-[70vh]" />
+      </SharedPageShell>
+    )
+  }
 
   if (shared) {
     return (

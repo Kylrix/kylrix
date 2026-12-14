@@ -25,7 +25,8 @@ import { listObjectComments } from '../server/comments'
 import type { EventItem, PublicEvent } from '../server/events'
 import { getEvent, getPublicEvent } from '../server/events'
 import { getCurrentSession } from '../server/session'
-import { readCache } from '../lib/offline/store'
+import { readCache, readCacheSync } from '../lib/offline/store'
+import { getShellState } from '../lib/local-first/shell-store'
 import {
   buildPendingEventDelete,
   buildPendingEventUpdate,
@@ -42,6 +43,20 @@ import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 export const Route = createFileRoute('/events/$id')({
   head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      const cached = snapshot?.user
+        ? (readCacheSync<EventItem>('events')?.items.find((row) => row.id === params.id) ?? null)
+        : null
+      return {
+        signedIn: Boolean(snapshot?.user),
+        event: cached,
+        shared: null as PublicEvent | null,
+        comments: [] as Awaited<ReturnType<typeof listObjectComments>>,
+        offline: false,
+        fromServer: false,
+      }
+    }
     let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
       user = await getCurrentSession()
@@ -72,6 +87,7 @@ export const Route = createFileRoute('/events/$id')({
         shared,
         comments,
         offline: loadFailed && !shared,
+        fromServer: true,
       }
     }
 
@@ -80,7 +96,7 @@ export const Route = createFileRoute('/events/$id')({
           () => [],
         )
       : []
-    return { signedIn: true, event, shared: null, comments, offline: false }
+    return { signedIn: true, event, shared: null, comments, offline: false, fromServer: true }
   },
   component: EventDetailPage,
 })
@@ -127,11 +143,28 @@ function downloadIcs(event: PublicEvent | EventItem) {
   URL.revokeObjectURL(url)
 }
 
+type EventRouteData = {
+  signedIn: boolean
+  event: EventItem | null
+  shared: PublicEvent | null
+  comments: Awaited<ReturnType<typeof listObjectComments>>
+  offline: boolean
+  fromServer: boolean
+}
+
 function EventDetailPage() {
-  const { signedIn, event, shared, comments, offline } = Route.useLoaderData()
+  const { id } = Route.useParams()
+  return <EventDetailContent key={id} />
+}
+
+function EventDetailContent() {
+  const loaderData = Route.useLoaderData() as EventRouteData
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
+  const [data, setData] = useState<EventRouteData>(loaderData)
+  const { signedIn, event, shared, comments, offline } = data
+  const [hydrated, setHydrated] = useState(loaderData.fromServer || Boolean(loaderData.event))
 
   const [title, setTitle] = useState(event?.title ?? '')
   const [description, setDescription] = useState(event?.description ?? '')
@@ -157,6 +190,81 @@ function EventDetailPage() {
   const [offlineMeetingUrl, setOfflineMeetingUrl] = useState('')
   const [offlineAllDay, setOfflineAllDay] = useState(false)
   const localMode = !event && (offline || !signedIn)
+
+  useEffect(() => {
+    if (loaderData.fromServer) {
+      setData(loaderData)
+      setHydrated(true)
+      return
+    }
+    setData(loaderData)
+    setHydrated(Boolean(loaderData.event))
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    const load = async () => {
+      const snapshot = getShellState()
+      const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
+      let failed = false
+      if (user) {
+        let remote: EventItem | null = null
+        try {
+          remote = await getEvent({ data: { id } })
+        } catch {
+          failed = true
+        }
+        if (cancelled) return
+        if (remote) {
+          setData({
+            signedIn: true,
+            event: remote,
+            shared: null,
+            comments: [],
+            offline: false,
+            fromServer: false,
+          })
+          setHydrated(true)
+          if (remote.isPublic) {
+            const nextComments = await listObjectComments({
+              data: { targetType: 'event', targetId: remote.id },
+            }).catch(() => [])
+            if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+          }
+          return
+        }
+      }
+      const sharedEvent = await getPublicEvent({ data: { id } }).catch(() => null)
+      if (cancelled) return
+      if (sharedEvent) {
+        setData({
+          signedIn: Boolean(user),
+          event: null,
+          shared: sharedEvent,
+          comments: [],
+          offline: false,
+          fromServer: false,
+        })
+        setHydrated(true)
+        const nextComments = await listObjectComments({
+          data: { targetType: 'event', targetId: sharedEvent.id },
+        }).catch(() => [])
+        if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+        return
+      }
+      setData({
+        signedIn: Boolean(user),
+        event: loaderData.event,
+        shared: null,
+        comments: [],
+        offline: failed && !loaderData.event,
+        fromServer: false,
+      })
+      setHydrated(true)
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [id, loaderData])
 
   useEffect(() => {
     if (!localMode || shared) return
@@ -268,6 +376,14 @@ function EventDetailPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (!hydrated && !event && !shared) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <div className="min-h-[70vh]" />
+      </SharedPageShell>
+    )
   }
 
   if (shared) {

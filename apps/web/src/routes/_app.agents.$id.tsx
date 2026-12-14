@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Bot,
@@ -16,6 +16,9 @@ import {
   Waypoints,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
+import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
@@ -40,7 +43,7 @@ import type {
   LocalAgentSession,
 } from '../lib/offline/agent-store'
 import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   addAgentCheckpoint,
   createAgentSession,
@@ -62,6 +65,18 @@ import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 export const Route = createFileRoute('/_app/agents/$id')({
   head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        sessionId: params.id,
+        messages: [] as AgentMessage[],
+        session: null as AgentSession | null,
+        handoff: null as AgentSessionHandoff | null,
+        offline: false,
+        fromServer: false,
+      }
+    }
     let user: Awaited<ReturnType<typeof getCurrentSession>> = null
     try {
       user = await getCurrentSession()
@@ -73,6 +88,7 @@ export const Route = createFileRoute('/_app/agents/$id')({
         session: null,
         handoff: null,
         offline: true,
+        fromServer: false,
       }
     }
     let messages: AgentMessage[] = []
@@ -100,6 +116,7 @@ export const Route = createFileRoute('/_app/agents/$id')({
         session: null,
         handoff: null,
         offline: loadFailed,
+        fromServer: false,
       }
     }
     return {
@@ -109,6 +126,7 @@ export const Route = createFileRoute('/_app/agents/$id')({
       session,
       handoff,
       offline: false,
+      fromServer: true,
     }
   },
   component: AgentSessionPage,
@@ -353,15 +371,49 @@ type CachedThread = {
 }
 
 function AgentSessionPage() {
-  const { signedIn, sessionId, messages, session, handoff, offline } = Route.useLoaderData()
-  const router = useRouter()
+  const {
+    sessionId,
+    messages: loaderMessages,
+    session: loaderSession,
+    handoff: loaderHandoff,
+    offline: loaderOffline,
+    fromServer,
+  } = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
+  const cachedSessionSync =
+    readCacheSync<AgentSession>(`agent:session:${sessionId}`)?.items.find(
+      (row) => row.id === sessionId,
+    ) ?? null
+  const cachedMessagesSync =
+    readCacheSync<AgentMessage>(`agent:messages:${sessionId}`)?.items ?? []
+  const cachedHandoffSync =
+    readCacheSync<NonNullable<AgentSessionHandoff>>(`agent:handoff:${sessionId}`)?.items[0] ??
+    null
+  const [session, setSession] = useState<AgentSession | null>(loaderSession ?? cachedSessionSync)
+  const [messages, setMessages] = useState<AgentMessage[]>(
+    fromServer ? loaderMessages : loaderMessages.length > 0 ? loaderMessages : cachedMessagesSync,
+  )
+  const [handoff, setHandoff] = useState<AgentSessionHandoff | null>(
+    loaderHandoff ?? cachedHandoffSync,
+  )
+  const [offline, setOffline] = useState(loaderOffline)
+  const [revalidateTick, setRevalidateTick] = useState(0)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [messageShareId, setMessageShareId] = useState<string | null>(null)
-  const [cachedThread, setCachedThread] = useState<CachedThread | null>(null)
+  const [cachedThread, setCachedThread] = useState<CachedThread | null>(
+    cachedSessionSync || cachedMessagesSync.length > 0 || cachedHandoffSync
+      ? {
+          session: cachedSessionSync,
+          messages: cachedMessagesSync,
+          handoff: cachedHandoffSync,
+        }
+      : null,
+  )
   const [pendingSession, setPendingSession] = useState<LocalAgentSession | null>(null)
   const [pendingMessages, setPendingMessages] = useState<LocalAgentMessage[]>([])
   const [pendingCheckpoints, setPendingCheckpoints] = useState<LocalAgentCheckpoint[]>([])
@@ -381,8 +433,8 @@ function AgentSessionPage() {
   }, [current?.title])
 
   useEffect(() => {
-    if (offline || !signedIn) return
-    void writeCache(`agent:session:${sessionId}`, session ? [session] : [])
+    if (offline || !signedIn || !session) return
+    void writeCache(`agent:session:${sessionId}`, [session])
     void writeCache(`agent:messages:${sessionId}`, messages)
     void writeCache(`agent:handoff:${sessionId}`, handoff ? [handoff] : [])
   }, [offline, signedIn, sessionId, session, messages, handoff])
@@ -408,21 +460,90 @@ function AgentSessionPage() {
     if (!localMode) return
     const state = { cancelled: false }
     void Promise.all([
-      readCache<AgentSession>(`agent:session:${sessionId}`),
-      readCache<AgentMessage>(`agent:messages:${sessionId}`),
-      readCache<NonNullable<AgentSessionHandoff>>(`agent:handoff:${sessionId}`),
-    ]).then(([cachedSessions, cachedMessages, cachedHandoffs]) => {
+      readCacheEntry<AgentSession>(`agent:session:${sessionId}`).catch(() => null),
+      readCacheEntry<AgentMessage>(`agent:messages:${sessionId}`).catch(() => null),
+      readCacheEntry<NonNullable<AgentSessionHandoff>>(`agent:handoff:${sessionId}`).catch(
+        () => null,
+      ),
+    ]).then(([cachedSessionEntry, cachedMessagesEntry, cachedHandoffEntry]) => {
       if (state.cancelled) return
       setCachedThread({
-        session: cachedSessions.find((row) => row.id === sessionId) ?? null,
-        messages: cachedMessages,
-        handoff: cachedHandoffs[0] ?? null,
+        session: cachedSessionEntry?.items.find((row) => row.id === sessionId) ?? null,
+        messages: cachedMessagesEntry?.items ?? [],
+        handoff: cachedHandoffEntry?.items[0] ?? null,
       })
     })
     return () => {
       state.cancelled = true
     }
   }, [localMode, sessionId])
+
+  useEffect(() => {
+    if (!signedIn || localMode) return
+    const state = { cancelled: false }
+    void (async () => {
+      const [sessionEntry, messagesEntry, handoffEntry] = await Promise.all([
+        readCacheEntry<AgentSession>(`agent:session:${sessionId}`).catch(() => null),
+        readCacheEntry<AgentMessage>(`agent:messages:${sessionId}`).catch(() => null),
+        readCacheEntry<NonNullable<AgentSessionHandoff>>(`agent:handoff:${sessionId}`).catch(
+          () => null,
+        ),
+      ])
+      if (state.cancelled) return
+      const cachedSession = sessionEntry?.items.find((row) => row.id === sessionId) ?? null
+      if (cachedSession && !session) setSession(cachedSession)
+      if (messagesEntry?.items.length && messages.length === 0) setMessages(messagesEntry.items)
+      if (handoffEntry?.items[0] && !handoff) setHandoff(handoffEntry.items[0])
+      const savedAt = sessionEntry?.savedAt ? Date.parse(sessionEntry.savedAt) : 0
+      const fresh =
+        revalidateTick === 0 &&
+        Boolean(sessionEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && cachedSession) {
+        setOffline(false)
+        return
+      }
+      try {
+        const [remoteMessages, remoteSession, remoteHandoff] = await Promise.all([
+          listAgentMessages({ data: { sessionId } }).catch(() => null),
+          getAgentSession({ data: { id: sessionId } }).catch(() => null),
+          getAgentSessionHandoff({ data: { id: sessionId } }).catch(() => undefined),
+        ])
+        if (state.cancelled) return
+        if (remoteSession) {
+          setSession(remoteSession)
+          void writeCache(`agent:session:${sessionId}`, [remoteSession]).catch(() => undefined)
+          if (remoteMessages) {
+            setMessages(remoteMessages)
+            void writeCache(`agent:messages:${sessionId}`, remoteMessages).catch(() => undefined)
+          }
+          if (remoteHandoff !== undefined) {
+            setHandoff(remoteHandoff)
+            void writeCache(
+              `agent:handoff:${sessionId}`,
+              remoteHandoff ? [remoteHandoff] : [],
+            ).catch(() => undefined)
+          }
+          setOffline(false)
+          return
+        }
+        if (!cachedSession && !localMode && remoteMessages) {
+          const shared = await getPublicAgentSession({ data: { id: sessionId } }).catch(() => null)
+          if (!state.cancelled && shared) {
+            await navigate({ to: '/agents/session/$id', params: { id: sessionId }, replace: true })
+          }
+        }
+      } catch {
+        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [signedIn, localMode, sessionId, revalidateTick])
 
   useEffect(() => {
     if (localMode || syncing.current) return
@@ -436,7 +557,7 @@ function AgentSessionPage() {
           await deleteAgentSession({ data: { id: sessionId } })
           await deleteLocalAgentSession(sessionId)
           setPendingSession(null)
-          await router.invalidate()
+          setRevalidateTick((tick) => tick + 1)
           return
         }
         if (pendingSession?.pendingAction === 'create') {
@@ -479,7 +600,7 @@ function AgentSessionPage() {
           await deleteLocalAgentCheckpoint(checkpoint.id)
           setPendingCheckpoints((rows) => rows.filter((row) => row.id !== checkpoint.id))
         }
-        await router.invalidate()
+        setRevalidateTick((tick) => tick + 1)
       } catch {
         // Keep the queued change for the next reconnect.
       } finally {
@@ -493,7 +614,6 @@ function AgentSessionPage() {
     pendingSession,
     pendingMessages,
     pendingCheckpoints,
-    router,
     onlineTick,
   ])
 
@@ -529,7 +649,7 @@ function AgentSessionPage() {
         const next = `${latest.length}:${latest[latest.length - 1]?.id ?? ''}`
         if (next !== signatureRef.current) {
           signatureRef.current = next
-          await router.invalidate()
+          setRevalidateTick((tick) => tick + 1)
         }
       } catch {
         // keep polling; the next tick retries
@@ -544,7 +664,7 @@ function AgentSessionPage() {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
-  }, [signedIn, offline, sessionId, router])
+  }, [signedIn, offline, sessionId])
 
   const queueSessionUpdate = async (
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
@@ -563,7 +683,8 @@ function AgentSessionPage() {
       if (!localMode) {
         try {
           await updateAgentSession({ data: { id: sessionId, title: next } })
-          await router.invalidate()
+          setSession((previous) => (previous ? { ...previous, title: next } : previous))
+          setRevalidateTick((tick) => tick + 1)
           return
         } catch {
           // queue below
@@ -582,7 +703,10 @@ function AgentSessionPage() {
       if (!localMode) {
         try {
           await updateAgentSession({ data: { id: sessionId, isPinned: !current.isPinned } })
-          await router.invalidate()
+          setSession((previous) =>
+            previous ? { ...previous, isPinned: !previous.isPinned } : previous,
+          )
+          setRevalidateTick((tick) => tick + 1)
           return
         } catch {
           // queue below
@@ -603,7 +727,10 @@ function AgentSessionPage() {
           await setAgentSessionPublic({
             data: { id: sessionId, isPublic: !current.isPublic },
           })
-          await router.invalidate()
+          setSession((previous) =>
+            previous ? { ...previous, isPublic: !previous.isPublic } : previous,
+          )
+          setRevalidateTick((tick) => tick + 1)
           return
         } catch {
           // queue below
@@ -623,12 +750,15 @@ function AgentSessionPage() {
       await setAgentMessagePublic({
         data: { sessionId, messageId: message.id, isPublic: next },
       })
+      setMessages((rows) =>
+        rows.map((row) => (row.id === message.id ? { ...row, isPublic: next } : row)),
+      )
       if (next) {
         await navigator.clipboard
           .writeText(`${window.location.origin}/agents/chat/${sessionId}__${message.id}`)
           .catch(() => {})
       }
-      await router.invalidate()
+      setRevalidateTick((tick) => tick + 1)
     } catch {
       // Leave the message shared state unchanged.
     } finally {
@@ -643,7 +773,7 @@ function AgentSessionPage() {
       try {
         if (localMode) throw new Error('offline')
         await deleteAgentSession({ data: { id: sessionId } })
-        await router.invalidate()
+        setRevalidateTick((tick) => tick + 1)
       } catch {
         if (current) {
           const tombstone = buildPendingAgentDelete(current)
@@ -663,7 +793,7 @@ function AgentSessionPage() {
         await addAgentCheckpoint({
           data: { id: sessionId, summary: input.summary, next: input.next, kind: input.kind },
         })
-        await router.invalidate()
+        setRevalidateTick((tick) => tick + 1)
         return
       } catch {
         // queue below
@@ -683,7 +813,7 @@ function AgentSessionPage() {
         try {
           await postAgentMessage({ data: { sessionId, content } })
           setDraft('')
-          await router.invalidate()
+          setRevalidateTick((tick) => tick + 1)
           return
         } catch {
           // queue below

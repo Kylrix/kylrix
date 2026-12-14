@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -55,6 +57,14 @@ import {
 export const Route = createFileRoute('/_app/codes')({
   head: () => ({ meta: [{ title: 'Auth codes · Kylrix' }] }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        userId: snapshot?.user?.id ?? null,
+        offline: false,
+      }
+    }
     try {
       const user = await getCurrentSession()
       return {
@@ -362,6 +372,7 @@ function TotpCard({
 
 function TotpPage() {
   const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
   const { active } = useWorkspace()
   const sidebar = useNativeSidebar()
   const openDetail = (id: string) => {
@@ -385,6 +396,19 @@ function TotpPage() {
   const fallbackKey = userId ? vaultTotpFallbackKey(userId) : undefined
   const cachedItems = useCachedRows<TotpSecretRow>(cacheKey, fallbackKey)
   const { rows: localItems } = useLocalRows<LocalTotpItem>('totp')
+  useEffect(() => {
+    const shellUserId = shell.user?.id ?? null
+    if (shellUserId) {
+      setUserId((current) => (current === shellUserId ? current : shellUserId))
+      setSignedIn(true)
+      return
+    }
+    if (shell.user === null) {
+      setSignedIn(false)
+      setUserId(null)
+      setItems([])
+    }
+  }, [shell.user?.id, shell.user])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -433,7 +457,7 @@ function TotpPage() {
       const cache = await readVaultTotpCache(userId, activeScope).catch(() => null)
       const savedAt = cache?.savedAt ? Date.parse(cache.savedAt) : 0
       const fresh =
-        Boolean(cache && cache.items.length > 0) &&
+        Boolean(cache?.savedAt) &&
         Number.isFinite(savedAt) &&
         Date.now() - savedAt < LOCAL_FIRST_TTL_MS
       if (fresh) {

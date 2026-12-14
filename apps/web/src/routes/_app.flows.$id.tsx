@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   CloudOff,
@@ -12,6 +12,9 @@ import {
   X,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
+import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { formatRelativeTime } from '../lib/format'
@@ -25,8 +28,8 @@ import {
 import type { LocalFlow } from '../lib/offline/flow-store'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
-import { readCache, writeCache } from '../lib/offline/store'
-import type { FlowDetail, FlowStep } from '../server/flows'
+import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
+import type { Flow, FlowDetail, FlowStep } from '../server/flows'
 import type { FlowSurface } from '../server/flow-bindings'
 import {
   getFlow,
@@ -44,15 +47,33 @@ import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 export const Route = createFileRoute('/_app/flows/$id')({
   head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        flow: null as FlowDetail | null,
+        activation: null,
+        runs: [],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const user = await getCurrentSession()
       const flow = user ? await getFlow({ data: { id: params.id } }) : null
       const activation =
         user && flow ? await getFlowActivation({ data: { id: params.id } }) : null
       const runs = user && flow ? await listFlowRuns({ data: { id: params.id } }) : []
-      return { signedIn: Boolean(user), flow, activation, runs, offline: false }
+      return { signedIn: Boolean(user), flow, activation, runs, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, flow: null, activation: null, runs: [], offline: true }
+      return {
+        signedIn: false,
+        flow: null,
+        activation: null,
+        runs: [],
+        offline: true,
+        fromServer: false,
+      }
     }
   },
   component: FlowDetailPage,
@@ -170,10 +191,34 @@ function StepList({
 }
 
 function FlowDetailPage() {
-  const { signedIn, flow, activation, runs, offline } = Route.useLoaderData()
+  const {
+    flow: loaderFlow,
+    activation: loaderActivation,
+    runs: loaderRuns,
+    offline: loaderOffline,
+  } = Route.useLoaderData()
   const { id } = Route.useParams()
-  const router = useRouter()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
+  const initialDetailEntry = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find(
+    (row) => row.id === id,
+  )
+  const initialCached =
+    initialDetailEntry ??
+    (() => {
+      const hit = readCacheSync<Flow>('flows')?.items.find((row) => row.id === id)
+      return hit
+        ? ({ ...hit, steps: [], triggers: [], isOwner: false } as FlowDetail)
+        : null
+    })()
+  const initialFlow = loaderFlow ?? initialCached
+  const [flow, setFlow] = useState<FlowDetail | null>(initialFlow)
+  const [hasDetail, setHasDetail] = useState(Boolean(loaderFlow || initialDetailEntry))
+  const [activation, setActivation] = useState(loaderActivation)
+  const [runs, setRuns] = useState(loaderRuns)
+  const [offline, setOffline] = useState(loaderOffline)
+  const [revalidateTick, setRevalidateTick] = useState(0)
   const [busy, setBusy] = useState(false)
   const [activationBusy, setActivationBusy] = useState(false)
   const [runNote, setRunNote] = useState<string | null>(null)
@@ -181,13 +226,13 @@ function FlowDetailPage() {
   const [nameDraft, setNameDraft] = useState('')
   const [descriptionDraft, setDescriptionDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(null)
+  const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(initialCached)
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const localMode = offline || !signedIn
 
   useEffect(() => {
-    if (!offline && flow) void writeCache(`flow:${id}`, [flow])
-  }, [offline, flow, id])
+    if (!offline && flow && hasDetail) void writeCache(`flow:${id}`, [flow])
+  }, [offline, flow, hasDetail, id])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -202,24 +247,97 @@ function FlowDetailPage() {
   useEffect(() => {
     if (!localMode) return
     const state = { cancelled: false }
-    void readCache<FlowDetail>(`flow:${id}`).then((rows) => {
-      if (!state.cancelled) setCachedFlow(rows.find((row) => row.id === id) ?? null)
-    })
+    void (async () => {
+      const detail = await readCacheEntry<FlowDetail>(`flow:${id}`).catch(() => null)
+      if (state.cancelled) return
+      const cached = detail?.items.find((row) => row.id === id) ?? null
+      if (cached) {
+        setCachedFlow(cached)
+        setHasDetail(true)
+        return
+      }
+      const list = await readCacheEntry<Flow>('flows').catch(() => null)
+      if (state.cancelled) return
+      const hit = list?.items.find((row) => row.id === id)
+      setCachedFlow(hit ? ({ ...hit, steps: [], triggers: [], isOwner: false } as FlowDetail) : null)
+    })()
     return () => {
       state.cancelled = true
     }
   }, [localMode, id])
 
   useEffect(() => {
+    if (!signedIn || localMode) return
+    const state = { cancelled: false }
+    void (async () => {
+      const detail = await readCacheEntry<FlowDetail>(`flow:${id}`).catch(() => null)
+      const list = await readCacheEntry<Flow>('flows').catch(() => null)
+      if (state.cancelled) return
+      const detailCached = detail?.items.find((row) => row.id === id) ?? null
+      const listHit = list?.items.find((row) => row.id === id) ?? null
+      const cached =
+        detailCached ??
+        (listHit
+          ? ({ ...listHit, steps: [], triggers: [], isOwner: false } as FlowDetail)
+          : null)
+      if (detailCached) {
+        setHasDetail(true)
+        if (!hasDetail) setFlow(detailCached)
+      } else if (cached && !flow) {
+        setFlow(cached)
+      }
+      const savedAt = detail?.savedAt ? Date.parse(detail.savedAt) : 0
+      const fresh =
+        revalidateTick === 0 &&
+        Boolean(detail?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      try {
+        let target = cached
+        if (!fresh || !detailCached) {
+          const remote = await getFlow({ data: { id } }).catch(() => null)
+          if (state.cancelled) return
+          if (remote) {
+            target = remote
+            setFlow(remote)
+            setHasDetail(true)
+            void writeCache(`flow:${id}`, [remote]).catch(() => undefined)
+            const rows = list?.items ?? []
+            const nextRows = rows.some((row) => row.id === remote.id)
+              ? rows.map((row) => (row.id === remote.id ? remote : row))
+              : [remote, ...rows]
+            void writeCache('flows', nextRows).catch(() => undefined)
+          }
+        }
+        const [nextActivation, nextRuns] = await Promise.all([
+          getFlowActivation({ data: { id } }).catch(() => undefined),
+          target ? listFlowRuns({ data: { id } }).catch(() => null) : Promise.resolve(null),
+        ])
+        if (state.cancelled) return
+        if (nextActivation !== undefined) setActivation(nextActivation)
+        if (nextRuns) setRuns(nextRuns)
+        setOffline(false)
+      } catch {
+        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [signedIn, localMode, id, revalidateTick])
+
+  useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
       if (detail.kind !== 'flow' || detail.id !== id) return
       setPendingFlow(null)
-      void router.invalidate()
+      setRevalidateTick((tick) => tick + 1)
     }
     window.addEventListener('kylrix-local-synced', onSynced)
     return () => window.removeEventListener('kylrix-local-synced', onSynced)
-  }, [id, router])
+  }, [id])
 
   const current: FlowDetail | null = pendingFlow
     ? {
@@ -333,7 +451,7 @@ function FlowDetailPage() {
           data: { id: current.id, enabled: patch.enabled, surfaces: patch.surfaces },
         })
       }
-      await router.invalidate()
+      setRevalidateTick((tick) => tick + 1)
     } catch (error) {
       setRunNote(error instanceof Error ? error.message : 'Could not update this flow')
     } finally {

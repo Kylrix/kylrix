@@ -19,12 +19,14 @@ import {
   deleteLocalGoal,
   saveLocalGoal,
 } from '../lib/offline/goal-store'
-import { writeCache } from '../lib/offline/store'
 import type { LocalGoal } from '../lib/offline/goal-store'
 import type { Goal, GoalStatus } from '../server/goals'
 import { listGoals } from '../server/goals'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
@@ -36,11 +38,20 @@ export const Route = createFileRoute('/_app/goals/')({
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
   }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        goals: [] as Goal[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, goals] = await Promise.all([getCurrentSession(), listGoals()])
-      return { signedIn: Boolean(user), goals, offline: false }
+      return { signedIn: Boolean(user), goals, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, goals: [], offline: true }
+      return { signedIn: false, goals: [] as Goal[], offline: true, fromServer: false }
     }
   },
   component: GoalsPage,
@@ -68,9 +79,21 @@ const FILTERS: { value: GoalStatus | 'all'; label: string }[] = [
 ]
 
 function GoalsPage() {
-  const { signedIn, goals, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
+  const { rows: goals, offline: refreshOffline } = useLocalFirstCollection<Goal>({
+    cacheName: 'goals',
+    initialRows: loaderData.goals,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listGoals(),
+    revalidateKey: active?.id ?? 'personal',
+  })
+  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
@@ -91,10 +114,6 @@ function GoalsPage() {
     setComposerOpen(false)
     if (search.new) void router.navigate({ to: '/goals', search: {}, replace: true })
   }
-
-  useEffect(() => {
-    if (signedIn) void writeCache('goals', goals)
-  }, [signedIn, goals])
 
   const allGoals = useMemo<GoalView[]>(
     () => mergeLocalRows<Goal>(goals, cachedGoals, localGoals),

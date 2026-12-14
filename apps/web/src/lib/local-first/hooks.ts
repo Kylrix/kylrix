@@ -2,16 +2,24 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ObjectKind } from './queue'
 import { STORE_BY_KIND, listLocalRows } from './registry'
 import type { LocalRow } from './registry'
-import { readCache, subscribeLocalChanges } from '../offline/store'
+import { readCacheEntry, readCacheSync, subscribeLocalChanges } from '../offline/store'
 
 export function useCachedRows<T>(name: string, fallbackName?: string) {
-  const [rows, setRows] = useState<T[]>([])
+  const [rows, setRows] = useState<T[]>(() => {
+    const primary = readCacheSync<T>(name)
+    if (primary) return primary.items
+    const fallback = fallbackName ? readCacheSync<T>(fallbackName) : null
+    return fallback?.items ?? []
+  })
 
   const reload = useCallback(() => {
-    void readCache<T>(name)
-      .then(async (next) => {
-        if (next.length > 0 || !fallbackName) return next
-        return readCache<T>(fallbackName)
+    void readCacheEntry<T>(name)
+      .catch(() => null)
+      .then(async (entry) => {
+        if (entry) return entry.items
+        if (!fallbackName) return []
+        const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
+        return fallback?.items ?? []
       })
       .then((next) => setRows(next))
       .catch(() => {})

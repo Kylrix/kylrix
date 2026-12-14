@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronRight, CloudOff, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FlowComposer } from '../components/flows/FlowComposer'
@@ -17,7 +17,6 @@ import {
   saveLocalFlow,
 } from '../lib/offline/flow-store'
 import type { LocalFlow } from '../lib/offline/flow-store'
-import { writeCache } from '../lib/offline/store'
 import type { Flow } from '../server/flows'
 import {
   installSharedFlow,
@@ -28,6 +27,9 @@ import {
 } from '../server/flows'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
@@ -39,6 +41,17 @@ export const Route = createFileRoute('/_app/flows')({
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
   }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        flows: [] as Flow[],
+        installedIds: [] as string[],
+        discover: [] as Flow[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, flows, installedIds, discover] = await Promise.all([
         getCurrentSession(),
@@ -46,9 +59,16 @@ export const Route = createFileRoute('/_app/flows')({
         listInstalledFlowIds(),
         listSharedFlows(),
       ])
-      return { signedIn: Boolean(user), flows, installedIds, discover, offline: false }
+      return { signedIn: Boolean(user), flows, installedIds, discover, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, flows: [], installedIds: [], discover: [], offline: true }
+      return {
+        signedIn: false,
+        flows: [] as Flow[],
+        installedIds: [] as string[],
+        discover: [] as Flow[],
+        offline: true,
+        fromServer: false,
+      }
     }
   },
   component: FlowsPage,
@@ -62,9 +82,35 @@ type FlowView = Flow & {
 }
 
 function FlowsPage() {
-  const { signedIn, flows, installedIds, discover, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const flowsCollection = useLocalFirstCollection<Flow>({
+    cacheName: 'flows',
+    initialRows: loaderData.flows,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listFlows(),
+  })
+  const installedCollection = useLocalFirstCollection<string>({
+    cacheName: 'flow-installed-ids',
+    initialRows: loaderData.installedIds,
+    initialFromServer: loaderData.fromServer,
+    enabled: signedIn,
+    fetchRemote: () => listInstalledFlowIds(),
+  })
+  const discoverCollection = useLocalFirstCollection<Flow>({
+    cacheName: 'discover-flows',
+    initialRows: loaderData.discover,
+    initialFromServer: loaderData.fromServer,
+    enabled: signedIn,
+    fetchRemote: () => listSharedFlows(),
+  })
+  const { rows: flows, offline } = flowsCollection
+  const { rows: installedIds } = installedCollection
+  const { rows: discover } = discoverCollection
   const search = Route.useSearch()
-  const router = useRouter()
   const navigate = useNavigate()
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
@@ -84,10 +130,6 @@ function FlowsPage() {
     setCreating(false)
     if (search.new) void navigate({ to: '/flows', search: {}, replace: true })
   }
-
-  useEffect(() => {
-    if (signedIn && !offline) void writeCache('flows', flows)
-  }, [signedIn, offline, flows])
 
   const allFlows = useMemo<FlowView[]>(
     () =>
@@ -192,7 +234,7 @@ function FlowsPage() {
       } else {
         await installSharedFlow({ data: { id: flowId } })
       }
-      await router.invalidate()
+      installedCollection.refresh(true)
     } catch {
       // Leave the state unchanged; the next action can retry.
     } finally {

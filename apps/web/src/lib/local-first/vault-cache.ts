@@ -1,10 +1,12 @@
 import type { TotpSecretRow, VaultSecretRow } from '../../server/vault'
 import type { LocalRow } from './registry'
 import { listCacheKeys, readCache, readCacheEntry, writeCache } from '../offline/store'
+import { LOCAL_FIRST_TTL_MS } from './freshness'
+
+export { LOCAL_FIRST_TTL_MS }
 
 const VAULT_CACHE_PREFIX = 'vault_credentials_'
 const TOTP_CACHE_PREFIX = 'vault_totp_'
-export const LOCAL_FIRST_TTL_MS = 60_000
 
 type ScopeableRow = {
   workspaceId?: string | null

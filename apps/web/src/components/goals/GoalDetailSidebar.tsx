@@ -31,7 +31,8 @@ import type {
 import { formatDateLabel } from '../../lib/format'
 import { getGoal } from '../../server/goals'
 import type { Goal, GoalStatus } from '../../server/goals'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingGoalDelete,
   buildPendingGoalUpdate,
@@ -61,15 +62,16 @@ type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update
 
 export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
-  const [goal, setGoal] = useState<GoalView | null>(null)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [status, setStatus] = useState<GoalStatus>('todo')
-  const [priority, setPriority] = useState('medium')
-  const [dueDate, setDueDate] = useState('')
-  const [tags, setTags] = useState<string[]>([])
-  const [reminderEnabled, setReminderEnabled] = useState(true)
-  const [loading, setLoading] = useState(true)
+  const initialCached = readCacheSync<Goal>('goals')?.items.find((row) => row.id === id) ?? null
+  const [goal, setGoal] = useState<GoalView | null>(initialCached)
+  const [title, setTitle] = useState(initialCached?.title ?? '')
+  const [description, setDescription] = useState(initialCached?.description ?? '')
+  const [status, setStatus] = useState<GoalStatus>(initialCached?.status ?? 'todo')
+  const [priority, setPriority] = useState(initialCached?.priority ?? 'medium')
+  const [dueDate, setDueDate] = useState(initialCached?.dueDate ?? '')
+  const [tags, setTags] = useState<string[]>(initialCached?.tags ?? [])
+  const [reminderEnabled, setReminderEnabled] = useState(initialCached?.reminderEnabled ?? true)
+  const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -98,6 +100,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        applyGoal(null)
         setLoading(false)
         return
       }
@@ -105,22 +108,29 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         applyGoal(local)
         setLoading(false)
       }
+      const cacheEntry = await readCacheEntry<Goal>('goals').catch(() => null)
+      if (isCancelled()) return
+      const cached = cacheEntry?.items.find((row) => row.id === id) ?? null
+      if (!local && cached) {
+        applyGoal(cached)
+        setLoading(false)
+      }
+      if (!local && !cached) setLoading(false)
+      if (local?.localOnly) return
+      const savedAt = cacheEntry?.savedAt ? Date.parse(cacheEntry.savedAt) : 0
+      const fresh =
+        Boolean(cacheEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && (cached || local)) return
       let remote: Goal | null = null
-      if (!local || !local.localOnly) {
-        try {
-          remote = await getGoal({ data: { id } }).catch(() => null)
-        } catch {
-          remote = null
-        }
+      try {
+        remote = await getGoal({ data: { id } }).catch(() => null)
+      } catch {
+        remote = null
       }
       if (isCancelled()) return
-      let next: GoalView | null = local ?? remote
-      if (!next) {
-        const cached = await readCache<Goal>('goals').catch(() => [])
-        next = cached.find((row) => row.id === id) ?? null
-      }
-      if (isCancelled()) return
-      if (!local && next) applyGoal(next)
+      if (remote && !local) applyGoal(remote)
       setLoading(false)
     })()
     return () => {

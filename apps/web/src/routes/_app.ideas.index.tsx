@@ -20,12 +20,14 @@ import {
   deleteLocalIdea,
   saveLocalIdea,
 } from '../lib/offline/idea-store'
-import { writeCache } from '../lib/offline/store'
 import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
 import { listIdeas } from '../server/ideas'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
@@ -37,11 +39,20 @@ export const Route = createFileRoute('/_app/ideas/')({
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
   }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        ideas: [] as Idea[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const [user, ideas] = await Promise.all([getCurrentSession(), listIdeas()])
-      return { signedIn: Boolean(user), ideas, offline: false }
+      return { signedIn: Boolean(user), ideas, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, ideas: [], offline: true }
+      return { signedIn: false, ideas: [] as Idea[], offline: true, fromServer: false }
     }
   },
   component: IdeasPage,
@@ -50,9 +61,21 @@ export const Route = createFileRoute('/_app/ideas/')({
 type IdeaView = Idea & { localOnly?: boolean; cachedOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 function IdeasPage() {
-  const { signedIn, ideas, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
+  const { rows: ideas, offline: refreshOffline } = useLocalFirstCollection<Idea>({
+    cacheName: 'ideas',
+    initialRows: loaderData.ideas,
+    initialFromServer: loaderData.fromServer,
+    initialOffline: loaderData.offline,
+    enabled: signedIn,
+    fetchRemote: () => listIdeas(),
+    revalidateKey: active?.id ?? 'personal',
+  })
+  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
@@ -72,10 +95,6 @@ function IdeasPage() {
     setComposerOpen(false)
     if (search.new) void router.navigate({ to: '/ideas', search: {}, replace: true })
   }
-
-  useEffect(() => {
-    if (signedIn) void writeCache('ideas', ideas)
-  }, [signedIn, ideas])
 
   const allIdeas = useMemo<IdeaView[]>(
     () => mergeLocalRows<Idea>(ideas, cachedIdeas, localIdeas),

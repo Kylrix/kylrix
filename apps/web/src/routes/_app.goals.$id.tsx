@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Bell, BellOff, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -9,7 +11,8 @@ import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
 import { getGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
-import { readCache } from '../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
+import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   buildPendingGoalDelete,
   buildPendingGoalUpdate,
@@ -34,43 +37,58 @@ const PRIORITIES = ['low', 'medium', 'high'] as const
 export const Route = createFileRoute('/_app/goals/$id')({
   head: () => ({ meta: [{ title: 'Goal · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        goal: null as Goal | null,
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const user = await getCurrentSession()
       const goal = user ? await getGoal({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), goal, offline: false }
+      return { signedIn: Boolean(user), goal, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, goal: null, offline: true }
+      return { signedIn: false, goal: null, offline: true, fromServer: false }
     }
   },
   component: GoalDetailPage,
 })
 
 function GoalDetailPage() {
-  const { signedIn, goal, offline } = Route.useLoaderData()
+  const { goal: loaderGoal, offline: loaderOffline } = Route.useLoaderData()
   const { id } = Route.useParams()
-  const router = useRouter()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
+  const initialCached = readCacheSync<Goal>('goals')?.items.find((row) => row.id === id) ?? null
+  const initialGoal = loaderGoal ?? initialCached
 
-  const [title, setTitle] = useState(goal?.title ?? '')
-  const [description, setDescription] = useState(goal?.description ?? '')
-  const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'todo')
-  const [priority, setPriority] = useState(goal?.priority ?? 'medium')
-  const [dueDate, setDueDate] = useState(goal?.dueDate?.slice(0, 10) ?? '')
-  const [tags, setTags] = useState<string[]>(goal?.tags ?? [])
+  const [goal, setGoal] = useState<Goal | null>(initialGoal)
+  const [offline, setOffline] = useState(loaderOffline)
+  const [revalidateTick, setRevalidateTick] = useState(0)
+  const [title, setTitle] = useState(initialGoal?.title ?? '')
+  const [description, setDescription] = useState(initialGoal?.description ?? '')
+  const [status, setStatus] = useState<GoalStatus>(initialGoal?.status ?? 'todo')
+  const [priority, setPriority] = useState(initialGoal?.priority ?? 'medium')
+  const [dueDate, setDueDate] = useState(initialGoal?.dueDate?.slice(0, 10) ?? '')
+  const [tags, setTags] = useState<string[]>(initialGoal?.tags ?? [])
   const [tagDraft, setTagDraft] = useState('')
-  const [isPublic, setIsPublic] = useState(goal?.isPublic ?? false)
-  const [reminderEnabled, setReminderEnabled] = useState(goal?.reminderEnabled ?? true)
+  const [isPublic, setIsPublic] = useState(initialGoal?.isPublic ?? false)
+  const [reminderEnabled, setReminderEnabled] = useState(initialGoal?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [cachedGoal, setCachedGoal] = useState<Goal | null>(null)
+  const [cachedGoal, setCachedGoal] = useState<Goal | null>(initialCached)
   const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
-  const [offlineTitle, setOfflineTitle] = useState('')
-  const [offlineDescription, setOfflineDescription] = useState('')
-  const [offlineStatus, setOfflineStatus] = useState<GoalStatus>('todo')
-  const [offlinePriority, setOfflinePriority] = useState('medium')
-  const [offlineDueDate, setOfflineDueDate] = useState('')
+  const [offlineTitle, setOfflineTitle] = useState(initialCached?.title ?? '')
+  const [offlineDescription, setOfflineDescription] = useState(initialCached?.description ?? '')
+  const [offlineStatus, setOfflineStatus] = useState<GoalStatus>(initialCached?.status ?? 'todo')
+  const [offlinePriority, setOfflinePriority] = useState(initialCached?.priority ?? 'medium')
+  const [offlineDueDate, setOfflineDueDate] = useState(initialCached?.dueDate?.slice(0, 10) ?? '')
   const localMode = offline || !signedIn
 
   useEffect(() => {
@@ -83,13 +101,52 @@ function GoalDetailPage() {
         setCachedGoal(local)
         return
       }
-      const rows = await readCache<Goal>('goals')
-      setCachedGoal(rows.find((row) => row.id === id) ?? null)
+      const entry = await readCacheEntry<Goal>('goals').catch(() => null)
+      setCachedGoal(entry?.items.find((row) => row.id === id) ?? null)
     })()
     return () => {
       state.cancelled = true
     }
   }, [localMode, id])
+
+  useEffect(() => {
+    if (!signedIn || localMode) return
+    const state = { cancelled: false }
+    void (async () => {
+      const entry = await readCacheEntry<Goal>('goals').catch(() => null)
+      if (state.cancelled) return
+      const cached = entry?.items.find((row) => row.id === id) ?? null
+      if (cached && !goal) setGoal(cached)
+      const savedAt = entry?.savedAt ? Date.parse(entry.savedAt) : 0
+      const fresh =
+        revalidateTick === 0 &&
+        Boolean(entry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && cached) {
+        setOffline(false)
+        return
+      }
+      try {
+        const remote = await getGoal({ data: { id } })
+        if (state.cancelled || !remote) return
+        setGoal(remote)
+        setOffline(false)
+        const rows = entry?.items ?? []
+        const nextRows = rows.some((row) => row.id === remote.id)
+          ? rows.map((row) => (row.id === remote.id ? remote : row))
+          : [remote, ...rows]
+        void writeCache('goals', nextRows).catch(() => undefined)
+      } catch {
+        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [signedIn, localMode, id, revalidateTick])
 
   useEffect(() => {
     if (localMode) return
@@ -116,11 +173,11 @@ function GoalDetailPage() {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
       if (detail.kind !== 'goal' || detail.id !== id) return
       setPendingGoal(null)
-      void router.invalidate()
+      setRevalidateTick((tick) => tick + 1)
     }
     window.addEventListener('kylrix-local-synced', onSynced)
     return () => window.removeEventListener('kylrix-local-synced', onSynced)
-  }, [id, router])
+  }, [id])
 
   useEffect(() => {
     if (!localMode || !cachedGoal) return

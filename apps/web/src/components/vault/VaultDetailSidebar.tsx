@@ -26,6 +26,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
+import { listCacheSync } from '../../lib/offline/store'
 import {
   LOCAL_FIRST_TTL_MS,
   findCachedVaultSecret,
@@ -156,9 +157,13 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { mek, ensureVaultReadyForUse } = useVaultSession()
-  const [row, setRow] = useState<VaultView | null>(null)
+  const initialCachedRow =
+    listCacheSync<VaultView>('vault_credentials_')
+      .flatMap((entry) => entry.items)
+      .find((item) => item.id === id) ?? null
+  const [row, setRow] = useState<VaultView | null>(initialCachedRow)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialCachedRow)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<VaultDraft>(() => draftFrom(null))
   const [busy, setBusy] = useState(false)

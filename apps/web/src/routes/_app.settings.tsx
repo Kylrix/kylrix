@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   Activity,
@@ -33,9 +33,12 @@ import type { LucideIcon } from 'lucide-react'
 import { IdentityAvatar } from '../components/common/IdentityAvatar'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { authClient } from '../lib/auth-client'
 import { formatRelativeTime } from '../lib/format'
-import { readCache } from '../lib/offline/store'
+import { readCache, readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
+import { getShellState } from '../lib/local-first/shell-store'
 import { listLocalEvents } from '../lib/offline/event-store'
 import { listLocalFlows } from '../lib/offline/flow-store'
 import { listLocalForms } from '../lib/offline/form-store'
@@ -164,24 +167,76 @@ function resolveSettingsTab(value: string): SettingsTab | undefined {
   return TAB_ALIASES[value]
 }
 
+type SettingsData = {
+  tokens: TokenView[]
+  profile: ProfileDetails | null
+  billing: Awaited<ReturnType<typeof getBillingStatus>>
+  identities: { identities: LinkedIdentity[]; apps: AuthorizedApp[] }
+  schedules: UpcomingJob[]
+  agentSessions: AgentSession[]
+  isAdmin: boolean
+}
+
+type SettingsLoaderData = SettingsData & {
+  user: SessionUser | null
+  offline: boolean
+  fromServer: boolean
+  revision: number
+}
+
+const EMPTY_SETTINGS: SettingsData = {
+  tokens: [],
+  profile: null,
+  billing: null,
+  identities: { identities: [], apps: [] },
+  schedules: [],
+  agentSessions: [],
+  isAdmin: false,
+}
+
+let settingsLoaderRevision = 0
+
+function settingsCacheKey(userId: string): string {
+  return `settings_snapshot_${userId}`
+}
+
+function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
+  return {
+    tokens: loader.tokens,
+    profile: loader.profile,
+    billing: loader.billing,
+    identities: loader.identities,
+    schedules: loader.schedules,
+    agentSessions: loader.agentSessions,
+    isAdmin: loader.isAdmin,
+  }
+}
+
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
   validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
     tab: typeof search.tab === 'string' ? resolveSettingsTab(search.tab) : undefined,
   }),
-  loader: async () => {
-    const offlineFallback = async () => {
+  loader: async (): Promise<SettingsLoaderData> => {
+    if (typeof window !== 'undefined') {
+      settingsLoaderRevision += 1
+      const snapshot = getShellState()
+      return {
+        user: snapshot?.user ?? null,
+        ...EMPTY_SETTINGS,
+        offline: false,
+        fromServer: false,
+        revision: settingsLoaderRevision,
+      }
+    }
+    const offlineFallback = async (): Promise<SettingsLoaderData> => {
       const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
         user: cached[0]?.user ?? null,
-        tokens: [],
-        profile: null,
-        billing: null,
-        identities: { identities: [], apps: [] },
-        schedules: [],
-        agentSessions: [] as AgentSession[],
-        isAdmin: false,
+        ...EMPTY_SETTINGS,
         offline: true,
+        fromServer: false,
+        revision: 0,
       }
     }
 
@@ -214,6 +269,8 @@ export const Route = createFileRoute('/_app/settings')({
       agentSessions,
       isAdmin,
       offline: false,
+      fromServer: true,
+      revision: 0,
     }
   },
   component: SettingsPage,
@@ -290,29 +347,113 @@ function SettingsHeading({
 }
 
 function SettingsPage() {
-  const {
-    user,
-    tokens,
-    profile,
-    billing,
-    identities,
-    schedules,
-    agentSessions,
-    isAdmin,
-    offline,
-  } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const shell = useShellSession()
+  const user = shell.user
   const { tab } = Route.useSearch()
   const { workspaces, active } = useWorkspace()
   const router = useRouter()
   const [theme, setTheme] = useThemeChoice()
   const activeTab: SettingsTab = tab ?? 'general'
-  const visibleTabs = SETTINGS_TABS.filter((entry) => entry.key !== 'admin' || isAdmin)
   const [origin, setOrigin] = useState('')
   const [copiedReferral, setCopiedReferral] = useState(false)
+  const [offline, setOffline] = useState(loaderData.offline)
+  const initialFromServer = loaderData.fromServer ? settingsDataFrom(loaderData) : null
+  const [settingsData, setSettingsData] = useState<SettingsData>(() => {
+    if (initialFromServer) return initialFromServer
+    if (user) {
+      const cached = readCacheSync<SettingsData>(settingsCacheKey(user.id))
+      if (cached?.items[0]) return cached.items[0]
+    }
+    return settingsDataFrom(loaderData)
+  })
+  const seededServerRef = useRef(false)
+  const lastRevisionRef = useRef(loaderData.revision)
+  const { tokens, profile, billing, identities, schedules, agentSessions, isAdmin } = settingsData
+  const visibleTabs = SETTINGS_TABS.filter((entry) => entry.key !== 'admin' || isAdmin)
 
   useEffect(() => {
     setOrigin(window.location.origin)
   }, [])
+
+  useEffect(() => {
+    if (!user?.id) {
+      seededServerRef.current = false
+      setSettingsData(EMPTY_SETTINGS)
+      setOffline(false)
+      return
+    }
+    const cacheKey = settingsCacheKey(user.id)
+    const revisionChanged = lastRevisionRef.current !== loaderData.revision
+    lastRevisionRef.current = loaderData.revision
+    const force = revisionChanged && loaderData.revision !== 0
+    let cancelled = false
+    const load = async () => {
+      if (initialFromServer && !seededServerRef.current) {
+        seededServerRef.current = true
+        setSettingsData(initialFromServer)
+        setOffline(false)
+        await writeCache(cacheKey, [initialFromServer])
+        return
+      }
+      const entry = await readCacheEntry<SettingsData>(cacheKey).catch(() => null)
+      if (cancelled) return
+      const cached = entry?.items[0] ?? null
+      const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt!) < LOCAL_FIRST_TTL_MS
+      if (cached) {
+        setSettingsData(cached)
+        setOffline(false)
+      }
+      if (!force && fresh) return
+      const results = await Promise.allSettled([
+        listTokens(),
+        getMyProfileDetails(),
+        getBillingStatus(),
+        listIdentities(),
+        listMyScheduledJobs(),
+        listAgentSessions(),
+        isCurrentUserAdmin(),
+      ])
+      if (cancelled) return
+      const base = cached ?? initialFromServer ?? EMPTY_SETTINGS
+      const next: SettingsData = {
+        tokens:
+          results[0].status === 'fulfilled' ? (results[0].value as TokenView[]) : base.tokens,
+        profile:
+          results[1].status === 'fulfilled'
+            ? (results[1].value as ProfileDetails | null)
+            : base.profile,
+        billing:
+          results[2].status === 'fulfilled'
+            ? (results[2].value as SettingsData['billing'])
+            : base.billing,
+        identities:
+          results[3].status === 'fulfilled'
+            ? (results[3].value as SettingsData['identities'])
+            : base.identities,
+        schedules:
+          results[4].status === 'fulfilled' ? (results[4].value as UpcomingJob[]) : base.schedules,
+        agentSessions:
+          results[5].status === 'fulfilled'
+            ? (results[5].value as AgentSession[])
+            : base.agentSessions,
+        isAdmin:
+          results[6].status === 'fulfilled' ? Boolean(results[6].value) : base.isAdmin,
+      }
+      const allRejected = results.every((result) => result.status === 'rejected')
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false
+      setSettingsData(next)
+      setOffline(!online || allRejected)
+      if (results.some((result) => result.status === 'fulfilled')) {
+        await writeCache(cacheKey, [next])
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, loaderData.revision])
 
   const pick = (key: SettingsTab) => {
     void router.navigate({ to: '/settings', search: { tab: key }, replace: true })
@@ -1159,6 +1300,9 @@ const DEFAULT_SCOPES = [
 function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
   const [tokens, setTokens] = useState(initialTokens)
+  useEffect(() => {
+    setTokens(initialTokens)
+  }, [initialTokens])
   const [name, setName] = useState('')
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES)
   const [expiry, setExpiry] = useState('0')
@@ -1349,9 +1493,18 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
   const [username, setUsername] = useState(user.username ?? '')
   const [bio, setBio] = useState(profile?.bio ?? '')
   const [website, setWebsite] = useState(profile?.website ?? '')
+  const [dirtyTouched, setDirtyTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (dirtyTouched) return
+    setName(user.name)
+    setUsername(user.username ?? '')
+    setBio(profile?.bio ?? '')
+    setWebsite(profile?.website ?? '')
+  }, [user.name, user.username, profile?.bio, profile?.website, dirtyTouched])
 
   const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
   const detailsChanged =
@@ -1400,6 +1553,7 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
             value={name}
             onChange={(event) => {
               setName(event.target.value)
+              setDirtyTouched(true)
               setSaved(false)
             }}
             placeholder="Your name"
@@ -1413,6 +1567,7 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
             value={username}
             onChange={(event) => {
               setUsername(event.target.value)
+              setDirtyTouched(true)
               setSaved(false)
             }}
             placeholder="lowercase, 3-32 characters"
@@ -1429,6 +1584,7 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
           value={bio}
           onChange={(event) => {
             setBio(event.target.value)
+            setDirtyTouched(true)
             setSaved(false)
           }}
           placeholder="A short line shown on your public profile"
@@ -1443,6 +1599,7 @@ function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDet
           value={website}
           onChange={(event) => {
             setWebsite(event.target.value)
+            setDirtyTouched(true)
             setSaved(false)
           }}
           placeholder="https://example.com"
@@ -2216,7 +2373,10 @@ function AccountSecurity({ userId }: { userId: string }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const [sessions, setSessions] = useState<ActiveSession[] | null>(null)
+  const sessionsCacheKey = `settings_sessions_${userId}`
+  const [sessions, setSessions] = useState<ActiveSession[] | null>(
+    () => readCacheSync<ActiveSession>(sessionsCacheKey)?.items ?? null,
+  )
   const [sessionsRefresh, setSessionsRefresh] = useState(0)
 
   useEffect(() => {
@@ -2224,16 +2384,19 @@ function AccountSecurity({ userId }: { userId: string }) {
     const load = async () => {
       try {
         const rows = await listActiveSessions()
-        if (!cancelled) setSessions(rows)
+        if (!cancelled) {
+          setSessions(rows)
+          void writeCache(sessionsCacheKey, rows).catch(() => undefined)
+        }
       } catch {
-        if (!cancelled) setSessions([])
+        if (!cancelled) setSessions((current) => current ?? [])
       }
     }
     void load()
     return () => {
       cancelled = true
     }
-  }, [sessionsRefresh])
+  }, [sessionsRefresh, sessionsCacheKey])
 
   const changePassword = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -2288,7 +2451,10 @@ function AccountSecurity({ userId }: { userId: string }) {
 
   const otherCount = sessions?.filter((session) => !session.isCurrent).length ?? 0
 
-  const [passkeys, setPasskeys] = useState<PasskeySummary[] | null>(null)
+  const passkeysCacheKey = `settings_passkeys_${userId}`
+  const [passkeys, setPasskeys] = useState<PasskeySummary[] | null>(
+    () => readCacheSync<PasskeySummary>(passkeysCacheKey)?.items ?? null,
+  )
   const [passkeysRefresh, setPasskeysRefresh] = useState(0)
   const [passkeyFormOpen, setPasskeyFormOpen] = useState(false)
   const [passkeyName, setPasskeyName] = useState('')
@@ -2311,10 +2477,13 @@ function AccountSecurity({ userId }: { userId: string }) {
     const load = async () => {
       try {
         const rows = await listPasskeys()
-        if (!cancelled) setPasskeys(rows)
+        if (!cancelled) {
+          setPasskeys(rows)
+          void writeCache(passkeysCacheKey, rows).catch(() => undefined)
+        }
       } catch {
         if (!cancelled) {
-          setPasskeys([])
+          setPasskeys((current) => current ?? [])
           setPasskeyError('Could not load your passkeys.')
         }
       }
@@ -2323,7 +2492,7 @@ function AccountSecurity({ userId }: { userId: string }) {
     return () => {
       cancelled = true
     }
-  }, [passkeysRefresh])
+  }, [passkeysRefresh, passkeysCacheKey])
 
   const ensureVaultUnlocked = async (
     reason: string,
@@ -2693,9 +2862,7 @@ function AccountSecurity({ userId }: { userId: string }) {
           />
         </div>
 
-        {passkeys === null ? (
-          <p className="text-xs text-[var(--ob-text-subtle)]">Loading…</p>
-        ) : passkeys.length === 0 ? (
+        {passkeys === null ? null : passkeys.length === 0 ? (
           <p className="text-xs text-[var(--ob-text-muted)]">
             No passkeys yet. Add one to sign in or unlock your vault with this device.
           </p>
@@ -2889,9 +3056,7 @@ function AccountSecurity({ userId }: { userId: string }) {
             </button>
           )}
         </div>
-        {sessions === null ? (
-          <p className="text-xs text-[var(--ob-text-subtle)]">Loading…</p>
-        ) : (
+        {sessions === null ? null : (
           <ul className="flex flex-col gap-1.5">
             {sessions.map((session) => (
               <li

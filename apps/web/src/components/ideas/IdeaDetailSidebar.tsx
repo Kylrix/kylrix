@@ -14,7 +14,8 @@ import type { TagPickerMessage } from '../sidebar/SidebarPickers'
 import { formatRelativeTime } from '../../lib/format'
 import { getIdea } from '../../server/ideas'
 import type { Idea } from '../../server/ideas'
-import { readCache } from '../../lib/offline/store'
+import { readCacheEntry, readCacheSync } from '../../lib/offline/store'
+import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingIdeaDelete,
   buildPendingIdeaUpdate,
@@ -31,10 +32,11 @@ type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update
 
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
-  const [idea, setIdea] = useState<IdeaView | null>(null)
-  const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const [loading, setLoading] = useState(true)
+  const initialCached = readCacheSync<Idea>('ideas')?.items.find((row) => row.id === id) ?? null
+  const [idea, setIdea] = useState<IdeaView | null>(initialCached)
+  const [title, setTitle] = useState(initialCached?.title ?? '')
+  const [content, setContent] = useState(initialCached?.content ?? '')
+  const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -58,6 +60,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       if (isCancelled()) return
       if (local?.pendingDelete) {
+        applyIdea(null)
         setLoading(false)
         return
       }
@@ -65,22 +68,29 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         applyIdea(local)
         setLoading(false)
       }
+      const cacheEntry = await readCacheEntry<Idea>('ideas').catch(() => null)
+      if (isCancelled()) return
+      const cached = cacheEntry?.items.find((row) => row.id === id) ?? null
+      if (!local && cached) {
+        applyIdea(cached)
+        setLoading(false)
+      }
+      if (!local && !cached) setLoading(false)
+      if (local?.localOnly) return
+      const savedAt = cacheEntry?.savedAt ? Date.parse(cacheEntry.savedAt) : 0
+      const fresh =
+        Boolean(cacheEntry?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && (cached || local)) return
       let remote: Idea | null = null
-      if (!local || !local.localOnly) {
-        try {
-          remote = await getIdea({ data: { id } }).catch(() => null)
-        } catch {
-          remote = null
-        }
+      try {
+        remote = await getIdea({ data: { id } }).catch(() => null)
+      } catch {
+        remote = null
       }
       if (isCancelled()) return
-      let next: IdeaView | null = local ?? remote
-      if (!next) {
-        const cached = await readCache<Idea>('ideas').catch(() => [])
-        next = cached.find((row) => row.id === id) ?? null
-      }
-      if (isCancelled()) return
-      if (!local && next) applyIdea(next)
+      if (remote && !local) applyIdea(remote)
       setLoading(false)
     })()
     return () => {

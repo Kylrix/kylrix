@@ -1,29 +1,28 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/shell/AppShell'
+import { ShellSessionProvider, useShellSession } from '../components/shell/ShellSessionProvider'
 import { WorkspaceProvider } from '../components/workspace/WorkspaceProvider'
-import { readCache, writeCache } from '../lib/offline/store'
+import { readCache } from '../lib/offline/store'
+import { getShellState, refreshShell } from '../lib/local-first/shell-store'
+import type { ShellSnapshot, ShellState } from '../lib/local-first/shell-store'
 import { listNotifications } from '../server/notifications'
 import type { Notification } from '../server/notifications'
 import { getCurrentSession } from '../server/session'
 import { listWorkspaces } from '../server/workspaces'
 
-type ShellSnapshot = {
-  user: Awaited<ReturnType<typeof getCurrentSession>>
-  workspaces: Awaited<ReturnType<typeof listWorkspaces>>
-}
-
 export const Route = createFileRoute('/_app')({
-  loader: async () => {
+  loader: async (): Promise<ShellState> => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      void refreshShell({ throttleMs: 15_000 })
+      return snapshot ?? { user: null, workspaces: [], notifications: [] }
+    }
     try {
       const [user, workspaces, notifications] = await Promise.all([
         getCurrentSession(),
         listWorkspaces(),
         listNotifications(),
       ])
-      if (typeof indexedDB !== 'undefined') {
-        void writeCache<ShellSnapshot>('shell', [{ user, workspaces }])
-        if (user) void writeCache('notifications', notifications)
-      }
       return { user, workspaces, notifications }
     } catch {
       const [cached, cachedNotifications] = await Promise.all([
@@ -41,7 +40,16 @@ export const Route = createFileRoute('/_app')({
 })
 
 function AppLayout() {
-  const { user, workspaces, notifications } = Route.useLoaderData()
+  const initial = Route.useLoaderData()
+  return (
+    <ShellSessionProvider initial={initial}>
+      <AppLayoutContent />
+    </ShellSessionProvider>
+  )
+}
+
+function AppLayoutContent() {
+  const { user, workspaces, notifications } = useShellSession()
 
   return (
     <WorkspaceProvider workspaces={workspaces}>

@@ -3,10 +3,15 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { getCurrentSession } from '../server/session'
+import { getShellState } from '../lib/local-first/shell-store'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
 
 export const Route = createFileRoute('/_app/app/$id')({
   head: () => ({ meta: [{ title: 'Opening workspace · Kylrix' }] }),
   loader: async () => {
+    if (typeof window !== 'undefined') {
+      return { userId: getShellState()?.user?.id ?? null }
+    }
     const user = await getCurrentSession().catch(() => null)
     return { userId: user?.id ?? null }
   },
@@ -15,7 +20,9 @@ export const Route = createFileRoute('/_app/app/$id')({
 
 function AppWorkspaceDeepLink() {
   const { id } = Route.useParams()
-  const { userId } = Route.useLoaderData()
+  const { userId: loaderUserId } = Route.useLoaderData()
+  const shell = useShellSession()
+  const userId = shell.user?.id ?? loaderUserId
   const { workspaces, setActive } = useWorkspace()
   const navigate = useNavigate()
 

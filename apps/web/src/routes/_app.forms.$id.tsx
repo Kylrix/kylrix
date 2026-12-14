@@ -15,12 +15,15 @@ import {
   X,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { useShellSession } from '../components/shell/ShellSessionProvider'
+import { getShellState } from '../lib/local-first/shell-store'
+import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
-import type { FormDetail } from '../server/forms'
-import { readCache, writeCache } from '../lib/offline/store'
+import type { Form, FormDetail, FormResponse } from '../server/forms'
+import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   buildPendingFormDelete,
   buildPendingFormUpdate,
@@ -61,23 +64,57 @@ type DraftField = {
 export const Route = createFileRoute('/_app/forms/$id')({
   head: () => ({ meta: [{ title: 'Form · Kylrix' }] }),
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      const snapshot = getShellState()
+      return {
+        signedIn: Boolean(snapshot?.user),
+        form: null as FormDetail | null,
+        responses: [] as FormResponse[],
+        offline: false,
+        fromServer: false,
+      }
+    }
     try {
       const user = await getCurrentSession()
-      if (!user) return { signedIn: false, form: null, responses: [] }
+      if (!user) {
+        return { signedIn: false, form: null, responses: [], offline: false, fromServer: true }
+      }
       const form = await getFormDetail({ data: { id: params.id } })
       const responses = form ? await listFormResponses({ data: { formId: params.id } }) : []
-      return { signedIn: true, form, responses, offline: false }
+      return { signedIn: true, form, responses, offline: false, fromServer: true }
     } catch {
-      return { signedIn: false, form: null, responses: [], offline: true }
+      return { signedIn: false, form: null, responses: [], offline: true, fromServer: false }
     }
   },
   component: FormDetailPage,
 })
 
 function FormDetailPage() {
-  const { signedIn, form, responses, offline } = Route.useLoaderData()
+  const { form: loaderForm, responses: loaderResponses, offline: loaderOffline } =
+    Route.useLoaderData()
   const { id } = Route.useParams()
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
   const router = useRouter()
+  const initialDetailEntry = readCacheSync<FormDetail>(`form:${id}`)?.items.find(
+    (row) => row.id === id,
+  )
+  const initialDetail =
+    initialDetailEntry ??
+    (() => {
+      const hit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id)
+      return hit ? ({ ...hit, fields: [] } as FormDetail) : null
+    })()
+  const initialForm = loaderForm ?? initialDetail
+  const [form, setForm] = useState<FormDetail | null>(initialForm)
+  const [hasDetail, setHasDetail] = useState(Boolean(loaderForm || initialDetailEntry))
+  const [responses, setResponses] = useState<FormResponse[]>(
+    loaderResponses.length > 0
+      ? loaderResponses
+      : (readCacheSync<FormResponse>(`form-responses:${id}`)?.items ?? []),
+  )
+  const [offline, setOffline] = useState(loaderOffline)
+  const [revalidateTick, setRevalidateTick] = useState(0)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState('')
@@ -85,13 +122,13 @@ function FormDetailPage() {
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(null)
+  const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(initialDetail)
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
   const localMode = offline || !signedIn
 
   useEffect(() => {
-    if (!offline && form) void writeCache(`form:${id}`, [form])
-  }, [offline, form, id])
+    if (!offline && form && hasDetail) void writeCache(`form:${id}`, [form])
+  }, [offline, form, hasDetail, id])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -106,20 +143,85 @@ function FormDetailPage() {
   useEffect(() => {
     if (!localMode) return
     const state = { cancelled: false }
-    void readCache<FormDetail>(`form:${id}`).then((rows) => {
-      if (!state.cancelled) setCachedDetail(rows.find((row) => row.id === id) ?? null)
-    })
+    void (async () => {
+      const detail = await readCacheEntry<FormDetail>(`form:${id}`).catch(() => null)
+      if (state.cancelled) return
+      const cached = detail?.items.find((row) => row.id === id) ?? null
+      if (cached) {
+        setCachedDetail(cached)
+        setHasDetail(true)
+        return
+      }
+      const list = await readCacheEntry<Form>('forms').catch(() => null)
+      if (state.cancelled) return
+      const hit = list?.items.find((row) => row.id === id)
+      setCachedDetail(hit ? ({ ...hit, fields: [] } as FormDetail) : null)
+    })()
     return () => {
       state.cancelled = true
     }
   }, [localMode, id])
 
   useEffect(() => {
+    if (!signedIn || localMode) return
+    const state = { cancelled: false }
+    void (async () => {
+      const detail = await readCacheEntry<FormDetail>(`form:${id}`).catch(() => null)
+      const list = await readCacheEntry<Form>('forms').catch(() => null)
+      if (state.cancelled) return
+      const detailCached = detail?.items.find((row) => row.id === id) ?? null
+      const listHit = list?.items.find((row) => row.id === id) ?? null
+      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] } as FormDetail) : null)
+      if (detailCached) {
+        setHasDetail(true)
+        if (!hasDetail) setForm(detailCached)
+      } else if (cached && !form) {
+        setForm(cached)
+      }
+      const savedAt = detail?.savedAt ? Date.parse(detail.savedAt) : 0
+      const fresh =
+        revalidateTick === 0 &&
+        Boolean(detail?.savedAt) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh && detailCached) {
+        setOffline(false)
+        return
+      }
+      try {
+        const remote = await getFormDetail({ data: { id } }).catch(() => null)
+        if (state.cancelled) return
+        if (remote) {
+          const nextResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
+          if (state.cancelled) return
+          setForm(remote)
+          setResponses(nextResponses)
+          setHasDetail(true)
+          void writeCache(`form:${id}`, [remote]).catch(() => undefined)
+          const rows = list?.items ?? []
+          const nextRows = rows.some((row) => row.id === remote.id)
+            ? rows.map((row) => (row.id === remote.id ? remote : row))
+            : [remote, ...rows]
+          void writeCache('forms', nextRows).catch(() => undefined)
+        }
+        setOffline(false)
+      } catch {
+        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [signedIn, localMode, id, revalidateTick])
+
+  useEffect(() => {
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
       if (detail.kind !== 'form' || detail.id !== id) return
       setPendingForm(null)
-      void router.invalidate()
+      setRevalidateTick((tick) => tick + 1)
     }
     window.addEventListener('kylrix-local-synced', onSynced)
     return () => window.removeEventListener('kylrix-local-synced', onSynced)
