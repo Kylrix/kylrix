@@ -9,6 +9,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, isCiphertext } from '../lib/format'
@@ -256,6 +257,7 @@ function FormsPage() {
                       <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-[#6366F1] [font-family:var(--font-display)]">
                         {encrypted ? 'Encrypted form' : form.title || 'Untitled Form'}
                       </h3>
+                      <SyncStatusDot kind="form" id={form.id} />
                     </div>
 
                     <div

@@ -11,6 +11,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useLongPress } from '../components/context-menu/useLongPress'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
@@ -220,6 +221,7 @@ function TotpCard({
             <div className="min-w-0 flex-1 truncate text-[1.05rem] font-extrabold leading-tight text-white [font-family:var(--font-display)]">
               {issuerTitle}
             </div>
+            <SyncStatusDot kind="totp" id={item.id} />
             {item.localOnly && (
               <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
                 {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}

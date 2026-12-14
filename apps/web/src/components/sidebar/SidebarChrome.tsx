@@ -46,6 +46,7 @@ export function SidebarFrame({
   icon,
   accent = '#6366F1',
   title,
+  titleAccessory,
   subtitle,
   onBack,
   onClose,
@@ -57,6 +58,7 @@ export function SidebarFrame({
   icon?: ReactNode
   accent?: string
   title: ReactNode
+  titleAccessory?: ReactNode
   subtitle?: ReactNode
   onBack?: () => void
   onClose?: () => void
@@ -88,9 +90,12 @@ export function SidebarFrame({
             </div>
           )}
           <div className="flex min-w-0 flex-col">
-            <h2 className="m-0 truncate text-sm leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
-              {title}
-            </h2>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h2 className="m-0 min-w-0 truncate text-sm leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
+                {title}
+              </h2>
+              {titleAccessory}
+            </div>
             {subtitle && (
               <div className="mt-0.5 truncate text-[10px] font-medium text-white/40">{subtitle}</div>
             )}

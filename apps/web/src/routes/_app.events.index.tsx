@@ -9,6 +9,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { generateEventPattern } from '../lib/event-pattern'
@@ -286,6 +287,7 @@ function EventsPage() {
                       <h2 className="line-clamp-2 min-w-0 flex-1 text-base font-bold leading-snug tracking-tight text-white [font-family:var(--font-display)]">
                         {event.title || 'Untitled'}
                       </h2>
+                      <SyncStatusDot kind="event" id={event.id} />
                     </div>
                     <div className="mb-1.5 flex items-center gap-2 text-white opacity-80">
                       <Clock size={14} className="shrink-0" />

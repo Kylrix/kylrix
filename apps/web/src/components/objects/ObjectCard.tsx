@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, MouseEvent, ReactNode, TouchEvent } from 'react'
+import type { ObjectKind } from '../../lib/local-first/queue'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 export function ObjectCard({
   variant = 'idea',
@@ -12,6 +14,8 @@ export function ObjectCard({
   leading,
   title,
   titleClassName,
+  syncKind,
+  syncId,
   subtitle,
   trailing,
   footer,
@@ -26,6 +30,8 @@ export function ObjectCard({
   leading?: ReactNode
   title: ReactNode
   titleClassName?: string
+  syncKind?: ObjectKind
+  syncId?: string
   subtitle?: ReactNode
   trailing?: ReactNode
   footer?: ReactNode
@@ -117,8 +123,13 @@ export function ObjectCard({
               {leading}
             </div>
           ) : null}
-          <div className={`min-w-0 flex-1 leading-snug ${titleClassName ?? titleBase}`}>
-            {title}
+          <div className="flex min-w-0 flex-1 items-start gap-1.5">
+            <div className={`min-w-0 flex-1 leading-snug ${titleClassName ?? titleBase}`}>
+              {title}
+            </div>
+            {syncKind && syncId ? (
+              <SyncStatusDot kind={syncKind} id={syncId} className="mt-1.5" />
+            ) : null}
           </div>
           {trailing ? (
             <div

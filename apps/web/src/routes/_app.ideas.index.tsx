@@ -294,6 +294,8 @@ function IdeasPage() {
                   <IdeaCard
                     key={idea.id}
                     idea={idea}
+                    offline={offline}
+                    signedIn={signedIn}
                     shareBusy={shareBusyId === idea.id}
                     shareCopied={shareCopiedId === idea.id}
                     onOpen={() => openDetail('idea', idea.id)}
@@ -316,6 +318,8 @@ function IdeasPage() {
                 <IdeaCard
                   key={idea.id}
                   idea={idea}
+                  offline={offline}
+                  signedIn={signedIn}
                   shareBusy={shareBusyId === idea.id}
                   shareCopied={shareCopiedId === idea.id}
                   onOpen={() => openDetail('idea', idea.id)}
@@ -341,6 +345,8 @@ function IdeasPage() {
 function IdeaCard({
   idea,
   deleting,
+  offline,
+  signedIn,
   shareBusy,
   shareCopied,
   onOpen,
@@ -349,6 +355,8 @@ function IdeaCard({
   onDelete,
 }: {
   idea: IdeaView
+  offline: boolean
+  signedIn: boolean
   shareBusy: boolean
   shareCopied: boolean
   onOpen: () => void
@@ -415,6 +423,8 @@ function IdeaCard({
       onLongPress={onContextMenu}
       title={titleNode}
       titleClassName={sealed ? 'flex min-w-0 items-center gap-1.5' : undefined}
+      syncKind="idea"
+      syncId={idea.id}
       subtitle={subtitleNode}
       trailing={
         <>

@@ -24,6 +24,7 @@ import {
 } from '../../lib/offline/idea-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
@@ -164,6 +165,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       icon={<FileText size={15} />}
       accent="#EC4899"
       title="Idea"
+      titleAccessory={idea ? <SyncStatusDot kind="idea" id={idea.id} /> : undefined}
       subtitle={idea ? `Updated ${formatRelativeTime(idea.updatedAt)}` : loading ? 'Loading...' : 'Not found'}
       onBack={() => api.close()}
       headerActions={

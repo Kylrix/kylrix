@@ -37,6 +37,7 @@ import {
 import type { LocalFlow } from '../../lib/offline/flow-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 type FlowView = FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 type DraftStep = { id: string; title: string; detail: string }
@@ -326,6 +327,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       icon={<Workflow size={15} />}
       accent="#A855F7"
       title={flow?.name || 'Flow'}
+      titleAccessory={flow ? <SyncStatusDot kind="flow" id={flow.id} /> : undefined}
       subtitle={
         flow
           ? `${flow.kind} · ${flow.stepCount} steps · v${flow.version}`

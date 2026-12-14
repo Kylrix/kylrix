@@ -45,6 +45,7 @@ import { getVaultKeychain, getVaultSecrets } from '../../server/vault'
 import type { VaultKeychainEntry, VaultSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
@@ -553,6 +554,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       icon={<Lock size={15} />}
       accent="#10B981"
       title={title}
+      titleAccessory={<SyncStatusDot kind="vault" id={row.id} />}
       subtitle={`${vaultTypeLabel(row)}${row.localOnly ? ' · on this device' : ''}`}
       onClose={() => api.close()}
       headerActions={

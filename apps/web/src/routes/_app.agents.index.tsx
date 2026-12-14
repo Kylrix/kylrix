@@ -4,6 +4,7 @@ import { Bot, CloudOff, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { AgentComposer } from '../components/agents/AgentComposer'
+import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
@@ -165,10 +166,13 @@ function AgentSessionsPage() {
                   <Bot size={15} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {session.isPinned && <Pin size={12} className="shrink-0 text-[var(--ob-primary)]" />}
-                    {session.title || 'Untitled session'}
-                  </p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                      {session.isPinned && <Pin size={12} className="shrink-0 text-[var(--ob-primary)]" />}
+                      {session.title || 'Untitled session'}
+                    </p>
+                    <SyncStatusDot kind="agent" id={session.id} />
+                  </div>
                   <p className="text-[11px] text-[var(--ob-text-subtle)]">
                     {session.harness ?? 'kylrix'} · {formatRelativeTime(session.updatedAt)}
                   </p>

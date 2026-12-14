@@ -40,6 +40,7 @@ import {
 import type { LocalForm } from '../../lib/offline/form-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
 const FIELD_TYPE_OPTIONS = [
@@ -277,6 +278,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
       title={form?.title || 'Form'}
+      titleAccessory={form ? <SyncStatusDot kind="form" id={form.id} /> : undefined}
       subtitle={form ? `${statusLabel} · ${form.responseCount} responses` : loading ? 'Loading...' : 'Not found'}
       onBack={() => api.close()}
       headerActions={

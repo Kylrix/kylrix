@@ -42,6 +42,7 @@ import {
 } from '../../lib/offline/event-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
@@ -254,6 +255,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       icon={<Calendar size={15} />}
       accent="#22C55E"
       title={event?.title || 'Event'}
+      titleAccessory={event ? <SyncStatusDot kind="event" id={event.id} /> : undefined}
       subtitle={event ? formatSidebarDay(event.startTime) : loading ? 'Loading...' : 'Not found'}
       onBack={() => api.close()}
       headerActions={

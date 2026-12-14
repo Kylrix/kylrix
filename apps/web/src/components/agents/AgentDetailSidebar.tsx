@@ -44,6 +44,7 @@ import {
 } from '../../lib/offline/agent-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 import type {
   LocalAgentCheckpoint,
   LocalAgentMessage,
@@ -284,6 +285,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       icon={<Bot size={15} />}
       accent="#F59E0B"
       title={session?.title || 'Agent session'}
+      titleAccessory={session ? <SyncStatusDot kind="agent" id={session.id} /> : undefined}
       subtitle={
         session
           ? `${session.harness || 'kylrix'} · ${session.status || 'active'}`

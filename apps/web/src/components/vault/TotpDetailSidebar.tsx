@@ -41,6 +41,7 @@ import { getTotpSecrets, getVaultKeychain } from '../../server/vault'
 import type { TotpSecretRow, VaultKeychainEntry } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 
 type TotpView = TotpSecretRow & {
   localOnly?: boolean
@@ -399,6 +400,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       icon={<ShieldCheck size={15} />}
       accent="#10B981"
       title={title}
+      titleAccessory={<SyncStatusDot kind="totp" id={row.id} />}
       subtitle={`${subtitle}${row.localOnly ? ' · on this device' : ''}`}
       onClose={() => api.close()}
       headerActions={

@@ -41,6 +41,7 @@ import {
 } from '../../lib/offline/goal-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
@@ -254,6 +255,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       icon={<Target size={15} />}
       accent="#A855F7"
       title={goal?.title || 'Goal'}
+      titleAccessory={goal ? <SyncStatusDot kind="goal" id={goal.id} /> : undefined}
       subtitle={goal ? (goal.completedAt ? `Completed ${formatDateLabel(goal.completedAt)}` : 'Goal details') : loading ? 'Loading...' : 'Not found'}
       onBack={() => api.close()}
       headerActions={

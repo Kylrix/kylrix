@@ -13,6 +13,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
   encodeDekFragment,
@@ -417,6 +418,7 @@ function VaultPage() {
                           <span className="min-w-0 flex-1 truncate text-base font-black leading-tight text-white [font-family:var(--font-display)]">
                             {title}
                           </span>
+                          <SyncStatusDot kind="vault" id={item.id} />
                           {isEnv && (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-black px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
                               <FileCode2 className="h-2.5 w-2.5 text-[#6366F1]" />
