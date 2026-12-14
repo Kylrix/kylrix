@@ -159,27 +159,6 @@ function AgentSessionsPage() {
     all: allSessions.length,
   }
 
-  const refreshLocal = async () => {
-    setLocalSessions(await listLocalAgentSessions())
-  }
-
-  // Default to the active workspace tab; personal when no workspace is open.
-  // "All" is always one click away so sessions can never look lost.
-  const scope: AgentSessionScope = chosenScope ?? (active ? 'workspace' : 'personal')
-  const inScope = (session: AgentSession) => {
-    if (scope === 'all') return true
-    if (scope === 'personal') return !session.workspaceId
-    return active ? session.workspaceId === active.id : Boolean(session.workspaceId)
-  }
-  const visible = allSessions.filter(inScope)
-  const counts: Record<AgentSessionScope, number> = {
-    workspace: allSessions.filter((session) =>
-      active ? session.workspaceId === active.id : Boolean(session.workspaceId),
-    ).length,
-    personal: allSessions.filter((session) => !session.workspaceId).length,
-    all: allSessions.length,
-  }
-
   return (
     <>
       <PageHeader
