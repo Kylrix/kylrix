@@ -6,6 +6,7 @@ import appCss from '../styles.css?url'
 import { LoginDrawer } from '../components/auth/LoginDrawer'
 import { LoginDrawerProvider, useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { NativeSidebarProvider } from '../components/sidebar/NativeSidebar'
+import { ContextMenuProvider } from '../components/context-menu/ContextMenuProvider'
 import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
 
@@ -168,14 +169,16 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <NativeSidebarProvider>
-          <ObjectSidebarProvider>
+          <ContextMenuProvider>
+            <ObjectSidebarProvider>
             <VaultSessionProvider>
               <LoginDrawerProvider>
                 <RootFrame>{children}</RootFrame>
                 <LoginDrawer />
               </LoginDrawerProvider>
             </VaultSessionProvider>
-          </ObjectSidebarProvider>
+            </ObjectSidebarProvider>
+          </ContextMenuProvider>
         </NativeSidebarProvider>
         <TanStackDevtools
           config={{

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, Globe, Plus, Target, Trash2, WifiOff } from 'lucide-react'
+import { Check, Plus, Target, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardMeta'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -68,11 +71,14 @@ function GoalsPage() {
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
+  const { openMenu } = useContextMenu()
   const [localGoals, setLocalGoals] = useState<LocalGoal[]>([])
   const [cachedGoals, setCachedGoals] = useState<Goal[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -243,6 +249,79 @@ function GoalsPage() {
     }
   }
 
+
+  const goalShareUrl = (id: string) => `${window.location.origin}/g/${id}`
+
+  const copyGoalLink = async (goal: GoalView) => {
+    try {
+      await navigator.clipboard.writeText(goalShareUrl(goal.id))
+      setShareCopiedId(goal.id)
+      window.setTimeout(() => {
+        setShareCopiedId((current) => (current === goal.id ? null : current))
+      }, 1600)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const toggleShare = async (goal: GoalView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    if (shareBusyId) return
+    setShareBusyId(goal.id)
+    try {
+      const next = !goal.isPublic
+      if (goal.localOnly || goal.cachedOnly) {
+        const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
+        await saveLocalGoal(updated)
+        setLocalGoals((rows) =>
+          rows.some((row) => row.id === goal.id)
+            ? rows.map((row) => (row.id === goal.id ? updated : row))
+            : [updated, ...rows],
+        )
+      } else {
+        try {
+          await setGoalPublic({ data: { id: goal.id, isPublic: next } })
+          await router.invalidate()
+        } catch {
+          const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
+          await saveLocalGoal(updated)
+          setLocalGoals((rows) =>
+            rows.some((row) => row.id === goal.id)
+              ? rows.map((row) => (row.id === goal.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
+      }
+      if (next) await copyGoalLink(goal)
+    } finally {
+      setShareBusyId(null)
+    }
+  }
+
+  const showGoalMenu = (goal: GoalView) => {
+    openMenu({
+      title: `Goal: ${goal.title || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'goal',
+        title: goal.title || 'Untitled',
+        isPublic: goal.isPublic,
+        onOpen: () => openDetail('goal', goal.id),
+        onCopyText: () =>
+          navigator.clipboard.writeText(
+            goal.description ? `${goal.title}\n\n${goal.description}` : goal.title,
+          ),
+        onToggleShare: () => toggleShare(goal),
+        onCopyLink: () => copyGoalLink(goal),
+        onToggleStatus: () => changeStatus(goal, goal.status === 'done' ? 'todo' : 'done'),
+        statusLabel: goal.status === 'done' ? 'Mark as to do' : 'Mark as done',
+        onDelete: () => remove(goal),
+      }),
+    })
+  }
+
   const remove = async (goal: GoalView) => {
     setBusyId(goal.id)
     try {
@@ -379,6 +458,12 @@ function GoalsPage() {
                   uniform
                   railColor={priorityColor(goal.priority)}
                   onClick={() => openDetail('goal', goal.id)}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    showGoalMenu(goal)
+                  }}
+                  onLongPress={() => showGoalMenu(goal)}
                   leading={
                     <button
                       type="button"
@@ -407,7 +492,14 @@ function GoalsPage() {
                   subtitle={description || undefined}
                   trailing={
                     <>
-                      {goal.isPublic && <Globe size={13} className="shrink-0 text-[#10B981]" />}
+                      <ShareStatusButton
+                        isPublic={goal.isPublic}
+                        accentColor="#A855F7"
+                        busy={shareBusyId === goal.id}
+                        copied={shareCopiedId === goal.id}
+                        onClick={() => toggleShare(goal)}
+                        label={goal.isPublic ? 'Stop sharing goal' : 'Share goal'}
+                      />
                       <select
                         value={goal.status}
                         disabled={busyId === goal.id}

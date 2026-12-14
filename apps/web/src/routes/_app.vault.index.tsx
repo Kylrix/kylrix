@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, CloudOff, FileCode2, Lock, Plus, Share2 } from 'lucide-react'
+import { CloudOff, FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -8,6 +8,11 @@ import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { VaultComposer } from '../components/vault/VaultComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
   encodeDekFragment,
@@ -63,6 +68,8 @@ function VaultPage() {
   const { active } = useWorkspace()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
+  const { open: openLogin } = useLoginDrawer()
+  const { openMenu } = useContextMenu()
   const { mek, setMek } = useVaultSession()
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
@@ -264,6 +271,70 @@ function VaultPage() {
     }
   }
 
+
+  const copyVaultLink = async (item: VaultView) => {
+    if (!mek) {
+      setShareError('Unlock your vault first')
+      return
+    }
+    try {
+      const dek = await unwrapDekBase64(item, mek)
+      const url = dek
+        ? `${window.location.origin}/vault/${item.id}#${encodeDekFragment(dek)}`
+        : `${window.location.origin}/vault/${item.id}`
+      await navigator.clipboard.writeText(url)
+      setCopiedId(item.id)
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === item.id ? null : current))
+      }, 1600)
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not copy link')
+    }
+  }
+
+  const remove = async (item: VaultView) => {
+    if (item.localOnly) {
+      await deleteLocalVaultItem(item.id)
+      setLocalItems((rows) => rows.filter((row) => row.id !== item.id))
+      return
+    }
+    try {
+      await deleteVaultSecret({ data: { id: item.id } })
+      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      await router.invalidate()
+    } catch {
+      const pending: LocalVaultItem = { ...item, localOnly: true, pendingKind: 'delete' }
+      await saveLocalVaultItem(pending)
+      setLocalItems((rows) =>
+        rows.some((row) => row.id === item.id)
+          ? rows.map((row) => (row.id === item.id ? pending : row))
+          : [pending, ...rows],
+      )
+    }
+  }
+
+  const showVaultMenu = (item: VaultView) => {
+    openMenu({
+      title: `Vault: ${item.name || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'vault',
+        title: item.name || 'Untitled',
+        isPublic: item.isPublic,
+        onOpen: () => openDetail('vault', item.id),
+        onCopyText: () => navigator.clipboard.writeText(item.name || 'Untitled'),
+        onToggleShare: () => {
+          if (!signedIn) {
+            openLogin()
+            return
+          }
+          return toggleShare(item)
+        },
+        onCopyLink: () => copyVaultLink(item),
+        onDelete: () => remove(item),
+      }),
+    })
+  }
+
   const chain = offline ? cachedKeychain : keychain
   const refreshAfterSave = async () => {
     await refreshLocal()
@@ -430,10 +501,11 @@ function VaultPage() {
                   const isCopied = copiedId === item.id
 
                   return (
-                    <div
+                    <ContextMenuTarget
                       key={item.id}
                       role="button"
                       tabIndex={0}
+                      onMenu={() => showVaultMenu(item)}
                       onClick={() => openDetail('vault', item.id)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return
@@ -442,7 +514,7 @@ function VaultPage() {
                           openDetail('vault', item.id)
                         }
                       }}
-                      className="group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[#000000] px-[18px] py-[14px] shadow-[0_4px_4px_-4px_rgba(0,0,0,0.9),0_2px_3px_-3px_rgba(37,35,33,0.9)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1] hover:shadow-[0_0_12px_rgba(99,102,241,0.2)]"
+                      className="ob-depth-card group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[#000000] px-[18px] py-[14px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1]"
                     >
                       <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[16px] border-2 border-white/20 bg-[#161412] transition-all duration-300 group-hover:border-[#6366F1]/60 group-hover:bg-[#6366F1]/5">
                         {faviconUrl ? (
@@ -485,28 +557,16 @@ function VaultPage() {
                         className="relative flex shrink-0 items-center gap-0.5"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          onClick={() => void toggleShare(item)}
-                          disabled={isShareBusy}
-                          title={
-                            isCopied
-                              ? 'Link copied'
-                              : item.isPublic
-                                ? 'Stop sharing'
-                                : 'Share publicly'
-                          }
-                          aria-label={item.isPublic ? 'Stop sharing' : 'Share publicly'}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-300 hover:scale-110 disabled:opacity-50 ${
-                            item.isPublic
-                              ? 'border-[#6366F1]/30 bg-[#6366F1]/15 text-[#6366F1] hover:bg-[#6366F1]/25'
-                              : 'border-transparent text-white/40 hover:bg-white/[0.08] hover:text-white'
-                          }`}
-                        >
-                          {isCopied ? <Check size={14} /> : <Share2 size={14} />}
-                        </button>
+                        <ShareStatusButton
+                          isPublic={item.isPublic}
+                          accentColor="#6366F1"
+                          busy={isShareBusy}
+                          copied={isCopied}
+                          onClick={() => toggleShare(item)}
+                          label={item.isPublic ? 'Stop sharing vault item' : 'Share vault item'}
+                        />
                       </div>
-                    </div>
+                    </ContextMenuTarget>
                   )
                 })}
               </div>

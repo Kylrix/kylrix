@@ -4,10 +4,16 @@ import { ChevronRight, CloudOff, Download, Plus, Trash2, Workflow, Zap } from 'l
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FlowComposer } from '../components/flows/FlowComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { formatRelativeTime } from '../lib/format'
 import {
   deleteLocalFlow,
   listLocalFlows,
+  saveLocalFlow,
 } from '../lib/offline/flow-store'
 import type { LocalFlow } from '../lib/offline/flow-store'
 import { useOnlineTick } from '../lib/offline/online'
@@ -61,10 +67,14 @@ function FlowsPage() {
   const router = useRouter()
   const navigate = useNavigate()
   const { openDetail } = useObjectSidebar()
+  const { open: openLogin } = useLoginDrawer()
+  const { openMenu } = useContextMenu()
   const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
   const [cachedFlows, setCachedFlows] = useState<Flow[]>([])
   const [creating, setCreating] = useState(search.new === true)
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -114,15 +124,17 @@ function FlowsPage() {
               await deleteFlow({ data: { id: flow.id } })
             }
           } else if (flow.pendingAction === 'update') {
-            await updateFlow({
-              data: {
-                id: flow.id,
-                name: flow.name,
-                description: flow.description,
-                steps: flow.detailSteps ?? [],
-                triggers: flow.detailTriggers ?? [],
-              },
-            })
+            if (flow.detailSteps || flow.detailTriggers) {
+              await updateFlow({
+                data: {
+                  id: flow.id,
+                  name: flow.name,
+                  description: flow.description,
+                  steps: flow.detailSteps ?? [],
+                  triggers: flow.detailTriggers ?? [],
+                },
+              })
+            }
             await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
           } else {
             await createFlow({
@@ -181,6 +193,118 @@ function FlowsPage() {
     }
     return merged
   }, [flows, cachedFlows, localFlows])
+
+
+  const flowShareUrl = (id: string) => `${window.location.origin}/flow/${id}`
+
+  const buildFlowShareUpdate = (flow: FlowView, isPublic: boolean): LocalFlow => {
+    const existing = flow as Partial<LocalFlow>
+    return {
+      ...flow,
+      isPublic,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
+      detailSteps: existing.detailSteps,
+      detailTriggers: existing.detailTriggers,
+    }
+  }
+
+  const copyFlowLink = async (flow: FlowView) => {
+    try {
+      await navigator.clipboard.writeText(flowShareUrl(flow.id))
+      setShareCopiedId(flow.id)
+      window.setTimeout(() => {
+        setShareCopiedId((current) => (current === flow.id ? null : current))
+      }, 1600)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const toggleShare = async (flow: FlowView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    if (shareBusyId) return
+    setShareBusyId(flow.id)
+    try {
+      const next = !flow.isPublic
+      if (flow.localOnly || flow.cachedOnly) {
+        const updated = buildFlowShareUpdate(flow, next)
+        await saveLocalFlow(updated)
+        setLocalFlows((rows) =>
+          rows.some((row) => row.id === flow.id)
+            ? rows.map((row) => (row.id === flow.id ? updated : row))
+            : [updated, ...rows],
+        )
+      } else {
+        try {
+          await setFlowPublic({ data: { id: flow.id, isPublic: next } })
+          await router.invalidate()
+        } catch {
+          const updated = buildFlowShareUpdate(flow, next)
+          await saveLocalFlow(updated)
+          setLocalFlows((rows) =>
+            rows.some((row) => row.id === flow.id)
+              ? rows.map((row) => (row.id === flow.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
+      }
+      if (next) await copyFlowLink(flow)
+    } finally {
+      setShareBusyId(null)
+    }
+  }
+
+  const remove = async (flow: FlowView) => {
+    if (flow.localOnly && flow.pendingAction !== 'update') {
+      await deleteLocalFlow(flow.id)
+      setLocalFlows((rows) => rows.filter((row) => row.id !== flow.id))
+      return
+    }
+    try {
+      await deleteFlow({ data: { id: flow.id } })
+      await router.invalidate()
+    } catch {
+      const existing = flow as Partial<LocalFlow>
+      const pending: LocalFlow = {
+        ...flow,
+        updatedAt: new Date().toISOString(),
+        localOnly: true,
+        pendingDelete: true,
+        detailSteps: existing.detailSteps,
+        detailTriggers: existing.detailTriggers,
+      }
+      await saveLocalFlow(pending)
+      setLocalFlows((rows) =>
+        rows.some((row) => row.id === flow.id)
+          ? rows.map((row) => (row.id === flow.id ? pending : row))
+          : [pending, ...rows],
+      )
+    }
+  }
+
+  const showFlowMenu = (flow: FlowView) => {
+    openMenu({
+      title: `Flow: ${flow.name || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'flow',
+        title: flow.name || 'Untitled',
+        isPublic: flow.isPublic,
+        onOpen: () => openDetail('flow', flow.id),
+        onCopyText: () =>
+          navigator.clipboard.writeText(
+            flow.description ? `${flow.name}\n\n${flow.description}` : flow.name,
+          ),
+        onToggleShare: () => toggleShare(flow),
+        onCopyLink: () => copyFlowLink(flow),
+        onDelete: () => remove(flow),
+      }),
+    })
+  }
 
   const refreshLocal = async () => {
     setLocalFlows(await listLocalFlows())
@@ -251,11 +375,19 @@ function FlowsPage() {
           {allFlows.map((flow) => {
             const updated = formatRelativeTime(flow.updatedAt)
             return (
-              <button
+              <ContextMenuTarget
                 key={flow.id}
-                type="button"
+                role="button"
+                tabIndex={0}
+                onMenu={() => showFlowMenu(flow)}
                 onClick={() => openDetail('flow', flow.id)}
-                className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 text-left transition hover:border-white/25"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    openDetail('flow', flow.id)
+                  }
+                }}
+                className="ob-depth-card group flex h-full cursor-pointer flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 text-left transition hover:-translate-y-0.5 hover:border-white/25"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -271,15 +403,25 @@ function FlowsPage() {
                       </span>
                     </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                      flow.isPublic
-                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
-                        : 'border-white/15 bg-white/5 text-white/50'
-                    }`}
-                  >
-                    {flow.isPublic ? 'Public' : 'Private'}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <ShareStatusButton
+                      isPublic={flow.isPublic}
+                      accentColor="#A855F7"
+                      busy={shareBusyId === flow.id}
+                      copied={shareCopiedId === flow.id}
+                      onClick={() => toggleShare(flow)}
+                      label={flow.isPublic ? 'Stop sharing flow' : 'Share flow'}
+                    />
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        flow.isPublic
+                          ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                          : 'border-white/15 bg-white/5 text-white/50'
+                      }`}
+                    >
+                      {flow.isPublic ? 'Public' : 'Private'}
+                    </span>
+                  </div>
                 </div>
                 {flow.description && (
                   <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white/60">
@@ -322,7 +464,7 @@ function FlowsPage() {
                     </span>
                   )}
                 </div>
-              </button>
+              </ContextMenuTarget>
             )
           })}
         </div>

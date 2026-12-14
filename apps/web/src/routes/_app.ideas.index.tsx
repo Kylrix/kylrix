@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
-import { FileText, Globe, KeyRound, Lock, Pin, Plus, Shield, Trash2, WifiOff } from 'lucide-react'
+import { FileText, KeyRound, Lock, Pin, Plus, Shield, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta } from '../components/objects/ObjectCardMeta'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import {
   buildPendingIdeaDelete,
+  buildPendingIdeaUpdate,
   deleteLocalIdea,
   listLocalIdeas,
   saveLocalIdea,
@@ -49,11 +53,14 @@ function IdeasPage() {
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
+  const { openMenu } = useContextMenu()
   const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
   const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -193,6 +200,110 @@ function IdeasPage() {
   const pinned = visible.filter((idea) => idea.isPinned)
   const rest = visible.filter((idea) => !idea.isPinned)
 
+
+  const shareUrl = (id: string) => `${window.location.origin}/note/${id}`
+
+  const copyIdeaLink = async (idea: IdeaView) => {
+    try {
+      await navigator.clipboard.writeText(shareUrl(idea.id))
+      setShareCopiedId(idea.id)
+      window.setTimeout(() => {
+        setShareCopiedId((current) => (current === idea.id ? null : current))
+      }, 1600)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const toggleShare = async (idea: IdeaView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    if (shareBusyId) return
+    setShareBusyId(idea.id)
+    try {
+      const next = !idea.isPublic
+      if (idea.localOnly || idea.cachedOnly) {
+        const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
+        await saveLocalIdea(updated)
+        setLocalIdeas((rows) =>
+          rows.some((row) => row.id === idea.id)
+            ? rows.map((row) => (row.id === idea.id ? updated : row))
+            : [updated, ...rows],
+        )
+      } else {
+        try {
+          await updateIdea({ data: { id: idea.id, isPublic: next } })
+          await router.invalidate()
+        } catch {
+          const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
+          await saveLocalIdea(updated)
+          setLocalIdeas((rows) =>
+            rows.some((row) => row.id === idea.id)
+              ? rows.map((row) => (row.id === idea.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
+      }
+      if (next) await copyIdeaLink(idea)
+    } finally {
+      setShareBusyId(null)
+    }
+  }
+
+  const togglePin = async (idea: IdeaView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    const next = !idea.isPinned
+    if (idea.localOnly || idea.cachedOnly) {
+      const updated = buildPendingIdeaUpdate(idea, { isPinned: next })
+      await saveLocalIdea(updated)
+      setLocalIdeas((rows) =>
+        rows.some((row) => row.id === idea.id)
+          ? rows.map((row) => (row.id === idea.id ? updated : row))
+          : [updated, ...rows],
+      )
+      return
+    }
+    try {
+      await updateIdea({ data: { id: idea.id, isPinned: next } })
+      await router.invalidate()
+    } catch {
+      const updated = buildPendingIdeaUpdate(idea, { isPinned: next })
+      await saveLocalIdea(updated)
+      setLocalIdeas((rows) =>
+        rows.some((row) => row.id === idea.id)
+          ? rows.map((row) => (row.id === idea.id ? updated : row))
+          : [updated, ...rows],
+      )
+    }
+  }
+
+  const showIdeaMenu = (idea: IdeaView) => {
+    openMenu({
+      title: `Idea: ${idea.title || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'idea',
+        title: idea.title || 'Untitled',
+        isPublic: idea.isPublic,
+        isPinned: idea.isPinned,
+        signedIn,
+        onOpen: () => openDetail('idea', idea.id),
+        onCopyText: () =>
+          navigator.clipboard.writeText(
+            idea.isEncrypted || idea.isLocked ? idea.title : `${idea.title}\n\n${idea.content}`,
+          ),
+        onToggleShare: () => toggleShare(idea),
+        onCopyLink: () => copyIdeaLink(idea),
+        onTogglePin: () => togglePin(idea),
+        onDelete: () => remove(idea),
+      }),
+    })
+  }
+
   const remove = async (idea: IdeaView) => {
     setDeletingId(idea.id)
     try {
@@ -326,7 +437,11 @@ function IdeasPage() {
                     key={idea.id}
                     idea={idea}
                     deleting={deletingId === idea.id}
+                    shareBusy={shareBusyId === idea.id}
+                    shareCopied={shareCopiedId === idea.id}
                     onOpen={() => openDetail('idea', idea.id)}
+                    onShare={() => void toggleShare(idea)}
+                    onContextMenu={() => showIdeaMenu(idea)}
                     onDelete={() => remove(idea)}
                   />
                 ))}
@@ -346,7 +461,11 @@ function IdeasPage() {
                   key={idea.id}
                   idea={idea}
                   deleting={deletingId === idea.id}
+                  shareBusy={shareBusyId === idea.id}
+                  shareCopied={shareCopiedId === idea.id}
                   onOpen={() => openDetail('idea', idea.id)}
+                  onShare={() => void toggleShare(idea)}
+                  onContextMenu={() => showIdeaMenu(idea)}
                   onDelete={() => remove(idea)}
                 />
               ))}
@@ -371,12 +490,20 @@ function IdeasPage() {
 function IdeaCard({
   idea,
   deleting,
+  shareBusy,
+  shareCopied,
   onOpen,
+  onShare,
+  onContextMenu,
   onDelete,
 }: {
   idea: IdeaView
   deleting: boolean
+  shareBusy: boolean
+  shareCopied: boolean
   onOpen: () => void
+  onShare: () => void
+  onContextMenu: () => void
   onDelete: () => void
 }) {
   const encrypted =
@@ -431,12 +558,25 @@ function IdeaCard({
       variant="idea"
       uniform
       onClick={onOpen}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onContextMenu()
+      }}
+      onLongPress={onContextMenu}
       title={titleNode}
       titleClassName={sealed ? 'flex min-w-0 items-center gap-1.5' : undefined}
       subtitle={subtitleNode}
       trailing={
         <>
-          {idea.isPublic && <Globe size={13} className="shrink-0 text-[#10B981]" />}
+          <ShareStatusButton
+            isPublic={idea.isPublic}
+            accentColor="#EC4899"
+            busy={shareBusy}
+            copied={shareCopied}
+            onClick={onShare}
+            label={idea.isPublic ? 'Stop sharing idea' : 'Share idea'}
+          />
           {idea.isPinned && <Pin size={13} className="shrink-0 text-[#F59E0B]" />}
           <button
             type="button"

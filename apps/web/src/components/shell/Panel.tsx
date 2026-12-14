@@ -42,7 +42,7 @@ export function Panel({
         aria-modal="true"
         aria-label={title}
         style={{ '--panel-w': `${width}px` } as React.CSSProperties}
-        className="absolute inset-x-0 bottom-0 flex max-h-[86dvh] flex-col rounded-t-2xl border-t border-[var(--ob-border)] bg-[var(--ob-surface-raised)] shadow-2xl md:pointer-events-auto md:inset-x-auto md:bottom-0 md:right-0 md:top-[88px] md:h-[calc(100dvh-88px)] md:max-h-none md:w-[var(--panel-w)] md:rounded-none md:border-l md:border-t-0"
+        className="ob-depth-rail absolute inset-x-0 bottom-0 flex max-h-[86dvh] flex-col rounded-t-2xl border-t border-white/[0.14] bg-[var(--ob-surface-raised)] md:pointer-events-auto md:inset-x-auto md:bottom-0 md:right-0 md:top-[88px] md:h-[calc(100dvh-88px)] md:max-h-none md:w-[var(--panel-w)] md:rounded-none md:border-l md:border-t-0"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--ob-border)] px-4 py-3">
           <div className="min-w-0">

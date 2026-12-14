@@ -97,7 +97,7 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   const base = `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
-  const active = `${base} bg-[var(--ob-chip)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary)]`
+  const active = `${base} bg-[var(--ob-chip)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
 
   return (
     <nav className="flex flex-col gap-1">
@@ -334,7 +334,8 @@ export function AppShell({
 
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`sticky top-[88px] hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-panel)] px-2.5 py-3 lg:flex ${
+          data-testid="sidebar"
+          className={`ob-depth-sidebar sticky top-[88px] z-10 hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-2.5 py-3 lg:flex ${
             collapsed ? 'w-[72px]' : 'w-[232px]'
           }`}
         >
@@ -374,7 +375,7 @@ export function AppShell({
               className="absolute inset-0 bg-black/50"
               onClick={() => setMobileOpen(false)}
             />
-            <div className="relative flex h-full w-[264px] flex-col border-r border-[var(--ob-border)] bg-[var(--ob-panel)] px-3 py-3">
+            <div className="ob-depth-sidebar relative flex h-full w-[264px] flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-3 py-3">
               <div className="flex items-center justify-between px-1.5 pb-4">
                 <Logo size={26} to={user ? '/app' : '/'} />
                 <button

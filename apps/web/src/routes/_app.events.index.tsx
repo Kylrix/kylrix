@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, Clock, Globe, MapPin, Plus, Trash2, Users, WifiOff } from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Plus, Trash2, Users, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { EventComposer } from '../components/events/EventComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { generateEventPattern } from '../lib/event-pattern'
 import { formatRelativeTime, formatTimeLabel } from '../lib/format'
 import {
   buildPendingEventDelete,
+  buildPendingEventUpdate,
   deleteLocalEvent,
   listLocalEvents,
   saveLocalEvent,
@@ -61,10 +66,13 @@ function EventsPage() {
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
+  const { openMenu } = useContextMenu()
   const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
   const [cachedEvents, setCachedEvents] = useState<EventItem[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -193,6 +201,79 @@ function EventsPage() {
     [allEvents, active, offline, signedIn],
   )
 
+
+  const eventShareUrl = (id: string) => `${window.location.origin}/e/${id}`
+
+  const copyEventLink = async (event: EventView) => {
+    try {
+      await navigator.clipboard.writeText(eventShareUrl(event.id))
+      setShareCopiedId(event.id)
+      window.setTimeout(() => {
+        setShareCopiedId((current) => (current === event.id ? null : current))
+      }, 1600)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const toggleShare = async (event: EventView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    if (shareBusyId) return
+    setShareBusyId(event.id)
+    try {
+      const next = !event.isPublic
+      if (event.localOnly || event.cachedOnly) {
+        const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
+        await saveLocalEvent(updated)
+        setLocalEvents((rows) =>
+          rows.some((row) => row.id === event.id)
+            ? rows.map((row) => (row.id === event.id ? updated : row))
+            : [updated, ...rows],
+        )
+      } else {
+        try {
+          await setEventPublic({ data: { id: event.id, isPublic: next } })
+          await router.invalidate()
+        } catch {
+          const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
+          await saveLocalEvent(updated)
+          setLocalEvents((rows) =>
+            rows.some((row) => row.id === event.id)
+              ? rows.map((row) => (row.id === event.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
+      }
+      if (next) await copyEventLink(event)
+    } finally {
+      setShareBusyId(null)
+    }
+  }
+
+  const showEventMenu = (event: EventView) => {
+    openMenu({
+      title: `Event: ${event.title || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'event',
+        title: event.title || 'Untitled',
+        isPublic: event.isPublic,
+        onOpen: () => openDetail('event', event.id),
+        onCopyText: () =>
+          navigator.clipboard.writeText(
+            [event.title, event.description, event.location, event.startTime]
+              .filter(Boolean)
+              .join('\n'),
+          ),
+        onToggleShare: () => toggleShare(event),
+        onCopyLink: () => copyEventLink(event),
+        onDelete: () => remove(event),
+      }),
+    })
+  }
+
   const remove = async (event: EventView) => {
     setDeletingId(event.id)
     try {
@@ -291,10 +372,11 @@ function EventsPage() {
             const updated = formatRelativeTime(event.updatedAt)
             const pattern = generateEventPattern(event.id + (event.title || ''))
             return (
-              <div
+              <ContextMenuTarget
                 key={event.id}
                 role="button"
                 tabIndex={0}
+                onMenu={() => showEventMenu(event)}
                 onClick={() => openDetail('event', event.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -302,7 +384,7 @@ function EventsPage() {
                     openDetail('event', event.id)
                   }
                 }}
-                className="group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#000000] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 hover:bg-[#080808] hover:shadow-[0_12px_24px_rgba(0,0,0,0.5)] sm:min-w-[280px]"
+                className="ob-depth-card group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.12] bg-[#000000] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 hover:bg-[#080808] sm:min-w-[280px]"
               >
                 <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden">
                   <div
@@ -321,23 +403,23 @@ function EventsPage() {
                   </div>
 
                   <div
-                    className="absolute right-3 top-3 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
+                    className="absolute right-3 top-3 flex items-center gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {event.isPublic && (
-                      <span
-                        title="Public"
-                        className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-[#22C55E]"
-                      >
-                        <Globe size={14} />
-                      </span>
-                    )}
+                    <ShareStatusButton
+                      isPublic={event.isPublic}
+                      accentColor="#22C55E"
+                      busy={shareBusyId === event.id}
+                      copied={shareCopiedId === event.id}
+                      onClick={() => toggleShare(event)}
+                      label={event.isPublic ? 'Stop sharing event' : 'Share event'}
+                    />
                     <button
                       type="button"
                       aria-label="Delete event"
                       disabled={deletingId === event.id}
                       onClick={() => void remove(event)}
-                      className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-white transition-all duration-200 hover:text-[#EF4444] disabled:opacity-40"
+                      className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-white opacity-0 transition-all duration-200 hover:text-[#EF4444] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -399,7 +481,7 @@ function EventsPage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </ContextMenuTarget>
             )
           })}
         </div>

@@ -4,6 +4,10 @@ import { ChevronRight, FileSpreadsheet, Plus, Trash2, WifiOff } from 'lucide-rea
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FormComposer } from '../components/forms/FormComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, isCiphertext } from '../lib/format'
@@ -57,9 +61,12 @@ function FormsPage() {
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
+  const { openMenu } = useContextMenu()
   const [localForms, setLocalForms] = useState<LocalForm[]>([])
   const [cachedForms, setCachedForms] = useState<Form[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -108,21 +115,23 @@ function FormsPage() {
             if (form.pendingAction !== 'create') {
               await deleteForm({ data: { id: form.id } })
             }
-          } else if (form.pendingAction === 'update' && form.detailFields) {
-            await updateForm({
-              data: {
-                id: form.id,
-                title: form.title,
-                description: form.description,
-                fields: form.detailFields.map((field) => ({
-                  id: field.id || undefined,
-                  label: field.label,
-                  type: field.type,
-                  required: field.required,
-                  options: field.options,
-                })),
-              },
-            })
+          } else if (form.pendingAction === 'update') {
+            if (form.detailFields) {
+              await updateForm({
+                data: {
+                  id: form.id,
+                  title: form.title,
+                  description: form.description,
+                  fields: form.detailFields.map((field) => ({
+                    id: field.id || undefined,
+                    label: field.label,
+                    type: field.type,
+                    required: field.required,
+                    options: field.options,
+                  })),
+                },
+              })
+            }
             await setFormPublished({ data: { id: form.id, published: form.isPublished } })
             await setFormClosed({ data: { id: form.id, closed: form.isClosed } })
           } else {
@@ -183,6 +192,91 @@ function FormsPage() {
         : allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
     [allForms, active, offline, signedIn],
   )
+
+
+  const formShareUrl = (id: string) => `${window.location.origin}/f/${id}`
+
+  const buildFormShareUpdate = (form: FormView, isPublished: boolean): LocalForm => {
+    const existing = form as Partial<LocalForm>
+    return {
+      ...form,
+      fields: existing.fields ?? [],
+      detailFields: existing.detailFields,
+      isPublished,
+      status: isPublished ? 'published' : 'draft',
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
+    }
+  }
+
+  const copyFormLink = async (form: FormView) => {
+    try {
+      await navigator.clipboard.writeText(formShareUrl(form.id))
+      setShareCopiedId(form.id)
+      window.setTimeout(() => {
+        setShareCopiedId((current) => (current === form.id ? null : current))
+      }, 1600)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const toggleShare = async (form: FormView) => {
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    if (shareBusyId) return
+    setShareBusyId(form.id)
+    try {
+      const next = !form.isPublished
+      if (form.localOnly || form.cachedOnly) {
+        const updated = buildFormShareUpdate(form, next)
+        await saveLocalForm(updated)
+        setLocalForms((rows) =>
+          rows.some((row) => row.id === form.id)
+            ? rows.map((row) => (row.id === form.id ? updated : row))
+            : [updated, ...rows],
+        )
+      } else {
+        try {
+          await setFormPublished({ data: { id: form.id, published: next } })
+          await router.invalidate()
+        } catch {
+          const updated = buildFormShareUpdate(form, next)
+          await saveLocalForm(updated)
+          setLocalForms((rows) =>
+            rows.some((row) => row.id === form.id)
+              ? rows.map((row) => (row.id === form.id ? updated : row))
+              : [updated, ...rows],
+          )
+        }
+      }
+      if (next) await copyFormLink(form)
+    } finally {
+      setShareBusyId(null)
+    }
+  }
+
+  const showFormMenu = (form: FormView) => {
+    openMenu({
+      title: `Form: ${form.title || 'Untitled'}`,
+      items: buildObjectMenuItems({
+        kind: 'form',
+        title: form.title || 'Untitled',
+        isPublic: form.isPublished,
+        onOpen: () => openDetail('form', form.id),
+        onCopyText: () =>
+          navigator.clipboard.writeText(
+            form.description ? `${form.title}\n\n${form.description}` : form.title,
+          ),
+        onToggleShare: () => toggleShare(form),
+        onCopyLink: () => copyFormLink(form),
+        onDelete: () => remove(form),
+      }),
+    })
+  }
 
   const remove = async (form: FormView) => {
     if (form.localOnly && form.pendingAction !== 'update') {
@@ -266,8 +360,9 @@ function FormsPage() {
               ? 'closed'
               : form.status || (form.isPublished ? 'published' : 'draft')
             return (
-              <article
+              <ContextMenuTarget
                 key={form.id}
+                onMenu={() => showFormMenu(form)}
                 onClick={() => openDetail('form', form.id)}
                 onKeyDown={(event) => {
                   if (event.target !== event.currentTarget) return
@@ -278,7 +373,7 @@ function FormsPage() {
                 }}
                 role="button"
                 tabIndex={0}
-                className="group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[#000000] p-5 shadow-sm transition-all hover:border-white/40 hover:bg-[#080808]"
+                className="ob-depth-card group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[#000000] p-5 transition-all hover:-translate-y-0.5 hover:border-white/40 hover:bg-[#080808]"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -295,6 +390,14 @@ function FormsPage() {
                       className="flex shrink-0 items-center gap-1.5"
                       onClick={(event) => event.stopPropagation()}
                     >
+                      <ShareStatusButton
+                        isPublic={form.isPublished}
+                        accentColor="#6366F1"
+                        busy={shareBusyId === form.id}
+                        copied={shareCopiedId === form.id}
+                        onClick={() => toggleShare(form)}
+                        label={form.isPublished ? 'Unpublish form' : 'Publish form'}
+                      />
                       <span
                         className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${
                           form.isPublished && !form.isClosed
@@ -361,7 +464,7 @@ function FormsPage() {
                     </div>
                   </div>
                 </div>
-              </article>
+              </ContextMenuTarget>
             )
           })}
         </div>

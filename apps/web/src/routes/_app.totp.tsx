@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import {
-  Check,
-  CloudOff,
-  Copy,
-  Lock,
-  Plus,
-  Share2,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react'
+import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { TotpComposer } from '../components/vault/TotpComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useLongPress } from '../components/context-menu/useLongPress'
+import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
@@ -74,6 +69,7 @@ function TotpCard({
   onOpen,
   onDelete,
   onToggleShare,
+  onCopyLink,
 }: {
   item: TotpView
   fields: UnsealedVaultItem | undefined
@@ -81,7 +77,9 @@ function TotpCard({
   onOpen: () => void
   onDelete: () => void
   onToggleShare: () => Promise<boolean>
+  onCopyLink: () => Promise<void>
 }) {
+  const { openMenu } = useContextMenu()
   const [copied, setCopied] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
@@ -153,9 +151,47 @@ function TotpCard({
     }
   }
 
+  const copyLink = async () => {
+    setShareError(null)
+    try {
+      await onCopyLink()
+      setShareCopied(true)
+      window.setTimeout(() => setShareCopied(false), 1600)
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not copy link')
+    }
+  }
+
+  const showMenu = () => {
+    openMenu({
+      title: `Smart code: ${issuerTitle}`,
+      items: buildObjectMenuItems({
+        kind: 'totp',
+        title: issuerTitle,
+        isPublic: item.isPublic,
+        onOpen,
+        onCopyText: code ? () => navigator.clipboard.writeText(code) : undefined,
+        onToggleShare: share,
+        onCopyLink: copyLink,
+        onDelete: () => onDelete(),
+      }),
+    })
+  }
+
+  const { longPressHandlers, consumeClick } = useLongPress(showMenu)
+
   return (
     <li
-      onClick={onOpen}
+      {...longPressHandlers}
+      onClick={() => {
+        if (consumeClick()) return
+        onOpen()
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        showMenu()
+      }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
         if (event.key === 'Enter' || event.key === ' ') {
@@ -165,7 +201,7 @@ function TotpCard({
       }}
       role="button"
       tabIndex={0}
-      className="group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[#000000] p-5 shadow-[0_4px_4px_-4px_rgba(0,0,0,0.9),0_2px_3px_-3px_rgba(37,35,33,0.9)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981] hover:shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+      className="ob-depth-card group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[#000000] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981]"
     >
       <div className="flex w-full min-w-0 items-center gap-3.5">
         <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] transition-colors group-hover:border-[#10B981]/60">
@@ -261,26 +297,14 @@ function TotpCard({
           className="flex items-center gap-0.5"
           onClick={(event) => event.stopPropagation()}
         >
-          <button
-            type="button"
-            onClick={() => void share()}
-            disabled={shareBusy}
-            title={
-              shareCopied
-                ? 'Link copied'
-                : item.isPublic
-                  ? 'Stop sharing'
-                  : 'Share publicly'
-            }
-            aria-label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-300 hover:scale-110 disabled:opacity-50 ${
-              item.isPublic
-                ? 'border-emerald-500/30 bg-emerald-500/15 text-[#10B981] hover:bg-emerald-500/25'
-                : 'border-transparent text-white/40 hover:bg-white/[0.08] hover:text-white'
-            }`}
-          >
-            {shareCopied ? <Check size={14} /> : <Share2 size={14} />}
-          </button>
+          <ShareStatusButton
+            isPublic={item.isPublic}
+            accentColor="#10B981"
+            busy={shareBusy}
+            copied={shareCopied}
+            onClick={() => share()}
+            label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
+          />
           {fields && (
             <button
               type="button"
@@ -502,6 +526,16 @@ function TotpPage() {
     return copied
   }
 
+
+  const copyTotpLink = async (item: TotpView) => {
+    if (!mek) throw new Error('Unlock your vault first')
+    const dek = await unwrapDekBase64({ dek: item.dek }, mek)
+    if (!dek) throw new Error('This authenticator has no unlock key yet')
+    await navigator.clipboard.writeText(
+      `${window.location.origin}/totp/${item.id}#${encodeDekFragment(dek)}`,
+    )
+  }
+
   const codes = useMemo(
     () => allItems.map((item) => ({ item, fields: unsealed[item.id] })),
     [allItems, unsealed],
@@ -597,6 +631,7 @@ function TotpPage() {
                 onOpen={() => openDetail('totp', item.id)}
                 onDelete={() => void removeItem(item.id)}
                 onToggleShare={() => toggleShare(item)}
+                onCopyLink={() => copyTotpLink(item)}
               />
             ))}
           </ul>

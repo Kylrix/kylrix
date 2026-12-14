@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { CloudOff, Tag } from 'lucide-react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { CloudOff, Copy, Search, Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { colorForTag } from '../components/objects/ObjectCardMeta'
 import { listLocalGoals } from '../lib/offline/goal-store'
 import { listLocalIdeas } from '../lib/offline/idea-store'
 import { readCache, writeCache } from '../lib/offline/store'
@@ -25,6 +28,8 @@ export const Route = createFileRoute('/_app/tags')({
 
 function TagsPage() {
   const { signedIn, tags, offline } = Route.useLoaderData()
+  const navigate = useNavigate()
+  const { openMenu } = useContextMenu()
   const [cachedTags, setCachedTags] = useState<TagSummary[]>([])
   const [localTags, setLocalTags] = useState<TagSummary[]>([])
 
@@ -119,23 +124,77 @@ function TagsPage() {
           action={!signedIn && !offline ? <SignInButton /> : undefined}
         />
       ) : (
-        <ul className="flex flex-wrap gap-2">
-          {source.map((tag) => (
-            <li key={tag.tag}>
-              <Link
-                to="/search"
-                search={{ q: tag.tag }}
-                className="flex items-center gap-2 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-1.5 text-sm text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-mid)] hover:bg-[var(--ob-hover)]"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {source.map((tag) => {
+            const color = colorForTag(tag.tag)
+            const openTag = () => void navigate({ to: '/search', search: { q: tag.tag } })
+            const showMenu = () =>
+              openMenu({
+                title: `Tag: #${tag.tag}`,
+                items: [
+                  {
+                    label: 'Search tagged items',
+                    icon: <Search size={16} />,
+                    onClick: openTag,
+                  },
+                  {
+                    label: 'Copy tag name',
+                    icon: <Copy size={16} />,
+                    onClick: () => navigator.clipboard.writeText(tag.tag),
+                  },
+                ],
+              })
+            return (
+              <ContextMenuTarget
+                key={tag.tag}
+                role="button"
+                tabIndex={0}
+                onMenu={showMenu}
+                onClick={openTag}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    openTag()
+                  }
+                }}
+                className="ob-depth-card group flex h-full cursor-pointer items-center gap-4 rounded-[24px] border-2 border-white/20 bg-[#000000] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/40"
               >
-                <Tag size={13} className="text-[var(--ob-text-subtle)]" />
-                <span className="font-medium">{tag.tag}</span>
-                <span className="rounded-full bg-[var(--ob-chip)] px-1.5 text-[11px] font-semibold text-[var(--ob-text-subtle)]">
-                  {tag.total}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                <div
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 transition-transform duration-200 group-hover:scale-105"
+                  style={{
+                    backgroundColor: `${color}1f`,
+                    borderColor: `${color}55`,
+                    color,
+                  }}
+                >
+                  <Tag size={20} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <span className="truncate text-base font-black tracking-tight text-white [font-family:var(--font-display)]">
+                      #{tag.tag}
+                    </span>
+                    <span
+                      className="ob-depth-chip shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider"
+                      style={{
+                        backgroundColor: `${color}1f`,
+                        borderColor: `${color}55`,
+                        color,
+                      }}
+                    >
+                      {tag.total} {tag.total === 1 ? 'item' : 'items'}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-white">
+                    <span>{tag.ideas} {tag.ideas === 1 ? 'idea' : 'ideas'}</span>
+                    <span className="text-white/30">•</span>
+                    <span>{tag.goals} {tag.goals === 1 ? 'goal' : 'goals'}</span>
+                  </div>
+                </div>
+              </ContextMenuTarget>
+            )
+          })}
+        </div>
       )}
     </>
   )

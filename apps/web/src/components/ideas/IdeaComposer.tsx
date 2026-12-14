@@ -43,6 +43,19 @@ function IdeaComposerContent({
     [api],
   )
 
+  useEffect(() => {
+    try {
+      const prefill = window.localStorage.getItem('kylrix:draft:prefill')
+      if (!prefill) return
+      window.localStorage.removeItem('kylrix:draft:prefill')
+      setContent(prefill)
+      const firstLine = prefill.split('\n')[0]?.trim().slice(0, 80)
+      if (firstLine) setTitle(firstLine)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [])
+
   const clearAll = () => {
     setTitle('')
     setContent('')

@@ -3,10 +3,10 @@ import { ArrowLeft, Check, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 
 export const SIDEBAR_INPUT =
-  'w-full rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/25'
+  'w-full rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30'
 
 export const SIDEBAR_TEXTAREA =
-  'w-full resize-y rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/25'
+  'w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30'
 
 export function sidebarAccentStyle(accent: string) {
   return {
@@ -41,7 +41,7 @@ export function SidebarFrame({
 }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white select-none">
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/5 bg-[#161412] px-3 py-2.5">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#161412] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
             <button
@@ -90,7 +90,7 @@ export function SidebarFrame({
       </div>
 
       {footer && (
-        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-white/5 bg-[#161412] p-3">
+        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-white/[0.08] bg-[#161412] p-3">
           {footer}
         </footer>
       )}
@@ -115,7 +115,7 @@ export function SidebarCard({
 }) {
   return (
     <div
-      className={`rounded-[18px] border border-white/[0.08] bg-[#000000] p-3.5 ${className}`}
+      className={`ob-depth-card rounded-[18px] border border-white/[0.14] bg-[#000000] p-3.5 ${className}`}
     >
       {children}
     </div>

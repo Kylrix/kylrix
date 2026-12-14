@@ -1,4 +1,5 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode, TouchEvent } from 'react'
 
 export function ObjectCard({
   variant = 'idea',
@@ -6,6 +7,8 @@ export function ObjectCard({
   selected = false,
   railColor,
   onClick,
+  onContextMenu,
+  onLongPress,
   leading,
   title,
   titleClassName,
@@ -18,6 +21,8 @@ export function ObjectCard({
   selected?: boolean
   railColor?: string
   onClick?: () => void
+  onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void
+  onLongPress?: () => void
   leading?: ReactNode
   title: ReactNode
   titleClassName?: string
@@ -27,10 +32,10 @@ export function ObjectCard({
 }) {
   const isIdea = variant === 'idea'
   const rootClass = isIdea
-    ? `group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left shadow-md transition-all duration-200 hover:-translate-y-px hover:border-white/50 sm:min-w-[280px] ${
+    ? `ob-depth-card group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50 sm:min-w-[280px] ${
         selected ? 'border-[#10B981] bg-[#000000] ring-2 ring-[#10B981]' : 'border-white/20 bg-[#000000]'
       } rounded-[26px] border ${uniform ? 'flex h-full min-h-[152px] flex-col sm:min-h-[164px] lg:min-h-[176px] xl:min-h-[188px]' : ''}`
-    : `group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left transition-colors duration-150 hover:border-white/50 sm:min-w-[280px] ${
+    : `ob-depth-card group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50 sm:min-w-[280px] ${
         selected ? 'border-[#10B981] bg-[#000000] ring-2 ring-[#10B981]' : 'border-white/20 bg-[#000000]'
       } rounded-2xl border ${uniform ? 'flex h-full min-h-[112px] flex-col sm:min-h-[120px] lg:min-h-[128px]' : ''}`
   const bodyClass = isIdea
@@ -45,6 +50,38 @@ export function ObjectCard({
       }`
     : 'line-clamp-2 text-[0.8125rem] font-medium leading-snug text-white'
 
+  const longPressTimer = useRef<number | null>(null)
+  const longPressFired = useRef(false)
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }, [])
+
+  useEffect(() => clearLongPress, [clearLongPress])
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (!onLongPress) return
+    clearLongPress()
+    longPressFired.current = false
+    const touch = event.touches[0]
+    if (!touch) return
+    longPressTimer.current = window.setTimeout(() => {
+      longPressFired.current = true
+      onLongPress()
+    }, 480)
+  }
+
+  const handleClick = () => {
+    if (longPressFired.current) {
+      longPressFired.current = false
+      return
+    }
+    onClick?.()
+  }
+
   const handleKey = (event: KeyboardEvent) => {
     if (!onClick) return
     if (event.target !== event.currentTarget) return
@@ -58,8 +95,13 @@ export function ObjectCard({
     <div
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
+      onClick={handleClick}
       onKeyDown={handleKey}
+      onContextMenu={onContextMenu}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={clearLongPress}
+      onTouchMove={clearLongPress}
+      onTouchCancel={clearLongPress}
       className={rootClass}
     >
       {!isIdea && railColor ? (

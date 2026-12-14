@@ -1,0 +1,110 @@
+import {
+  Copy,
+  ExternalLink,
+  Link2,
+  Lock,
+  Pin,
+  PinOff,
+  Share2,
+  Target,
+  Trash2,
+} from 'lucide-react'
+import type { ContextMenuItem } from './ContextMenuProvider'
+
+export type ObjectMenuKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'vault' | 'totp'
+
+export type ObjectMenuOptions = {
+  kind: ObjectMenuKind
+  title: string
+  isPublic?: boolean
+  isPinned?: boolean
+  signedIn?: boolean
+  onOpen?: () => void
+  onCopyText?: () => void | Promise<void>
+  onToggleShare?: () => void | Promise<void>
+  onCopyLink?: () => void | Promise<void>
+  onTogglePin?: () => void | Promise<void>
+  onToggleStatus?: () => void | Promise<void>
+  statusLabel?: string
+  extra?: ContextMenuItem[]
+  onDelete?: () => void | Promise<void>
+}
+
+const KIND_LABEL: Record<ObjectMenuKind, string> = {
+  idea: 'Idea',
+  goal: 'Goal',
+  event: 'Event',
+  form: 'Form',
+  flow: 'Flow',
+  vault: 'Vault item',
+  totp: 'Smart code',
+}
+
+export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuItem[] {
+  const label = KIND_LABEL[options.kind]
+  const items: ContextMenuItem[] = []
+
+  if (options.onOpen) {
+    items.push({
+      label: `Open ${label}`,
+      icon: <ExternalLink size={16} />,
+      onClick: options.onOpen,
+    })
+  }
+
+  if (options.onCopyText) {
+    items.push({
+      label: options.kind === 'totp' ? 'Copy Code' : 'Copy Content',
+      icon: <Copy size={16} />,
+      onClick: options.onCopyText,
+    })
+  }
+
+  if (options.extra?.length) {
+    items.push(...options.extra)
+  }
+
+  if (options.onTogglePin) {
+    items.push({
+      label: options.isPinned ? 'Unpin' : 'Pin to top',
+      icon: options.isPinned ? <PinOff size={16} /> : <Pin size={16} />,
+      onClick: options.onTogglePin,
+    })
+  }
+
+  if (options.onToggleStatus && options.statusLabel) {
+    items.push({
+      label: options.statusLabel,
+      icon: <Target size={16} />,
+      onClick: options.onToggleStatus,
+    })
+  }
+
+  if (options.onToggleShare) {
+    items.push({
+      label: options.isPublic ? 'Stop sharing' : 'Share publicly',
+      icon: options.isPublic ? <Lock size={16} /> : <Share2 size={16} />,
+      onClick: options.onToggleShare,
+    })
+  }
+
+  if (options.isPublic && options.onCopyLink) {
+    items.push({
+      label: 'Copy public link',
+      icon: <Link2 size={16} />,
+      onClick: options.onCopyLink,
+    })
+  }
+
+  if (options.onDelete) {
+    items.push({
+      label: `Move ${label.toLowerCase()} to trash`,
+      icon: <Trash2 size={16} />,
+      variant: 'destructive',
+      onClick: options.onDelete,
+    })
+  }
+
+  return items
+}
+

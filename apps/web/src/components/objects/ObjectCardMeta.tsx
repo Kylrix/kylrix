@@ -40,7 +40,7 @@ function MetaChip({ label, color }: { label: string; color: string }) {
   return (
     <span
       title={label}
-      className="inline-flex max-w-[7.5rem] flex-shrink-0 items-center gap-1 truncate rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
+      className="ob-depth-chip inline-flex max-w-[7.5rem] flex-shrink-0 items-center gap-1 truncate rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
       style={{ color, backgroundColor: `${color}25`, borderColor: `${color}88` }}
     >
       {label}
