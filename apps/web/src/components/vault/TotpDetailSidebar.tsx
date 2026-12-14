@@ -19,7 +19,10 @@ import {
 } from '../sidebar/SidebarChrome'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
-import { readCache } from '../../lib/offline/store'
+import {
+  LOCAL_FIRST_TTL_MS,
+  findCachedTotpSecret,
+} from '../../lib/local-first/vault-cache'
 import {
   buildPendingTotpDelete,
   buildPendingTotpUpdate,
@@ -100,23 +103,33 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setLoading(false)
         return
       }
-      let remote: TotpSecretRow | null = null
-      if (!local || !local.localOnly) {
-        try {
-          const rows = await getTotpSecrets()
-          remote = rows.find((item) => item.id === id) ?? null
-        } catch {
-          remote = null
-        }
+      if (local) {
+        setRow(local)
+        setLoading(false)
+        if (local.localOnly) return
+      }
+      const cached = local ? null : await findCachedTotpSecret(id)
+      if (isCancelled()) return
+      if (!local && cached) {
+        setRow(cached.row)
+        setLoading(false)
+      }
+      const savedAt = cached?.savedAt ? Date.parse(cached.savedAt) : 0
+      const fresh =
+        cached !== null &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh) return
+      try {
+        const rows = await getTotpSecrets()
+        if (isCancelled()) return
+        const remote = rows.find((item) => item.id === id) ?? null
+        if (remote) setRow(remote)
+        else if (!local && !cached) setRow(null)
+      } catch {
+        if (isCancelled()) return
       }
       if (isCancelled()) return
-      let next: TotpView | null = local ?? remote
-      if (!next) {
-        const cached = await readCache<TotpSecretRow>('vault:totp').catch(() => [])
-        next = cached.find((item) => item.id === id) ?? null
-      }
-      if (isCancelled()) return
-      setRow(next)
       setLoading(false)
     })()
     return () => {

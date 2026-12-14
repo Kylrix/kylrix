@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -27,7 +27,6 @@ import {
   sealedTotpFieldPatch,
 } from '../lib/vault-share'
 import { generateTotp, secondsRemaining } from '../lib/totp'
-import { writeCache } from '../lib/offline/store'
 import {
   buildPendingTotpDelete,
   buildPendingTotpUpdate,
@@ -37,24 +36,32 @@ import {
 import type { LocalTotpItem } from '../lib/offline/totp-store'
 import { getCurrentSession } from '../server/session'
 import type { TotpSecretRow } from '../server/vault'
-import { getTotpSecrets, getVaultKeychain, setTotpSecretPublic } from '../server/vault'
+import { getTotpSecrets, setTotpSecretPublic } from '../server/vault'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
+import {
+  LOCAL_FIRST_TTL_MS,
+  readVaultTotpCache,
+  resolveCachedShelfUserId,
+  vaultTotpCacheKey,
+  vaultTotpFallbackKey,
+  writeVaultTotpCache,
+} from '../lib/local-first/vault-cache'
 
 export const Route = createFileRoute('/_app/totp')({
   head: () => ({ meta: [{ title: 'One-time passwords · Kylrix' }] }),
   loader: async () => {
     try {
-      const [user, keychain, items] = await Promise.all([
-        getCurrentSession(),
-        getVaultKeychain(),
-        getTotpSecrets(),
-      ])
-      return { signedIn: Boolean(user), keychain, items, offline: false }
+      const user = await getCurrentSession()
+      return {
+        signedIn: Boolean(user),
+        userId: user?.id ?? null,
+        offline: false,
+      }
     } catch {
-      return { signedIn: false, keychain: [], items: [], offline: true }
+      return { signedIn: false, userId: null, offline: true }
     }
   },
   component: TotpPage,
@@ -352,28 +359,100 @@ function TotpCard({
 }
 
 function TotpPage() {
-  const { signedIn, keychain, items, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const { active } = useWorkspace()
   const { openDetail } = useObjectSidebar()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
-  const autoReadyRef = useRef(false)
+  const [signedIn, setSignedIn] = useState(loaderData.signedIn)
+  const [userId, setUserId] = useState(loaderData.userId)
+  const [offline, setOffline] = useState(loaderData.offline)
+  const [items, setItems] = useState<TotpSecretRow[]>([])
+  const [revalidateTick, setRevalidateTick] = useState(0)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
   const [creating, setCreating] = useState(false)
-  const cachedItems = useCachedRows<TotpSecretRow>('vault:totp')
+  const cacheKey = userId ? vaultTotpCacheKey(userId, null) : '__totp_empty__'
+  const fallbackKey = userId ? vaultTotpFallbackKey(userId) : undefined
+  const cachedItems = useCachedRows<TotpSecretRow>(cacheKey, fallbackKey)
   const { rows: localItems } = useLocalRows<LocalTotpItem>('totp')
 
   useEffect(() => {
-    if (offline || !signedIn) return
-    void writeCache('vault:keychain', keychain)
-    void writeCache('vault:totp', items)
-  }, [offline, signedIn, keychain, items])
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    const recover = async () => {
+      if (signedIn && userId) return
+      try {
+        const user = await getCurrentSession()
+        if (!cancelled && user?.id) {
+          setUserId(user.id)
+          setSignedIn(true)
+          setOffline(false)
+          setRevalidateTick((tick) => tick + 1)
+          return
+        }
+      } catch {
+        /* fall back to cached identity */
+      }
+      const cachedUserId = await resolveCachedShelfUserId()
+      if (!cancelled && cachedUserId) {
+        setUserId(cachedUserId)
+        setSignedIn(true)
+        if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+          setOffline(false)
+          setRevalidateTick((tick) => tick + 1)
+        }
+      }
+    }
+    void recover()
+    const onOnline = () => {
+      setOffline(false)
+      setRevalidateTick((tick) => tick + 1)
+      void recover()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', onOnline)
+    }
+  }, [signedIn, userId])
 
   useEffect(() => {
-    if (autoReadyRef.current || !signedIn || offline) return
-    autoReadyRef.current = true
-    if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
-  }, [signedIn, offline, mek, ensureVaultReadyForUse])
+    if (!signedIn || !userId || offline) return
+    let cancelled = false
+    const run = async () => {
+      const cache = await readVaultTotpCache(userId).catch(() => null)
+      const savedAt = cache?.savedAt ? Date.parse(cache.savedAt) : 0
+      const fresh =
+        Boolean(cache && cache.items.length > 0) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh) {
+        if (!cancelled) {
+          setItems((current) => (current.length > 0 ? current : (cache?.items ?? [])))
+        }
+        return
+      }
+      try {
+        const rows = await getTotpSecrets()
+        if (cancelled) return
+        setItems(rows)
+        await writeVaultTotpCache(userId, rows)
+      } catch {
+        if (!cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, userId, offline, revalidateTick])
+
+  useEffect(() => {
+    if (!signedIn || offline || mek) return
+    void ensureVaultReadyForUse().catch(() => undefined)
+  }, [signedIn, offline, mek, revalidateTick, ensureVaultReadyForUse])
 
   useEffect(() => {
     const openComposer = () => setCreating(true)

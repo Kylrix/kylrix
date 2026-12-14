@@ -121,6 +121,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const [usePasskeysByDefault, setUsePasskeysByDefaultState] = useState(true)
   const sudoKeyRef = useRef<string | null>(null)
   const pendingSudoRef = useRef<{ settled: boolean; request: SudoRequest } | null>(null)
+  const vaultReadyInflightRef = useRef<Promise<Uint8Array<ArrayBuffer> | null> | null>(null)
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
     const previous = mekRef.current
@@ -222,36 +223,50 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
 
   const ensureVaultReadyForUse = useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
     if (mekRef.current) return mekRef.current
-    try {
-      const resolved = await resolveConvenienceMek({ data: {} })
-      if (resolved.active) {
-        const bytes = bytesFromBase64(resolved.rawUserMekBase64)
-        if (bytes.length === 32) {
-          applyMek(bytes)
-          void refreshStatus()
-          return bytes
-        }
-      }
-    } catch {
-      /* fall through to status check */
-    }
-    try {
-      const current = await refreshStatus()
-      if (current.enabled && !current.personalKeychain) {
+    if (vaultReadyInflightRef.current) return vaultReadyInflightRef.current
+    const run = (async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+      try {
         const provisioned = await ensureVaultProvisioned({ data: { replaceBroken: false } })
         if (provisioned.active) {
           const bytes = bytesFromBase64(provisioned.rawUserMekBase64)
           if (bytes.length === 32) {
+            if (mekRef.current) {
+              bytes.fill(0)
+              return mekRef.current
+            }
             applyMek(bytes)
             void refreshStatus()
             return bytes
           }
         }
+      } catch {
+        /* fall through to convenience resolution */
       }
-    } catch {
-      /* offline */
+      try {
+        const resolved = await resolveConvenienceMek({ data: {} })
+        if (resolved.active) {
+          const bytes = bytesFromBase64(resolved.rawUserMekBase64)
+          if (bytes.length === 32) {
+            if (mekRef.current) {
+              bytes.fill(0)
+              return mekRef.current
+            }
+            applyMek(bytes)
+            void refreshStatus()
+            return bytes
+          }
+        }
+      } catch {
+        /* offline: personal unlock still works */
+      }
+      return null
+    })()
+    vaultReadyInflightRef.current = run
+    try {
+      return await run
+    } finally {
+      if (vaultReadyInflightRef.current === run) vaultReadyInflightRef.current = null
     }
-    return null
   }, [applyMek, refreshStatus])
 
   const unlockWithPassword = useCallback(

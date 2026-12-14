@@ -143,16 +143,10 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(totpSecrets.userId, userId), inArray(totpSecrets.workspaceId, wsIds))
-        : eq(totpSecrets.userId, userId)
-
     const rows = await db
       .select()
       .from(totpSecrets)
-      .where(scope)
+      .where(eq(totpSecrets.userId, userId))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(LIST_LIMIT)
 
@@ -173,7 +167,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
           typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
         digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
         period: Number.isFinite(period) && period > 0 ? period : 30,
-        workspaceId: row.workspaceId ?? null,
+        workspaceId: null,
         metadata: row.metadata ?? null,
         isPublic: meta.isPublic === true,
         isGuest: meta.isGuest === true,
@@ -323,6 +317,9 @@ export type VaultSecretRow = {
   itemType: string
   storageVersion: number
   workspaceId: string | null
+  workspaceIds?: string[]
+  userId?: string
+  isWorkspace?: boolean
   updatedAt: string
   name: string
   username: string | null
@@ -351,6 +348,9 @@ function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
     itemType: readItemType(row.metadata, row.type),
     storageVersion: isV2 ? 2 : 1,
     workspaceId: row.workspaceId ?? null,
+    workspaceIds: row.workspaceId ? [row.workspaceId] : [],
+    userId: row.userId,
+    isWorkspace: Boolean(row.isWorkspace || row.workspaceId),
     updatedAt: row.updatedAt,
     name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
     username: (isV2 ? row.username : metadataString(meta, 'username')) ?? null,
@@ -379,10 +379,32 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     if (!userId) return []
 
     const wsIds = await myWorkspaceIds(userId)
-    const scope =
+    const joinedRows =
       wsIds.length > 0
-        ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
-        : eq(vaultItems.userId, userId)
+        ? await db
+            .select({
+              entityId: workspaceObjects.entityId,
+              workspaceId: workspaceObjects.workspaceId,
+            })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.workspaceId, wsIds),
+                inArray(workspaceObjects.entityKind, ['credential', 'secret', 'vault']),
+              ),
+            )
+        : []
+    const membership = new Map<string, Set<string>>()
+    for (const link of joinedRows) {
+      const set = membership.get(link.entityId) ?? new Set<string>()
+      set.add(link.workspaceId)
+      membership.set(link.entityId, set)
+    }
+    const joinedIds = Array.from(membership.keys())
+    const scopeParts = [eq(vaultItems.userId, userId)]
+    if (wsIds.length > 0) scopeParts.push(inArray(vaultItems.workspaceId, wsIds))
+    if (joinedIds.length > 0) scopeParts.push(inArray(vaultItems.id, joinedIds))
+    const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
       .select()
@@ -391,7 +413,17 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
       .orderBy(desc(vaultItems.updatedAt))
       .limit(LIST_LIMIT)
 
-    return rows.map(vaultRowToSecret)
+    return rows.map((row) => {
+      const secret = vaultRowToSecret(row)
+      const workspaceIds = new Set<string>(secret.workspaceIds ?? [])
+      if (row.workspaceId) workspaceIds.add(row.workspaceId)
+      for (const ws of membership.get(row.id) ?? []) workspaceIds.add(ws)
+      return {
+        ...secret,
+        workspaceIds: Array.from(workspaceIds),
+        isWorkspace: Boolean(secret.isWorkspace || workspaceIds.size > 0),
+      }
+    })
   },
 )
 
@@ -775,7 +807,6 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       account: string
       encryptedSecret: string
       metadata?: string | Record<string, unknown> | null
-      workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       account: String(input.account).trim().slice(0, 200),
@@ -784,7 +815,6 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         input.metadata !== undefined && input.metadata !== null
           ? metadataStringify(normalizeMetadataInput(input.metadata))
           : null,
-      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {
@@ -792,11 +822,6 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to save an authenticator')
     if (!data.account) throw new Error('Give the authenticator an account name')
     if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
-
-    const workspaceId = data.workspaceId
-    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-      throw new Error('You cannot write to this workspace')
-    }
 
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
@@ -814,24 +839,18 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         const previousMeta = parseMetadata(existing.metadata)
         const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
         const mergedMeta = { ...previousMeta, ...incomingMeta }
-        if (data.workspaceId !== undefined && data.workspaceId !== null) {
-          mergedMeta.isWorkspace = true
-        }
-        const patch: Record<string, unknown> = {
-          account: data.account,
-          encryptedSecret: data.encryptedSecret,
-          metadata: metadataStringify(mergedMeta),
-        }
-        if (data.workspaceId !== undefined) patch.workspaceId = data.workspaceId
-        await db.update(totpSecrets).set(patch).where(eq(totpSecrets.id, id))
-        if (data.workspaceId) {
-          await attachWorkspaceObject(data.workspaceId, 'totp', id, userId)
-        }
+        await db
+          .update(totpSecrets)
+          .set({
+            account: data.account,
+            encryptedSecret: data.encryptedSecret,
+            metadata: metadataStringify(mergedMeta),
+          })
+          .where(eq(totpSecrets.id, id))
         return { id }
       }
     }
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
-    if (workspaceId) incomingMeta.isWorkspace = true
     await db.insert(totpSecrets).values({
       id,
       userId,
@@ -839,12 +858,8 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       encryptedSecret: data.encryptedSecret,
       metadata:
         Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
-      workspaceId: workspaceId ?? null,
       createdAt: now,
     })
-    if (workspaceId) {
-      await attachWorkspaceObject(workspaceId, 'totp', id, userId)
-    }
 
     return { id }
   })
@@ -856,7 +871,6 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       account?: string
       encryptedSecret?: string
       metadata?: string | Record<string, unknown> | null
-      workspaceId?: string | null
     }) => ({
       id: String(input.id),
       account:
@@ -867,7 +881,6 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
         input.metadata !== undefined && input.metadata !== null
           ? metadataStringify(normalizeMetadataInput(input.metadata))
           : null,
-      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {

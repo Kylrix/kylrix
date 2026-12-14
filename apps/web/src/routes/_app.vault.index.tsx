@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { CloudOff, FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -23,7 +23,6 @@ import {
   readWrappedDek,
   sealedVaultFieldPatch,
 } from '../lib/vault-share'
-import { writeCache } from '../lib/offline/store'
 import {
   buildPendingVaultDelete,
   buildPendingVaultUpdate,
@@ -33,24 +32,33 @@ import {
 import type { LocalVaultItem } from '../lib/offline/vault-store'
 import { getCurrentSession } from '../server/session'
 import type { VaultSecretRow } from '../server/vault'
-import { getVaultKeychain, getVaultSecrets, setVaultSecretPublic } from '../server/vault'
+import { getVaultSecrets, setVaultSecretPublic } from '../server/vault'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
+import {
+  LOCAL_FIRST_TTL_MS,
+  readVaultSecretsCache,
+  resolveCachedShelfUserId,
+  vaultItemMatchesScope,
+  vaultSecretsCacheKey,
+  vaultSecretsFallbackKey,
+  writeVaultSecretsCache,
+} from '../lib/local-first/vault-cache'
 
 export const Route = createFileRoute('/_app/vault/')({
   head: () => ({ meta: [{ title: 'Vault · Kylrix' }] }),
   loader: async () => {
     try {
-      const [user, keychain, secrets] = await Promise.all([
-        getCurrentSession(),
-        getVaultKeychain(),
-        getVaultSecrets(),
-      ])
-      return { signedIn: Boolean(user), keychain, secrets, offline: false }
+      const user = await getCurrentSession()
+      return {
+        signedIn: Boolean(user),
+        userId: user?.id ?? null,
+        offline: false,
+      }
     } catch {
-      return { signedIn: false, keychain: [], secrets: [], offline: true }
+      return { signedIn: false, userId: null, offline: true }
     }
   },
   component: VaultPage,
@@ -63,33 +71,106 @@ type VaultView = VaultSecretRow & {
 }
 
 function VaultPage() {
-  const { signedIn, keychain, secrets, offline } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const { active } = useWorkspace()
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
-  const autoReadyRef = useRef(false)
+  const [signedIn, setSignedIn] = useState(loaderData.signedIn)
+  const [userId, setUserId] = useState(loaderData.userId)
+  const [offline, setOffline] = useState(loaderData.offline)
+  const [secrets, setSecrets] = useState<VaultSecretRow[]>([])
+  const [revalidateTick, setRevalidateTick] = useState(0)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const cachedSecrets = useCachedRows<VaultSecretRow>('vault:secrets')
+  const activeScope = active?.id ?? null
+  const cacheKey = userId ? vaultSecretsCacheKey(userId, activeScope) : '__vault_empty__'
+  const fallbackKey = userId ? vaultSecretsFallbackKey(userId) : undefined
+  const cachedSecrets = useCachedRows<VaultSecretRow>(cacheKey, fallbackKey)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [shareError, setShareError] = useState<string | null>(null)
   const { rows: localItems } = useLocalRows<LocalVaultItem>('vault')
 
   useEffect(() => {
-    if (offline || !signedIn) return
-    void writeCache('vault:keychain', keychain)
-    void writeCache('vault:secrets', secrets)
-  }, [offline, signedIn, keychain, secrets])
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    const recover = async () => {
+      if (signedIn && userId) return
+      try {
+        const user = await getCurrentSession()
+        if (!cancelled && user?.id) {
+          setUserId(user.id)
+          setSignedIn(true)
+          setOffline(false)
+          setRevalidateTick((tick) => tick + 1)
+          return
+        }
+      } catch {
+        /* fall back to cached identity */
+      }
+      const cachedUserId = await resolveCachedShelfUserId()
+      if (!cancelled && cachedUserId) {
+        setUserId(cachedUserId)
+        setSignedIn(true)
+        if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+          setOffline(false)
+          setRevalidateTick((tick) => tick + 1)
+        }
+      }
+    }
+    void recover()
+    const onOnline = () => {
+      setOffline(false)
+      setRevalidateTick((tick) => tick + 1)
+      void recover()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', onOnline)
+    }
+  }, [signedIn, userId])
 
   useEffect(() => {
-    if (autoReadyRef.current || !signedIn || offline) return
-    autoReadyRef.current = true
-    if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
-  }, [signedIn, offline, mek, ensureVaultReadyForUse])
+    if (!signedIn || !userId || offline) return
+    let cancelled = false
+    const run = async () => {
+      const cache = await readVaultSecretsCache(userId, activeScope).catch(() => null)
+      const savedAt = cache?.savedAt ? Date.parse(cache.savedAt) : 0
+      const fresh =
+        Boolean(cache && cache.items.length > 0) &&
+        Number.isFinite(savedAt) &&
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+      if (fresh) {
+        if (!cancelled) {
+          setSecrets((current) => (current.length > 0 ? current : (cache?.items ?? [])))
+        }
+        return
+      }
+      try {
+        const rows = await getVaultSecrets()
+        if (cancelled) return
+        setSecrets(rows)
+        await writeVaultSecretsCache(userId, activeScope, rows)
+      } catch {
+        if (!cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setOffline(true)
+        }
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, userId, activeScope, offline, revalidateTick])
+
+  useEffect(() => {
+    if (!signedIn || offline || mek) return
+    void ensureVaultReadyForUse().catch(() => undefined)
+  }, [signedIn, offline, mek, revalidateTick, ensureVaultReadyForUse])
 
   useEffect(() => {
     const openComposer = () => setCreating(true)
@@ -126,8 +207,8 @@ function VaultPage() {
   }, [mek, allSecrets])
 
   const scoped = useMemo(
-    () => allSecrets.filter((item) => (active ? item.workspaceId === active.id : !item.workspaceId)),
-    [allSecrets, active],
+    () => allSecrets.filter((item) => vaultItemMatchesScope(item, activeScope)),
+    [allSecrets, activeScope],
   )
 
   const types = useMemo(() => {
@@ -333,8 +414,12 @@ function VaultPage() {
             <div className="mt-4">
               <EmptyState
                 icon={<Lock size={22} />}
-                title="No items yet"
-                description="Vault items you save in a Kylrix app will appear here, grouped by type."
+                title={allSecrets.length > 0 ? 'No items in this workspace' : 'No items yet'}
+                description={
+                  allSecrets.length > 0
+                    ? 'Switch back to Personal or another workspace to see your other vault items.'
+                    : 'Vault items you save in a Kylrix app will appear here, grouped by type.'
+                }
               />
             </div>
           ) : (

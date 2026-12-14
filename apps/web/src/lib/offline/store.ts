@@ -116,7 +116,7 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
   }
 }
 
-type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
+export type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
 function fingerprint(items: unknown[]): string {
   if (
@@ -148,7 +148,7 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
     existing.onsuccess = () => {
       const previous = existing.result as CacheEntry<T> | undefined
       if (previous && fingerprint(previous.items) === fingerprint(items)) {
-        resolve()
+        store.put({ name, items: previous.items, savedAt: new Date().toISOString() })
         return
       }
       store.put({ name, items, savedAt: new Date().toISOString() })
@@ -160,14 +160,34 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
 }
 
 export async function readCache<T>(name: string): Promise<T[]> {
+  const entry = await readCacheEntry<T>(name)
+  return entry?.items ?? []
+}
+
+export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | null> {
   const db = await openDb()
-  if (!db) return []
+  if (!db) return null
   return new Promise((resolve) => {
     const tx = db.transaction('cache', 'readonly')
     const request = tx.objectStore('cache').get(name)
     request.onsuccess = () => {
       const entry = request.result as CacheEntry<T> | undefined
-      resolve(entry?.items ?? [])
+      resolve(entry ?? null)
+    }
+    request.onerror = () => resolve(null)
+  })
+}
+
+export async function listCacheKeys(prefix: string): Promise<string[]> {
+  const db = await openDb()
+  if (!db) return []
+  return new Promise((resolve) => {
+    const tx = db.transaction('cache', 'readonly')
+    const request = tx.objectStore('cache').getAllKeys()
+    request.onsuccess = () => {
+      const keys = (request.result as IDBValidKey[])
+        .filter((key): key is string => typeof key === 'string' && key.startsWith(prefix))
+      resolve(keys)
     }
     request.onerror = () => resolve([])
   })

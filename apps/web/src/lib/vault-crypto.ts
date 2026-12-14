@@ -206,6 +206,17 @@ async function decryptFieldWithKey(ciphertextBase64: string, key: CryptoKey): Pr
   return new TextDecoder().decode(bytes)
 }
 
+function decodeLegacyMekString(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return value
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    return typeof parsed === 'string' ? parsed : value
+  } catch {
+    return value
+  }
+}
+
 async function wrappedDekKey(row: VaultSecretLike, mekKey: CryptoKey): Promise<CryptoKey | null> {
   if (!row.dek || !row.dek.trim()) return null
   try {
@@ -237,15 +248,18 @@ export async function unsealFields(
       continue
     }
     let decrypted: string | null = null
-    for (const key of keys) {
+    let usedDek = false
+    for (const [index, key] of keys.entries()) {
       try {
         decrypted = await decryptFieldWithKey(value, key)
+        usedDek = Boolean(dekKey) && index === 0
         break
       } catch {
         /* try the next available key before treating the value as legacy plaintext */
       }
     }
-    result[field] = decrypted ?? value
+    result[field] =
+      decrypted === null ? value : usedDek ? decrypted : decodeLegacyMekString(decrypted)
   }
   return result
 }

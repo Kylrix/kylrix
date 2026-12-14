@@ -13,6 +13,12 @@ import {
 } from './registry'
 import type { LocalRow } from './registry'
 import { readCache, writeCache } from '../offline/store'
+import {
+  putVaultCacheRow,
+  putVaultTotpCacheRow,
+  removeVaultCacheRow,
+  removeVaultTotpCacheRow,
+} from './vault-cache'
 import { createGoal, deleteGoal, setGoalPublic, setGoalReminderEnabled, updateGoal } from '../../server/goals'
 import type { LocalGoal } from '../offline/goal-store'
 import { createIdea, deleteIdea, updateIdea } from '../../server/ideas'
@@ -124,8 +130,16 @@ function sortCache(kind: ObjectKind, rows: Record<string, unknown>[]) {
 }
 
 async function putCacheRow(kind: ObjectKind, row: LocalRow): Promise<void> {
-  const cacheName = CACHE_BY_KIND[kind]
   const stripped = stripLocalMarkers(row)
+  if (kind === 'vault') {
+    await putVaultCacheRow(stripped as unknown as Parameters<typeof putVaultCacheRow>[0])
+    return
+  }
+  if (kind === 'totp') {
+    await putVaultTotpCacheRow(stripped as unknown as Parameters<typeof putVaultTotpCacheRow>[0])
+    return
+  }
+  const cacheName = CACHE_BY_KIND[kind]
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const next = sortCache(
     kind,
@@ -135,6 +149,14 @@ async function putCacheRow(kind: ObjectKind, row: LocalRow): Promise<void> {
 }
 
 async function removeCacheRow(kind: ObjectKind, id: string): Promise<void> {
+  if (kind === 'vault') {
+    await removeVaultCacheRow(id)
+    return
+  }
+  if (kind === 'totp') {
+    await removeVaultTotpCacheRow(id)
+    return
+  }
   const cacheName = CACHE_BY_KIND[kind]
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const next = existing.filter((item) => item.id !== id)
@@ -482,7 +504,6 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
         account,
         encryptedSecret: row.encryptedSecret,
         metadata,
-        workspaceId: row.workspaceId ?? null,
       },
     })
     if (row.shareChanged || row.isPublic) {
@@ -496,7 +517,6 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
       account,
       encryptedSecret: row.encryptedSecret,
       metadata,
-      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
     },
   })
   if (row.shareChanged) {
