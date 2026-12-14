@@ -36,7 +36,14 @@ if (!secretsId) {
 const command = process.argv.slice(2);
 const args = command.length > 0 ? command : ['vite', 'dev', '--port', '3005'];
 
-const child = spawn('kylrix', ['exec', secretsId, '--', ...args], { stdio: 'inherit' });
+// The CLI may be pointed at localhost:3005 to dogfood this dev server, which
+// cannot answer the secret lookup before it starts. Resolve repo envs from the
+// hosted API unless an explicit override is supplied.
+const secretsApiUrl = (process.env.KYLRIX_SECRETS_API_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+
+const child = spawn('kylrix', ['--url', secretsApiUrl, 'exec', secretsId, '--', ...args], {
+  stdio: 'inherit',
+});
 child.on('exit', (code, signal) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(code ?? 1);
