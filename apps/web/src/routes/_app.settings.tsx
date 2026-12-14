@@ -20,6 +20,7 @@ import {
   Moon,
   Send,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   Sun,
   Trash2,
@@ -85,6 +86,8 @@ import {
   initializeTelegramConnection,
 } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
+import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel'
+import { isCurrentUserAdmin } from '../server/admin'
 
 function downloadJson(payload: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -105,6 +108,7 @@ const SETTINGS_TABS = [
   { key: 'agents', label: 'Smart Agents', icon: Bot },
   { key: 'developers', label: 'Agent Keys', icon: KeyRound },
   { key: 'billing', label: 'Billing & Plans', icon: CreditCard },
+  { key: 'admin', label: 'Admin', icon: ShieldAlert },
 ] as const
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
@@ -158,6 +162,7 @@ export const Route = createFileRoute('/_app/settings')({
         identities: { identities: [], apps: [] },
         schedules: [],
         agentSessions: [] as AgentSession[],
+        isAdmin: false,
         offline: true,
       }
     }
@@ -169,7 +174,7 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [tokens, profile, billing, identities, schedules, agentSessions] = await Promise.all([
+    const [tokens, profile, billing, identities, schedules, agentSessions, isAdmin] = await Promise.all([
       listTokens().catch((): TokenView[] => []),
       getMyProfileDetails().catch((): ProfileDetails | null => null),
       getBillingStatus().catch(() => null),
@@ -179,6 +184,7 @@ export const Route = createFileRoute('/_app/settings')({
       })),
       listMyScheduledJobs().catch((): UpcomingJob[] => []),
       listAgentSessions().catch((): AgentSession[] => []),
+      isCurrentUserAdmin().catch(() => false),
     ])
     return {
       user,
@@ -188,6 +194,7 @@ export const Route = createFileRoute('/_app/settings')({
       identities,
       schedules,
       agentSessions,
+      isAdmin,
       offline: false,
     }
   },
@@ -273,6 +280,7 @@ function SettingsPage() {
     identities,
     schedules,
     agentSessions,
+    isAdmin,
     offline,
   } = Route.useLoaderData()
   const { tab } = Route.useSearch()
@@ -280,6 +288,7 @@ function SettingsPage() {
   const router = useRouter()
   const [theme, setTheme] = useThemeChoice()
   const activeTab: SettingsTab = tab ?? 'general'
+  const visibleTabs = SETTINGS_TABS.filter((entry) => entry.key !== 'admin' || isAdmin)
   const [origin, setOrigin] = useState('')
   const [copiedReferral, setCopiedReferral] = useState(false)
 
@@ -379,7 +388,7 @@ function SettingsPage() {
               </span>
             </div>
             <nav aria-label="Settings" className="flex flex-col gap-1.5">
-              {SETTINGS_TABS.map(({ key, label, icon: Icon }) => {
+              {visibleTabs.map(({ key, label, icon: Icon }) => {
                 const isActive = key === activeTab
                 return (
                   <button
@@ -409,7 +418,7 @@ function SettingsPage() {
         </aside>
 
         <div className="-mx-4 flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto border-b-2 border-[var(--ob-border)] px-4 pb-3 select-none [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:hidden [&::-webkit-scrollbar]:hidden">
-          {SETTINGS_TABS.map(({ key, label, icon: Icon }) => {
+          {visibleTabs.map(({ key, label, icon: Icon }) => {
             const isActive = key === activeTab
             return (
               <button
@@ -1018,6 +1027,25 @@ function SettingsPage() {
                 )}
               </SettingsCard>
             </div>
+          )}
+
+          {activeTab === 'admin' && (
+            <>
+              {isAdmin ? (
+                <AdminSettingsPanel />
+              ) : (
+                <SettingsCard>
+                  <SettingsHeading
+                    icon={ShieldAlert}
+                    title="Admin"
+                    description="This section is only available to deployment administrators."
+                  />
+                  <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
+                    Your account does not have admin access on this deployment.
+                  </p>
+                </SettingsCard>
+              )}
+            </>
           )}
         </div>
       </div>
