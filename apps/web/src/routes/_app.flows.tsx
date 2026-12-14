@@ -16,9 +16,12 @@ import type { Flow } from '../server/flows'
 import {
   createFlow,
   deleteFlow,
+  installSharedFlow,
   listFlows,
   listInstalledFlowIds,
+  listSharedFlows,
   setFlowPublic,
+  uninstallSharedFlow,
   updateFlow,
 } from '../server/flows'
 import { getCurrentSession } from '../server/session'
@@ -32,9 +35,10 @@ export const Route = createFileRoute('/_app/flows')({
       const user = await getCurrentSession()
       const flows = user ? await listFlows() : []
       const installedIds = user ? await listInstalledFlowIds() : []
-      return { signedIn: Boolean(user), flows, installedIds, offline: false }
+      const discover = user ? await listSharedFlows() : []
+      return { signedIn: Boolean(user), flows, installedIds, discover, offline: false }
     } catch {
-      return { signedIn: false, flows: [], installedIds: [], offline: true }
+      return { signedIn: false, flows: [], installedIds: [], discover: [], offline: true }
     }
   },
   component: FlowsPage,
@@ -48,7 +52,7 @@ type FlowView = Flow & {
 }
 
 function FlowsPage() {
-  const { signedIn, flows, installedIds, offline } = Route.useLoaderData()
+  const { signedIn, flows, installedIds, discover, offline } = Route.useLoaderData()
   const router = useRouter()
   const navigate = useNavigate()
   const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
@@ -59,6 +63,7 @@ function FlowsPage() {
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [installBusyId, setInstallBusyId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
 
@@ -207,6 +212,23 @@ function FlowsPage() {
     }
   }
 
+  const toggleShared = async (flowId: string) => {
+    if (installBusyId) return
+    setInstallBusyId(flowId)
+    try {
+      if (installedIds.includes(flowId)) {
+        await uninstallSharedFlow({ data: { id: flowId } })
+      } else {
+        await installSharedFlow({ data: { id: flowId } })
+      }
+      await router.invalidate()
+    } catch {
+      // Leave the state unchanged; the next action can retry.
+    } finally {
+      setInstallBusyId(null)
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -319,6 +341,55 @@ function FlowsPage() {
             )
           })}
         </div>
+      )}
+
+      {signedIn && !offline && discover.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Discover</h2>
+          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+            Public flows shared by others. Install one to let it run here.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {discover.map((flow) => {
+              const installed = installedIds.includes(flow.id)
+              return (
+                <div
+                  key={flow.id}
+                  className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+                >
+                  <h3 className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                    {flow.name || 'Untitled flow'}
+                  </h3>
+                  {flow.description && (
+                    <p className="line-clamp-2 text-sm text-[var(--ob-text-muted)]">
+                      {flow.description}
+                    </p>
+                  )}
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium capitalize text-[var(--ob-text-subtle)]">
+                      {flow.kind}
+                    </span>
+                    <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      {flow.installCount} {flow.installCount === 1 ? 'install' : 'installs'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={installBusyId === flow.id}
+                      onClick={() => void toggleShared(flow.id)}
+                      className={`ml-auto rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        installed
+                          ? 'border-[var(--ob-primary)]/50 text-[var(--ob-primary)]'
+                          : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                      }`}
+                    >
+                      {installed ? 'Installed' : 'Install'}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
       )}
 
       {creating && (

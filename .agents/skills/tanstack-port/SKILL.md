@@ -151,6 +151,10 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   shows an Installed chip via `listInstalledFlowIds`. These server functions
   resolve ids through `loadFlowRow` (owner-only) and always operate on the
   physical `workflows.id`, never the public `workflowId`.
+- Discover: `listSharedFlows` lists public flows owned by others (install
+  count desc); `installSharedFlow` / `uninstallSharedFlow` go straight through
+  `FlowInstallService` (no owner check, public-only guard lives there). The
+  flows page renders a Discover grid where installed rows toggle their state.
 - MCP: `list_flow_plugins`, `install_flow`, `uninstall_flow`,
   `set_flow_binding` (all `flows:read`/`flows:write`).
 

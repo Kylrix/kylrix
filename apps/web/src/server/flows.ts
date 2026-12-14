@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, or } from 'drizzle-orm'
+import { and, desc, eq, ne, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { workflows, flowRuns } from './db/schema'
@@ -490,4 +490,67 @@ export const listFlowRuns = createServerFn({ method: 'GET' })
       .orderBy(desc(flowRuns.createdAt))
       .limit(20)
     return rows
+  })
+
+/** Public flows from other people that can be installed. */
+export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<Flow[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    const rows = await db
+      .select({
+        id: workflows.id,
+        workflowId: workflows.workflowId,
+        name: workflows.name,
+        description: workflows.description,
+        kind: workflows.flowKind,
+        isPublic: workflows.isPublic,
+        reviewStatus: workflows.reviewStatus,
+        steps: workflows.steps,
+        triggers: workflows.triggers,
+        installCount: workflows.installCount,
+        version: workflows.version,
+        updatedAt: workflows.updatedAt,
+      })
+      .from(workflows)
+      .where(and(eq(workflows.isPublic, true), ne(workflows.ownerId, userId)))
+      .orderBy(desc(workflows.installCount), desc(workflows.updatedAt))
+      .limit(50)
+
+    return rows.map((row) => ({
+      id: row.id,
+      workflowId: row.workflowId,
+      name: row.name,
+      description: row.description ?? '',
+      kind: row.kind ?? 'automation',
+      isPublic: true,
+      reviewStatus: row.reviewStatus,
+      stepCount: listLength(row.steps),
+      triggerCount: listLength(row.triggers),
+      installCount: row.installCount ?? 0,
+      version: row.version ?? 1,
+      updatedAt: row.updatedAt,
+    }))
+  },
+)
+
+export const installSharedFlow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<{ installed: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to install this flow')
+    await FlowInstallService.install(userId, data.id, { type: 'user' })
+    return { installed: true }
+  })
+
+export const uninstallSharedFlow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<{ installed: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to uninstall this flow')
+    const installs = await FlowInstallService.listForInstaller(userId)
+    for (const install of installs) {
+      if (install.flowId === data.id) await FlowInstallService.revoke(install.id, userId)
+    }
+    return { installed: false }
   })
