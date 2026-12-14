@@ -20,6 +20,7 @@ export type QuickHit = {
   title: string
   snippet: string
   updatedAt: string
+  workspaceId?: string | null
 }
 
 type Candidate = QuickHit & { haystack: string }
@@ -79,6 +80,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         title: idea.title || 'Untitled idea',
         snippet: idea.summary ?? idea.content,
         updatedAt: idea.updatedAt,
+        workspaceId: idea.workspaceId,
       },
       idea.tags,
     )
@@ -92,6 +94,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         title: goal.title || 'Untitled goal',
         snippet: goal.description,
         updatedAt: goal.updatedAt,
+        workspaceId: goal.workspaceId,
       },
       goal.tags,
     )
@@ -105,6 +108,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         title: event.title || 'Untitled event',
         snippet: event.location || event.description,
         updatedAt: event.startTime,
+        workspaceId: event.workspaceId,
       },
       [],
     )
@@ -118,6 +122,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         title: form.title || 'Untitled form',
         snippet: form.description,
         updatedAt: form.updatedAt,
+        workspaceId: form.workspaceId,
       },
       [],
     )
@@ -145,6 +150,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         title: session.title || 'Untitled session',
         snippet: session.harness ?? '',
         updatedAt: session.updatedAt ?? '',
+        workspaceId: session.workspaceId,
       },
       [],
     )
@@ -165,5 +171,6 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
       title: row.title,
       snippet: row.snippet,
       updatedAt: row.updatedAt,
+      workspaceId: row.workspaceId,
     }))
 }

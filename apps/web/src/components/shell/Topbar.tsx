@@ -32,6 +32,7 @@ type TopbarProps = {
   onOpenSearch?: () => void
   onOpenNotifications?: () => void
   onOpenProfile?: () => void
+  onOpenAgent?: () => void
 }
 
 export function Topbar({
@@ -43,6 +44,7 @@ export function Topbar({
   onOpenSearch,
   onOpenNotifications,
   onOpenProfile,
+  onOpenAgent,
 }: TopbarProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { open: openLogin } = useLoginDrawer()
@@ -179,20 +181,22 @@ export function Topbar({
             {isApp ? (
               signedIn ? (
                 <>
-                  <Link
-                    to="/agents"
+                  <button
+                    type="button"
+                    onClick={onOpenAgent}
                     aria-label="Workspace Copilot"
+                    aria-haspopup="dialog"
                     title="Workspace Copilot"
                     className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-[#6366F1] shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
                   >
                     <Bot size={18} />
-                  </Link>
+                  </button>
                   <button
                     type="button"
                     onClick={onOpenProfile}
                     aria-label="Account"
                     aria-haspopup="dialog"
-                    className="flex h-[38px] w-[38px] items-center justify-center overflow-hidden rounded-full border border-white/10 bg-[#161412] text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/10 bg-[#161412] p-0 text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
                   >
                     {avatar ?? '?'}
                   </button>

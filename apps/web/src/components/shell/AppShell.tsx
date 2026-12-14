@@ -20,6 +20,8 @@ import {
   X,
 } from 'lucide-react'
 import { Logo } from '../brand/Logo'
+import { IdentityAvatar } from '../common/IdentityAvatar'
+import { WorkspaceCopilotPanel } from '../agents/WorkspaceCopilotPanel'
 import { Topbar } from './Topbar'
 import { CreatePanel } from './CreatePanel'
 import { NotificationsPanel } from './NotificationsPanel'
@@ -64,7 +66,14 @@ const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/vault', label: 'Vault', icon: Lock },
 ]
 
-type PanelKey = 'search' | 'notifications' | 'profile' | 'workspaces' | 'create' | null
+type PanelKey =
+  | 'search'
+  | 'notifications'
+  | 'profile'
+  | 'workspaces'
+  | 'create'
+  | 'agent'
+  | null
 
 function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(false)
@@ -303,17 +312,22 @@ export function AppShell({
         unreadCount={unreadCount}
         avatar={
           user ? (
-            user.image ? (
-              <img src={user.image} alt="" className="h-full w-full object-cover" />
-            ) : (
-              (user.name || user.email).trim().charAt(0).toUpperCase()
-            )
+            <IdentityAvatar
+              src={user.image}
+              userId={user.id}
+              displayName={user.name}
+              username={user.username}
+              email={user.email}
+              fallback={(user.name || user.email || 'U').charAt(0).toUpperCase()}
+              size={38}
+            />
           ) : null
         }
         onLogoClick={onLogoClick}
         onOpenSearch={() => openPanel('search')}
         onOpenNotifications={() => openPanel('notifications')}
         onOpenProfile={() => openPanel('profile')}
+        onOpenAgent={() => openPanel('agent')}
       />
 
       <div className="h-[88px] shrink-0" aria-hidden="true" />
@@ -325,7 +339,11 @@ export function AppShell({
           }`}
         >
           <div className="pb-2">
-            <WorkspaceSwitcher collapsed={collapsed} onOpen={() => openPanel('workspaces')} />
+            <WorkspaceSwitcher
+              collapsed={collapsed}
+              open={panel === 'workspaces'}
+              onOpen={() => openPanel('workspaces')}
+            />
           </div>
           <CreateButton collapsed={collapsed} onOpen={() => openPanel('create')} />
 
@@ -368,7 +386,11 @@ export function AppShell({
                   <X size={17} />
                 </button>
               </div>
-              <WorkspaceSwitcher collapsed={false} onOpen={() => openPanel('workspaces')} />
+              <WorkspaceSwitcher
+                collapsed={false}
+                open={panel === 'workspaces'}
+                onOpen={() => openPanel('workspaces')}
+              />
               <div className="mt-2">
                 <CreateButton collapsed={false} onOpen={() => openPanel('create')} />
               </div>
@@ -397,12 +419,14 @@ export function AppShell({
         onClose={() => setPanel(null)}
         user={user}
         online={online}
+        onOpenAgent={() => openPanel('agent')}
       />
       <NotificationsPanel
         open={panel === 'notifications'}
         onClose={() => setPanel(null)}
         notifications={notifications}
         online={online}
+        user={user}
       />
       <ProfilePanel
         open={panel === 'profile'}
@@ -412,6 +436,11 @@ export function AppShell({
       />
       <WorkspacesPanel
         open={panel === 'workspaces'}
+        onClose={() => setPanel(null)}
+        signedIn={Boolean(user)}
+      />
+      <WorkspaceCopilotPanel
+        open={panel === 'agent'}
         onClose={() => setPanel(null)}
         signedIn={Boolean(user)}
       />

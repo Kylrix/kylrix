@@ -11,6 +11,7 @@ export type SearchHit = {
   title: string
   snippet: string
   updatedAt: string
+  workspaceId?: string | null
 }
 
 const PER_KIND_LIMIT = 10
@@ -48,6 +49,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         content: ideas.content,
         isEncrypted: ideas.isEncrypted,
         updatedAt: ideas.updatedAt,
+        workspaceId: ideas.workspaceId,
       })
       .from(ideas)
       .where(
@@ -67,6 +69,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: row.isEncrypted ? 'Encrypted idea' : row.title || 'Untitled idea',
         snippet: row.isEncrypted ? 'Unlock in a Kylrix app to read this idea.' : snippetOf(row.content, data.query),
         updatedAt: row.updatedAt,
+        workspaceId: row.workspaceId,
       })
     }
 
@@ -77,6 +80,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         description: goals.description,
         status: goals.status,
         updatedAt: goals.updatedAt,
+        workspaceId: goals.workspaceId,
       })
       .from(goals)
       .where(
@@ -96,6 +100,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: row.title || 'Untitled goal',
         snippet: row.status ? `Status: ${row.status.replace('_', ' ')}` : snippetOf(row.description, data.query),
         updatedAt: row.updatedAt,
+        workspaceId: row.workspaceId,
       })
     }
 
@@ -106,6 +111,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         description: events.description,
         startTime: events.startTime,
         updatedAt: events.updatedAt,
+        workspaceId: events.workspaceId,
       })
       .from(events)
       .where(
@@ -126,6 +132,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: row.title || 'Untitled event',
         snippet: snippetOf(row.description, data.query) || `Starts ${row.startTime}`,
         updatedAt: row.updatedAt,
+        workspaceId: row.workspaceId,
       })
     }
 
@@ -135,6 +142,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: forms.title,
         description: forms.description,
         updatedAt: forms.updatedAt,
+        workspaceId: forms.workspaceId,
       })
       .from(forms)
       .where(
@@ -154,6 +162,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: row.title || 'Untitled form',
         snippet: snippetOf(row.description, data.query),
         updatedAt: row.updatedAt,
+        workspaceId: row.workspaceId,
       })
     }
 
