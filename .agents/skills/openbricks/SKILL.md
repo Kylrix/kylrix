@@ -64,3 +64,15 @@ The right rail is a **stack of surfaces with memory**, not a single replaceable 
 - **`sx` colors go through translation**: `lib/theme/tokens.ts` `resolveSxColor` maps exact surface/text/border hexes and white `rgba()` to `var(--ob-*)`, plus a shorthand pass for `border: '1px solid #161412'`. Unknown brand accents pass through untouched; white text on brand accent fills is forced back to `var(--ob-on-primary)`.
 - **Brand fills keep white labels**: solid indigo/emerald/amber/red/pink fills (and the indigo→pink gradient CTAs) re-assert white text in light mode. Never let the light text inversion put dark ink on a saturated fill.
 - **Prefer tokens in new code**: use `var(--ob-surface|surface-raised|panel|border|text|text-muted|link|warning)` or the semantic Tailwind aliases instead of new hex literals, so both themes stay correct without adapter rules.
+
+## 8. True Sidebars vs Drawers (STRICT)
+A **sidebar** is layout: it occupies space beside the page and the page narrows to make room. A **drawer/overlay** is a modal: it floats above the page behind a scrim and blocks interaction. Do not call something a sidebar if all it does is slide over content.
+
+- **Push, don't cover (desktop)**: when the side sheet is open, reserve its width in the page layout (`margin-right` on the content frame equal to the panel width) and animate that margin with the same 300ms `cubic-bezier(0.16, 1, 0.3, 1)` curve as the panel's `translate-x`. Panel and content must move as one surface.
+- **No scrim, no scroll lock on desktop**: a real sidebar leaves the page readable, scrollable, and clickable. The dimming backdrop and `body { overflow: hidden }` belong only to the mobile fullscreen sheet. Desktop content interaction is the proof that it is a sidebar and not a modal.
+- **Sit below app chrome**: anchor the panel at `top: <topbar height>` (Kylrix: 88px in TanStack, 57px in Next) so the topbar stays visible and usable. A panel that starts at `top: 0` and covers the topbar is a modal.
+- **Panel anatomy is three fixed bands**: pinned header (title/back/close) + scrollable body (`flex-1 min-h-0 overflow-y-auto`) + pinned footer (legal, actions). Never one `p-6` scroll surface where header and footer scroll away with the form.
+- **Geometry**: desktop `w-[480px]`, `lg:w-[520px]`; square corners; 1px seam (`border-l` white-alpha or `#1C1A18`); deep directional shadow (`-12px 0 48px rgba(0,0,0,.55)`); `bg-[#161412]` shell. Mobile: fullscreen `inset-0`, `100dvh`, square, blocking.
+- **Lifecycle**: keep the panel mounted through the exit transition (unmount ~300ms after `isOpen` flips false), slide with `translate-x-full`, and lock scroll only while the mobile sheet is open. `if (!isOpen) return null` kills the exit animation and reads as a pop-in dialog.
+- **Examples**: the login rail, note/idea detail panels, and workspace copilot must all behave this way; the only overlay-style side surface is a nested editor that intentionally floats above the owning panel (section 5).
+

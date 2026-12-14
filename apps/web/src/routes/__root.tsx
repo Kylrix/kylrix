@@ -4,7 +4,7 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import appCss from '../styles.css?url'
 import { LoginDrawer } from '../components/auth/LoginDrawer'
-import { LoginDrawerProvider } from '../components/auth/LoginDrawerProvider'
+import { LoginDrawerProvider, useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -141,6 +141,21 @@ function RootErrorPage({ error, reset }: { error: unknown; reset: () => void }) 
   )
 }
 
+// A real side sheet reserves its width in the layout on desktop, so the page
+// narrows instead of being covered. Mobile stays fullscreen and blocking.
+function RootFrame({ children }: { children: React.ReactNode }) {
+  const { isOpen } = useLoginDrawer()
+  return (
+    <div
+      className={`min-h-dvh transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
+        isOpen ? 'sm:mr-[480px] lg:mr-[520px]' : 'sm:mr-0'
+      }`}
+    >
+      {children}
+    </div>
+  )
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -150,7 +165,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <LoginDrawerProvider>
-          {children}
+          <RootFrame>{children}</RootFrame>
           <LoginDrawer />
         </LoginDrawerProvider>
         <TanStackDevtools

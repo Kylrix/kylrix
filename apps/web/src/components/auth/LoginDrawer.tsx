@@ -14,8 +14,16 @@ export function LoginDrawer() {
   useEffect(() => {
     if (!isOpen) return
     setMounted(true)
-    document.body.style.overflow = 'hidden'
+    // Desktop pushes content instead of blocking it; only the mobile
+    // fullscreen sheet owns the scroll.
+    const media = window.matchMedia('(min-width: 640px)')
+    const syncOverflow = () => {
+      document.body.style.overflow = media.matches ? '' : 'hidden'
+    }
+    syncOverflow()
+    media.addEventListener('change', syncOverflow)
     return () => {
+      media.removeEventListener('change', syncOverflow)
       document.body.style.overflow = ''
     }
   }, [isOpen])
@@ -51,7 +59,7 @@ export function LoginDrawer() {
       <div
         onClick={close}
         aria-hidden
-        className={`fixed inset-0 z-[1298] bg-black/20 transition-opacity duration-300 ${
+        className={`fixed inset-0 z-[1298] bg-black/60 transition-opacity duration-300 sm:hidden ${
           isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       />
