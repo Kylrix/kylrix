@@ -1,4 +1,7 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+// Namespace import (not named) so Vite's browser-external shim is only touched
+// when one of these functions actually runs on the server. Named imports are
+// rewritten to top-level property reads and abort client hydration.
+import * as nodeCrypto from 'node:crypto'
 
 function signingSecret(): string {
   // KYLRIX_MEK is deliberately excluded: rotating the seal root must not
@@ -17,7 +20,7 @@ function signingSecret(): string {
 }
 
 export function computeSubscriptionSig(userId: string, tier: string, expiresAtIso: string): string {
-  return createHmac('sha256', signingSecret()).update(`${userId}:${tier}:${expiresAtIso}`).digest('hex')
+  return nodeCrypto.createHmac('sha256', signingSecret()).update(`${userId}:${tier}:${expiresAtIso}`).digest('hex')
 }
 
 export function verifySubscriptionSig(
@@ -28,9 +31,9 @@ export function verifySubscriptionSig(
 ): boolean {
   if (!sig) return false
   const expected = computeSubscriptionSig(userId, tier, expiresAtIso)
-  const sigHash = createHash('sha256').update(sig).digest()
-  const expectedHash = createHash('sha256').update(expected).digest()
-  return timingSafeEqual(sigHash, expectedHash)
+  const sigHash = nodeCrypto.createHash('sha256').update(sig).digest()
+  const expectedHash = nodeCrypto.createHash('sha256').update(expected).digest()
+  return nodeCrypto.timingSafeEqual(sigHash, expectedHash)
 }
 
 /**
