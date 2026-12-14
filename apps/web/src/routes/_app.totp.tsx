@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck } from 'lucide-react'
+import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
@@ -15,12 +15,17 @@ import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
-  encodeDekFragment,
   looksEncrypted,
   TOTP_FIELDS,
   unsealFields,
-  unwrapDekBase64,
 } from '../lib/vault-crypto'
+import {
+  buildTotpShareLink,
+  buildTotpTempShareUrl,
+  mergeMetadataJson,
+  readWrappedDek,
+  sealedTotpFieldPatch,
+} from '../lib/vault-share'
 import { generateTotp, secondsRemaining } from '../lib/totp'
 import { writeCache } from '../lib/offline/store'
 import {
@@ -31,8 +36,8 @@ import {
 } from '../lib/offline/totp-store'
 import type { LocalTotpItem } from '../lib/offline/totp-store'
 import { getCurrentSession } from '../server/session'
-import type { TotpSecretRow, VaultKeychainEntry } from '../server/vault'
-import { getTotpSecrets, getVaultKeychain } from '../server/vault'
+import type { TotpSecretRow } from '../server/vault'
+import { getTotpSecrets, getVaultKeychain, setTotpSecretPublic } from '../server/vault'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { mergeLocalRows } from '../lib/local-first/merge'
@@ -58,6 +63,7 @@ export const Route = createFileRoute('/_app/totp')({
 type TotpView = TotpSecretRow & {
   localOnly?: boolean
   pendingKind?: 'create' | 'update' | 'delete'
+  pendingMetadata?: string | null
 }
 
 function TotpCard({
@@ -67,6 +73,7 @@ function TotpCard({
   onOpen,
   onToggleShare,
   onCopyLink,
+  onTempLink,
   onDelete,
 }: {
   item: TotpView
@@ -74,7 +81,8 @@ function TotpCard({
   now: number
   onOpen: () => void
   onToggleShare: () => Promise<boolean>
-  onCopyLink: () => Promise<void>
+  onCopyLink: () => Promise<boolean>
+  onTempLink: () => Promise<boolean>
   onDelete: () => void | Promise<void>
 }) {
   const { openMenu } = useContextMenu()
@@ -85,7 +93,8 @@ function TotpCard({
   const [faviconFailed, setFaviconFailed] = useState(false)
 
   const secret = fields?.secretKey ?? null
-  const readable = Boolean(secret) && secret !== item.encryptedSecret
+  const readable =
+    Boolean(secret) && (secret !== item.encryptedSecret || !looksEncrypted(item.encryptedSecret))
   const code = readable
     ? generateTotp(secret, {
         step: item.period,
@@ -152,11 +161,30 @@ function TotpCard({
   const copyLink = async () => {
     setShareError(null)
     try {
-      await onCopyLink()
-      setShareCopied(true)
-      window.setTimeout(() => setShareCopied(false), 1600)
+      const didCopy = await onCopyLink()
+      if (didCopy) {
+        setShareCopied(true)
+        window.setTimeout(() => setShareCopied(false), 1600)
+      }
     } catch (caught) {
       setShareError(caught instanceof Error ? caught.message : 'Could not copy link')
+    }
+  }
+
+  const tempLink = async () => {
+    if (shareBusy) return
+    setShareBusy(true)
+    setShareError(null)
+    try {
+      const didCopy = await onTempLink()
+      if (didCopy) {
+        setShareCopied(true)
+        window.setTimeout(() => setShareCopied(false), 1600)
+      }
+    } catch (caught) {
+      setShareError(caught instanceof Error ? caught.message : 'Could not copy temporary link')
+    } finally {
+      setShareBusy(false)
     }
   }
 
@@ -296,6 +324,16 @@ function TotpCard({
           className="flex items-center gap-0.5"
           onClick={(event) => event.stopPropagation()}
         >
+          <button
+            type="button"
+            onClick={() => void tempLink()}
+            disabled={shareBusy}
+            aria-label="Copy 90 second link"
+            title="Copy a link that works for 90 seconds"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.02] text-white/50 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Timer size={15} />
+          </button>
           <ShareStatusButton
             isPublic={item.isPublic}
             accentColor="#10B981"
@@ -317,11 +355,11 @@ function TotpPage() {
   const { signedIn, keychain, items, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const { openDetail } = useObjectSidebar()
-  const { mek, setMek } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const autoReadyRef = useRef(false)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
   const [creating, setCreating] = useState(false)
-  const cachedKeychain = useCachedRows<VaultKeychainEntry>('vault:keychain')
   const cachedItems = useCachedRows<TotpSecretRow>('vault:totp')
   const { rows: localItems } = useLocalRows<LocalTotpItem>('totp')
 
@@ -330,6 +368,12 @@ function TotpPage() {
     void writeCache('vault:keychain', keychain)
     void writeCache('vault:totp', items)
   }, [offline, signedIn, keychain, items])
+
+  useEffect(() => {
+    if (autoReadyRef.current || !signedIn || offline) return
+    autoReadyRef.current = true
+    if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
+  }, [signedIn, offline, mek, ensureVaultReadyForUse])
 
   useEffect(() => {
     const openComposer = () => setCreating(true)
@@ -351,7 +395,11 @@ function TotpPage() {
       const entries = await Promise.all(
         allItems.map(async (item) => {
           const fields = await unsealFields(
-            { ...item, secretKey: item.encryptedSecret },
+            {
+              ...item,
+              secretKey: item.encryptedSecret,
+              dek: readWrappedDek(item) ?? item.dek,
+            },
             TOTP_FIELDS,
             mek,
           )
@@ -391,34 +439,117 @@ function TotpPage() {
     }
   }
 
-  const chain = offline ? cachedKeychain : keychain
+  const updateShareState = async (
+    item: TotpView,
+    nextPublic: boolean,
+    copyLink: boolean,
+  ): Promise<boolean> => {
+    if (!mek) {
+      requestSudo({ reason: 'Unlock your vault to share this authenticator' })
+      return false
+    }
+    const baseMeta = item.pendingMetadata ?? item.metadata
+    let wrappedDek = readWrappedDek(item) ?? item.dek
+    let metadata = baseMeta
+    let linkUrl: string | null = null
+    let sealedPatch: ReturnType<typeof sealedTotpFieldPatch> = {}
 
-  const toggleShare = async (item: TotpView): Promise<boolean> => {
-    if (!mek) throw new Error('Unlock your vault first')
-    const next = !item.isPublic
-    const pending = buildPendingTotpUpdate(item, { isPublic: next, shareChanged: true })
+    if (nextPublic) {
+      const prepared = await buildTotpShareLink(
+        { id: item.id, dek: wrappedDek, metadata: baseMeta },
+        mek,
+      )
+      if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
+      wrappedDek = prepared.wrappedDek ?? wrappedDek
+      metadata =
+        prepared.metadata ??
+        mergeMetadataJson(baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+        })
+      metadata = mergeMetadataJson(metadata, {
+        ...(wrappedDek ? { dek: wrappedDek } : {}),
+        isPublic: true,
+        isGuest: true,
+        isShared: true,
+      })
+      linkUrl = prepared.url
+    } else {
+      metadata = mergeMetadataJson(baseMeta, {
+        isPublic: false,
+        isGuest: false,
+        isShared: false,
+      })
+    }
+
+    if (!(item.localOnly && item.pendingKind === 'create')) {
+      await setTotpSecretPublic({ data: { id: item.id, isPublic: nextPublic } })
+    }
+
+    const pending = buildPendingTotpUpdate(item, {
+      ...sealedPatch,
+      isPublic: nextPublic,
+      isGuest: nextPublic,
+      isShared: nextPublic,
+      dek: wrappedDek,
+      pendingMetadata: metadata,
+      shareChanged: true,
+    })
     await saveLocalTotpItem(pending)
     await enqueuePending('totp', item.id, 'upsert')
     nudgeSync()
-    let copied = false
-    if (next) {
-      const dek = await unwrapDekBase64({ dek: pending.dek }, mek)
-      if (!dek) throw new Error('This authenticator has no unlock key yet')
-      const url = `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`
-      await navigator.clipboard.writeText(url)
-      copied = true
+    if (nextPublic && copyLink && linkUrl) {
+      await navigator.clipboard.writeText(linkUrl)
+      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+      return true
     }
-    return copied
+    window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+    return false
   }
 
+  const toggleShare = (item: TotpView) =>
+    updateShareState(item, !item.isPublic, !item.isPublic)
 
-  const copyTotpLink = async (item: TotpView) => {
-    if (!mek) throw new Error('Unlock your vault first')
-    const dek = await unwrapDekBase64({ dek: item.dek }, mek)
-    if (!dek) throw new Error('This authenticator has no unlock key yet')
-    await navigator.clipboard.writeText(
-      `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`,
-    )
+  const copyTotpLink = (item: TotpView) => updateShareState(item, true, true)
+
+  const copyTempLink = async (
+    item: TotpView,
+    fields: UnsealedVaultItem | undefined,
+  ): Promise<boolean> => {
+    if (!mek) {
+      requestSudo({ reason: 'Unlock your vault to share this authenticator' })
+      return false
+    }
+    const seed = fields?.secretKey
+    if (!seed) throw new Error('Unlock your vault to create a temporary link')
+    const tempUrl = buildTotpTempShareUrl({
+      id: item.id,
+      secretKey: seed,
+      digits: item.digits,
+      period: item.period,
+      algorithm: item.algorithm,
+    })
+    const baseMeta = item.pendingMetadata ?? item.metadata
+    const metadata = mergeMetadataJson(baseMeta, {
+      isPublic: true,
+      isGuest: true,
+      isShared: true,
+    })
+    if (!(item.localOnly && item.pendingKind === 'create')) {
+      await setTotpSecretPublic({ data: { id: item.id, isPublic: true } })
+    }
+    const pending = buildPendingTotpUpdate(item, {
+      isPublic: true,
+      isGuest: true,
+      isShared: true,
+      pendingMetadata: metadata,
+      shareChanged: true,
+    })
+    await saveLocalTotpItem(pending)
+    await enqueuePending('totp', item.id, 'upsert')
+    nudgeSync()
+    await navigator.clipboard.writeText(tempUrl)
+    window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+    return true
   }
 
   const codes = useMemo(
@@ -462,7 +593,7 @@ function TotpPage() {
         </div>
       )}
 
-      {offline && chain.length === 0 && allItems.length === 0 ? (
+      {offline && allItems.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} />}
           title="Authenticators not saved on this device"
@@ -475,50 +606,50 @@ function TotpPage() {
           description="TOTP entries belong to your account and are decrypted only on your devices."
           action={<SignInButton />}
         />
-      ) : allItems.length === 0 ? (
-        <EmptyState
-          icon={<ShieldCheck size={22} />}
-          title="No authenticators yet"
-          description="TOTP entries you add in a Kylrix app will appear here with live codes."
-        />
       ) : (
         <>
           {!unlocked && (
             <div className="mb-4">
-              <VaultUnlock keychain={chain} onUnlock={setMek} />
+              <VaultUnlock reason="Unlock your vault to read your authenticators on this device" />
             </div>
           )}
-          {mek && (
-            <>
-              <button
-                type="button"
-                onClick={() => setCreating(true)}
-                className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-              >
-                <Plus size={15} />
-                Add Smart Code
-              </button>
-              <TotpComposer
-                open={creating}
-                onClose={() => setCreating(false)}
-                offline={offline}
-              />
-            </>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={15} />
+            Add Smart Code
+          </button>
+          <TotpComposer
+            open={creating}
+            onClose={() => setCreating(false)}
+            offline={offline}
+            onSaved={() => setCreating(false)}
+          />
+          {allItems.length === 0 ? (
+            <EmptyState
+              icon={<ShieldCheck size={22} />}
+              title="No authenticators yet"
+              description="Authenticator entries you add will appear here with live codes."
+            />
+          ) : (
+            <ul className="flex max-w-3xl flex-col gap-3.5">
+              {codes.map(({ item, fields }) => (
+                <TotpCard
+                  key={item.id}
+                  item={item}
+                  fields={fields}
+                  now={now}
+                  onOpen={() => openDetail('totp', item.id)}
+                  onToggleShare={() => toggleShare(item)}
+                  onCopyLink={() => copyTotpLink(item)}
+                  onTempLink={() => copyTempLink(item, fields)}
+                  onDelete={() => void removeItem(item.id)}
+                />
+              ))}
+            </ul>
           )}
-          <ul className="flex max-w-3xl flex-col gap-3.5">
-            {codes.map(({ item, fields }) => (
-              <TotpCard
-                key={item.id}
-                item={item}
-                fields={fields}
-                now={now}
-                onOpen={() => openDetail('totp', item.id)}
-                onToggleShare={() => toggleShare(item)}
-                onCopyLink={() => copyTotpLink(item)}
-                onDelete={() => void removeItem(item.id)}
-              />
-            ))}
-          </ul>
         </>
       )}
     </>

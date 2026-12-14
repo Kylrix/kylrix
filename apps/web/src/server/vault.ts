@@ -1,13 +1,23 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { totpSecrets, keychain, vaultItems } from './db/schema'
+import { totpSecrets, keychain, vaultItems, workspaceObjects } from './db/schema'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  looksEncrypted,
+  parseKeyToBytes,
+  sealFields,
+  TOTP_FIELDS,
+  unsealFields,
+  VAULT_ENCRYPTED_FIELDS,
+} from '../lib/vault-crypto'
 
 export type TotpSecretRow = {
   id: string
   createdAt: string
+  account: string
   encryptedSecret: string
   accountName: string | null
   issuer: string | null
@@ -16,7 +26,11 @@ export type TotpSecretRow = {
   algorithm: string
   digits: number
   period: number
+  workspaceId: string | null
+  metadata: string | null
   isPublic?: boolean
+  isGuest?: boolean
+  isShared?: boolean
 }
 
 const LIST_LIMIT = 500
@@ -38,53 +52,6 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<TotpSecretRow[]> => {
-    const userId = await currentUserId()
-    if (!userId) return []
-
-    const rows = await db
-      .select()
-      .from(totpSecrets)
-      .where(eq(totpSecrets.userId, userId))
-      .orderBy(desc(totpSecrets.createdAt))
-      .limit(LIST_LIMIT)
-
-    return rows.map((row) => {
-      const meta = parseMetadata(row.metadata)
-      const digits = Number(meta.digits)
-      const period = Number(meta.period)
-      return {
-        id: row.id,
-        createdAt: row.createdAt,
-        encryptedSecret: row.encryptedSecret,
-        accountName: metadataString(meta, 'accountName'),
-        issuer: metadataString(meta, 'issuer'),
-        url: metadataString(meta, 'url'),
-        dek: metadataString(meta, 'dek'),
-        algorithm:
-          typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
-        digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
-        period: Number.isFinite(period) && period > 0 ? period : 30,
-        isPublic: meta.isPublic === true || meta.isGuest === true,
-      }
-    })
-  },
-)
-
-export type VaultKeychainParams = Record<string, string | number | boolean | null>
-
-export type VaultKeychainEntry = {
-  id: string
-  account: string
-  type: string
-  wrappedKey: string
-  salt: string
-  params: VaultKeychainParams | string | null
-  isArgon: boolean
-  isPending: boolean
-}
-
 function parseMetadata(raw: string | null): Record<string, unknown> {
   if (!raw) return {}
   try {
@@ -103,6 +70,195 @@ function metadataString(meta: Record<string, unknown>, key: string): string | nu
   return typeof value === 'string' && value.trim() ? value : null
 }
 
+function normalizeMetadataInput(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  if (typeof value === 'string') return parseMetadata(value)
+  return {}
+}
+
+function metadataStringify(value: Record<string, unknown>): string {
+  return JSON.stringify(value)
+}
+
+function metadataIsShared(meta: Record<string, unknown>): boolean {
+  return meta.isPublic === true || meta.isGuest === true || meta.isShared === true
+}
+
+async function loadAccessibleVaultRow(
+  userId: string,
+  id: string,
+): Promise<typeof vaultItems.$inferSelect | null> {
+  const rows = await db.select().from(vaultItems).where(eq(vaultItems.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) return null
+  if (row.userId === userId) return row
+  if (row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId))) return row
+  return null
+}
+
+async function loadAccessibleTotpRow(
+  userId: string,
+  id: string,
+): Promise<typeof totpSecrets.$inferSelect | null> {
+  const rows = await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) return null
+  if (row.userId === userId) return row
+  return null
+}
+
+async function attachWorkspaceObject(
+  workspaceId: string,
+  entityKind: 'credential' | 'totp',
+  entityId: string,
+  userId: string,
+): Promise<void> {
+  const existing = await db
+    .select({ id: workspaceObjects.id })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.workspaceId, workspaceId),
+        eq(workspaceObjects.entityKind, entityKind),
+        eq(workspaceObjects.entityId, entityId),
+      ),
+    )
+    .limit(1)
+  if (existing.length > 0) return
+  await db.insert(workspaceObjects).values({
+    id: crypto.randomUUID(),
+    workspaceId,
+    entityKind,
+    entityId,
+    userId,
+    createdAt: new Date().toISOString(),
+  })
+}
+
+export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<TotpSecretRow[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(totpSecrets.userId, userId), inArray(totpSecrets.workspaceId, wsIds))
+        : eq(totpSecrets.userId, userId)
+
+    const rows = await db
+      .select()
+      .from(totpSecrets)
+      .where(scope)
+      .orderBy(desc(totpSecrets.createdAt))
+      .limit(LIST_LIMIT)
+
+    return rows.map((row) => {
+      const meta = parseMetadata(row.metadata)
+      const digits = Number(meta.digits)
+      const period = Number(meta.period)
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        account: row.account || metadataString(meta, 'accountName') || 'Authenticator',
+        encryptedSecret: row.encryptedSecret,
+        accountName: metadataString(meta, 'accountName'),
+        issuer: metadataString(meta, 'issuer'),
+        url: metadataString(meta, 'url'),
+        dek: metadataString(meta, 'dek'),
+        algorithm:
+          typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
+        digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+        period: Number.isFinite(period) && period > 0 ? period : 30,
+        workspaceId: row.workspaceId ?? null,
+        metadata: row.metadata ?? null,
+        isPublic: meta.isPublic === true,
+        isGuest: meta.isGuest === true,
+        isShared: meta.isShared === true,
+      }
+    })
+  },
+)
+
+export type VaultKeychainParams = Record<string, string | number | boolean | null>
+
+export type VaultKeychainEntry = {
+  id: string
+  account: string
+  type: string
+  wrappedKey: string
+  salt: string
+  params: VaultKeychainParams | string | null
+  isArgon: boolean
+  isPending: boolean
+}
+
+function parseKeychainParams(meta: Record<string, unknown>): VaultKeychainParams | string | null {
+  const raw = meta.params !== undefined ? meta.params : meta
+  if (typeof raw === 'string') {
+    const parsed = parseMetadata(raw)
+    return Object.keys(parsed).length > 0 ? (parsed as VaultKeychainParams) : raw
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const entries = Object.entries(raw as Record<string, unknown>).filter(([, value]) => {
+      return (
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean' ||
+        value === null
+      )
+    })
+    if (entries.length > 0) return Object.fromEntries(entries) as VaultKeychainParams
+  }
+  return null
+}
+
+function paramsIndicateArgon(params: VaultKeychainParams | string | null): boolean {
+  if (!params) return false
+  if (typeof params === 'string') {
+    return /argon/i.test(params)
+  }
+  const algo = typeof params.algo === 'string' ? params.algo : typeof params.algorithm === 'string' ? params.algorithm : ''
+  if (/argon/i.test(algo)) return true
+  if (typeof params.memory === 'number' || typeof params.memoryCost === 'number') return true
+  return false
+}
+
+function paramsIndicatePbkdf2(params: VaultKeychainParams | string | null): boolean {
+  if (!params) return false
+  if (typeof params === 'string') return /pbkdf2/i.test(params)
+  const algo = typeof params.algo === 'string' ? params.algo : typeof params.algorithm === 'string' ? params.algorithm : ''
+  return /pbkdf2/i.test(algo)
+}
+
+function saltByteLength(salt: string): number {
+  const trimmed = salt.trim()
+  if (/^[0-9a-fA-F]{32,64}$/.test(trimmed)) return Math.floor(trimmed.length / 2)
+  try {
+    const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/')
+    const binary = atob(normalized + '='.repeat((4 - (normalized.length % 4)) % 4))
+    return binary.length
+  } catch {
+    return trimmed.length
+  }
+}
+
+function keychainIsArgon(
+  type: string,
+  salt: string,
+  params: VaultKeychainParams | string | null,
+  meta: Record<string, unknown>,
+): boolean {
+  if (type !== 'password') return false
+  if (meta.isArgon === true) return true
+  if (meta.isArgon === false && !paramsIndicateArgon(params)) return false
+  if (paramsIndicateArgon(params)) return true
+  if (paramsIndicatePbkdf2(params)) return false
+  return saltByteLength(salt) === 32
+}
+
 export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
   async (): Promise<VaultKeychainEntry[]> => {
     const userId = await currentUserId()
@@ -117,14 +273,7 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
     return rows.map((row) => {
       const meta = parseMetadata(row.metadata)
       const salt = row.nonce ?? (typeof meta.salt === 'string' ? meta.salt : '')
-      const params = (meta.params ?? null) as VaultKeychainParams | string | null
-      const paramsIsArgon =
-        typeof params === 'string'
-          ? params.includes('Argon2id')
-          : Boolean(params && typeof params === 'object' && 'algo' in params && (params as { algo?: unknown }).algo === 'Argon2id')
-      const isArgon =
-        row.type === 'password' &&
-        (salt.length === 32 || salt.length === 44 || paramsIsArgon || meta.isArgon === true)
+      const params = parseKeychainParams(meta)
       return {
         id: row.id,
         account: row.account,
@@ -132,7 +281,7 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
         wrappedKey: row.encryptedPayload,
         salt,
         params,
-        isArgon,
+        isArgon: keychainIsArgon(row.type, salt, params, meta),
         isPending: meta.isPending === true,
       }
     })
@@ -158,7 +307,41 @@ export type VaultSecretRow = {
   cardCVV: string | null
   cardPIN: string | null
   dek: string | null
+  metadata: string | null
   isPublic?: boolean
+  isGuest?: boolean
+  isShared?: boolean
+}
+
+function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
+  const meta = parseMetadata(row.metadata)
+  const isV2 = Number(row.storageVersion) >= 2
+  return {
+    id: row.id,
+    type: row.type,
+    itemType: readItemType(row.metadata, row.type),
+    storageVersion: isV2 ? 2 : 1,
+    workspaceId: row.workspaceId ?? null,
+    updatedAt: row.updatedAt,
+    name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
+    username: (isV2 ? row.username : metadataString(meta, 'username')) ?? null,
+    password:
+      (isV2 ? row.password : metadataString(meta, 'password')) ?? row.encryptedData ?? null,
+    url: (isV2 ? row.url : metadataString(meta, 'url')) ?? null,
+    notes: (isV2 ? row.notes : metadataString(meta, 'notes')) ?? null,
+    customFields: (isV2 ? row.customFields : metadataString(meta, 'customFields')) ?? null,
+    cardNumber: (isV2 ? row.cardNumber : metadataString(meta, 'cardNumber')) ?? null,
+    cardholderName:
+      (isV2 ? row.cardholderName : metadataString(meta, 'cardholderName')) ?? null,
+    cardExpiry: (isV2 ? row.cardExpiry : metadataString(meta, 'cardExpiry')) ?? null,
+    cardCVV: (isV2 ? row.cardCVV : metadataString(meta, 'cardCVV')) ?? null,
+    cardPIN: (isV2 ? row.cardPIN : metadataString(meta, 'cardPIN')) ?? null,
+    dek: metadataString(meta, 'dek'),
+    metadata: row.metadata ?? null,
+    isPublic: meta.isPublic === true,
+    isGuest: meta.isGuest === true,
+    isShared: meta.isShared === true,
+  }
 }
 
 export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
@@ -166,37 +349,20 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
+        : eq(vaultItems.userId, userId)
+
     const rows = await db
       .select()
       .from(vaultItems)
-      .where(and(eq(vaultItems.userId, userId), eq(vaultItems.isTrashed, false)))
+      .where(and(eq(vaultItems.isTrashed, false), scope))
       .orderBy(desc(vaultItems.updatedAt))
       .limit(LIST_LIMIT)
 
-    return rows.map((row) => {
-      const meta = parseMetadata(row.metadata)
-      return {
-        id: row.id,
-        type: row.type,
-        itemType: readItemType(row.metadata, row.type),
-        storageVersion: Number(row.storageVersion) >= 2 ? 2 : 1,
-        workspaceId: row.workspaceId,
-        updatedAt: row.updatedAt,
-        name: row.title || metadataString(meta, 'name') || '',
-        username: row.username ?? metadataString(meta, 'username'),
-        password: row.password ?? row.encryptedData ?? metadataString(meta, 'password'),
-        url: row.url ?? metadataString(meta, 'url'),
-        notes: row.notes ?? metadataString(meta, 'notes'),
-        customFields: row.customFields ?? metadataString(meta, 'customFields'),
-        cardNumber: row.cardNumber ?? metadataString(meta, 'cardNumber'),
-        cardholderName: row.cardholderName ?? metadataString(meta, 'cardholderName'),
-        cardExpiry: row.cardExpiry ?? metadataString(meta, 'cardExpiry'),
-        cardCVV: row.cardCVV ?? metadataString(meta, 'cardCVV'),
-        cardPIN: row.cardPIN ?? metadataString(meta, 'cardPIN'),
-        dek: metadataString(meta, 'dek'),
-        isPublic: meta.isPublic === true || meta.isGuest === true,
-      }
-    })
+    return rows.map(vaultRowToSecret)
   },
 )
 
@@ -213,97 +379,166 @@ const VAULT_FIELD_KEYS = [
   'cardPIN',
 ] as const
 
+type VaultFieldKey = (typeof VAULT_FIELD_KEYS)[number]
+
+const VAULT_LEGACY_METADATA_KEYS = ['name', ...VAULT_FIELD_KEYS] as const
+
+function stripLegacyVaultMetadata(meta: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...meta }
+  for (const key of VAULT_LEGACY_METADATA_KEYS) delete next[key]
+  return next
+}
+
+function normalizeVaultFields(
+  input: Record<string, unknown> | undefined,
+): Partial<Record<VaultFieldKey, string | null>> {
+  const fields: Partial<Record<VaultFieldKey, string | null>> = {}
+  if (!input) return fields
+  for (const key of VAULT_FIELD_KEYS) {
+    if (!(key in input)) continue
+    const value = input[key]
+    if (value === null) fields[key] = null
+    else if (typeof value === 'string') fields[key] = value
+    else if (value !== undefined) fields[key] = String(value)
+  }
+  return fields
+}
+
+function normalizeOptionalWorkspaceId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null) return null
+  const trimmed = String(value).trim()
+  return trimmed ? trimmed.slice(0, 100) : null
+}
+
 export const createVaultSecret = createServerFn({ method: 'POST' })
   .validator(
     (input: {
       id?: string
-      type: string
+      type?: string
       title: string
-      metadata?: string | null
+      metadata?: string | Record<string, unknown> | null
       fields?: Record<string, string | null>
-    }) => {
-      const fields: Partial<Record<(typeof VAULT_FIELD_KEYS)[number], string | null>> = {}
-      for (const key of VAULT_FIELD_KEYS) {
-        const value = input.fields?.[key]
-        if (typeof value === 'string' && value.length > 0) fields[key] = value
-      }
-      return {
-        id: input.id ? String(input.id).slice(0, 64) : undefined,
-        type: String(input.type || 'login').slice(0, 40),
-        title: String(input.title).trim().slice(0, 200),
-        metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
-        fields,
-      }
-    },
+      workspaceId?: string | null
+    }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
+      type: input.type !== undefined ? String(input.type || 'login').slice(0, 40) : undefined,
+      title: String(input.title).trim().slice(0, 200),
+      metadata:
+        input.metadata !== undefined && input.metadata !== null
+          ? metadataStringify(normalizeMetadataInput(input.metadata))
+          : null,
+      fields: normalizeVaultFields(input.fields),
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
+    }),
   )
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to save a vault item')
     if (!data.title) throw new Error('Give the item a name')
 
+    const workspaceId = data.workspaceId
+    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new Error('You cannot write to this workspace')
+    }
+
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
 
     if (data.id) {
       const existingRows = await db
-        .select({ userId: vaultItems.userId })
+        .select()
         .from(vaultItems)
         .where(eq(vaultItems.id, data.id))
         .limit(1)
       const existing = existingRows.at(0)
       if (existing && existing.userId !== userId) {
-        throw new Error('Vault item not found')
+        const writable =
+          existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false
+        if (!writable) throw new Error('Vault item not found')
       }
       if (existing) {
-        await db
-          .update(vaultItems)
-          .set({
-            title: data.title,
-            type: data.type,
-            metadata: data.metadata,
-            encryptedData: data.fields.password ?? null,
-            username: data.fields.username ?? null,
-            password: data.fields.password ?? null,
-            url: data.fields.url ?? null,
-            notes: data.fields.notes ?? null,
-            customFields: data.fields.customFields ?? null,
-            cardNumber: data.fields.cardNumber ?? null,
-            cardholderName: data.fields.cardholderName ?? null,
-            cardExpiry: data.fields.cardExpiry ?? null,
-            cardCVV: data.fields.cardCVV ?? null,
-            cardPIN: data.fields.cardPIN ?? null,
-            updatedAt: now,
-          })
-          .where(eq(vaultItems.id, id))
+        const previousMeta = parseMetadata(existing.metadata)
+        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
+        let mergedMeta = { ...previousMeta, ...incomingMeta }
+        if (data.workspaceId !== undefined && data.workspaceId !== null) {
+          mergedMeta.isWorkspace = true
+        }
+        const wasV2 = Number(existing.storageVersion) >= 2
+        const effective = wasV2 ? null : vaultRowToSecret(existing)
+        mergedMeta = stripLegacyVaultMetadata(mergedMeta)
+        const patch: Record<string, unknown> = {
+          title: data.title || effective?.name || existing.title,
+          type: data.type ?? existing.type,
+          metadata: metadataStringify(mergedMeta),
+          storageVersion: 2,
+          updatedAt: now,
+        }
+        let nextPassword: string | null | undefined
+        for (const key of VAULT_FIELD_KEYS) {
+          if (data.fields[key] !== undefined) {
+            patch[key] = data.fields[key]
+          } else if (effective) {
+            patch[key] = effective[key] ?? null
+          }
+          if (key === 'password') {
+            nextPassword =
+              data.fields[key] !== undefined ? data.fields[key] : (effective?.password ?? null)
+          }
+        }
+        if (nextPassword !== undefined) patch.encryptedData = nextPassword
+        if (data.workspaceId !== undefined) {
+          patch.workspaceId = data.workspaceId
+          patch.isWorkspace = Boolean(data.workspaceId)
+        }
+        if (data.workspaceId) {
+          await db
+            .update(vaultItems)
+            .set(patch)
+            .where(eq(vaultItems.id, id))
+          await attachWorkspaceObject(data.workspaceId, 'credential', id, userId)
+        } else {
+          await db
+            .update(vaultItems)
+            .set(patch)
+            .where(eq(vaultItems.id, id))
+        }
         return { id }
       }
     }
 
+    const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
+    if (workspaceId) incomingMeta.isWorkspace = true
+    const rowFields = data.fields
     await db.insert(vaultItems).values({
       id,
       userId,
       title: data.title,
-      type: data.type,
-      encryptedData: data.fields.password ?? null,
+      type: data.type ?? 'login',
+      encryptedData: rowFields.password ?? null,
       iv: null,
-      metadata: data.metadata,
-      username: data.fields.username ?? null,
-      password: data.fields.password ?? null,
-      url: data.fields.url ?? null,
-      notes: data.fields.notes ?? null,
-      customFields: data.fields.customFields ?? null,
-      cardNumber: data.fields.cardNumber ?? null,
-      cardholderName: data.fields.cardholderName ?? null,
-      cardExpiry: data.fields.cardExpiry ?? null,
-      cardCVV: data.fields.cardCVV ?? null,
-      cardPIN: data.fields.cardPIN ?? null,
+      metadata: Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
+      username: rowFields.username ?? null,
+      password: rowFields.password ?? null,
+      url: rowFields.url ?? null,
+      notes: rowFields.notes ?? null,
+      customFields: rowFields.customFields ?? null,
+      cardNumber: rowFields.cardNumber ?? null,
+      cardholderName: rowFields.cardholderName ?? null,
+      cardExpiry: rowFields.cardExpiry ?? null,
+      cardCVV: rowFields.cardCVV ?? null,
+      cardPIN: rowFields.cardPIN ?? null,
       isTrashed: false,
-      isWorkspace: false,
-      workspaceId: null,
+      isWorkspace: Boolean(workspaceId),
+      workspaceId: workspaceId ?? null,
       storageVersion: 2,
       createdAt: now,
       updatedAt: now,
     })
+
+    if (workspaceId) {
+      await attachWorkspaceObject(workspaceId, 'credential', id, userId)
+    }
 
     return { id }
   })
@@ -313,40 +548,91 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     (input: {
       id: string
       title?: string
+      type?: string
+      metadata?: string | Record<string, unknown> | null
       fields?: Record<string, string | null>
-    }) => {
-      const fields: Partial<Record<(typeof VAULT_FIELD_KEYS)[number], string | null>> = {}
-      for (const key of VAULT_FIELD_KEYS) {
-        const value = input.fields?.[key]
-        if (value === null || typeof value === 'string') fields[key] = value
-      }
-      return {
-        id: String(input.id),
-        title: input.title ? String(input.title).trim().slice(0, 200) : null,
-        fields,
-      }
-    },
+      workspaceId?: string | null
+    }) => ({
+      id: String(input.id),
+      title:
+        input.title !== undefined && String(input.title).trim()
+          ? String(input.title).trim().slice(0, 200)
+          : undefined,
+      type: input.type !== undefined ? String(input.type || 'login').slice(0, 40) : undefined,
+      metadata:
+        input.metadata !== undefined && input.metadata !== null
+          ? metadataStringify(normalizeMetadataInput(input.metadata))
+          : null,
+      fields: normalizeVaultFields(input.fields),
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
+    }),
   )
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a vault item')
 
-    const rows = await db
-      .select({ id: vaultItems.id })
-      .from(vaultItems)
-      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
-      .limit(1)
-    if (rows.length === 0) throw new Error('Vault item not found')
+    const row = await loadAccessibleVaultRow(userId, data.id)
+    if (!row) throw new Error('Vault item not found')
+
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You cannot write to this workspace')
+    }
+
+    const previousMeta = parseMetadata(row.metadata)
+    const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
+    let mergedMeta = incomingMeta ? { ...previousMeta, ...incomingMeta } : previousMeta
+    if (data.workspaceId !== undefined && data.workspaceId !== null) {
+      mergedMeta.isWorkspace = true
+    }
+
+    const wasV2 = Number(row.storageVersion) >= 2
+    const hasIncomingFields = Object.keys(data.fields).length > 0
+    const migrateToV2 = !wasV2 && hasIncomingFields
+    const effective = migrateToV2 ? vaultRowToSecret(row) : null
 
     const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
     if (data.title) patch.title = data.title
+    else if (migrateToV2 && effective?.name) patch.title = effective.name
+    if (data.type) patch.type = data.type
+    if (migrateToV2) patch.storageVersion = 2
+
+    let nextPassword: string | null | undefined
     for (const key of VAULT_FIELD_KEYS) {
-      const value = data.fields[key]
-      if (value !== undefined) patch[key] = value
+      if (data.fields[key] !== undefined) {
+        patch[key] = data.fields[key]
+      } else if (effective) {
+        patch[key] = effective[key] ?? null
+      }
+      if (key === 'password') {
+        nextPassword =
+          data.fields[key] !== undefined
+            ? data.fields[key]
+            : effective
+              ? (effective.password ?? null)
+              : undefined
+      }
     }
-    if (data.fields.password !== undefined) patch.encryptedData = data.fields.password
+    if (data.fields.password !== undefined) {
+      patch.encryptedData = data.fields.password
+    } else if (migrateToV2) {
+      patch.encryptedData = nextPassword ?? null
+    }
+
+    if (wasV2 || migrateToV2) {
+      mergedMeta = stripLegacyVaultMetadata(mergedMeta)
+    }
+    if (incomingMeta || migrateToV2) {
+      patch.metadata = metadataStringify(mergedMeta)
+    }
+    if (data.workspaceId !== undefined) {
+      patch.workspaceId = data.workspaceId
+      patch.isWorkspace = Boolean(data.workspaceId)
+    }
 
     await db.update(vaultItems).set(patch).where(eq(vaultItems.id, data.id))
+    if (data.workspaceId) {
+      await attachWorkspaceObject(data.workspaceId, 'credential', data.id, userId)
+    }
     return { id: data.id }
   })
 
@@ -356,22 +642,25 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a vault item')
 
+    const row = await loadAccessibleVaultRow(userId, data.id)
+    if (!row) throw new Error('Vault item not found')
+
     await db
       .update(vaultItems)
       .set({ isTrashed: true, updatedAt: new Date().toISOString() })
-      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
+      .where(eq(vaultItems.id, data.id))
 
     return { id: data.id }
   })
 
 function mergeShareFlags(metadata: string | null, isPublic: boolean): string {
   const meta = parseMetadata(metadata)
-  return JSON.stringify({ ...meta, isPublic, isGuest: isPublic })
-}
-
-function isSharedMetadata(metadata: string | null): boolean {
-  const meta = parseMetadata(metadata)
-  return meta.isPublic === true || meta.isGuest === true
+  return JSON.stringify({
+    ...meta,
+    isPublic,
+    isGuest: isPublic,
+    isShared: isPublic,
+  })
 }
 
 export const setVaultSecretPublic = createServerFn({ method: 'POST' })
@@ -383,12 +672,7 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a vault item')
 
-    const rows = await db
-      .select({ id: vaultItems.id, metadata: vaultItems.metadata })
-      .from(vaultItems)
-      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.userId, userId)))
-      .limit(1)
-    const row = rows.at(0)
+    const row = await loadAccessibleVaultRow(userId, data.id)
     if (!row) throw new Error('Vault item not found')
 
     await db
@@ -428,25 +712,32 @@ export const getPublicVaultSecret = createServerFn({ method: 'GET' })
       .where(and(eq(vaultItems.id, data.id), eq(vaultItems.isTrashed, false)))
       .limit(1)
     const row = rows.at(0)
-    if (!row || !isSharedMetadata(row.metadata)) return null
+    if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null
 
+    const meta = parseMetadata(row.metadata)
+    const isV2 = Number(row.storageVersion) >= 2
     return {
       id: row.id,
       itemType: readItemType(row.metadata, row.type),
-      name: row.title || '',
-      username: row.username,
-      password: row.password ?? row.encryptedData,
-      url: row.url,
-      notes: row.notes,
-      customFields: row.customFields,
-      cardNumber: row.cardNumber,
-      cardholderName: row.cardholderName,
-      cardExpiry: row.cardExpiry,
-      cardCVV: row.cardCVV,
-      cardPIN: row.cardPIN,
+      name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
+      username: (isV2 ? row.username : metadataString(meta, 'username')) ?? null,
+      password:
+        (isV2 ? row.password : metadataString(meta, 'password')) ?? row.encryptedData ?? null,
+      url: (isV2 ? row.url : metadataString(meta, 'url')) ?? null,
+      notes: (isV2 ? row.notes : metadataString(meta, 'notes')) ?? null,
+      customFields:
+        (isV2 ? row.customFields : metadataString(meta, 'customFields')) ?? null,
+      cardNumber: (isV2 ? row.cardNumber : metadataString(meta, 'cardNumber')) ?? null,
+      cardholderName:
+        (isV2 ? row.cardholderName : metadataString(meta, 'cardholderName')) ?? null,
+      cardExpiry: (isV2 ? row.cardExpiry : metadataString(meta, 'cardExpiry')) ?? null,
+      cardCVV: (isV2 ? row.cardCVV : metadataString(meta, 'cardCVV')) ?? null,
+      cardPIN: (isV2 ? row.cardPIN : metadataString(meta, 'cardPIN')) ?? null,
       updatedAt: row.updatedAt,
     }
   })
+
+const TOTP_SEALED_FIELDS = ['issuer', 'accountName', 'url', 'secretKey'] as const
 
 export const createTotpSecret = createServerFn({ method: 'POST' })
   .validator(
@@ -454,12 +745,17 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       id?: string
       account: string
       encryptedSecret: string
-      metadata?: string | null
+      metadata?: string | Record<string, unknown> | null
+      workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       account: String(input.account).trim().slice(0, 200),
       encryptedSecret: String(input.encryptedSecret),
-      metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
+      metadata:
+        input.metadata !== undefined && input.metadata !== null
+          ? metadataStringify(normalizeMetadataInput(input.metadata))
+          : null,
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {
@@ -468,11 +764,16 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (!data.account) throw new Error('Give the authenticator an account name')
     if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
 
+    const workspaceId = data.workspaceId
+    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new Error('You cannot write to this workspace')
+    }
+
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
     if (data.id) {
       const existingRows = await db
-        .select({ userId: totpSecrets.userId })
+        .select()
         .from(totpSecrets)
         .where(eq(totpSecrets.id, data.id))
         .limit(1)
@@ -481,25 +782,40 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         throw new Error('Authenticator not found')
       }
       if (existing) {
-        await db
-          .update(totpSecrets)
-          .set({
-            account: data.account,
-            encryptedSecret: data.encryptedSecret,
-            metadata: data.metadata,
-          })
-          .where(eq(totpSecrets.id, id))
+        const previousMeta = parseMetadata(existing.metadata)
+        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
+        const mergedMeta = { ...previousMeta, ...incomingMeta }
+        if (data.workspaceId !== undefined && data.workspaceId !== null) {
+          mergedMeta.isWorkspace = true
+        }
+        const patch: Record<string, unknown> = {
+          account: data.account,
+          encryptedSecret: data.encryptedSecret,
+          metadata: metadataStringify(mergedMeta),
+        }
+        if (data.workspaceId !== undefined) patch.workspaceId = data.workspaceId
+        await db.update(totpSecrets).set(patch).where(eq(totpSecrets.id, id))
+        if (data.workspaceId) {
+          await attachWorkspaceObject(data.workspaceId, 'totp', id, userId)
+        }
         return { id }
       }
     }
+    const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
+    if (workspaceId) incomingMeta.isWorkspace = true
     await db.insert(totpSecrets).values({
       id,
       userId,
       account: data.account,
       encryptedSecret: data.encryptedSecret,
-      metadata: data.metadata,
+      metadata:
+        Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
+      workspaceId: workspaceId ?? null,
       createdAt: now,
     })
+    if (workspaceId) {
+      await attachWorkspaceObject(workspaceId, 'totp', id, userId)
+    }
 
     return { id }
   })
@@ -508,47 +824,48 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
   .validator(
     (input: {
       id: string
-      account: string
-      encryptedSecret: string
-      metadata?: string | null
+      account?: string
+      encryptedSecret?: string
+      metadata?: string | Record<string, unknown> | null
+      workspaceId?: string | null
     }) => ({
       id: String(input.id),
-      account: String(input.account).trim().slice(0, 200),
-      encryptedSecret: String(input.encryptedSecret),
-      metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
+      account:
+        input.account !== undefined ? String(input.account).trim().slice(0, 200) : undefined,
+      encryptedSecret:
+        input.encryptedSecret !== undefined ? String(input.encryptedSecret) : undefined,
+      metadata:
+        input.metadata !== undefined && input.metadata !== null
+          ? metadataStringify(normalizeMetadataInput(input.metadata))
+          : null,
+      workspaceId: normalizeOptionalWorkspaceId(input.workspaceId),
     }),
   )
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update an authenticator')
-    if (!data.account) throw new Error('Give the authenticator an account name')
-    if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
 
-    const rows = await db
-      .select({ id: totpSecrets.id, metadata: totpSecrets.metadata })
-      .from(totpSecrets)
-      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
-      .limit(1)
-    const existing = rows.at(0)
+    const existing = await loadAccessibleTotpRow(userId, data.id)
     if (!existing) throw new Error('Authenticator not found')
-
-    const previous = parseMetadata(existing.metadata)
-    const next = parseMetadata(data.metadata)
-    const merged = {
-      ...next,
-      ...(previous.isPublic === true ? { isPublic: true } : {}),
-      ...(previous.isGuest === true ? { isGuest: true } : {}),
+    if (data.account !== undefined && !data.account) {
+      throw new Error('Give the authenticator an account name')
+    }
+    if (data.encryptedSecret !== undefined && !data.encryptedSecret) {
+      throw new Error('Missing encrypted secret')
     }
 
-    await db
-      .update(totpSecrets)
-      .set({
-        account: data.account,
-        encryptedSecret: data.encryptedSecret,
-        metadata: JSON.stringify(merged),
-      })
-      .where(eq(totpSecrets.id, data.id))
+    const previous = parseMetadata(existing.metadata)
+    const incoming = data.metadata ? parseMetadata(data.metadata) : null
+    const merged = incoming ? { ...previous, ...incoming } : previous
 
+    const patch: Record<string, unknown> = {}
+    if (data.account !== undefined) patch.account = data.account
+    if (data.encryptedSecret !== undefined) patch.encryptedSecret = data.encryptedSecret
+    if (incoming) patch.metadata = metadataStringify(merged)
+
+    if (Object.keys(patch).length > 0) {
+      await db.update(totpSecrets).set(patch).where(eq(totpSecrets.id, data.id))
+    }
     return { id: data.id }
   })
 
@@ -558,9 +875,12 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete an authenticator')
 
+    const row = await loadAccessibleTotpRow(userId, data.id)
+    if (!row) throw new Error('Authenticator not found')
+
     await db
       .delete(totpSecrets)
-      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
+      .where(eq(totpSecrets.id, data.id))
 
     return { id: data.id }
   })
@@ -574,12 +894,7 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share an authenticator')
 
-    const rows = await db
-      .select({ id: totpSecrets.id, metadata: totpSecrets.metadata })
-      .from(totpSecrets)
-      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
-      .limit(1)
-    const row = rows.at(0)
+    const row = await loadAccessibleTotpRow(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
 
     await db
@@ -596,6 +911,7 @@ export type PublicTotpSecret = {
   encryptedSecret: string
   issuer: string | null
   accountName: string | null
+  url: string | null
   algorithm: string
   digits: number
   period: number
@@ -610,7 +926,7 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
       .where(eq(totpSecrets.id, data.id))
       .limit(1)
     const row = rows.at(0)
-    if (!row || !isSharedMetadata(row.metadata)) return null
+    if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null
 
     const meta = parseMetadata(row.metadata)
     const digits = Number(meta.digits)
@@ -621,6 +937,7 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
       encryptedSecret: row.encryptedSecret,
       issuer: metadataString(meta, 'issuer'),
       accountName: metadataString(meta, 'accountName'),
+      url: metadataString(meta, 'url'),
       algorithm:
         typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
       digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
@@ -664,3 +981,233 @@ export const createVaultKeychain = createServerFn({ method: 'POST' })
 
     return { ok: true }
   })
+
+export const saveVaultKeychain = createServerFn({ method: 'POST' })
+  .validator((input: { wrappedKey: string; salt: string; params: string }) => ({
+    wrappedKey: String(input.wrappedKey),
+    salt: String(input.salt),
+    params: String(input.params),
+  }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update your vault')
+    if (!data.wrappedKey || !data.salt) throw new Error('Missing key material')
+
+    const targetId = `keychain_${userId}_password`
+    const now = new Date().toISOString()
+    const existing = await db
+      .select({ id: keychain.id })
+      .from(keychain)
+      .where(and(eq(keychain.userId, userId), eq(keychain.type, 'password')))
+      .limit(1)
+    if (existing.length > 0) {
+      await db
+        .update(keychain)
+        .set({
+          account: 'masterpass',
+          encryptedPayload: data.wrappedKey,
+          nonce: data.salt,
+          metadata: data.params,
+          updatedAt: now,
+        })
+        .where(and(eq(keychain.userId, userId), eq(keychain.type, 'password')))
+    } else {
+      await db.insert(keychain).values({
+        id: targetId,
+        userId,
+        account: 'masterpass',
+        type: 'password',
+        encryptedPayload: data.wrappedKey,
+        nonce: data.salt,
+        metadata: data.params,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    return { ok: true }
+  })
+
+function assertUnsealedForReseal(
+  source: Record<string, unknown>,
+  unsealed: Record<string, string | null>,
+  fields: readonly string[],
+): void {
+  for (const field of fields) {
+    const raw = source[field]
+    const value = unsealed[field]
+    if (typeof raw === 'string' && raw.trim() && looksEncrypted(raw) && value === raw) {
+      throw new Error('Could not unlock this item with the current vault key')
+    }
+  }
+}
+
+function decodeMekBase64(value: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try {
+    const bytes = parseKeyToBytes(value.trim())
+    if (bytes.length !== 32) return null
+    return bytes as Uint8Array<ArrayBuffer>
+  } catch {
+    return null
+  }
+}
+
+export const prepareVaultShareDek = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      mek: string
+      fields?: Record<string, string | null>
+    }) => ({
+      id: String(input.id),
+      mek: String(input.mek || ''),
+      fields: normalizeVaultFields(input.fields),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share this item')
+    const mekBytes = decodeMekBase64(data.mek)
+    if (!mekBytes) throw new Error('Unlock your vault to create a share link')
+
+    const row = await loadAccessibleVaultRow(userId, data.id)
+    if (!row) throw new Error('Vault item not found')
+
+    const previousMeta = parseMetadata(row.metadata)
+    const effective = vaultRowToSecret(row)
+    const existingDek = metadataString(previousMeta, 'dek') ?? effective.dek
+    const vaultSource = {
+      name: effective.name,
+      username: effective.username,
+      password: effective.password,
+      url: effective.url,
+      notes: effective.notes,
+      customFields: effective.customFields,
+      cardNumber: effective.cardNumber,
+      cardholderName: effective.cardholderName,
+      cardExpiry: effective.cardExpiry,
+      cardCVV: effective.cardCVV,
+      cardPIN: effective.cardPIN,
+      dek: existingDek,
+    }
+    const existingFields = await unsealFields(vaultSource, VAULT_ENCRYPTED_FIELDS, mekBytes)
+    assertUnsealedForReseal(vaultSource, existingFields, VAULT_ENCRYPTED_FIELDS)
+    const payload: Record<string, string | null | undefined> = { ...existingFields }
+    for (const key of VAULT_ENCRYPTED_FIELDS) {
+      if (data.fields[key] !== undefined) payload[key] = data.fields[key]
+    }
+    const { encryptedFields, wrappedDek } = await sealFields(
+      payload,
+      VAULT_ENCRYPTED_FIELDS,
+      mekBytes,
+      existingDek,
+    )
+    const mergedMeta = stripLegacyVaultMetadata({
+      ...previousMeta,
+      itemType: readItemType(row.metadata, row.type),
+      dek: wrappedDek,
+    })
+    const patch: Record<string, unknown> = {
+      metadata: metadataStringify(mergedMeta),
+      storageVersion: 2,
+      updatedAt: new Date().toISOString(),
+    }
+    patch.title = encryptedFields.name ?? effective.name ?? row.title
+    for (const key of VAULT_FIELD_KEYS) {
+      patch[key] =
+        encryptedFields[key] !== undefined ? encryptedFields[key] : (effective[key] ?? null)
+    }
+    patch.password = encryptedFields.password ?? null
+    patch.encryptedData = encryptedFields.password ?? null
+
+    await db.update(vaultItems).set(patch).where(eq(vaultItems.id, data.id))
+    return {
+      dek: wrappedDek,
+      metadata: metadataStringify(mergedMeta),
+      fields: encryptedFields,
+    }
+  })
+
+export const prepareTotpShareDek = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      mek: string
+      fields?: Record<string, string | null>
+    }) => {
+      const fields: Record<string, string | null> = {}
+      if (input.fields) {
+        for (const key of TOTP_SEALED_FIELDS) {
+          const value = input.fields[key]
+          if (value === null || typeof value === 'string') fields[key] = value
+        }
+      }
+      return {
+        id: String(input.id),
+        mek: String(input.mek || ''),
+        fields,
+      }
+    },
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share this code')
+    const mekBytes = decodeMekBase64(data.mek)
+    if (!mekBytes) throw new Error('Unlock your vault to create a share link')
+
+    const row = await loadAccessibleTotpRow(userId, data.id)
+    if (!row) throw new Error('Authenticator not found')
+
+    const previousMeta = parseMetadata(row.metadata)
+    const existingDek = metadataString(previousMeta, 'dek')
+    const totpSource = {
+      issuer: metadataString(previousMeta, 'issuer'),
+      accountName: metadataString(previousMeta, 'accountName'),
+      url: metadataString(previousMeta, 'url'),
+      secretKey: row.encryptedSecret,
+      dek: existingDek,
+    }
+    const existingFields = await unsealFields(totpSource, TOTP_FIELDS, mekBytes)
+    assertUnsealedForReseal(totpSource, existingFields, TOTP_FIELDS)
+    const payload: Record<string, string | null | undefined> = {
+      issuer: existingFields.issuer,
+      accountName: existingFields.accountName,
+      url: existingFields.url,
+      secretKey: existingFields.secretKey,
+    }
+    for (const key of TOTP_SEALED_FIELDS) {
+      if (data.fields[key] !== undefined) payload[key] = data.fields[key]
+    }
+    const { encryptedFields, wrappedDek } = await sealFields(
+      payload,
+      TOTP_FIELDS,
+      mekBytes,
+      existingDek,
+    )
+    const mergedMeta = {
+      ...previousMeta,
+      issuer: encryptedFields.issuer ?? null,
+      accountName: encryptedFields.accountName ?? null,
+      url: encryptedFields.url ?? null,
+      dek: wrappedDek,
+    }
+    await db
+      .update(totpSecrets)
+      .set({
+        encryptedSecret: encryptedFields.secretKey ?? row.encryptedSecret,
+        metadata: metadataStringify(mergedMeta),
+      })
+      .where(eq(totpSecrets.id, data.id))
+    return {
+      dek: wrappedDek,
+      metadata: metadataStringify(mergedMeta),
+      fields: {
+        issuer: encryptedFields.issuer ?? null,
+        accountName: encryptedFields.accountName ?? null,
+        url: encryptedFields.url ?? null,
+        secretKey: encryptedFields.secretKey ?? null,
+      },
+    }
+  })
+
+export type { VaultFieldKey }

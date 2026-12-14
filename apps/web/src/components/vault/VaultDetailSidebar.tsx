@@ -8,8 +8,10 @@ import {
   GlobeLock,
   Lock,
   Pencil,
+  Plus,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
@@ -33,16 +35,20 @@ import {
   saveLocalVaultItem,
 } from '../../lib/offline/vault-store'
 import {
-  encodeDekFragment,
   sealFields,
   unsealVaultRow,
-  unwrapDekBase64,
   VAULT_ENCRYPTED_FIELDS,
 } from '../../lib/vault-crypto'
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
 import { customFieldPairs, vaultTypeLabel } from '../../lib/vault-display'
-import { getVaultKeychain, getVaultSecrets } from '../../server/vault'
-import type { VaultKeychainEntry, VaultSecretRow } from '../../server/vault'
+import {
+  buildCredentialShareLink,
+  mergeMetadataJson,
+  readWrappedDek,
+  sealedVaultFieldPatch,
+} from '../../lib/vault-share'
+import { getVaultSecrets, setVaultSecretPublic } from '../../server/vault'
+import type { VaultSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
@@ -50,7 +56,10 @@ import { SyncStatusDot } from '../common/SyncStatusDot'
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
   pendingKind?: 'create' | 'update' | 'delete'
+  pendingMetadata?: string | null
 }
+
+type DraftCustomField = { id: string; label: string; value: string }
 
 type VaultDraft = {
   name: string
@@ -63,6 +72,7 @@ type VaultDraft = {
   cardExpiry: string
   cardCVV: string
   cardPIN: string
+  customFields: DraftCustomField[]
 }
 
 function FieldRow({
@@ -133,15 +143,19 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
     cardExpiry: fields?.cardExpiry ?? '',
     cardCVV: fields?.cardCVV ?? '',
     cardPIN: fields?.cardPIN ?? '',
+    customFields: customFieldPairs(fields?.customFields).map((pair) => ({
+      id: crypto.randomUUID(),
+      label: pair.label,
+      value: pair.value,
+    })),
   }
 }
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const { mek, setMek } = useVaultSession()
+  const { mek, ensureVaultReadyForUse } = useVaultSession()
   const [row, setRow] = useState<VaultView | null>(null)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
   const [loading, setLoading] = useState(true)
-  const [keychain, setKeychain] = useState<VaultKeychainEntry[]>([])
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<VaultDraft>(() => draftFrom(null))
   const [busy, setBusy] = useState(false)
@@ -151,8 +165,11 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    void ensureVaultReadyForUse().catch(() => undefined)
+  }, [ensureVaultReadyForUse])
+
+  useEffect(() => {
     const state = { cancelled: false }
-    const isCancelled = () => state.cancelled
     void (async () => {
       let local: VaultView | null = null
       try {
@@ -161,8 +178,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       } catch {
         local = null
       }
-      if (isCancelled()) return
+      if (state.cancelled) return
       if (local?.pendingKind === 'delete') {
+        setRow(null)
         setLoading(false)
         return
       }
@@ -175,50 +193,45 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           remote = null
         }
       }
-      if (isCancelled()) return
+      if (state.cancelled) return
       let next: VaultView | null = local ?? remote
       if (!next) {
         const cached = await readCache<VaultSecretRow>('vault:secrets').catch(() => [])
         next = cached.find((item) => item.id === id) ?? null
       }
-      if (isCancelled()) return
+      if (state.cancelled) return
       setRow(next)
-      if (next && mek) {
-        try {
-          const unsealed = await unsealVaultRow({ ...next }, mek)
-          if (isCancelled()) return
-          setFields(unsealed)
-        } catch {
-          if (isCancelled()) return
-          setFields(null)
-        }
-      } else {
-        setFields(null)
-      }
-      if (isCancelled()) return
       setLoading(false)
     })()
     return () => {
       state.cancelled = true
     }
-  }, [id, mek])
+  }, [id])
 
   useEffect(() => {
-    if (mek) return
-    const state = { cancelled: false }
+    if (!row || !mek) {
+      setFields(null)
+      return
+    }
+    let cancelled = false
     void (async () => {
-      let chain: VaultKeychainEntry[] = []
       try {
-        chain = await getVaultKeychain()
+        const unsealed = await unsealVaultRow(
+          {
+            ...row,
+            dek: readWrappedDek(row) ?? row.dek ?? null,
+          },
+          mek,
+        )
+        if (!cancelled) setFields(unsealed)
       } catch {
-        chain = await readCache<VaultKeychainEntry>('vault:keychain').catch(() => [])
+        if (!cancelled) setFields(null)
       }
-      if (!state.cancelled) setKeychain(chain)
     })()
     return () => {
-      state.cancelled = true
+      cancelled = true
     }
-  }, [mek])
+  }, [row, mek])
 
   const startEdit = () => {
     setDraft(draftFrom(fields))
@@ -226,11 +239,39 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setEditing(true)
   }
 
+  const addCustomField = () => {
+    setDraft((current) => ({
+      ...current,
+      customFields: [...current.customFields, { id: crypto.randomUUID(), label: '', value: '' }],
+    }))
+  }
+
+  const updateCustomField = (id: string, patch: Partial<DraftCustomField>) => {
+    setDraft((current) => ({
+      ...current,
+      customFields: current.customFields.map((field) =>
+        field.id === id ? { ...field, ...patch } : field,
+      ),
+    }))
+  }
+
+  const removeCustomField = (id: string) => {
+    setDraft((current) => ({
+      ...current,
+      customFields: current.customFields.filter((field) => field.id !== id),
+    }))
+  }
+
   const save = async () => {
     if (!row || !mek || busy || !draft.name.trim()) return
     setBusy(true)
     setError(null)
     try {
+      const customPayload = draft.customFields
+        .map((field) => ({ label: field.label.trim(), value: field.value }))
+        .filter((field) => field.label || field.value)
+      const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
+      const existingDek = readWrappedDek(row)
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name: draft.name,
@@ -238,7 +279,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           password: draft.password,
           url: draft.url,
           notes: draft.notes,
-          customFields: fields?.customFields ?? '',
+          customFields: customJson,
           cardNumber: draft.cardNumber,
           cardholderName: draft.cardholderName,
           cardExpiry: draft.cardExpiry,
@@ -247,7 +288,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         },
         VAULT_ENCRYPTED_FIELDS,
         mek,
-        row.dek,
+        existingDek,
       )
       const encryptedFieldsPayload = {
         username: encryptedFields.username ?? null,
@@ -262,7 +303,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         cardPIN: encryptedFields.cardPIN ?? null,
       }
       const nextName = encryptedFields.name ?? draft.name.trim()
-      const pendingMetadata = JSON.stringify({
+      const baseMeta = row.pendingMetadata ?? row.metadata
+      const pendingMetadata = mergeMetadataJson(baseMeta, {
         itemType: row.itemType || row.type || 'login',
         dek: wrappedDek,
       })
@@ -282,7 +324,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         password: draft.password,
         url: draft.url,
         notes: draft.notes,
-        customFields: fields?.customFields ?? null,
+        customFields: customJson || null,
         cardNumber: draft.cardNumber,
         cardholderName: draft.cardholderName,
         cardExpiry: draft.cardExpiry,
@@ -298,28 +340,108 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
-  const toggleShare = async () => {
+  const updateShareState = async (nextPublic: boolean, copied: boolean) => {
     if (!row || !mek || shareBusy) return
     setShareBusy(true)
     setError(null)
     try {
-      const next = !row.isPublic
-      const pending = buildPendingVaultUpdate(row, { isPublic: next, shareChanged: true })
+      const baseMeta = row.pendingMetadata ?? row.metadata
+      let wrappedDek = readWrappedDek(row) ?? row.dek
+      let metadata = baseMeta
+      let linkUrl: string | null = null
+      let sealedPatch: ReturnType<typeof sealedVaultFieldPatch> = {}
+
+      if (nextPublic) {
+        const prepared = await buildCredentialShareLink(
+          { id: row.id, dek: wrappedDek, metadata: baseMeta },
+          mek,
+        )
+        if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, row.name)
+        wrappedDek = prepared.wrappedDek ?? wrappedDek
+        metadata =
+          prepared.metadata ??
+          mergeMetadataJson(baseMeta, {
+            itemType: row.itemType || row.type || 'login',
+            ...(wrappedDek ? { dek: wrappedDek } : {}),
+          })
+        metadata = mergeMetadataJson(metadata, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: true,
+          isGuest: true,
+          isShared: true,
+        })
+        linkUrl = prepared.url
+      } else {
+        metadata = mergeMetadataJson(baseMeta, {
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+      }
+
+      if (!(row.localOnly && row.pendingKind === 'create')) {
+        await setVaultSecretPublic({ data: { id: row.id, isPublic: nextPublic } })
+      }
+
+      const pending = buildPendingVaultUpdate(row, {
+        ...sealedPatch,
+        isPublic: nextPublic,
+        isGuest: nextPublic,
+        isShared: nextPublic,
+        dek: wrappedDek,
+        pendingMetadata: metadata,
+        shareChanged: true,
+      })
       await saveLocalVaultItem(pending)
       await enqueuePending('vault', row.id, 'upsert')
       nudgeSync()
-      if (next) {
-        const dek = await unwrapDekBase64(pending, mek)
-        if (!dek) throw new Error('This item has no unlock key yet')
-        const url = `${window.location.origin}/vault/${row.id}#${encodeDekFragment(dek)}`
-        await navigator.clipboard.writeText(url)
+      setRow(pending)
+      if (nextPublic && copied && linkUrl) {
+        await navigator.clipboard.writeText(linkUrl)
         setShareCopied(true)
         window.setTimeout(() => setShareCopied(false), 1600)
       }
-      setRow(pending)
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update sharing')
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
+  const copyShareLink = async () => {
+    if (!row || !mek || shareBusy) return
+    setShareBusy(true)
+    setError(null)
+    try {
+      const baseMeta = row.pendingMetadata ?? row.metadata
+      const prepared = await buildCredentialShareLink(
+        { id: row.id, dek: readWrappedDek(row) ?? row.dek, metadata: baseMeta },
+        mek,
+      )
+      if (prepared.metadata || prepared.fields) {
+        const metadata = prepared.metadata
+          ? mergeMetadataJson(prepared.metadata, {
+              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
+            })
+          : mergeMetadataJson(baseMeta, {
+              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
+            })
+        const pending = buildPendingVaultUpdate(row, {
+          ...(prepared.fields ? sealedVaultFieldPatch(prepared.fields, row.name) : {}),
+          dek: prepared.wrappedDek ?? row.dek,
+          pendingMetadata: metadata,
+        })
+        await saveLocalVaultItem(pending)
+        await enqueuePending('vault', row.id, 'upsert')
+        nudgeSync()
+        setRow(pending)
+      }
+      await navigator.clipboard.writeText(prepared.url)
+      setShareCopied(true)
+      window.setTimeout(() => setShareCopied(false), 1600)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not copy link')
     } finally {
       setShareBusy(false)
     }
@@ -355,12 +477,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         subtitle="Unlock to decrypt on this device"
         onClose={() => api.close()}
       >
-        <VaultUnlock
-          keychain={keychain}
-          onUnlock={(nextMek) => {
-            setMek(nextMek)
-          }}
-        />
+        <VaultUnlock reason="Unlock your vault to read this item on this device" />
       </SidebarFrame>
     )
   }
@@ -409,13 +526,22 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     : null
   const pairs = customFieldPairs(fields?.customFields)
   const hasPreviewFields = Boolean(
-    preview &&
+    (preview &&
       (preview.username ||
         preview.password ||
         preview.url ||
         preview.cardNumber ||
-        preview.notes) ||
+        preview.cardholderName ||
+        preview.notes)) ||
       pairs.length > 0,
+  )
+  const isCard = Boolean(
+    (row.itemType || row.type) === 'card' ||
+      preview?.cardNumber ||
+      preview?.cardholderName ||
+      preview?.cardExpiry ||
+      preview?.cardCVV ||
+      preview?.cardPIN,
   )
 
   if (editing) {
@@ -483,7 +609,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               />
             </label>
           </div>
-          {(row.type === 'card' || row.itemType === 'card') && (
+          {isCard && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1.5 sm:col-span-2">
                 <SidebarLabel>Card number</SidebarLabel>
@@ -529,6 +655,55 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               </label>
             </div>
           )}
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+            <div className="flex items-center justify-between">
+              <SidebarLabel>Custom fields</SidebarLabel>
+              <button
+                type="button"
+                onClick={addCustomField}
+                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#10B981] uppercase transition-colors hover:text-[#34D399]"
+              >
+                <Plus size={12} />
+                <span>Add</span>
+              </button>
+            </div>
+            {draft.customFields.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                {draft.customFields.map((field) => (
+                  <div key={field.id} className="flex items-center gap-1.5">
+                    <input
+                      value={field.label}
+                      onChange={(event) =>
+                        updateCustomField(field.id, { label: event.target.value })
+                      }
+                      placeholder="Label"
+                      className={`${SIDEBAR_INPUT} flex-1 py-1.5 text-xs`}
+                    />
+                    <input
+                      value={field.value}
+                      onChange={(event) =>
+                        updateCustomField(field.id, { value: event.target.value })
+                      }
+                      placeholder="Value"
+                      className={`${SIDEBAR_INPUT} flex-1 py-1.5 text-xs`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeCustomField(field.id)}
+                      aria-label="Remove custom field"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/40 hover:bg-white/5 hover:text-white"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-white/30">
+                Add extra fields for recovery codes, API keys, or anything else.
+              </p>
+            )}
+          </div>
           <label className="flex flex-col gap-1.5">
             <SidebarLabel>Notes</SidebarLabel>
             <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
@@ -565,7 +740,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <SidebarIconAction
             label={row.isPublic ? 'Stop sharing' : 'Share item'}
             active={Boolean(row.isPublic)}
-            onClick={() => void toggleShare()}
+            onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
@@ -609,7 +784,15 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <Check size={12} /> Link copied
                 </span>
               )}
-              <SidebarGhostButton disabled={shareBusy} onClick={() => void toggleShare()}>
+              {row.isPublic && (
+                <SidebarGhostButton disabled={shareBusy} onClick={() => void copyShareLink()}>
+                  Copy link
+                </SidebarGhostButton>
+              )}
+              <SidebarGhostButton
+                disabled={shareBusy}
+                onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
+              >
                 {row.isPublic ? 'Stop sharing' : 'Share'}
               </SidebarGhostButton>
               <SidebarDoneButton label="Edit" accent="#6366F1" icon={false} onClick={startEdit} />

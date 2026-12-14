@@ -22,8 +22,29 @@ export const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url'] as cons
 export function looksEncrypted(value: unknown): boolean {
   if (typeof value !== 'string') return false
   const trimmed = value.trim()
-  if (trimmed.length < 24) return false
-  return /^[A-Za-z0-9+/=]+$/.test(trimmed)
+  if (!trimmed) return false
+  if (
+    trimmed.startsWith('aes-gcm:') ||
+    trimmed.startsWith('{"iv"') ||
+    trimmed.startsWith('{"ct"') ||
+    trimmed.includes('::') ||
+    trimmed.startsWith('[DECRYPTION_')
+  ) {
+    return true
+  }
+  if (trimmed.length < 44 || !/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return false
+  try {
+    const decoded = atob(trimmed)
+    if (decoded.length < 32) return false
+    let nonPrintable = 0
+    for (let index = 0; index < Math.min(decoded.length, 16); index += 1) {
+      const code = decoded.charCodeAt(index)
+      if (code < 32 || code > 126) nonPrintable += 1
+    }
+    return nonPrintable >= 2
+  } catch {
+    return false
+  }
 }
 
 function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
@@ -93,7 +114,7 @@ async function decryptBytes(
   return new Uint8Array(decrypted)
 }
 
-function bytesToBase64(bytes: Uint8Array<ArrayBuffer>): string {
+export function bytesToBase64(bytes: Uint8Array<ArrayBuffer>): string {
   let binary = ''
   for (const byte of bytes) {
     binary += String.fromCharCode(byte)
@@ -148,7 +169,7 @@ async function resolveDek(
         wrappedDek: existingWrappedDek.trim(),
       }
     } catch {
-      /* fall through to a fresh DEK */
+      throw new Error('Could not unlock the existing item key')
     }
   }
   const fresh = crypto.getRandomValues(new Uint8Array(32))
@@ -206,7 +227,7 @@ export async function unsealFields(
 ): Promise<UnsealedVaultItem> {
   const mekKey = await importAesKey(mekBytes, ['decrypt'])
   const dekKey = await wrappedDekKey(row, mekKey)
-  const key = dekKey ?? mekKey
+  const keys = dekKey ? [dekKey, mekKey] : [mekKey]
 
   const result: UnsealedVaultItem = {}
   for (const field of fields) {
@@ -215,11 +236,16 @@ export async function unsealFields(
       result[field] = null
       continue
     }
-    try {
-      result[field] = await decryptFieldWithKey(value, key)
-    } catch {
-      result[field] = value
+    let decrypted: string | null = null
+    for (const key of keys) {
+      try {
+        decrypted = await decryptFieldWithKey(value, key)
+        break
+      } catch {
+        /* try the next available key before treating the value as legacy plaintext */
+      }
     }
+    result[field] = decrypted ?? value
   }
   return result
 }
@@ -239,23 +265,30 @@ function paramsIndicateArgon(params: unknown): boolean {
   return false
 }
 
+export async function wrapMekForPassword(
+  password: string,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<{ wrappedKey: string; salt: string; params: string }> {
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const derived = await argon2idAsync(password, salt, { t: 3, m: 65_536, p: 4, dkLen: 32 })
+  const kekKey = await importAesKey(new Uint8Array(derived), ['encrypt', 'decrypt'])
+  const wrappedKey = await encryptFieldWithKey(bytesToBase64(mekBytes), kekKey)
+  return {
+    wrappedKey,
+    salt: bytesToBase64(salt),
+    params: JSON.stringify({ algo: 'Argon2id', memory: 65_536, iterations: 3, parallelism: 4 }),
+  }
+}
+
 export async function createMekForPassword(password: string): Promise<{
   mekBytes: Uint8Array<ArrayBuffer>
   wrappedKey: string
   salt: string
   params: string
 }> {
-  const salt = crypto.getRandomValues(new Uint8Array(32))
-  const derived = await argon2idAsync(password, salt, { t: 3, m: 65_536, p: 4, dkLen: 32 })
-  const kekKey = await importAesKey(new Uint8Array(derived), ['encrypt', 'decrypt'])
   const mekBytes = crypto.getRandomValues(new Uint8Array(32))
-  const wrappedKey = await encryptFieldWithKey(bytesToBase64(mekBytes), kekKey)
-  return {
-    mekBytes,
-    wrappedKey,
-    salt: bytesToBase64(salt),
-    params: JSON.stringify({ algo: 'Argon2id', memory: 65_536, iterations: 3, parallelism: 4 }),
-  }
+  const wrapped = await wrapMekForPassword(password, mekBytes)
+  return { mekBytes, ...wrapped }
 }
 
 export async function deriveMekFromMasterPassword(input: {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { CloudOff, FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -15,13 +15,14 @@ import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
-import {
-  encodeDekFragment,
-  looksEncrypted,
-  unsealVaultRow,
-  unwrapDekBase64,
-} from '../lib/vault-crypto'
+import { looksEncrypted, unsealVaultRow } from '../lib/vault-crypto'
 import { customFieldPairs, vaultTypeLabel } from '../lib/vault-display'
+import {
+  buildCredentialShareLink,
+  mergeMetadataJson,
+  readWrappedDek,
+  sealedVaultFieldPatch,
+} from '../lib/vault-share'
 import { writeCache } from '../lib/offline/store'
 import {
   buildPendingVaultDelete,
@@ -31,8 +32,8 @@ import {
 } from '../lib/offline/vault-store'
 import type { LocalVaultItem } from '../lib/offline/vault-store'
 import { getCurrentSession } from '../server/session'
-import type { VaultKeychainEntry, VaultSecretRow } from '../server/vault'
-import { getVaultKeychain, getVaultSecrets } from '../server/vault'
+import type { VaultSecretRow } from '../server/vault'
+import { getVaultKeychain, getVaultSecrets, setVaultSecretPublic } from '../server/vault'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { mergeLocalRows } from '../lib/local-first/merge'
@@ -58,6 +59,7 @@ export const Route = createFileRoute('/_app/vault/')({
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
   pendingKind?: 'create' | 'update' | 'delete'
+  pendingMetadata?: string | null
 }
 
 function VaultPage() {
@@ -66,11 +68,11 @@ function VaultPage() {
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
-  const { mek, setMek } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const autoReadyRef = useRef(false)
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const cachedKeychain = useCachedRows<VaultKeychainEntry>('vault:keychain')
   const cachedSecrets = useCachedRows<VaultSecretRow>('vault:secrets')
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -82,6 +84,12 @@ function VaultPage() {
     void writeCache('vault:keychain', keychain)
     void writeCache('vault:secrets', secrets)
   }, [offline, signedIn, keychain, secrets])
+
+  useEffect(() => {
+    if (autoReadyRef.current || !signedIn || offline) return
+    autoReadyRef.current = true
+    if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
+  }, [signedIn, offline, mek, ensureVaultReadyForUse])
 
   useEffect(() => {
     const openComposer = () => setCreating(true)
@@ -102,7 +110,10 @@ function VaultPage() {
     const run = async () => {
       const entries = await Promise.all(
         allSecrets.map(async (secret) => {
-          const fields = await unsealVaultRow({ ...secret }, mek)
+          const fields = await unsealVaultRow(
+            { ...secret, dek: readWrappedDek(secret) ?? secret.dek },
+            mek,
+          )
           return [secret.id, fields] as const
         }),
       )
@@ -140,25 +151,67 @@ function VaultPage() {
     setUnsealed({})
   }
 
-  const toggleShare = async (item: VaultView) => {
+  const updateShareState = async (item: VaultView, nextPublic: boolean, copyLink: boolean) => {
     if (!mek) {
-      setShareError('Unlock your vault first')
+      requestSudo({ reason: 'Unlock your vault to share this item' })
       return
     }
     if (shareBusyId) return
     setShareBusyId(item.id)
     setShareError(null)
     try {
-      const next = !item.isPublic
-      const pending = buildPendingVaultUpdate(item, { isPublic: next, shareChanged: true })
+      const baseMeta = item.pendingMetadata ?? item.metadata
+      let wrappedDek = readWrappedDek(item) ?? item.dek
+      let metadata = baseMeta
+      let linkUrl: string | null = null
+      let sealedPatch: ReturnType<typeof sealedVaultFieldPatch> = {}
+
+      if (nextPublic) {
+        const prepared = await buildCredentialShareLink(
+          { id: item.id, dek: wrappedDek, metadata: baseMeta },
+          mek,
+        )
+        if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, item.name)
+        wrappedDek = prepared.wrappedDek ?? wrappedDek
+        metadata =
+          prepared.metadata ??
+          mergeMetadataJson(baseMeta, {
+            itemType: item.itemType || item.type || 'login',
+            ...(wrappedDek ? { dek: wrappedDek } : {}),
+          })
+        metadata = mergeMetadataJson(metadata, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: true,
+          isGuest: true,
+          isShared: true,
+        })
+        linkUrl = prepared.url
+      } else {
+        metadata = mergeMetadataJson(baseMeta, {
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+      }
+
+      if (!(item.localOnly && item.pendingKind === 'create')) {
+        await setVaultSecretPublic({ data: { id: item.id, isPublic: nextPublic } })
+      }
+
+      const pending = buildPendingVaultUpdate(item, {
+        ...sealedPatch,
+        isPublic: nextPublic,
+        isGuest: nextPublic,
+        isShared: nextPublic,
+        dek: wrappedDek,
+        pendingMetadata: metadata,
+        shareChanged: true,
+      })
       await saveLocalVaultItem(pending)
       await enqueuePending('vault', item.id, 'upsert')
       nudgeSync()
-      if (next) {
-        const dek = await unwrapDekBase64(pending, mek)
-        if (!dek) throw new Error('This item has no unlock key yet')
-        const url = `${window.location.origin}/vault/${item.id}#${encodeDekFragment(dek)}`
-        await navigator.clipboard.writeText(url)
+      if (nextPublic && copyLink && linkUrl) {
+        await navigator.clipboard.writeText(linkUrl)
         setCopiedId(item.id)
         window.setTimeout(() => {
           setCopiedId((current) => (current === item.id ? null : current))
@@ -172,26 +225,10 @@ function VaultPage() {
     }
   }
 
+  const toggleShare = (item: VaultView) =>
+    updateShareState(item, !item.isPublic, !item.isPublic)
 
-  const copyVaultLink = async (item: VaultView) => {
-    if (!mek) {
-      setShareError('Unlock your vault first')
-      return
-    }
-    try {
-      const dek = await unwrapDekBase64(item, mek)
-      const url = dek
-        ? `${window.location.origin}/vault/${item.id}#${encodeDekFragment(dek)}`
-        : `${window.location.origin}/vault/${item.id}`
-      await navigator.clipboard.writeText(url)
-      setCopiedId(item.id)
-      window.setTimeout(() => {
-        setCopiedId((current) => (current === item.id ? null : current))
-      }, 1600)
-    } catch (caught) {
-      setShareError(caught instanceof Error ? caught.message : 'Could not copy link')
-    }
-  }
+  const copyVaultLink = (item: VaultView) => updateShareState(item, true, true)
 
   const remove = async (item: VaultView) => {
     if (item.localOnly && item.pendingKind === 'create') {
@@ -227,8 +264,6 @@ function VaultPage() {
     })
   }
 
-  const chain = offline ? cachedKeychain : keychain
-
   return (
     <>
       <PageHeader
@@ -259,7 +294,7 @@ function VaultPage() {
         </div>
       )}
 
-      {offline && chain.length === 0 && allSecrets.length === 0 ? (
+      {offline && secrets.length === 0 && allSecrets.length === 0 ? (
         <EmptyState
           icon={<Lock size={22} />}
           title="Vault not saved on this device"
@@ -274,24 +309,25 @@ function VaultPage() {
         />
       ) : (
         <>
-          {!unlocked && <VaultUnlock keychain={chain} onUnlock={setMek} />}
-          {mek && (
-            <>
-              <button
-                type="button"
-                onClick={() => setCreating(true)}
-                className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-              >
-                <Plus size={15} />
-                Add item
-              </button>
-              <VaultComposer
-                open={creating}
-                onClose={() => setCreating(false)}
-                offline={offline}
-              />
-            </>
+          {!unlocked && (
+            <div className="mb-4">
+              <VaultUnlock reason="Unlock your vault to read your items on this device" />
+            </div>
           )}
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <Plus size={15} />
+            Add item
+          </button>
+          <VaultComposer
+            open={creating}
+            onClose={() => setCreating(false)}
+            offline={offline}
+            onSaved={() => setCreating(false)}
+          />
 
           {scoped.length === 0 ? (
             <div className="mt-4">

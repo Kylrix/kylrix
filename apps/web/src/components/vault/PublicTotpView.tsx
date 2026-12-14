@@ -41,11 +41,11 @@ type Unlocked = {
 }
 
 async function unlockSeed(secret: PublicTotpSecret, key: string | null): Promise<Unlocked> {
-  if (!key) return { secret: null, issuer: null, accountName: null }
-  const dek = decodeDekFragment(key)
+  const dek = key ? decodeDekFragment(key) : null
   const open = async (value: string | null): Promise<string | null> => {
     if (!value) return null
     if (!looksEncrypted(value)) return value
+    if (!dek) return null
     return decryptWithDek(value, dek)
   }
   return {
@@ -67,11 +67,12 @@ export function PublicTotpView({
   comments: NoteComment[]
 }) {
   const tempParams = useMemo(
-    () => (keySegments?.[0] === 'temp' ? parseTempParams(keySegments[1]) : null),
+    () =>
+      keySegments?.[0] === 'temp' ? parseTempParams(keySegments.slice(1).join('/')) : null,
     [keySegments],
   )
   const isTemp = keySegments?.[0] === 'temp'
-  const legacyKey = !isTemp ? keySegments?.[0] : undefined
+  const legacyKey = !isTemp ? keySegments?.join('/') : undefined
 
   const [key, setKey] = useState<string | null>(legacyKey ?? null)
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null)
@@ -129,7 +130,13 @@ export function PublicTotpView({
   }
 
   const unavailable = isTemp ? !tempParams || !tempAlive : !secret
-  const needsKey = !isTemp && Boolean(secret) && !key
+  const needsKey =
+    !isTemp &&
+    Boolean(secret) &&
+    !key &&
+    (looksEncrypted(secret.encryptedSecret) ||
+      looksEncrypted(secret.issuer) ||
+      looksEncrypted(secret.accountName))
 
   if (unavailable) {
     return (

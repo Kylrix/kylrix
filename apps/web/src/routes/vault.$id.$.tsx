@@ -27,7 +27,7 @@ function LegacyPublicVaultPage() {
   return (
     <PublicVaultView
       secret={secret}
-      legacyKey={_splat ? _splat.split('/')[0] : undefined}
+      legacyKey={_splat || undefined}
       signedIn={signedIn}
       comments={comments}
     />

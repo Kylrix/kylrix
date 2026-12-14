@@ -21,22 +21,8 @@ import {
   looksEncrypted,
 } from '../../lib/vault-crypto'
 import { formatDateLabel } from '../../lib/format'
+import { customFieldPairs } from '../../lib/vault-display'
 import { MarkdownContent } from '../markdown/MarkdownContent'
-
-function customFieldPairs(raw: string | null): { label: string; value: string }[] {
-  if (!raw) return []
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.entries(parsed as Record<string, unknown>)
-        .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
-        .map(([label, value]) => ({ label, value: String(value) }))
-    }
-  } catch {
-    return [{ label: 'Custom fields', value: raw }]
-  }
-  return []
-}
 
 type Decrypted = {
   name: string
@@ -72,6 +58,7 @@ async function decryptSecret(secret: PublicVaultSecret, key: string | null): Pro
   const dek = decodeDekFragment(key)
   const open = async (value: string | null): Promise<string | null> => {
     if (!value) return null
+    if (!looksEncrypted(value)) return value
     return decryptWithDek(value, dek)
   }
   const name = looksEncrypted(secret.name)

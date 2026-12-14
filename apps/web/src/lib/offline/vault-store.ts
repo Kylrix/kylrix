@@ -70,6 +70,7 @@ export function buildLocalVaultItem(input: {
     cardCVV: fields.cardCVV ?? null,
     cardPIN: fields.cardPIN ?? null,
     dek: input.dek ?? null,
+    metadata: input.metadata ?? null,
     isPublic: false,
     localOnly: true,
     pendingKind: input.pendingKind ?? 'create',
@@ -96,6 +97,11 @@ export function buildPendingVaultUpdate(
       | 'cardPIN'
       | 'dek'
       | 'isPublic'
+      | 'isGuest'
+      | 'isShared'
+      | 'workspaceId'
+      | 'type'
+      | 'itemType'
     >
   > & { pendingMetadata?: string | null; pendingType?: string; shareChanged?: boolean },
 ): LocalVaultItem {
@@ -108,6 +114,8 @@ export function buildPendingVaultUpdate(
       item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
     pendingMetadata:
       patch.pendingMetadata !== undefined ? patch.pendingMetadata : (item.pendingMetadata ?? null),
+    pendingType:
+      patch.pendingType ?? patch.type ?? patch.itemType ?? item.pendingType ?? item.itemType,
     shareChanged:
       patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
   }

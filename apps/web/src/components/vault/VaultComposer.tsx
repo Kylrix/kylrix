@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Eye, EyeOff, Lock, Plus, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
@@ -14,6 +14,8 @@ import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { vaultTypeLabel } from '../../lib/vault-display'
+import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 
 const VAULT_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
@@ -30,7 +32,8 @@ function VaultComposerContent({
   offline: boolean
   onSaved?: () => void
 }) {
-  const { mek } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { active } = useWorkspace()
   const [type, setType] = useState<VaultType>('login')
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
@@ -38,9 +41,18 @@ function VaultComposerContent({
   const [url, setUrl] = useState('')
   const [notes, setNotes] = useState('')
   const [customFields, setCustomFields] = useState<DraftCustomField[]>([])
+  const [cardNumber, setCardNumber] = useState('')
+  const [cardholderName, setCardholderName] = useState('')
+  const [cardExpiry, setCardExpiry] = useState('')
+  const [cardCVV, setCardCVV] = useState('')
+  const [cardPIN, setCardPIN] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
+  }, [mek, ensureVaultReadyForUse])
 
   const clearAll = () => {
     setType('login')
@@ -50,6 +62,11 @@ function VaultComposerContent({
     setUrl('')
     setNotes('')
     setCustomFields([])
+    setCardNumber('')
+    setCardholderName('')
+    setCardExpiry('')
+    setCardCVV('')
+    setCardPIN('')
     setError(null)
   }
 
@@ -71,7 +88,7 @@ function VaultComposerContent({
   const submit = async () => {
     if (busy) return
     if (!mek) {
-      setError('Unlock your vault first')
+      requestSudo({ reason: 'Unlock your vault to save a new item' })
       return
     }
     if (!name.trim()) {
@@ -92,17 +109,33 @@ function VaultComposerContent({
           url,
           notes,
           customFields: customPayload.length > 0 ? JSON.stringify(customPayload) : '',
+          cardNumber: type === 'card' ? cardNumber : '',
+          cardholderName: type === 'card' ? cardholderName : '',
+          cardExpiry: type === 'card' ? cardExpiry : '',
+          cardCVV: type === 'card' ? cardCVV : '',
+          cardPIN: type === 'card' ? cardPIN : '',
         },
         VAULT_ENCRYPTED_FIELDS,
         mek,
       )
-      const metadata = JSON.stringify({ itemType: type, dek: wrappedDek })
+      const metadata = JSON.stringify({
+        itemType: type,
+        dek: wrappedDek,
+        isPublic: false,
+        isGuest: false,
+        isShared: false,
+      })
       const fields = {
         username: encryptedFields.username ?? null,
         password: encryptedFields.password ?? null,
         url: encryptedFields.url ?? null,
         notes: encryptedFields.notes ?? null,
         customFields: encryptedFields.customFields ?? null,
+        cardNumber: encryptedFields.cardNumber ?? null,
+        cardholderName: encryptedFields.cardholderName ?? null,
+        cardExpiry: encryptedFields.cardExpiry ?? null,
+        cardCVV: encryptedFields.cardCVV ?? null,
+        cardPIN: encryptedFields.cardPIN ?? null,
       }
       const pending = buildLocalVaultItem({
         type,
@@ -110,6 +143,7 @@ function VaultComposerContent({
         fields,
         metadata,
         dek: wrappedDek,
+        workspaceId: active?.id ?? null,
       })
       await saveLocalVaultItem(pending)
       await enqueuePending('vault', pending.id, 'upsert')
@@ -147,7 +181,7 @@ function VaultComposerContent({
           <button
             type="button"
             onClick={() => void submit()}
-            disabled={busy || !mek || !name.trim()}
+            disabled={busy || !name.trim()}
             className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-extrabold text-white transition-all hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? 'Saving…' : 'Save item'}
@@ -237,6 +271,60 @@ function VaultComposerContent({
               className={SIDEBAR_INPUT}
             />
           </label>
+          {type === 'card' && (
+            <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
+              <label className="flex flex-col gap-1.5 sm:col-span-2">
+                <SidebarLabel>Card number</SidebarLabel>
+                <input
+                  value={cardNumber}
+                  onChange={(event) => setCardNumber(event.target.value)}
+                  placeholder="•••• •••• •••• ••••"
+                  autoComplete="off"
+                  className={SIDEBAR_INPUT}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <SidebarLabel>Cardholder</SidebarLabel>
+                <input
+                  value={cardholderName}
+                  onChange={(event) => setCardholderName(event.target.value)}
+                  placeholder="Name on card"
+                  autoComplete="off"
+                  className={SIDEBAR_INPUT}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <SidebarLabel>Expiry</SidebarLabel>
+                <input
+                  value={cardExpiry}
+                  onChange={(event) => setCardExpiry(event.target.value)}
+                  placeholder="MM/YY"
+                  autoComplete="off"
+                  className={SIDEBAR_INPUT}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <SidebarLabel>CVV</SidebarLabel>
+                <input
+                  value={cardCVV}
+                  onChange={(event) => setCardCVV(event.target.value)}
+                  placeholder="•••"
+                  autoComplete="off"
+                  className={SIDEBAR_INPUT}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <SidebarLabel>PIN</SidebarLabel>
+                <input
+                  value={cardPIN}
+                  onChange={(event) => setCardPIN(event.target.value)}
+                  placeholder="Optional"
+                  autoComplete="off"
+                  className={SIDEBAR_INPUT}
+                />
+              </label>
+            </div>
+          )}
           <label className="flex flex-col gap-1.5 sm:col-span-2">
             <SidebarLabel>{type === 'note' ? 'Note content' : 'Notes'}</SidebarLabel>
             <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
@@ -301,9 +389,9 @@ function VaultComposerContent({
         </div>
 
         {!mek && (
-          <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-300">
-            Unlock your vault before saving a new item.
-          </p>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+            <VaultUnlock reason="Unlock your vault to save a new item" />
+          </div>
         )}
 
         {error && (

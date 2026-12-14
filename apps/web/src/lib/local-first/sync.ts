@@ -398,6 +398,16 @@ async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<voi
   }
 }
 
+function vaultMetadataFallback(row: LocalVaultItem): string {
+  return JSON.stringify({
+    itemType: row.pendingType || row.itemType || row.type || 'login',
+    dek: row.dek ?? null,
+    isPublic: row.isPublic === true,
+    isGuest: row.isGuest === true || row.isPublic === true,
+    isShared: row.isShared === true || row.isPublic === true,
+  })
+}
+
 async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promise<void> {
   if (entry.action === 'delete' || row?.pendingKind === 'delete') {
     if (isUnsyncedCreate('vault', row)) return
@@ -406,14 +416,16 @@ async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promi
   }
   if (!row) return
   const fields = vaultFieldsFromRow(row)
+  const metadata = row.pendingMetadata ?? vaultMetadataFallback(row)
   if (isUnsyncedCreate('vault', row)) {
     await createVaultSecret({
       data: {
         id: row.id,
         type: row.pendingType || row.itemType || row.type || 'login',
         title: row.name,
-        metadata: row.pendingMetadata ?? null,
+        metadata,
         fields,
+        workspaceId: row.workspaceId ?? null,
       },
     })
     if (row.shareChanged || row.isPublic) {
@@ -422,7 +434,14 @@ async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promi
     return
   }
   await updateVaultSecret({
-    data: { id: row.id, title: row.name, fields },
+    data: {
+      id: row.id,
+      title: row.name,
+      type: row.pendingType || row.itemType || row.type || undefined,
+      metadata,
+      fields,
+      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
+    },
   })
   if (row.shareChanged) {
     await setVaultSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
@@ -438,7 +457,9 @@ function totpMetadataFallback(row: LocalTotpItem): string {
     digits: row.digits,
     period: row.period,
     dek: row.dek,
-    ...(row.isPublic ? { isPublic: true, isGuest: true } : {}),
+    isPublic: row.isPublic === true,
+    isGuest: row.isGuest === true || row.isPublic === true,
+    isShared: row.isShared === true || row.isPublic === true,
   })
 }
 
@@ -450,7 +471,7 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
   }
   if (!row) return
   const account =
-    row.pendingAccount ?? row.issuer ?? row.accountName ?? 'Authenticator'
+    row.pendingAccount ?? row.issuer ?? row.accountName ?? row.account ?? 'Authenticator'
   const metadata = row.pendingMetadata ?? totpMetadataFallback(row)
   if (isUnsyncedCreate('totp', row)) {
     await createTotpSecret({
@@ -459,6 +480,7 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
         account,
         encryptedSecret: row.encryptedSecret,
         metadata,
+        workspaceId: row.workspaceId ?? null,
       },
     })
     if (row.shareChanged || row.isPublic) {
@@ -467,7 +489,13 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
     return
   }
   await updateTotpSecret({
-    data: { id: row.id, account, encryptedSecret: row.encryptedSecret, metadata },
+    data: {
+      id: row.id,
+      account,
+      encryptedSecret: row.encryptedSecret,
+      metadata,
+      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
+    },
   })
   if (row.shareChanged) {
     await setTotpSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })

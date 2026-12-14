@@ -32,6 +32,8 @@ export function buildLocalTotpItem(input: {
   dek: string | null
   metadata?: string | null
   pendingAccount?: string
+  url?: string | null
+  workspaceId?: string | null
   algorithm?: string
   digits?: number
   period?: number
@@ -39,10 +41,12 @@ export function buildLocalTotpItem(input: {
   return {
     id: input.id ?? crypto.randomUUID(),
     createdAt: new Date().toISOString(),
+    account: input.pendingAccount ?? input.issuer ?? input.accountName ?? 'Authenticator',
     encryptedSecret: input.encryptedSecret,
     accountName: input.accountName,
     issuer: input.issuer,
-    url: null,
+    url: input.url ?? null,
+    workspaceId: input.workspaceId ?? null,
     dek: input.dek,
     algorithm: input.algorithm ?? 'SHA1',
     digits: input.digits ?? 6,
@@ -60,7 +64,19 @@ export function buildPendingTotpUpdate(
   patch: Partial<
     Pick<
       TotpSecretRow,
-      'accountName' | 'issuer' | 'url' | 'encryptedSecret' | 'dek' | 'isPublic'
+      | 'account'
+      | 'accountName'
+      | 'issuer'
+      | 'url'
+      | 'encryptedSecret'
+      | 'dek'
+      | 'algorithm'
+      | 'digits'
+      | 'period'
+      | 'workspaceId'
+      | 'isPublic'
+      | 'isGuest'
+      | 'isShared'
     >
   > & { pendingMetadata?: string | null; pendingAccount?: string; shareChanged?: boolean },
 ): LocalTotpItem {
@@ -71,7 +87,7 @@ export function buildPendingTotpUpdate(
     pendingKind: item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
     pendingMetadata:
       patch.pendingMetadata !== undefined ? patch.pendingMetadata : (item.pendingMetadata ?? null),
-    pendingAccount: patch.pendingAccount ?? item.pendingAccount,
+    pendingAccount: patch.pendingAccount ?? patch.account ?? patch.issuer ?? item.pendingAccount,
     shareChanged:
       patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
   }

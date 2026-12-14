@@ -3355,9 +3355,9 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
 }
 
 function normalizedMetadata(value: unknown): string | null {
-  if (typeof value === 'string') return value.slice(0, 20_000)
+  if (typeof value === 'string') return value
   if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return JSON.stringify(value).slice(0, 20_000)
+    return JSON.stringify(value)
   }
   return null
 }
@@ -3520,25 +3520,51 @@ export async function apiUpdateTotp(
     if (!mek) {
       throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret', 'mek_required')
     }
+    const existingSource = {
+      issuer: metaString(existingMeta, 'issuer'),
+      accountName: metaString(existingMeta, 'accountName'),
+      url: metaString(existingMeta, 'url'),
+      secretKey: row.encryptedSecret,
+      dek: metaString(existingMeta, 'dek'),
+    }
     const existingFields = await unsealFields(
-      {
-        issuer: metaString(existingMeta, 'issuer'),
-        accountName: metaString(existingMeta, 'accountName'),
-        url: metaString(existingMeta, 'url'),
-        secretKey: row.encryptedSecret,
-        dek: metaString(existingMeta, 'dek'),
-      },
+      existingSource,
       TOTP_SEALED_FIELDS,
       mek,
     )
+    const nextIssuer = optionalStr(body.issuer, 200)
+    const nextAccountName =
+      optionalStr(body.accountName, 200) ?? optionalStr(body.account, 200)
+    const nextUrl = optionalStr(body.url, 2_000)
+    const unresolvedExisting = (
+      [
+        ['issuer', nextIssuer],
+        ['accountName', nextAccountName],
+        ['url', nextUrl],
+      ] as const
+    ).some(([field, override]) => {
+      if (override) return false
+      const raw = existingSource[field]
+      const value = existingFields[field]
+      return (
+        typeof raw === 'string' &&
+        raw.trim() &&
+        looksEncrypted(raw) &&
+        value === raw
+      )
+    })
+    if (unresolvedExisting) {
+      throw new ApiError(
+        400,
+        'Could not unlock the existing authenticator with this vault key',
+        'mek_required',
+      )
+    }
     const { sealed, metadata } = await sealTotpPayload(
       {
-        issuer: optionalStr(body.issuer, 200) ?? existingFields.issuer,
-        accountName:
-          optionalStr(body.accountName, 200) ??
-          optionalStr(body.account, 200) ??
-          existingFields.accountName,
-        url: optionalStr(body.url, 2_000) ?? existingFields.url,
+        issuer: nextIssuer ?? existingFields.issuer,
+        accountName: nextAccountName ?? existingFields.accountName,
+        url: nextUrl ?? existingFields.url,
         secretKey: plainSecret.replace(/\s+/g, ''),
         algorithm: optionalStr(body.algorithm, 20) ?? (typeof existingMeta.algorithm === 'string' ? existingMeta.algorithm : 'SHA1'),
         digits: totpOptionNumber(body.digits, totpOptionNumber(existingMeta.digits, 6)),
@@ -3547,8 +3573,9 @@ export async function apiUpdateTotp(
       mek,
       metaString(existingMeta, 'dek'),
     )
+    const freshMeta = parseJsonMeta(metadata)
     patch.encryptedSecret = sealed.secretKey ?? ''
-    patch.metadata = metadata
+    patch.metadata = JSON.stringify({ ...existingMeta, ...freshMeta })
   } else {
     if (body.encryptedSecret !== undefined) {
       const encryptedSecret = str(body.encryptedSecret, 20_000)
@@ -3825,9 +3852,15 @@ function buildVaultView(
     }
   }
 
+  const unsealedName =
+    typeof ctx.unsealed.name === 'string' && !looksEncrypted(ctx.unsealed.name)
+      ? ctx.unsealed.name
+      : null
   return {
     ...base,
-    name: row.title || 'Untitled',
+    name:
+      unsealedName ||
+      (looksEncrypted(row.title) ? 'Protected Secret' : row.title || 'Untitled'),
     username: null,
     url: null,
     hasSecret: !!(row.password || row.cardNumber),
@@ -4106,7 +4139,7 @@ export async function apiCreateVaultItem(
   await db.insert(vaultItems).values({
     id,
     userId,
-    title: name,
+    title: encryptedFields.name ?? name,
     type: itemType,
     encryptedData: encryptedFields.password ?? null,
     iv: null,
@@ -4159,6 +4192,7 @@ export async function apiUpdateVaultItem(
 
   const existingMeta = parseJsonMeta(row.metadata)
   const meta: Record<string, unknown> = {
+    ...existingMeta,
     itemType:
       optionalStr(body.itemType, 50) ??
       optionalStr(body.type, 50) ??
@@ -4186,6 +4220,21 @@ export async function apiUpdateVaultItem(
           ? existingMeta.tags
           : [],
   }
+  for (const legacyKey of [
+    'name',
+    'username',
+    'password',
+    'url',
+    'notes',
+    'customFields',
+    'cardNumber',
+    'cardholderName',
+    'cardExpiry',
+    'cardCVV',
+    'cardPIN',
+  ]) {
+    delete meta[legacyKey]
+  }
 
   const patch: Partial<typeof vaultItems.$inferInsert> = {
     updatedAt: new Date().toISOString(),
@@ -4193,9 +4242,9 @@ export async function apiUpdateVaultItem(
   }
 
   const name = (str(body.name, 200) || str(body.title, 200)).trim()
-  if (name) patch.title = name
 
   const secretInput: Record<string, string | null | undefined> = {}
+  if (name) secretInput.name = name
   if (body.username !== undefined) secretInput.username = vaultString(body.username)
   if (body.password !== undefined || body.secret !== undefined || body.encrypted_data !== undefined) {
     secretInput.password = vaultString(body.password ?? body.secret ?? body.encrypted_data)
@@ -4246,6 +4295,7 @@ export async function apiUpdateVaultItem(
       }
     }
     if (encrypted.password !== undefined) patch.encryptedData = encrypted.password
+    if (encrypted.name !== undefined) patch.title = encrypted.name ?? name
     patch.storageVersion = 2
   }
 
