@@ -42,6 +42,7 @@ import {
   apiListChatMessages,
   apiListChats,
   apiListFlows,
+  apiPublishFlow,
   apiListThreadMessages,
   apiListThreads,
   apiSendThreadMessage,
@@ -901,6 +902,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (!id && method === 'POST') {
         requireScope(auth, 'flows', 'write')
         return json(await apiCreateFlow(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && segments[2] === 'publish' && method === 'POST') {
+        requireScope(auth, 'flows', 'write')
+        return json(await apiPublishFlow(auth.userId, id, await bodyOf(request)))
       }
       if (id && method === 'GET') {
         requireScope(auth, 'flows', 'read')

@@ -2840,6 +2840,21 @@ export async function apiUpdateFlow(userId: string, id: string, body: Record<str
   return apiGetFlow(userId, id)
 }
 
+export async function apiPublishFlow(
+  userId: string,
+  id: string,
+  body: Record<string, unknown> = {},
+) {
+  const flow = await getFlowForUser(userId, id)
+  if (!flow) throw new ApiError(404, 'Flow not found')
+  const published = body.published === undefined ? true : Boolean(body.published)
+  await db
+    .update(workflows)
+    .set({ isPublic: published, updatedAt: new Date().toISOString() })
+    .where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
+  return apiGetFlow(userId, id)
+}
+
 export async function apiDeleteFlow(userId: string, id: string) {
   const flow = await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
