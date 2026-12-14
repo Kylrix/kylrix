@@ -42,6 +42,29 @@
   --ob-skeleton-b: #1c1c1c;
   --ob-inline-code: #a5b4fc;
   --ob-link: #818cf8;
+  --ob-scrim-soft: rgba(0, 0, 0, 0.4);
+  --ob-inset: rgba(0, 0, 0, 0.5);
+  --ob-badge-bg: rgba(0, 0, 0, 0.85);
+  --ob-on-tone-fill: #000000;
+  --ob-tone-indigo: #6366f1;
+  --ob-tone-indigo-soft: #818cf8;
+  --ob-tone-purple: #a855f7;
+  --ob-tone-pink: #ec4899;
+  --ob-tone-pink-soft: #f472b6;
+  --ob-tone-emerald: #10b981;
+  --ob-tone-amber: #f59e0b;
+  --ob-tone-orange: #f97316;
+  --ob-tone-red: #ef4444;
+  --ob-tone-sky: #38bdf8;
+  --ob-tone-blue: #3b82f6;
+  --ob-tone-green: #22c55e;
+  --ob-tone-violet: #8b5cf6;
+  --ob-tone-rose: #f43f5e;
+  --ob-tone-teal: #14b8a6;
+  --ob-tone-cyan: #06b6d4;
+  --ob-tone-coral: #d97757;
+  --ob-tone-openai: #10a37f;
+  --ob-tone-cursor: #7c3aed;
 }
 
 html[data-theme='light'] {
@@ -83,6 +106,29 @@ html[data-theme='light'] {
   --ob-skeleton-b: #f6f3ef;
   --ob-inline-code: #4f46e5;
   --ob-link: #4f46e5;
+  --ob-scrim-soft: rgba(15, 12, 10, 0.28);
+  --ob-inset: #ede9e3;
+  --ob-badge-bg: rgba(255, 255, 255, 0.92);
+  --ob-on-tone-fill: #ffffff;
+  --ob-tone-indigo: #4f46e5;
+  --ob-tone-indigo-soft: #4338ca;
+  --ob-tone-purple: #7e22ce;
+  --ob-tone-pink: #be185d;
+  --ob-tone-pink-soft: #be185d;
+  --ob-tone-emerald: #047857;
+  --ob-tone-amber: #b45309;
+  --ob-tone-orange: #c2410c;
+  --ob-tone-red: #dc2626;
+  --ob-tone-sky: #0369a1;
+  --ob-tone-blue: #1d4ed8;
+  --ob-tone-green: #15803d;
+  --ob-tone-violet: #6d28d9;
+  --ob-tone-rose: #be123c;
+  --ob-tone-teal: #0f766e;
+  --ob-tone-cyan: #0e7490;
+  --ob-tone-coral: #b45309;
+  --ob-tone-openai: #047857;
+  --ob-tone-cursor: #6d28d9;
 }
 
 :root {

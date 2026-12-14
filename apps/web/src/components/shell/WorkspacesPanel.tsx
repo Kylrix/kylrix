@@ -121,7 +121,7 @@ function WorkspacesPanelContent({
           >
             <span
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
-              style={{ backgroundColor: '#F59E0B26', color: '#F59E0B' }}
+              style={{ backgroundColor: 'color-mix(in srgb, var(--ob-tone-amber) 15%, transparent)', color: 'var(--ob-tone-amber)' }}
             >
               P
             </span>
@@ -156,7 +156,7 @@ function WorkspacesPanelContent({
 
         {workspaces.map((workspace) => {
           const isActive = active?.id === workspace.id
-          const accent = workspace.isAgentic ? '#818CF8' : '#F59E0B'
+          const accent = workspace.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
           const isShared = sharedIds.has(workspace.id)
           return (
             <div
@@ -174,7 +174,7 @@ function WorkspacesPanelContent({
               >
                 <span
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
-                  style={{ backgroundColor: `${accent}26`, color: accent }}
+                  style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: accent }}
                 >
                   {workspace.isAgentic ? (
                     <Bot size={15} color={accent} />

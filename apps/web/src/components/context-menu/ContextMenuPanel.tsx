@@ -19,7 +19,7 @@ export function ContextMenuPanel({
   useEffect(() => {
     setMenuStack((prev) => {
       if (prev.length <= 1) return [items]
-      const prevSubmenu = prev[1]
+      const prevSubmenu = prev.at(1)
       if (!prevSubmenu) return [items]
       const parentItem = items.find(
         (item) =>

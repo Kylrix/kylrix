@@ -457,7 +457,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
           <aside
             aria-label="Side panel"
             style={{ '--sb-w': `${displayWidth}px` } as React.CSSProperties}
-            className={`ob-depth-rail fixed inset-0 z-[1280] flex h-dvh w-full flex-col overflow-hidden bg-[#161412] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:border-l md:border-white/[0.14] ${
+            className={`ob-depth-rail fixed inset-0 z-[1280] flex h-dvh w-full flex-col overflow-hidden bg-[var(--ob-panel)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:border-l md:border-white/[0.14] ${
               slideIn ? 'translate-x-0' : 'translate-x-full'
             }`}
           >

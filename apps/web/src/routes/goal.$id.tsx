@@ -40,10 +40,10 @@ const STATUS_STYLE: Record<string, string> = {
 }
 
 const PRIORITY_COLOR: Record<string, string> = {
-  low: '#A1A1AA',
-  medium: '#14B8A6',
-  high: '#F59E0B',
-  urgent: '#EF4444',
+  low: 'var(--ob-text-muted)',
+  medium: 'var(--ob-tone-teal)',
+  high: 'var(--ob-tone-amber)',
+  urgent: 'var(--ob-tone-red)',
 }
 
 function SharedGoalPage() {
@@ -61,7 +61,7 @@ function SharedGoalPage() {
     )
   }
 
-  const priorityColor = PRIORITY_COLOR[goal.priority] ?? '#A1A1AA'
+  const priorityColor = PRIORITY_COLOR[goal.priority] ?? 'var(--ob-text-muted)'
 
   return (
     <SharedPageShell signedIn={signedIn}>

@@ -243,7 +243,7 @@ export function PublicVaultView({
 
   const isEnv = secret.itemType === 'env' || secret.itemType === 'environment'
   const typeLabel = isEnv ? 'Shared Environment' : 'Shared Secret'
-  const displayName = decrypted?.name ?? (looksEncrypted(secret.name) ? 'Shared item' : secret.name) ?? 'Shared item'
+  const displayName = decrypted?.name ?? ((looksEncrypted(secret.name) ? 'Shared item' : secret.name) || 'Shared item')
   const initial = displayName.trim().charAt(0).toUpperCase() || 'K'
   const envText = decrypted?.customFields.length
     ? decrypted.customFields.map((pair) => `${pair.label}=${pair.value}`).join('\n')

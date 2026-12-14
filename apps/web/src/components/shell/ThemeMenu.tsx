@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Monitor, Moon, Sun } from 'lucide-react'
 import type { ThemeChoice } from '../../lib/theme'
-import { applyTheme, readThemeChoice, resolveTheme } from '../../lib/theme'
+import { useThemeChoice } from '../../lib/use-theme'
 
 const OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: 'system', label: 'System', icon: Monitor },
@@ -10,7 +10,7 @@ const OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
 ]
 
 export function ThemeMenu() {
-  const [choice, setChoice] = useState<ThemeChoice>(readThemeChoice)
+  const [choice, setChoice] = useThemeChoice()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -29,18 +29,6 @@ export function ThemeMenu() {
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
-
-  useEffect(() => {
-    if (choice !== 'system') return
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => {
-      const resolved = resolveTheme('system')
-      document.documentElement.setAttribute('data-theme', resolved)
-      document.documentElement.style.colorScheme = resolved
-    }
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [choice])
 
   const ActiveIcon = OPTIONS.find((option) => option.value === choice)?.icon ?? Monitor
 
@@ -69,7 +57,6 @@ export function ThemeMenu() {
               aria-checked={choice === value}
               onClick={() => {
                 setChoice(value)
-                applyTheme(value)
                 setOpen(false)
               }}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"

@@ -67,7 +67,7 @@ export function LoginDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Sign in"
-        className={`fixed inset-0 z-[1299] flex flex-col overflow-hidden bg-[#161412] shadow-[-12px_0_48px_rgba(0,0,0,0.55)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] sm:inset-auto sm:top-[88px] sm:right-0 sm:bottom-0 sm:left-auto sm:w-[480px] sm:border-l sm:border-white/[0.06] lg:w-[520px] ${
+        className={`fixed inset-0 z-[1299] flex flex-col overflow-hidden bg-[var(--ob-panel)] shadow-[-12px_0_48px_rgba(0,0,0,0.55)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] sm:inset-auto sm:top-[88px] sm:right-0 sm:bottom-0 sm:left-auto sm:w-[480px] sm:border-l sm:border-white/[0.06] lg:w-[520px] ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >

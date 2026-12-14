@@ -418,7 +418,7 @@ export function SharedWorkspaceBar({
                 className="fixed inset-0 z-[10090] bg-black/60"
                 onClick={() => setMobileAgentOpen(false)}
               />
-              <div className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] mx-auto flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[24px] border-t border-white/[0.12] bg-[#161412] text-white shadow-[0_-24px_48px_rgba(0,0,0,0.8)]">
+              <div className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] mx-auto flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[24px] border-t border-white/[0.12] bg-[var(--ob-panel)] text-white shadow-[0_-24px_48px_rgba(0,0,0,0.8)]">
                 <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-[#34322F]" />
                 <AgentPanelBody
                   objectType={objectType}

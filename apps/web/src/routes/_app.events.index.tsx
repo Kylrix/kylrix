@@ -390,7 +390,7 @@ function EventsPage() {
                     aria-hidden
                   />
 
-                  <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-white/5 bg-black/85 px-2.5 py-1.5">
+                  <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-white/5 bg-[var(--ob-badge-bg)] px-2.5 py-1.5">
                     <span className="mb-1 font-mono text-[10px] font-extrabold uppercase leading-none tracking-wider text-[#22C55E]">
                       {month}
                     </span>

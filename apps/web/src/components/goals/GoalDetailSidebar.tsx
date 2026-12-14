@@ -48,16 +48,16 @@ import {
 } from '../../lib/offline/goal-store'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
-  { value: 'todo', label: 'To do', color: '#9B9691' },
-  { value: 'in_progress', label: 'In progress', color: '#6366F1' },
-  { value: 'done', label: 'Done', color: '#10B981' },
-  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
+  { value: 'todo', label: 'To do', color: 'var(--ob-text-muted)' },
+  { value: 'in_progress', label: 'In progress', color: 'var(--ob-tone-indigo)' },
+  { value: 'done', label: 'Done', color: 'var(--ob-tone-emerald)' },
+  { value: 'blocked', label: 'Blocked', color: 'var(--ob-tone-red)' },
 ]
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#22C55E',
-  medium: '#6366F1',
-  high: '#F59E0B',
+  low: 'var(--ob-tone-green)',
+  medium: 'var(--ob-tone-indigo)',
+  high: 'var(--ob-tone-amber)',
 }
 
 type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
@@ -392,9 +392,13 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       }}
                       className="rounded-xl border px-2 py-2 text-xs font-bold transition-all"
                       style={{
-                        color: active ? '#FFFFFF' : option.color,
-                        borderColor: active ? option.color : `${option.color}30`,
-                        backgroundColor: active ? `${option.color}33` : `${option.color}0c`,
+                        color: active ? 'var(--ob-text-strong)' : option.color,
+                        borderColor: active
+                          ? option.color
+                          : `color-mix(in srgb, ${option.color} 18.8%, transparent)`,
+                        backgroundColor: active
+                          ? `color-mix(in srgb, ${option.color} 20%, transparent)`
+                          : `color-mix(in srgb, ${option.color} 4.7%, transparent)`,
                       }}
                     >
                       {option.label}
@@ -420,9 +424,13 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       }}
                       className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
                       style={{
-                        color: active ? '#FFFFFF' : color,
-                        borderColor: active ? color : `${color}30`,
-                        backgroundColor: active ? `${color}44` : `${color}0c`,
+                        color: active ? 'var(--ob-text-strong)' : color,
+                        borderColor: active
+                          ? color
+                          : `color-mix(in srgb, ${color} 18.8%, transparent)`,
+                        backgroundColor: active
+                          ? `color-mix(in srgb, ${color} 26.7%, transparent)`
+                          : `color-mix(in srgb, ${color} 4.7%, transparent)`,
                       }}
                     >
                       {value}

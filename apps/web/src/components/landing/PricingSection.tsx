@@ -138,7 +138,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                     <li key={feat} className="flex items-start gap-2.5 text-sm text-[#D6D3D1]">
                       <Check
                         className="mt-0.5 h-4 w-4 shrink-0"
-                        style={{ color: plan.highlight ? '#6366F1' : '#10B981' }}
+                        style={{ color: plan.highlight ? 'var(--ob-tone-indigo)' : 'var(--ob-tone-emerald)' }}
                       />
                       <span>{feat}</span>
                     </li>

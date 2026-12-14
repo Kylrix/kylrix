@@ -208,7 +208,7 @@ function ProfilePanelContent({
         <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4">
           <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white/65">
-              <Users size={13} color="#10B981" className="shrink-0" />
+              <Users size={13} color="var(--ob-tone-emerald)" className="shrink-0" />
               <span className="truncate">Referral Link</span>
             </span>
             <span className="shrink-0 rounded-md border border-emerald-500/20 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold leading-tight text-[#10B981]">
@@ -216,7 +216,7 @@ function ProfilePanelContent({
             </span>
           </div>
 
-          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-black/50 px-3.5 py-2.5">
+          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-[var(--ob-inset)] px-3.5 py-2.5">
             <span className="min-w-0 flex-1 select-all truncate font-mono text-[11.5px] leading-snug text-white/90">
               {referralDisplay}
             </span>

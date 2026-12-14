@@ -19,7 +19,8 @@ export function useLongPress(onLongPress?: () => void) {
       if (!onLongPress) return
       clear()
       fired.current = false
-      if (!event.touches[0]) return
+      const touch: Touch | undefined = event.touches[0]
+      if (!touch) return
       timer.current = window.setTimeout(() => {
         fired.current = true
         onLongPress()

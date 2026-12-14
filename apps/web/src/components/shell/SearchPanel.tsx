@@ -33,12 +33,12 @@ const KIND_META: Record<
   QuickHit['kind'],
   { label: string; plural: string; icon: typeof FileText; accent: string }
 > = {
-  idea: { label: 'Idea', plural: 'Ideas', icon: FileText, accent: '#6366F1' },
-  goal: { label: 'Goal', plural: 'Goals', icon: Target, accent: '#10B981' },
-  event: { label: 'Event', plural: 'Events', icon: CalendarDays, accent: '#F472B6' },
-  form: { label: 'Form', plural: 'Forms', icon: FileSpreadsheet, accent: '#F59E0B' },
-  flow: { label: 'Flow', plural: 'Flows', icon: Workflow, accent: '#A855F7' },
-  agent_session: { label: 'Session', plural: 'Sessions', icon: Bot, accent: '#818CF8' },
+  idea: { label: 'Idea', plural: 'Ideas', icon: FileText, accent: 'var(--ob-tone-indigo)' },
+  goal: { label: 'Goal', plural: 'Goals', icon: Target, accent: 'var(--ob-tone-emerald)' },
+  event: { label: 'Event', plural: 'Events', icon: CalendarDays, accent: 'var(--ob-tone-pink-soft)' },
+  form: { label: 'Form', plural: 'Forms', icon: FileSpreadsheet, accent: 'var(--ob-tone-amber)' },
+  flow: { label: 'Flow', plural: 'Flows', icon: Workflow, accent: 'var(--ob-tone-purple)' },
+  agent_session: { label: 'Session', plural: 'Sessions', icon: Bot, accent: 'var(--ob-tone-indigo-soft)' },
 }
 
 const KIND_ORDER: QuickHit['kind'][] = [
@@ -76,12 +76,12 @@ type AppTarget = {
 }
 
 const APPS: AppTarget[] = [
-  { name: 'ideas', label: 'Ideas', color: '#6366F1', to: '/ideas', icon: FileText },
-  { name: 'goals', label: 'Goals', color: '#6366F1', to: '/goals', icon: Target },
-  { name: 'vault', label: 'Vault', color: '#6366F1', to: '/vault', icon: Lock },
-  { name: 'tags', label: 'Tags', color: '#F87171', to: '/tags', icon: Tag },
-  { name: 'trash', label: 'Trash', color: '#EF4444', to: '/trash', icon: Trash2 },
-  { name: 'rules', label: 'Rules', color: '#A855F7', to: '/flows', icon: Zap },
+  { name: 'ideas', label: 'Ideas', color: 'var(--ob-tone-indigo)', to: '/ideas', icon: FileText },
+  { name: 'goals', label: 'Goals', color: 'var(--ob-tone-indigo)', to: '/goals', icon: Target },
+  { name: 'vault', label: 'Vault', color: 'var(--ob-tone-indigo)', to: '/vault', icon: Lock },
+  { name: 'tags', label: 'Tags', color: 'var(--ob-tone-red)', to: '/tags', icon: Tag },
+  { name: 'trash', label: 'Trash', color: 'var(--ob-tone-red)', to: '/trash', icon: Trash2 },
+  { name: 'rules', label: 'Rules', color: 'var(--ob-tone-purple)', to: '/flows', icon: Zap },
 ]
 
 type FallbackTarget = {
@@ -97,28 +97,28 @@ const SEARCH_TARGETS: FallbackTarget[] = [
   {
     title: 'All results',
     description: 'Open the full search results page',
-    color: '#6366F1',
+    color: 'var(--ob-tone-indigo)',
     icon: Search,
     action: 'all',
   },
   {
     title: 'Ideas',
     description: 'Browse notes and ideas',
-    color: '#6366F1',
+    color: 'var(--ob-tone-indigo)',
     icon: FileText,
     to: '/ideas',
   },
   {
     title: 'Goals',
     description: 'Track goals and progress',
-    color: '#10B981',
+    color: 'var(--ob-tone-emerald)',
     icon: Target,
     to: '/goals',
   },
   {
     title: 'Vault',
     description: 'Find items saved in your vault',
-    color: '#F59E0B',
+    color: 'var(--ob-tone-amber)',
     icon: Lock,
     to: '/vault',
   },
@@ -468,12 +468,12 @@ function SearchPanelContent({
                         type="button"
                         onClick={() => go(app.to)}
                         className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#161412] px-3 py-2.5 text-left transition-all hover:-translate-y-px hover:bg-[#1C1917]"
-                        style={{ borderColor: 'rgba(255,255,255,0.12)' }}
+                        style={{ borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }}
                         onMouseEnter={(event) => {
-                          event.currentTarget.style.borderColor = `${app.color}66`
+                          event.currentTarget.style.borderColor = `color-mix(in srgb, ${app.color} 40%, transparent)`
                         }}
                         onMouseLeave={(event) => {
-                          event.currentTarget.style.borderColor = 'rgba(255,255,255,0.12)'
+                          event.currentTarget.style.borderColor = 'rgba(var(--ob-ink-rgb), 0.12)'
                         }}
                       >
                         <Icon size={18} strokeWidth={2} className="shrink-0" style={{ color: app.color }} />
@@ -515,17 +515,17 @@ function SearchPanelContent({
                   style={{
                     borderColor: workspaceOnly
                       ? 'rgba(99,102,241,0.5)'
-                      : 'rgba(255,255,255,0.1)',
+                      : 'rgba(var(--ob-ink-rgb), 0.14)',
                     backgroundColor: workspaceOnly
                       ? 'rgba(99,102,241,0.12)'
-                      : 'rgba(255,255,255,0.03)',
-                    color: workspaceOnly ? '#C7D2FE' : 'rgba(255,255,255,0.6)',
+                      : 'rgba(var(--ob-ink-rgb), 0.04)',
+                    color: workspaceOnly ? 'var(--ob-tone-indigo-soft)' : 'rgba(var(--ob-ink-rgb), 0.7)',
                   }}
                 >
                   <span
-                    className="grid h-3 w-3 place-items-center rounded-[4px] border-[1.5px] text-[9px] leading-none text-white"
+                    className="grid h-3 w-3 place-items-center rounded-[4px] border-[1.5px] text-[9px] leading-none text-[var(--ob-on-primary)]"
                     style={{
-                      borderColor: workspaceOnly ? '#6366F1' : 'rgba(255,255,255,0.3)',
+                      borderColor: workspaceOnly ? '#6366F1' : 'rgba(var(--ob-ink-rgb), 0.35)',
                       backgroundColor: workspaceOnly ? '#6366F1' : 'transparent',
                     }}
                   >

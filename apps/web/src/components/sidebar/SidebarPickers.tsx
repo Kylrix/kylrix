@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 import {
+  resolveAccent,
   SidebarDoneButton,
   SidebarFrame,
   SidebarGhostButton,
@@ -110,7 +111,7 @@ export function DatePickerLayer({
           type="date"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+          className={`${SIDEBAR_INPUT}`}
         />
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -204,7 +205,7 @@ export function DateTimePickerLayer({
             type="datetime-local"
             value={startDraft}
             onChange={(event) => setStartDraft(event.target.value)}
-            className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+            className={`${SIDEBAR_INPUT}`}
           />
         </label>
         <label className="flex flex-col gap-1.5">
@@ -215,7 +216,7 @@ export function DateTimePickerLayer({
             type="datetime-local"
             value={endDraft}
             onChange={(event) => setEndDraft(event.target.value)}
-            className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+            className={`${SIDEBAR_INPUT}`}
           />
         </label>
       </div>
@@ -400,9 +401,9 @@ export function TagPickerLayer({
                 onClick={() => toggle(tag)}
                 className="rounded-full border px-2.5 py-1 text-[11px] font-bold"
                 style={{
-                  borderColor: `${accent}55`,
-                  backgroundColor: `${accent}22`,
-                  color: accent,
+                  borderColor: `color-mix(in srgb, ${resolveAccent(accent)} 33%, transparent)`,
+                  backgroundColor: `color-mix(in srgb, ${resolveAccent(accent)} 13%, transparent)`,
+                  color: resolveAccent(accent),
                 }}
               >
                 {tag} ×
@@ -438,7 +439,7 @@ export function TagPickerLayer({
                   >
                     <span className="truncate">{tag}</span>
                     {isSelected && (
-                      <span className="text-[10px] font-mono" style={{ color: accent }}>
+                      <span className="text-[10px] font-mono" style={{ color: resolveAccent(accent) }}>
                         Selected
                       </span>
                     )}

@@ -12,12 +12,12 @@ import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { SidebarFrame } from '../sidebar/SidebarChrome'
 
 const ITEMS = [
-  { to: '/ideas', label: 'Idea', hint: 'Capture a thought or note', icon: FileText, accent: '#EC4899' },
-  { to: '/goals', label: 'Goal', hint: 'Track something you want to finish', icon: Target, accent: '#A855F7' },
-  { to: '/events', label: 'Event', hint: 'Plan something on a date', icon: CalendarDays, accent: '#22C55E' },
-  { to: '/forms', label: 'Form', hint: 'Ask questions and collect answers', icon: FileSpreadsheet, accent: '#6366F1' },
-  { to: '/flows', label: 'Flow', hint: 'Automate a sequence of steps', icon: Workflow, accent: '#A855F7' },
-  { to: '/agents', label: 'Agent', hint: 'Start a working session', icon: Bot, accent: '#F59E0B' },
+  { to: '/ideas', label: 'Idea', hint: 'Capture a thought or note', icon: FileText, accent: 'var(--ob-tone-pink)' },
+  { to: '/goals', label: 'Goal', hint: 'Track something you want to finish', icon: Target, accent: 'var(--ob-tone-purple)' },
+  { to: '/events', label: 'Event', hint: 'Plan something on a date', icon: CalendarDays, accent: 'var(--ob-tone-green)' },
+  { to: '/forms', label: 'Form', hint: 'Ask questions and collect answers', icon: FileSpreadsheet, accent: 'var(--ob-tone-indigo)' },
+  { to: '/flows', label: 'Flow', hint: 'Automate a sequence of steps', icon: Workflow, accent: 'var(--ob-tone-purple)' },
+  { to: '/agents', label: 'Agent', hint: 'Start a working session', icon: Bot, accent: 'var(--ob-tone-amber)' },
 ] as const
 
 export function CreatePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -50,8 +50,8 @@ export function CreatePanel({ open, onClose }: { open: boolean; onClose: () => v
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
                 style={{
-                  backgroundColor: `${accent}1A`,
-                  borderColor: `${accent}33`,
+                  backgroundColor: `color-mix(in srgb, ${accent} 10%, transparent)`,
+                  borderColor: `color-mix(in srgb, ${accent} 20%, transparent)`,
                   color: accent,
                 }}
               >

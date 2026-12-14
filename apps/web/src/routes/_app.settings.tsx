@@ -45,7 +45,7 @@ import { systemHealth } from '../server/health'
 import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
-import { applyTheme, readThemeChoice } from '../lib/theme'
+import { useThemeChoice } from '../lib/use-theme'
 import type { ImportSummary } from '../server/data-transfer'
 import { exportAccountData, importAccountData } from '../server/data-transfer'
 import type { ActiveSession } from '../server/security'
@@ -167,7 +167,7 @@ function SettingsPage() {
   const { tab } = Route.useSearch()
   const { workspaces, active } = useWorkspace()
   const router = useRouter()
-  const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
+  const [theme, setTheme] = useThemeChoice()
   const activeTab: SettingsTab = tab ?? 'general'
 
   const pick = (key: SettingsTab) => {
@@ -246,10 +246,7 @@ function SettingsPage() {
                         key={value}
                         type="button"
                         aria-pressed={isActive}
-                        onClick={() => {
-                          setTheme(value)
-                          applyTheme(value)
-                        }}
+                        onClick={() => setTheme(value)}
                         className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm transition-colors ${
                           isActive
                             ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'

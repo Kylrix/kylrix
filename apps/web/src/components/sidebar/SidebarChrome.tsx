@@ -8,11 +8,37 @@ export const SIDEBAR_INPUT =
 export const SIDEBAR_TEXTAREA =
   'w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30'
 
+const ACCENT_TONES: Record<string, string> = {
+  '#6366F1': 'var(--ob-tone-indigo)',
+  '#818CF8': 'var(--ob-tone-indigo-soft)',
+  '#4F46E5': 'var(--ob-tone-indigo)',
+  '#A855F7': 'var(--ob-tone-purple)',
+  '#8B5CF6': 'var(--ob-tone-violet)',
+  '#EC4899': 'var(--ob-tone-pink)',
+  '#F472B6': 'var(--ob-tone-pink-soft)',
+  '#F43F5E': 'var(--ob-tone-rose)',
+  '#10B981': 'var(--ob-tone-emerald)',
+  '#22C55E': 'var(--ob-tone-green)',
+  '#F59E0B': 'var(--ob-tone-amber)',
+  '#F97316': 'var(--ob-tone-orange)',
+  '#EF4444': 'var(--ob-tone-red)',
+  '#38BDF8': 'var(--ob-tone-sky)',
+  '#3B82F6': 'var(--ob-tone-blue)',
+  '#14B8A6': 'var(--ob-tone-teal)',
+  '#06B6D4': 'var(--ob-tone-cyan)',
+  '#D97757': 'var(--ob-tone-coral)',
+}
+
+export function resolveAccent(accent: string): string {
+  return ACCENT_TONES[accent.toUpperCase()] ?? accent
+}
+
 export function sidebarAccentStyle(accent: string) {
+  const tone = resolveAccent(accent)
   return {
-    backgroundColor: `${accent}1F`,
-    borderColor: `${accent}33`,
-    color: accent,
+    backgroundColor: `color-mix(in srgb, ${tone} 12%, transparent)`,
+    borderColor: `color-mix(in srgb, ${tone} 22%, transparent)`,
+    color: tone,
   }
 }
 
@@ -40,8 +66,8 @@ export function SidebarFrame({
   bodyClassName?: string
 }) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white select-none">
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#161412] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] text-white select-none">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[var(--ob-panel)] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
             <button
@@ -90,7 +116,7 @@ export function SidebarFrame({
       </div>
 
       {footer && (
-        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-white/[0.08] bg-[#161412] p-3">
+        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-white/[0.08] bg-[var(--ob-panel)] p-3">
           {footer}
         </footer>
       )}
@@ -167,11 +193,14 @@ export function SidebarDoneButton({
       onClick={onClick}
       disabled={disabled || busy}
       className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45"
-      style={{
-        backgroundColor: `${accent}26`,
-        border: `1px solid ${accent}4D`,
-        color: accent,
-      }}
+      style={(() => {
+        const tone = resolveAccent(accent)
+        return {
+          backgroundColor: `color-mix(in srgb, ${tone} 15%, transparent)`,
+          border: `1px solid color-mix(in srgb, ${tone} 32%, transparent)`,
+          color: tone,
+        }
+      })()}
     >
       {icon && <Check size={13} strokeWidth={3} />}
       <span>{busy ? 'Saving…' : label}</span>
@@ -199,8 +228,8 @@ export function SidebarPrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      style={{ backgroundColor: accent }}
-      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-black transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      style={{ backgroundColor: resolveAccent(accent), color: 'var(--ob-on-tone-fill)' }}
+      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
     >
       {children}
     </button>

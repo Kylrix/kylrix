@@ -171,7 +171,7 @@ function IdeaPage() {
     })()
   }, [onlineTick, offline, signedIn, id, pendingIdea, router])
 
-  if (shared && !idea) {
+  if (shared) {
     return (
       <SharedPageShell signedIn={signedIn}>
         <div className="mx-auto w-full max-w-[1000px] px-4 pb-12 pt-4 sm:px-6">

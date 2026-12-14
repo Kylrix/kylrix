@@ -2,6 +2,7 @@
 @import './theme.css';
 @import './context-menu.css';
 @import "tailwindcss";
+@import './light.css';
 
 @theme {
   --font-display: 'Clash Display', 'Manrope', ui-sans-serif, system-ui, sans-serif;

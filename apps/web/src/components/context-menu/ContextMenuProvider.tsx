@@ -64,11 +64,7 @@ const MENU_KEY = 'object-context-actions'
 const DESKTOP_QUERY = '(min-width: 768px)'
 
 function getRegionText(target: HTMLElement): string {
-  const editable = target.closest('input, textarea, [contenteditable="true"]') as
-    | HTMLInputElement
-    | HTMLTextAreaElement
-    | HTMLElement
-    | null
+  const editable = target.closest<HTMLElement>('input, textarea, [contenteditable="true"]')
 
   if (editable instanceof HTMLInputElement || editable instanceof HTMLTextAreaElement) {
     const start = editable.selectionStart ?? 0
@@ -108,8 +104,9 @@ function getRegionText(target: HTMLElement): string {
 
 async function copyText(text: string): Promise<void> {
   if (!text) return
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text)
+  const clipboard = navigator.clipboard as Clipboard | undefined
+  if (clipboard?.writeText) {
+    await clipboard.writeText(text)
     return
   }
   const textarea = document.createElement('textarea')
@@ -436,7 +433,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         ? createPortal(
             <>
               <div
-                className="fixed inset-0 z-[10090] cursor-default bg-black/40 transition-opacity duration-200 ease-in-out"
+                className="fixed inset-0 z-[10090] cursor-default bg-[var(--ob-scrim-soft)] transition-opacity duration-200 ease-in-out"
                 onClick={closeMenu}
                 onContextMenu={(event) => {
                   event.preventDefault()

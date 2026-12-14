@@ -66,7 +66,7 @@ export function ObjectCard({
     if (!onLongPress) return
     clearLongPress()
     longPressFired.current = false
-    const touch = event.touches[0]
+    const touch: Touch | undefined = event.touches[0]
     if (!touch) return
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true

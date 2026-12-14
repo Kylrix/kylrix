@@ -12,7 +12,7 @@ export function WorkspaceSwitcher({
 }) {
   const { active } = useWorkspace()
   const label = active?.name ?? 'Personal'
-  const accent = active?.isAgentic ? '#818CF8' : '#F59E0B'
+  const accent = active?.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
   const subtitle = active?.isAgentic ? 'Agent workspace' : !active ? 'Default workspace' : 'Workspace'
 
   return (
@@ -33,7 +33,7 @@ export function WorkspaceSwitcher({
       <span className={`flex min-w-0 items-center gap-2.5 ${collapsed ? '' : 'flex-1'}`}>
         <span
           className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[0.8rem] font-black"
-          style={{ backgroundColor: `${accent}26`, color: accent }}
+          style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: accent }}
         >
           {active?.isAgentic ? (
             <Bot size={14} color={accent} />

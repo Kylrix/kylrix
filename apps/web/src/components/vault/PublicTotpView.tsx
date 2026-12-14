@@ -151,7 +151,7 @@ export function PublicTotpView({
   const circumference = 2 * Math.PI * radius
   const progress = Math.max(0, Math.min(1, remaining / step))
   const dashOffset = circumference * (1 - progress)
-  const ringColor = urgent ? '#EF4444' : '#6366F1'
+  const ringColor = urgent ? 'var(--ob-danger)' : 'var(--ob-primary)'
 
   return (
     <SharedPageShell signedIn={signedIn}>
@@ -209,7 +209,7 @@ export function PublicTotpView({
                       cy="24"
                       r={radius}
                       fill="none"
-                      stroke="rgba(255,255,255,0.12)"
+                      style={{ stroke: 'rgba(var(--ob-ink-rgb), 0.12)' }}
                       strokeWidth="3"
                     />
                     <circle
@@ -217,7 +217,7 @@ export function PublicTotpView({
                       cy="24"
                       r={radius}
                       fill="none"
-                      stroke={ringColor}
+                      style={{ stroke: ringColor }}
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeDasharray={circumference}

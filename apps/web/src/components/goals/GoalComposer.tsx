@@ -21,9 +21,9 @@ import type { Goal } from '../../server/goals'
 import { buildLocalGoal, saveLocalGoal } from '../../lib/offline/goal-store'
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#22C55E',
-  medium: '#6366F1',
-  high: '#F59E0B',
+  low: 'var(--ob-tone-green)',
+  medium: 'var(--ob-tone-indigo)',
+  high: 'var(--ob-tone-amber)',
 }
 
 function GoalComposerContent({
@@ -225,9 +225,13 @@ function GoalComposerContent({
                     onClick={() => setPriority(value)}
                     className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
                     style={{
-                      color: active ? '#FFFFFF' : color,
-                      borderColor: active ? color : `${color}30`,
-                      backgroundColor: active ? `${color}44` : `${color}0c`,
+                      color: active ? 'var(--ob-text-strong)' : color,
+                      borderColor: active
+                        ? color
+                        : `color-mix(in srgb, ${color} 18.8%, transparent)`,
+                      backgroundColor: active
+                        ? `color-mix(in srgb, ${color} 26.7%, transparent)`
+                        : `color-mix(in srgb, ${color} 4.7%, transparent)`,
                     }}
                   >
                     {value}

@@ -317,7 +317,7 @@ function EventDetailPage() {
     }
   }
 
-  if (shared && !event) {
+  if (shared) {
     const copyLink = async () => {
       try {
         await navigator.clipboard.writeText(window.location.href)

@@ -6,25 +6,25 @@ const PREVIEW_ROWS = [
     table: 'vault_items',
     title: 'STRIPE_LIVE_KEY',
     state: 'Encrypted locally',
-    color: '#10B981',
+    color: 'var(--ob-tone-emerald)',
   },
   {
     table: 'notes',
     title: 'Auth gateway rate limits',
     state: 'Synced',
-    color: '#6366F1',
+    color: 'var(--ob-tone-indigo)',
   },
   {
     table: 'flows',
     title: 'Nightly dependency audit',
     state: 'Active',
-    color: '#A855F7',
+    color: 'var(--ob-tone-purple)',
   },
   {
     table: 'goals',
     title: 'Zero-downtime sqld backups',
     state: 'Synced',
-    color: '#6366F1',
+    color: 'var(--ob-tone-indigo)',
   },
 ]
 

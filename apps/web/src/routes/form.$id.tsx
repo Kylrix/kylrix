@@ -43,7 +43,7 @@ function PublicFormPage() {
   const advanceTimer = useRef<number | null>(null)
 
   const fields = useMemo(() => form?.fields ?? [], [form?.fields])
-  const current = fields[step]
+  const current = fields.at(step)
 
   if (!form) {
     return (
@@ -268,7 +268,7 @@ function PublicFormPage() {
           </form>
         )}
 
-        {form && !done && (
+        {!done && (
           <div className="mt-8">
             <ObjectComments
               targetType="form"

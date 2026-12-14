@@ -1,27 +1,27 @@
 import type { ReactNode } from 'react'
 
 const PRIORITY_COLORS: Record<string, string> = {
-  urgent: '#EF4444',
-  high: '#F59E0B',
-  medium: '#6366F1',
-  low: '#22C55E',
+  urgent: 'var(--ob-tone-red)',
+  high: 'var(--ob-tone-amber)',
+  medium: 'var(--ob-tone-indigo)',
+  low: 'var(--ob-tone-green)',
 }
 
 const TAG_PALETTE = [
-  '#6366F1',
-  '#8B5CF6',
-  '#EC4899',
-  '#F43F5E',
-  '#F97316',
-  '#F59E0B',
-  '#22C55E',
-  '#14B8A6',
-  '#06B6D4',
-  '#3B82F6',
+  'var(--ob-tone-indigo)',
+  'var(--ob-tone-violet)',
+  'var(--ob-tone-pink)',
+  'var(--ob-tone-rose)',
+  'var(--ob-tone-orange)',
+  'var(--ob-tone-amber)',
+  'var(--ob-tone-green)',
+  'var(--ob-tone-teal)',
+  'var(--ob-tone-cyan)',
+  'var(--ob-tone-blue)',
 ]
 
 export function priorityColor(priority: string | null | undefined): string {
-  return PRIORITY_COLORS[(priority ?? 'medium').toLowerCase()] ?? '#6366F1'
+  return PRIORITY_COLORS[(priority ?? 'medium').toLowerCase()] ?? 'var(--ob-tone-indigo)'
 }
 
 export function colorForTag(name: string): string {
@@ -41,7 +41,11 @@ function MetaChip({ label, color }: { label: string; color: string }) {
     <span
       title={label}
       className="ob-depth-chip inline-flex max-w-[7.5rem] flex-shrink-0 items-center gap-1 truncate rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
-      style={{ color, backgroundColor: `${color}25`, borderColor: `${color}88` }}
+      style={{
+        color,
+        backgroundColor: `color-mix(in srgb, ${color} 14.5%, transparent)`,
+        borderColor: `color-mix(in srgb, ${color} 53.3%, transparent)`,
+      }}
     >
       {label}
     </span>

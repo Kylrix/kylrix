@@ -31,13 +31,13 @@ import type { SessionUser } from '../../server/session'
 type Category = 'all' | 'replies' | 'likes' | 'follows' | 'system'
 type ItemCategory = Exclude<Category, 'all'>
 
-const ACCENT = '#6366F1'
+const ACCENT = 'var(--ob-tone-indigo)'
 
 const CATEGORY_ACCENTS: Record<ItemCategory, string> = {
-  replies: '#6366F1',
-  likes: '#F472B6',
-  follows: '#10B981',
-  system: '#F59E0B',
+  replies: 'var(--ob-tone-indigo)',
+  likes: 'var(--ob-tone-pink-soft)',
+  follows: 'var(--ob-tone-emerald)',
+  system: 'var(--ob-tone-amber)',
 }
 
 function categoryFor(type: string): ItemCategory {
@@ -218,8 +218,8 @@ function NotificationsPanelContent({
             <div
               className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border"
               style={{
-                backgroundColor: `${ACCENT}24`,
-                borderColor: `${ACCENT}47`,
+                backgroundColor: `color-mix(in srgb, ${ACCENT} 14%, transparent)`,
+                borderColor: `color-mix(in srgb, ${ACCENT} 28%, transparent)`,
                 color: ACCENT,
               }}
             >
@@ -276,8 +276,11 @@ function NotificationsPanelContent({
                 }`}
                 style={
                   isActive
-                    ? { borderColor: ACCENT, backgroundColor: `${ACCENT}38` }
-                    : { borderColor: 'rgba(255,255,255,0.08)' }
+                    ? {
+                        borderColor: ACCENT,
+                        backgroundColor: `color-mix(in srgb, ${ACCENT} 22%, transparent)`,
+                      }
+                    : { borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }
                 }
               >
                 <span className={isActive ? 'flex items-center opacity-100' : 'flex items-center opacity-85'}>
@@ -286,9 +289,10 @@ function NotificationsPanelContent({
                 <span>{tab.label}</span>
                 {count > 0 && (
                   <span
-                    className="rounded-full px-[6px] py-px text-[9px] font-black text-white"
+                    className="rounded-full px-[6px] py-px text-[9px] font-black"
                     style={{
-                      backgroundColor: isActive ? ACCENT : 'rgba(255,255,255,0.15)',
+                      backgroundColor: isActive ? ACCENT : 'rgba(var(--ob-ink-rgb), 0.14)',
+                      color: isActive ? 'var(--ob-on-primary)' : 'var(--ob-text-strong)',
                     }}
                   >
                     {count}
@@ -308,8 +312,10 @@ function NotificationsPanelContent({
               key={row.id}
               className="flex w-full items-start gap-[10px] rounded-[14px] border px-[14px] py-3 transition-all hover:-translate-y-px hover:bg-[#1C1917]"
               style={{
-                backgroundColor: row.isRead ? '#161412' : '#1C1917',
-                borderColor: row.isRead ? 'rgba(255,255,255,0.08)' : `${accent}59`,
+                backgroundColor: row.isRead ? 'var(--ob-canvas)' : 'var(--ob-chip)',
+                borderColor: row.isRead
+                  ? 'rgba(var(--ob-ink-rgb), 0.12)'
+                  : `color-mix(in srgb, ${accent} 35%, transparent)`,
               }}
             >
               <button
@@ -321,8 +327,8 @@ function NotificationsPanelContent({
                   <span
                     className="grid h-9 w-9 place-items-center rounded-[11px] border"
                     style={{
-                      backgroundColor: `${accent}24`,
-                      borderColor: `${accent}3D`,
+                      backgroundColor: `color-mix(in srgb, ${accent} 14%, transparent)`,
+                      borderColor: `color-mix(in srgb, ${accent} 24%, transparent)`,
                       color: accent,
                     }}
                   >

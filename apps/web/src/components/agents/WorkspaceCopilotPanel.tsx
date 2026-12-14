@@ -64,22 +64,22 @@ const WORKSPACE_SLASH_COMMANDS = [
 ]
 
 const SOURCE_META: Partial<Record<string, { label: string; color: string }>> = {
-  'claude-code': { label: 'Claude Code', color: '#D97757' },
-  codex: { label: 'Codex', color: '#10A37F' },
-  cursor: { label: 'Cursor', color: '#7C3AED' },
-  'kylrix-web': { label: 'Kylrix', color: '#6366F1' },
-  'kylrix-web-offline': { label: 'Offline', color: '#FBBF24' },
-  kylrix: { label: 'Kylrix', color: '#6366F1' },
-  api: { label: 'API', color: '#F59E0B' },
-  mcp: { label: 'MCP', color: '#38BDF8' },
-  offline: { label: 'Offline', color: '#FBBF24' },
-  history: { label: 'Earlier', color: '#9B9691' },
+  'claude-code': { label: 'Claude Code', color: 'var(--ob-tone-coral)' },
+  codex: { label: 'Codex', color: 'var(--ob-tone-openai)' },
+  cursor: { label: 'Cursor', color: 'var(--ob-tone-cursor)' },
+  'kylrix-web': { label: 'Kylrix', color: 'var(--ob-tone-indigo)' },
+  'kylrix-web-offline': { label: 'Offline', color: 'var(--ob-tone-amber)' },
+  kylrix: { label: 'Kylrix', color: 'var(--ob-tone-indigo)' },
+  api: { label: 'API', color: 'var(--ob-tone-amber)' },
+  mcp: { label: 'MCP', color: 'var(--ob-tone-sky)' },
+  offline: { label: 'Offline', color: 'var(--ob-tone-amber)' },
+  history: { label: 'Earlier', color: 'var(--ob-text-muted)' },
 }
 
 function sourceMeta(source?: string | null) {
   if (!source) return null
   const key = source.toLowerCase()
-  return SOURCE_META[key] || { label: source, color: '#9B9691' }
+  return SOURCE_META[key] || { label: source, color: 'var(--ob-text-muted)' }
 }
 
 function sortSessions(rows: SessionRow[]): SessionRow[] {
@@ -801,7 +801,10 @@ function WorkspaceCopilotPanelContent({
               {meta && (
                 <span
                   className="ml-auto shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide"
-                  style={{ color: meta.color, backgroundColor: `${meta.color}1A` }}
+                  style={{
+                    color: meta.color,
+                    backgroundColor: `color-mix(in srgb, ${meta.color} 10%, transparent)`,
+                  }}
                 >
                   {meta.label}
                 </span>
@@ -1112,7 +1115,10 @@ function WorkspaceCopilotPanelContent({
                 {!isUser && meta && (
                   <span
                     className="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider"
-                    style={{ color: meta.color, backgroundColor: `${meta.color}1A` }}
+                    style={{
+                      color: meta.color,
+                      backgroundColor: `color-mix(in srgb, ${meta.color} 10%, transparent)`,
+                    }}
                   >
                     {meta.label}
                     {message.author ? ` · ${message.author}` : ''}
