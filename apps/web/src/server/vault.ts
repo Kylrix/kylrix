@@ -1046,7 +1046,7 @@ function decodeMekBase64(value: unknown): Uint8Array<ArrayBuffer> | null {
   try {
     const bytes = parseKeyToBytes(value.trim())
     if (bytes.length !== 32) return null
-    return bytes as Uint8Array<ArrayBuffer>
+    return bytes
   } catch {
     return null
   }
@@ -1112,10 +1112,9 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
       storageVersion: 2,
       updatedAt: new Date().toISOString(),
     }
-    patch.title = encryptedFields.name ?? effective.name ?? row.title
+    patch.title = encryptedFields.name ?? (effective.name || row.title)
     for (const key of VAULT_FIELD_KEYS) {
-      patch[key] =
-        encryptedFields[key] !== undefined ? encryptedFields[key] : (effective[key] ?? null)
+      patch[key] = encryptedFields[key] ?? null
     }
     patch.password = encryptedFields.password ?? null
     patch.encryptedData = encryptedFields.password ?? null
@@ -1135,7 +1134,7 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
       mek: string
       fields?: Record<string, string | null>
     }) => {
-      const fields: Record<string, string | null> = {}
+      const fields: Partial<Record<(typeof TOTP_SEALED_FIELDS)[number], string | null>> = {}
       if (input.fields) {
         for (const key of TOTP_SEALED_FIELDS) {
           const value = input.fields[key]

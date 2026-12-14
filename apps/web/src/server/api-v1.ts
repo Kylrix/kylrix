@@ -816,13 +816,13 @@ export async function apiListResourceCollaborators(
     .limit(LIST_LIMIT)
 
   const userIds = [...new Set(rows.map((row) => row.userId))]
-  const profiles = userIds.length
+  const profileRows = userIds.length
     ? await db
         .select({ id: user.id, name: user.name, username: user.username })
         .from(user)
         .where(inArray(user.id, userIds))
     : []
-  const profileMap = new Map(profiles.map((profile) => [profile.id, profile]))
+  const profileMap = new Map(profileRows.map((profile) => [profile.id, profile]))
 
   const collaboratorsOut = rows.map((row) => {
     const profile = profileMap.get(row.userId)

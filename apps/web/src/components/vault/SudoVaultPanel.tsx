@@ -46,11 +46,12 @@ export function SudoVaultPanel({
   const [changeAfterUnlock, setChangeAfterUnlock] = useState(false)
 
   useEffect(() => {
-    let cancelled = false
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     const inspect = async () => {
       try {
         const [rows, current] = await Promise.all([refreshKeychain(), refreshStatus()])
-        if (cancelled) return
+        if (isCancelled()) return
         const hasPassword = rows.some((item) => item.type === 'password')
         if (mek) {
           setMode(intent === 'change-masterpass' ? 'change' : 'unlock')
@@ -59,7 +60,7 @@ export function SudoVaultPanel({
         }
         try {
           const ready = await ensureVaultReadyForUse()
-          if (cancelled) return
+          if (isCancelled()) return
           if (ready) {
             onSuccess()
             return
@@ -67,7 +68,7 @@ export function SudoVaultPanel({
         } catch {
           /* fall through to manual unlock */
         }
-        if (cancelled) return
+        if (isCancelled()) return
         if (hasPassword) {
           setMode('unlock')
           setChangeAfterUnlock(intent === 'change-masterpass')
@@ -84,9 +85,9 @@ export function SudoVaultPanel({
           setMode('setup')
           return
         }
-        setMode(hasPassword ? 'unlock' : 'setup')
+        setMode('setup')
       } catch {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setMode('unlock')
           setError('Could not check your vault status. Try again.')
         }
@@ -94,9 +95,8 @@ export function SudoVaultPanel({
     }
     void inspect()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleSubmit = async () => {

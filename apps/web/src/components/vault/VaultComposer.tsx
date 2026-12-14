@@ -212,14 +212,14 @@ function VaultComposerContent({
             <SidebarLabel>Type</SidebarLabel>
             <div className="flex flex-wrap gap-1.5">
               {VAULT_TYPES.map((value) => {
-                const active = type === value
+                const isActive = type === value
                 return (
                   <button
                     key={value}
                     type="button"
                     onClick={() => setType(value)}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                      active
+                      isActive
                         ? 'border-[#10B981]/45 bg-[#10B981]/15 text-[#10B981]'
                         : 'border-white/10 bg-white/[0.03] text-white/50 hover:text-white'
                     }`}

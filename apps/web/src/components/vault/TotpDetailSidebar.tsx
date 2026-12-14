@@ -85,6 +85,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   useEffect(() => {
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       let local: TotpView | null = null
       try {
@@ -93,7 +94,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       if (local?.pendingKind === 'delete') {
         setRow(null)
         setLoading(false)
@@ -108,13 +109,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           remote = null
         }
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       let next: TotpView | null = local ?? remote
       if (!next) {
         const cached = await readCache<TotpSecretRow>('vault:totp').catch(() => [])
         next = cached.find((item) => item.id === id) ?? null
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       setRow(next)
       setLoading(false)
     })()
@@ -128,7 +129,8 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       setFields(null)
       return
     }
-    let cancelled = false
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       try {
         const unsealed = await unsealFields(
@@ -140,13 +142,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           TOTP_FIELDS,
           mek,
         )
-        if (!cancelled) setFields(unsealed)
+        if (!isCancelled()) setFields(unsealed)
       } catch {
-        if (!cancelled) setFields(null)
+        if (!isCancelled()) setFields(null)
       }
     })()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [row, mek])
 

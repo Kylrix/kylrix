@@ -72,7 +72,7 @@ export type TotpSealedFieldPatch = {
 }
 
 export function sealedVaultFieldPatch(
-  fields: Record<string, string | null> | null | undefined,
+  fields: Partial<Record<string, string | null>> | null | undefined,
   fallbackName: string,
 ): VaultSealedFieldPatch {
   if (!fields) return {}
@@ -92,7 +92,7 @@ export function sealedVaultFieldPatch(
 }
 
 export function sealedTotpFieldPatch(
-  fields: Record<string, string | null> | null | undefined,
+  fields: Partial<Record<string, string | null>> | null | undefined,
 ): TotpSealedFieldPatch {
   if (!fields) return {}
   const patch: TotpSealedFieldPatch = {}

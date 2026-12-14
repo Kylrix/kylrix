@@ -471,7 +471,9 @@ async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise
   }
   if (!row) return
   const account =
-    row.pendingAccount ?? row.issuer ?? row.accountName ?? row.account ?? 'Authenticator'
+    [row.pendingAccount, row.issuer, row.accountName, row.account].find(
+      (value): value is string => typeof value === 'string' && value.trim().length > 0,
+    ) ?? 'Authenticator'
   const metadata = row.pendingMetadata ?? totpMetadataFallback(row)
   if (isUnsyncedCreate('totp', row)) {
     await createTotpSecret({

@@ -170,6 +170,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   useEffect(() => {
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       let local: VaultView | null = null
       try {
@@ -178,7 +179,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       } catch {
         local = null
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       if (local?.pendingKind === 'delete') {
         setRow(null)
         setLoading(false)
@@ -193,13 +194,13 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           remote = null
         }
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       let next: VaultView | null = local ?? remote
       if (!next) {
         const cached = await readCache<VaultSecretRow>('vault:secrets').catch(() => [])
         next = cached.find((item) => item.id === id) ?? null
       }
-      if (state.cancelled) return
+      if (isCancelled()) return
       setRow(next)
       setLoading(false)
     })()
@@ -213,7 +214,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       setFields(null)
       return
     }
-    let cancelled = false
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       try {
         const unsealed = await unsealVaultRow(
@@ -223,13 +225,13 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           },
           mek,
         )
-        if (!cancelled) setFields(unsealed)
+        if (!isCancelled()) setFields(unsealed)
       } catch {
-        if (!cancelled) setFields(null)
+        if (!isCancelled()) setFields(null)
       }
     })()
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
   }, [row, mek])
 
@@ -246,19 +248,19 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }))
   }
 
-  const updateCustomField = (id: string, patch: Partial<DraftCustomField>) => {
+  const updateCustomField = (fieldId: string, patch: Partial<DraftCustomField>) => {
     setDraft((current) => ({
       ...current,
       customFields: current.customFields.map((field) =>
-        field.id === id ? { ...field, ...patch } : field,
+        field.id === fieldId ? { ...field, ...patch } : field,
       ),
     }))
   }
 
-  const removeCustomField = (id: string) => {
+  const removeCustomField = (fieldId: string) => {
     setDraft((current) => ({
       ...current,
-      customFields: current.customFields.filter((field) => field.id !== id),
+      customFields: current.customFields.filter((field) => field.id !== fieldId),
     }))
   }
 

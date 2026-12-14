@@ -111,7 +111,7 @@ export const getVaultSecurityStatus = createServerFn({ method: 'GET' }).handler(
 
 export const ensureManagedConvenience = createServerFn({ method: 'POST' })
   .validator((input: { rawUserMekBase64?: string }) => ({
-    rawUserMekBase64: typeof input?.rawUserMekBase64 === 'string' ? input.rawUserMekBase64 : '',
+    rawUserMekBase64: typeof input.rawUserMekBase64 === 'string' ? input.rawUserMekBase64 : '',
   }))
   .handler(
     async ({

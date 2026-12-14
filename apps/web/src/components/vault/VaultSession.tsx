@@ -256,16 +256,14 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         throw new Error('You already have a personal unlock method for this vault')
       }
       let mekBytes: Uint8Array<ArrayBuffer> | null = null
-      if (current.personalKeychain === false) {
-        try {
-          const provisioned = await ensureVaultProvisioned({ data: { replaceBroken: true } })
-          if (provisioned.active) {
-            const candidate = bytesFromBase64(provisioned.rawUserMekBase64)
-            if (candidate.length === 32) mekBytes = candidate
-          }
-        } catch {
-          /* fall back to a fresh random key */
+      try {
+        const provisioned = await ensureVaultProvisioned({ data: { replaceBroken: true } })
+        if (provisioned.active) {
+          const candidate = bytesFromBase64(provisioned.rawUserMekBase64)
+          if (candidate.length === 32) mekBytes = candidate
         }
+      } catch {
+        /* fall back to a fresh random key */
       }
       if (!mekBytes) mekBytes = crypto.getRandomValues(new Uint8Array(32))
       const wrapped = await wrapMekForPassword(password, mekBytes)
