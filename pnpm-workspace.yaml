@@ -7,3 +7,4 @@ allowBuilds:
   lightningcss: true
   sharp: true
   workerd: true
+  '@vscode/vsce-sign': false
