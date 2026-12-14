@@ -4,24 +4,24 @@
  * data-theme flip repaints without a re-render.
  */
 :root {
-  --ob-canvas: #000000;
+  --ob-canvas: #161412;
   --ob-background: #161412;
   --ob-paper: #161514;
-  --ob-surface: #161412;
+  --ob-surface: #000000;
   --ob-surface-raised: #0a0908;
   --ob-surface-alt: #1c1a18;
-  --ob-panel: #1c1917;
-  --ob-chip: #1e1b19;
-  --ob-input: #0b0a09;
-  --ob-hover: #141312;
-  --ob-border: rgba(255, 255, 255, 0.08);
+  --ob-panel: #161412;
+  --ob-chip: #1c1917;
+  --ob-input: #161412;
+  --ob-hover: #1c1a18;
+  --ob-border: rgba(255, 255, 255, 0.18);
   --ob-border-soft: rgba(255, 255, 255, 0.05);
   --ob-border-mid: #23211f;
   --ob-border-strong: rgba(255, 255, 255, 0.2);
   --ob-border-deep: #34322f;
   --ob-line: #2c2a28;
   --ob-line-soft: #1c1a18;
-  --ob-text: #f5f2ed;
+  --ob-text: #ffffff;
   --ob-text-strong: #ffffff;
   --ob-text-contrast: #f8fafc;
   --ob-text-muted: #9b9691;
@@ -45,10 +45,10 @@
 }
 
 html[data-theme='light'] {
-  --ob-canvas: #ffffff;
-  --ob-background: #ffffff;
+  --ob-canvas: #f6f3ef;
+  --ob-background: #f6f3ef;
   --ob-paper: #f6f3ef;
-  --ob-surface: #f6f3ef;
+  --ob-surface: #ffffff;
   --ob-surface-raised: #ffffff;
   --ob-surface-alt: #ede9e3;
   --ob-panel: #ede9e3;

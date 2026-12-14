@@ -279,6 +279,7 @@ export type SponsorPageData = {
   sponsors: Sponsorship[]
   badges: UserBadge[]
   viewerName: string | null
+  signedIn: boolean
 }
 
 export const getSponsorPageData = createServerFn({ method: 'GET' }).handler(
@@ -288,7 +289,12 @@ export const getSponsorPageData = createServerFn({ method: 'GET' }).handler(
       listPublicSponsors(60),
       session ? getUserBadges(session.user.id) : Promise.resolve([]),
     ])
-    return { sponsors, badges, viewerName: session?.user.name ?? null }
+    return {
+      sponsors,
+      badges,
+      viewerName: session?.user.name ?? null,
+      signedIn: Boolean(session),
+    }
   },
 )
 

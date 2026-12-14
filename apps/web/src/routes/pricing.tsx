@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Check, Sparkles } from 'lucide-react'
-import { Logo } from '../components/brand/Logo'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
+import { Topbar } from '../components/shell/Topbar'
 import { getCurrentSession } from '../server/session'
 
 type Plan = {
@@ -87,26 +87,8 @@ function PricingPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Logo size={28} />
-          <div className="flex items-center gap-2">
-            <Link
-              to="/docs"
-              className="rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Docs
-            </Link>
-            <Link
-              to="/app"
-              className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              Open workspace
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text)]">
+      <Topbar signedIn={signedIn} />
 
       <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
         <Link

@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Logo } from '../components/brand/Logo'
+import { Topbar } from '../components/shell/Topbar'
+import { getCurrentSession } from '../server/session'
 
 type LegalSection = {
   id: string
@@ -202,6 +203,13 @@ const SECTIONS: LegalSection[] = [
 
 export const Route = createFileRoute('/privacy-policy')({
   head: () => ({ meta: [{ title: 'Privacy · Kylrix' }] }),
+  loader: async () => {
+    try {
+      return { signedIn: Boolean(await getCurrentSession()) }
+    } catch {
+      return { signedIn: false }
+    }
+  },
   component: PrivacyPolicyPage,
 })
 
@@ -237,27 +245,11 @@ function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
 }
 
 function PrivacyPolicyPage() {
+  const { signedIn } = Route.useLoaderData()
+
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
-          <Logo size={28} to="/" />
-          <div className="flex items-center gap-2">
-            <Link
-              to="/docs"
-              className="rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Docs
-            </Link>
-            <Link
-              to="/pricing"
-              className="rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Pricing
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text)]">
+      <Topbar signedIn={signedIn} />
 
       <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         <Link

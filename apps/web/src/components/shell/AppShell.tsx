@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useRouter } from '@tanstack/react-router'
+import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import {
-  Bell,
-  Bot,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -12,7 +10,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Search,
   Settings,
   Tag,
   ShieldCheck,
@@ -21,7 +18,8 @@ import {
   Workflow,
   X,
 } from 'lucide-react'
-import { Logo, LogoMark } from '../brand/Logo'
+import { Logo } from '../brand/Logo'
+import { Topbar } from './Topbar'
 import { CreatePanel } from './CreatePanel'
 import { NotificationsPanel } from './NotificationsPanel'
 import { ProfilePanel } from './ProfilePanel'
@@ -63,15 +61,6 @@ const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/vault', label: 'Vault', icon: Lock },
 ]
-
-function topbarLabel(pathname: string): string {
-  if (pathname.startsWith('/flows')) return 'FLOW'
-  if (pathname.startsWith('/vault') || pathname.startsWith('/totp')) return 'VAULT'
-  if (pathname.startsWith('/workspaces')) return 'PROJECTS'
-  if (pathname.startsWith('/agents')) return 'CONNECT'
-  if (pathname.startsWith('/ideas')) return 'IDEA'
-  return 'KYLRIX'
-}
 
 type PanelKey = 'search' | 'notifications' | 'profile' | 'workspaces' | 'create' | null
 
@@ -232,7 +221,6 @@ export function AppShell({
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const pathname = useLocation({ select: (location) => location.pathname })
 
   const unreadCount = notifications.filter((item) => !item.isRead).length
 
@@ -298,93 +286,24 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="fixed inset-x-0 top-0 z-40 h-[88px] w-full rounded-b-[28px] border-b-2 border-white/25 bg-black shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
-        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
-          <div className="flex justify-start">
-            <button
-              type="button"
-              aria-label="Kylrix"
-              onClick={onLogoClick}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
-            >
-              <LogoMark size={32} />
-              <span className="hidden text-[21px] font-black leading-none tracking-[-0.04em] text-white sm:block">
-                {topbarLabel(pathname)}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex min-w-0 items-center justify-center gap-1">
-            {user ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openPanel('search')}
-                  aria-label="Search"
-                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/10 bg-[#161412] text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-all duration-200 hover:border-[#6366F1]/40 hover:bg-[#1C1917] hover:shadow-[0_0_20px_rgba(99,102,241,0.15)] md:w-[160px]"
-                >
-                  <Search size={18} strokeWidth={2.5} className="shrink-0" />
-                  <span className="hidden text-[0.8rem] font-bold md:inline">Search</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openPanel('notifications')}
-                  aria-label={
-                    unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
-                  }
-                  aria-haspopup="dialog"
-                  className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[#161412] text-white transition-colors hover:border-white/[0.18] hover:bg-[#1C1917]"
-                >
-                  <Bell size={18} strokeWidth={2.2} />
-                  {unreadCount > 0 && (
-                    <span className="absolute right-2 top-2 h-[7px] w-[7px] rounded-full border-[1.5px] border-black bg-[#6366F1]" />
-                  )}
-                </button>
-              </>
+      <Topbar
+        mode="app"
+        signedIn={Boolean(user)}
+        unreadCount={unreadCount}
+        avatar={
+          user ? (
+            user.image ? (
+              <img src={user.image} alt="" className="h-full w-full object-cover" />
             ) : (
-              <span className="h-11" />
-            )}
-          </div>
-
-          <div className="flex justify-end">
-            <div className="flex shrink-0 items-center gap-1.5">
-              {user ? (
-                <>
-                  <Link
-                    to="/agents"
-                    aria-label="Workspace Copilot"
-                    title="Workspace Copilot"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-[#6366F1] shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
-                  >
-                    <Bot size={18} />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => openPanel('profile')}
-                    aria-label="Account"
-                    aria-haspopup="dialog"
-                    className="flex h-[38px] w-[38px] items-center justify-center overflow-hidden rounded-full border border-white/10 bg-[#161412] text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
-                  >
-                    {user.image ? (
-                      <img src={user.image} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      (user.name || user.email).trim().charAt(0).toUpperCase()
-                    )}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openLogin}
-                  className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
-                >
-                  Sync
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
+              (user.name || user.email).trim().charAt(0).toUpperCase()
+            )
+          ) : null
+        }
+        onLogoClick={onLogoClick}
+        onOpenSearch={() => openPanel('search')}
+        onOpenNotifications={() => openPanel('notifications')}
+        onOpenProfile={() => openPanel('profile')}
+      />
 
       <div className="h-[88px] shrink-0" aria-hidden="true" />
 

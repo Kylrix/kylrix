@@ -22,6 +22,7 @@ import {
   getSponsorPageData,
   resolveBadgeForAmount,
 } from '../server/sponsorship'
+import { Topbar } from '../components/shell/Topbar'
 import type { BadgeTier, UserBadge } from '../server/sponsorship'
 
 export const Route = createFileRoute('/sponsor')({
@@ -110,7 +111,7 @@ function TierChip({ tier, name }: { tier?: string | null; name?: string }) {
 }
 
 function SponsorPage() {
-  const { sponsors, badges, viewerName } = Route.useLoaderData()
+  const { sponsors, badges, viewerName, signedIn } = Route.useLoaderData()
 
   const [tab, setTab] = useState<'sponsor' | 'wall'>('sponsor')
   const [amountInput, setAmountInput] = useState('25')
@@ -159,26 +160,8 @@ function SponsorPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Logo size={28} />
-          <div className="flex items-center gap-2">
-            <Link
-              to="/pricing"
-              className="rounded-xl px-3 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Pricing
-            </Link>
-            <Link
-              to="/app"
-              className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-            >
-              Open workspace
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text)]">
+      <Topbar signedIn={signedIn} />
 
       <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
         <Link

@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { BookOpen, KeyRound, Terminal } from 'lucide-react'
 import { getCurrentSession } from '../server/session'
-import { Logo } from '../components/brand/Logo'
-import { SignInButton } from '../components/auth/SignInButton'
+import { Topbar } from '../components/shell/Topbar'
 
 export const Route = createFileRoute('/docs')({
   head: () => ({ meta: [{ title: 'Docs · Kylrix' }] }),
@@ -56,22 +55,8 @@ function DocsPage() {
   const user = Route.useLoaderData()
 
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
-          <Logo size={24} to="/" />
-          {user ? (
-            <Link
-              to="/settings"
-              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Settings
-            </Link>
-          ) : (
-            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
-          )}
-        </div>
-      </header>
+    <div className="min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text)]">
+      <Topbar signedIn={Boolean(user)} />
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
         <div className="mb-6">

@@ -397,52 +397,42 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   keys inside a click handler; there is no SSR guard needed and lint rejects
   `typeof window` / `crypto?.subtle` checks as unnecessary.
 
-## Topbar parity with ConnectTopbar
+## Unified topbar (`components/shell/Topbar.tsx`)
 
-- **Structure mirrors the Next AppBar:** black surface, `border-b-2` white/25,
-  28px bottom radius, 88px height, and a `1fr auto 1fr` desktop grid
-  (`auto 1fr auto` on mobile) inside `max-w-[1440px]`.
-- **No hamburger.** The logo is the menu trigger: guest → login drawer;
-  `lg+` → toggle sidebar; below `lg` → open the nav drawer. This matches the
-  Next behavior of using the logo as the menu control.
-- **Logo label is route-aware:** `/flows` → FLOW, `/vault|/totp` → VAULT,
-  `/workspaces` → PROJECTS, `/agents` → CONNECT, `/ideas` → IDEA, else KYLRIX.
-  The label is hidden below `sm`, exactly like the reference full logo.
-- **Center cluster:** 44px round search island (160px wide on `md+`, icon-only
-  below) and a separate 44px bell. Unread state is a 7px indigo dot with a
-  black ring, not a numeric badge. Guests get an 11-height spacer.
-- **Right cluster:** 44px circular Workspace Copilot button (indigo border and
-  glow) plus a 38px circular avatar. Guests see the icon-less indigo `Sync`
-  button. The offline pill that used to live here was removed to match Next;
-  offline state still drives panel behavior.
+One component renders every topbar. `mode="app"` is used inside `_app`; every
+marketing/public route uses `mode="public"` (default). `/` is detected from the
+pathname and switches the marketing variant's logo behavior.
 
-## Landing topbar (`components/landing/LandingTopbar.tsx`)
+- **Bar chrome is identical everywhere:** black, 88px, 2px white/25 bottom
+  border, 28px radius, same shadow, `1fr auto 1fr` grid (auto/1fr/auto on
+  mobile) inside `max-w-[1440px]`. Fixed pages offset content with `pt-[88px]`.
+- **Logo behavior:** app → `onLogoClick` (guest login, `lg+` sidebar toggle,
+  else mobile drawer). Landing → opens login for guests. Public → `Link to="/"`
+  so the logo always returns home.
+- **App center/right:** signed-in search island + dot bell and copilot +
+  avatar (`?` fallback) via callbacks; guests get a spacer and `Sync`.
+  The logo label is route-aware (FLOW/VAULT/PROJECTS/CONNECT/IDEA).
+- **Marketing center/right:** desktop nav (`Secrets`, `Memory`, `Sponsor`,
+  `Pricing`); anchors point at `#vault`/`#architecture` on `/` and
+  `/#vault`/`/#architecture` elsewhere. Right side is hamburger (mobile) plus
+  `Open workspace` (signed in) or `Sync` (guest, opens login).
+- **Mobile dropdown:** fixed under the bar with Clash Display rows, the heart
+  icon on Sponsor, scrim + Escape to close. Only exists in marketing mode.
+- **Never mount two topbars.** AppShell previously rendered its own header;
+  that markup lives here now. Public pages (`/sponsor`, `/pricing`, legal,
+  docs) mount `<Topbar signedIn={...} />` and add `pt-[88px]` to their canvas
+  wrapper.
+- **Signed-in state on public routes** comes from their loaders (`getCurrentSession`,
+  pricing's `signedIn`, sponsor's `getSponsorPageData().signedIn`). Guest on a
+  public page shows `Sync`; the login drawer is global from `__root`.
 
-- **The landing is standalone.** `/` renders `LandingShell` outside `_app`, so
-  `AppShell`'s topbar never mounts there. `LandingTopbar` is a separate,
-  landing-scoped topbar; do not try to reuse the app topbar component.
-- **Bar chrome is identical** to the app topbar (black, 88px, 2px white/25
-  bottom border, 28px radius, same shadow, `1fr auto 1fr` grid). Content is
-  offset by `pt-[88px]` on the `.landing-shell` wrapper — keep that offset if
-  the bar height ever changes.
-- **Guests:** logo click opens the login drawer (same as Next), desktop center
-  is the marketing nav (`Secrets → #vault`, `Memory → #architecture`,
-  `Sponsor → /sponsor`, `Pricing → /pricing`, mono 10px uppercase), and the
-  right cluster is hamburger + `Sync`. Below `md` the hamburger opens a fixed
-  dropdown under the bar (same rows, Clash Display, Sponsor gets the heart
-  icon); Escape and the scrim close it.
-- **Signed-in visitors** get an `Open workspace` link to `/app` instead of
-  `Sync`. The full search/bell/copilot cluster is intentionally not mounted on
-  the landing: notifications/panels are loaded by the `_app` shell, and the
-  landing loader only resolves the session.
-- Anchor ids live on the landing sections (`#vault`, `#architecture`); the
-  reference's `#secrets`/`#memory` ids were renamed during the translation.
+## OpenBricks color stack (`apps/web/src/theme.css`)
 
-## Standalone marketing routes
-
-`/pricing` and `/sponsor` are top-level routes (not `_app` children), so they
-render without the sidebar `AppShell`. Both use the same lightweight chrome:
-a `min-h-dvh` canvas wrapper, a 64px panel header with `Logo` + links + an
-`Open workspace` button, and a `Back home` link at the top of `<main>`.
-Keep new marketing pages out of `_app`; anything that needs the workspace
-sidebar or right-rail panels belongs inside `_app`.
+The tanstack app once inverted the OpenBricks stack (black page, ash cards).
+The dark theme now matches the canon: `--ob-canvas` / `--ob-panel` `#161412`
+(ash room), `--ob-surface` `#000000` (pitch-black furniture), `--ob-input`
+`#161412` (wells inside black cards), `--ob-border` white/0.18, `--ob-text`
+`#ffffff`. The light theme mirrors it: canvas `#f6f3ef`, surface `#ffffff`.
+Contrast alternates per nesting level (ash page → black card → ash well), which
+is the point: the immediate surround of text-bearing surfaces should contrast
+with them. Do not paint a page black with ash cards on it.
