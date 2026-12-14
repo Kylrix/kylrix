@@ -436,3 +436,30 @@ The dark theme now matches the canon: `--ob-canvas` / `--ob-panel` `#161412`
 Contrast alternates per nesting level (ash page → black card → ash well), which
 is the point: the immediate surround of text-bearing surfaces should contrast
 with them. Do not paint a page black with ash cards on it.
+
+## Client hydration dies silently (dead buttons, Sync does nothing)
+
+If SSR HTML paints but no click handler works, the client entry threw during
+module evaluation and `hydrateRoot` never ran. Two causes bit us together:
+
+1. **Vite 8 dev does not apply `define` replacements to modules served raw
+   from node_modules.** TanStack Start's framework packages load this way, so
+   `process.env.TSS_SERVER_FN_BASE` (read at module scope by every
+   `createClientRpc` stub) and `process.env.TSS_ROUTER_BASEPATH` (read by
+   `hydrateStart`) stay raw and throw `ReferenceError: process is not defined`.
+   `vite.config.ts` ships `startDefineFix()`, a dev-only transform that inlines
+   `/_serverFn/`, `""`, `TSS_DEV_SERVER`, `TSS_SHELL`, and
+   `TSS_INLINE_CSS_ENABLED`. Verify with
+   `curl localhost:3005/@fs/.../client-rpc/createClientRpc.js?v=... | grep 'const url'`.
+2. **Mixed server modules leak into the browser graph.** The server-fn splitter
+   strips imports used only inside `createServerFn` handlers, but a module that
+   also has plain exports (or that a route imports for plain helpers) keeps its
+   `db`/`auth` imports on the client. `server/db/client.ts` and `server/auth.ts`
+   now guard themselves (`typeof window`): the browser gets a throwing DB proxy
+   and `auth === null`, so imports are safe but must never be *used* client-side.
+   When adding server helpers, prefer a separate `*-actions.ts` / `*-send.ts`
+   file (see `billing/checkout-actions.ts`, `notifications-send.ts`).
+
+Diagnose without a browser by crawling the dev module graph from
+`/src/router.tsx` + `/src/routeTree.gen.ts`, fetching each `/src/**` module and
+looking for top-level `process.env` reads.
