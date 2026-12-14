@@ -144,6 +144,13 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   `GET|PUT|PATCH|DELETE /flows/:id/bindings`. Place these checks **before**
   the generic `/flows/:id` GET/PATCH/DELETE handlers or they get swallowed as
   flow ids.
+- Web UI: `server/flows.ts` exposes `getFlowActivation`, `installFlow`,
+  `uninstallFlow`, `updateFlowActivation` (user-scope binding) and
+  `runFlowNow` (surface `web`, manual trigger). The flow detail page renders an
+  Activation card (install/pause, web/mcp/api toggles, Run now); the list page
+  shows an Installed chip via `listInstalledFlowIds`. These server functions
+  resolve ids through `loadFlowRow` (owner-only) and always operate on the
+  physical `workflows.id`, never the public `workflowId`.
 - MCP: `list_flow_plugins`, `install_flow`, `uninstall_flow`,
   `set_flow_binding` (all `flows:read`/`flows:write`).
 

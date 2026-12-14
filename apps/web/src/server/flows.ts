@@ -4,6 +4,10 @@ import { and, desc, eq, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { workflows } from './db/schema'
+import { FlowInstallService } from './flow-installs'
+import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
+import type { FlowSurface } from './flow-bindings'
+import { runServerFlow } from './flow-runtime'
 
 export type Flow = {
   id: string
@@ -346,4 +350,110 @@ export const setFlowPublic = createServerFn({ method: 'POST' })
       .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
       .where(eq(workflows.id, row.id))
     return { id: row.id, isPublic: data.isPublic }
+  })
+
+const ALL_SURFACES: FlowSurface[] = ['web', 'mcp', 'api']
+
+export const listInstalledFlowIds = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<string[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    const installs = await FlowInstallService.listForInstaller(userId)
+    return [...new Set(installs.map((install) => install.flowId))]
+  },
+)
+
+export type FlowActivation = {
+  installed: boolean
+  enabled: boolean
+  surfaces: FlowSurface[]
+}
+
+export const getFlowActivation = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FlowActivation | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) return null
+    const installs = await FlowInstallService.listForInstaller(userId)
+    const bindings = await FlowBindingService.listForUser(userId)
+    const resolved = resolveFlowBinding(bindings, row.id)
+    return {
+      installed: installs.some((install) => install.flowId === row.id),
+      enabled: resolved.enabled,
+      surfaces: resolved.surfaces ?? ALL_SURFACES,
+    }
+  })
+
+export const installFlow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; scope?: 'user' | 'all' }) => ({
+    id: String(input.id),
+    scope: input.scope === 'all' ? ('all' as const) : ('user' as const),
+  }))
+  .handler(async ({ data }): Promise<FlowActivation | null> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to install this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    await FlowInstallService.install(userId, row.id, { type: data.scope })
+    return getFlowActivation({ data: { id: row.id } })
+  })
+
+export const uninstallFlow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FlowActivation | null> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to uninstall this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    const installs = await FlowInstallService.listForInstaller(userId)
+    for (const install of installs) {
+      if (install.flowId === row.id) await FlowInstallService.revoke(install.id, userId)
+    }
+    return getFlowActivation({ data: { id: row.id } })
+  })
+
+export const updateFlowActivation = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { id: string; enabled?: boolean; surfaces?: FlowSurface[] }) => ({
+      id: String(input.id),
+      enabled: input.enabled === undefined ? undefined : input.enabled === true,
+      surfaces: Array.isArray(input.surfaces)
+        ? input.surfaces.filter((value) => ALL_SURFACES.includes(value))
+        : undefined,
+    }),
+  )
+  .handler(async ({ data }): Promise<FlowActivation | null> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    if (data.surfaces !== undefined && data.surfaces.length === 0) {
+      throw new Error('Keep at least one surface enabled')
+    }
+    await FlowBindingService.upsert({
+      userId,
+      flowId: row.id,
+      scopeType: 'user',
+      scopeKey: 'user',
+      enabled: data.enabled,
+      surfaces: data.surfaces,
+    })
+    return getFlowActivation({ data: { id: row.id } })
+  })
+
+export const runFlowNow = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<{ ran: boolean; reason?: string }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to run this flow')
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) throw new Error('Flow not found')
+    return runServerFlow({
+      userId,
+      surface: 'web',
+      flowId: row.id,
+      trigger: 'manual',
+    })
   })

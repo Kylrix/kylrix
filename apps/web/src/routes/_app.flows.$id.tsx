@@ -26,7 +26,19 @@ import type { LocalFlow } from '../lib/offline/flow-store'
 import { useOnlineTick } from '../lib/offline/online'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { FlowDetail, FlowStep } from '../server/flows'
-import { createFlow, deleteFlow, getFlow, setFlowPublic, updateFlow } from '../server/flows'
+import type { FlowSurface } from '../server/flow-bindings'
+import {
+  createFlow,
+  deleteFlow,
+  getFlow,
+  getFlowActivation,
+  installFlow,
+  runFlowNow,
+  setFlowPublic,
+  uninstallFlow,
+  updateFlow,
+  updateFlowActivation,
+} from '../server/flows'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/flows/$id')({
@@ -35,9 +47,11 @@ export const Route = createFileRoute('/_app/flows/$id')({
     try {
       const user = await getCurrentSession()
       const flow = user ? await getFlow({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), flow, offline: false }
+      const activation =
+        user && flow ? await getFlowActivation({ data: { id: params.id } }) : null
+      return { signedIn: Boolean(user), flow, activation, offline: false }
     } catch {
-      return { signedIn: false, flow: null, offline: true }
+      return { signedIn: false, flow: null, activation: null, offline: true }
     }
   },
   component: FlowDetailPage,
@@ -152,11 +166,13 @@ function StepList({
 }
 
 function FlowDetailPage() {
-  const { signedIn, flow, offline } = Route.useLoaderData()
+  const { signedIn, flow, activation, offline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [activationBusy, setActivationBusy] = useState(false)
+  const [runNote, setRunNote] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [descriptionDraft, setDescriptionDraft] = useState('')
@@ -337,6 +353,46 @@ function FlowDetailPage() {
     await navigate({ to: '/flows' })
   }
 
+  const changeActivation = async (patch: {
+    installed?: boolean
+    enabled?: boolean
+    surfaces?: FlowSurface[]
+  }) => {
+    if (activationBusy || localMode) return
+    setActivationBusy(true)
+    setRunNote(null)
+    try {
+      if (patch.installed === true) {
+        await installFlow({ data: { id: current.id } })
+      } else if (patch.installed === false) {
+        await uninstallFlow({ data: { id: current.id } })
+      } else {
+        await updateFlowActivation({
+          data: { id: current.id, enabled: patch.enabled, surfaces: patch.surfaces },
+        })
+      }
+      await router.invalidate()
+    } catch (error) {
+      setRunNote(error instanceof Error ? error.message : 'Could not update this flow')
+    } finally {
+      setActivationBusy(false)
+    }
+  }
+
+  const runNow = async () => {
+    if (activationBusy || localMode) return
+    setActivationBusy(true)
+    setRunNote(null)
+    try {
+      const result = await runFlowNow({ data: { id: current.id } })
+      setRunNote(result.ran ? 'Flow started.' : result.reason || 'Flow did not run.')
+    } catch (error) {
+      setRunNote(error instanceof Error ? error.message : 'Could not run this flow')
+    } finally {
+      setActivationBusy(false)
+    }
+  }
+
   return (
     <>
       <div className="mb-3">
@@ -457,6 +513,110 @@ function FlowDetailPage() {
       </div>
 
       <div className="flex flex-col gap-4">
+        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Activation</h2>
+            {activation && (
+              <span className="text-[11px] font-medium text-[var(--ob-text-muted)]">
+                {activation.installed
+                  ? activation.enabled
+                    ? 'Installed and active'
+                    : 'Installed, paused'
+                  : 'Not installed'}
+              </span>
+            )}
+          </div>
+
+          {!activation ? (
+            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+              Sign in to install and run this flow.
+            </p>
+          ) : !activation.installed ? (
+            <div className="mt-2 flex flex-col gap-2">
+              <p className="text-sm text-[var(--ob-text-muted)]">
+                Install this flow to let it react to changes in your workspace.
+              </p>
+              <button
+                type="button"
+                disabled={activationBusy}
+                onClick={() => void changeActivation({ installed: true })}
+                className="self-start rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+              >
+                Install flow
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activationBusy}
+                  onClick={() => void changeActivation({ enabled: !activation.enabled })}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                    activation.enabled
+                      ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)]'
+                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
+                  }`}
+                >
+                  {activation.enabled ? 'Active' : 'Paused'}
+                </button>
+                <button
+                  type="button"
+                  disabled={activationBusy || !activation.enabled}
+                  onClick={() => void runNow()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                >
+                  Run now
+                </button>
+                <button
+                  type="button"
+                  disabled={activationBusy}
+                  onClick={() => void changeActivation({ installed: false })}
+                  className="text-xs text-[var(--ob-text-subtle)] underline-offset-2 hover:text-[var(--ob-danger)] hover:underline disabled:opacity-50"
+                >
+                  Uninstall
+                </button>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                  Where it can run
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {(['web', 'mcp', 'api'] as const).map((surface) => {
+                    const active = activation.surfaces.includes(surface)
+                    return (
+                      <button
+                        key={surface}
+                        type="button"
+                        disabled={activationBusy || (active && activation.surfaces.length === 1)}
+                        onClick={() =>
+                          void changeActivation({
+                            surfaces: active
+                              ? activation.surfaces.filter((value) => value !== surface)
+                              : [...activation.surfaces, surface],
+                          })
+                        }
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                          active
+                            ? 'border-[var(--ob-primary)]/50 text-[var(--ob-primary)]'
+                            : 'border-[var(--ob-border)] text-[var(--ob-text-subtle)] hover:bg-[var(--ob-hover)]'
+                        }`}
+                      >
+                        {surface === 'web' ? 'App' : surface === 'mcp' ? 'MCP' : 'API'}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {runNote && (
+                <p className="text-xs text-[var(--ob-text-muted)]">{runNote}</p>
+              )}
+            </div>
+          )}
+        </section>
+
         <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">About</h2>
           {editing ? (

@@ -17,6 +17,7 @@ import {
   createFlow,
   deleteFlow,
   listFlows,
+  listInstalledFlowIds,
   setFlowPublic,
   updateFlow,
 } from '../server/flows'
@@ -30,9 +31,10 @@ export const Route = createFileRoute('/_app/flows')({
     try {
       const user = await getCurrentSession()
       const flows = user ? await listFlows() : []
-      return { signedIn: Boolean(user), flows, offline: false }
+      const installedIds = user ? await listInstalledFlowIds() : []
+      return { signedIn: Boolean(user), flows, installedIds, offline: false }
     } catch {
-      return { signedIn: false, flows: [], offline: true }
+      return { signedIn: false, flows: [], installedIds: [], offline: true }
     }
   },
   component: FlowsPage,
@@ -41,11 +43,12 @@ export const Route = createFileRoute('/_app/flows')({
 type FlowView = Flow & {
   localOnly?: boolean
   cachedOnly?: boolean
+  installed?: boolean
   pendingAction?: 'create' | 'update'
 }
 
 function FlowsPage() {
-  const { signedIn, flows, offline } = Route.useLoaderData()
+  const { signedIn, flows, installedIds, offline } = Route.useLoaderData()
   const router = useRouter()
   const navigate = useNavigate()
   const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
@@ -149,7 +152,7 @@ function FlowsPage() {
     for (const flow of flows) {
       if (deletedIds.has(flow.id)) continue
       seen.add(flow.id)
-      merged.push(localById.get(flow.id) ?? flow)
+      merged.push(localById.get(flow.id) ?? { ...flow, installed: installedIds.includes(flow.id) })
     }
     for (const flow of cachedFlows) {
       if (seen.has(flow.id) || deletedIds.has(flow.id)) continue
@@ -275,6 +278,11 @@ function FlowsPage() {
                   >
                     {flow.isPublic ? 'Public' : 'Private'}
                   </span>
+                  {flow.installed && (
+                    <span className="rounded-full border border-[var(--ob-primary)]/50 px-2 py-0.5 text-[10px] font-medium text-[var(--ob-primary)]">
+                      Installed
+                    </span>
+                  )}
                   <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
                     {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
                   </span>
