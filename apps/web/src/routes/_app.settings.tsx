@@ -149,30 +149,7 @@ export const Route = createFileRoute('/_app/settings')({
     tab: typeof search.tab === 'string' ? resolveSettingsTab(search.tab) : undefined,
   }),
   loader: async () => {
-    try {
-      const [health, user, tokens, profile, billing, identities, schedules, agentSessions] =
-        await Promise.all([
-          systemHealth(),
-          getCurrentSession(),
-          listTokens(),
-          getMyProfileDetails(),
-          getBillingStatus(),
-          listIdentities(),
-          listMyScheduledJobs().catch((): UpcomingJob[] => []),
-          listAgentSessions().catch((): AgentSession[] => []),
-        ])
-      return {
-        health,
-        user,
-        tokens,
-        profile,
-        billing,
-        identities,
-        schedules,
-        agentSessions,
-        offline: false,
-      }
-    } catch {
+    const offlineFallback = async () => {
       const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
         health: { processKeys: 0, hasTursoUrl: false, hasTursoToken: false, workerEnvKeys: 0 },
@@ -185,6 +162,43 @@ export const Route = createFileRoute('/_app/settings')({
         agentSessions: [] as AgentSession[],
         offline: true,
       }
+    }
+
+    let user: SessionUser | null
+    try {
+      user = await getCurrentSession()
+    } catch {
+      return offlineFallback()
+    }
+
+    const [health, tokens, profile, billing, identities, schedules, agentSessions] =
+      await Promise.all([
+        systemHealth().catch(() => ({
+          processKeys: 0,
+          hasTursoUrl: false,
+          hasTursoToken: false,
+          workerEnvKeys: 0,
+        })),
+        listTokens().catch((): TokenView[] => []),
+        getMyProfileDetails().catch((): ProfileDetails | null => null),
+        getBillingStatus().catch(() => null),
+        listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
+          identities: [],
+          apps: [],
+        })),
+        listMyScheduledJobs().catch((): UpcomingJob[] => []),
+        listAgentSessions().catch((): AgentSession[] => []),
+      ])
+    return {
+      health,
+      user,
+      tokens,
+      profile,
+      billing,
+      identities,
+      schedules,
+      agentSessions,
+      offline: false,
     }
   },
   component: SettingsPage,
