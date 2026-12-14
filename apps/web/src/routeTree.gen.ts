@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AgentidRouteImport } from './routes/agentid'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -107,6 +108,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentidRoute = AgentidRouteImport.update({
+  id: '/agentid',
+  path: '/agentid',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsRoute = DocsRouteImport.update({
@@ -558,6 +564,7 @@ const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -649,6 +656,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -738,6 +746,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -831,6 +840,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -922,6 +932,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -1010,6 +1021,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -1103,6 +1115,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  AgentidRoute: typeof AgentidRoute
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRouteWithChildren
   McpRoute: typeof McpRoute
@@ -1171,6 +1184,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agentid': {
+      id: '/agentid'
+      path: '/agentid'
+      fullPath: '/agentid'
+      preLoaderRoute: typeof AgentidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs': {
@@ -2008,6 +2028,7 @@ const VaultTotpIdRouteWithChildren = VaultTotpIdRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  AgentidRoute: AgentidRoute,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRouteWithChildren,
   McpRoute: McpRoute,

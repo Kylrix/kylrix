@@ -2,7 +2,8 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
-import { bearer, jwt, username } from 'better-auth/plugins'
+import { bearer, genericOAuth, jwt, username } from 'better-auth/plugins'
+import { agentid } from '@agentmail/agentid-better-auth'
 import { db, schema } from './db/client'
 import { PAT_SCOPES } from './scopes'
 
@@ -88,6 +89,18 @@ export const auth = betterAuth({
   }),
   plugins: [
     bearer(),
+    ...(process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET
+      ? [
+          genericOAuth({
+            config: [
+              agentid({
+                clientId: process.env.AGENTID_CLIENT_ID,
+                clientSecret: process.env.AGENTID_CLIENT_SECRET,
+              }),
+            ],
+          }),
+        ]
+      : []),
     jwt({ jwt: { issuer: baseURL } }),
     username({
       minUsernameLength: 3,

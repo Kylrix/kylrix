@@ -41,6 +41,18 @@ stream needs `duplex: 'half'` on Node and is not portable to Workers types.
 The `.well-known/oauth-authorization-server` metadata comes from
 `oauthProviderAuthServerMetadata(auth)` exactly like Next; do not hand-roll it.
 
+## AgentID sign-in
+
+- Provider comes from `@agentmail/agentid-better-auth` wired through
+  `genericOAuth` in `server/auth.ts`, gated on both `AGENTID_CLIENT_ID` and
+  `AGENTID_CLIENT_SECRET`. The in-app button calls
+  `authClient.signIn.social({ provider: 'agentid' })`; `GET /agentid` supports
+  shareable links with `?login_hint=` by calling
+  `auth.api.signInSocial({ returnHeaders: true })` server-side and forwarding
+  every `Set-Cookie` onto the 302. `getAuthMethods()` reports `agentid` so the
+  button self-hides when unconfigured. `AuthForm` should not optional-chain
+  `response.url` — the inferred type is non-null and lint rejects `?.`.
+
 ## MCP endpoint
 
 - `/api/v1/mcp` GET = discovery JSON, POST = JSON-RPC via `handleMcp(request, auth)`.

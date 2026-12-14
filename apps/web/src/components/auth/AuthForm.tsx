@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Fingerprint, Github, KeyRound, Mail, UserRound } from 'lucide-react'
+import { Bot, Fingerprint, Github, KeyRound, Mail, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { getAuthMethods } from '../../server/auth-methods'
 
@@ -17,7 +17,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [passkeyAvailable, setPasskeyAvailable] = useState(false)
-  const [providers, setProviders] = useState({ google: false, github: false })
+  const [providers, setProviders] = useState({ google: false, github: false, agentid: false })
 
   useEffect(() => {
     setPasskeyAvailable(typeof window !== 'undefined' && 'PublicKeyCredential' in window)
@@ -32,7 +32,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
     }
   }, [])
 
-  const signInWithSocial = async (provider: 'google' | 'github') => {
+  const signInWithSocial = async (provider: 'google' | 'github' | 'agentid') => {
     setError(null)
     setBusy(true)
     try {
@@ -120,7 +120,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
         ))}
       </div>
 
-      {(providers.google || providers.github) && (
+      {(providers.google || providers.github || providers.agentid) && (
         <div className="mb-3 flex flex-col gap-2">
           {providers.google && (
             <button
@@ -142,6 +142,17 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
             >
               <Github size={16} />
               Continue with GitHub
+            </button>
+          )}
+          {providers.agentid && (
+            <button
+              type="button"
+              onClick={() => void signInWithSocial('agentid')}
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-60"
+            >
+              <Bot size={16} />
+              Continue with AgentID
             </button>
           )}
         </div>
