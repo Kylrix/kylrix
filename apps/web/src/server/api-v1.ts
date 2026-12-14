@@ -3735,6 +3735,42 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
   return { id, deleted: true, success: true }
 }
 
+export async function apiAttachWorkspaceObject(
+  userId: string,
+  workspaceId: string,
+  body: Record<string, unknown>,
+) {
+  await assertWorkspaceAccess(userId, workspaceId)
+  const entityKind = String(body.entityKind ?? body.kind ?? '').trim()
+  const entityId = String(body.entityId ?? body.id ?? '').trim()
+  if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId required')
+  const existing = await db
+    .select({ id: workspaceObjects.id })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.workspaceId, workspaceId),
+        eq(workspaceObjects.entityKind, entityKind),
+        eq(workspaceObjects.entityId, entityId),
+      ),
+    )
+    .limit(1)
+  const attached = existing.at(0)
+  if (attached) {
+    return { id: attached.id, workspaceId, entityKind, entityId, attached: true, alreadyAttached: true }
+  }
+  const id = crypto.randomUUID()
+  await db.insert(workspaceObjects).values({
+    id,
+    workspaceId,
+    entityKind,
+    entityId,
+    userId,
+    createdAt: new Date().toISOString(),
+  })
+  return { id, workspaceId, entityKind, entityId, attached: true }
+}
+
 export async function apiListWorkspaceCollaborators(userId: string, id: string) {
   if (!(await canWriteToWorkspace(userId, id))) {
     throw new ApiError(404, 'Workspace not found')

@@ -64,6 +64,7 @@ import {
   apiBillingStatus,
   apiListWorkspaceCollaborators,
   apiListWorkspaces,
+  apiAttachWorkspaceObject,
   apiPostAgentMessage,
   apiProfile,
   apiSearch,
@@ -112,6 +113,7 @@ import {
   requestPairing,
 } from '../../../server/pairing'
 import { auth as betterAuth } from '../../../server/auth'
+import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'
 import {
   isTrashKind,
@@ -449,6 +451,28 @@ async function handle(request: Request, method: string, splat: string): Promise<
       return json(await apiProfile(auth.userId, auth))
     }
 
+    if ((resource === 'export' || resource === 'export-data') && !id) {
+      if (method === 'GET' || method === 'POST') {
+        requireScope(auth, 'profile', 'read')
+        if (method === 'POST') await bodyOf(request)
+        return json(await exportAccountDataForUser(auth.userId))
+      }
+    }
+
+    if (resource === 'tools') {
+      return json(
+        {
+          ok: false,
+          error: {
+            code: 'gone',
+            message:
+              'Use REST resource routes (e.g. POST /api/v1/ideas). Tool execution is not a public API.',
+          },
+        },
+        410,
+      )
+    }
+
     if (resource === 'objects' && !id && method === 'GET') {
       requireScope(auth, 'objects', 'read')
       const url = new URL(request.url)
@@ -506,7 +530,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
-    if (resource === 'workspaces') {
+    if (resource === 'workspaces' || resource === 'projects') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'workspaces', 'read')
         return json(await apiListWorkspaces(auth.userId))
@@ -514,6 +538,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'POST' && !id) {
         requireScope(auth, 'workspaces', 'write')
         return json(await apiCreateWorkspace(auth.userId, await bodyOf(request)), 201)
+      }
+      if (id && (segments[2] === 'objects' || segments[2] === 'attach') && !segments[3]) {
+        if (method === 'POST') {
+          requireScope(auth, 'workspaces', 'write')
+          requireScope(auth, 'objects', 'write')
+          return json(await apiAttachWorkspaceObject(auth.userId, id, await bodyOf(request)), 201)
+        }
       }
       if (id && segments[2] === 'collaborators') {
         const targetId = segments[3]
