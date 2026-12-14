@@ -22,7 +22,7 @@ export function LoginPanel({
           {step !== 'initial' && (
             <button
               type="button"
-              onClick={() => setStep('initial')}
+              onClick={() => setStep((current) => (current === 'otp' ? 'email' : 'initial'))}
               aria-label="Back"
               className="cursor-pointer rounded-lg border border-white/5 bg-white/[0.04] p-1.5 text-[#9B9691] transition-all hover:border-white/20 hover:text-white"
             >

@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Fingerprint, KeyRound, Mail, UserRound } from 'lucide-react'
+import { Fingerprint, KeyRound, Mail, Send } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { getAuthMethods } from '../../server/auth-methods'
+import { checkEmailAuthStatus } from '../../server/auth-status'
+import type { EmailAuthStatus } from '../../server/auth-status'
 
-export type AuthStep = 'initial' | 'email'
-type Mode = 'signin' | 'signup'
+export type AuthStep = 'initial' | 'email' | 'otp'
 type Method = 'google' | 'github' | 'agentid' | 'passkey' | 'email'
 
 const LAST_USED_KEY = 'kylrix:auth:last-used'
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const GOOGLE_ICON = (
   <svg width="20" height="20" viewBox="0 0 24 24" className="shrink-0">
@@ -75,12 +77,13 @@ export function AuthForm({
   onSuccess?: () => void
 }) {
   const router = useRouter()
-  const [mode, setMode] = useState<Mode>('signin')
-  const [name, setName] = useState('')
-  const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [otpChannel, setOtpChannel] = useState<'email' | 'telegram'>('email')
+  const [status, setStatus] = useState<EmailAuthStatus | null>(null)
+  const [checkingEmail, setCheckingEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loadingMethod, setLoadingMethod] = useState<Method | null>(null)
@@ -103,15 +106,67 @@ export function AuthForm({
     }
   }, [])
 
-  const rememberMethod = (method: Method) => {
+  useEffect(() => {
+    setError(null)
+    if (step !== 'otp') setOtp('')
+  }, [step])
+
+  useEffect(() => {
+    setError(null)
+    if (step === 'initial') {
+      setStatus(null)
+      setCheckingEmail(false)
+      setPassword('')
+      return
+    }
+    if (step !== 'email') return
+
+    const emailTrimmed = email.trim()
+    if (!EMAIL_PATTERN.test(emailTrimmed)) {
+      setStatus(null)
+      setPassword('')
+      setCheckingEmail(false)
+      return
+    }
+
+    setStatus(null)
+    setPassword('')
+    setCheckingEmail(true)
+    let active = true
+    const timer = setTimeout(() => {
+      void checkEmailAuthStatus({ data: { email: emailTrimmed } })
+        .then((res) => {
+          if (!active) return
+          if (res.success) {
+            setStatus(res)
+            setOtpChannel(res.exists && res.telegramAvailable ? 'telegram' : 'email')
+          } else {
+            setStatus(null)
+          }
+        })
+        .catch(() => {
+          if (active) setStatus(null)
+        })
+        .finally(() => {
+          if (active) setCheckingEmail(false)
+        })
+    }, 400)
+
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [email, step])
+
+  const rememberMethod = useCallback((method: Method) => {
     window.localStorage.setItem(LAST_USED_KEY, method)
     setLastUsed(method)
-  }
+  }, [])
 
-  const finish = async () => {
+  const finish = useCallback(async () => {
     await router.invalidate()
     onSuccess?.()
-  }
+  }, [router, onSuccess])
 
   const signInWithSocial = async (provider: 'google' | 'github' | 'agentid') => {
     setError(null)
@@ -153,30 +208,94 @@ export function AuthForm({
     }
   }
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const canUsePasswordSignin =
+    status?.exists === true &&
+    status.emailPasswordSignin &&
+    (status.vaultSynced || (status.hasPassword && !status.hasMasterpass))
+  const showPasswordField = Boolean(status && !status.passwordless && canUsePasswordSignin)
+  const canSendTelegram = status?.exists === true && status.telegramAvailable
+  const passwordPlaceholder = status?.vaultSynced
+    ? 'Enter your vault password'
+    : 'Enter your account password'
+
+  const sendOtp = async (requestedChannel: 'email' | 'telegram') => {
+    const cleanEmail = email.trim()
+    if (!cleanEmail || busy) return
+    const channel = requestedChannel === 'telegram' && canSendTelegram ? 'telegram' : 'email'
     setError(null)
     setBusy(true)
     try {
-      const result =
-        mode === 'signin'
-          ? await authClient.signIn.email({ email, password })
-          : await authClient.signUp.email({
-              email,
-              password,
-              name: name.trim() || username.trim(),
-              username: username.trim() || undefined,
-            })
-
+      const result = await authClient.emailOtp.sendVerificationOtp(
+        { email: cleanEmail, type: 'sign-in' },
+        { headers: { 'x-kylrix-otp-channel': channel } },
+      )
       if (result.error) {
-        setError(result.error.message || 'Something went wrong. Please try again.')
+        setError(result.error.message || 'Failed to send login code')
         return
       }
+      setOtpChannel(channel)
+      setOtp('')
+      onStepChange('otp')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Failed to send login code')
+    } finally {
+      setBusy(false)
+    }
+  }
 
+  const verifyOtp = useCallback(
+    async (code: string) => {
+      if (!code || code.length < 6 || busy) return
+      setError(null)
+      setBusy(true)
+      try {
+        const result = await authClient.signIn.emailOtp({ email: email.trim(), otp: code })
+        if (result.error) {
+          setError(result.error.message || 'Invalid code')
+          setOtp('')
+          return
+        }
+        rememberMethod('email')
+        await finish()
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Invalid code')
+        setOtp('')
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, email, finish, rememberMethod],
+  )
+
+  useEffect(() => {
+    if (step === 'otp' && otp.length === 6) {
+      void verifyOtp(otp)
+    }
+  }, [otp, step, verifyOtp])
+
+  const submitEmailStep = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!showPasswordField) {
+      await sendOtp('email')
+      return
+    }
+    if (!email.trim() || !password) return
+    setError(null)
+    setBusy(true)
+    try {
+      const result = await authClient.signIn.email({ email: email.trim(), password })
+      if (result.error) {
+        setError(result.error.message || 'Incorrect email or password. Try a one-time code instead.')
+        return
+      }
       rememberMethod('email')
       await finish()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.')
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Incorrect email or password. Try a one-time code instead.',
+      )
     } finally {
       setBusy(false)
     }
@@ -219,6 +338,25 @@ export function AuthForm({
           </button>
         )}
 
+        {passkeyAvailable && (
+          <button
+            type="button"
+            onClick={signInWithPasskey}
+            disabled={disabled}
+            className={rowClass(lastUsed === 'passkey', 'bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20')}
+          >
+            <div className="flex items-center gap-3 text-sm font-extrabold text-white">
+              {loadingMethod === 'passkey' ? (
+                <Spinner className="h-[18px] w-[18px]" />
+              ) : (
+                <Fingerprint className="h-[18px] w-[18px] shrink-0 text-white/40" />
+              )}
+              <span>Continue with Passkey</span>
+            </div>
+            <LastUsedChip method="passkey" lastUsed={lastUsed} />
+          </button>
+        )}
+
         {providers.agentid && (
           <button
             type="button"
@@ -244,25 +382,6 @@ export function AuthForm({
           </button>
         )}
 
-        {passkeyAvailable && (
-          <button
-            type="button"
-            onClick={signInWithPasskey}
-            disabled={disabled}
-            className={rowClass(lastUsed === 'passkey', 'bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20')}
-          >
-            <div className="flex items-center gap-3 text-sm font-extrabold text-white">
-              {loadingMethod === 'passkey' ? (
-                <Spinner className="h-[18px] w-[18px]" />
-              ) : (
-                <Fingerprint className="h-[18px] w-[18px] shrink-0 text-white/40" />
-              )}
-              <span>Continue with Passkey</span>
-            </div>
-            <LastUsedChip method="passkey" lastUsed={lastUsed} />
-          </button>
-        )}
-
         <button
           type="button"
           onClick={() => {
@@ -284,113 +403,191 @@ export function AuthForm({
     )
   }
 
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      {mode === 'signup' && (
-        <>
-          <IconInput
-            icon={<UserRound className="h-4 w-4" />}
-            type="text"
-            placeholder="Your name"
-            value={name}
-            onChange={setName}
-            autoComplete="name"
+  if (step === 'email') {
+    return (
+      <form onSubmit={(event) => void submitEmailStep(event)} className="space-y-4">
+        <div className="relative">
+          <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
+            <Mail className="h-[18px] w-[18px] text-white/30" />
+          </div>
+          <input
+            type="email"
+            placeholder="Enter your email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={busy}
             required
+            autoFocus
+            autoComplete="email"
+            className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-10 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
           />
-          <IconInput
-            icon={<UserRound className="h-4 w-4" />}
-            type="text"
-            placeholder="username"
-            value={username}
-            onChange={setUsername}
-            autoComplete="username"
-          />
-        </>
-      )}
-
-      <IconInput
-        icon={<Mail className="h-[18px] w-[18px]" />}
-        type="email"
-        placeholder="Enter your email"
-        value={email}
-        onChange={setEmail}
-        autoComplete="email"
-        autoFocus
-        required
-      />
-
-      <div className="relative">
-        <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
-          <KeyRound className="h-4 w-4 text-white/30" />
+          {checkingEmail && (
+            <div className="absolute inset-y-0 right-4 flex items-center">
+              <Spinner className="h-4 w-4 border-[#6366F1]" />
+            </div>
+          )}
         </div>
-        <input
-          type={showPassword ? 'text' : 'password'}
-          placeholder={mode === 'signin' ? 'Enter your password' : 'At least 8 characters'}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          disabled={busy}
-          required
-          minLength={8}
-          autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-          className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-12 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={() => setShowPassword(!showPassword)}
-          className="absolute inset-y-0 right-4 flex items-center text-xs text-white/40 transition-colors hover:text-white"
-        >
-          {showPassword ? 'Hide' : 'Show'}
-        </button>
-      </div>
 
-      {error && <ErrorBanner error={error} />}
-
-      <button
-        type="submit"
-        disabled={disabled || !email || !password}
-        className="flex h-[52px] w-full cursor-pointer items-center justify-center rounded-xl bg-white text-sm font-black text-black transition-all hover:bg-white/90 disabled:opacity-50"
-      >
-        {busy ? (
-          <Spinner className="h-5 w-5 border-black" />
-        ) : mode === 'signin' ? (
-          'Sign in with password'
-        ) : (
-          'Create account'
-        )}
-      </button>
-
-      <p className="pt-1 text-center text-xs text-[#9B9691]">
-        {mode === 'signin' ? (
-          <>
-            New to Kylrix?{' '}
+        {showPasswordField && (
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
+              <KeyRound className="h-4 w-4 text-white/30" />
+            </div>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              placeholder={passwordPlaceholder}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={busy}
+              required
+              autoFocus
+              autoComplete="current-password"
+              className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-12 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
+            />
             <button
               type="button"
-              onClick={() => {
-                setMode('signup')
-                setError(null)
-              }}
-              className="cursor-pointer font-bold text-white underline transition-colors hover:text-white/80"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute inset-y-0 right-4 flex items-center text-xs text-white/40 transition-colors hover:text-white"
             >
-              Create an account
+              {showPassword ? 'Hide' : 'Show'}
             </button>
+          </div>
+        )}
+
+        {showPasswordField ? (
+          <>
+            <button
+              type="submit"
+              disabled={busy || !email || !password}
+              className="flex h-[52px] w-full cursor-pointer items-center justify-center rounded-xl bg-white text-sm font-black text-black transition-all hover:bg-white/90 disabled:opacity-50"
+            >
+              {busy ? <Spinner className="h-5 w-5 border-black" /> : 'Sign in with password'}
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                or use a one-time code
+              </span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <button
+                type="button"
+                onClick={() => void sendOtp('email')}
+                disabled={busy || !email}
+                className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+              >
+                <Mail className="h-4 w-4" />
+                <span>Email code</span>
+              </button>
+              {canSendTelegram && (
+                <button
+                  type="button"
+                  onClick={() => void sendOtp('telegram')}
+                  disabled={busy || !email}
+                  className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>Telegram code</span>
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <>
-            Already have an account?{' '}
             <button
-              type="button"
-              onClick={() => {
-                setMode('signin')
-                setError(null)
-              }}
-              className="cursor-pointer font-bold text-white underline transition-colors hover:text-white/80"
+              type="submit"
+              disabled={busy || !email}
+              className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white text-sm font-black text-black transition-all hover:bg-white/90 disabled:opacity-50"
             >
-              Sign in
+              {busy ? (
+                <Spinner className="h-5 w-5 border-black" />
+              ) : (
+                <>
+                  <Mail className="h-[18px] w-[18px]" />
+                  <span>Email me a code</span>
+                </>
+              )}
             </button>
+            {canSendTelegram && (
+              <button
+                type="button"
+                onClick={() => void sendOtp('telegram')}
+                disabled={busy || !email}
+                className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                <span>Send code to Telegram instead</span>
+              </button>
+            )}
+          </>
+        )}
+
+        {status && status.exists === false && (
+          <p className="m-0 text-center text-[11px] leading-relaxed text-[#9B9691]">
+            New here? We&apos;ll create your account after you verify the code.
+          </p>
+        )}
+
+        {error && <ErrorBanner error={error} />}
+      </form>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-center text-xs leading-relaxed text-[#9B9691]">
+        {otpChannel === 'telegram' ? (
+          <>We sent a 6-digit code to your Telegram.</>
+        ) : (
+          <>
+            We sent a 6-digit code to <strong className="text-white">{email}</strong>
           </>
         )}
       </p>
-    </form>
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="000000"
+        value={otp}
+        onChange={(event) => setOtp(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+        disabled={busy}
+        autoFocus
+        className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] px-4 py-4 text-center text-2xl font-black tracking-[0.5em] text-white transition-all focus:border-[#6366F1] focus:outline-none"
+      />
+      {busy && (
+        <div className="flex items-center justify-center py-2">
+          <Spinner className="h-6 w-6 border-[#6366F1]" />
+        </div>
+      )}
+      {error && <ErrorBanner error={error} />}
+      {!busy && (
+        <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <button
+            type="button"
+            onClick={() => void sendOtp('email')}
+            disabled={!email}
+            className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            <span>New email code</span>
+          </button>
+          {canSendTelegram && (
+            <button
+              type="button"
+              onClick={() => void sendOtp('telegram')}
+              disabled={!email}
+              className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>New Telegram code</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -399,44 +596,6 @@ function ErrorBanner({ error }: { error: string }) {
     <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-sm font-semibold text-red-400">
       <span className="mb-1 block text-base font-black">Authentication Error</span>
       {error}
-    </div>
-  )
-}
-
-function IconInput({
-  icon,
-  type,
-  placeholder,
-  value,
-  onChange,
-  autoComplete,
-  autoFocus,
-  required,
-}: {
-  icon: React.ReactNode
-  type: string
-  placeholder: string
-  value: string
-  onChange: (value: string) => void
-  autoComplete?: string
-  autoFocus?: boolean
-  required?: boolean
-}) {
-  return (
-    <div className="relative">
-      <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-white/30">
-        {icon}
-      </div>
-      <input
-        type={type}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        autoComplete={autoComplete}
-        autoFocus={autoFocus}
-        required={required}
-        className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-4 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
-      />
     </div>
   )
 }
