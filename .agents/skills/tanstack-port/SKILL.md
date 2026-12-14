@@ -315,3 +315,26 @@ Every new table must be added in three places: Drizzle in
 `apps/web/src/server/db/schema.ts`, DDL in `tanstack/turso-schema.sql`, and —
 for tables read before a migration is guaranteed — a lazy idempotent
 `db.run(sql\`CREATE TABLE IF NOT EXISTS ...\`)` guarded by a module-level memo.
+
+## Deploying to Cloudflare Workers (cf CLI)
+
+The app deploys with the new `cf` CLI, not `wrangler`. `apps/web/cloudflare.config.ts`
+is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name.
+
+- `cf deploy --secrets-file <file>` performs the delegated Vite build itself
+  (no separate `pnpm build` needed). `pnpm --filter @kylrix/web deploy` runs it.
+- `cf` requires `@cloudflare/vite-plugin` ^2.0.0; v1 is rejected at deploy time.
+  `cf migrate` converts the Wrangler config and adds the `cf` devDependency.
+- Secrets normally come from the Kylrix vault (`.env.local` holds only
+  `SECRETS_ID`): `kylrix env pull -f /tmp/cf.env <id>`, then pass that file to
+  `--secrets-file` and delete it afterwards. Never commit it.
+- Workers Free allows 64 total variables (secrets + text). The vault carries
+  legacy Appwrite/`VERCEL_OIDC_TOKEN`/`PORT` keys that nothing reads — trim them
+  before deploying or the upload fails with error 10055.
+- The workers.dev hostname is `<worker>.<account-subdomain>.workers.dev`, i.e.
+  `kylrix.kylrix.workers.dev`, not `kylrix.workers.dev`. Override
+  `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_APP_URI` and
+  `NEXT_PUBLIC_ORIGIN` in the secrets file to that exact origin or sign-in
+  cookies/trusted origins break.
+- The repo fork sync stays off now that Vercel is retired; pushing the fork
+  triggers Vercel builds.
