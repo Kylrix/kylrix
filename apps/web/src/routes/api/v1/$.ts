@@ -112,6 +112,7 @@ import {
   requestPairing,
 } from '../../../server/pairing'
 import { auth as betterAuth } from '../../../server/auth'
+import { readPublicIdea } from '../../../server/public'
 import {
   isTrashKind,
   listTrashForUser,
@@ -139,6 +140,31 @@ function errorResponse(error: unknown): Response {
       ? (error as { status: number }).status
       : 500
   return json({ error: message }, status)
+}
+
+const publicShareHits = new Map<string, number[]>()
+const PUBLIC_SHARE_WINDOW_MS = 60_000
+const PUBLIC_SHARE_MAX = 60
+
+function publicShareRetryAfter(request: Request): number | null {
+  const key =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('cf-connecting-ip') ||
+    'unknown'
+  const now = Date.now()
+  const recent = (publicShareHits.get(key) ?? []).filter((t) => now - t < PUBLIC_SHARE_WINDOW_MS)
+  if (recent.length >= PUBLIC_SHARE_MAX) {
+    publicShareHits.set(key, recent)
+    return Math.max(1, Math.ceil((PUBLIC_SHARE_WINDOW_MS - (now - recent[0])) / 1000))
+  }
+  recent.push(now)
+  publicShareHits.set(key, recent)
+  if (publicShareHits.size > 5_000) {
+    for (const [other, hits] of publicShareHits) {
+      if (hits.every((t) => now - t >= PUBLIC_SHARE_WINDOW_MS)) publicShareHits.delete(other)
+    }
+  }
+  return null
 }
 
 async function authenticate(request: Request): Promise<BearerAuth | null> {
@@ -357,6 +383,43 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
     return json({ ok: false, error: { code: 'not_found', message: 'Not found' } }, 404)
+  }
+
+  if (method === 'GET') {
+    const publicNoteId =
+      (segments[0] === 'notes' || segments[0] === 'ideas') && segments[1] === 'public'
+        ? segments[2]
+        : segments[0] === 'public' && (segments[1] === 'notes' || segments[1] === 'ideas')
+          ? segments[2]
+          : null
+    if (publicNoteId) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many requests. Wait a few minutes and try again.',
+              retry_after_sec: retryAfter,
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              'content-type': 'application/json',
+              'access-control-allow-origin': '*',
+              'retry-after': String(retryAfter),
+            },
+          },
+        )
+      }
+      const idea = await readPublicIdea(publicNoteId)
+      if (!idea) {
+        return json({ ok: false, error: { code: 'not_found', message: 'Idea not found' } }, 404)
+      }
+      return json({ ok: true, data: idea })
+    }
   }
 
   const auth = await authenticate(request)
