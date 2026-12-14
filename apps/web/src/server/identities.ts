@@ -102,7 +102,7 @@ export const listIdentities = createServerFn({ method: 'GET' }).handler(
 )
 
 export const unlinkIdentity = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id ?? '') }))
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to manage connected accounts')
@@ -128,7 +128,7 @@ export const unlinkIdentity = createServerFn({ method: 'POST' })
 
 export const revokeAuthorizedApp = createServerFn({ method: 'POST' })
   .validator((input: { consentId: string }) => ({
-    consentId: String(input.consentId ?? ''),
+    consentId: String(input.consentId),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
@@ -142,8 +142,7 @@ export const revokeAuthorizedApp = createServerFn({ method: 'POST' })
         and(eq(schema.oauthConsent.id, data.consentId), eq(schema.oauthConsent.userId, userId)),
       )
       .limit(1)
-    const consent = existing[0]
-    if (!consent) throw new Error('That authorized app no longer exists')
+    if (existing.length === 0) throw new Error('That authorized app no longer exists')
 
     const revokedAt = new Date()
     await db

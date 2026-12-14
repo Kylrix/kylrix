@@ -79,6 +79,26 @@ class BlockBeeBillingAdapter implements BillingProviderAdapter {
   async verifyTransaction(): Promise<boolean> {
     return true
   }
+
+  getSupportedCoins(): Array<{
+    ticker: string
+    name: string
+    network: string
+    symbol: string
+    recommended?: boolean
+  }> {
+    return [
+      { ticker: 'polygon/usdt', name: 'Tether USD (Polygon POS)', network: 'Polygon', symbol: 'USDT', recommended: true },
+      { ticker: 'solana/usdt', name: 'Tether USD (Solana)', network: 'Solana', symbol: 'USDT', recommended: true },
+      { ticker: 'tron/usdt', name: 'Tether USD (TRON TRC-20)', network: 'TRON', symbol: 'USDT', recommended: true },
+      { ticker: 'btc', name: 'Bitcoin', network: 'Bitcoin', symbol: 'BTC' },
+      { ticker: 'eth', name: 'Ethereum', network: 'Ethereum', symbol: 'ETH' },
+      { ticker: 'sol', name: 'Solana', network: 'Solana', symbol: 'SOL' },
+      { ticker: 'trx', name: 'TRON', network: 'TRON', symbol: 'TRX' },
+      { ticker: 'ltc', name: 'Litecoin', network: 'Litecoin', symbol: 'LTC' },
+      { ticker: 'doge', name: 'Dogecoin', network: 'Dogecoin', symbol: 'DOGE' },
+    ]
+  }
 }
 
 class KelviqBillingAdapter implements BillingProviderAdapter {
@@ -185,8 +205,12 @@ export function getBillingAdapter(adapterId: string): BillingProviderAdapter | u
   return adapterById.get(adapterId.trim().toLowerCase())
 }
 
-export function resolveCryptoBillingAdapter(): BillingProviderAdapter {
-  const explicit = (process.env.BILLING_CRYPTO_PROVIDER ?? '').trim().toLowerCase()
+export function getSupportedBillingCoins() {
+  const blockbee = getBillingAdapter('blockbee')
+  return blockbee instanceof BlockBeeBillingAdapter ? blockbee.getSupportedCoins() : []
+}
+
+export function resolveCryptoBillingAdapter(): BillingProviderAdapter {  const explicit = (process.env.BILLING_CRYPTO_PROVIDER ?? '').trim().toLowerCase()
   if (explicit) {
     const adapter = getBillingAdapter(explicit)
     if (!adapter) throw new Error(`Unknown BILLING_CRYPTO_PROVIDER="${explicit}"`)

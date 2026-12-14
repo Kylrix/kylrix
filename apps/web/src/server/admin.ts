@@ -24,7 +24,7 @@ function isEmailInAdminList(email?: string | null): boolean {
 
 async function resolveAdminSession(): Promise<AdminSession | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
-  if (!session?.user?.id) return null
+  if (!session?.user.id) return null
   const account = session.user as typeof session.user & {
     isAdmin?: boolean
     labels?: unknown
@@ -194,7 +194,7 @@ export const getAdminStats = createServerFn({ method: 'GET' }).handler(
           const result = await db.$client.execute(
             `SELECT id, name, email, ${CREATED_SECONDS_SQL} AS created_s FROM user ORDER BY created_s DESC LIMIT 8`,
           )
-          return result.rows as unknown as Array<Record<string, unknown>>
+          return result.rows
         } catch {
           return [] as Array<Record<string, unknown>>
         }
@@ -206,7 +206,7 @@ export const getAdminStats = createServerFn({ method: 'GET' }).handler(
                SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user
              ) WHERE created_s >= ${nowSec - 6 * 86_400} GROUP BY day ORDER BY day ASC`,
           )
-          return result.rows as unknown as Array<Record<string, unknown>>
+          return result.rows
         } catch {
           return [] as Array<Record<string, unknown>>
         }
@@ -324,8 +324,8 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
         }),
       ])
 
-      const rawTotal = Number((countResult.rows[0] as Record<string, unknown>)?.total) || 0
-      const users = (rowsResult.rows as unknown as Array<Record<string, unknown>>).map((row) => ({
+      const rawTotal = Number(countResult.rows[0].total) || 0
+      const users = rowsResult.rows.map((row) => ({
         id: String(row.id || ''),
         name: String(row.name || 'Anonymous'),
         email: String(row.email || ''),
@@ -751,14 +751,14 @@ export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
       const result = await db.$client.execute(
         `SELECT version, status, origin, rotated_at FROM seal_roots WHERE status = 'active' ORDER BY version DESC LIMIT 1`,
       )
-      active = result.rows[0] as Record<string, unknown> | undefined
+      active = result.rows[0]
     } catch {
       active = undefined
     }
     const [supersededRoots, sealKeyUsers, managedUsers] = await Promise.all([
       scalar(`SELECT COUNT(*) FROM seal_roots WHERE status != 'active'`),
       scalar(`SELECT COUNT(*) FROM user_seal_keys`),
-      scalar(`SELECT COUNT(*) FROM managed_seal_keys`),
+      scalar(`SELECT COUNT(*) FROM managed_key_seals`),
     ])
     return {
       version: active ? Number(active.version) || null : null,

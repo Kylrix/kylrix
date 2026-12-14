@@ -15,7 +15,7 @@ async function authenticate(request: Request) {
   const scopes = oauth.scopes.filter((scope): scope is (typeof PAT_SCOPES)[number] =>
     (PAT_SCOPES as readonly string[]).includes(scope),
   )
-  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}` }
+  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}`, kind: 'oauth' as const }
 }
 
 export const Route = createFileRoute('/api/mcp')({

@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNull, like, or } from 'drizzle-or
 import { db } from './db/client'
 import {
   account as accountTable,
+  agents,
   agenticSessionMessages,
   agenticSessions,
   billingTransactions,
@@ -16,6 +17,7 @@ import {
   inboxChannels,
   keychain,
   messages,
+  profiles,
   subscriptions,
   tags as tagsTable,
   threadMessages,
@@ -48,11 +50,19 @@ import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
 import { parseFields } from './forms'
 import { createTokenForUser, PAT_SCOPES } from './pats'
+import type { BearerAuth } from './pats'
 import { syncEventReminder, syncGoalReminder } from './reminders'
+import {
+  hasPersonalKeychain,
+  isConvenienceEnabled,
+  provisionManagedVaultForUser,
+  resolveManagedMek,
+} from './seal-keys'
 import { dispatchServerFlowEvent } from './flow-runtime'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import {
   deriveMekFromMasterPassword,
+  looksEncrypted,
   parseKeyToBytes,
   sealFields,
   unsealFields,
@@ -156,9 +166,11 @@ export async function apiProfile(
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -472,6 +484,11 @@ function subscriptionTier(row: typeof subscriptions.$inferSelect, now = Date.now
   const expiry = subscriptionExpiry(row)
   if (expiry && new Date(expiry).getTime() <= now) return 'FREE'
   return tier
+}
+
+export async function apiListBillingCoins() {
+  const { getSupportedBillingCoins } = await import('./billing/providers')
+  return { coins: getSupportedBillingCoins() }
 }
 
 export async function apiBillingStatus(userId: string) {
@@ -2377,6 +2394,7 @@ export async function apiGetForm(userId: string, id: string) {
     workspaceId: row.workspaceId,
     fieldCount: fields.length,
     responseCount: Number(total),
+    schema: fields,
     fields,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -2390,8 +2408,15 @@ export async function apiCreateForm(
 ) {
   const title = str(body.title, 200).trim()
   if (!title) throw new ApiError(400, 'Give the form a title')
-  const fields = normalizeFormFields(body.fields)
-  if (fields.length === 0) throw new ApiError(400, 'Add at least one question')
+  let rawFields: unknown = body.fields !== undefined ? body.fields : body.schema
+  if (typeof rawFields === 'string') {
+    try {
+      rawFields = JSON.parse(rawFields)
+    } catch {
+      rawFields = []
+    }
+  }
+  const fields = normalizeFormFields(rawFields)
   const workspaceId = optionalStr(body.workspaceId, 120)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
     throw new ApiError(403, 'You do not have access to that workspace')
@@ -2447,9 +2472,16 @@ export async function apiUpdateForm(
     patch.title = title
   }
   if (body.description !== undefined) patch.description = str(body.description, 2_000)
-  if (body.fields !== undefined) {
-    const fields = normalizeFormFields(body.fields)
-    if (fields.length === 0) throw new ApiError(400, 'Add at least one question')
+  if (body.fields !== undefined || body.schema !== undefined) {
+    let rawFields: unknown = body.fields !== undefined ? body.fields : body.schema
+    if (typeof rawFields === 'string') {
+      try {
+        rawFields = JSON.parse(rawFields)
+      } catch {
+        rawFields = []
+      }
+    }
+    const fields = normalizeFormFields(rawFields)
     patch.fields = JSON.stringify(fields)
     patch.schemaJson = JSON.stringify({ fields })
   }
@@ -3041,7 +3073,185 @@ export function resolveMek(raw: unknown): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-type TotpReadOptions = { mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean }
+const LOCKED_SECRET_MESSAGE =
+  "This secret is locked with the owner's personal key. Ask the owner to enable managed keys or share it via a share link (kylrix env pull <url>)."
+
+function actorIsAgent(actor?: BearerAuth | null): boolean {
+  return Boolean(
+    actor?.agentId ||
+      actor?.category === 'agentic_pat' ||
+      actor?.category === 'agent_provisioning_key' ||
+      actor?.category === 'agent_enclave_token',
+  )
+}
+
+function actorIsOauth(actor?: BearerAuth | null): boolean {
+  if (actor?.kind === 'oauth') return true
+  const tokenId = actor?.tokenId ?? ''
+  return tokenId.startsWith('oauth:')
+}
+
+function actorIsWorkspaceJailed(actor?: BearerAuth | null): boolean {
+  return Boolean(actor?.workspaceId)
+}
+
+function mekBytesFromBuffer(buffer: Buffer | null | undefined): Uint8Array<ArrayBuffer> | null {
+  if (!buffer || buffer.length !== 32) return null
+  return Uint8Array.from(buffer)
+}
+
+function parseJsonRecord(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    return {}
+  }
+  return {}
+}
+
+async function resolveAgentMek(agentId: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const clean = agentId.trim().replace(/^agent_/, '')
+  if (!clean) return null
+  const ids = Array.from(new Set([clean, `agent_${clean}`]))
+  try {
+    const rows = await db
+      .select({ config: agents.config })
+      .from(agents)
+      .where(inArray(agents.id, ids))
+      .limit(1)
+    const cfg = parseJsonRecord(rows.at(0)?.config ?? null)
+    const raw =
+      (typeof cfg.mekHex === 'string' && cfg.mekHex) ||
+      (typeof cfg.mek === 'string' && cfg.mek) ||
+      (typeof cfg.entropyHex === 'string' && cfg.entropyHex) ||
+      null
+    if (raw) {
+      const mek = resolveMek(raw)
+      if (mek) return mek
+    }
+  } catch {
+    /* try profile */
+  }
+  try {
+    const profileIds = Array.from(new Set([`agent_${clean}`, clean]))
+    const rows = await db
+      .select({ preferences: profiles.preferences })
+      .from(profiles)
+      .where(inArray(profiles.id, profileIds))
+      .limit(1)
+    const prefs = parseJsonRecord(rows.at(0)?.preferences ?? null)
+    const raw =
+      (typeof prefs.mekHex === 'string' && prefs.mekHex) ||
+      (typeof prefs.mek === 'string' && prefs.mek) ||
+      (typeof prefs.entropyHex === 'string' && prefs.entropyHex) ||
+      null
+    if (raw) {
+      const mek = resolveMek(raw)
+      if (mek) return mek
+    }
+  } catch {
+    /* none */
+  }
+  return null
+}
+
+async function resolveManagedMekForActor(
+  userId: string,
+  actor?: BearerAuth | null,
+  opts?: { allowProvision?: boolean },
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!userId) return null
+  if (actor && (actorIsAgent(actor) || actorIsOauth(actor) || actorIsWorkspaceJailed(actor))) {
+    return null
+  }
+  try {
+    const resolved = opts?.allowProvision
+      ? await provisionManagedVaultForUser(userId)
+      : await resolveManagedMek(userId)
+    return resolved ? mekBytesFromBuffer(resolved.mek) : null
+  } catch {
+    return null
+  }
+}
+
+async function resolveOwnerEscrowMek(
+  actor: BearerAuth | null | undefined,
+  ownerId: string | null | undefined,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!ownerId) return null
+  if (actor && (actorIsAgent(actor) || actorIsOauth(actor))) return null
+  try {
+    const resolved = await resolveManagedMek(ownerId)
+    return resolved ? mekBytesFromBuffer(resolved.mek) : null
+  } catch {
+    return null
+  }
+}
+
+async function resolveMekForActor(
+  userId: string,
+  actor?: BearerAuth | null,
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    bodyMek?: unknown
+    allowProvision?: boolean
+    workspaceId?: string | null
+    agentId?: string | null
+  },
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (opts?.mek) return opts.mek
+  const bodyMek = resolveMek(opts?.bodyMek)
+  if (bodyMek) return bodyMek
+
+  let targetAgentId = opts?.agentId?.trim()
+    ? opts.agentId.trim().replace(/^agent_/, '')
+    : null
+  let agentBound = Boolean(targetAgentId)
+  if (!targetAgentId && actor && actorIsAgent(actor) && actor.agentId) {
+    targetAgentId = actor.agentId.trim().replace(/^agent_/, '')
+    agentBound = true
+  }
+  if (!targetAgentId && opts?.workspaceId) {
+    const wsRows = await db
+      .select({
+        isAgentic: workspaces.isAgentic,
+        ownerId: workspaces.ownerId,
+        creatorId: workspaces.creatorId,
+      })
+      .from(workspaces)
+      .where(eq(workspaces.id, opts.workspaceId))
+      .limit(1)
+    const ws = wsRows.at(0)
+    if (ws?.isAgentic) {
+      agentBound = true
+      const candidates = [actor?.agentId, ws.ownerId, ws.creatorId].filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      )
+      for (const candidate of candidates) {
+        if (!targetAgentId) targetAgentId = candidate.trim().replace(/^agent_/, '')
+        break
+      }
+    }
+  }
+  if (agentBound) {
+    if (targetAgentId) {
+      const agentMek = await resolveAgentMek(targetAgentId)
+      if (agentMek) return agentMek
+    }
+    return null
+  }
+  return resolveManagedMekForActor(userId, actor, { allowProvision: opts?.allowProvision })
+}
+
+type TotpReadOptions = {
+  mek?: Uint8Array<ArrayBuffer> | null
+  sealed?: boolean
+  actor?: BearerAuth | null
+}
 
 async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpReadOptions) {
   const meta = parseJsonMeta(row.metadata)
@@ -3057,6 +3267,8 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
   }
   const base = {
     id: row.id,
+    name: row.account,
+    label: row.account,
     account: row.account,
     algorithm: typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1',
     digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
@@ -3072,6 +3284,9 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
   if (opts?.sealed) {
     return {
       ...base,
+      name: 'Encrypted Code',
+      label: 'Encrypted Code',
+      account: null,
       issuer: 'Encrypted Code',
       accountName: null,
       url: null,
@@ -3082,17 +3297,34 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
 
   if (opts?.mek) {
     const fields = await unsealFields(sealedRow, TOTP_SEALED_FIELDS, opts.mek)
+    const secret = fields.secretKey ?? undefined
+    const issuer = fields.issuer || 'Smart Code'
+    const accountName = fields.accountName ?? row.account
+    const displayName = fields.issuer || fields.accountName || row.account
     return {
       ...base,
-      issuer: fields.issuer || 'Smart Code',
-      accountName: fields.accountName ?? row.account,
+      name: displayName,
+      label: displayName,
+      account: accountName,
+      issuer,
+      accountName,
       url: fields.url,
       dek,
-      secretKey: fields.secretKey ?? undefined,
+      secretKey: secret,
+      secret,
     }
   }
 
-  return { ...base, issuer: 'Encrypted Code', accountName: null, url: null, dek }
+  return {
+    ...base,
+    name: 'Encrypted Code',
+    label: 'Encrypted Code',
+    account: null,
+    issuer: 'Encrypted Code',
+    accountName: null,
+    url: null,
+    dek,
+  }
 }
 
 export async function apiListTotp(userId: string, opts?: TotpReadOptions & { limit?: number }) {
@@ -3102,7 +3334,10 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
     .where(eq(totpSecrets.userId, userId))
     .orderBy(desc(totpSecrets.createdAt))
     .limit(boundedLimit(opts?.limit))
-  return Promise.all(rows.map((row) => totpViewAsync(row, opts)))
+  const mek = opts?.sealed
+    ? null
+    : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
+  return Promise.all(rows.map((row) => totpViewAsync(row, { ...opts, mek })))
 }
 
 export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOptions) {
@@ -3113,7 +3348,10 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
-  return totpViewAsync(row, opts)
+  const mek = opts?.sealed
+    ? null
+    : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
+  return totpViewAsync(row, { ...opts, mek })
 }
 
 function normalizedMetadata(value: unknown): string | null {
@@ -3170,29 +3408,40 @@ function totpOptionNumber(value: unknown, fallback: number): number {
 export async function apiCreateTotp(
   userId: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null; workspaceId?: string | null },
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    workspaceId?: string | null
+    actor?: BearerAuth | null
+  },
 ) {
   const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
-  const mek = opts?.mek ?? resolveMek(body.mek)
   const issuer = optionalStr(body.issuer, 200)
-  const accountName = str(body.accountName, 200)
+  const accountName = str(body.accountName, 200) || str(body.account, 200)
   const label = (
     str(body.name, 200) ||
     issuer ||
     accountName ||
-    str(body.account, 200) ||
     'Authenticator'
   ).trim()
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId, 100)
+  const mek = await resolveMekForActor(userId, opts?.actor, {
+    mek: opts?.mek,
+    bodyMek: body.mek,
+    allowProvision: Boolean(plainSecret),
+    workspaceId,
+    agentId: optionalStr(body.agentId, 100),
+  })
 
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
     throw new ApiError(403, 'You cannot write to this workspace')
   }
 
   if (plainSecret) {
-    if (!mek) throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to store this secret')
+    if (!mek) {
+      throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to store this secret', 'mek_required')
+    }
     const { sealed, metadata } = await sealTotpPayload(
       {
         issuer,
@@ -3237,14 +3486,14 @@ export async function apiCreateTotp(
     })
   }
 
-  return apiGetTotp(userId, id, { mek })
+  return apiGetTotp(userId, id, { mek, actor: opts?.actor })
 }
 
 export async function apiUpdateTotp(
   userId: string,
   id: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null },
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
   const rows = await db
     .select()
@@ -3260,10 +3509,17 @@ export async function apiUpdateTotp(
 
   const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
   const existingMeta = parseJsonMeta(row.metadata)
-  const mek = opts?.mek ?? resolveMek(body.mek)
+  const mek = await resolveMekForActor(userId, opts?.actor, {
+    mek: opts?.mek,
+    bodyMek: body.mek,
+    allowProvision: Boolean(plainSecret),
+    agentId: optionalStr(body.agentId, 100),
+  })
 
   if (plainSecret) {
-    if (!mek) throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret')
+    if (!mek) {
+      throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret', 'mek_required')
+    }
     const existingFields = await unsealFields(
       {
         issuer: metaString(existingMeta, 'issuer'),
@@ -3278,7 +3534,10 @@ export async function apiUpdateTotp(
     const { sealed, metadata } = await sealTotpPayload(
       {
         issuer: optionalStr(body.issuer, 200) ?? existingFields.issuer,
-        accountName: optionalStr(body.accountName, 200) ?? existingFields.accountName,
+        accountName:
+          optionalStr(body.accountName, 200) ??
+          optionalStr(body.account, 200) ??
+          existingFields.accountName,
         url: optionalStr(body.url, 2_000) ?? existingFields.url,
         secretKey: plainSecret.replace(/\s+/g, ''),
         algorithm: optionalStr(body.algorithm, 20) ?? (typeof existingMeta.algorithm === 'string' ? existingMeta.algorithm : 'SHA1'),
@@ -3305,7 +3564,7 @@ export async function apiUpdateTotp(
       .set(patch)
       .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
   }
-  return apiGetTotp(userId, id, { mek })
+  return apiGetTotp(userId, id, { mek, actor: opts?.actor })
 }
 
 export async function apiDeleteTotp(userId: string, id: string) {
@@ -3324,45 +3583,98 @@ type VaultReadOptions = {
   sealed?: boolean
   format?: string | null
   pure?: boolean
+  actor?: BearerAuth | null
+  workspaceId?: string | null
+  managedResolved?: boolean
 }
 
 function envKeyFromTitle(title?: string | null): string {
   const base = (title ?? '')
-    .replace(/[^a-zA-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
     .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, '_')
+    .replace(/^_+|_+$/g, '')
   return base || 'SECRET'
 }
 
-function parseEnvLike(raw: string | null): string | null {
-  if (!raw || !raw.trim()) return null
-  const trimmed = raw.trim()
-  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return Object.entries(parsed as Record<string, unknown>)
-          .map(([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`)
-          .join('\n')
-      }
-    } catch {
-      /* fall through to raw text */
-    }
+function formatEnvLine(key: string, val: string): string {
+  let cleanVal = val
+  if (
+    (cleanVal.includes(' ') ||
+      cleanVal.includes('\n') ||
+      cleanVal.includes('#') ||
+      cleanVal.includes('=')) &&
+    !(
+      (cleanVal.startsWith('"') && cleanVal.endsWith('"')) ||
+      (cleanVal.startsWith("'") && cleanVal.endsWith("'"))
+    )
+  ) {
+    cleanVal = `"${cleanVal.replace(/"/g, '\\"')}"`
   }
-  return raw
+  return `${key}=${cleanVal}`
 }
 
 function formatSecretEnv(
   unsealed: Record<string, string | null>,
   opts: { pure?: boolean; fallbackTitle?: string | null } = {},
 ): string | null {
-  const custom = parseEnvLike(unsealed.customFields ?? null)
-  if (custom) return custom
   const lines: string[] = []
-  if (!opts.pure && unsealed.username) lines.push(`USERNAME=${unsealed.username}`)
-  if (unsealed.password) lines.push(`${envKeyFromTitle(opts.fallbackTitle)}=${unsealed.password}`)
-  if (unsealed.url) lines.push(`URL=${unsealed.url}`)
-  if (unsealed.notes) lines.push(`NOTES=${unsealed.notes}`)
+
+  if (unsealed.customFields) {
+    let parsedOk = false
+    let parsed: unknown = unsealed.customFields
+    if (typeof unsealed.customFields === 'string') {
+      try {
+        parsed = JSON.parse(unsealed.customFields)
+        parsedOk = true
+      } catch {
+        parsedOk = false
+      }
+    } else {
+      parsedOk = true
+    }
+    if (parsedOk && Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (!entry || typeof entry !== 'object') continue
+        const record = entry as Record<string, unknown>
+        const key = String(record.label || record.key || record.name || '').trim()
+        const val = String(record.value ?? '')
+        if (key) lines.push(formatEnvLine(key, val))
+      }
+    } else if (parsedOk && parsed && typeof parsed === 'object') {
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (key.trim()) lines.push(formatEnvLine(key.trim(), String(value ?? '')))
+      }
+    } else if (!parsedOk && typeof unsealed.customFields === 'string' && unsealed.customFields.trim()) {
+      const raw = unsealed.customFields
+      if (/(^|\n)\s*(?:#|export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/.test(raw)) {
+        return raw
+      }
+    }
+  }
+
+  if (unsealed.notes && typeof unsealed.notes === 'string') {
+    for (const line of unsealed.notes.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(trimmed)
+      if (!match) continue
+      const key = match[1]
+      let value = match[2]
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
+        value = value.slice(1, -1)
+      }
+      lines.push(formatEnvLine(key, value))
+    }
+  }
+
+  if (lines.length === 0 && unsealed.password) {
+    const key = envKeyFromTitle(opts.fallbackTitle || unsealed.name || 'SECRET')
+    lines.push(formatEnvLine(key, String(unsealed.password)))
+  }
+
   return lines.length > 0 ? lines.join('\n') : null
 }
 
@@ -3402,9 +3714,76 @@ function vaultViewBase(row: typeof vaultItems.$inferSelect) {
   }
 }
 
-async function vaultView(row: typeof vaultItems.$inferSelect, opts?: VaultReadOptions) {
-  const base = vaultViewBase(row)
+const VAULT_SECRET_FIELDS = VAULT_ENCRYPTED_FIELDS.filter((field) => field !== 'name')
+
+function hasPlaintextVaultSecret(
+  unsealed: Record<string, string | null>,
+  fields: Record<string, string | null>,
+): boolean {
+  return VAULT_SECRET_FIELDS.some((field) => {
+    const value = unsealed[field]
+    if (typeof value !== 'string' || !value.trim()) return false
+    const original = fields[field]
+    if (typeof original === 'string' && original !== value) return true
+    return !looksEncrypted(value)
+  })
+}
+
+type VaultFieldContext = {
+  fields: Record<string, string | null>
+  unsealed: Record<string, string | null>
+  keyUsed: boolean
+  ownerEscrow: boolean
+  hasPlaintext: boolean
+}
+
+async function resolveVaultFieldContext(
+  row: typeof vaultItems.$inferSelect,
+  viewerId: string,
+  opts?: VaultReadOptions,
+): Promise<VaultFieldContext> {
   const fields = vaultRowFields(row)
+  if (opts?.sealed) {
+    return { fields, unsealed: {}, keyUsed: false, ownerEscrow: false, hasPlaintext: false }
+  }
+
+  let mek = opts?.mek ?? null
+  if (!mek && !opts?.managedResolved) {
+    mek = await resolveMekForActor(viewerId, opts?.actor, {
+      allowProvision: false,
+      workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
+    })
+  }
+
+  const unsealed = mek ? await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, mek) : {}
+  const hasPlaintext = hasPlaintextVaultSecret(unsealed, fields)
+  const keyUsed = hasPlaintext
+  let ownerEscrow = false
+
+  const meta = parseJsonMeta(row.metadata)
+  const publicRead =
+    meta.isPublic === true || meta.isGuest === true || meta.isShared === true
+  if (!publicRead && row.userId !== viewerId && !hasPlaintext) {
+    const escrow = await resolveOwnerEscrowMek(opts?.actor, row.userId)
+    if (escrow) {
+      const viaEscrow = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, escrow)
+      ownerEscrow = hasPlaintextVaultSecret(viaEscrow, fields)
+      if (ownerEscrow) {
+        return { fields, unsealed: viaEscrow, keyUsed, ownerEscrow: true, hasPlaintext: true }
+      }
+    }
+  }
+
+  return { fields, unsealed, keyUsed, ownerEscrow, hasPlaintext }
+}
+
+function buildVaultView(
+  row: typeof vaultItems.$inferSelect,
+  ctx: VaultFieldContext,
+  opts?: VaultReadOptions,
+) {
+  const base = vaultViewBase(row)
+  const fields = ctx.fields
 
   if (opts?.sealed) {
     const sealed: Record<string, string | null> = {}
@@ -3420,19 +3799,21 @@ async function vaultView(row: typeof vaultItems.$inferSelect, opts?: VaultReadOp
       url: null,
       hasSecret: !!(row.password || row.cardNumber),
       sealed,
+      keyUsed: false,
     }
   }
 
-  if (opts?.mek) {
-    const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, opts.mek)
+  if (ctx.hasPlaintext) {
+    const unsealed = ctx.unsealed
     const name = unsealed.name || row.title || 'Untitled'
     return {
       ...base,
       name,
-      username: unsealed.username,
-      url: unsealed.url,
+      username: unsealed.username ?? null,
+      url: unsealed.url ?? null,
       hasSecret: !!(unsealed.password || unsealed.cardNumber),
-      envText: formatSecretEnv(unsealed, { pure: opts.pure, fallbackTitle: name }),
+      envText: formatSecretEnv(unsealed, { pure: opts?.pure, fallbackTitle: name }),
+      keyUsed: ctx.keyUsed || ctx.ownerEscrow,
       ...(unsealed.password ? { secret: unsealed.password, password: unsealed.password } : {}),
       ...(unsealed.notes ? { notes: unsealed.notes } : {}),
       ...(unsealed.customFields ? { customFields: unsealed.customFields } : {}),
@@ -3450,6 +3831,8 @@ async function vaultView(row: typeof vaultItems.$inferSelect, opts?: VaultReadOp
     username: null,
     url: null,
     hasSecret: !!(row.password || row.cardNumber),
+    envText: null,
+    keyUsed: ctx.keyUsed || ctx.ownerEscrow,
   }
 }
 
@@ -3477,7 +3860,13 @@ async function loadVaultItem(userId: string, id: string) {
 
 export async function apiListVaultItems(
   userId: string,
-  options: { limit?: number; workspaceId?: string | null; mek?: Uint8Array<ArrayBuffer> | null; sealed?: boolean } = {},
+  options: {
+    limit?: number
+    workspaceId?: string | null
+    mek?: Uint8Array<ArrayBuffer> | null
+    sealed?: boolean
+    actor?: BearerAuth | null
+  } = {},
 ) {
   const scope = await vaultScope(userId)
   const filters = [scope, eq(vaultItems.isTrashed, false)]
@@ -3488,7 +3877,24 @@ export async function apiListVaultItems(
     .where(and(...filters))
     .orderBy(desc(vaultItems.updatedAt))
     .limit(Math.min(200, Math.max(1, options.limit ?? 50)))
-  return Promise.all(rows.map((row) => vaultView(row, options)))
+  const baseMek = options.sealed
+    ? null
+    : (options.mek ??
+      (await resolveMekForActor(userId, options.actor, {
+        allowProvision: false,
+        workspaceId: options.workspaceId ?? null,
+      })))
+  const viewOpts: VaultReadOptions = {
+    ...options,
+    mek: baseMek,
+    managedResolved: true,
+  }
+  return Promise.all(
+    rows.map(async (row) => {
+      const ctx = await resolveVaultFieldContext(row, userId, viewOpts)
+      return buildVaultView(row, ctx, viewOpts)
+    }),
+  )
 }
 
 export async function apiGetVaultItem(
@@ -3496,7 +3902,45 @@ export async function apiGetVaultItem(
   id: string,
   opts?: VaultReadOptions,
 ) {
-  return vaultView(await loadVaultItem(userId, id), opts)
+  const row = await loadVaultItem(userId, id)
+  const mek = opts?.sealed
+    ? null
+    : (opts?.mek ??
+      (await resolveMekForActor(userId, opts?.actor, {
+        allowProvision: false,
+        workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
+      })))
+  const viewOpts: VaultReadOptions = { ...opts, mek, managedResolved: true }
+  const ctx = await resolveVaultFieldContext(row, userId, viewOpts)
+  const shaped = buildVaultView(row, ctx, viewOpts)
+  const envText = ctx.hasPlaintext
+    ? formatSecretEnv(ctx.unsealed, { pure: opts?.pure, fallbackTitle: shaped.name })
+    : null
+  const keyUsed = ctx.keyUsed || ctx.ownerEscrow
+
+  if (opts?.format === 'env' || opts?.format === 'dotenv') {
+    const locked =
+      row.userId !== userId &&
+      !ctx.keyUsed &&
+      !ctx.ownerEscrow &&
+      !ctx.hasPlaintext &&
+      [row.customFields, row.password, row.notes].some(
+        (value) => typeof value === 'string' && looksEncrypted(value),
+      )
+    if (locked) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    return {
+      ...shaped,
+      format: 'env',
+      envText: envText ?? '',
+      keyUsed,
+    }
+  }
+
+  return {
+    ...shaped,
+    envText: envText ?? shaped.envText ?? null,
+    keyUsed,
+  }
 }
 
 export async function apiGetPublicVaultItem(
@@ -3590,16 +4034,30 @@ function vaultString(value: unknown): string | null {
 export async function apiCreateVaultItem(
   userId: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null; workspaceId?: string | null },
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    workspaceId?: string | null
+    actor?: BearerAuth | null
+  },
 ) {
   const name = (str(body.name, 200) || str(body.title, 200)).trim()
   if (!name) throw new ApiError(400, 'name required')
-  const mek = opts?.mek ?? resolveMek(body.mek)
+  const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId ?? body.projectId, 100)
+  const mek = await resolveMekForActor(userId, opts?.actor, {
+    mek: opts?.mek,
+    bodyMek: body.mek,
+    allowProvision: true,
+    workspaceId,
+    agentId: optionalStr(body.agentId, 100),
+  })
   if (!mek) {
-    throw new ApiError(400, 'Vault creation requires an unlocked vault key (X-MEK or mek)')
+    throw new ApiError(
+      400,
+      'Vault creation requires an unlocked vault key (X-MEK or mek)',
+      'mek_required',
+    )
   }
 
-  const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId ?? body.projectId, 100)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
     throw new ApiError(403, 'You cannot write to this workspace')
   }
@@ -3682,20 +4140,22 @@ export async function apiCreateVaultItem(
     })
   }
 
-  return apiGetVaultItem(userId, id, { mek })
+  return apiGetVaultItem(userId, id, { mek, actor: opts?.actor, workspaceId })
 }
 
 export async function apiUpdateVaultItem(
   userId: string,
   id: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null },
+  opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
   const row = await loadVaultItem(userId, id)
   if (row.userId !== userId && row.workspaceId) {
     const writable = await canWriteToWorkspace(userId, row.workspaceId)
     if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
   }
+  let resolvedMek = opts?.mek ?? resolveMek(body.mek)
+  const isOwner = row.userId === userId
 
   const existingMeta = parseJsonMeta(row.metadata)
   const meta: Record<string, unknown> = {
@@ -3750,8 +4210,27 @@ export async function apiUpdateVaultItem(
   if (body.cardPIN !== undefined) secretInput.cardPIN = vaultString(body.cardPIN)
 
   if (Object.keys(secretInput).length > 0) {
-    const mek = opts?.mek ?? resolveMek(body.mek)
-    if (!mek) throw new ApiError(400, 'Updating secret fields requires an unlocked vault key (X-MEK)')
+    let mek = resolvedMek
+    if (!mek && isOwner) {
+      mek = await resolveMekForActor(userId, opts?.actor, {
+        allowProvision: true,
+        workspaceId: row.workspaceId,
+        agentId: optionalStr(body.agentId, 100),
+      })
+    } else if (!mek) {
+      mek = await resolveOwnerEscrowMek(opts?.actor, row.userId)
+    }
+    if (!mek) {
+      if (!isOwner) {
+        throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+      }
+      throw new ApiError(
+        400,
+        'Updating secret fields requires an unlocked vault key (X-MEK)',
+        'mek_required',
+      )
+    }
+    resolvedMek = mek
     const { encryptedFields, wrappedDek } = await sealFields(
       secretInput,
       VAULT_ENCRYPTED_FIELDS,
@@ -3773,7 +4252,7 @@ export async function apiUpdateVaultItem(
   if (meta.itemType) patch.type = String(meta.itemType)
 
   await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
-  return apiGetVaultItem(userId, id, { mek: opts?.mek ?? resolveMek(body.mek) })
+  return apiGetVaultItem(userId, id, { mek: resolvedMek, actor: opts?.actor })
 }
 
 export async function apiDeleteVaultItem(userId: string, id: string) {
@@ -3797,17 +4276,21 @@ export type VaultKeychainStatus = {
 }
 
 export async function apiVaultKeychainStatus(userId: string): Promise<VaultKeychainStatus> {
-  const rows = await db
-    .select({ id: keychain.id })
-    .from(keychain)
-    .where(eq(keychain.userId, userId))
-    .limit(1)
-  const personalKeychain = rows.length > 0
+  const personalKeychain = await hasPersonalKeychain(userId)
+  const managedEnabled = await isConvenienceEnabled(userId)
+  let managedAvailable = false
+  if (managedEnabled) {
+    try {
+      managedAvailable = Boolean(await resolveManagedMek(userId))
+    } catch {
+      managedAvailable = false
+    }
+  }
   return {
-    managedEnabled: false,
-    managedAvailable: false,
+    managedEnabled,
+    managedAvailable,
     personalKeychain,
-    mode: personalKeychain ? 'personal' : 'none',
+    mode: managedAvailable ? 'managed' : personalKeychain ? 'personal' : 'none',
   }
 }
 
@@ -3845,14 +4328,16 @@ export async function apiUnlockVault(userId: string, masterPassword?: string | n
     params,
     isArgon,
   })
-  if (!mek) throw new ApiError(401, 'Invalid master password')
+  if (!mek) throw new ApiError(401, 'Invalid master password', 'invalid_master_password')
 
   let binary = ''
   for (const byte of mek) binary += String.fromCharCode(byte)
+  const mekHex = Array.from(mek, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return {
     success: true,
     unlocked: true,
-    mekHex: Array.from(mek, (byte) => byte.toString(16).padStart(2, '0')).join(''),
+    mek: mekHex,
+    mekHex,
     mekBase64: btoa(binary),
     isArgon,
   }
@@ -3866,9 +4351,12 @@ export async function apiGetWorkspace(userId: string, id: string) {
   return {
     id: row.id,
     name: row.name,
+    title: row.name,
     description: row.description ?? '',
+    summary: row.description ?? '',
     isAgentic: Boolean(row.isAgentic),
     isPublic: Boolean(row.isPublic),
+    visibility: row.isPublic ? 'public' : 'private',
     role: row.creatorId === userId || row.ownerId === userId ? 'owner' : 'member',
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -3880,12 +4368,21 @@ export async function apiUpdateWorkspace(userId: string, id: string, body: Recor
     throw new ApiError(403, 'Only workspace owners can update this workspace')
   }
   const patch: Partial<typeof workspaces.$inferInsert> = { updatedAt: new Date().toISOString() }
-  if (body.name !== undefined) {
-    const name = str(body.name, 120).trim()
+  const rawName = body.name !== undefined ? body.name : body.title
+  if (rawName !== undefined) {
+    const name = str(rawName, 120).trim()
     if (!name) throw new ApiError(400, 'Give the workspace a name')
     patch.name = name
   }
-  if (body.description !== undefined) patch.description = str(body.description, 500)
+  const rawDescription = body.description !== undefined ? body.description : body.summary
+  if (rawDescription !== undefined) patch.description = str(rawDescription, 500)
+  if (body.visibility !== undefined) {
+    const visibility = String(body.visibility).trim().toLowerCase()
+    if (visibility !== 'private' && visibility !== 'public' && visibility !== 'team') {
+      throw new ApiError(400, 'Visibility must be private, public, or team')
+    }
+    patch.isPublic = visibility === 'public'
+  }
   await db.update(workspaces).set(patch).where(eq(workspaces.id, id))
   return apiGetWorkspace(userId, id)
 }
@@ -4037,8 +4534,12 @@ export async function apiRemoveWorkspaceCollaborator(
 }
 
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
-  const name = str(body.name, 120).trim()
+  const name = (str(body.name, 120) || str(body.title, 120)).trim()
   if (!name) throw new ApiError(400, 'Give the workspace a name')
+  const visibility = body.visibility !== undefined ? String(body.visibility).trim().toLowerCase() : 'private'
+  if (visibility !== 'private' && visibility !== 'public' && visibility !== 'team') {
+    throw new ApiError(400, 'Visibility must be private, public, or team')
+  }
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
   await db.insert(workspaces).values({
@@ -4046,9 +4547,9 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     creatorId: userId,
     ownerId: userId,
     name,
-    description: str(body.description, 500).trim(),
+    description: (str(body.description, 500) || str(body.summary, 500)).trim(),
     inviteCode: crypto.randomUUID().replace(/-/g, ''),
-    isPublic: false,
+    isPublic: visibility === 'public',
     isAgentic: bool(body.isAgentic),
     isLocked: false,
     createdAt: now,
@@ -4061,5 +4562,5 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     role: 'owner',
     createdAt: now,
   })
-  return { id, name, createdAt: now }
+  return apiGetWorkspace(userId, id)
 }

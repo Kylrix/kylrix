@@ -689,14 +689,14 @@ const TOOLS: ToolDef[] = [
   {
     name: 'schedule_job',
     description:
-      'Schedule a notification or flow run later, one-shot or repeating. toolId: notify.user (params.body), notify.telegram (params.text), or flow.run (params.flowId).',
+      'Schedule a notification, agent task, or flow run later, one-shot or repeating. toolId: notify.user (params.body), notify.telegram (params.text), notify.email (params.subject, params.body), agent.run (params.prompt, optional params.workspaceId/params.context), or flow.run (params.flowId).',
     resource: 'tools',
     field: 'write',
     scope: 'tools:execute',
     inputSchema: {
       type: 'object',
       properties: {
-        toolId: stringProp('Tool id: notify.user, notify.telegram, or flow.run'),
+        toolId: stringProp('Tool id: notify.user, notify.telegram, notify.email, agent.run, or flow.run'),
         params: { type: 'object', description: 'Parameters passed to the tool on execution' },
         runAt: stringProp('ISO timestamp for the first run'),
         intervalSeconds: numberProp('Optional repeat interval in seconds (minimum 60)'),
@@ -867,7 +867,10 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: { limit: numberProp('Maximum entries to return') } },
     run: (auth, args) =>
-      apiListTotp(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }),
+      apiListTotp(auth.userId, {
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+        actor: auth,
+      }),
   },
   {
     name: 'list_vault_items',
@@ -887,6 +890,7 @@ const TOOLS: ToolDef[] = [
         limit: typeof args.limit === 'number' ? args.limit : 50,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         mek: resolveMek(args.mek),
+        actor: auth,
       }),
   },
   {
@@ -903,7 +907,10 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) =>
-      apiGetVaultItem(auth.userId, String(args.id), { mek: resolveMek(args.mek) }),
+      apiGetVaultItem(auth.userId, String(args.id), {
+        mek: resolveMek(args.mek),
+        actor: auth,
+      }),
   },
   {
     name: 'resolve_public_vault_secret',
@@ -965,6 +972,7 @@ const TOOLS: ToolDef[] = [
       apiCreateVaultItem(auth.userId, args, {
         mek: resolveMek(args.mek),
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        actor: auth,
       }),
   },
   {
@@ -987,7 +995,10 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) =>
-      apiUpdateVaultItem(auth.userId, String(args.id), args, { mek: resolveMek(args.mek) }),
+      apiUpdateVaultItem(auth.userId, String(args.id), args, {
+        mek: resolveMek(args.mek),
+        actor: auth,
+      }),
   },
   {
     name: 'delete_vault_item',

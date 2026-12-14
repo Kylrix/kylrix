@@ -111,13 +111,38 @@ async function encryptFieldWithKey(plaintext: string, key: CryptoKey): Promise<s
   return bytesToBase64(combined)
 }
 
+function normalizeWrappedKeyBytes(raw: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  if (raw.length === 32) return raw
+  try {
+    let text = new TextDecoder().decode(raw).trim()
+    if (
+      (text.startsWith('"') && text.endsWith('"')) ||
+      (text.startsWith("'") && text.endsWith("'"))
+    ) {
+      try {
+        const parsed: unknown = JSON.parse(text)
+        if (typeof parsed === 'string') text = parsed.trim()
+      } catch {
+        text = text.slice(1, -1).trim()
+      }
+    }
+    if (text) {
+      const parsed = parseKeyToBytes(text)
+      if (parsed.length === 32) return parsed
+    }
+  } catch {
+    /* fall through */
+  }
+  throw new Error('Wrapped key has invalid length')
+}
+
 async function resolveDek(
   mekKey: CryptoKey,
   existingWrappedDek?: string | null,
 ): Promise<{ dekKey: CryptoKey; wrappedDek: string }> {
   if (existingWrappedDek && existingWrappedDek.trim()) {
     try {
-      const rawDek = await decryptBytes(existingWrappedDek.trim(), mekKey)
+      const rawDek = normalizeWrappedKeyBytes(await decryptBytes(existingWrappedDek.trim(), mekKey))
       return {
         dekKey: await importAesKey(rawDek, ['encrypt', 'decrypt']),
         wrappedDek: existingWrappedDek.trim(),
@@ -163,7 +188,7 @@ async function decryptFieldWithKey(ciphertextBase64: string, key: CryptoKey): Pr
 async function wrappedDekKey(row: VaultSecretLike, mekKey: CryptoKey): Promise<CryptoKey | null> {
   if (!row.dek || !row.dek.trim()) return null
   try {
-    const rawDek = await decryptBytes(row.dek.trim(), mekKey)
+    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(row.dek.trim(), mekKey))
     return await importAesKey(rawDek, ['decrypt'])
   } catch {
     return null
@@ -256,8 +281,18 @@ export async function deriveMekFromMasterPassword(input: {
 
   const tryDecrypt = async (rawKey: Uint8Array<ArrayBuffer>) => {
     const key = await importAesKey(rawKey, ['decrypt'])
-    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext)
-    return new Uint8Array(decrypted)
+    const decrypted = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext))
+    if (decrypted.length === 32) return decrypted
+    // Legacy rows wrap the raw 32-byte MEK; older TanStack rows wrapped the
+    // 44-char base64 text of the MEK. Normalize both to the raw 32 bytes.
+    try {
+      const text = new TextDecoder().decode(decrypted)
+      const parsed = parseKeyToBytes(text)
+      if (parsed.length === 32) return parsed
+    } catch {
+      /* fall through */
+    }
+    throw new Error('Derived vault key has invalid length')
   }
 
   if (isArgon) {
@@ -304,7 +339,8 @@ export async function unwrapDekBase64(
   if (!wrapped) return null
   try {
     const mekKey = await importAesKey(mekBytes, ['decrypt'])
-    return bytesToBase64(await decryptBytes(wrapped, mekKey))
+    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(wrapped, mekKey))
+    return bytesToBase64(rawDek)
   } catch {
     return null
   }

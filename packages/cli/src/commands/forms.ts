@@ -3,6 +3,14 @@ import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { LocalStore } from '../local/store';
 
+function resolveCloudId(id: string): string {
+  try {
+    return LocalStore.getForm(id)?.cloudId || id;
+  } catch {
+    return id;
+  }
+}
+
 export async function listFormsCommand(opts: {
   url?: string;
   token?: string;
@@ -29,7 +37,7 @@ export async function listFormsCommand(opts: {
       id: f.id,
       title: f.title || '(Untitled Form)',
       status: f.status || 'active',
-      fields: Array.isArray(f.schema) ? f.schema.length : 0,
+      fields: typeof f.fieldCount === 'number' ? f.fieldCount : (Array.isArray(f.schema) ? f.schema.length : 0),
       mode: isAuthed ? (f.workspaceId || 'cloud') : pc.dim('local'),
     }));
 
@@ -47,7 +55,7 @@ export async function getFormCommand(id: string, opts: { url?: string; token?: s
   try {
     const isAuthed = hasAuth(opts);
     const item = isAuthed
-      ? await getClient(opts).forms.get(id)
+      ? await getClient(opts).forms.get(resolveCloudId(id))
       : LocalStore.getForm(id);
 
     if (opts.json) {
@@ -60,7 +68,7 @@ export async function getFormCommand(id: string, opts: { url?: string; token?: s
     console.log(`ID:        ${item.id}`);
     console.log(`Status:    ${item.status || 'active'}`);
     console.log(`Mode:      ${isAuthed ? 'Cloud' : 'Local-First'}`);
-    console.log(`Fields:    ${Array.isArray(item.schema) ? item.schema.length : 0}`);
+    console.log(`Fields:    ${typeof item.fieldCount === 'number' ? item.fieldCount : (Array.isArray(item.schema) ? item.schema.length : 0)}`);
     console.log();
   } catch (err: any) {
     printError(`Failed to get form "${id}"`, err);
@@ -123,10 +131,9 @@ export async function deleteFormCommand(id: string, opts: { url?: string; token?
   try {
     const isAuthed = hasAuth(opts);
     if (isAuthed) {
-      await getClient(opts).forms.delete(id);
-    } else {
-      LocalStore.deleteForm(id);
+      await getClient(opts).forms.delete(resolveCloudId(id));
     }
+    LocalStore.deleteForm(id);
 
     if (opts.json) {
       printJson({ success: true, id });

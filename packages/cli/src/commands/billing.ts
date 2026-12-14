@@ -28,7 +28,8 @@ export async function billingStatusCommand(opts: { url?: string; token?: string;
 export async function listBillingCoinsCommand(opts: { url?: string; token?: string; json?: boolean }) {
   try {
     const client = requireAuthClient(opts);
-    const coins = await client.billing.coins();
+    const res: any = await client.billing.coins();
+    const coins = Array.isArray(res) ? res : Array.isArray(res?.coins) ? res.coins : [];
 
     if (opts.json) {
       printJson(coins);

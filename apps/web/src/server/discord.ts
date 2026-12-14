@@ -17,6 +17,7 @@ import {
 } from './api-v1'
 import { db } from './db/client'
 import { discordConnections, oauthConsent } from './db/schema'
+import { runAgentTask } from './agent-runner'
 import { peekPairingStatus, requestPairing } from './pairing'
 import { verifyBearer } from './pats'
 
@@ -2472,37 +2473,68 @@ async function handleCommand(
         }
       }
       try {
-        const idea = await createIdeaForDiscord(callerId, actor, {
-          title: `Agent task: ${prompt.slice(0, 60)}`,
-          content: prompt,
+        const activeWs = getDiscordActiveWorkspace(callerId)
+        const result = await runAgentTask({
+          userId: actor.userId,
+          prompt,
+          workspaceId: activeWs?.id,
+          workspaceName: activeWs?.name,
         })
+        if (!result.success) {
+          return { type: 4, data: { content: `❌ ${result.error || 'Agent task failed.'}` } }
+        }
+        const description =
+          `**Task:** "${prompt.slice(0, 100)}"\n\n` +
+          `**Output:**\n${result.output.slice(0, 1500)}\n\n` +
+          (result.createdItems?.ideaId
+            ? `💾 *Saved to workspace idea \`${result.createdItems.ideaId}\`*\n`
+            : '') +
+          `⚡ *Engine: ${result.provider === 'workers-ai' ? 'Cloudflare Workers AI (Edge GPU)' : result.provider}*`
+        const components: Component[] = [
+          {
+            type: 1,
+            components: [
+              { type: 2, style: 2, label: '💡 View Ideas', custom_id: 'btn_notes', emoji: { name: '💡' } },
+              { type: 2, style: 2, label: '🎯 View Goals', custom_id: 'btn_goals', emoji: { name: '🎯' } },
+              ...(result.createdItems?.ideaId
+                ? [
+                    {
+                      type: 2,
+                      style: 5,
+                      label: 'Open in Web',
+                      url: `${appOrigin()}/idea/${encodeURIComponent(result.createdItems.ideaId)}`,
+                    },
+                  ]
+                : [{ type: 2, style: 5, label: '🌐 Open App', url: `${appOrigin()}/app` }]),
+            ],
+          },
+        ]
         return {
           type: 4,
           data: {
             embeds: [
               {
-                title: '🤖 Agent Task Captured',
-                description:
-                  `**Task:** "${prompt.slice(0, 100)}"\n\n` +
-                  `Saved to your workspace as an idea so you can run it with the agent in the app.\n` +
-                  `💾 *Idea: \`${idea.id}\`*`,
+                title: `🤖 Autonomous Agent Run${activeWs ? ` (📁 ${activeWs.name})` : ''}`,
+                description,
                 color: 0x10b981,
               },
             ],
-            components: [
+            components,
+          },
+        }
+      } catch (error) {
+        return {
+          type: 4,
+          data: {
+            embeds: [
               {
-                type: 1,
-                components: [
-                  { type: 2, style: 5, label: 'Open in Web', url: `${appOrigin()}/idea/${idea.id}` },
-                  { type: 2, style: 2, label: '💡 View Ideas', custom_id: 'btn_notes', emoji: { name: '💡' } },
-                  { type: 2, style: 5, label: '🌐 Open App', url: `${appOrigin()}/app` },
-                ],
+                title: '❌ Agent Task Failed',
+                description: errorText(error, 'Execution error'),
+                color: 0xef4444,
               },
             ],
           },
         }
-      } catch (error) {
-        return { type: 4, data: { content: `❌ Could not capture agent task: ${errorText(error, 'Error')}` } }
       }
     }
 

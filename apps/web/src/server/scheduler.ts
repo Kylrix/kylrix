@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
-import { notifications, scheduledJobs } from './db/schema'
+import { notifications, scheduledJobs, user as userTable } from './db/schema'
 import { runServerFlow } from './flow-runtime'
 
 export type ScheduledJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -32,7 +32,13 @@ export type CreateScheduledJobInput = {
   maxAttempts?: number
 }
 
-const SCHEDULABLE_TOOLS = new Set(['notify.user', 'notify.telegram', 'flow.run'])
+const SCHEDULABLE_TOOLS = new Set([
+  'agent.run',
+  'notify.email',
+  'notify.telegram',
+  'notify.user',
+  'flow.run',
+])
 const MAX_PARAMS_BYTES = 16_384
 const MAX_RESULT_BYTES = 8_192
 const MAX_ERROR_BYTES = 2_048
@@ -296,8 +302,68 @@ async function deliverUserNotification(
   }
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
 async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
   const params = job.params
+
+  if (job.toolId === 'agent.run') {
+    const prompt = String(params.prompt || '').trim()
+    if (!prompt) throw new Error('agent.run requires a prompt.')
+    const { runAgentTask } = await import('./agent-runner')
+    const result = await runAgentTask({
+      userId: job.userId,
+      prompt,
+      workspaceId: params.workspaceId ? String(params.workspaceId) : null,
+      workspaceName: params.workspaceName ? String(params.workspaceName) : null,
+      context: params.context ? String(params.context) : undefined,
+      model: params.model ? String(params.model) : undefined,
+      createIdeaOnComplete: params.createIdeaOnComplete === true,
+    })
+    if (!result.success) throw new Error(result.error || 'Agent task failed.')
+    return {
+      output: result.output,
+      summary: result.summary,
+      provider: result.provider,
+      ...(result.createdItems?.ideaId ? { ideaId: result.createdItems.ideaId } : {}),
+    }
+  }
+
+  if (job.toolId === 'notify.email') {
+    const subject = String(params.subject || 'Scheduled update from Kylrix').slice(0, 180)
+    const body = String(params.body || params.message || '').slice(0, 20_000)
+    if (!body) throw new Error('notify.email requires a body.')
+    const rows = await withRetry(() =>
+      db
+        .select({ email: userTable.email, name: userTable.name })
+        .from(userTable)
+        .where(eq(userTable.id, job.userId))
+        .limit(1),
+    )
+    const recipient = rows.at(0)
+    if (!recipient?.email) throw new Error('No email address on file for this account.')
+    const html =
+      `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:560px">` +
+      `<h2 style="margin:0 0 12px">${escapeHtml(subject)}</h2>` +
+      `<p style="margin:0;white-space:pre-wrap">${escapeHtml(body)}</p>` +
+      `</div>`
+    const { sendMailerooEmail } = await import('./email')
+    const result = await sendMailerooEmail({
+      to: recipient.email,
+      subject,
+      html,
+      text: body,
+      ...(params.from ? { from: String(params.from) } : {}),
+    })
+    if (!result.success) throw new Error(result.error || 'Email delivery failed.')
+    return { delivered: true, to: recipient.email }
+  }
 
   if (job.toolId === 'notify.user') {
     const title = String(params.title || 'Kylrix update').slice(0, 180)

@@ -26,14 +26,14 @@ import {
   listAdminUsers,
   revokeAdminCoupon,
   sendAdminEmails,
-} from '../server/admin'
+} from '../../server/admin'
 import type {
   AdminAuditEntry,
   AdminCouponRow,
   AdminStats,
   AdminUserRow,
   SealKeyStatus,
-} from '../server/admin'
+} from '../../server/admin'
 
 type AdminSubTab = 'dashboard' | 'users' | 'email' | 'coupons' | 'audit' | 'seal'
 

@@ -1,4 +1,22 @@
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { customType, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+
+const flexibleTimestamp = customType<{ data: Date; driverData: string | number }>({
+  dataType() {
+    return 'integer'
+  },
+  toDriver(value: Date) {
+    return Math.floor(value.getTime() / 1000)
+  },
+  fromDriver(value: string | number) {
+    if (typeof value === 'string') {
+      if (/^-?\d+(?:\.\d+)?$/.test(value.trim())) {
+        return new Date(Number(value) * 1000)
+      }
+      return new Date(value)
+    }
+    return new Date(value * 1000)
+  },
+})
 
 export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
@@ -729,17 +747,17 @@ export const apikey = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     refillInterval: integer('refill_interval'),
     refillAmount: integer('refill_amount'),
-    lastRefillAt: integer('last_refill_at', { mode: 'timestamp' }),
+    lastRefillAt: flexibleTimestamp('last_refill_at'),
     enabled: integer('enabled', { mode: 'boolean' }).default(true),
     rateLimitEnabled: integer('rate_limit_enabled', { mode: 'boolean' }).default(false),
     rateLimitTimeWindow: integer('rate_limit_time_window'),
     rateLimitMax: integer('rate_limit_max'),
     requestCount: integer('request_count').default(0),
     remaining: integer('remaining'),
-    lastRequest: integer('last_request', { mode: 'timestamp' }),
-    expiresAt: integer('expires_at', { mode: 'timestamp' }),
-    createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
-    updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+    lastRequest: flexibleTimestamp('last_request'),
+    expiresAt: flexibleTimestamp('expires_at'),
+    createdAt: flexibleTimestamp('created_at').notNull(),
+    updatedAt: flexibleTimestamp('updated_at').notNull(),
     permissions: text('permissions'),
     metadata: text('metadata'),
     category: text('category').default('user_pat'),
@@ -747,7 +765,7 @@ export const apikey = sqliteTable(
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     displayInSessions: integer('display_in_sessions', { mode: 'boolean' }).default(false),
     clientName: text('client_name'),
-    lastUsedAt: integer('last_used_at', { mode: 'timestamp' }),
+    lastUsedAt: flexibleTimestamp('last_used_at'),
   },
   (table) => [index('apikey_user_idx').on(table.userId)],
 )
@@ -766,7 +784,7 @@ export const passkey = sqliteTable(
     deviceType: text('device_type').notNull(),
     backedUp: integer('backed_up', { mode: 'boolean' }).notNull(),
     transports: text('transports'),
-    createdAt: integer('created_at', { mode: 'timestamp' }),
+    createdAt: flexibleTimestamp('created_at'),
     aaguid: text('aaguid'),
   },
   (table) => [
@@ -1060,4 +1078,57 @@ export const discordConnections = sqliteTable('discord_connections', {
   activeWorkspaceName: text('active_workspace_name'),
   createdAt: text('created_at'),
   updatedAt: text('updated_at'),
+})
+
+export const convenienceSettings = sqliteTable('convenience_settings', {
+  userId: text('user_id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const sealRoots = sqliteTable(
+  'seal_roots',
+  {
+    id: text('id').primaryKey(),
+    version: integer('version').notNull(),
+    sealedRoot: text('sealed_root').notNull(),
+    envFingerprint: text('env_fingerprint').notNull(),
+    status: text('status').notNull().default('active'),
+    origin: text('origin').notNull().default('generated'),
+    createdAt: text('created_at').notNull(),
+    rotatedAt: text('rotated_at'),
+  },
+  (table) => [
+    uniqueIndex('idx_seal_roots_version').on(table.version),
+    index('idx_seal_roots_status').on(table.status),
+  ],
+)
+
+export const userSealKeys = sqliteTable('user_seal_keys', {
+  userId: text('user_id').primaryKey(),
+  encryptedSealKey: text('encrypted_seal_key').notNull(),
+  rootVersion: integer('root_version').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const managedKeySeals = sqliteTable('managed_key_seals', {
+  userId: text('user_id').primaryKey(),
+  keychainId: text('keychain_id').notNull(),
+  encryptedPassword: text('encrypted_password').notNull(),
+  rootVersion: integer('root_version').notNull(),
+  createdAt: text('created_at').notNull(),
+  rotatedAt: text('rotated_at'),
+  lastUsedAt: text('last_used_at'),
+})
+
+export const userConvenienceSessions = sqliteTable('user_convenience_sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  deviceId: text('device_id'),
+  publicKey: text('public_key'),
+  expiresAt: text('expires_at'),
+  createdAt: text('created_at').notNull(),
+  lastUsedAt: text('last_used_at'),
 })

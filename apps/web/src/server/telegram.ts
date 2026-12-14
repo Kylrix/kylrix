@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq } from 'drizzle-orm'
 import { auth } from './auth'
+import { runAgentTask } from './agent-runner'
 import { db, schema } from './db/client'
 import {
   apiBillingStatus,
@@ -423,6 +424,7 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: 'idea', description: 'Create idea: /idea Title | Content' },
   { command: 'goals', description: 'View and track your goals' },
   { command: 'goal', description: 'Create goal: /goal Title' },
+  { command: 'agent', description: 'Run agent task: /agent <prompt>' },
   { command: 'search', description: 'Search items: /search <keyword>' },
   { command: 'workspaces', description: 'List and switch workspaces' },
   { command: 'switch', description: 'Switch workspace: /switch <name or id>' },
@@ -1037,12 +1039,46 @@ export async function handleTelegramUpdate(body: TelegramUpdate | null | undefin
       return { success: true }
     }
 
-    if (/^\/(agent|ask|run)\s+/.test(rawText)) {
-      await sendTelegramMessage(
-        chatId,
-        '🤖 Agent runs are available from the web app. Open your workspace to start a task.',
-        mainMenuMarkup(),
-      )
+    if (/^\/(agent|ask|run)(?:\s+|$)/.test(rawText)) {
+      const prompt = rawText.replace(/^\/(agent|ask|run)(?:\s+|$)/, '').trim()
+      if (!prompt) {
+        await sendTelegramMessage(chatId, 'Usage: <code>/agent [task or prompt]</code>')
+        return { success: true }
+      }
+      try {
+        await sendTelegramMessage(
+          chatId,
+          `🤖 <i>Agent executing task: "${escapeHtml(prompt.slice(0, 60))}"...</i>`,
+        )
+        const active = getTelegramActiveWorkspace(chatId)
+        const result = await runAgentTask({
+          userId,
+          prompt,
+          workspaceId: active?.id,
+          workspaceName: active?.name,
+        })
+        let reply = `🤖 <b>Agent Run Completed</b> ${active ? `(📁 ${escapeHtml(active.name)})` : ''}\n\n`
+        reply += `<b>Task:</b> ${escapeHtml(prompt)}\n\n`
+        reply += `<b>Output:</b>\n${escapeHtml(result.output.slice(0, 1500))}\n\n`
+        if (result.createdItems?.ideaId) {
+          reply += `💾 <i>Saved to workspace idea: <code>${result.createdItems.ideaId}</code></i>\n`
+        }
+        reply += `⚡ <i>Engine: ${result.provider === 'workers-ai' ? 'Cloudflare Workers AI (Edge GPU)' : result.provider}</i>`
+        await sendTelegramMessage(chatId, reply, {
+          inline_keyboard: [
+            [
+              { text: '💡 View Ideas', callback_data: 'menu_notes' },
+              { text: '🎯 View Goals', callback_data: 'menu_goals' },
+            ],
+            [{ text: '🏠 Main Menu', callback_data: 'menu_main' }],
+          ],
+        })
+      } catch (error) {
+        await sendTelegramMessage(
+          chatId,
+          `❌ Agent run failed: ${escapeHtml(error instanceof Error ? error.message : '')}`,
+        )
+      }
       return { success: true }
     }
 

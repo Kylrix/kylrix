@@ -104,20 +104,26 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
 
           try {
             const rawResult = await client.mcp.callTool(toolName, toolArgs);
+            if ((rawResult as any)?.error) {
+              const rpcError = (rawResult as any).error;
+              throw new Error(rpcError?.message || 'Tool call failed');
+            }
             const resultData = (rawResult as any)?.result || rawResult;
 
             sendResponse({
               jsonrpc: '2.0',
               id,
-              result: {
-                content: [
-                  {
-                    type: 'text',
-                    text: typeof resultData === 'string' ? resultData : JSON.stringify(resultData, null, 2),
-                  },
-                ],
-                isError: false,
-              },
+              result:
+                resultData && typeof resultData === 'object' && Array.isArray((resultData as any).content)
+                  ? resultData
+                  : {
+                      content: [
+                        {
+                          type: 'text',
+                          text: typeof resultData === 'string' ? resultData : JSON.stringify(resultData, null, 2),
+                        },
+                      ],
+                    },
             });
           } catch (toolErr: any) {
             sendResponse({

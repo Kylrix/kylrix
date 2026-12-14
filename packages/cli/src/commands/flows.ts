@@ -3,6 +3,14 @@ import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { LocalStore } from '../local/store';
 
+function resolveCloudId(id: string): string {
+  try {
+    return LocalStore.getFlow(id)?.cloudId || id;
+  } catch {
+    return id;
+  }
+}
+
 export async function listFlowsCommand(opts: {
   url?: string;
   token?: string;
@@ -46,7 +54,7 @@ export async function getFlowCommand(id: string, opts: { url?: string; token?: s
   try {
     const isAuthed = hasAuth(opts);
     const item = isAuthed
-      ? await getClient(opts).flows.get(id)
+      ? await getClient(opts).flows.get(resolveCloudId(id))
       : LocalStore.getFlow(id);
 
     if (opts.json) {
@@ -115,10 +123,9 @@ export async function deleteFlowCommand(id: string, opts: { url?: string; token?
   try {
     const isAuthed = hasAuth(opts);
     if (isAuthed) {
-      await getClient(opts).flows.delete(id);
-    } else {
-      LocalStore.deleteFlow(id);
+      await getClient(opts).flows.delete(resolveCloudId(id));
     }
+    LocalStore.deleteFlow(id);
 
     if (opts.json) {
       printJson({ success: true, id });

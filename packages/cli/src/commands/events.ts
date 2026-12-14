@@ -11,6 +11,14 @@ import {
 } from '../importers';
 import { LocalStore } from '../local/store';
 
+function resolveCloudId(id: string): string {
+  try {
+    return LocalStore.getEvent(id)?.cloudId || id;
+  } catch {
+    return id;
+  }
+}
+
 export async function listEventsCommand(opts: {
   url?: string;
   token?: string;
@@ -177,10 +185,9 @@ export async function deleteEventCommand(id: string, opts: { url?: string; token
   try {
     const isAuthed = hasAuth(opts);
     if (isAuthed) {
-      await getClient(opts).events.delete(id);
-    } else {
-      LocalStore.deleteEvent(id);
+      await getClient(opts).events.delete(resolveCloudId(id));
     }
+    LocalStore.deleteEvent(id);
 
     if (opts.json) {
       printJson({ success: true, id });

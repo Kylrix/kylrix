@@ -13,6 +13,8 @@ export type UpcomingJob = {
 }
 
 const TOOL_LABELS: Record<string, string> = {
+  'agent.run': 'Agent task',
+  'notify.email': 'Email message',
   'notify.user': 'Reminder',
   'notify.telegram': 'Telegram message',
   'flow.run': 'Flow run',

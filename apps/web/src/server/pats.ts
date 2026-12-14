@@ -120,7 +120,7 @@ export type TokenView = {
   status: 'active' | 'revoked'
   expiresAt: string | null
   lastUsedAt: string | null
-  createdAt: string
+  createdAt: string | null
 }
 
 export type CreatedToken = {
@@ -138,6 +138,7 @@ const verifyCache = new Map<
     tokenId: string
     category: PatCategory | null
     agentId: string | null
+    workspaceId: string | null
     ts: number
   }
 >()
@@ -203,6 +204,22 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
+function toIsoDate(value: unknown): string | null {
+  if (value == null) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const ms = Math.abs(value) < 1e12 ? value * 1000 : value
+    const parsed = new Date(ms)
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  }
+  if (typeof value === 'string' && value.trim()) {
+    if (/^-?\d+(?:\.\d+)?$/.test(value.trim())) return toIsoDate(Number(value))
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  }
+  return null
+}
+
 function toView(row: {
   id: string
   name: string | null
@@ -225,9 +242,9 @@ function toView(row: {
     agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
     scopes: parseStoredScopes(row.permissions),
     status: row.enabled ? 'active' : 'revoked',
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-    lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
-    createdAt: row.createdAt.toISOString(),
+    expiresAt: toIsoDate(row.expiresAt),
+    lastUsedAt: toIsoDate(row.lastUsedAt),
+    createdAt: toIsoDate(row.createdAt),
   }
 }
 
@@ -452,6 +469,8 @@ export type BearerAuth = {
   tokenId: string
   category?: PatCategory | null
   agentId?: string | null
+  workspaceId?: string | null
+  kind?: 'pat' | 'oauth' | null
 }
 
 type ParsedToken = { prefix: string; token: string; category: PatCategory }
@@ -500,6 +519,8 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
       tokenId: cached.tokenId,
       category: cached.category,
       agentId: cached.agentId,
+      workspaceId: cached.workspaceId,
+      kind: 'pat',
     }
   }
 
@@ -534,6 +555,8 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
     tokenId: row.id,
     category: asPatCategory(row.category),
     agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
+    workspaceId: row.workspaceId ?? null,
+    kind: 'pat',
   }
   verifyCache.set(hash, {
     userId: result.userId,
@@ -541,6 +564,7 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
     tokenId: result.tokenId,
     category: result.category ?? null,
     agentId: result.agentId ?? null,
+    workspaceId: result.workspaceId ?? null,
     ts: Date.now(),
   })
   return result
@@ -574,7 +598,7 @@ export async function getEnclaveEnvelopeForPat(
   return {
     envelope,
     scopes: parseStoredScopes(row.permissions),
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    expiresAt: toIsoDate(row.expiresAt),
   }
 }
 

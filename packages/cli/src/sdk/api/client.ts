@@ -709,7 +709,7 @@ export class KylrixClient {
   // ── 17. Model Context Protocol (MCP) Dispatch ──
   public mcp = {
     callTool: (name: string, args: Record<string, any> = {}) =>
-      this.request('POST', '/mcp/messages', {
+      this.request('POST', '/mcp', {
         body: {
           jsonrpc: '2.0',
           id: String(Date.now()),

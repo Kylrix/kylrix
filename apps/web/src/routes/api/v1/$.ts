@@ -63,6 +63,7 @@ import {
   apiSyncHandshake,
   apiSyncAccount,
   apiBillingStatus,
+  apiListBillingCoins,
   apiListWorkspaceCollaborators,
   apiAddWorkspaceCollaborator,
   apiGetWorkspace,
@@ -161,13 +162,22 @@ function json(
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof ApiError) return json({ error: error.message }, error.status)
+  if (error instanceof ApiError) {
+    return json(
+      { error: error.message, ...(error.code ? { code: error.code } : {}) },
+      error.status,
+    )
+  }
   const message = error instanceof Error ? error.message : 'Something went wrong'
+  const code =
+    typeof (error as { code?: unknown } | null)?.code === 'string'
+      ? (error as { code: string }).code
+      : undefined
   const status =
     typeof (error as { status?: unknown } | null)?.status === 'number'
       ? (error as { status: number }).status
       : 500
-  return json({ error: message }, status)
+  return json({ error: message, ...(code ? { code } : {}) }, status)
 }
 
 const publicShareHits = new Map<string, number[]>()
@@ -207,7 +217,12 @@ async function authenticate(request: Request): Promise<BearerAuth | null> {
   const scopes = oauth.scopes.filter((scope): scope is BearerAuth['scopes'][number] =>
     (PAT_SCOPES as readonly string[]).includes(scope),
   )
-  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}` }
+  return {
+    userId: oauth.userId,
+    scopes,
+    tokenId: `oauth:${oauth.clientId}`,
+    kind: 'oauth',
+  }
 }
 
 function requireScope(auth: BearerAuth, resource: string, field: 'read' | 'write') {
@@ -519,6 +534,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'billing' && id === 'status' && method === 'GET') {
       requireScope(auth, 'billing', 'read')
       return json(await apiBillingStatus(auth.userId))
+    }
+
+    if (resource === 'billing' && id === 'coins' && method === 'GET') {
+      requireScope(auth, 'billing', 'read')
+      return json(await apiListBillingCoins())
     }
 
     if (resource === 'billing' && (id === 'checkout' || id === 'pay') && method === 'POST') {
@@ -1162,21 +1182,50 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (!id) {
         if (method === 'GET') {
           requireScope(auth, 'vault', 'read')
-          return json(await apiListVaultItems(auth.userId, { limit, workspaceId, mek, sealed }))
+          return json(
+            await apiListVaultItems(auth.userId, {
+              limit,
+              workspaceId,
+              mek,
+              sealed,
+              actor: auth,
+            }),
+          )
         }
         if (method === 'POST') {
           requireScope(auth, 'vault', 'write')
-          return json(await apiCreateVaultItem(auth.userId, await bodyOf(request), { mek }), 201)
+          return json(
+            await apiCreateVaultItem(auth.userId, await bodyOf(request), {
+              mek,
+              workspaceId: workspaceId ?? null,
+              actor: auth,
+            }),
+            201,
+          )
         }
       }
       if (id && id !== 'unlock' && id !== 'mek' && id !== 'keychain' && !segments[2]) {
         if (method === 'GET') {
           requireScope(auth, 'vault', 'read')
-          return json(await apiGetVaultItem(auth.userId, id, { mek, sealed, format, pure }))
+          return json(
+            await apiGetVaultItem(auth.userId, id, {
+              mek,
+              sealed,
+              format,
+              pure,
+              workspaceId: workspaceId ?? null,
+              actor: auth,
+            }),
+          )
         }
         if (method === 'PATCH' || method === 'PUT') {
           requireScope(auth, 'vault', 'write')
-          return json(await apiUpdateVaultItem(auth.userId, id, await bodyOf(request), { mek }))
+          return json(
+            await apiUpdateVaultItem(auth.userId, id, await bodyOf(request), {
+              mek,
+              actor: auth,
+            }),
+          )
         }
         if (method === 'DELETE') {
           requireScope(auth, 'vault', 'write')
@@ -1198,20 +1247,28 @@ async function handle(request: Request, method: string, splat: string): Promise<
             mek,
             sealed,
             limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            actor: auth,
           }),
         )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiCreateTotp(auth.userId, await bodyOf(request), { mek, workspaceId }), 201)
+        return json(
+          await apiCreateTotp(auth.userId, await bodyOf(request), {
+            mek,
+            workspaceId,
+            actor: auth,
+          }),
+          201,
+        )
       }
       if (id && method === 'GET') {
         requireScope(auth, 'vault', 'read')
-        return json(await apiGetTotp(auth.userId, id, { mek, sealed }))
+        return json(await apiGetTotp(auth.userId, id, { mek, sealed, actor: auth }))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request), { mek }))
+        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request), { mek, actor: auth }))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'vault', 'write')
