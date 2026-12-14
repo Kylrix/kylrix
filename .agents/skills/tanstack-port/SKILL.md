@@ -485,3 +485,20 @@ your env scan will not find it. Rules:
 - When chasing "nothing clicks", attach to the running headless Chrome
   (`http://127.0.0.1:9223/json/new?...`) and listen for
   `Runtime.exceptionThrown`; the first exception is the answer.
+
+## Playwright e2e (`apps/web/e2e/`)
+
+`pnpm --filter @kylrix/web e2e` runs Playwright against the human dev server on
+`:3005` using system Chrome (`channel: 'chrome'`, no browser download). The
+config never starts its own server — the port is pinned to the personal
+session. Artifacts (`test-results/`, `playwright-report/`) are gitignored.
+
+The smoke suite asserts: no `pageerror`/console errors on `/`, `/sponsor`,
+`/pricing`, `/docs`, `/sign-in`; React props actually attached
+(`__reactProps` probe); topbar `Sync` opens the right rail; sponsor amount
+selection updates styles and the crypto button label; client-side navigation
+works. When a user says "nothing clicks", run this suite first — it prints the
+first browser exception, which is faster and more reliable than guessing.
+
+Gotcha: a splat route (`docs.$.tsx`) also matches its parent URL (`/docs`) with
+an empty `_splat`, so beforeLoad guards must bail when no segments remain.
