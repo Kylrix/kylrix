@@ -32,6 +32,7 @@ import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
+import { initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
 import type { Notification } from '../../server/notifications'
 import type { SessionUser } from '../../server/session'
 
@@ -243,6 +244,34 @@ export function AppShell({
   }, [pathname, dismissNonSticky])
 
   const unreadCount = notifications.filter((item) => !item.isRead).length
+
+  useEffect(() => {
+    const stop = initSyncEngine()
+    return () => {
+      setSyncEnabled(false)
+      stop()
+    }
+  }, [])
+
+  useEffect(() => {
+    setSyncEnabled(Boolean(user))
+  }, [user])
+
+  useEffect(() => {
+    let timer: number | null = null
+    const onSynced = () => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = null
+        void router.invalidate()
+      }, 150)
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+      window.removeEventListener('kylrix-local-synced', onSynced)
+    }
+  }, [router])
 
   useEffect(() => {
     if (!online || !user) return

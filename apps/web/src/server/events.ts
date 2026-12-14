@@ -149,7 +149,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       throw new Error('Event not found')
     }
 
-    const id = existing ? (data.id as string) : crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
 
     if (existing) {
       await db

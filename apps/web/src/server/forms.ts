@@ -166,7 +166,7 @@ export const createForm = createServerFn({ method: 'POST' })
       throw new Error('Form not found')
     }
 
-    const id = existing ? (data.id as string) : crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
     const fields = data.fields.map((label) => ({
       id: crypto.randomUUID(),
       label,

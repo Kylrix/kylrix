@@ -5,6 +5,7 @@ export type LocalAgentSession = AgentSession & {
   localOnly?: boolean
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
+  shareChanged?: boolean
 }
 
 export type LocalAgentMessage = AgentMessage & {
@@ -69,12 +70,14 @@ export function buildPendingAgentUpdate(
   session: AgentSession,
   patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
 ): LocalAgentSession {
+  const existing = session as LocalAgentSession
   return {
     ...session,
     ...patch,
     updatedAt: new Date().toISOString(),
     localOnly: true,
-    pendingAction: 'update',
+    pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
+    shareChanged: patch.isPublic !== undefined ? true : Boolean(existing.shareChanged),
   }
 }
 
@@ -85,6 +88,16 @@ export function buildPendingAgentDelete(session: AgentSession): LocalAgentSessio
     localOnly: true,
     pendingDelete: true,
   }
+}
+
+export async function listPendingAgentMessages(): Promise<LocalAgentMessage[]> {
+  const rows = await messageStore.list()
+  return rows.filter((row) => row.pendingSend)
+}
+
+export async function listPendingAgentCheckpoints(): Promise<LocalAgentCheckpoint[]> {
+  const rows = await checkpointStore.list()
+  return rows.filter((row) => row.localOnly)
 }
 
 export async function listLocalAgentMessages(sessionId: string): Promise<LocalAgentMessage[]> {

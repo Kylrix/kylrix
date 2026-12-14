@@ -7,6 +7,7 @@ import { formatDateLabel } from '../lib/format'
 import { listObjectComments } from '../server/comments'
 import { getPublicGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/goal/$id')({
   head: () => ({ meta: [{ title: 'Shared goal · Kylrix' }] }),
@@ -113,9 +114,10 @@ function SharedGoalPage() {
           </div>
 
           {goal.description ? (
-            <div className="mt-6 whitespace-pre-wrap break-words rounded-2xl border border-white/[0.08] bg-[#141210] p-5 text-[15px] leading-7 text-white">
-              {goal.description}
-            </div>
+            <MarkdownContent
+              content={goal.description}
+              className="mt-6 break-words rounded-2xl border border-white/[0.08] bg-[#141210] p-5 text-[15px] leading-7 text-white"
+            />
           ) : (
             <p className="mt-6 text-sm text-white">No description was added to this goal.</p>
           )}

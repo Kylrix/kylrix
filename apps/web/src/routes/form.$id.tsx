@@ -9,6 +9,7 @@ import type { FormField } from '../server/forms'
 import { getPublicForm, submitFormResponse } from '../server/forms'
 import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/form/$id')({
   head: () => ({ meta: [{ title: 'Form · Kylrix' }] }),
@@ -192,9 +193,10 @@ function PublicFormPage() {
               {form.title}
             </h1>
             {form.description && (
-              <p className="mx-auto mt-3 max-w-lg whitespace-pre-wrap text-sm leading-6 text-white">
-                {form.description}
-              </p>
+              <MarkdownContent
+                content={form.description}
+                className="mx-auto mt-3 max-w-lg text-sm leading-6 text-white"
+              />
             )}
             <p className="mt-6 text-sm text-white">This form has no questions yet.</p>
           </div>
@@ -223,9 +225,10 @@ function PublicFormPage() {
                     {form.title}
                   </h1>
                   {form.description && (
-                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-white">
-                      {form.description}
-                    </p>
+                    <MarkdownContent
+                      content={form.description}
+                      className="mt-3 text-sm leading-6 text-white"
+                    />
                   )}
                 </div>
               )}

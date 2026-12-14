@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Check,
   Copy,
@@ -22,11 +21,12 @@ import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 import { readCache } from '../../lib/offline/store'
 import {
+  buildPendingTotpDelete,
+  buildPendingTotpUpdate,
   deleteLocalTotpItem,
   listLocalTotpItems,
   saveLocalTotpItem,
 } from '../../lib/offline/totp-store'
-import type { LocalTotpItem } from '../../lib/offline/totp-store'
 import { formatDateLabel } from '../../lib/format'
 import { generateTotp, secondsRemaining } from '../../lib/totp'
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
@@ -37,14 +37,10 @@ import {
   unsealFields,
   unwrapDekBase64,
 } from '../../lib/vault-crypto'
-import {
-  deleteTotpSecret,
-  getTotpSecrets,
-  getVaultKeychain,
-  setTotpSecretPublic,
-  updateTotpSecret,
-} from '../../server/vault'
+import { getTotpSecrets, getVaultKeychain } from '../../server/vault'
 import type { TotpSecretRow, VaultKeychainEntry } from '../../server/vault'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 type TotpView = TotpSecretRow & {
   localOnly?: boolean
@@ -52,7 +48,6 @@ type TotpView = TotpSecretRow & {
 }
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const { mek, setMek } = useVaultSession()
   const [row, setRow] = useState<TotpView | null>(null)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
@@ -81,18 +76,21 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      let remote: TotpSecretRow | null = null
-      try {
-        const rows = await getTotpSecrets()
-        remote = rows.find((item) => item.id === id) ?? null
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingKind === 'delete') {
         setLoading(false)
         return
       }
+      let remote: TotpSecretRow | null = null
+      if (!local || !local.localOnly) {
+        try {
+          const rows = await getTotpSecrets()
+          remote = rows.find((item) => item.id === id) ?? null
+        } catch {
+          remote = null
+        }
+      }
+      if (isCancelled()) return
       let next: TotpView | null = local ?? remote
       if (!next) {
         const cached = await readCache<TotpSecretRow>('vault:totp').catch(() => [])
@@ -186,36 +184,19 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         dek: wrappedDek,
       })
       const nextEncryptedSecret = encryptedFields.secretKey ?? row.encryptedSecret
-      const updated: TotpView = {
-        ...row,
+      const pending = buildPendingTotpUpdate(row, {
         accountName: encryptedFields.accountName ?? null,
         issuer: encryptedFields.issuer ?? null,
         url: encryptedFields.url ?? null,
         encryptedSecret: nextEncryptedSecret,
         dek: wrappedDek,
-      }
-      try {
-        await updateTotpSecret({
-          data: {
-            id: row.id,
-            account,
-            encryptedSecret: nextEncryptedSecret,
-            metadata,
-          },
-        })
-        setRow({ ...updated, localOnly: false, pendingKind: undefined })
-        await router.invalidate()
-      } catch {
-        const pending: LocalTotpItem = {
-          ...updated,
-          localOnly: true,
-          pendingKind: 'update',
-          pendingAccount: account,
-          pendingMetadata: metadata,
-        }
-        await saveLocalTotpItem(pending)
-        setRow(pending)
-      }
+        pendingAccount: account,
+        pendingMetadata: metadata,
+      })
+      await saveLocalTotpItem(pending)
+      await enqueuePending('totp', row.id, 'upsert')
+      nudgeSync()
+      setRow(pending)
       setFields({
         issuer,
         accountName,
@@ -246,20 +227,21 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setShareBusy(true)
     setError(null)
     try {
-      if (row.localOnly) throw new Error('Sync this authenticator first')
       const next = !row.isPublic
-      await setTotpSecretPublic({ data: { id: row.id, isPublic: next } })
+      const pending = buildPendingTotpUpdate(row, { isPublic: next, shareChanged: true })
+      await saveLocalTotpItem(pending)
+      await enqueuePending('totp', row.id, 'upsert')
+      nudgeSync()
       if (next) {
-        const dek = await unwrapDekBase64({ dek: row.dek }, mek)
+        const dek = await unwrapDekBase64({ dek: pending.dek }, mek)
         if (!dek) throw new Error('This authenticator has no unlock key yet')
         const url = `${window.location.origin}/vault/totp/${row.id}#${encodeDekFragment(dek)}`
         await navigator.clipboard.writeText(url)
         setShareCopied(true)
         window.setTimeout(() => setShareCopied(false), 1600)
       }
-      setRow({ ...row, isPublic: next })
+      setRow(pending)
       window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-      await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update sharing')
     } finally {
@@ -272,15 +254,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setBusy(true)
     setError(null)
     try {
-      if (row.pendingKind === 'create') {
+      if (row.localOnly && row.pendingKind === 'create') {
         await deleteLocalTotpItem(row.id)
+        await cancelPending('totp', row.id)
       } else {
-        try {
-          await deleteTotpSecret({ data: { id: row.id } })
-          await router.invalidate()
-        } catch {
-          await saveLocalTotpItem({ ...row, localOnly: true, pendingKind: 'delete' })
-        }
+        await saveLocalTotpItem(buildPendingTotpDelete(row))
+        await enqueuePending('totp', row.id, 'delete')
+        nudgeSync()
       }
       window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
       api.close()

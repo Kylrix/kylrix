@@ -44,6 +44,7 @@ import {
   updateAgentSession,
 } from '../../server/agents'
 import type { AgentMessage, AgentSession } from '../../server/agents'
+import { MarkdownContent } from './MarkdownContent'
 
 type Scope = 'workspace' | 'personal' | 'all'
 type SessionRow = LocalAgentSession
@@ -1131,7 +1132,7 @@ function WorkspaceCopilotPanelContent({
                       : 'border border-white/[0.08] bg-[#161412] text-white/90 shadow-sm'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                  <MarkdownContent content={message.content} className="break-words" />
                 </div>
                 <div
                   className={`flex items-center gap-1.5 px-1 font-mono text-[10px] text-white/30 ${

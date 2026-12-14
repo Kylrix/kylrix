@@ -137,7 +137,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       throw new Error('Idea not found')
     }
 
-    const id = existing ? (data.id as string) : crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
 
     if (existing) {
       await db

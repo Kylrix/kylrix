@@ -21,6 +21,7 @@ import {
   looksEncrypted,
 } from '../../lib/vault-crypto'
 import { formatDateLabel } from '../../lib/format'
+import { MarkdownContent } from '../markdown/MarkdownContent'
 
 function customFieldPairs(raw: string | null): { label: string; value: string }[] {
   if (!raw) return []
@@ -328,9 +329,7 @@ export function PublicVaultView({
                       </p>
                       <CopyButton value={decrypted.notes} label="Notes" />
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-white">
-                      {decrypted.notes}
-                    </p>
+                    <MarkdownContent content={decrypted.notes} className="mt-1 text-sm" />
                   </div>
                 )}
 

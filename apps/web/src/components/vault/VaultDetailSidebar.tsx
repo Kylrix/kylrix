@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Check,
   Copy,
@@ -13,9 +12,10 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { MarkdownContent } from '../markdown/MarkdownContent'
 import {
   SIDEBAR_INPUT,
-  SIDEBAR_TEXTAREA,
   SidebarDoneButton,
   SidebarFrame,
   SidebarGhostButton,
@@ -26,11 +26,12 @@ import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 import { readCache } from '../../lib/offline/store'
 import {
+  buildPendingVaultDelete,
+  buildPendingVaultUpdate,
   deleteLocalVaultItem,
   listLocalVaultItems,
   saveLocalVaultItem,
 } from '../../lib/offline/vault-store'
-import type { LocalVaultItem } from '../../lib/offline/vault-store'
 import {
   encodeDekFragment,
   sealFields,
@@ -40,14 +41,10 @@ import {
 } from '../../lib/vault-crypto'
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
 import { customFieldPairs, vaultTypeLabel } from '../../lib/vault-display'
-import {
-  deleteVaultSecret,
-  getVaultKeychain,
-  getVaultSecrets,
-  setVaultSecretPublic,
-  updateVaultSecret,
-} from '../../server/vault'
+import { getVaultKeychain, getVaultSecrets } from '../../server/vault'
 import type { VaultKeychainEntry, VaultSecretRow } from '../../server/vault'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
@@ -139,7 +136,6 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
 }
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const { mek, setMek } = useVaultSession()
   const [row, setRow] = useState<VaultView | null>(null)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
@@ -164,18 +160,21 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       } catch {
         local = null
       }
-      let remote: VaultSecretRow | null = null
-      try {
-        const rows = await getVaultSecrets()
-        remote = rows.find((item) => item.id === id) ?? null
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingKind === 'delete') {
         setLoading(false)
         return
       }
+      let remote: VaultSecretRow | null = null
+      if (!local || !local.localOnly) {
+        try {
+          const rows = await getVaultSecrets()
+          remote = rows.find((item) => item.id === id) ?? null
+        } catch {
+          remote = null
+        }
+      }
+      if (isCancelled()) return
       let next: VaultView | null = local ?? remote
       if (!next) {
         const cached = await readCache<VaultSecretRow>('vault:secrets').catch(() => [])
@@ -262,34 +261,20 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         cardPIN: encryptedFields.cardPIN ?? null,
       }
       const nextName = encryptedFields.name ?? draft.name.trim()
-      const now = new Date().toISOString()
-      try {
-        await updateVaultSecret({
-          data: { id: row.id, title: nextName, fields: encryptedFieldsPayload },
-        })
-        setRow({
-          ...row,
-          name: nextName,
-          ...encryptedFieldsPayload,
-          dek: wrappedDek,
-          updatedAt: now,
-          localOnly: false,
-          pendingKind: undefined,
-        })
-        await router.invalidate()
-      } catch {
-        const pending: LocalVaultItem = {
-          ...row,
-          name: nextName,
-          ...encryptedFieldsPayload,
-          dek: wrappedDek,
-          updatedAt: now,
-          localOnly: true,
-          pendingKind: 'update',
-        }
-        await saveLocalVaultItem(pending)
-        setRow(pending)
-      }
+      const pendingMetadata = JSON.stringify({
+        itemType: row.itemType ?? row.type ?? 'login',
+        dek: wrappedDek,
+      })
+      const pending = buildPendingVaultUpdate(row, {
+        name: nextName,
+        ...encryptedFieldsPayload,
+        dek: wrappedDek,
+        pendingMetadata,
+      })
+      await saveLocalVaultItem(pending)
+      await enqueuePending('vault', row.id, 'upsert')
+      nudgeSync()
+      setRow(pending)
       setFields({
         name: draft.name,
         username: draft.username,
@@ -317,20 +302,21 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setShareBusy(true)
     setError(null)
     try {
-      if (row.localOnly) throw new Error('Sync this item first')
       const next = !row.isPublic
-      await setVaultSecretPublic({ data: { id: row.id, isPublic: next } })
+      const pending = buildPendingVaultUpdate(row, { isPublic: next, shareChanged: true })
+      await saveLocalVaultItem(pending)
+      await enqueuePending('vault', row.id, 'upsert')
+      nudgeSync()
       if (next) {
-        const dek = await unwrapDekBase64(row, mek)
+        const dek = await unwrapDekBase64(pending, mek)
         if (!dek) throw new Error('This item has no unlock key yet')
         const url = `${window.location.origin}/vault/${row.id}#${encodeDekFragment(dek)}`
         await navigator.clipboard.writeText(url)
         setShareCopied(true)
         window.setTimeout(() => setShareCopied(false), 1600)
       }
-      setRow({ ...row, isPublic: next })
+      setRow(pending)
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update sharing')
     } finally {
@@ -343,15 +329,13 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setBusy(true)
     setError(null)
     try {
-      if (row.pendingKind === 'create') {
+      if (row.localOnly && row.pendingKind === 'create') {
         await deleteLocalVaultItem(row.id)
+        await cancelPending('vault', row.id)
       } else {
-        try {
-          await deleteVaultSecret({ data: { id: row.id } })
-          await router.invalidate()
-        } catch {
-          await saveLocalVaultItem({ ...row, localOnly: true, pendingKind: 'delete' })
-        }
+        await saveLocalVaultItem(buildPendingVaultDelete(row))
+        await enqueuePending('vault', row.id, 'delete')
+        nudgeSync()
       }
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
       api.close()
@@ -546,12 +530,13 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           )}
           <label className="flex flex-col gap-1.5">
             <SidebarLabel>Notes</SidebarLabel>
-            <textarea
-              value={draft.notes}
-              onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
-              rows={4}
-              className={SIDEBAR_TEXTAREA}
-            />
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
+              <MarkdownEditor
+                value={draft.notes}
+                onChange={(next) => setDraft({ ...draft, notes: next })}
+                minHeight={100}
+              />
+            </div>
           </label>
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
@@ -658,9 +643,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
               Notes
             </p>
-            <p className="mt-0.5 text-sm leading-6 break-words whitespace-pre-wrap text-white">
-              {preview.notes}
-            </p>
+            <MarkdownContent content={preview.notes} className="mt-0.5 text-sm" />
           </div>
         )}
         {error && (

@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Lock, Plus, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SIDEBAR_INPUT,
-  SIDEBAR_TEXTAREA,
   SidebarFrame,
   SidebarGhostButton,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
-import { createVaultSecret } from '../../server/vault'
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
-import { saveLocalVaultItem } from '../../lib/offline/vault-store'
-import type { LocalVaultItem } from '../../lib/offline/vault-store'
+import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 import { vaultTypeLabel } from '../../lib/vault-display'
 import { useVaultSession } from './VaultSession'
 
@@ -104,43 +104,16 @@ function VaultComposerContent({
         notes: encryptedFields.notes ?? null,
         customFields: encryptedFields.customFields ?? null,
       }
-      try {
-        if (offline) throw new Error('offline')
-        await createVaultSecret({
-          data: {
-            type,
-            title: encryptedFields.name ?? name.trim(),
-            metadata,
-            fields,
-          },
-        })
-      } catch {
-        const pending: LocalVaultItem = {
-          id: crypto.randomUUID(),
-          type,
-          itemType: type,
-          storageVersion: 2,
-          workspaceId: null,
-          updatedAt: new Date().toISOString(),
-          name: encryptedFields.name ?? name.trim(),
-          username: fields.username,
-          password: fields.password,
-          url: fields.url,
-          notes: fields.notes,
-          customFields: fields.customFields,
-          cardNumber: null,
-          cardholderName: null,
-          cardExpiry: null,
-          cardCVV: null,
-          cardPIN: null,
-          dek: wrappedDek,
-          localOnly: true,
-          pendingKind: 'create',
-          pendingType: type,
-          pendingMetadata: metadata,
-        }
-        await saveLocalVaultItem(pending)
-      }
+      const pending = buildLocalVaultItem({
+        type,
+        name: encryptedFields.name ?? name.trim(),
+        fields,
+        metadata,
+        dek: wrappedDek,
+      })
+      await saveLocalVaultItem(pending)
+      await enqueuePending('vault', pending.id, 'upsert')
+      nudgeSync()
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
       onSaved?.()
       api.close()
@@ -266,13 +239,14 @@ function VaultComposerContent({
           </label>
           <label className="flex flex-col gap-1.5 sm:col-span-2">
             <SidebarLabel>{type === 'note' ? 'Note content' : 'Notes'}</SidebarLabel>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder={type === 'note' ? 'Write your secure note here...' : 'Optional notes...'}
-              rows={type === 'note' ? 6 : 3}
-              className={SIDEBAR_TEXTAREA}
-            />
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
+              <MarkdownEditor
+                value={notes}
+                onChange={setNotes}
+                placeholder={type === 'note' ? 'Write your secure note here...' : 'Optional notes...'}
+                minHeight={type === 'note' ? 140 : 80}
+              />
+            </div>
           </label>
         </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -23,15 +23,7 @@ import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import { listObjectComments } from '../server/comments'
 import type { EventItem, PublicEvent } from '../server/events'
-import {
-  createEvent,
-  deleteEvent,
-  getEvent,
-  getPublicEvent,
-  setEventPublic,
-  setEventReminderEnabled,
-  updateEvent,
-} from '../server/events'
+import { getEvent, getPublicEvent } from '../server/events'
 import { getCurrentSession } from '../server/session'
 import { readCache } from '../lib/offline/store'
 import {
@@ -42,7 +34,10 @@ import {
   saveLocalEvent,
 } from '../lib/offline/event-store'
 import type { LocalEvent } from '../lib/offline/event-store'
-import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/events/$id')({
   head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
@@ -161,8 +156,6 @@ function EventDetailPage() {
   const [offlineLocation, setOfflineLocation] = useState('')
   const [offlineMeetingUrl, setOfflineMeetingUrl] = useState('')
   const [offlineAllDay, setOfflineAllDay] = useState(false)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
   const localMode = !event && (offline || !signedIn)
 
   useEffect(() => {
@@ -184,9 +177,10 @@ function EventDetailPage() {
   }, [localMode, id, shared])
 
   useEffect(() => {
-    if (!localMode) return
+    if (shared) return
+    const state = { cancelled: false }
     void getLocalEvent(id).then((local) => {
-      if (!local) return
+      if (state.cancelled || !local) return
       setPendingEvent(local)
       setTitle(local.title)
       setDescription(local.description)
@@ -196,68 +190,23 @@ function EventDetailPage() {
       setMeetingUrl(local.meetingUrl ?? '')
       setIsAllDay(local.isAllDay)
       setIsPublic(local.isPublic)
+      setReminderEnabled(local.reminderEnabled !== false)
     })
-  }, [offline, id, localMode])
-
-  useEffect(() => {
-    if (offline || !signedIn || syncing.current || !event) return
-    const state = { cancelled: false }
-    void (async () => {
-      const local = await getLocalEvent(id)
-      if (state.cancelled || !local) return
-      syncing.current = true
-      try {
-        if (local.pendingDelete) {
-          if (local.pendingAction !== 'create') {
-            await deleteEvent({ data: { id: local.id } })
-          }
-        } else if (local.pendingAction === 'create') {
-          await createEvent({
-            data: {
-              id: local.id,
-              title: local.title,
-              description: local.description,
-              startTime: local.startTime,
-              endTime: local.endTime,
-              location: local.location ?? '',
-              meetingUrl: local.meetingUrl ?? '',
-              isAllDay: local.isAllDay,
-              workspaceId: local.workspaceId,
-            },
-          })
-          if (local.shareChanged) {
-            await setEventPublic({ data: { id: local.id, isPublic: local.isPublic } })
-          }
-        } else {
-          await updateEvent({
-            data: {
-              id: local.id,
-              title: local.title,
-              description: local.description,
-              startTime: local.startTime,
-              endTime: local.endTime,
-              location: local.location,
-              meetingUrl: local.meetingUrl,
-              isAllDay: local.isAllDay,
-            },
-          })
-          if (local.shareChanged) {
-            await setEventPublic({ data: { id: local.id, isPublic: local.isPublic } })
-          }
-        }
-        await deleteLocalEvent(id)
-        setPendingEvent(null)
-        await router.invalidate()
-      } catch {
-        /* stays queued for the next reconnect */
-      } finally {
-        syncing.current = false
-      }
-    })()
     return () => {
       state.cancelled = true
     }
-  }, [onlineTick, offline, signedIn, id, router, event])
+  }, [id, shared])
+
+  useEffect(() => {
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'event' || detail.id !== id) return
+      setPendingEvent(null)
+      void router.invalidate()
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [id, router])
 
   useEffect(() => {
     if (!localMode || !cachedEvent) return
@@ -271,6 +220,7 @@ function EventDetailPage() {
   }, [localMode, cachedEvent])
 
   useEffect(() => {
+    if (pendingEvent) return
     setTitle(event?.title ?? '')
     setDescription(event?.description ?? '')
     setStartTime(toLocalInput(event?.startTime ?? null))
@@ -310,7 +260,10 @@ function EventDetailPage() {
         Boolean(base.shareChanged),
       )
       await saveLocalEvent(local)
+      await enqueuePending('event', local.id, 'upsert')
+      nudgeSync()
       setCachedEvent(local)
+      setPendingEvent(local)
       setSaved(true)
     } finally {
       setBusy(false)
@@ -414,9 +367,10 @@ function EventDetailPage() {
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   About
                 </p>
-                <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-7 text-white">
-                  {shared.description || 'No additional details were added to this event.'}
-                </p>
+                <MarkdownContent
+                  content={shared.description || 'No additional details were added to this event.'}
+                  className="mt-2 break-words text-[15px] leading-7 text-white"
+                />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-4">
@@ -543,12 +497,12 @@ function EventDetailPage() {
                 className={inputClass}
               />
             </div>
-            <textarea
+            <MarkdownEditor
               value={offlineDescription}
-              onChange={(input) => setOfflineDescription(input.target.value)}
+              onChange={setOfflineDescription}
               placeholder="What is this about?"
-              rows={6}
-              className="mt-3 w-full resize-y bg-transparent text-[15px] leading-7 text-white outline-none placeholder:text-white/35"
+              minHeight={140}
+              className="mt-3 text-[15px] leading-7 text-white"
             />
             <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
               {saved && <span className="text-xs text-emerald-400">Saved on this device</span>}
@@ -567,7 +521,8 @@ function EventDetailPage() {
     )
   }
 
-  if (!event) {
+  const current = pendingEvent ?? event
+  if (!current) {
     return (
       <SharedPageShell signedIn={signedIn}>
         <SharedUnavailable
@@ -583,27 +538,9 @@ function EventDetailPage() {
     if (busy || !title.trim() || !startTime) return
     setBusy(true)
     setError(null)
-    const base = pendingEvent ?? event
     try {
-      await updateEvent({
-        data: {
-          id,
-          title,
-          description,
-          startTime: new Date(startTime).toISOString(),
-          endTime: endTime ? new Date(endTime).toISOString() : new Date(startTime).toISOString(),
-          location: location.trim() ? location : null,
-          meetingUrl: meetingUrl.trim() ? meetingUrl : null,
-          isAllDay,
-        },
-      })
-      await deleteLocalEvent(id)
-      setPendingEvent(null)
-      await router.invalidate()
-      setSaved(true)
-    } catch {
       const local = buildPendingEventUpdate(
-        base,
+        current,
         {
           title,
           description,
@@ -613,9 +550,11 @@ function EventDetailPage() {
           meetingUrl: meetingUrl.trim() ? meetingUrl : null,
           isAllDay,
         },
-        Boolean(pendingEvent?.shareChanged),
+        Boolean((current as LocalEvent).shareChanged),
       )
       await saveLocalEvent(local)
+      await enqueuePending('event', id, 'upsert')
+      nudgeSync()
       setPendingEvent(local)
       setSaved(true)
     } finally {
@@ -628,11 +567,16 @@ function EventDetailPage() {
     setBusy(true)
     setError(null)
     try {
-      const result = await setEventReminderEnabled({ data: { id, enabled: !reminderEnabled } })
-      setReminderEnabled(result.reminderEnabled)
-      await router.invalidate()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change this reminder')
+      const local = buildPendingEventUpdate(
+        current,
+        { reminderEnabled: !reminderEnabled },
+        Boolean((current as LocalEvent).shareChanged),
+      )
+      await saveLocalEvent(local)
+      await enqueuePending('event', id, 'upsert')
+      nudgeSync()
+      setPendingEvent(local)
+      setReminderEnabled(!reminderEnabled)
     } finally {
       setBusy(false)
     }
@@ -641,16 +585,11 @@ function EventDetailPage() {
   const toggleShare = async () => {
     setBusy(true)
     setError(null)
-    const base = pendingEvent ?? event
     try {
-      const result = await setEventPublic({ data: { id, isPublic: !isPublic } })
-      setIsPublic(result.isPublic)
-      await deleteLocalEvent(id)
-      setPendingEvent(null)
-      await router.invalidate()
-    } catch {
-      const local = buildPendingEventUpdate(base, { isPublic: !isPublic }, true)
+      const local = buildPendingEventUpdate(current, { isPublic: !isPublic }, true)
       await saveLocalEvent(local)
+      await enqueuePending('event', id, 'upsert')
+      nudgeSync()
       setPendingEvent(local)
       setIsPublic(!isPublic)
     } finally {
@@ -661,14 +600,16 @@ function EventDetailPage() {
   const remove = async () => {
     setBusy(true)
     try {
-      await deleteEvent({ data: { id } })
-      await deleteLocalEvent(id)
-      await router.invalidate()
-      await navigate({ to: '/events' })
-    } catch {
-      const local = buildPendingEventDelete(pendingEvent ?? event)
-      await saveLocalEvent(local)
-      setPendingEvent(local)
+      if ((current as LocalEvent).localOnly && (current as LocalEvent).pendingAction === 'create') {
+        await deleteLocalEvent(id)
+        await cancelPending('event', id)
+      } else {
+        const local = buildPendingEventDelete(current)
+        await saveLocalEvent(local)
+        await enqueuePending('event', id, 'delete')
+        nudgeSync()
+        setPendingEvent(local)
+      }
       await navigate({ to: '/events' })
     } finally {
       setBusy(false)
@@ -690,7 +631,7 @@ function EventDetailPage() {
             Events
           </Link>
           <div className="flex flex-wrap items-center gap-1.5">
-            <ObjectFlowMenu kind="event" id={id} workspaceId={event.workspaceId} />
+            <ObjectFlowMenu kind="event" id={id} workspaceId={current.workspaceId} />
             <button
               type="button"
               onClick={() => void toggleReminder()}
@@ -745,14 +686,14 @@ function EventDetailPage() {
           objectType="event"
           signedIn={signedIn}
           itemData={{
-            id: event.id,
-            title: event.title,
-            description: event.description,
-            status: event.isAllDay ? 'All day' : 'Scheduled',
-            dueDate: `${formatDateLabel(event.startTime)} ${formatTimeLabel(event.startTime, event.isAllDay)}`,
+            id: current.id,
+            title: current.title,
+            description: current.description,
+            status: current.isAllDay ? 'All day' : 'Scheduled',
+            dueDate: `${formatDateLabel(current.startTime)} ${formatTimeLabel(current.startTime, current.isAllDay)}`,
             fields: [
-              ...(event.location ? [{ label: 'Location', value: event.location }] : []),
-              ...(event.meetingUrl ? [{ label: 'Meeting link', value: event.meetingUrl }] : []),
+              ...(current.location ? [{ label: 'Location', value: current.location }] : []),
+              ...(current.meetingUrl ? [{ label: 'Meeting link', value: current.meetingUrl }] : []),
             ],
           }}
         />
@@ -792,15 +733,15 @@ function EventDetailPage() {
             maxLength={206}
             className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/35 [font-family:var(--font-display)]"
           />
-          <textarea
+          <MarkdownEditor
             value={description}
-            onChange={(input) => {
-              setDescription(input.target.value)
+            onChange={(next) => {
+              setDescription(next)
               setSaved(false)
             }}
             placeholder="Agenda, notes, or context"
-            rows={5}
-            className="mt-4 min-h-[130px] w-full resize-y bg-transparent text-[15px] leading-7 text-white outline-none placeholder:text-white/35"
+            minHeight={140}
+            className="mt-4 text-[15px] leading-7 text-white"
           />
 
           <div className="mt-5 flex flex-wrap items-end gap-3">
@@ -880,7 +821,7 @@ function EventDetailPage() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4">
             <span className="text-[11px] font-medium text-white">
-              {formatDateLabel(event.startTime)} · {formatTimeLabel(event.startTime, event.isAllDay)}
+              {formatDateLabel(current.startTime)} · {formatTimeLabel(current.startTime, current.isAllDay)}
             </span>
             <div className="flex items-center gap-2">
               {saved && (
@@ -900,10 +841,10 @@ function EventDetailPage() {
           </div>
         </div>
 
-        {event.isPublic && (
+        {current.isPublic && (
           <ObjectComments
             targetType="event"
-            targetId={event.id}
+            targetId={current.id}
             signedIn={signedIn}
             comments={comments}
           />

@@ -5,6 +5,7 @@ import { ensureProfileForUser, getPublicProfile } from '../server/profiles'
 import { getCurrentSession } from '../server/session'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/u/$username')({
   head: () => ({ meta: [{ title: 'Profile · Kylrix' }] }),
@@ -106,9 +107,10 @@ function PublicProfilePage() {
               <p className="text-sm text-[var(--ob-text-muted)]">@{profile.username}</p>
 
               {profile.bio && (
-                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ob-text)]">
-                  {profile.bio}
-                </p>
+                <MarkdownContent
+                  content={profile.bio}
+                  className="mt-3 break-words text-sm leading-6 text-[var(--ob-text)]"
+                />
               )}
 
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]">

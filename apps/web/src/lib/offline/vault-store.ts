@@ -6,6 +6,7 @@ export type LocalVaultItem = VaultSecretRow & {
   pendingKind?: 'create' | 'update' | 'delete'
   pendingType?: string
   pendingMetadata?: string | null
+  shareChanged?: boolean
 }
 
 const store = createLocalStore<LocalVaultItem>('vault')
@@ -35,5 +36,90 @@ export function vaultFieldsFromRow(row: VaultSecretRow): Record<string, string |
     cardExpiry: row.cardExpiry,
     cardCVV: row.cardCVV,
     cardPIN: row.cardPIN,
+  }
+}
+
+export function buildLocalVaultItem(input: {
+  id?: string
+  type: string
+  name: string
+  fields: Partial<Record<keyof ReturnType<typeof vaultFieldsFromRow>, string | null>>
+  metadata?: string | null
+  dek?: string | null
+  workspaceId?: string | null
+  pendingKind?: 'create' | 'update'
+}): LocalVaultItem {
+  const now = new Date().toISOString()
+  const fields = input.fields
+  return {
+    id: input.id ?? crypto.randomUUID(),
+    type: input.type,
+    itemType: input.type,
+    storageVersion: 2,
+    workspaceId: input.workspaceId ?? null,
+    updatedAt: now,
+    name: input.name,
+    username: fields.username ?? null,
+    password: fields.password ?? null,
+    url: fields.url ?? null,
+    notes: fields.notes ?? null,
+    customFields: fields.customFields ?? null,
+    cardNumber: fields.cardNumber ?? null,
+    cardholderName: fields.cardholderName ?? null,
+    cardExpiry: fields.cardExpiry ?? null,
+    cardCVV: fields.cardCVV ?? null,
+    cardPIN: fields.cardPIN ?? null,
+    dek: input.dek ?? null,
+    isPublic: false,
+    localOnly: true,
+    pendingKind: input.pendingKind ?? 'create',
+    pendingType: input.type,
+    pendingMetadata: input.metadata ?? null,
+  }
+}
+
+export function buildPendingVaultUpdate(
+  item: VaultSecretRow & { localOnly?: boolean; pendingKind?: 'create' | 'update' | 'delete'; pendingMetadata?: string | null; shareChanged?: boolean },
+  patch: Partial<
+    Pick<
+      VaultSecretRow,
+      | 'name'
+      | 'username'
+      | 'password'
+      | 'url'
+      | 'notes'
+      | 'customFields'
+      | 'cardNumber'
+      | 'cardholderName'
+      | 'cardExpiry'
+      | 'cardCVV'
+      | 'cardPIN'
+      | 'dek'
+      | 'isPublic'
+    >
+  > & { pendingMetadata?: string | null; pendingType?: string; shareChanged?: boolean },
+): LocalVaultItem {
+  return {
+    ...item,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingKind:
+      item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
+    pendingMetadata:
+      patch.pendingMetadata !== undefined ? patch.pendingMetadata : (item.pendingMetadata ?? null),
+    shareChanged:
+      patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
+  }
+}
+
+export function buildPendingVaultDelete(
+  item: VaultSecretRow & { pendingKind?: 'create' | 'update' | 'delete' },
+): LocalVaultItem {
+  return {
+    ...item,
+    updatedAt: new Date().toISOString(),
+    localOnly: true,
+    pendingKind: 'delete',
   }
 }

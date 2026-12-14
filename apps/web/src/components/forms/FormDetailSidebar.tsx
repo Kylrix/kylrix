@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Check,
   Eye,
@@ -17,6 +16,8 @@ import {
   X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { MarkdownContent } from '../markdown/MarkdownContent'
 import {
   SidebarCard,
   SidebarDoneButton,
@@ -27,14 +28,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { formatDateLabel, formatRelativeTime } from '../../lib/format'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
-import {
-  deleteForm,
-  getFormDetail,
-  listFormResponses,
-  setFormClosed,
-  setFormPublished,
-  updateForm,
-} from '../../server/forms'
+import { getFormDetail, listFormResponses } from '../../server/forms'
 import { readCache } from '../../lib/offline/store'
 import {
   buildPendingFormDelete,
@@ -44,6 +38,8 @@ import {
   saveLocalForm,
 } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
 const FIELD_TYPE_OPTIONS = [
@@ -81,7 +77,6 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
 }
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const [form, setForm] = useState<FormView | null>(null)
   const [responses, setResponses] = useState<FormResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -105,51 +100,53 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      let remote: FormDetail | null = null
-      let remoteResponses: FormResponse[] = []
-      try {
-        remote = await getFormDetail({ data: { id } })
-        if (remote) {
-          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
-        }
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
-      let next: FormView | null = null
       if (local) {
-        next = {
-          ...(remote ?? {
-            id: local.id,
-            title: local.title,
-            description: local.description,
-            fields: [],
-            isPublished: local.isPublished,
-            isClosed: local.isClosed,
-            status: local.status,
-            workspaceId: local.workspaceId,
-            fieldCount: local.fieldCount,
-            responseCount: local.responseCount,
-            createdAt: local.createdAt,
-            updatedAt: local.updatedAt,
-          }),
-          ...local,
+        setForm({
+          id: local.id,
+          title: local.title,
+          description: local.description,
+          isPublished: local.isPublished,
+          isClosed: local.isClosed,
+          status: local.status,
+          workspaceId: local.workspaceId,
+          fieldCount: local.fieldCount,
+          responseCount: local.responseCount,
+          createdAt: local.createdAt,
+          updatedAt: local.updatedAt,
           fields: fieldsFromLocal(local),
           localOnly: true,
+          pendingAction: local.pendingAction,
+        })
+        setLoading(false)
+      }
+      let remote: FormDetail | null = null
+      let remoteResponses: FormResponse[] = []
+      if (!local || !local.localOnly) {
+        try {
+          remote = await getFormDetail({ data: { id } }).catch(() => null)
+          if (remote) {
+            remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
+          }
+        } catch {
+          remote = null
         }
-      } else if (remote) {
-        next = remote
-      } else {
-        const cached = await readCache<Form>('forms').catch(() => [])
-        const hit = cached.find((row) => row.id === id)
-        next = hit ? { ...hit, fields: [] } : null
       }
       if (isCancelled()) return
-      setForm(next)
+      if (!local) {
+        let next: FormView | null = remote
+        if (!next) {
+          const cached = await readCache<Form>('forms').catch(() => [])
+          const hit = cached.find((row) => row.id === id)
+          next = hit ? { ...hit, fields: [] } : null
+        }
+        if (isCancelled()) return
+        setForm(next)
+      }
       setResponses(remoteResponses)
       setLoading(false)
     })()
@@ -193,10 +190,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   ) => {
     if (!form) return
     const local = buildPendingFormUpdate(form, patch)
+    local.status = local.isClosed ? 'closed' : local.isPublished ? 'published' : 'draft'
     await saveLocalForm(local)
+    await enqueuePending('form', form.id, 'upsert')
+    nudgeSync()
     setForm({
       ...form,
       ...patch,
+      status: local.status,
       fields: patch.detailFields ?? form.fields,
       fieldCount: (patch.detailFields ?? form.fields).length,
       localOnly: true,
@@ -222,29 +223,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setBusy(true)
     setError(null)
     try {
-      if (!form.localOnly) {
-        await updateForm({
-          data: {
-            id,
-            title: title.trim(),
-            description,
-            fields: nextFields.map((field) => ({
-              id: field.id && !field.id.startsWith('field-') ? field.id : undefined,
-              label: field.label,
-              type: field.type,
-              required: field.required,
-              options: field.options,
-            })),
-          },
-        })
-        setForm({ ...form, title: title.trim(), description, fields: nextFields, fieldCount: nextFields.length })
-        setEditing(false)
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ title: title.trim(), description, detailFields: nextFields })
       setEditing(false)
     } finally {
@@ -257,14 +235,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const next = !form.isPublished
     setBusy(true)
     try {
-      if (!form.localOnly) {
-        await setFormPublished({ data: { id, published: next } })
-        setForm({ ...form, isPublished: next })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ isPublished: next })
     } finally {
       setBusy(false)
@@ -276,14 +246,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const next = !form.isClosed
     setBusy(true)
     try {
-      if (!form.localOnly) {
-        await setFormClosed({ data: { id, closed: next } })
-        setForm({ ...form, isClosed: next })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ isClosed: next })
     } finally {
       setBusy(false)
@@ -294,17 +256,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!form || busy) return
     setBusy(true)
     try {
-      try {
-        if (!form.localOnly && form.pendingAction !== 'create') {
-          await deleteForm({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (form.localOnly && form.pendingAction === 'create') {
+        await deleteLocalForm(id).catch(() => {})
+        await cancelPending('form', id)
+      } else {
         await saveLocalForm(buildPendingFormDelete(form))
+        await enqueuePending('form', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalForm(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -412,13 +371,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={SIDEBAR_INPUT}
             />
             <SidebarLabel>Description</SidebarLabel>
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={3}
-              placeholder="Optional context for respondents"
-              className={`${SIDEBAR_INPUT} resize-y leading-6`}
-            />
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
+              <MarkdownEditor
+                value={description}
+                onChange={setDescription}
+                placeholder="Optional context for respondents"
+                minHeight={90}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-black p-3.5">
@@ -563,9 +523,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         <span className="font-mono text-[10px] text-white/35">
                           {labelById.get(key) ?? key}
                         </span>
-                        <span className="text-sm break-words whitespace-pre-wrap text-white/80">
-                          {value || '-'}
-                        </span>
+                        {value ? (
+                          <MarkdownContent content={value} className="text-sm" />
+                        ) : (
+                          <span className="text-sm text-white/80">-</span>
+                        )}
                       </div>
                     ))}
                   </SidebarCard>
@@ -593,9 +555,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     Updated {formatRelativeTime(form.updatedAt)}
                   </span>
                 </div>
-                <p className="text-sm leading-6 text-white/65">
-                  {form.description || 'No description yet.'}
-                </p>
+                {form.description ? (
+                  <MarkdownContent content={form.description} className="text-sm" />
+                ) : (
+                  <p className="text-sm leading-6 text-white/65">No description yet.</p>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">Fields</p>
@@ -650,7 +614,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   {form.title || 'Untitled form'}
                 </h3>
                 {form.description && (
-                  <p className="mt-1 text-xs text-white/50">{form.description}</p>
+                  <MarkdownContent content={form.description} className="mt-1 text-xs" />
                 )}
                 <div className="mt-4 flex flex-col gap-3">
                   {form.fields.map((field) => (

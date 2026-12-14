@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
 import { CloudOff, FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -21,25 +21,21 @@ import {
   unwrapDekBase64,
 } from '../lib/vault-crypto'
 import { customFieldPairs, vaultTypeLabel } from '../lib/vault-display'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import {
+  buildPendingVaultDelete,
+  buildPendingVaultUpdate,
   deleteLocalVaultItem,
-  listLocalVaultItems,
   saveLocalVaultItem,
-  vaultFieldsFromRow,
 } from '../lib/offline/vault-store'
 import type { LocalVaultItem } from '../lib/offline/vault-store'
 import { getCurrentSession } from '../server/session'
 import type { VaultKeychainEntry, VaultSecretRow } from '../server/vault'
-import {
-  createVaultSecret,
-  deleteVaultSecret,
-  getVaultKeychain,
-  getVaultSecrets,
-  setVaultSecretPublic,
-  updateVaultSecret,
-} from '../server/vault'
+import { getVaultKeychain, getVaultSecrets } from '../server/vault'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 
 export const Route = createFileRoute('/_app/vault/')({
   head: () => ({ meta: [{ title: 'Vault · Kylrix' }] }),
@@ -66,7 +62,6 @@ type VaultView = VaultSecretRow & {
 function VaultPage() {
   const { signedIn, keychain, secrets, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
-  const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
@@ -74,37 +69,12 @@ function VaultPage() {
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [cachedKeychain, setCachedKeychain] = useState<VaultKeychainEntry[]>([])
-  const [cachedSecrets, setCachedSecrets] = useState<VaultSecretRow[]>([])
-  const [localItems, setLocalItems] = useState<LocalVaultItem[]>([])
+  const cachedKeychain = useCachedRows<VaultKeychainEntry>('vault:keychain')
+  const cachedSecrets = useCachedRows<VaultSecretRow>('vault:secrets')
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [shareError, setShareError] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
-
-  const refreshLocal = async () => {
-    setLocalItems(await listLocalVaultItems())
-  }
-
-  useEffect(() => {
-    const state = { cancelled: false }
-    void listLocalVaultItems().then((rows) => {
-      if (!state.cancelled) setLocalItems(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const handler = () => {
-      void listLocalVaultItems().then(setLocalItems)
-      void router.invalidate()
-    }
-    window.addEventListener('kylrix:vault-changed', handler)
-    return () => window.removeEventListener('kylrix:vault-changed', handler)
-  }, [router])
+  const { rows: localItems } = useLocalRows<LocalVaultItem>('vault')
 
   useEffect(() => {
     if (offline || !signedIn) return
@@ -112,80 +82,9 @@ function VaultPage() {
     void writeCache('vault:secrets', secrets)
   }, [offline, signedIn, keychain, secrets])
 
-  useEffect(() => {
-    if (!offline) return
-    const state = { cancelled: false }
-    void Promise.all([
-      readCache<VaultKeychainEntry>('vault:keychain'),
-      readCache<VaultSecretRow>('vault:secrets'),
-    ]).then(([cachedChain, cachedRows]) => {
-      if (state.cancelled) return
-      setCachedKeychain(cachedChain)
-      setCachedSecrets(cachedRows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline])
-
-  useEffect(() => {
-    if (offline || localItems.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const item of localItems) {
-          if (item.pendingKind === 'delete') {
-            await deleteVaultSecret({ data: { id: item.id } })
-          } else if (item.pendingKind === 'update') {
-            await updateVaultSecret({
-              data: { id: item.id, title: item.name, fields: vaultFieldsFromRow(item) },
-            })
-          } else {
-            await createVaultSecret({
-              data: {
-                type: item.pendingType ?? item.type,
-                title: item.name,
-                metadata: item.pendingMetadata ?? null,
-                fields: vaultFieldsFromRow(item),
-              },
-            })
-          }
-          await deleteLocalVaultItem(item.id)
-          pushed.push(item.id)
-        }
-        setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [offline, localItems, router, onlineTick])
-
   const allSecrets = useMemo<VaultView[]>(() => {
-    const source = offline ? cachedSecrets : secrets
-    const localById = new Map(localItems.map((row) => [row.id, row]))
-    const deletedIds = new Set(
-      localItems.filter((row) => row.pendingKind === 'delete').map((row) => row.id),
-    )
-    const seen = new Set<string>()
-    const merged: VaultView[] = []
-    for (const secret of source) {
-      if (deletedIds.has(secret.id)) continue
-      seen.add(secret.id)
-      merged.push(localById.get(secret.id) ?? secret)
-    }
-    for (const item of localItems) {
-      if (seen.has(item.id) || item.pendingKind === 'delete') continue
-      seen.add(item.id)
-      merged.push(item)
-    }
-    return merged
-  }, [offline, cachedSecrets, secrets, localItems])
+    return mergeLocalRows<VaultSecretRow>(secrets, cachedSecrets, localItems) as VaultView[]
+  }, [cachedSecrets, secrets, localItems])
 
   useEffect(() => {
     if (!mek) {
@@ -239,21 +138,17 @@ function VaultPage() {
       setShareError('Unlock your vault first')
       return
     }
-    if (item.localOnly) {
-      setShareError('Sync this item first')
-      return
-    }
-    if (offline) {
-      setShareError('Connect to change sharing')
-      return
-    }
+    if (shareBusyId) return
     setShareBusyId(item.id)
     setShareError(null)
     try {
       const next = !item.isPublic
-      await setVaultSecretPublic({ data: { id: item.id, isPublic: next } })
+      const pending = buildPendingVaultUpdate(item, { isPublic: next, shareChanged: true })
+      await saveLocalVaultItem(pending)
+      await enqueuePending('vault', item.id, 'upsert')
+      nudgeSync()
       if (next) {
-        const dek = await unwrapDekBase64(item, mek)
+        const dek = await unwrapDekBase64(pending, mek)
         if (!dek) throw new Error('This item has no unlock key yet')
         const url = `${window.location.origin}/vault/${item.id}#${encodeDekFragment(dek)}`
         await navigator.clipboard.writeText(url)
@@ -263,7 +158,6 @@ function VaultPage() {
         }, 1600)
       }
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      await router.invalidate()
     } catch (caught) {
       setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
     } finally {
@@ -293,24 +187,15 @@ function VaultPage() {
   }
 
   const remove = async (item: VaultView) => {
-    if (item.localOnly) {
+    if (item.localOnly && item.pendingKind === 'create') {
       await deleteLocalVaultItem(item.id)
-      setLocalItems((rows) => rows.filter((row) => row.id !== item.id))
-      return
+      await cancelPending('vault', item.id)
+    } else {
+      await saveLocalVaultItem(buildPendingVaultDelete(item))
+      await enqueuePending('vault', item.id, 'delete')
+      nudgeSync()
     }
-    try {
-      await deleteVaultSecret({ data: { id: item.id } })
-      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      await router.invalidate()
-    } catch {
-      const pending: LocalVaultItem = { ...item, localOnly: true, pendingKind: 'delete' }
-      await saveLocalVaultItem(pending)
-      setLocalItems((rows) =>
-        rows.some((row) => row.id === item.id)
-          ? rows.map((row) => (row.id === item.id ? pending : row))
-          : [pending, ...rows],
-      )
-    }
+    window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
   }
 
   const showVaultMenu = (item: VaultView) => {
@@ -336,10 +221,6 @@ function VaultPage() {
   }
 
   const chain = offline ? cachedKeychain : keychain
-  const refreshAfterSave = async () => {
-    await refreshLocal()
-    if (!offline) await router.invalidate()
-  }
 
   return (
     <>
@@ -401,7 +282,6 @@ function VaultPage() {
                 open={creating}
                 onClose={() => setCreating(false)}
                 offline={offline}
-                onSaved={() => void refreshAfterSave()}
               />
             </>
           )}
@@ -542,7 +422,7 @@ function VaultPage() {
                               {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
                             </span>
                           )}
-                          {item.cachedOnly && (
+                          {item.cachedOnly && (offline || !signedIn) && (
                             <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
                               Saved copy
                             </span>

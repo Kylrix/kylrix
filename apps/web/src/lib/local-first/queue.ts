@@ -1,0 +1,105 @@
+import { createLocalStore } from '../offline/store'
+
+export type ObjectKind =
+  | 'goal'
+  | 'idea'
+  | 'event'
+  | 'form'
+  | 'flow'
+  | 'vault'
+  | 'totp'
+  | 'agent'
+
+export type PendingAction = 'upsert' | 'delete'
+
+export type PendingEntry = {
+  key: string
+  kind: ObjectKind
+  id: string
+  action: PendingAction
+  revision: number
+  attempts: number
+  queuedAt: number
+  nextAttemptAt?: number
+}
+
+export type QueueOptions = { typing?: boolean }
+
+const pendingStore = createLocalStore<PendingEntry>('pending')
+
+let revisionSequence = 0
+
+export function makeRevision(): number {
+  revisionSequence = (revisionSequence + 1) % 1000
+  return Date.now() * 1000 + revisionSequence
+}
+
+export function pendingKey(kind: ObjectKind, id: string): string {
+  return `${kind}:${id}`
+}
+
+export async function listPending(): Promise<PendingEntry[]> {
+  const rows = await pendingStore.list()
+  return rows.sort((a, b) => a.queuedAt - b.queuedAt)
+}
+
+export async function getPending(kind: ObjectKind, id: string): Promise<PendingEntry | null> {
+  const rows = await pendingStore.list()
+  return rows.find((row) => row.key === pendingKey(kind, id)) ?? null
+}
+
+export async function enqueuePending(
+  kind: ObjectKind,
+  id: string,
+  action: PendingAction,
+  options: QueueOptions = {},
+): Promise<PendingEntry> {
+  const key = pendingKey(kind, id)
+  const existing = await getPending(kind, id)
+  const now = Date.now()
+  const entry: PendingEntry = {
+    key,
+    kind,
+    id,
+    action,
+    revision: makeRevision(),
+    attempts: existing?.action === action ? existing.attempts : 0,
+    queuedAt: existing?.queuedAt ?? now,
+    nextAttemptAt: undefined,
+  }
+  await pendingStore.save(entry)
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<{ entry: PendingEntry; typing: boolean }>('kylrix-local-queued', {
+        detail: { entry, typing: options.typing === true },
+      }),
+    )
+  }
+  return entry
+}
+
+export async function ackPending(key: string, revision: number): Promise<boolean> {
+  const rows = await pendingStore.list()
+  const current = rows.find((row) => row.key === key)
+  if (!current || current.revision !== revision) return false
+  await pendingStore.remove(key)
+  return true
+}
+
+export async function updatePending(
+  entry: PendingEntry,
+  patch: Partial<PendingEntry>,
+): Promise<void> {
+  const rows = await pendingStore.list()
+  const current = rows.find((row) => row.key === entry.key)
+  if (!current || current.revision !== entry.revision) return
+  await pendingStore.save({ ...current, ...patch })
+}
+
+export async function cancelPending(kind: ObjectKind, id: string): Promise<void> {
+  await pendingStore.remove(pendingKey(kind, id))
+}
+
+export async function clearPendingForId(kind: ObjectKind, id: string): Promise<void> {
+  await cancelPending(kind, id)
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Bell, BellOff, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -7,7 +7,7 @@ import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
-import { createGoal, deleteGoal, getGoal, setGoalPublic, setGoalReminderEnabled, updateGoal } from '../server/goals'
+import { getGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 import { readCache } from '../lib/offline/store'
 import {
@@ -18,7 +18,9 @@ import {
   saveLocalGoal,
 } from '../lib/offline/goal-store'
 import type { LocalGoal } from '../lib/offline/goal-store'
-import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
   { value: 'todo', label: 'To do' },
@@ -69,8 +71,6 @@ function GoalDetailPage() {
   const [offlineStatus, setOfflineStatus] = useState<GoalStatus>('todo')
   const [offlinePriority, setOfflinePriority] = useState('medium')
   const [offlineDueDate, setOfflineDueDate] = useState('')
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
   const localMode = offline || !signedIn
 
   useEffect(() => {
@@ -104,69 +104,23 @@ function GoalDetailPage() {
       setDueDate(local.dueDate?.slice(0, 10) ?? '')
       setTags(local.tags)
       setIsPublic(local.isPublic)
+      setReminderEnabled(local.reminderEnabled)
     })
     return () => {
       state.cancelled = true
     }
-  }, [offline, id])
+  }, [localMode, id])
 
   useEffect(() => {
-    if (offline || !signedIn || syncing.current) return
-    const state = { cancelled: false }
-    void (async () => {
-      const local = await getLocalGoal(id)
-      if (!local) return
-      syncing.current = true
-      try {
-        if (local.pendingDelete) {
-          if (local.pendingAction !== 'create') {
-            await deleteGoal({ data: { id: local.id } })
-          }
-        } else if (local.pendingAction === 'create') {
-          await createGoal({
-            data: {
-              id: local.id,
-              title: local.title,
-              description: local.description,
-              status: local.status,
-              priority: local.priority,
-              dueDate: local.dueDate,
-              tags: local.tags,
-              workspaceId: local.workspaceId,
-            },
-          })
-          if (local.shareChanged) {
-            await setGoalPublic({ data: { id: local.id, isPublic: local.isPublic } })
-          }
-        } else {
-          await updateGoal({
-            data: {
-              id: local.id,
-              title: local.title,
-              description: local.description,
-              status: local.status,
-              priority: local.priority,
-              dueDate: local.dueDate,
-              tags: local.tags,
-            },
-          })
-          if (local.shareChanged) {
-            await setGoalPublic({ data: { id: local.id, isPublic: local.isPublic } })
-          }
-        }
-        await deleteLocalGoal(id)
-        setPendingGoal(null)
-        await router.invalidate()
-      } catch {
-        // Stays queued for the next reconnect.
-      } finally {
-        syncing.current = false
-      }
-    })()
-    return () => {
-      state.cancelled = true
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'goal' || detail.id !== id) return
+      setPendingGoal(null)
+      void router.invalidate()
     }
-  }, [onlineTick, offline, signedIn, id, router])
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [id, router])
 
   useEffect(() => {
     if (!localMode || !cachedGoal) return
@@ -204,7 +158,10 @@ function GoalDetailPage() {
         Boolean(base.shareChanged),
       )
       await saveLocalGoal(local)
+      await enqueuePending('goal', local.id, 'upsert')
+      nudgeSync()
       setCachedGoal(local)
+      setPendingGoal(local)
       setSaved(true)
     } finally {
       setBusy(false)
@@ -212,6 +169,7 @@ function GoalDetailPage() {
   }
 
   useEffect(() => {
+    if (pendingGoal) return
     setTitle(goal?.title ?? '')
     setDescription(goal?.description ?? '')
     setStatus(goal?.status ?? 'todo')
@@ -265,12 +223,12 @@ function GoalDetailPage() {
             maxLength={206}
             className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
           />
-          <textarea
+          <MarkdownEditor
             value={offlineDescription}
-            onChange={(event) => setOfflineDescription(event.target.value)}
+            onChange={setOfflineDescription}
             placeholder="What does done look like?"
-            rows={5}
-            className="mt-3 w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+            minHeight={140}
+            className="mt-3 text-sm leading-7 text-[var(--ob-text)]"
           />
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
@@ -339,7 +297,9 @@ function GoalDetailPage() {
     )
   }
 
-  if (!goal) {
+  const activeGoal = pendingGoal ?? goal
+
+  if (!activeGoal) {
     return (
       <>
         <PageHeader title="Goal not found" description="It may have been moved to trash." />
@@ -358,26 +318,9 @@ function GoalDetailPage() {
     if (busy || !title.trim()) return
     setBusy(true)
     setError(null)
-    const base = pendingGoal ?? goal
     try {
-      await updateGoal({
-        data: {
-          id,
-          title,
-          description,
-          status,
-          priority,
-          dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
-          tags,
-        },
-      })
-      await deleteLocalGoal(id)
-      setPendingGoal(null)
-      await router.invalidate()
-      setSaved(true)
-    } catch {
       const local = buildPendingGoalUpdate(
-        base,
+        activeGoal,
         {
           title,
           description,
@@ -386,9 +329,11 @@ function GoalDetailPage() {
           dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
           tags,
         },
-        Boolean(pendingGoal?.shareChanged),
+        Boolean((activeGoal as LocalGoal).shareChanged),
       )
       await saveLocalGoal(local)
+      await enqueuePending('goal', id, 'upsert')
+      nudgeSync()
       setPendingGoal(local)
       setSaved(true)
     } finally {
@@ -399,16 +344,11 @@ function GoalDetailPage() {
   const toggleShare = async () => {
     setBusy(true)
     setError(null)
-    const base = pendingGoal ?? goal
     try {
-      const result = await setGoalPublic({ data: { id, isPublic: !isPublic } })
-      setIsPublic(result.isPublic)
-      await deleteLocalGoal(id)
-      setPendingGoal(null)
-      await router.invalidate()
-    } catch {
-      const local = buildPendingGoalUpdate(base, { isPublic: !isPublic }, true)
+      const local = buildPendingGoalUpdate(activeGoal, { isPublic: !isPublic }, true)
       await saveLocalGoal(local)
+      await enqueuePending('goal', id, 'upsert')
+      nudgeSync()
       setPendingGoal(local)
       setIsPublic(!isPublic)
     } finally {
@@ -421,11 +361,16 @@ function GoalDetailPage() {
     setBusy(true)
     setError(null)
     try {
-      const result = await setGoalReminderEnabled({ data: { id, enabled: !reminderEnabled } })
-      setReminderEnabled(result.reminderEnabled)
-      await router.invalidate()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change this reminder')
+      const local = buildPendingGoalUpdate(
+        activeGoal,
+        { reminderEnabled: !reminderEnabled },
+        Boolean((activeGoal as LocalGoal).shareChanged),
+      )
+      await saveLocalGoal(local)
+      await enqueuePending('goal', id, 'upsert')
+      nudgeSync()
+      setPendingGoal(local)
+      setReminderEnabled(!reminderEnabled)
     } finally {
       setBusy(false)
     }
@@ -434,14 +379,22 @@ function GoalDetailPage() {
   const remove = async () => {
     setBusy(true)
     try {
-      await deleteGoal({ data: { id } })
-      await deleteLocalGoal(id)
-      await router.invalidate()
-      await navigate({ to: '/goals' })
-    } catch {
-      const local = buildPendingGoalDelete(pendingGoal ?? goal)
-      await saveLocalGoal(local)
-      setPendingGoal(local)
+      if (
+        (activeGoal as LocalGoal).localOnly &&
+        !(activeGoal as LocalGoal).pendingAction &&
+        !goal
+      ) {
+        await deleteLocalGoal(id)
+        await cancelPending('goal', id)
+      } else if ((activeGoal as LocalGoal).localOnly && (activeGoal as LocalGoal).pendingAction === 'create') {
+        await deleteLocalGoal(id)
+        await cancelPending('goal', id)
+      } else {
+        const local = buildPendingGoalDelete(activeGoal)
+        await saveLocalGoal(local)
+        await enqueuePending('goal', id, 'delete')
+        nudgeSync()
+      }
       await navigate({ to: '/goals' })
     } finally {
       setBusy(false)
@@ -475,7 +428,7 @@ function GoalDetailPage() {
               <CopyPublicLinkButton path={`/goal/${id}`} />
             </>
           )}
-          <ObjectFlowMenu kind="goal" id={id} workspaceId={goal.workspaceId} />
+          <ObjectFlowMenu kind="goal" id={id} workspaceId={activeGoal.workspaceId} />
           <button
             type="button"
             onClick={() => void toggleReminder()}
@@ -546,15 +499,15 @@ function GoalDetailPage() {
           maxLength={206}
           className="w-full bg-transparent text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
         />
-        <textarea
+        <MarkdownEditor
           value={description}
-          onChange={(event) => {
-            setDescription(event.target.value)
+          onChange={(next) => {
+            setDescription(next)
             setSaved(false)
           }}
           placeholder="What does done look like?"
-          rows={6}
-          className="mt-4 min-h-[140px] w-full resize-y bg-transparent text-sm leading-7 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          minHeight={140}
+          className="mt-4 text-sm leading-7 text-[var(--ob-text)]"
         />
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -654,8 +607,8 @@ function GoalDetailPage() {
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
           <span className="text-[11px] text-[var(--ob-text-subtle)]">
-            {goal.completedAt
-              ? `Completed ${formatDateLabel(goal.completedAt)}`
+            {activeGoal.completedAt
+              ? `Completed ${formatDateLabel(activeGoal.completedAt)}`
               : 'Not completed yet'}
           </span>
           <div className="flex items-center gap-2">

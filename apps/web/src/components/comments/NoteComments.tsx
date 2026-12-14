@@ -4,6 +4,8 @@ import { MessageCircle, Send } from 'lucide-react'
 import type { NoteComment } from '../../server/comments'
 import { addNoteComment } from '../../server/comments'
 import { formatRelativeTime } from '../../lib/format'
+import { MarkdownContent } from '../markdown/MarkdownContent'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 
 export function NoteComments({
   noteId,
@@ -71,9 +73,7 @@ export function NoteComments({
                   {formatRelativeTime(comment.createdAt)}
                 </span>
               </div>
-              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-white">
-                {comment.content}
-              </p>
+              <MarkdownContent content={comment.content} className="mt-1.5 text-sm" />
             </li>
           ))}
         </ul>
@@ -81,13 +81,14 @@ export function NoteComments({
 
       {signedIn ? (
         <form onSubmit={submit} className="mt-4 flex items-end gap-2">
-          <textarea
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            rows={2}
-            placeholder="Add a comment…"
-            className="min-h-[44px] flex-1 resize-y rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/35 transition-colors focus:border-[#6366F1]"
-          />
+          <div className="min-h-[44px] flex-1 rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-3.5 py-2 transition-colors focus-within:border-[#6366F1]">
+            <MarkdownEditor
+              value={draft}
+              onChange={setDraft}
+              placeholder="Add a comment…"
+              minHeight={64}
+            />
+          </div>
           <button
             type="submit"
             disabled={busy || !draft.trim()}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { Plus, Trash2, Workflow, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
@@ -12,11 +12,12 @@ import {
   SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
 import type { FlowStep } from '../../server/flows'
-import { createFlow, updateFlow } from '../../server/flows'
 import {
   buildLocalFlow,
   saveLocalFlow,
 } from '../../lib/offline/flow-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
@@ -69,7 +70,6 @@ function FlowComposerContent({
   signedIn: boolean
   onSaved?: () => void
 }) {
-  const router = useRouter()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
@@ -120,25 +120,6 @@ function FlowComposerContent({
     setBusy(true)
     setError(null)
     try {
-      if (signedIn) {
-        try {
-          const { id } = await createFlow({
-            data: { name: name.trim(), description, kind },
-          })
-          if (nextTriggers.length > 0 || nextSteps.length > 0) {
-            await updateFlow({
-              data: { id, triggers: nextTriggers, steps: nextSteps },
-            })
-          }
-          await router.invalidate()
-          onSaved?.()
-          reset()
-          close()
-          return
-        } catch {
-          // fall back to local draft below
-        }
-      }
       const local = buildLocalFlow({ name, description, kind })
       const saved = {
         ...local,
@@ -148,6 +129,8 @@ function FlowComposerContent({
         triggerCount: nextTriggers.length,
       }
       await saveLocalFlow(saved)
+      await enqueuePending('flow', saved.id, 'upsert')
+      nudgeSync()
       onSaved?.()
       reset()
       close()
@@ -184,13 +167,15 @@ function FlowComposerContent({
               </button>
             )}
           </div>
-          <textarea
-            value={row.detail}
-            onChange={(event) => updateRow(target, row.id, { detail: event.target.value })}
-            rows={2}
-            placeholder="Details"
-            className={`${SIDEBAR_INPUT} ml-8 resize-y text-xs leading-5`}
-          />
+          <div className="ml-8">
+            <MarkdownEditor
+              value={row.detail}
+              onChange={(next) => updateRow(target, row.id, { detail: next })}
+              placeholder="Details"
+              minHeight={64}
+              className="text-xs leading-5"
+            />
+          </div>
         </div>
       ))}
     </div>
@@ -242,12 +227,11 @@ function FlowComposerContent({
             autoFocus
             className="w-full border-b border-white/10 bg-transparent pb-2 text-xl font-black tracking-tight text-white outline-none placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-display)]"
           />
-          <textarea
+          <MarkdownEditor
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            rows={3}
+            onChange={setDescription}
             placeholder="What does this flow take care of?"
-            className="w-full resize-y bg-transparent text-sm leading-6 text-white/80 outline-none placeholder:text-white/25"
+            minHeight={90}
           />
         </div>
 

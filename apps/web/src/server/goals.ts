@@ -161,7 +161,7 @@ export const createGoal = createServerFn({ method: 'POST' })
       throw new Error('Goal not found')
     }
 
-    const id = existing ? (data.id as string) : crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
     const completedAt = data.status === 'done' ? (existing?.completedAt ?? now) : null
     const tags = JSON.stringify(data.tags)
 

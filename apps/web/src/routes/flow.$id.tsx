@@ -15,6 +15,7 @@ import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPa
 import { listObjectComments } from '../server/comments'
 import { getPublicFlow, installFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/flow/$id')({
   head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
@@ -122,9 +123,10 @@ function PublicFlowPage() {
           </div>
 
           {flow.description && (
-            <p className="whitespace-pre-wrap break-words text-sm leading-6 text-white">
-              {flow.description}
-            </p>
+            <MarkdownContent
+              content={flow.description}
+              className="break-words text-sm leading-6 text-white"
+            />
           )}
 
           {error && (
@@ -181,9 +183,10 @@ function PublicFlowPage() {
                 >
                   <p className="text-sm font-semibold text-white">{step.title}</p>
                   {step.detail && (
-                    <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-white">
-                      {step.detail}
-                    </p>
+                    <MarkdownContent
+                      content={step.detail}
+                      className="mt-1 break-words font-mono text-xs leading-5 text-white"
+                    />
                   )}
                 </li>
               ))}
@@ -208,9 +211,10 @@ function PublicFlowPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-white">{step.title}</p>
                     {step.detail && (
-                      <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-white">
-                        {step.detail}
-                      </p>
+                      <MarkdownContent
+                        content={step.detail}
+                        className="mt-1 break-words font-mono text-xs leading-5 text-white"
+                      />
                     )}
                   </div>
                 </li>

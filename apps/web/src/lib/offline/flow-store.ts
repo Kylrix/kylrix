@@ -5,6 +5,7 @@ export type LocalFlow = Flow & {
   localOnly?: boolean
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
+  shareChanged?: boolean
   detailSteps?: FlowStep[]
   detailTriggers?: FlowStep[]
 }
@@ -72,6 +73,7 @@ export function buildPendingFlowUpdate(
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: flow.localOnly && flow.pendingAction === 'create' ? 'create' : 'update',
+    shareChanged: patch.isPublic !== undefined ? true : Boolean((flow as LocalFlow).shareChanged),
   }
 }
 

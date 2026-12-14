@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { FileText, Globe, Pin, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
@@ -13,7 +12,7 @@ import {
 import { TagPickerLayer } from '../sidebar/SidebarPickers'
 import type { TagPickerMessage } from '../sidebar/SidebarPickers'
 import { formatRelativeTime } from '../../lib/format'
-import { deleteIdea, getIdea, updateIdea } from '../../server/ideas'
+import { getIdea } from '../../server/ideas'
 import type { Idea } from '../../server/ideas'
 import { readCache } from '../../lib/offline/store'
 import {
@@ -23,11 +22,13 @@ import {
   getLocalIdea,
   saveLocalIdea,
 } from '../../lib/offline/idea-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [idea, setIdea] = useState<IdeaView | null>(null)
   const [title, setTitle] = useState('')
@@ -37,6 +38,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const applyIdea = (next: IdeaView | null) => {
+    setIdea(next)
+    setTitle(next?.title ?? '')
+    setContent(next?.content ?? '')
+  }
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -48,26 +55,31 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      let remote: Idea | null = null
-      try {
-        remote = await getIdea({ data: { id } })
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
+      if (local) {
+        applyIdea(local)
+        setLoading(false)
+      }
+      let remote: Idea | null = null
+      if (!local || !local.localOnly) {
+        try {
+          remote = await getIdea({ data: { id } }).catch(() => null)
+        } catch {
+          remote = null
+        }
+      }
+      if (isCancelled()) return
       let next: IdeaView | null = local ?? remote
       if (!next) {
         const cached = await readCache<Idea>('ideas').catch(() => [])
         next = cached.find((row) => row.id === id) ?? null
       }
       if (isCancelled()) return
-      setIdea(next)
-      setTitle(next?.title ?? '')
-      setContent(next?.content ?? '')
+      if (!local && next) applyIdea(next)
       setLoading(false)
     })()
     return () => {
@@ -84,23 +96,17 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     [api, idea],
   )
 
-  const mutate = async (patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>) => {
+  const mutate = async (
+    patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>,
+  ) => {
     if (!idea || busy) return
     setBusy(true)
     setError(null)
-    const next = { ...idea, ...patch, updatedAt: new Date().toISOString() }
     try {
-      if (!idea.localOnly) {
-        await updateIdea({ data: { id, ...patch } })
-        setIdea(next)
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       const local = buildPendingIdeaUpdate(idea, patch)
       await saveLocalIdea(local)
+      await enqueuePending('idea', idea.id, 'upsert')
+      nudgeSync()
       setIdea(local)
       setSaved(true)
     } finally {
@@ -137,17 +143,14 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!idea || busy) return
     setBusy(true)
     try {
-      try {
-        if (!idea.localOnly && idea.pendingAction !== 'create') {
-          await deleteIdea({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (idea.localOnly && idea.pendingAction === 'create') {
+        await deleteLocalIdea(id).catch(() => {})
+        await cancelPending('idea', id)
+      } else {
         await saveLocalIdea(buildPendingIdeaDelete(idea))
+        await enqueuePending('idea', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalIdea(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -261,16 +264,17 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               maxLength={206}
               className="w-full bg-transparent text-xl font-black tracking-tight text-white placeholder-white/20 outline-none [font-family:var(--font-display)]"
             />
-            <textarea
-              value={content}
-              onChange={(event) => {
-                setContent(event.target.value)
-                setSaved(false)
-              }}
-              placeholder="Write here..."
-              rows={14}
-              className="mt-3 min-h-[300px] w-full resize-y bg-transparent text-sm leading-7 text-white/85 outline-none placeholder-white/25"
-            />
+            <div className="mt-3">
+              <MarkdownEditor
+                value={content}
+                onChange={(next) => {
+                  setContent(next)
+                  setSaved(false)
+                }}
+                placeholder="Write here..."
+                minHeight={300}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">

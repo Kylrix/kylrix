@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Bell,
   BellOff,
@@ -30,13 +29,7 @@ import type {
   TagPickerMessage,
 } from '../sidebar/SidebarPickers'
 import { formatDateLabel } from '../../lib/format'
-import {
-  deleteGoal,
-  getGoal,
-  setGoalPublic,
-  setGoalReminderEnabled,
-  updateGoal,
-} from '../../server/goals'
+import { getGoal } from '../../server/goals'
 import type { Goal, GoalStatus } from '../../server/goals'
 import { readCache } from '../../lib/offline/store'
 import {
@@ -46,6 +39,9 @@ import {
   getLocalGoal,
   saveLocalGoal,
 } from '../../lib/offline/goal-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
   { value: 'todo', label: 'To do', color: 'var(--ob-text-muted)' },
@@ -63,7 +59,6 @@ const PRIORITY_COLORS: Record<string, string> = {
 type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
 export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [goal, setGoal] = useState<GoalView | null>(null)
   const [title, setTitle] = useState('')
@@ -79,6 +74,17 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const applyGoal = (next: GoalView | null) => {
+    setGoal(next)
+    setTitle(next?.title ?? '')
+    setDescription(next?.description ?? '')
+    setStatus(next?.status ?? 'todo')
+    setPriority(next?.priority ?? 'medium')
+    setDueDate(next?.dueDate ?? '')
+    setTags(next?.tags ?? [])
+    setReminderEnabled(next?.reminderEnabled ?? true)
+  }
+
   useEffect(() => {
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
@@ -89,31 +95,31 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      let remote: Goal | null = null
-      try {
-        remote = await getGoal({ data: { id } })
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
+      if (local) {
+        applyGoal(local)
+        setLoading(false)
+      }
+      let remote: Goal | null = null
+      if (!local || !local.localOnly) {
+        try {
+          remote = await getGoal({ data: { id } }).catch(() => null)
+        } catch {
+          remote = null
+        }
+      }
+      if (isCancelled()) return
       let next: GoalView | null = local ?? remote
       if (!next) {
         const cached = await readCache<Goal>('goals').catch(() => [])
         next = cached.find((row) => row.id === id) ?? null
       }
       if (isCancelled()) return
-      setGoal(next)
-      setTitle(next?.title ?? '')
-      setDescription(next?.description ?? '')
-      setStatus(next?.status ?? 'todo')
-      setPriority(next?.priority ?? 'medium')
-      setDueDate(next?.dueDate ?? '')
-      setTags(next?.tags ?? [])
-      setReminderEnabled(next?.reminderEnabled ?? true)
+      if (!local && next) applyGoal(next)
       setLoading(false)
     })()
     return () => {
@@ -137,12 +143,19 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   )
 
   const patchLocal = async (
-    patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic'>>,
+    patch: Partial<
+      Pick<
+        Goal,
+        'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'reminderEnabled'
+      >
+    >,
     shareChanged = false,
   ) => {
     if (!goal) return
     const local = buildPendingGoalUpdate(goal, patch, shareChanged)
     await saveLocalGoal(local)
+    await enqueuePending('goal', goal.id, 'upsert')
+    nudgeSync()
     setGoal(local)
     setSaved(true)
   }
@@ -158,15 +171,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       : null
     const patch = { title, description, status, priority, dueDate: due, tags }
     try {
-      if (!goal.localOnly) {
-        await updateGoal({ data: { id, ...patch } })
-        setGoal({ ...goal, ...patch })
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal(patch, Boolean(goal.shareChanged))
     } finally {
       setBusy(false)
@@ -178,14 +182,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setBusy(true)
     const next = !goal.isPublic
     try {
-      if (!goal.localOnly) {
-        const result = await setGoalPublic({ data: { id, isPublic: next } })
-        setGoal({ ...goal, isPublic: result.isPublic })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ isPublic: next }, true)
     } finally {
       setBusy(false)
@@ -193,14 +189,12 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const toggleReminder = async () => {
-    if (busy) return
+    if (!goal || busy) return
     setBusy(true)
     try {
-      const result = await setGoalReminderEnabled({ data: { id, enabled: !reminderEnabled } })
-      setReminderEnabled(result.reminderEnabled)
-      await router.invalidate()
-    } catch {
-      setReminderEnabled((value) => !value)
+      const next = !reminderEnabled
+      setReminderEnabled(next)
+      await patchLocal({ reminderEnabled: next }, Boolean(goal.shareChanged))
     } finally {
       setBusy(false)
     }
@@ -210,17 +204,14 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!goal || busy) return
     setBusy(true)
     try {
-      try {
-        if (!goal.localOnly && goal.pendingAction !== 'create') {
-          await deleteGoal({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (goal.localOnly && goal.pendingAction === 'create') {
+        await deleteLocalGoal(id).catch(() => {})
+        await cancelPending('goal', id)
+      } else {
         await saveLocalGoal(buildPendingGoalDelete(goal))
+        await enqueuePending('goal', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalGoal(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -362,16 +353,15 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
           <div className="flex flex-col gap-1">
             <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-            <div className="rounded-2xl border border-white/10 bg-[#100F0E] transition-colors focus-within:border-[#A855F7]/40">
-              <textarea
+            <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+              <MarkdownEditor
                 value={description}
-                onChange={(event) => {
-                  setDescription(event.target.value)
+                onChange={(next) => {
+                  setDescription(next)
                   setSaved(false)
                 }}
                 placeholder="What does done look like?"
-                rows={6}
-                className="min-h-[140px] w-full resize-y rounded-2xl border-0 bg-transparent p-3.5 text-sm leading-relaxed text-white/85 placeholder-white/25 outline-none"
+                minHeight={140}
               />
             </div>
           </div>

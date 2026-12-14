@@ -5,6 +5,7 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, isCiphertext } from '../lib/format'
 import { getPublicAgentMessage } from '../server/agents'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/chat/$id')({
   head: () => ({ meta: [{ title: 'Shared message · Kylrix' }] }),
@@ -70,11 +71,11 @@ function PublicAgentMessagePage() {
                       assistant{payload.message.author ? ` · ${payload.message.author}` : ''}
                     </p>
                   )}
-                  <p className="whitespace-pre-wrap break-words">
-                    {isCiphertext(payload.message.content)
-                      ? 'Encrypted message'
-                      : payload.message.content}
-                  </p>
+                  {isCiphertext(payload.message.content) ? (
+                    <p className="break-words">Encrypted message</p>
+                  ) : (
+                    <MarkdownContent content={payload.message.content} className="break-words" />
+                  )}
                 </div>
               </div>
 

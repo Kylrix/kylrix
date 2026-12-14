@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { Check, FileText, Plus, RotateCcw, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  SIDEBAR_TEXTAREA,
   SidebarFrame,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { TagPickerLayer } from '../sidebar/SidebarPickers'
 import type { TagPickerMessage } from '../sidebar/SidebarPickers'
-import { createIdea } from '../../server/ideas'
 import type { Idea } from '../../server/ideas'
 import { buildLocalIdea, saveLocalIdea } from '../../lib/offline/idea-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 function IdeaComposerContent({
   api,
@@ -25,7 +25,6 @@ function IdeaComposerContent({
   signedIn: boolean
   onLocalSaved?: (idea: Idea) => void
 }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -85,28 +84,15 @@ function IdeaComposerContent({
     setError(null)
     setBusy(true)
     try {
-      if (!signedIn) {
-        const idea = {
-          ...buildLocalIdea({ title, content, workspaceId }),
-          tags,
-          isPublic,
-        }
-        await saveLocalIdea(idea)
-        onLocalSaved?.(idea)
-      } else {
-        try {
-          await createIdea({ data: { title, content, tags, isPublic, workspaceId } })
-          await router.invalidate()
-        } catch {
-          const idea = {
-            ...buildLocalIdea({ title, content, workspaceId }),
-            tags,
-            isPublic,
-          }
-          await saveLocalIdea(idea)
-          onLocalSaved?.(idea)
-        }
+      const idea = {
+        ...buildLocalIdea({ title, content, workspaceId }),
+        tags,
+        isPublic,
       }
+      await saveLocalIdea(idea)
+      await enqueuePending('idea', idea.id, 'upsert')
+      nudgeSync()
+      onLocalSaved?.(idea)
       clearAll()
       api.close()
     } catch (caught) {
@@ -167,14 +153,13 @@ function IdeaComposerContent({
         </div>
 
         <div className="flex flex-col gap-1">
-          <SidebarLabel>Note</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[#100F0E] transition-colors focus-within:border-[#EC4899]/40">
-            <textarea
+          <SidebarLabel>Content</SidebarLabel>
+          <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#EC4899]/40">
+            <MarkdownEditor
               value={content}
-              onChange={(event) => setContent(event.target.value)}
+              onChange={setContent}
               placeholder="Write it down before it disappears..."
-              rows={9}
-              className={`${SIDEBAR_TEXTAREA} min-h-[220px] border-0 bg-transparent`}
+              minHeight={220}
             />
           </div>
         </div>

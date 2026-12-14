@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
 import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -21,24 +21,21 @@ import {
   unwrapDekBase64,
 } from '../lib/vault-crypto'
 import { generateTotp, secondsRemaining } from '../lib/totp'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import {
+  buildPendingTotpDelete,
+  buildPendingTotpUpdate,
   deleteLocalTotpItem,
-  listLocalTotpItems,
   saveLocalTotpItem,
 } from '../lib/offline/totp-store'
 import type { LocalTotpItem } from '../lib/offline/totp-store'
 import { getCurrentSession } from '../server/session'
 import type { TotpSecretRow, VaultKeychainEntry } from '../server/vault'
-import {
-  createTotpSecret,
-  deleteTotpSecret,
-  getTotpSecrets,
-  getVaultKeychain,
-  setTotpSecretPublic,
-  updateTotpSecret,
-} from '../server/vault'
+import { getTotpSecrets, getVaultKeychain } from '../server/vault'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 
 export const Route = createFileRoute('/_app/totp')({
   head: () => ({ meta: [{ title: 'One-time passwords · Kylrix' }] }),
@@ -317,40 +314,14 @@ function TotpCard({
 function TotpPage() {
   const { signedIn, keychain, items, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
-  const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { mek, setMek } = useVaultSession()
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
   const [creating, setCreating] = useState(false)
-  const [cachedKeychain, setCachedKeychain] = useState<VaultKeychainEntry[]>([])
-  const [cachedItems, setCachedItems] = useState<TotpSecretRow[]>([])
-  const [localItems, setLocalItems] = useState<LocalTotpItem[]>([])
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
-
-  const refreshLocal = async () => {
-    setLocalItems(await listLocalTotpItems())
-  }
-
-  useEffect(() => {
-    const state = { cancelled: false }
-    void listLocalTotpItems().then((rows) => {
-      if (!state.cancelled) setLocalItems(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const handler = () => {
-      void listLocalTotpItems().then(setLocalItems)
-      void router.invalidate()
-    }
-    window.addEventListener('kylrix:totp-changed', handler)
-    return () => window.removeEventListener('kylrix:totp-changed', handler)
-  }, [router])
+  const cachedKeychain = useCachedRows<VaultKeychainEntry>('vault:keychain')
+  const cachedItems = useCachedRows<TotpSecretRow>('vault:totp')
+  const { rows: localItems } = useLocalRows<LocalTotpItem>('totp')
 
   useEffect(() => {
     if (offline || !signedIn) return
@@ -358,84 +329,9 @@ function TotpPage() {
     void writeCache('vault:totp', items)
   }, [offline, signedIn, keychain, items])
 
-  useEffect(() => {
-    if (!offline) return
-    const state = { cancelled: false }
-    void Promise.all([
-      readCache<VaultKeychainEntry>('vault:keychain'),
-      readCache<TotpSecretRow>('vault:totp'),
-    ]).then(([cachedChain, cachedRows]) => {
-      if (state.cancelled) return
-      setCachedKeychain(cachedChain)
-      setCachedItems(cachedRows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline])
-
-  useEffect(() => {
-    if (offline || localItems.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const item of localItems) {
-          if (item.pendingKind === 'delete') {
-            await deleteTotpSecret({ data: { id: item.id } })
-          } else if (item.pendingKind === 'update') {
-            await updateTotpSecret({
-              data: {
-                id: item.id,
-                account: item.pendingAccount ?? 'Authenticator',
-                encryptedSecret: item.encryptedSecret,
-                metadata: item.pendingMetadata ?? null,
-              },
-            })
-          } else {
-            await createTotpSecret({
-              data: {
-                account: item.pendingAccount ?? 'Authenticator',
-                encryptedSecret: item.encryptedSecret,
-                metadata: item.pendingMetadata ?? null,
-              },
-            })
-          }
-          await deleteLocalTotpItem(item.id)
-          pushed.push(item.id)
-        }
-        setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalItems((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [offline, localItems, router, onlineTick])
-
   const allItems = useMemo<TotpView[]>(() => {
-    const source = offline ? cachedItems : items
-    const localById = new Map(localItems.map((row) => [row.id, row]))
-    const deletedIds = new Set(
-      localItems.filter((row) => row.pendingKind === 'delete').map((row) => row.id),
-    )
-    const seen = new Set<string>()
-    const merged: TotpView[] = []
-    for (const item of source) {
-      if (deletedIds.has(item.id)) continue
-      seen.add(item.id)
-      merged.push(localById.get(item.id) ?? item)
-    }
-    for (const item of localItems) {
-      if (seen.has(item.id) || item.pendingKind === 'delete') continue
-      seen.add(item.id)
-      merged.push(item)
-    }
-    return merged
-  }, [offline, cachedItems, items, localItems])
+    return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems) as TotpView[]
+  }, [cachedItems, items, localItems])
 
   useEffect(() => {
     if (!mek) {
@@ -476,43 +372,34 @@ function TotpPage() {
 
   const removeItem = async (id: string) => {
     const row = allItems.find((item) => item.id === id)
-    if (row?.pendingKind === 'create') {
+    if (!row) return
+    if (row.localOnly && row.pendingKind === 'create') {
       await deleteLocalTotpItem(id)
-      await refreshLocal()
-      return
-    }
-    try {
-      if (offline) throw new Error('offline')
-      await deleteTotpSecret({ data: { id } })
-      await router.invalidate()
-    } catch {
-      if (!row) return
-      await saveLocalTotpItem({ ...row, localOnly: true, pendingKind: 'delete' })
-      await refreshLocal()
+      await cancelPending('totp', id)
+    } else {
+      await saveLocalTotpItem(buildPendingTotpDelete(row))
+      await enqueuePending('totp', id, 'delete')
+      nudgeSync()
     }
   }
 
   const chain = offline ? cachedKeychain : keychain
-  const refreshAfterSave = async () => {
-    await refreshLocal()
-    if (!offline) await router.invalidate()
-  }
 
   const toggleShare = async (item: TotpView): Promise<boolean> => {
     if (!mek) throw new Error('Unlock your vault first')
-    if (item.localOnly) throw new Error('Sync this authenticator first')
-    if (offline) throw new Error('Connect to change sharing')
     const next = !item.isPublic
-    await setTotpSecretPublic({ data: { id: item.id, isPublic: next } })
+    const pending = buildPendingTotpUpdate(item, { isPublic: next, shareChanged: true })
+    await saveLocalTotpItem(pending)
+    await enqueuePending('totp', item.id, 'upsert')
+    nudgeSync()
     let copied = false
     if (next) {
-      const dek = await unwrapDekBase64({ dek: item.dek }, mek)
+      const dek = await unwrapDekBase64({ dek: pending.dek }, mek)
       if (!dek) throw new Error('This authenticator has no unlock key yet')
       const url = `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`
       await navigator.clipboard.writeText(url)
       copied = true
     }
-    await refreshAfterSave()
     return copied
   }
 
@@ -607,7 +494,6 @@ function TotpPage() {
                 open={creating}
                 onClose={() => setCreating(false)}
                 offline={offline}
-                onSaved={() => void refreshAfterSave()}
               />
             </>
           )}

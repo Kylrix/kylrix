@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Bot,
   Check,
@@ -13,6 +12,8 @@ import {
   Waypoints,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownContent } from '../markdown/MarkdownContent'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   SidebarCard,
   SidebarDoneButton,
@@ -24,14 +25,9 @@ import {
 import { formatRelativeTime } from '../../lib/format'
 import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../../server/agents'
 import {
-  addAgentCheckpoint,
-  deleteAgentSession,
   getAgentSession,
   getAgentSessionHandoff,
   listAgentMessages,
-  postAgentMessage,
-  setAgentSessionPublic,
-  updateAgentSession,
 } from '../../server/agents'
 import {
   buildLocalAgentCheckpoint,
@@ -46,6 +42,8 @@ import {
   saveLocalAgentMessage,
   saveLocalAgentSession,
 } from '../../lib/offline/agent-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 import type {
   LocalAgentCheckpoint,
   LocalAgentMessage,
@@ -57,7 +55,6 @@ const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
 type AgentView = AgentSession & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const [session, setSession] = useState<AgentView | null>(null)
   const [messages, setMessages] = useState<AgentMessage[]>([])
   const [handoff, setHandoff] = useState<NonNullable<AgentSessionHandoff> | null>(null)
@@ -79,6 +76,11 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [error, setError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
+  const applySession = (next: AgentView | null, markLocal: boolean) => {
+    setSession(next ? (markLocal ? { ...next, localOnly: true } : next) : next)
+    setTitle(next?.title ?? '')
+  }
+
   useEffect(() => {
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
@@ -88,58 +90,68 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         listLocalAgentMessages(id).catch(() => []),
         listLocalAgentCheckpoints(id).catch(() => []),
       ])
-      let remote: AgentSession | null = null
-      let remoteMessages: AgentMessage[] = []
-      let remoteHandoff: NonNullable<AgentSessionHandoff> | null = null
-      try {
-        ;[remote, remoteMessages, remoteHandoff] = await Promise.all([
-          getAgentSession({ data: { id } }),
-          listAgentMessages({ data: { sessionId: id } }),
-          getAgentSessionHandoff({ data: { id } }),
-        ])
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
-      let next: AgentView | null = null
       if (local) {
-        next = {
-          ...(remote ?? {
-            id: local.id,
-            title: local.title,
-            harness: local.harness,
-            status: local.status,
-            isPinned: local.isPinned,
-            isPublic: local.isPublic,
-            workspaceId: local.workspaceId,
-            createdAt: local.createdAt,
-            updatedAt: local.updatedAt,
-          }),
-          ...local,
-          localOnly: true,
+        applySession(local, true)
+        setLoading(false)
+      }
+      setPendingMessages(localMessages)
+      setPendingCheckpoints(localCheckpoints)
+      let remote: AgentSession | null = null
+      let remoteMessages: AgentMessage[] = []
+      let remoteHandoff: NonNullable<AgentSessionHandoff> | null = null
+      try {
+        ;[remote, remoteMessages, remoteHandoff] = await Promise.all([
+          !local || !local.localOnly
+            ? getAgentSession({ data: { id } }).catch(() => null)
+            : Promise.resolve(null),
+          listAgentMessages({ data: { sessionId: id } }).catch(() => []),
+          getAgentSessionHandoff({ data: { id } }).catch(() => null),
+        ])
+      } catch {
+        remote = null
+      }
+      if (isCancelled()) return
+      if (local) {
+        if (remote && !local.pendingAction && !local.pendingDelete) {
+          const localRow = local
+          if ((remote.updatedAt ?? '') > (localRow.updatedAt ?? '')) applySession(remote, false)
         }
       } else if (remote) {
-        next = remote
+        applySession(remote, false)
       } else {
         const cached = await readCache<AgentSession>(`agent:session:${id}`).catch(() => [])
         const hit = cached.find((row) => row.id === id) ?? null
-        if (hit) next = hit
+        if (!isCancelled()) applySession(hit, false)
       }
-      if (isCancelled()) return
-      setSession(next)
-      setTitle(next?.title ?? '')
       setMessages(remoteMessages)
       setHandoff(remoteHandoff)
-      setPendingMessages(localMessages)
-      setPendingCheckpoints(localCheckpoints)
       setLoading(false)
     })()
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'agent' || detail.id !== id) return
+      void Promise.all([
+        listLocalAgentMessages(id).catch(() => []),
+        listLocalAgentCheckpoints(id).catch(() => []),
+        listAgentMessages({ data: { sessionId: id } }).catch(() => []),
+        getAgentSessionHandoff({ data: { id } }).catch(() => null),
+      ]).then(([localMessages, localCheckpoints, remoteMessages, remoteHandoff]) => {
+        if (state.cancelled) return
+        setPendingMessages(localMessages)
+        setPendingCheckpoints(localCheckpoints)
+        setMessages(remoteMessages)
+        setHandoff(remoteHandoff)
+      })
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
     return () => {
       state.cancelled = true
+      window.removeEventListener('kylrix-local-synced', onSynced)
     }
   }, [id])
 
@@ -153,9 +165,12 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
   ) => {
     if (!session) return
-    const next = { ...session, ...patch, localOnly: true }
-    await saveLocalAgentSession(buildPendingAgentUpdate(session, patch))
-    setSession(next)
+    const pending = buildPendingAgentUpdate(session, patch)
+    await saveLocalAgentSession(pending)
+    await enqueuePending('agent', session.id, 'upsert')
+    nudgeSync()
+    setSession({ ...pending, localOnly: true })
+    if (patch.title !== undefined) setTitle(pending.title)
   }
 
   const persistPatch = async (
@@ -164,25 +179,6 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     if (!session || busy) return
     setBusy(true)
     try {
-      if (!session.localOnly) {
-        if (patch.title !== undefined || patch.isPinned !== undefined) {
-          await updateAgentSession({
-            data: {
-              id,
-              title: patch.title,
-              isPinned: patch.isPinned,
-            },
-          })
-        }
-        if (patch.isPublic !== undefined) {
-          await setAgentSessionPublic({ data: { id, isPublic: patch.isPublic } })
-        }
-        setSession({ ...session, ...patch })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchSession(patch)
     } finally {
       setBusy(false)
@@ -199,17 +195,14 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     if (!session || busy) return
     setBusy(true)
     try {
-      try {
-        if (!session.localOnly && session.pendingAction !== 'create') {
-          await deleteAgentSession({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (session.localOnly && session.pendingAction === 'create') {
+        await deleteLocalAgentSession(id).catch(() => {})
+        await cancelPending('agent', id)
+      } else {
         await saveLocalAgentSession(buildPendingAgentDelete(session))
+        await enqueuePending('agent', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalAgentSession(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -222,21 +215,11 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setSending(true)
     setError(null)
     try {
-      if (session && !session.localOnly) {
-        try {
-          await postAgentMessage({ data: { sessionId: id, content } })
-          setDraft('')
-          setMessages(await listAgentMessages({ data: { sessionId: id } }))
-          await router.invalidate()
-          return
-        } catch {
-          // queue locally below
-        }
-      }
       const queued = buildLocalAgentMessage(id, content)
       await saveLocalAgentMessage(queued)
       setPendingMessages((rows) => [...rows, queued])
       setDraft('')
+      nudgeSync()
     } finally {
       setSending(false)
     }
@@ -247,26 +230,6 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setSavingCheckpoint(true)
     setError(null)
     try {
-      if (session && !session.localOnly) {
-        try {
-          await addAgentCheckpoint({
-            data: {
-              id,
-              summary: checkpointSummary,
-              next: checkpointNext || undefined,
-              kind: checkpointKind,
-            },
-          })
-          setCheckpointSummary('')
-          setCheckpointNext('')
-          setCheckpointKind('progress')
-          setAddingCheckpoint(false)
-          setHandoff(await getAgentSessionHandoff({ data: { id } }))
-          return
-        } catch {
-          // queue locally below
-        }
-      }
       const queued = buildLocalAgentCheckpoint(id, {
         summary: checkpointSummary,
         next: checkpointNext || undefined,
@@ -278,6 +241,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       setCheckpointNext('')
       setCheckpointKind('progress')
       setAddingCheckpoint(false)
+      nudgeSync()
     } finally {
       setSavingCheckpoint(false)
     }
@@ -380,19 +344,21 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       footer={
         session ? (
           <div className="flex items-end gap-2">
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault()
-                  void send()
-                }
-              }}
-              rows={2}
-              placeholder="Send a message to this session..."
-              className={`${SIDEBAR_INPUT} min-h-[44px] flex-1 resize-none`}
-            />
+            <div className="min-w-0 flex-1">
+              <MarkdownEditor
+                value={draft}
+                onChange={setDraft}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    void send()
+                  }
+                }}
+                placeholder="Send a message to this session..."
+                minHeight={44}
+                className="text-sm"
+              />
+            </div>
             <SidebarDoneButton
               onClick={() => void send()}
               disabled={!draft.trim()}
@@ -474,15 +440,11 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                     <p className="font-mono text-[10px] tracking-widest text-white/35 uppercase">
                       Start here
                     </p>
-                    <p className="mt-0.5 text-sm break-words whitespace-pre-wrap text-white/80">
-                      {handoff.brief.next}
-                    </p>
+                    <MarkdownContent content={handoff.brief.next} className="mt-0.5 text-sm" />
                   </div>
                 )}
                 {handoff?.brief?.summary && (
-                  <p className="mb-2 text-xs leading-5 break-words whitespace-pre-wrap text-white/50">
-                    {handoff.brief.summary}
-                  </p>
+                  <MarkdownContent content={handoff.brief.summary} className="mb-2 text-xs" />
                 )}
                 {handoff?.brief && (handoff.brief.blockers.length || handoff.brief.open.length) ? (
                   <div className="mb-2 flex flex-col gap-1">
@@ -507,10 +469,10 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           {row.label}
                           {row.pending ? ' · waiting to sync' : ''}
                         </p>
-                        <p className="mt-0.5 text-xs break-words whitespace-pre-wrap text-white/75">
-                          {row.title ? `${row.title}: ` : ''}
-                          {row.summary}
-                        </p>
+                        <MarkdownContent
+                          content={row.title ? `**${row.title}:** ${row.summary}` : row.summary}
+                          className="mt-0.5 text-xs"
+                        />
                       </li>
                     ))}
                   </ul>
@@ -552,14 +514,14 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                         </button>
                       ))}
                     </div>
-                    <textarea
-                      value={checkpointSummary}
-                      onChange={(event) => setCheckpointSummary(event.target.value)}
-                      rows={2}
-                      maxLength={8000}
-                      placeholder="What changed since the last checkpoint?"
-                      className={`${SIDEBAR_INPUT} resize-y text-xs`}
-                    />
+                    <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/40">
+                      <MarkdownEditor
+                        value={checkpointSummary}
+                        onChange={setCheckpointSummary}
+                        placeholder="What changed since the last checkpoint?"
+                        minHeight={64}
+                      />
+                    </div>
                     <input
                       value={checkpointNext}
                       onChange={(event) => setCheckpointNext(event.target.value)}
@@ -622,9 +584,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           {formatRelativeTime(message.createdAt)}
                         </span>
                       </div>
-                      <p className="text-sm leading-6 break-words whitespace-pre-wrap text-white/80">
-                        {message.content}
-                      </p>
+                      <MarkdownContent content={message.content} className="text-sm" />
                     </div>
                   )
                 })}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Check,
   Copy,
@@ -14,6 +13,8 @@ import {
   Zap,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { MarkdownContent } from '../markdown/MarkdownContent'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   SidebarCard,
   SidebarDoneButton,
@@ -24,13 +25,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { formatRelativeTime } from '../../lib/format'
 import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
-import {
-  deleteFlow,
-  getFlow,
-  runFlowNow,
-  setFlowPublic,
-  updateFlow,
-} from '../../server/flows'
+import { getFlow, runFlowNow } from '../../server/flows'
 import { readCache } from '../../lib/offline/store'
 import {
   buildPendingFlowDelete,
@@ -40,6 +35,8 @@ import {
   saveLocalFlow,
 } from '../../lib/offline/flow-store'
 import type { LocalFlow } from '../../lib/offline/flow-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 type FlowView = FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 type DraftStep = { id: string; title: string; detail: string }
@@ -59,7 +56,6 @@ function plainFrom(steps: DraftStep[]): FlowStep[] {
 }
 
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const [flow, setFlow] = useState<FlowView | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -84,20 +80,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         local = null
       }
-      let remote: FlowDetail | null = null
-      try {
-        remote = await getFlow({ data: { id } })
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
-      let next: FlowView | null = null
       if (local) {
-        const base: FlowDetail = remote ?? {
+        const base: FlowDetail = {
           id: local.id,
           workflowId: local.workflowId,
           name: local.name,
@@ -114,24 +103,34 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           triggers: local.detailTriggers ?? [],
           isOwner: true,
         }
-        next = {
+        setFlow({
           ...base,
           ...local,
           steps: local.detailSteps ?? base.steps,
           triggers: local.detailTriggers ?? base.triggers,
           localOnly: true,
+        })
+        setLoading(false)
+      }
+      let remote: FlowDetail | null = null
+      if (!local || !local.localOnly) {
+        try {
+          remote = await getFlow({ data: { id } }).catch(() => null)
+        } catch {
+          remote = null
         }
-      } else if (remote) {
-        next = remote
-      } else {
-        const cached = await readCache<Flow>('flows').catch(() => [])
-        const hit = cached.find((row) => row.id === id)
-        next = hit
-          ? { ...hit, steps: [], triggers: [], isOwner: false }
-          : null
       }
       if (isCancelled()) return
-      setFlow(next)
+      if (!local) {
+        let next: FlowView | null = remote
+        if (!next) {
+          const cached = await readCache<Flow>('flows').catch(() => [])
+          const hit = cached.find((row) => row.id === id)
+          next = hit ? { ...hit, steps: [], triggers: [], isOwner: false } : null
+        }
+        if (isCancelled()) return
+        setFlow(next)
+      }
       setLoading(false)
     })()
     return () => {
@@ -159,6 +158,8 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!flow) return
     const local = buildPendingFlowUpdate(flow, patch)
     await saveLocalFlow(local)
+    await enqueuePending('flow', flow.id, 'upsert')
+    nudgeSync()
     setFlow({
       ...flow,
       ...patch,
@@ -179,33 +180,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setBusy(true)
     setError(null)
     try {
-      if (!flow.localOnly) {
-        await updateFlow({
-          data: {
-            id,
-            name: name.trim(),
-            description,
-            steps: nextSteps,
-            triggers: nextTriggers,
-          },
-        })
-        setFlow({
-          ...flow,
-          name: name.trim(),
-          description,
-          steps: nextSteps,
-          triggers: nextTriggers,
-          stepCount: nextSteps.length,
-          triggerCount: nextTriggers.length,
-          updatedAt: new Date().toISOString(),
-        })
-        setEditing(false)
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({
         name: name.trim(),
         description,
@@ -223,14 +197,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const next = !flow.isPublic
     setBusy(true)
     try {
-      if (!flow.localOnly) {
-        await setFlowPublic({ data: { id, isPublic: next } })
-        setFlow({ ...flow, isPublic: next })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ isPublic: next })
     } finally {
       setBusy(false)
@@ -257,7 +223,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     try {
       const result = await runFlowNow({ data: { id } })
       setRunMessage(result.ran ? 'Flow ran successfully.' : result.reason || 'Flow did not run.')
-      await router.invalidate()
     } catch (err) {
       setRunMessage(err instanceof Error ? err.message : 'Could not run this flow.')
     } finally {
@@ -269,17 +234,14 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!flow || busy) return
     setBusy(true)
     try {
-      try {
-        if (!flow.localOnly && flow.pendingAction !== 'create') {
-          await deleteFlow({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (flow.localOnly && flow.pendingAction === 'create') {
+        await deleteLocalFlow(id).catch(() => {})
+        await cancelPending('flow', id)
+      } else {
         await saveLocalFlow(buildPendingFlowDelete(flow))
+        await enqueuePending('flow', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalFlow(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -344,13 +306,15 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <X size={14} />
               </button>
             </div>
-            <textarea
-              value={row.detail}
-              onChange={(event) => updateRow(target, row.id, { detail: event.target.value })}
-              rows={2}
-              placeholder="Details"
-              className={`${SIDEBAR_INPUT} ml-8 resize-y text-xs leading-5`}
-            />
+            <div className="ml-8">
+              <MarkdownEditor
+                value={row.detail}
+                onChange={(next) => updateRow(target, row.id, { detail: next })}
+                placeholder="Details"
+                minHeight={64}
+                className="text-xs leading-5"
+              />
+            </div>
           </div>
         ))
       )}
@@ -472,13 +436,14 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={SIDEBAR_INPUT}
             />
             <SidebarLabel>Description</SidebarLabel>
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={3}
-              placeholder="What does this flow take care of?"
-              className={`${SIDEBAR_INPUT} resize-y leading-6`}
-            />
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#A855F7]/40">
+              <MarkdownEditor
+                value={description}
+                onChange={setDescription}
+                placeholder="What does this flow take care of?"
+                minHeight={90}
+              />
+            </div>
           </SidebarCard>
 
           <SidebarCard className="flex flex-col gap-2">
@@ -533,7 +498,10 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
 
           {flow.description ? (
-            <p className="text-sm leading-6 text-white/60">{flow.description}</p>
+            <MarkdownContent
+              content={flow.description}
+              className="text-sm leading-6 text-white/60"
+            />
           ) : null}
 
           {runMessage && (

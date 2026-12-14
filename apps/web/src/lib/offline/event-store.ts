@@ -6,6 +6,7 @@ export type LocalEvent = EventItem & {
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
   shareChanged?: boolean
+  reminderChanged?: boolean
 }
 
 const store = createLocalStore<LocalEvent>('events')
@@ -45,6 +46,8 @@ export function buildLocalEvent(input: {
   meetingUrl?: string
   startTime: string
   endTime: string
+  isAllDay?: boolean
+  isPublic?: boolean
   workspaceId?: string | null
 }): LocalEvent {
   return {
@@ -55,8 +58,8 @@ export function buildLocalEvent(input: {
     endTime: input.endTime,
     location: input.location?.trim() || null,
     meetingUrl: input.meetingUrl?.trim() || null,
-    isAllDay: false,
-    isPublic: false,
+    isAllDay: input.isAllDay ?? false,
+    isPublic: input.isPublic ?? false,
     workspaceId: input.workspaceId ?? null,
     status: null,
     reminderEnabled: true,
@@ -72,23 +75,38 @@ export function buildPendingEventUpdate(
   patch: Partial<
     Pick<
       EventItem,
-      'title' | 'description' | 'startTime' | 'endTime' | 'location' | 'meetingUrl' | 'isAllDay' | 'isPublic'
+      | 'title'
+      | 'description'
+      | 'startTime'
+      | 'endTime'
+      | 'location'
+      | 'meetingUrl'
+      | 'isAllDay'
+      | 'isPublic'
+      | 'reminderEnabled'
     >
   >,
   shareChanged = false,
 ): LocalEvent {
+  const reminderChanged =
+    patch.reminderEnabled !== undefined
+      ? patch.reminderEnabled !== event.reminderEnabled
+      : Boolean((event as LocalEvent).reminderChanged)
   return {
     ...event,
     ...patch,
+    updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: event.localOnly && event.pendingAction === 'create' ? 'create' : 'update',
-    shareChanged,
+    shareChanged: shareChanged || Boolean((event as LocalEvent).shareChanged),
+    reminderChanged: reminderChanged || Boolean((event as LocalEvent).reminderChanged),
   }
 }
 
 export function buildPendingEventDelete(event: EventItem): LocalEvent {
   return {
     ...event,
+    updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,
   }

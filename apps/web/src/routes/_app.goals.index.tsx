@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Check, Plus, Target, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -16,14 +16,16 @@ import {
   buildPendingGoalDelete,
   buildPendingGoalUpdate,
   deleteLocalGoal,
-  listLocalGoals,
   saveLocalGoal,
 } from '../lib/offline/goal-store'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import type { LocalGoal } from '../lib/offline/goal-store'
 import type { Goal, GoalStatus } from '../server/goals'
-import { createGoal, deleteGoal, listGoals, setGoalPublic, updateGoal, updateGoalStatus } from '../server/goals'
+import { listGoals } from '../server/goals'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/goals/')({
@@ -72,15 +74,13 @@ function GoalsPage() {
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { openMenu } = useContextMenu()
-  const [localGoals, setLocalGoals] = useState<LocalGoal[]>([])
-  const [cachedGoals, setCachedGoals] = useState<Goal[]>([])
+  const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
+  const cachedGoals = useCachedRows<Goal>('goals')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -92,110 +92,13 @@ function GoalsPage() {
   }
 
   useEffect(() => {
-    let cancelled = false
-    void listLocalGoals().then((rows) => {
-      if (!cancelled) setLocalGoals(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (signedIn) void writeCache('goals', goals)
   }, [signedIn, goals])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    let cancelled = false
-    void readCache<Goal>('goals').then((rows) => {
-      if (!cancelled) setCachedGoals(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (!signedIn || localGoals.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const goal of localGoals) {
-          if (goal.pendingDelete) {
-            if (goal.pendingAction !== 'create') {
-              await deleteGoal({ data: { id: goal.id } })
-            }
-          } else if (goal.pendingAction === 'update') {
-            await updateGoal({
-              data: {
-                id: goal.id,
-                title: goal.title,
-                description: goal.description,
-                status: goal.status,
-                priority: goal.priority,
-                dueDate: goal.dueDate,
-                tags: goal.tags,
-              },
-            })
-            if (goal.shareChanged) {
-              await setGoalPublic({ data: { id: goal.id, isPublic: goal.isPublic } })
-            }
-          } else {
-            await createGoal({
-              data: {
-                id: goal.id,
-                title: goal.title,
-                description: goal.description,
-                status: goal.status,
-                priority: goal.priority,
-                dueDate: goal.dueDate,
-                tags: goal.tags,
-                workspaceId: goal.workspaceId ?? active?.id ?? null,
-              },
-            })
-            if (goal.shareChanged) {
-              await setGoalPublic({ data: { id: goal.id, isPublic: goal.isPublic } })
-            }
-          }
-          await deleteLocalGoal(goal.id)
-          pushed.push(goal.id)
-        }
-        setLocalGoals((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalGoals((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [signedIn, localGoals, active, router, onlineTick])
-
-  const allGoals = useMemo<GoalView[]>(() => {
-    const localById = new Map(localGoals.map((row) => [row.id, row]))
-    const deletedIds = new Set(localGoals.filter((row) => row.pendingDelete).map((row) => row.id))
-    const seen = new Set<string>()
-    const merged: GoalView[] = []
-    for (const goal of goals) {
-      if (deletedIds.has(goal.id)) continue
-      seen.add(goal.id)
-      merged.push(localById.get(goal.id) ?? goal)
-    }
-    for (const goal of cachedGoals) {
-      if (seen.has(goal.id) || deletedIds.has(goal.id)) continue
-      seen.add(goal.id)
-      merged.push(localById.get(goal.id) ?? { ...goal, cachedOnly: true })
-    }
-    for (const goal of localGoals) {
-      if (seen.has(goal.id) || goal.pendingDelete) continue
-      seen.add(goal.id)
-      merged.push(goal)
-    }
-    return merged
-  }, [goals, cachedGoals, localGoals])
+  const allGoals = useMemo<GoalView[]>(
+    () => mergeLocalRows<Goal>(goals, cachedGoals, localGoals) as GoalView[],
+    [goals, cachedGoals, localGoals],
+  )
 
   const scoped = useMemo(
     () =>
@@ -213,42 +116,14 @@ function GoalsPage() {
   const changeStatus = async (goal: GoalView, status: GoalStatus) => {
     setBusyId(goal.id)
     try {
-      if (goal.localOnly && goal.pendingAction !== 'update') {
-        const updated: LocalGoal = {
-          ...goal,
-          localOnly: true,
-          status,
-          updatedAt: new Date().toISOString(),
-        }
-        await saveLocalGoal(updated)
-        setLocalGoals((rows) => rows.map((row) => (row.id === goal.id ? updated : row)))
-      } else if (goal.localOnly || goal.cachedOnly) {
-        const updated = buildPendingGoalUpdate(goal, { status })
-        await saveLocalGoal(updated)
-        setLocalGoals((rows) =>
-          rows.some((row) => row.id === goal.id)
-            ? rows.map((row) => (row.id === goal.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await updateGoalStatus({ data: { id: goal.id, status } })
-          await router.invalidate()
-        } catch {
-          const updated = buildPendingGoalUpdate(goal, { status })
-          await saveLocalGoal(updated)
-          setLocalGoals((rows) =>
-            rows.some((row) => row.id === goal.id)
-              ? rows.map((row) => (row.id === goal.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildPendingGoalUpdate(goal, { status })
+      await saveLocalGoal(updated)
+      await enqueuePending('goal', goal.id, 'upsert')
+      nudgeSync()
     } finally {
       setBusyId(null)
     }
   }
-
 
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
@@ -273,28 +148,10 @@ function GoalsPage() {
     setShareBusyId(goal.id)
     try {
       const next = !goal.isPublic
-      if (goal.localOnly || goal.cachedOnly) {
-        const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
-        await saveLocalGoal(updated)
-        setLocalGoals((rows) =>
-          rows.some((row) => row.id === goal.id)
-            ? rows.map((row) => (row.id === goal.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await setGoalPublic({ data: { id: goal.id, isPublic: next } })
-          await router.invalidate()
-        } catch {
-          const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
-          await saveLocalGoal(updated)
-          setLocalGoals((rows) =>
-            rows.some((row) => row.id === goal.id)
-              ? rows.map((row) => (row.id === goal.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
+      await saveLocalGoal(updated)
+      await enqueuePending('goal', goal.id, 'upsert')
+      nudgeSync()
       if (next) await copyGoalLink(goal)
     } finally {
       setShareBusyId(null)
@@ -325,22 +182,14 @@ function GoalsPage() {
   const remove = async (goal: GoalView) => {
     setBusyId(goal.id)
     try {
-      if (goal.localOnly && goal.pendingAction !== 'update') {
+      if (!goal.cachedOnly && goal.localOnly && goal.pendingAction === 'create') {
         await deleteLocalGoal(goal.id)
-        setLocalGoals((rows) => rows.filter((row) => row.id !== goal.id))
+        await cancelPending('goal', goal.id)
       } else {
-        try {
-          await deleteGoal({ data: { id: goal.id } })
-          await router.invalidate()
-        } catch {
-          const pending = buildPendingGoalDelete(goal)
-          await saveLocalGoal(pending)
-          setLocalGoals((rows) =>
-            rows.some((row) => row.id === goal.id)
-              ? rows.map((row) => (row.id === goal.id ? pending : row))
-              : [pending, ...rows],
-          )
-        }
+        const pending = buildPendingGoalDelete(goal)
+        await saveLocalGoal(pending)
+        await enqueuePending('goal', goal.id, 'delete')
+        nudgeSync()
       }
     } finally {
       setBusyId(null)
@@ -531,7 +380,7 @@ function GoalsPage() {
                             {goal.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                           </span>
                         )}
-                        {goal.cachedOnly && (
+                        {goal.cachedOnly && (offline || !signedIn) && (
                           <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
                             Saved copy
                           </span>
@@ -556,9 +405,6 @@ function GoalsPage() {
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
-        onLocalSaved={(goal) =>
-          setLocalGoals((rows) => [{ ...goal, localOnly: true }, ...rows])
-        }
       />
     </>
   )

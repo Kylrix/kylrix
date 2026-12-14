@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { CalendarDays, Clock, MapPin, Plus, Users, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -19,11 +19,14 @@ import {
   listLocalEvents,
   saveLocalEvent,
 } from '../lib/offline/event-store'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import type { LocalEvent } from '../lib/offline/event-store'
+import { listEvents } from '../server/events'
 import type { EventItem } from '../server/events'
-import { createEvent, deleteEvent, listEvents, setEventPublic, updateEvent } from '../server/events'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/events/')({
@@ -67,13 +70,11 @@ function EventsPage() {
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { openMenu } = useContextMenu()
-  const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
-  const [cachedEvents, setCachedEvents] = useState<EventItem[]>([])
+  const cachedEvents = useCachedRows<EventItem>('events')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
+  const { rows: localEvents } = useLocalRows<LocalEvent>('event')
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -85,112 +86,13 @@ function EventsPage() {
   }
 
   useEffect(() => {
-    let cancelled = false
-    void listLocalEvents().then((rows) => {
-      if (!cancelled) setLocalEvents(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (signedIn) void writeCache('events', events)
   }, [signedIn, events])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    let cancelled = false
-    void readCache<EventItem>('events').then((rows) => {
-      if (!cancelled) setCachedEvents(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (!signedIn || localEvents.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const event of localEvents) {
-          if (event.pendingDelete) {
-            if (event.pendingAction !== 'create') {
-              await deleteEvent({ data: { id: event.id } })
-            }
-          } else if (event.pendingAction === 'update') {
-            await updateEvent({
-              data: {
-                id: event.id,
-                title: event.title,
-                description: event.description,
-                startTime: event.startTime,
-                endTime: event.endTime,
-                location: event.location,
-                meetingUrl: event.meetingUrl,
-                isAllDay: event.isAllDay,
-              },
-            })
-            if (event.shareChanged) {
-              await setEventPublic({ data: { id: event.id, isPublic: event.isPublic } })
-            }
-          } else {
-            await createEvent({
-              data: {
-                id: event.id,
-                title: event.title,
-                description: event.description,
-                location: event.location ?? '',
-                meetingUrl: event.meetingUrl ?? '',
-                startTime: event.startTime,
-                endTime: event.endTime,
-                isAllDay: event.isAllDay,
-                workspaceId: event.workspaceId ?? active?.id ?? null,
-              },
-            })
-            if (event.shareChanged) {
-              await setEventPublic({ data: { id: event.id, isPublic: event.isPublic } })
-            }
-          }
-          await deleteLocalEvent(event.id)
-          pushed.push(event.id)
-        }
-        setLocalEvents((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalEvents((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [signedIn, localEvents, active, router, onlineTick])
-
-  const allEvents = useMemo<EventView[]>(() => {
-    const localById = new Map(localEvents.map((row) => [row.id, row]))
-    const deletedIds = new Set(localEvents.filter((row) => row.pendingDelete).map((row) => row.id))
-    const seen = new Set<string>()
-    const merged: EventView[] = []
-    for (const event of events) {
-      if (deletedIds.has(event.id)) continue
-      seen.add(event.id)
-      merged.push(localById.get(event.id) ?? event)
-    }
-    for (const event of cachedEvents) {
-      if (seen.has(event.id) || deletedIds.has(event.id)) continue
-      seen.add(event.id)
-      merged.push(localById.get(event.id) ?? { ...event, cachedOnly: true })
-    }
-    for (const event of localEvents) {
-      if (seen.has(event.id) || event.pendingDelete) continue
-      seen.add(event.id)
-      merged.push(event)
-    }
-    return merged
-  }, [events, cachedEvents, localEvents])
+  const allEvents = useMemo<EventView[]>(
+    () => mergeLocalRows<EventItem>(events, cachedEvents, localEvents) as EventView[],
+    [events, cachedEvents, localEvents],
+  )
 
   const scoped = useMemo(
     () =>
@@ -224,28 +126,10 @@ function EventsPage() {
     setShareBusyId(event.id)
     try {
       const next = !event.isPublic
-      if (event.localOnly || event.cachedOnly) {
-        const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
-        await saveLocalEvent(updated)
-        setLocalEvents((rows) =>
-          rows.some((row) => row.id === event.id)
-            ? rows.map((row) => (row.id === event.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await setEventPublic({ data: { id: event.id, isPublic: next } })
-          await router.invalidate()
-        } catch {
-          const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
-          await saveLocalEvent(updated)
-          setLocalEvents((rows) =>
-            rows.some((row) => row.id === event.id)
-              ? rows.map((row) => (row.id === event.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
+      await saveLocalEvent(updated)
+      await enqueuePending('event', event.id, 'upsert')
+      nudgeSync()
       if (next) await copyEventLink(event)
     } finally {
       setShareBusyId(null)
@@ -274,25 +158,14 @@ function EventsPage() {
   }
 
   const remove = async (event: EventView) => {
-    try {
-      if (event.localOnly && event.pendingAction !== 'update') {
-        await deleteLocalEvent(event.id)
-        setLocalEvents((rows) => rows.filter((row) => row.id !== event.id))
-      } else {
-        try {
-          await deleteEvent({ data: { id: event.id } })
-          await router.invalidate()
-        } catch {
-          const pending = buildPendingEventDelete(event)
-          await saveLocalEvent(pending)
-          setLocalEvents((rows) =>
-            rows.some((row) => row.id === event.id)
-              ? rows.map((row) => (row.id === event.id ? pending : row))
-              : [pending, ...rows],
-          )
-        }
-      }
-    } finally {
+    if (!event.cachedOnly && event.localOnly && event.pendingAction === 'create') {
+      await deleteLocalEvent(event.id)
+      await cancelPending('event', event.id)
+    } else {
+      const pending = buildPendingEventDelete(event)
+      await saveLocalEvent(pending)
+      await enqueuePending('event', event.id, 'delete')
+      nudgeSync()
     }
   }
 
@@ -456,7 +329,7 @@ function EventsPage() {
                           {event.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                         </span>
                       )}
-                      {event.cachedOnly && (
+                      {event.cachedOnly && (offline || !signedIn) && (
                         <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
                           Saved copy
                         </span>
@@ -480,9 +353,6 @@ function EventsPage() {
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
-        onLocalSaved={(event) =>
-          setLocalEvents((rows) => [{ ...event, localOnly: true }, ...rows])
-        }
       />
     </>
   )

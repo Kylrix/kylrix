@@ -7,6 +7,7 @@ import { formatDateLabel, isCiphertext } from '../lib/format'
 import { getPublicAgentSession } from '../server/agents'
 import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/session/$id')({
   head: () => ({ meta: [{ title: 'Shared chat · Kylrix' }] }),
@@ -98,9 +99,11 @@ function PublicAgentSessionPage() {
                               {message.role}
                             </p>
                           )}
-                          <p className="whitespace-pre-wrap break-words">
-                            {isCiphertext(message.content) ? 'Encrypted message' : message.content}
-                          </p>
+                          {isCiphertext(message.content) ? (
+                            <p className="break-words">Encrypted message</p>
+                          ) : (
+                            <MarkdownContent content={message.content} className="break-words" />
+                          )}
                         </div>
                       </div>
                     )

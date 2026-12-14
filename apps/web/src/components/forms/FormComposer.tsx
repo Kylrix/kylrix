@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { Check, FileSpreadsheet, RotateCcw } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -8,9 +7,11 @@ import {
   SidebarFrame,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
-import { createForm } from '../../server/forms'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { buildLocalForm, saveLocalForm } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 function FormComposerContent({
   api,
@@ -23,7 +24,6 @@ function FormComposerContent({
   signedIn: boolean
   onLocalSaved?: (form: LocalForm) => void
 }) {
-  const router = useRouter()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [questions, setQuestions] = useState('')
@@ -48,20 +48,11 @@ function FormComposerContent({
     setError(null)
     setBusy(true)
     try {
-      if (!signedIn) {
-        const saved = buildLocalForm({ title, description, fields, workspaceId })
-        await saveLocalForm(saved)
-        onLocalSaved?.(saved)
-      } else {
-        try {
-          await createForm({ data: { title, description, fields, workspaceId } })
-          await router.invalidate()
-        } catch {
-          const saved = buildLocalForm({ title, description, fields, workspaceId })
-          await saveLocalForm(saved)
-          onLocalSaved?.(saved)
-        }
-      }
+      const saved = buildLocalForm({ title, description, fields, workspaceId })
+      await saveLocalForm(saved)
+      await enqueuePending('form', saved.id, 'upsert')
+      nudgeSync()
+      onLocalSaved?.(saved)
       clearAll()
       api.close()
     } catch (caught) {
@@ -121,13 +112,14 @@ function FormComposerContent({
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description</SidebarLabel>
-          <textarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="A short description people see before they start"
-            rows={3}
-            className={SIDEBAR_TEXTAREA}
-          />
+          <div className="rounded-xl border border-white/10 bg-[#100F0E] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
+            <MarkdownEditor
+              value={description}
+              onChange={setDescription}
+              placeholder="A short description people see before they start"
+              minHeight={100}
+            />
+          </div>
         </div>
 
         <div className="flex flex-col gap-1">

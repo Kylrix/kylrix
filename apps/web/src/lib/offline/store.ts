@@ -1,7 +1,7 @@
 export type LocalRecord = { id: string }
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 5
+const DB_VERSION = 6
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
@@ -14,9 +14,46 @@ const STORES: Record<string, string> = {
   agentMessages: 'id',
   agentCheckpoints: 'id',
   cache: 'name',
+  pending: 'key',
 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null
+const changeChannel =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kylrix-local-change') : null
+
+export type LocalChangeDetail = { store: string; id: string }
+
+function notifyChange(storeName: string, id: string): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<LocalChangeDetail>('kylrix-local-change', {
+        detail: { store: storeName, id },
+      }),
+    )
+  }
+  try {
+    changeChannel?.postMessage({ store: storeName, id })
+  } catch {
+    /* channel closed */
+  }
+}
+
+export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const onEvent = (event: Event) => {
+    const detail = (event as CustomEvent<LocalChangeDetail>).detail
+    if (detail?.store) listener(detail)
+  }
+  const onMessage = (event: MessageEvent<LocalChangeDetail>) => {
+    if (event.data?.store) listener(event.data)
+  }
+  window.addEventListener('kylrix-local-change', onEvent)
+  changeChannel?.addEventListener('message', onMessage)
+  return () => {
+    window.removeEventListener('kylrix-local-change', onEvent)
+    changeChannel?.removeEventListener('message', onMessage)
+  }
+}
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
@@ -56,7 +93,10 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
         tx.objectStore(storeName).put(record)
-        tx.oncomplete = () => resolve()
+        tx.oncomplete = () => {
+          notifyChange(storeName, record.id)
+          resolve()
+        }
         tx.onerror = () => resolve()
       })
     },
@@ -66,7 +106,10 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
         tx.objectStore(storeName).delete(id)
-        tx.oncomplete = () => resolve()
+        tx.oncomplete = () => {
+          notifyChange(storeName, id)
+          resolve()
+        }
         tx.onerror = () => resolve()
       })
     },
@@ -76,12 +119,23 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
 type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
 function fingerprint(items: unknown[]): string {
-  const first = items[0] as { id?: string; updatedAt?: string } | undefined
-  const last = items.at(-1) as { id?: string; updatedAt?: string } | undefined
-  if (first && first.id === undefined && first.updatedAt === undefined) {
-    return JSON.stringify(items)
+  if (
+    items.every(
+      (item) =>
+        typeof item === 'object' &&
+        item !== null &&
+        'id' in item &&
+        !('name' in item),
+    )
+  ) {
+    return items
+      .map((item) => {
+        const row = item as { id: string; updatedAt?: string | null }
+        return `${row.id}:${row.updatedAt ?? ''}`
+      })
+      .join('|')
   }
-  return `${items.length}|${first?.id ?? ''}|${first?.updatedAt ?? ''}|${last?.id ?? ''}|${last?.updatedAt ?? ''}`
+  return JSON.stringify(items)
 }
 
 export async function writeCache<T>(name: string, items: T[]): Promise<void> {
@@ -98,6 +152,7 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
         return
       }
       store.put({ name, items, savedAt: new Date().toISOString() })
+      notifyChange('cache', name)
     }
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()

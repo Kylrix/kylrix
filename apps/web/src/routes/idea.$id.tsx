@@ -18,7 +18,7 @@ import { listNoteComments } from '../server/comments'
 import { getPublicIdea } from '../server/public'
 import { getCurrentSession } from '../server/session'
 import type { Idea } from '../server/ideas'
-import { createIdea, deleteIdea, getIdea, updateIdea } from '../server/ideas'
+import { getIdea } from '../server/ideas'
 import { readCache } from '../lib/offline/store'
 import {
   buildPendingIdeaDelete,
@@ -28,7 +28,10 @@ import {
   saveLocalIdea,
 } from '../lib/offline/idea-store'
 import type { LocalIdea } from '../lib/offline/idea-store'
-import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/idea/$id')({
   head: () => ({ meta: [{ title: 'Idea · Kylrix' }] }),
@@ -89,10 +92,10 @@ function IdeaPage() {
   const [pendingIdea, setPendingIdea] = useState<LocalIdea | null>(null)
   const [offlineTitle, setOfflineTitle] = useState('')
   const [offlineContent, setOfflineContent] = useState('')
-  const onlineTick = useOnlineTick()
   const localMode = !idea && (offline || !signedIn)
 
   useEffect(() => {
+    if (pendingIdea) return
     setTitle(idea?.title ?? '')
     setContent(idea?.content ?? '')
   }, [idea?.id, idea?.title, idea?.content])
@@ -122,54 +125,29 @@ function IdeaPage() {
   }, [localMode, cachedIdea])
 
   useEffect(() => {
-    if (offline || !signedIn || !idea) return
+    if (shared) return
+    const state = { cancelled: false }
     void getLocalIdea(id).then((local) => {
-      if (!local) return
+      if (state.cancelled || !local) return
       setPendingIdea(local)
       setTitle(local.title)
       setContent(local.content)
     })
-  }, [offline, signedIn, id, idea, onlineTick])
+    return () => {
+      state.cancelled = true
+    }
+  }, [id, shared])
 
   useEffect(() => {
-    if (offline || !signedIn || !pendingIdea) return
-    const local = pendingIdea
-    void (async () => {
-      try {
-        if (local.pendingDelete) {
-          if (local.pendingAction !== 'create') await deleteIdea({ data: { id: local.id } })
-        } else if (local.pendingAction === 'create') {
-          await createIdea({
-            data: {
-              id: local.id,
-              title: local.title,
-              content: local.content,
-              tags: local.tags,
-              isPinned: local.isPinned,
-              isPublic: local.isPublic,
-              workspaceId: local.workspaceId,
-            },
-          })
-        } else {
-          await updateIdea({
-            data: {
-              id: local.id,
-              title: local.title,
-              content: local.content,
-              tags: local.tags,
-              isPinned: local.isPinned,
-              isPublic: local.isPublic,
-            },
-          })
-        }
-        await deleteLocalIdea(id)
-        setPendingIdea(null)
-        await router.invalidate()
-      } catch {
-        /* stays queued */
-      }
-    })()
-  }, [onlineTick, offline, signedIn, id, pendingIdea, router])
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'idea' || detail.id !== id) return
+      setPendingIdea(null)
+      void router.invalidate()
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [id, router])
 
   if (shared) {
     return (
@@ -199,9 +177,16 @@ function IdeaPage() {
                   <span>·</span>
                   <span>Read-only shared link</span>
                 </div>
-                <div className="mt-6 whitespace-pre-wrap break-words text-[15px] leading-8 text-white">
-                  {shared.content || 'This idea has no content yet.'}
-                </div>
+                {shared.content ? (
+                  <MarkdownContent
+                    content={shared.content}
+                    className="mt-6 break-words text-[15px] leading-8 text-white"
+                  />
+                ) : (
+                  <p className="mt-6 text-[15px] leading-8 text-white">
+                    This idea has no content yet.
+                  </p>
+                )}
                 {shared.tags.length > 0 && (
                   <div className="mt-6 flex flex-wrap gap-1.5 border-t border-white/[0.08] pt-4">
                     {shared.tags.map((tag) => (
@@ -285,7 +270,10 @@ function IdeaPage() {
           content: offlineContent,
         })
         await saveLocalIdea(local)
+        await enqueuePending('idea', local.id, 'upsert')
+        nudgeSync()
         setCachedIdea(local)
+        setPendingIdea(local)
         setSavedAt(new Date().toISOString())
       } finally {
         setBusy(false)
@@ -331,12 +319,12 @@ function IdeaPage() {
                   maxLength={206}
                   className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/35 [font-family:var(--font-display)]"
                 />
-                <textarea
+                <MarkdownEditor
                   value={offlineContent}
-                  onChange={(event) => setOfflineContent(event.target.value)}
+                  onChange={setOfflineContent}
                   placeholder="Write here…"
-                  rows={14}
-                  className="mt-5 min-h-[320px] w-full resize-y bg-transparent text-[15px] leading-8 text-white outline-none placeholder:text-white/35"
+                  minHeight={320}
+                  className="mt-5 text-[15px] leading-8 text-white"
                 />
                 <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
                   {savedAt && <span className="text-xs text-emerald-400">Saved on this device</span>}
@@ -372,7 +360,8 @@ function IdeaPage() {
     )
   }
 
-  if (!idea) {
+  const current = pendingIdea ?? idea
+  if (!current) {
     return (
       <SharedPageShell signedIn={signedIn}>
         <SharedUnavailable
@@ -383,8 +372,6 @@ function IdeaPage() {
       </SharedPageShell>
     )
   }
-
-  const current = pendingIdea ?? idea
   const locked = current.isEncrypted || current.isLocked
   const dirty = !locked && (title !== current.title || content !== current.content)
 
@@ -393,14 +380,10 @@ function IdeaPage() {
     setBusy(true)
     setError(null)
     try {
-      await updateIdea({ data: { id, title, content } })
-      await deleteLocalIdea(id)
-      setPendingIdea(null)
-      await router.invalidate()
-      setSavedAt(new Date().toISOString())
-    } catch {
       const local = buildPendingIdeaUpdate(current, { title, content })
       await saveLocalIdea(local)
+      await enqueuePending('idea', id, 'upsert')
+      nudgeSync()
       setPendingIdea(local)
       setSavedAt(new Date().toISOString())
     } finally {
@@ -412,13 +395,10 @@ function IdeaPage() {
     if (busy) return
     setBusy(true)
     try {
-      await updateIdea({ data: { id, isPinned: !current.isPinned } })
-      await deleteLocalIdea(id)
-      setPendingIdea(null)
-      await router.invalidate()
-    } catch {
       const local = buildPendingIdeaUpdate(current, { isPinned: !current.isPinned })
       await saveLocalIdea(local)
+      await enqueuePending('idea', id, 'upsert')
+      nudgeSync()
       setPendingIdea(local)
     } finally {
       setBusy(false)
@@ -429,13 +409,10 @@ function IdeaPage() {
     if (busy) return
     setBusy(true)
     try {
-      await updateIdea({ data: { id, tags: next } })
-      await deleteLocalIdea(id)
-      setPendingIdea(null)
-      await router.invalidate()
-    } catch {
       const local = buildPendingIdeaUpdate(current, { tags: next })
       await saveLocalIdea(local)
+      await enqueuePending('idea', id, 'upsert')
+      nudgeSync()
       setPendingIdea(local)
     } finally {
       setBusy(false)
@@ -457,13 +434,10 @@ function IdeaPage() {
     if (busy || locked) return
     setBusy(true)
     try {
-      await updateIdea({ data: { id, isPublic: !current.isPublic } })
-      await deleteLocalIdea(id)
-      setPendingIdea(null)
-      await router.invalidate()
-    } catch {
       const local = buildPendingIdeaUpdate(current, { isPublic: !current.isPublic })
       await saveLocalIdea(local)
+      await enqueuePending('idea', id, 'upsert')
+      nudgeSync()
       setPendingIdea(local)
     } finally {
       setBusy(false)
@@ -475,13 +449,15 @@ function IdeaPage() {
     setBusy(true)
     setError(null)
     try {
-      await deleteIdea({ data: { id } })
-      await deleteLocalIdea(id)
-      await router.invalidate()
-      await navigate({ to: '/ideas' })
-    } catch {
-      const pending = buildPendingIdeaDelete(pendingIdea ?? current)
-      await saveLocalIdea(pending)
+      if ((current as LocalIdea).localOnly && (current as LocalIdea).pendingAction === 'create') {
+        await deleteLocalIdea(id)
+        await cancelPending('idea', id)
+      } else {
+        const pending = buildPendingIdeaDelete(current)
+        await saveLocalIdea(pending)
+        await enqueuePending('idea', id, 'delete')
+        nudgeSync()
+      }
       await navigate({ to: '/ideas' })
     } finally {
       setBusy(false)
@@ -560,12 +536,12 @@ function IdeaPage() {
                   maxLength={206}
                   className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/30 [font-family:var(--font-display)]"
                 />
-                <textarea
+                <MarkdownEditor
                   value={content}
-                  onChange={(event) => setContent(event.target.value)}
+                  onChange={setContent}
                   placeholder="Write here…"
-                  rows={16}
-                  className="mt-5 min-h-[320px] w-full resize-y bg-transparent text-[15px] leading-8 text-white outline-none placeholder:text-white/30"
+                  minHeight={320}
+                  className="mt-5 text-[15px] leading-8 text-white"
                 />
                 {error && (
                   <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { ChevronRight, FileSpreadsheet, Plus, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -14,21 +14,16 @@ import { formatDateLabel, isCiphertext } from '../lib/format'
 import {
   buildPendingFormDelete,
   deleteLocalForm,
-  listLocalForms,
   saveLocalForm,
 } from '../lib/offline/form-store'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import type { LocalForm } from '../lib/offline/form-store'
 import type { Form } from '../server/forms'
-import {
-  createForm,
-  deleteForm,
-  listForms,
-  setFormClosed,
-  setFormPublished,
-  updateForm,
-} from '../server/forms'
+import { listForms } from '../server/forms'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
@@ -62,13 +57,11 @@ function FormsPage() {
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { openMenu } = useContextMenu()
-  const [localForms, setLocalForms] = useState<LocalForm[]>([])
-  const [cachedForms, setCachedForms] = useState<Form[]>([])
+  const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
+  const { rows: localForms } = useLocalRows<LocalForm>('form')
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -80,110 +73,13 @@ function FormsPage() {
   }
 
   useEffect(() => {
-    let cancelled = false
-    void listLocalForms().then((rows) => {
-      if (!cancelled) setLocalForms(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (signedIn) void writeCache('forms', forms)
   }, [signedIn, forms])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    let cancelled = false
-    void readCache<Form>('forms').then((rows) => {
-      if (!cancelled) setCachedForms(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (!signedIn || localForms.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const form of localForms) {
-          if (form.pendingDelete) {
-            if (form.pendingAction !== 'create') {
-              await deleteForm({ data: { id: form.id } })
-            }
-          } else if (form.pendingAction === 'update') {
-            if (form.detailFields) {
-              await updateForm({
-                data: {
-                  id: form.id,
-                  title: form.title,
-                  description: form.description,
-                  fields: form.detailFields.map((field) => ({
-                    id: field.id || undefined,
-                    label: field.label,
-                    type: field.type,
-                    required: field.required,
-                    options: field.options,
-                  })),
-                },
-              })
-            }
-            await setFormPublished({ data: { id: form.id, published: form.isPublished } })
-            await setFormClosed({ data: { id: form.id, closed: form.isClosed } })
-          } else {
-            await createForm({
-              data: {
-                id: form.id,
-                title: form.title,
-                description: form.description,
-                fields: form.fields,
-                workspaceId: form.workspaceId ?? active?.id ?? null,
-              },
-            })
-            await setFormPublished({ data: { id: form.id, published: form.isPublished } })
-            await setFormClosed({ data: { id: form.id, closed: form.isClosed } })
-          }
-          await deleteLocalForm(form.id)
-          pushed.push(form.id)
-        }
-        setLocalForms((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalForms((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [signedIn, localForms, active, router, onlineTick])
-
-  const allForms = useMemo<FormView[]>(() => {
-    const localById = new Map(localForms.map((row) => [row.id, row]))
-    const deletedIds = new Set(localForms.filter((row) => row.pendingDelete).map((row) => row.id))
-    const seen = new Set<string>()
-    const merged: FormView[] = []
-    for (const form of forms) {
-      if (deletedIds.has(form.id)) continue
-      seen.add(form.id)
-      merged.push(localById.get(form.id) ?? form)
-    }
-    for (const form of cachedForms) {
-      if (seen.has(form.id) || deletedIds.has(form.id)) continue
-      seen.add(form.id)
-      merged.push(localById.get(form.id) ?? { ...form, cachedOnly: true })
-    }
-    for (const form of localForms) {
-      if (seen.has(form.id) || form.pendingDelete) continue
-      seen.add(form.id)
-      merged.push(form)
-    }
-    return merged
-  }, [forms, cachedForms, localForms])
+  const allForms = useMemo<FormView[]>(
+    () => mergeLocalRows<Form>(forms, cachedForms, localForms) as FormView[],
+    [forms, cachedForms, localForms],
+  )
 
   const scoped = useMemo(
     () =>
@@ -231,28 +127,10 @@ function FormsPage() {
     setShareBusyId(form.id)
     try {
       const next = !form.isPublished
-      if (form.localOnly || form.cachedOnly) {
-        const updated = buildFormShareUpdate(form, next)
-        await saveLocalForm(updated)
-        setLocalForms((rows) =>
-          rows.some((row) => row.id === form.id)
-            ? rows.map((row) => (row.id === form.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await setFormPublished({ data: { id: form.id, published: next } })
-          await router.invalidate()
-        } catch {
-          const updated = buildFormShareUpdate(form, next)
-          await saveLocalForm(updated)
-          setLocalForms((rows) =>
-            rows.some((row) => row.id === form.id)
-              ? rows.map((row) => (row.id === form.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildFormShareUpdate(form, next)
+      await saveLocalForm(updated)
+      await enqueuePending('form', form.id, 'upsert')
+      nudgeSync()
       if (next) await copyFormLink(form)
     } finally {
       setShareBusyId(null)
@@ -279,23 +157,15 @@ function FormsPage() {
   }
 
   const remove = async (form: FormView) => {
-    if (form.localOnly && form.pendingAction !== 'update') {
+    if (!form.cachedOnly && form.localOnly && form.pendingAction === 'create') {
       await deleteLocalForm(form.id)
-      setLocalForms((rows) => rows.filter((row) => row.id !== form.id))
+      await cancelPending('form', form.id)
       return
     }
-    try {
-      await deleteForm({ data: { id: form.id } })
-      await router.invalidate()
-    } catch {
-      const pending = buildPendingFormDelete(form)
-      await saveLocalForm(pending)
-      setLocalForms((rows) =>
-        rows.some((row) => row.id === form.id)
-          ? rows.map((row) => (row.id === form.id ? pending : row))
-          : [pending, ...rows],
-      )
-    }
+    const pending = buildPendingFormDelete(form)
+    await saveLocalForm(pending)
+    await enqueuePending('form', form.id, 'delete')
+    nudgeSync()
   }
 
   return (
@@ -432,7 +302,7 @@ function FormsPage() {
                         </span>
                       </>
                     )}
-                    {form.cachedOnly && (
+                    {form.cachedOnly && (offline || !signedIn) && (
                       <>
                         <span>•</span>
                         <span className="text-white/60">Saved copy</span>
@@ -467,7 +337,6 @@ function FormsPage() {
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
-        onLocalSaved={(form) => setLocalForms((rows) => [form, ...rows])}
       />
     </>
   )

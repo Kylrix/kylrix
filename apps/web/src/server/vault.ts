@@ -216,6 +216,7 @@ const VAULT_FIELD_KEYS = [
 export const createVaultSecret = createServerFn({ method: 'POST' })
   .validator(
     (input: {
+      id?: string
       type: string
       title: string
       metadata?: string | null
@@ -227,6 +228,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         if (typeof value === 'string' && value.length > 0) fields[key] = value
       }
       return {
+        id: input.id ? String(input.id).slice(0, 64) : undefined,
         type: String(input.type || 'login').slice(0, 40),
         title: String(input.title).trim().slice(0, 200),
         metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
@@ -240,7 +242,42 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     if (!data.title) throw new Error('Give the item a name')
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
+
+    if (data.id) {
+      const existingRows = await db
+        .select({ userId: vaultItems.userId })
+        .from(vaultItems)
+        .where(eq(vaultItems.id, data.id))
+        .limit(1)
+      const existing = existingRows.at(0)
+      if (existing && existing.userId !== userId) {
+        throw new Error('Vault item not found')
+      }
+      if (existing) {
+        await db
+          .update(vaultItems)
+          .set({
+            title: data.title,
+            type: data.type,
+            metadata: data.metadata,
+            encryptedData: data.fields.password ?? null,
+            username: data.fields.username ?? null,
+            password: data.fields.password ?? null,
+            url: data.fields.url ?? null,
+            notes: data.fields.notes ?? null,
+            customFields: data.fields.customFields ?? null,
+            cardNumber: data.fields.cardNumber ?? null,
+            cardholderName: data.fields.cardholderName ?? null,
+            cardExpiry: data.fields.cardExpiry ?? null,
+            cardCVV: data.fields.cardCVV ?? null,
+            cardPIN: data.fields.cardPIN ?? null,
+            updatedAt: now,
+          })
+          .where(eq(vaultItems.id, id))
+        return { id }
+      }
+    }
 
     await db.insert(vaultItems).values({
       id,
@@ -414,10 +451,12 @@ export const getPublicVaultSecret = createServerFn({ method: 'GET' })
 export const createTotpSecret = createServerFn({ method: 'POST' })
   .validator(
     (input: {
+      id?: string
       account: string
       encryptedSecret: string
       metadata?: string | null
     }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
       account: String(input.account).trim().slice(0, 200),
       encryptedSecret: String(input.encryptedSecret),
       metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
@@ -430,7 +469,29 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = data.id ?? crypto.randomUUID()
+    if (data.id) {
+      const existingRows = await db
+        .select({ userId: totpSecrets.userId })
+        .from(totpSecrets)
+        .where(eq(totpSecrets.id, data.id))
+        .limit(1)
+      const existing = existingRows.at(0)
+      if (existing && existing.userId !== userId) {
+        throw new Error('Authenticator not found')
+      }
+      if (existing) {
+        await db
+          .update(totpSecrets)
+          .set({
+            account: data.account,
+            encryptedSecret: data.encryptedSecret,
+            metadata: data.metadata,
+          })
+          .where(eq(totpSecrets.id, id))
+        return { id }
+      }
+    }
     await db.insert(totpSecrets).values({
       id,
       userId,

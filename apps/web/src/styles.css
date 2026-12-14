@@ -56,3 +56,146 @@ body {
   margin: 0;
 }
 
+
+/* ---------- Markdown rendering (OpenBricks tokens; dark + light) ---------- */
+.kylrix-markdown {
+  color: var(--ob-text);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.kylrix-markdown > :first-child {
+  margin-top: 0;
+}
+.kylrix-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.kylrix-markdown p {
+  margin: 0.65em 0;
+}
+
+.kylrix-markdown h1,
+.kylrix-markdown h2,
+.kylrix-markdown h3,
+.kylrix-markdown h4,
+.kylrix-markdown h5,
+.kylrix-markdown h6 {
+  color: var(--ob-text-strong);
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.3;
+  margin: 1.1em 0 0.45em;
+  letter-spacing: -0.01em;
+}
+.kylrix-markdown h1 { font-size: 1.65rem; }
+.kylrix-markdown h2 { font-size: 1.35rem; }
+.kylrix-markdown h3 { font-size: 1.15rem; }
+.kylrix-markdown h4 { font-size: 1.05rem; }
+.kylrix-markdown h5 { font-size: 1rem; }
+.kylrix-markdown h6 { font-size: 0.95rem; }
+
+.kylrix-markdown strong { font-weight: 800; color: var(--ob-text-strong); }
+.kylrix-markdown em { font-style: italic; }
+.kylrix-markdown del { color: var(--ob-text-muted); text-decoration: line-through; }
+
+.kylrix-markdown a {
+  color: var(--ob-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+.kylrix-markdown a:hover { opacity: 0.85; }
+
+.kylrix-markdown ul,
+.kylrix-markdown ol {
+  margin: 0.65em 0;
+  padding-left: 1.5em;
+}
+.kylrix-markdown ul { list-style: disc; }
+.kylrix-markdown ol { list-style: decimal; }
+.kylrix-markdown li { margin: 0.25em 0; }
+.kylrix-markdown li > ul,
+.kylrix-markdown li > ol { margin: 0.25em 0; }
+.kylrix-markdown li.task-list-item {
+  list-style: none;
+  margin-left: -1.35em;
+}
+.kylrix-markdown input[type='checkbox'] {
+  accent-color: var(--ob-primary);
+  margin-right: 0.45em;
+  vertical-align: middle;
+}
+
+.kylrix-markdown blockquote {
+  margin: 0.8em 0;
+  padding: 0.35em 0.9em;
+  border-left: 3px solid var(--ob-border);
+  color: var(--ob-text-muted);
+  font-style: italic;
+}
+
+.kylrix-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  color: var(--ob-inline-code);
+  background: rgba(var(--ob-ink-rgb), 0.08);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+}
+.kylrix-markdown pre {
+  margin: 0.85em 0;
+  padding: 0.9em 1em;
+  border: 1px solid var(--ob-border-soft);
+  border-radius: 14px;
+  background: var(--ob-surface-raised);
+  overflow-x: auto;
+}
+.kylrix-markdown pre code {
+  color: var(--ob-text);
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.85em;
+  line-height: 1.65;
+}
+
+.kylrix-markdown hr {
+  margin: 1.25em 0;
+  border: 0;
+  border-top: 1px solid var(--ob-border);
+}
+
+.kylrix-markdown table {
+  width: 100%;
+  margin: 0.9em 0;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.kylrix-markdown th,
+.kylrix-markdown td {
+  border: 1px solid var(--ob-border-soft);
+  padding: 0.5em 0.7em;
+  text-align: left;
+}
+.kylrix-markdown th {
+  background: var(--ob-surface-alt);
+  color: var(--ob-text-strong);
+  font-weight: 700;
+}
+
+.kylrix-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--ob-border-soft);
+}
+
+.kylrix-wysiwyg-wrapper .cm-editor {
+  background: transparent;
+}
+.kylrix-wysiwyg-wrapper .cm-scroller {
+  overflow: visible;
+  font-family: inherit;
+}

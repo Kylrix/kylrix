@@ -6,6 +6,7 @@ export type LocalGoal = Goal & {
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
   shareChanged?: boolean
+  reminderChanged?: boolean
 }
 
 const store = createLocalStore<LocalGoal>('goals')
@@ -42,20 +43,22 @@ export function buildLocalGoal(input: {
   title: string
   description?: string
   priority?: string
+  status?: Goal['status']
   dueDate?: string | null
   workspaceId?: string | null
+  tags?: string[]
 }): LocalGoal {
   const now = new Date().toISOString()
   return {
     id: crypto.randomUUID(),
     title: input.title.trim().slice(0, 206),
     description: String(input.description ?? '').slice(0, 20_000),
-    status: 'todo',
+    status: input.status ?? 'todo',
     priority: input.priority ?? 'medium',
     dueDate: input.dueDate ?? null,
     completedAt: null,
     workspaceId: input.workspaceId ?? null,
-    tags: [],
+    tags: input.tags ?? [],
     isPublic: false,
     reminderEnabled: true,
     createdAt: now,
@@ -66,17 +69,27 @@ export function buildLocalGoal(input: {
 }
 
 export function buildPendingGoalUpdate(
-  goal: Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
-  patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic'>>,
+  goal: Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update'; reminderChanged?: boolean },
+  patch: Partial<
+    Pick<
+      Goal,
+      'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'reminderEnabled'
+    >
+  >,
   shareChanged = false,
 ): LocalGoal {
+  const reminderChanged =
+    patch.reminderEnabled !== undefined
+      ? patch.reminderEnabled !== goal.reminderEnabled
+      : Boolean(goal.reminderChanged)
   return {
     ...goal,
     ...patch,
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
-    shareChanged,
+    shareChanged: shareChanged || Boolean(goal.shareChanged),
+    reminderChanged: reminderChanged || Boolean(goal.reminderChanged),
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
 import { FileText, KeyRound, Lock, Pin, Plus, Shield, WifiOff } from 'lucide-react'
@@ -17,14 +17,16 @@ import {
   buildPendingIdeaDelete,
   buildPendingIdeaUpdate,
   deleteLocalIdea,
-  listLocalIdeas,
   saveLocalIdea,
 } from '../lib/offline/idea-store'
-import { readCache, writeCache } from '../lib/offline/store'
-import { useOnlineTick } from '../lib/offline/online'
+import { writeCache } from '../lib/offline/store'
 import type { LocalIdea } from '../lib/offline/idea-store'
 import type { Idea } from '../server/ideas'
-import { createIdea, deleteIdea, listIdeas, updateIdea } from '../server/ideas'
+import { listIdeas } from '../server/ideas'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
@@ -54,14 +56,12 @@ function IdeasPage() {
   const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const { openMenu } = useContextMenu()
-  const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
-  const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
+  const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
+  const cachedIdeas = useCachedRows<Idea>('ideas')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -73,102 +73,13 @@ function IdeasPage() {
   }
 
   useEffect(() => {
-    let cancelled = false
-    void listLocalIdeas().then((rows) => {
-      if (!cancelled) setLocalIdeas(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (signedIn) void writeCache('ideas', ideas)
   }, [signedIn, ideas])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    let cancelled = false
-    void readCache<Idea>('ideas').then((rows) => {
-      if (!cancelled) setCachedIdeas(rows)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (!signedIn || localIdeas.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const idea of localIdeas) {
-          if (idea.pendingDelete) {
-            if (idea.pendingAction !== 'create') {
-              await deleteIdea({ data: { id: idea.id } })
-            }
-          } else if (idea.pendingAction === 'update') {
-            await updateIdea({
-              data: {
-                id: idea.id,
-                title: idea.title,
-                content: idea.content,
-                tags: idea.tags,
-                isPinned: idea.isPinned,
-                isPublic: idea.isPublic,
-              },
-            })
-          } else {
-            await createIdea({
-              data: {
-                id: idea.id,
-                title: idea.title,
-                content: idea.content,
-                tags: idea.tags,
-                isPinned: idea.isPinned,
-                isPublic: idea.isPublic,
-                workspaceId: idea.workspaceId ?? active?.id ?? null,
-              },
-            })
-          }
-          await deleteLocalIdea(idea.id)
-          pushed.push(idea.id)
-        }
-        setLocalIdeas((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalIdeas((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [signedIn, localIdeas, active, router, onlineTick])
-
-  const allIdeas = useMemo<IdeaView[]>(() => {
-    const localById = new Map(localIdeas.map((row) => [row.id, row]))
-    const deletedIds = new Set(localIdeas.filter((row) => row.pendingDelete).map((row) => row.id))
-    const seen = new Set<string>()
-    const merged: IdeaView[] = []
-    for (const idea of ideas) {
-      if (deletedIds.has(idea.id)) continue
-      seen.add(idea.id)
-      merged.push(localById.get(idea.id) ?? idea)
-    }
-    for (const idea of cachedIdeas) {
-      if (seen.has(idea.id) || deletedIds.has(idea.id)) continue
-      seen.add(idea.id)
-      merged.push(localById.get(idea.id) ?? { ...idea, cachedOnly: true })
-    }
-    for (const idea of localIdeas) {
-      if (seen.has(idea.id) || idea.pendingDelete) continue
-      seen.add(idea.id)
-      merged.push(idea)
-    }
-    return merged
-  }, [ideas, cachedIdeas, localIdeas])
+  const allIdeas = useMemo<IdeaView[]>(
+    () => mergeLocalRows<Idea>(ideas, cachedIdeas, localIdeas) as IdeaView[],
+    [ideas, cachedIdeas, localIdeas],
+  )
 
   const scoped = useMemo(
     () =>
@@ -223,28 +134,10 @@ function IdeasPage() {
     setShareBusyId(idea.id)
     try {
       const next = !idea.isPublic
-      if (idea.localOnly || idea.cachedOnly) {
-        const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
-        await saveLocalIdea(updated)
-        setLocalIdeas((rows) =>
-          rows.some((row) => row.id === idea.id)
-            ? rows.map((row) => (row.id === idea.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await updateIdea({ data: { id: idea.id, isPublic: next } })
-          await router.invalidate()
-        } catch {
-          const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
-          await saveLocalIdea(updated)
-          setLocalIdeas((rows) =>
-            rows.some((row) => row.id === idea.id)
-              ? rows.map((row) => (row.id === idea.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
+      await saveLocalIdea(updated)
+      await enqueuePending('idea', idea.id, 'upsert')
+      nudgeSync()
       if (next) await copyIdeaLink(idea)
     } finally {
       setShareBusyId(null)
@@ -256,29 +149,10 @@ function IdeasPage() {
       openLogin()
       return
     }
-    const next = !idea.isPinned
-    if (idea.localOnly || idea.cachedOnly) {
-      const updated = buildPendingIdeaUpdate(idea, { isPinned: next })
-      await saveLocalIdea(updated)
-      setLocalIdeas((rows) =>
-        rows.some((row) => row.id === idea.id)
-          ? rows.map((row) => (row.id === idea.id ? updated : row))
-          : [updated, ...rows],
-      )
-      return
-    }
-    try {
-      await updateIdea({ data: { id: idea.id, isPinned: next } })
-      await router.invalidate()
-    } catch {
-      const updated = buildPendingIdeaUpdate(idea, { isPinned: next })
-      await saveLocalIdea(updated)
-      setLocalIdeas((rows) =>
-        rows.some((row) => row.id === idea.id)
-          ? rows.map((row) => (row.id === idea.id ? updated : row))
-          : [updated, ...rows],
-      )
-    }
+    const updated = buildPendingIdeaUpdate(idea, { isPinned: !idea.isPinned })
+    await saveLocalIdea(updated)
+    await enqueuePending('idea', idea.id, 'upsert')
+    nudgeSync()
   }
 
   const showIdeaMenu = (idea: IdeaView) => {
@@ -304,25 +178,14 @@ function IdeasPage() {
   }
 
   const remove = async (idea: IdeaView) => {
-    try {
-      if (idea.localOnly && idea.pendingAction !== 'update') {
-        await deleteLocalIdea(idea.id)
-        setLocalIdeas((rows) => rows.filter((row) => row.id !== idea.id))
-      } else {
-        try {
-          await deleteIdea({ data: { id: idea.id } })
-          await router.invalidate()
-        } catch {
-          const pending = buildPendingIdeaDelete(idea)
-          await saveLocalIdea(pending)
-          setLocalIdeas((rows) =>
-            rows.some((row) => row.id === idea.id)
-              ? rows.map((row) => (row.id === idea.id ? pending : row))
-              : [pending, ...rows],
-          )
-        }
-      }
-    } finally {
+    if (!idea.cachedOnly && idea.localOnly && idea.pendingAction === 'create') {
+      await deleteLocalIdea(idea.id)
+      await cancelPending('idea', idea.id)
+    } else {
+      const pending = buildPendingIdeaDelete(idea)
+      await saveLocalIdea(pending)
+      await enqueuePending('idea', idea.id, 'delete')
+      nudgeSync()
     }
   }
 
@@ -472,9 +335,6 @@ function IdeasPage() {
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
-        onLocalSaved={(idea) => {
-          if ('localOnly' in idea) setLocalIdeas((rows) => [idea as LocalIdea, ...rows])
-        }}
       />
     </>
   )
@@ -580,7 +440,7 @@ function IdeaCard({
                 {idea.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
               </span>
             )}
-            {idea.cachedOnly && (
+            {idea.cachedOnly && (offline || !signedIn) && (
               <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
                 Saved copy
               </span>

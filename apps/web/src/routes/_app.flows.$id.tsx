@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -23,24 +23,23 @@ import {
   saveLocalFlow,
 } from '../lib/offline/flow-store'
 import type { LocalFlow } from '../lib/offline/flow-store'
-import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
 import { readCache, writeCache } from '../lib/offline/store'
 import type { FlowDetail, FlowStep } from '../server/flows'
 import type { FlowSurface } from '../server/flow-bindings'
 import {
-  createFlow,
-  deleteFlow,
   getFlow,
   getFlowActivation,
   installFlow,
   listFlowRuns,
   runFlowNow,
-  setFlowPublic,
   uninstallFlow,
-  updateFlow,
   updateFlowActivation,
 } from '../server/flows'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/_app/flows/$id')({
   head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
@@ -115,9 +114,10 @@ function StepList({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-[var(--ob-text-strong)]">{step.title}</p>
                 {step.detail && (
-                  <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ob-text-muted)]">
-                    {step.detail}
-                  </p>
+                  <MarkdownContent
+                    content={step.detail}
+                    className="mt-0.5 break-words text-xs leading-5 text-[var(--ob-text-muted)]"
+                  />
                 )}
               </div>
               <button
@@ -147,13 +147,15 @@ function StepList({
             maxLength={140}
             className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
           />
-          <textarea
-            value={stepDetail}
-            onChange={(event) => setStepDetail(event.target.value)}
-            rows={2}
-            placeholder="Details (optional)"
-            className="resize-y rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-          />
+          <div className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1">
+            <MarkdownEditor
+              value={stepDetail}
+              onChange={setStepDetail}
+              minHeight={64}
+              placeholder="Details (optional)"
+              className="text-xs text-[var(--ob-text)]"
+            />
+          </div>
           <button
             type="submit"
             disabled={busy || !stepTitle.trim()}
@@ -181,8 +183,6 @@ function FlowDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(null)
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
   const localMode = offline || !signedIn
 
   useEffect(() => {
@@ -211,55 +211,15 @@ function FlowDetailPage() {
   }, [localMode, id])
 
   useEffect(() => {
-    if (localMode || !pendingFlow || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      try {
-        if (pendingFlow.pendingDelete) {
-          if (pendingFlow.pendingAction !== 'create') {
-            await deleteFlow({ data: { id } })
-          }
-        } else if (pendingFlow.pendingAction === 'create') {
-          await createFlow({
-            data: {
-              id,
-              name: pendingFlow.name,
-              description: pendingFlow.description,
-              kind: pendingFlow.kind,
-            },
-          })
-          await updateFlow({
-            data: {
-              id,
-              name: pendingFlow.name,
-              description: pendingFlow.description,
-              steps: pendingFlow.detailSteps ?? [],
-              triggers: pendingFlow.detailTriggers ?? [],
-            },
-          })
-          await setFlowPublic({ data: { id, isPublic: pendingFlow.isPublic } })
-        } else if (pendingFlow.pendingAction === 'update') {
-          await updateFlow({
-            data: {
-              id,
-              name: pendingFlow.name,
-              description: pendingFlow.description,
-              steps: pendingFlow.detailSteps ?? [],
-              triggers: pendingFlow.detailTriggers ?? [],
-            },
-          })
-          await setFlowPublic({ data: { id, isPublic: pendingFlow.isPublic } })
-        }
-        await deleteLocalFlow(id)
-        setPendingFlow(null)
-        await router.invalidate()
-      } catch {
-        // Keep the queued change for the next reconnect.
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [localMode, pendingFlow, id, router, onlineTick])
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'flow' || detail.id !== id) return
+      setPendingFlow(null)
+      void router.invalidate()
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [id, router])
 
   const current: FlowDetail | null = pendingFlow
     ? {
@@ -312,13 +272,10 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (localMode) throw new Error('offline')
-      await updateFlow({ data: { id: current.id, ...patch } })
-      await router.invalidate()
-      setEditing(false)
-    } catch {
       const queued = buildPendingFlowUpdate(current, patch)
       await saveLocalFlow(queued)
+      await enqueuePending('flow', current.id, 'upsert')
+      nudgeSync()
       setPendingFlow(queued)
       setEditing(false)
     } finally {
@@ -330,12 +287,10 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (localMode) throw new Error('offline')
-      await setFlowPublic({ data: { id: current.id, isPublic: !current.isPublic } })
-      await router.invalidate()
-    } catch {
       const queued = buildPendingFlowUpdate(current, { isPublic: !current.isPublic })
       await saveLocalFlow(queued)
+      await enqueuePending('flow', current.id, 'upsert')
+      nudgeSync()
       setPendingFlow(queued)
     } finally {
       setBusy(false)
@@ -346,11 +301,16 @@ function FlowDetailPage() {
     if (busy) return
     setBusy(true)
     try {
-      if (localMode) throw new Error('offline')
-      await deleteFlow({ data: { id: current.id } })
-      await router.invalidate()
-    } catch {
-      await saveLocalFlow(buildPendingFlowDelete(current))
+      if ((current as LocalFlow).localOnly && (current as LocalFlow).pendingAction === 'create') {
+        await deleteLocalFlow(current.id)
+        await cancelPending('flow', current.id)
+      } else {
+        await saveLocalFlow(buildPendingFlowDelete(current))
+        await enqueuePending('flow', current.id, 'delete')
+        nudgeSync()
+      }
+    } finally {
+      setBusy(false)
     }
     await navigate({ to: '/flows' })
   }
@@ -636,13 +596,15 @@ function FlowDetailPage() {
                 maxLength={200}
                 className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text-strong)] outline-none focus:border-[var(--ob-primary)]"
               />
-              <textarea
-                value={descriptionDraft}
-                onChange={(event) => setDescriptionDraft(event.target.value)}
-                rows={3}
-                placeholder="What does this flow take care of?"
-                className="resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-              />
+              <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
+                <MarkdownEditor
+                  value={descriptionDraft}
+                  onChange={setDescriptionDraft}
+                  minHeight={96}
+                  placeholder="What does this flow take care of?"
+                  className="text-sm text-[var(--ob-text)]"
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
@@ -661,9 +623,10 @@ function FlowDetailPage() {
               </div>
             </form>
           ) : current.description ? (
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--ob-text-muted)]">
-              {current.description}
-            </p>
+            <MarkdownContent
+              content={current.description}
+              className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]"
+            />
           ) : (
             <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
               No description yet. Use Edit to add one.

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
 import { Bot, CloudOff, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -7,20 +7,12 @@ import { AgentComposer } from '../components/agents/AgentComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
-import {
-  deleteLocalAgentSession,
-  listLocalAgentSessions,
-} from '../lib/offline/agent-store'
 import type { LocalAgentSession } from '../lib/offline/agent-store'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import type { AgentSession } from '../server/agents'
-import {
-  createAgentSession,
-  deleteAgentSession,
-  listAgentSessions,
-  updateAgentSession,
-} from '../server/agents'
+import { listAgentSessions } from '../server/agents'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
@@ -47,99 +39,22 @@ type SessionView = AgentSession & {
 function AgentSessionsPage() {
   const { signedIn, sessions, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
-  const router = useRouter()
   const { openDetail } = useObjectSidebar()
   const [composerOpen, setComposerOpen] = useState(false)
   const [chosenScope, setChosenScope] = useState<AgentSessionScope | null>(null)
-  const [localSessions, setLocalSessions] = useState<LocalAgentSession[]>([])
-  const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
-
-  useEffect(() => {
-    const state = { cancelled: false }
-    void listLocalAgentSessions().then((rows) => {
-      if (!state.cancelled) setLocalSessions(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [])
+  const { rows: localSessions } = useLocalRows<LocalAgentSession>('agent')
+  const cachedSessions = useCachedRows<AgentSession>('agent-sessions')
 
   useEffect(() => {
     if (signedIn && !offline) void writeCache('agent-sessions', sessions)
   }, [signedIn, offline, sessions])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    const state = { cancelled: false }
-    void readCache<AgentSession>('agent-sessions').then((rows) => {
-      if (!state.cancelled) setCachedSessions(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (offline || !signedIn || localSessions.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const session of localSessions) {
-          if (session.pendingDelete) {
-            if (session.pendingAction !== 'create') {
-              await deleteAgentSession({ data: { id: session.id } })
-            }
-          } else if (session.pendingAction === 'update') {
-            await updateAgentSession({
-              data: { id: session.id, title: session.title, isPinned: session.isPinned },
-            })
-          } else {
-            await createAgentSession({
-              data: { id: session.id, title: session.title, workspaceId: session.workspaceId },
-            })
-          }
-          await deleteLocalAgentSession(session.id)
-          pushed.push(session.id)
-        }
-        setLocalSessions((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalSessions((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [offline, signedIn, localSessions, router, onlineTick])
-
   const allSessions = useMemo<SessionView[]>(() => {
-    const source = offline || !signedIn ? cachedSessions : sessions
-    const localById = new Map(localSessions.map((row) => [row.id, row]))
-    const deletedIds = new Set(
-      localSessions.filter((row) => row.pendingDelete).map((row) => row.id),
+    const merged = mergeLocalRows<AgentSession>(sessions, cachedSessions, localSessions)
+    return [...merged].sort((a, b) =>
+      (a.updatedAt ?? '') < (b.updatedAt ?? '') ? 1 : -1,
     )
-    const seen = new Set<string>()
-    const merged: SessionView[] = []
-    for (const session of source) {
-      if (deletedIds.has(session.id)) continue
-      seen.add(session.id)
-      merged.push(localById.get(session.id) ?? session)
-    }
-    for (const session of localSessions) {
-      if (seen.has(session.id) || session.pendingDelete) continue
-      seen.add(session.id)
-      merged.push(session)
-    }
-    return merged
-  }, [offline, signedIn, cachedSessions, sessions, localSessions])
-
-  const refreshLocal = async () => {
-    setLocalSessions(await listLocalAgentSessions())
-  }
+  }, [cachedSessions, sessions, localSessions])
 
   // Default to the active workspace tab; personal when no workspace is open.
   // "All" is always one click away so sessions can never look lost.
@@ -263,7 +178,7 @@ function AgentSessionsPage() {
                     {session.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                   </span>
                 )}
-                {session.cachedOnly && (
+                {session.cachedOnly && (offline || !signedIn) && (
                   <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
                     Saved copy
                   </span>
@@ -291,10 +206,7 @@ function AgentSessionsPage() {
       )}
       <AgentComposer
         open={composerOpen}
-        onClose={() => {
-          setComposerOpen(false)
-          void refreshLocal()
-        }}
+        onClose={() => setComposerOpen(false)}
         signedIn={signedIn && !offline}
         workspaceId={scope === 'workspace' ? active?.id ?? null : null}
         onSelect={(id) => openDetail('agent', id)}

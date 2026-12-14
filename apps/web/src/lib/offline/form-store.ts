@@ -7,6 +7,7 @@ export type LocalForm = Omit<Form, 'fields'> & {
   detailFields?: FormField[]
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
+  shareChanged?: boolean
 }
 
 const store = createLocalStore<LocalForm>('forms')
@@ -80,6 +81,10 @@ export function buildPendingFormUpdate(
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: form.localOnly && form.pendingAction === 'create' ? 'create' : 'update',
+    shareChanged:
+      patch.isPublished !== undefined || patch.isClosed !== undefined
+        ? true
+        : Boolean((form as LocalForm).shareChanged),
   }
 }
 
@@ -88,6 +93,7 @@ export function buildPendingFormDelete(
 ): LocalForm {
   return {
     ...form,
+    updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,
     fields: [],

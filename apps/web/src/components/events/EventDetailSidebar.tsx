@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Bell,
   BellOff,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   SidebarCard,
   SidebarDoneButton,
@@ -30,13 +30,7 @@ import type {
   DateTimePickerMessage,
   LocationPickerMessage,
 } from '../sidebar/SidebarPickers'
-import {
-  deleteEvent,
-  getEvent,
-  setEventPublic,
-  setEventReminderEnabled,
-  updateEvent,
-} from '../../server/events'
+import { getEvent } from '../../server/events'
 import type { EventItem } from '../../server/events'
 import { readCache } from '../../lib/offline/store'
 import {
@@ -46,11 +40,12 @@ import {
   getLocalEvent,
   saveLocalEvent,
 } from '../../lib/offline/event-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
 export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [event, setEvent] = useState<EventView | null>(null)
   const [title, setTitle] = useState('')
@@ -67,6 +62,18 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const applyEvent = (next: EventView | null) => {
+    setEvent(next)
+    setTitle(next?.title ?? '')
+    setDescription(next?.description ?? '')
+    setStartTime(next?.startTime ?? '')
+    setEndTime(next?.endTime ?? '')
+    setLocation(next?.location ?? '')
+    setMeetingUrl(next?.meetingUrl ?? '')
+    setIsAllDay(next?.isAllDay ?? false)
+    setReminderEnabled(next?.reminderEnabled ?? true)
+  }
+
   useEffect(() => {
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
@@ -77,32 +84,31 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       } catch {
         local = null
       }
-      let remote: EventItem | null = null
-      try {
-        remote = await getEvent({ data: { id } })
-      } catch {
-        remote = null
-      }
       if (isCancelled()) return
       if (local?.pendingDelete) {
         setLoading(false)
         return
       }
+      if (local) {
+        applyEvent(local)
+        setLoading(false)
+      }
+      let remote: EventItem | null = null
+      if (!local || !local.localOnly) {
+        try {
+          remote = await getEvent({ data: { id } }).catch(() => null)
+        } catch {
+          remote = null
+        }
+      }
+      if (isCancelled()) return
       let next: EventView | null = local ?? remote
       if (!next) {
         const cached = await readCache<EventItem>('events').catch(() => [])
         next = cached.find((row) => row.id === id) ?? null
       }
       if (isCancelled()) return
-      setEvent(next)
-      setTitle(next?.title ?? '')
-      setDescription(next?.description ?? '')
-      setStartTime(next?.startTime ?? '')
-      setEndTime(next?.endTime ?? '')
-      setLocation(next?.location ?? '')
-      setMeetingUrl(next?.meetingUrl ?? '')
-      setIsAllDay(next?.isAllDay ?? false)
-      setReminderEnabled(next?.reminderEnabled ?? true)
+      if (!local && next) applyEvent(next)
       setLoading(false)
     })()
     return () => {
@@ -139,6 +145,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     if (!event) return
     const local = buildPendingEventUpdate(event, patch, shareChanged)
     await saveLocalEvent(local)
+    await enqueuePending('event', event.id, 'upsert')
+    nudgeSync()
     setEvent(local)
     setSaved(true)
   }
@@ -157,15 +165,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       isAllDay,
     }
     try {
-      if (!event.localOnly) {
-        await updateEvent({ data: { id, ...patch } })
-        setEvent({ ...event, ...patch })
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal(patch, Boolean(event.shareChanged))
     } finally {
       setBusy(false)
@@ -177,14 +176,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setBusy(true)
     const next = !event.isPublic
     try {
-      if (!event.localOnly) {
-        const result = await setEventPublic({ data: { id, isPublic: next } })
-        setEvent({ ...event, isPublic: result.isPublic })
-        await router.invalidate()
-        return
-      }
-      throw new Error('local')
-    } catch {
       await patchLocal({ isPublic: next }, true)
     } finally {
       setBusy(false)
@@ -192,14 +183,16 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   }
 
   const toggleReminder = async () => {
-    if (busy) return
+    if (!event || busy) return
     setBusy(true)
     try {
-      const result = await setEventReminderEnabled({ data: { id, enabled: !reminderEnabled } })
-      setReminderEnabled(result.reminderEnabled)
-      await router.invalidate()
-    } catch {
-      setReminderEnabled((value) => !value)
+      const next = !reminderEnabled
+      setReminderEnabled(next)
+      const local = buildPendingEventUpdate(event, { reminderEnabled: next }, Boolean(event.shareChanged))
+      await saveLocalEvent(local)
+      await enqueuePending('event', event.id, 'upsert')
+      nudgeSync()
+      setEvent(local)
     } finally {
       setBusy(false)
     }
@@ -209,17 +202,14 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     if (!event || busy) return
     setBusy(true)
     try {
-      try {
-        if (!event.localOnly && event.pendingAction !== 'create') {
-          await deleteEvent({ data: { id } })
-          await router.invalidate()
-        } else {
-          throw new Error('local')
-        }
-      } catch {
+      if (event.localOnly && event.pendingAction === 'create') {
+        await deleteLocalEvent(id).catch(() => {})
+        await cancelPending('event', id)
+      } else {
         await saveLocalEvent(buildPendingEventDelete(event))
+        await enqueuePending('event', id, 'delete')
+        nudgeSync()
       }
-      await deleteLocalEvent(id).catch(() => {})
       api.close()
     } finally {
       setBusy(false)
@@ -433,16 +423,17 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
           <div className="flex flex-col gap-1">
             <SidebarLabel>About</SidebarLabel>
-            <textarea
-              value={description}
-              onChange={(input) => {
-                setDescription(input.target.value)
-                setSaved(false)
-              }}
-              placeholder="Write your event..."
-              rows={6}
-              className="min-h-[140px] w-full resize-y rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm leading-6 text-white/85 placeholder-white/25 outline-none transition-colors focus:border-[#22C55E]/40"
-            />
+            <div className="rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-2 transition-colors focus-within:border-[#22C55E]/40">
+              <MarkdownEditor
+                value={description}
+                onChange={(next) => {
+                  setDescription(next)
+                  setSaved(false)
+                }}
+                placeholder="Write your event..."
+                minHeight={140}
+              />
+            </div>
           </div>
 
           {event.isPublic && (

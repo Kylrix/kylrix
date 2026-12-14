@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronRight, CloudOff, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -11,25 +11,24 @@ import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { formatRelativeTime } from '../lib/format'
 import {
+  buildPendingFlowDelete,
   deleteLocalFlow,
-  listLocalFlows,
   saveLocalFlow,
 } from '../lib/offline/flow-store'
 import type { LocalFlow } from '../lib/offline/flow-store'
-import { useOnlineTick } from '../lib/offline/online'
-import { readCache, writeCache } from '../lib/offline/store'
+import { writeCache } from '../lib/offline/store'
 import type { Flow } from '../server/flows'
 import {
-  createFlow,
-  deleteFlow,
   installSharedFlow,
   listFlows,
   listInstalledFlowIds,
   listSharedFlows,
-  setFlowPublic,
   uninstallSharedFlow,
-  updateFlow,
 } from '../server/flows'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import { mergeLocalRows } from '../lib/local-first/merge'
+import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/flows')({
@@ -69,14 +68,12 @@ function FlowsPage() {
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
-  const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
-  const [cachedFlows, setCachedFlows] = useState<Flow[]>([])
+  const cachedFlows = useCachedRows<Flow>('flows')
   const [creating, setCreating] = useState(search.new === true)
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
+  const { rows: localFlows } = useLocalRows<LocalFlow>('flow')
 
   useEffect(() => {
     if (search.new === true) setCreating(true)
@@ -88,112 +85,17 @@ function FlowsPage() {
   }
 
   useEffect(() => {
-    const state = { cancelled: false }
-    void listLocalFlows().then((rows) => {
-      if (!state.cancelled) setLocalFlows(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (signedIn && !offline) void writeCache('flows', flows)
   }, [signedIn, offline, flows])
 
-  useEffect(() => {
-    if (signedIn && !offline) return
-    const state = { cancelled: false }
-    void readCache<Flow>('flows').then((rows) => {
-      if (!state.cancelled) setCachedFlows(rows)
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [offline, signedIn])
-
-  useEffect(() => {
-    if (offline || !signedIn || localFlows.length === 0 || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      const pushed: string[] = []
-      try {
-        for (const flow of localFlows) {
-          if (flow.pendingDelete) {
-            if (flow.pendingAction !== 'create') {
-              await deleteFlow({ data: { id: flow.id } })
-            }
-          } else if (flow.pendingAction === 'update') {
-            if (flow.detailSteps || flow.detailTriggers) {
-              await updateFlow({
-                data: {
-                  id: flow.id,
-                  name: flow.name,
-                  description: flow.description,
-                  steps: flow.detailSteps ?? [],
-                  triggers: flow.detailTriggers ?? [],
-                },
-              })
-            }
-            await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
-          } else {
-            await createFlow({
-              data: {
-                id: flow.id,
-                name: flow.name,
-                description: flow.description,
-                kind: flow.kind,
-              },
-            })
-            if (flow.detailSteps || flow.detailTriggers) {
-              await updateFlow({
-                data: {
-                  id: flow.id,
-                  steps: flow.detailSteps ?? [],
-                  triggers: flow.detailTriggers ?? [],
-                },
-              })
-            }
-            await setFlowPublic({ data: { id: flow.id, isPublic: flow.isPublic } })
-          }
-          await deleteLocalFlow(flow.id)
-          pushed.push(flow.id)
-        }
-        setLocalFlows((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        await router.invalidate()
-      } catch {
-        if (pushed.length > 0) {
-          setLocalFlows((rows) => rows.filter((row) => !pushed.includes(row.id)))
-        }
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [offline, signedIn, localFlows, router, onlineTick])
-
-  const allFlows = useMemo<FlowView[]>(() => {
-    const localById = new Map(localFlows.map((row) => [row.id, row]))
-    const deletedIds = new Set(localFlows.filter((row) => row.pendingDelete).map((row) => row.id))
-    const seen = new Set<string>()
-    const merged: FlowView[] = []
-    for (const flow of flows) {
-      if (deletedIds.has(flow.id)) continue
-      seen.add(flow.id)
-      merged.push(localById.get(flow.id) ?? { ...flow, installed: installedIds.includes(flow.id) })
-    }
-    for (const flow of cachedFlows) {
-      if (seen.has(flow.id) || deletedIds.has(flow.id)) continue
-      seen.add(flow.id)
-      merged.push(localById.get(flow.id) ?? { ...flow, cachedOnly: true })
-    }
-    for (const flow of localFlows) {
-      if (seen.has(flow.id) || flow.pendingDelete) continue
-      seen.add(flow.id)
-      merged.push(flow)
-    }
-    return merged
-  }, [flows, cachedFlows, localFlows])
-
+  const allFlows = useMemo<FlowView[]>(
+    () =>
+      (mergeLocalRows<Flow>(flows, cachedFlows, localFlows) as FlowView[]).map((flow) => ({
+        ...flow,
+        installed: installedIds.includes(flow.id),
+      })),
+    [flows, cachedFlows, localFlows, installedIds],
+  )
 
   const flowShareUrl = (id: string) => `${window.location.origin}/flow/${id}`
 
@@ -231,28 +133,10 @@ function FlowsPage() {
     setShareBusyId(flow.id)
     try {
       const next = !flow.isPublic
-      if (flow.localOnly || flow.cachedOnly) {
-        const updated = buildFlowShareUpdate(flow, next)
-        await saveLocalFlow(updated)
-        setLocalFlows((rows) =>
-          rows.some((row) => row.id === flow.id)
-            ? rows.map((row) => (row.id === flow.id ? updated : row))
-            : [updated, ...rows],
-        )
-      } else {
-        try {
-          await setFlowPublic({ data: { id: flow.id, isPublic: next } })
-          await router.invalidate()
-        } catch {
-          const updated = buildFlowShareUpdate(flow, next)
-          await saveLocalFlow(updated)
-          setLocalFlows((rows) =>
-            rows.some((row) => row.id === flow.id)
-              ? rows.map((row) => (row.id === flow.id ? updated : row))
-              : [updated, ...rows],
-          )
-        }
-      }
+      const updated = buildFlowShareUpdate(flow, next)
+      await saveLocalFlow(updated)
+      await enqueuePending('flow', flow.id, 'upsert')
+      nudgeSync()
       if (next) await copyFlowLink(flow)
     } finally {
       setShareBusyId(null)
@@ -260,31 +144,23 @@ function FlowsPage() {
   }
 
   const remove = async (flow: FlowView) => {
-    if (flow.localOnly && flow.pendingAction !== 'update') {
+    if (!flow.cachedOnly && flow.localOnly && flow.pendingAction === 'create') {
       await deleteLocalFlow(flow.id)
-      setLocalFlows((rows) => rows.filter((row) => row.id !== flow.id))
+      await cancelPending('flow', flow.id)
       return
     }
-    try {
-      await deleteFlow({ data: { id: flow.id } })
-      await router.invalidate()
-    } catch {
-      const existing = flow as Partial<LocalFlow>
-      const pending: LocalFlow = {
-        ...flow,
-        updatedAt: new Date().toISOString(),
-        localOnly: true,
-        pendingDelete: true,
-        detailSteps: existing.detailSteps,
-        detailTriggers: existing.detailTriggers,
-      }
-      await saveLocalFlow(pending)
-      setLocalFlows((rows) =>
-        rows.some((row) => row.id === flow.id)
-          ? rows.map((row) => (row.id === flow.id ? pending : row))
-          : [pending, ...rows],
-      )
+    const existing = flow as Partial<LocalFlow>
+    const pending: LocalFlow = {
+      ...flow,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingDelete: true,
+      detailSteps: existing.detailSteps,
+      detailTriggers: existing.detailTriggers,
     }
+    await saveLocalFlow(pending)
+    await enqueuePending('flow', flow.id, 'delete')
+    nudgeSync()
   }
 
   const showFlowMenu = (flow: FlowView) => {
@@ -304,10 +180,6 @@ function FlowsPage() {
         onDelete: () => remove(flow),
       }),
     })
-  }
-
-  const refreshLocal = async () => {
-    setLocalFlows(await listLocalFlows())
   }
 
   const toggleShared = async (flowId: string) => {
@@ -448,7 +320,7 @@ function FlowsPage() {
                       {flow.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
                     </span>
                   )}
-                  {flow.cachedOnly && (
+                  {flow.cachedOnly && (offline || !signedIn) && (
                     <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50">
                       Saved copy
                     </span>
@@ -553,7 +425,6 @@ function FlowsPage() {
         open={creating}
         onClose={closeCreate}
         signedIn={signedIn && !offline}
-        onSaved={() => void refreshLocal()}
       />
     </>
   )

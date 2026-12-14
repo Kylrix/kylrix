@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -28,18 +28,13 @@ import {
   getLocalForm,
   saveLocalForm,
 } from '../lib/offline/form-store'
-import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
 import type { LocalForm } from '../lib/offline/form-store'
-import {
-  createForm,
-  deleteForm,
-  getFormDetail,
-  listFormResponses,
-  setFormClosed,
-  setFormPublished,
-  updateForm,
-} from '../server/forms'
+import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
 const FIELD_TYPE_OPTIONS = [
@@ -92,8 +87,6 @@ function FormDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(null)
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
-  const syncing = useRef(false)
-  const onlineTick = useOnlineTick()
   const localMode = offline || !signedIn
 
   useEffect(() => {
@@ -122,57 +115,15 @@ function FormDetailPage() {
   }, [localMode, id])
 
   useEffect(() => {
-    if (localMode || !pendingForm || syncing.current) return
-    syncing.current = true
-    void (async () => {
-      try {
-        if (pendingForm.pendingDelete) {
-          if (pendingForm.pendingAction !== 'create') {
-            await deleteForm({ data: { id } })
-          }
-        } else {
-          if (pendingForm.pendingAction === 'create') {
-            await createForm({
-              data: {
-                id,
-                title: pendingForm.title,
-                description: pendingForm.description,
-                fields:
-                  pendingForm.fields.length > 0
-                    ? pendingForm.fields
-                    : (pendingForm.detailFields ?? []).map((field) => field.label),
-                workspaceId: pendingForm.workspaceId,
-              },
-            })
-          } else if (pendingForm.detailFields) {
-            await updateForm({
-              data: {
-                id,
-                title: pendingForm.title,
-                description: pendingForm.description,
-                fields: pendingForm.detailFields.map((field) => ({
-                  id: field.id || undefined,
-                  label: field.label,
-                  type: field.type,
-                  required: field.required,
-                  options: field.options,
-                })),
-              },
-            })
-          }
-          await setFormPublished({ data: { id, published: pendingForm.isPublished } })
-          await setFormClosed({ data: { id, closed: pendingForm.isClosed } })
-        }
-        await deleteLocalForm(id)
-        setPendingForm(null)
-        await router.invalidate()
-      } catch {
-        // Keep the queued change for the next reconnect.
-      } finally {
-        syncing.current = false
-      }
-    })()
-  }, [localMode, pendingForm, id, router, onlineTick])
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail
+      if (detail?.kind !== 'form' || detail.id !== id) return
+      setPendingForm(null)
+      void router.invalidate()
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [id, router])
 
   const current: FormDetail | null = pendingForm
     ? { ...pendingForm, fields: pendingForm.detailFields ?? [] }
@@ -219,13 +170,14 @@ function FormDetailPage() {
   }
 
   const remove = async () => {
-    try {
-      if (localMode) throw new Error('offline')
-      await deleteForm({ data: { id: current.id } })
-      await router.invalidate()
-    } catch {
+    if ((current as LocalForm).localOnly && (current as LocalForm).pendingAction === 'create') {
+      await deleteLocalForm(current.id)
+      await cancelPending('form', current.id)
+    } else {
       const pending = buildPendingFormDelete(current)
       await saveLocalForm(pending)
+      await enqueuePending('form', current.id, 'delete')
+      nudgeSync()
       setPendingForm(pending)
     }
     await router.navigate({ to: '/forms' })
@@ -234,27 +186,17 @@ function FormDetailPage() {
   const queueShareChange = async (patch: { isPublished?: boolean; isClosed?: boolean }) => {
     const pending = buildPendingFormUpdate(current, patch)
     await saveLocalForm(pending)
+    await enqueuePending('form', current.id, 'upsert')
+    nudgeSync()
     setPendingForm(pending)
   }
 
   const togglePublished = async () => {
-    try {
-      if (localMode) throw new Error('offline')
-      await setFormPublished({ data: { id: current.id, published: !current.isPublished } })
-      await router.invalidate()
-    } catch {
-      await queueShareChange({ isPublished: !current.isPublished })
-    }
+    await queueShareChange({ isPublished: !current.isPublished })
   }
 
   const toggleClosed = async () => {
-    try {
-      if (localMode) throw new Error('offline')
-      await setFormClosed({ data: { id: current.id, closed: !current.isClosed } })
-      await router.invalidate()
-    } catch {
-      await queueShareChange({ isClosed: !current.isClosed })
-    }
+    await queueShareChange({ isClosed: !current.isClosed })
   }
 
   const startEdit = () => {
@@ -312,13 +254,6 @@ function FormDetailPage() {
     setSaving(true)
     setError(null)
     try {
-      if (localMode) throw new Error('offline')
-      await updateForm({
-        data: { id: current.id, title: title.trim(), description, fields },
-      })
-      setEditing(false)
-      await router.invalidate()
-    } catch {
       const pending = buildPendingFormUpdate(current, {
         title: title.trim(),
         description,
@@ -331,6 +266,8 @@ function FormDetailPage() {
         })),
       })
       await saveLocalForm(pending)
+      await enqueuePending('form', current.id, 'upsert')
+      nudgeSync()
       setPendingForm(pending)
       setEditing(false)
     } finally {
@@ -367,11 +304,11 @@ function FormDetailPage() {
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-[var(--ob-text-muted)]">
               Description
-              <textarea
+              <MarkdownEditor
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={3}
-                className={`${FIELD_CLASS} resize-y leading-6`}
+                onChange={setDescription}
+                minHeight={96}
+                className="text-sm text-[var(--ob-text)]"
                 placeholder="Optional context for respondents"
               />
             </label>
@@ -537,7 +474,10 @@ function FormDetailPage() {
             {current.title || 'Untitled form'}
           </h1>
           {current.description && (
-            <p className="mt-1 max-w-2xl text-sm text-[var(--ob-text-muted)]">{current.description}</p>
+            <MarkdownContent
+              content={current.description}
+              className="mt-1 max-w-2xl text-sm text-[var(--ob-text-muted)]"
+            />
           )}
         </div>
         <div className="flex items-center gap-1.5">
@@ -713,8 +653,12 @@ function FormDetailPage() {
                       <dt className="text-[11px] text-[var(--ob-text-subtle)]">
                         {labelById.get(key) ?? key}
                       </dt>
-                      <dd className="whitespace-pre-wrap break-words text-sm text-[var(--ob-text)]">
-                        {value || '—'}
+                      <dd className="break-words text-sm text-[var(--ob-text)]">
+                        {value ? (
+                          <MarkdownContent content={value} className="text-sm" />
+                        ) : (
+                          '—'
+                        )}
                       </dd>
                     </div>
                   ))}

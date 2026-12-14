@@ -6,6 +6,7 @@ export type LocalTotpItem = TotpSecretRow & {
   pendingKind?: 'create' | 'update' | 'delete'
   pendingAccount?: string
   pendingMetadata?: string | null
+  shareChanged?: boolean
 }
 
 const store = createLocalStore<LocalTotpItem>('totp')
@@ -21,4 +22,67 @@ export async function saveLocalTotpItem(item: LocalTotpItem): Promise<void> {
 
 export async function deleteLocalTotpItem(id: string): Promise<void> {
   await store.remove(id)
+}
+
+export function buildLocalTotpItem(input: {
+  id?: string
+  issuer: string | null
+  accountName: string | null
+  encryptedSecret: string
+  dek: string | null
+  metadata?: string | null
+  pendingAccount?: string
+  algorithm?: string
+  digits?: number
+  period?: number
+}): LocalTotpItem {
+  return {
+    id: input.id ?? crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    encryptedSecret: input.encryptedSecret,
+    accountName: input.accountName,
+    issuer: input.issuer,
+    url: null,
+    dek: input.dek,
+    algorithm: input.algorithm ?? 'SHA1',
+    digits: input.digits ?? 6,
+    period: input.period ?? 30,
+    isPublic: false,
+    localOnly: true,
+    pendingKind: 'create',
+    pendingAccount: input.pendingAccount ?? input.issuer ?? input.accountName ?? 'Authenticator',
+    pendingMetadata: input.metadata ?? null,
+  }
+}
+
+export function buildPendingTotpUpdate(
+  item: TotpSecretRow & { localOnly?: boolean; pendingKind?: 'create' | 'update' | 'delete'; pendingMetadata?: string | null; pendingAccount?: string; shareChanged?: boolean },
+  patch: Partial<
+    Pick<
+      TotpSecretRow,
+      'accountName' | 'issuer' | 'url' | 'encryptedSecret' | 'dek' | 'isPublic'
+    >
+  > & { pendingMetadata?: string | null; pendingAccount?: string; shareChanged?: boolean },
+): LocalTotpItem {
+  return {
+    ...item,
+    ...patch,
+    localOnly: true,
+    pendingKind: item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
+    pendingMetadata:
+      patch.pendingMetadata !== undefined ? patch.pendingMetadata : (item.pendingMetadata ?? null),
+    pendingAccount: patch.pendingAccount ?? item.pendingAccount,
+    shareChanged:
+      patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
+  }
+}
+
+export function buildPendingTotpDelete(
+  item: TotpSecretRow & { pendingKind?: 'create' | 'update' | 'delete' },
+): LocalTotpItem {
+  return {
+    ...item,
+    localOnly: true,
+    pendingKind: 'delete',
+  }
 }

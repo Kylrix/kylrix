@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Calendar,
   Check,
@@ -11,6 +10,7 @@ import {
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   DateTimePickerLayer,
   LocationPickerLayer,
@@ -19,9 +19,10 @@ import type {
   DateTimePickerMessage,
   LocationPickerMessage,
 } from '../sidebar/SidebarPickers'
-import { createEvent } from '../../server/events'
 import type { EventItem } from '../../server/events'
 import { buildLocalEvent, saveLocalEvent } from '../../lib/offline/event-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 function defaultStart(): string {
   const date = new Date()
@@ -48,7 +49,6 @@ function EventComposerContent({
   signedIn: boolean
   onLocalSaved?: (event: EventItem) => void
 }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -127,52 +127,22 @@ function EventComposerContent({
     try {
       const start = new Date(startTime).toISOString()
       const end = new Date(endTime || startTime).toISOString()
-      if (!signedIn) {
-        const saved = {
-          ...buildLocalEvent({
-            title,
-            description,
-            location,
-            meetingUrl,
-            startTime: start,
-            endTime: end,
-            workspaceId,
-          }),
-          isPublic,
-        }
-        await saveLocalEvent(saved)
-        onLocalSaved?.(saved)
-      } else {
-        try {
-          await createEvent({
-            data: {
-              title,
-              description,
-              location,
-              meetingUrl,
-              startTime: start,
-              endTime: end,
-              workspaceId,
-            },
-          })
-          await router.invalidate()
-        } catch {
-          const saved = {
-            ...buildLocalEvent({
-              title,
-              description,
-              location,
-              meetingUrl,
-              startTime: start,
-              endTime: end,
-              workspaceId,
-            }),
-            isPublic,
-          }
-          await saveLocalEvent(saved)
-          onLocalSaved?.(saved)
-        }
+      const saved = {
+        ...buildLocalEvent({
+          title,
+          description,
+          location,
+          meetingUrl,
+          startTime: start,
+          endTime: end,
+          workspaceId,
+        }),
+        isPublic,
       }
+      await saveLocalEvent(saved)
+      await enqueuePending('event', saved.id, 'upsert')
+      nudgeSync()
+      onLocalSaved?.(saved)
       clearAll()
       api.close()
     } catch (caught) {
@@ -274,13 +244,14 @@ function EventComposerContent({
           className="w-full shrink-0 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xl font-black text-white placeholder-white/20 outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
         />
 
-        <textarea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Write your event..."
-          rows={7}
-          className="min-h-[180px] w-full resize-none rounded-xl border border-white/[0.06] bg-transparent px-3 py-2 text-lg text-white placeholder-white/20 outline-none transition-all hover:border-white/10 focus:border-[#22C55E]/30"
-        />
+        <div className="rounded-xl border border-white/[0.06] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
+          <MarkdownEditor
+            value={description}
+            onChange={setDescription}
+            placeholder="Write your event..."
+            minHeight={180}
+          />
+        </div>
 
         <button
           type="button"

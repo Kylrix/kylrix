@@ -10,10 +10,10 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import { createTotpSecret } from '../../server/vault'
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
-import { saveLocalTotpItem } from '../../lib/offline/totp-store'
-import type { LocalTotpItem } from '../../lib/offline/totp-store'
+import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 import { useVaultSession } from './VaultSession'
 
 function TotpComposerContent({
@@ -80,34 +80,17 @@ function TotpComposerContent({
         period: 30,
         dek: wrappedDek,
       })
-      try {
-        if (offline) throw new Error('offline')
-        await createTotpSecret({
-          data: {
-            account,
-            encryptedSecret: encryptedFields.secretKey ?? '',
-            metadata,
-          },
-        })
-      } catch {
-        const pending: LocalTotpItem = {
-          id: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          encryptedSecret: encryptedFields.secretKey ?? '',
-          accountName: encryptedFields.accountName ?? null,
-          issuer: encryptedFields.issuer ?? null,
-          url: null,
-          dek: wrappedDek,
-          algorithm: 'SHA1',
-          digits: 6,
-          period: 30,
-          localOnly: true,
-          pendingKind: 'create',
-          pendingAccount: account,
-          pendingMetadata: metadata,
-        }
-        await saveLocalTotpItem(pending)
-      }
+      const pending = buildLocalTotpItem({
+        issuer: encryptedFields.issuer ?? null,
+        accountName: encryptedFields.accountName ?? null,
+        encryptedSecret: encryptedFields.secretKey ?? '',
+        dek: wrappedDek,
+        metadata,
+        pendingAccount: account,
+      })
+      await saveLocalTotpItem(pending)
+      await enqueuePending('totp', pending.id, 'upsert')
+      nudgeSync()
       window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
       onSaved?.()
       api.close()

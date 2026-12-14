@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { Calendar, Check, Plus, RotateCcw, Tag as TagIcon, Target, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -8,6 +7,7 @@ import {
   SidebarLabel,
   toDateInputValue,
 } from '../sidebar/SidebarChrome'
+import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   DatePickerLayer,
   TagPickerLayer,
@@ -16,9 +16,10 @@ import type {
   DatePickerMessage,
   TagPickerMessage,
 } from '../sidebar/SidebarPickers'
-import { createGoal } from '../../server/goals'
 import type { Goal } from '../../server/goals'
 import { buildLocalGoal, saveLocalGoal } from '../../lib/offline/goal-store'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 
 const PRIORITY_COLORS: Record<string, string> = {
   low: 'var(--ob-tone-green)',
@@ -37,7 +38,6 @@ function GoalComposerContent({
   signedIn: boolean
   onLocalSaved?: (goal: Goal) => void
 }) {
-  const router = useRouter()
   const sidebar = useNativeSidebar()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -107,40 +107,18 @@ function GoalComposerContent({
     setError(null)
     setBusy(true)
     try {
-      if (!signedIn) {
-        const goal = {
-          ...buildLocalGoal({
-            title,
-            description,
-            priority,
-            dueDate: dueDate || null,
-            workspaceId,
-          }),
-          tags,
-        }
-        await saveLocalGoal(goal)
-        onLocalSaved?.(goal)
-      } else {
-        try {
-          await createGoal({
-            data: { title, description, priority, dueDate: dueDate || null, tags, workspaceId },
-          })
-          await router.invalidate()
-        } catch {
-          const goal = {
-            ...buildLocalGoal({
-              title,
-              description,
-              priority,
-              dueDate: dueDate || null,
-              workspaceId,
-            }),
-            tags,
-          }
-          await saveLocalGoal(goal)
-          onLocalSaved?.(goal)
-        }
-      }
+      const goal = buildLocalGoal({
+        title,
+        description,
+        priority,
+        dueDate: dueDate || null,
+        workspaceId,
+        tags,
+      })
+      await saveLocalGoal(goal)
+      await enqueuePending('goal', goal.id, 'upsert')
+      nudgeSync()
+      onLocalSaved?.(goal)
       clearAll()
       api.close()
     } catch (caught) {
@@ -200,13 +178,12 @@ function GoalComposerContent({
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[#100F0E] transition-colors focus-within:border-[#A855F7]/40">
-            <textarea
+          <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+            <MarkdownEditor
               value={description}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={setDescription}
               placeholder="Break down your goal, steps, or notes..."
-              rows={4}
-              className="w-full resize-none rounded-2xl border-0 bg-transparent p-3.5 text-sm leading-relaxed text-white placeholder-white/25 outline-none"
+              minHeight={140}
             />
           </div>
         </div>

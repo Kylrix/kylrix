@@ -56,6 +56,8 @@ import {
 } from '../server/agents'
 import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../server/agents'
 import { getCurrentSession } from '../server/session'
+import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/_app/agents/$id')({
   head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
@@ -211,16 +213,18 @@ function HandoffPanel({
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
                 Start here
               </p>
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-[var(--ob-text)]">
-                {brief.next}
-              </p>
+              <MarkdownContent
+                content={brief.next}
+                className="mt-0.5 break-words text-sm text-[var(--ob-text)]"
+              />
             </div>
           )}
 
           {brief?.summary && (
-            <p className="mb-2 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ob-text-muted)]">
-              {brief.summary}
-            </p>
+            <MarkdownContent
+              content={brief.summary}
+              className="mb-2 break-words text-xs leading-5 text-[var(--ob-text-muted)]"
+            />
           )}
 
           {brief && (brief.blockers.length > 0 || brief.open.length > 0) && (
@@ -250,10 +254,14 @@ function HandoffPanel({
                     {checkpoint.harness ? ` · ${checkpoint.harness}` : ''}
                     {checkpoint.pending ? ' · waiting to sync' : ''}
                   </p>
-                  <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-[var(--ob-text)]">
-                    {checkpoint.title ? `${checkpoint.title}: ` : ''}
-                    {checkpoint.summary}
-                  </p>
+                  <MarkdownContent
+                    content={
+                      checkpoint.title
+                        ? `**${checkpoint.title}:** ${checkpoint.summary}`
+                        : checkpoint.summary
+                    }
+                    className="mt-0.5 break-words text-xs text-[var(--ob-text)]"
+                  />
                 </li>
               ))}
             </ul>
@@ -296,14 +304,15 @@ function HandoffPanel({
                   </button>
                 ))}
               </div>
-              <textarea
-                value={summary}
-                onChange={(event) => setSummary(event.target.value)}
-                rows={2}
-                maxLength={8000}
-                placeholder="What changed since the last checkpoint?"
-                className="resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-              />
+              <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
+                <MarkdownEditor
+                  value={summary}
+                  onChange={setSummary}
+                  minHeight={64}
+                  placeholder="What changed since the last checkpoint?"
+                  className="text-xs text-[var(--ob-text)]"
+                />
+              </div>
               <input
                 value={next}
                 onChange={(event) => setNext(event.target.value)}
@@ -852,9 +861,11 @@ function AgentSessionPage() {
                         {message.author ? ` · ${message.author}` : ''}
                       </p>
                     )}
-                    <p className="whitespace-pre-wrap break-words">
-                      {encrypted ? 'Encrypted message' : message.content}
-                    </p>
+                    {encrypted ? (
+                      <p className="break-words">Encrypted message</p>
+                    ) : (
+                      <MarkdownContent content={message.content} className="break-words" />
+                    )}
                     <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">
                       <span>
                         {'localOnly' in message && message.localOnly
@@ -902,19 +913,21 @@ function AgentSessionPage() {
         }}
         className="sticky bottom-0 mt-4 flex items-end gap-2 border-t border-[var(--ob-border)] bg-[var(--ob-canvas)] py-3"
       >
-        <textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault()
-              void send()
-            }
-          }}
-          rows={1}
-          placeholder="Message this session"
-          className="max-h-40 min-h-[42px] flex-1 resize-none rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2.5 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-        />
+        <div className="flex-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-1 focus-within:border-[var(--ob-primary)]">
+          <MarkdownEditor
+            value={draft}
+            onChange={setDraft}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+            minHeight={44}
+            placeholder="Message this session"
+            className="text-sm text-[var(--ob-text)]"
+          />
+        </div>
         <button
           type="submit"
           disabled={sending || !draft.trim()}
