@@ -49,7 +49,6 @@ import type { Goal } from '../server/goals'
 import type { Idea } from '../server/ideas'
 import type { AgentSession } from '../server/agents'
 import { listAgentSessions } from '../server/agents'
-import { systemHealth } from '../server/health'
 import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
@@ -152,7 +151,6 @@ export const Route = createFileRoute('/_app/settings')({
     const offlineFallback = async () => {
       const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
-        health: { processKeys: 0, hasTursoUrl: false, hasTursoToken: false, workerEnvKeys: 0 },
         user: cached[0]?.user ?? null,
         tokens: [],
         profile: null,
@@ -171,26 +169,18 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [health, tokens, profile, billing, identities, schedules, agentSessions] =
-      await Promise.all([
-        systemHealth().catch(() => ({
-          processKeys: 0,
-          hasTursoUrl: false,
-          hasTursoToken: false,
-          workerEnvKeys: 0,
-        })),
-        listTokens().catch((): TokenView[] => []),
-        getMyProfileDetails().catch((): ProfileDetails | null => null),
-        getBillingStatus().catch(() => null),
-        listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
-          identities: [],
-          apps: [],
-        })),
-        listMyScheduledJobs().catch((): UpcomingJob[] => []),
-        listAgentSessions().catch((): AgentSession[] => []),
-      ])
+    const [tokens, profile, billing, identities, schedules, agentSessions] = await Promise.all([
+      listTokens().catch((): TokenView[] => []),
+      getMyProfileDetails().catch((): ProfileDetails | null => null),
+      getBillingStatus().catch(() => null),
+      listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
+        identities: [],
+        apps: [],
+      })),
+      listMyScheduledJobs().catch((): UpcomingJob[] => []),
+      listAgentSessions().catch((): AgentSession[] => []),
+    ])
     return {
-      health,
       user,
       tokens,
       profile,
@@ -276,7 +266,6 @@ function SettingsHeading({
 
 function SettingsPage() {
   const {
-    health,
     user,
     tokens,
     profile,
@@ -936,28 +925,6 @@ function SettingsPage() {
                     Read the API guide
                   </Link>
                 </div>
-              </SettingsCard>
-
-              <SettingsCard>
-                <SettingsHeading
-                  icon={Settings2}
-                  title="Runtime"
-                  description="Names and counts only. Secrets are injected at runtime and never rendered."
-                />
-                <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-                  <dt className="text-[var(--ob-text-muted)]">Injected variables</dt>
-                  <dd className="font-mono text-[var(--ob-text-strong)]">{health.processKeys}</dd>
-                  <dt className="text-[var(--ob-text-muted)]">Worker bindings</dt>
-                  <dd className="font-mono text-[var(--ob-text-strong)]">{health.workerEnvKeys}</dd>
-                  <dt className="text-[var(--ob-text-muted)]">Database URL</dt>
-                  <dd className="font-mono text-[var(--ob-text-strong)]">
-                    {health.hasTursoUrl ? 'configured' : 'missing'}
-                  </dd>
-                  <dt className="text-[var(--ob-text-muted)]">Database token</dt>
-                  <dd className="font-mono text-[var(--ob-text-strong)]">
-                    {health.hasTursoToken ? 'configured' : 'missing'}
-                  </dd>
-                </dl>
               </SettingsCard>
             </div>
           )}
@@ -1975,15 +1942,40 @@ function ProviderMark({ name }: { name: string }) {
 }
 
 function ConnectedAccounts({
-  identities,
-  apps,
+  identities: initialIdentities,
+  apps: initialApps,
 }: {
   identities: LinkedIdentity[]
   apps: AuthorizedApp[]
 }) {
   const router = useRouter()
+  const [identities, setIdentities] = useState(initialIdentities)
+  const [apps, setApps] = useState(initialApps)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setIdentities(initialIdentities)
+    setApps(initialApps)
+  }, [initialIdentities, initialApps])
+
+  useEffect(() => {
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const next = await listIdentities()
+        if (cancelled) return
+        setIdentities(next.identities)
+        setApps(next.apps)
+      } catch {
+        // Keep the loader-provided identities when a background refresh fails.
+      }
+    }
+    void refresh()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const identityFor = (provider: string) =>
     identities.find((identity) => identity.provider.toLowerCase() === provider)
@@ -1993,13 +1985,16 @@ function ConnectedAccounts({
     setBusy(provider)
     setError(null)
     try {
-      const result = await authClient.signIn.social({
+      const callbackURL = `${window.location.origin}/settings?tab=identities`
+      const result = await authClient.linkSocial({
         provider,
-        callbackURL: `${window.location.origin}/settings?tab=identities`,
+        callbackURL,
+        errorCallbackURL: callbackURL,
       })
       if (result.error) throw new Error(result.error.message || 'Could not connect this account')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not connect this account')
+    } finally {
       setBusy(null)
     }
   }
@@ -2010,7 +2005,8 @@ function ConnectedAccounts({
     setError(null)
     try {
       await unlinkIdentity({ data: { id } })
-      await router.invalidate()
+      setIdentities((prev) => prev.filter((identity) => identity.id !== id))
+      await router.invalidate().catch(() => {})
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not disconnect this account')
     } finally {
@@ -2024,7 +2020,8 @@ function ConnectedAccounts({
     setError(null)
     try {
       await revokeAuthorizedApp({ data: { consentId } })
-      await router.invalidate()
+      setApps((prev) => prev.filter((app) => app.consentId !== consentId))
+      await router.invalidate().catch(() => {})
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not revoke this app')
     } finally {
@@ -2044,6 +2041,7 @@ function ConnectedAccounts({
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
           Sign-in methods
         </h3>
+        <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">Ways to sign into Kylrix</p>
         <div className="mt-2 space-y-2">
           {SIGN_IN_PROVIDERS.map((provider) => {
             const linked = identityFor(provider.key)
@@ -2062,7 +2060,11 @@ function ConnectedAccounts({
                     {linked && <span className="h-2 w-2 rounded-full bg-[var(--ob-success)]" />}
                   </p>
                   <p className="truncate text-xs text-[var(--ob-text-subtle)]">
-                    {linked ? `Connected · ${linked.accountId}` : 'Not connected'}
+                    {linked
+                      ? linked.accountId
+                        ? `ID: ${linked.accountId}`
+                        : 'Connected'
+                      : 'Not connected'}
                   </p>
                 </div>
                 {linked ? (
@@ -2092,12 +2094,13 @@ function ConnectedAccounts({
 
       <div>
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
-          Authorized apps
+          External apps
         </h3>
+        <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">
+          Apps using Sign in with Kylrix
+        </p>
         {apps.length === 0 ? (
-          <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">
-            Apps you approve with Sign in with Kylrix will appear here.
-          </p>
+          <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">None yet</p>
         ) : (
           <div className="mt-2 space-y-2">
             {apps.map((app) => (
@@ -2114,7 +2117,7 @@ function ConnectedAccounts({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
-                    {app.name}
+                    {app.name || 'Unknown app'}
                   </p>
                   <p className="truncate font-mono text-[11px] text-[var(--ob-text-subtle)]">
                     {app.clientId}

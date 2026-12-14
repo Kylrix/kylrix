@@ -8,16 +8,23 @@ export type LinkedIdentity = {
   id: string
   provider: string
   accountId: string
-  createdAt: string
+  connected: boolean
+  createdAt: string | null
 }
 
 export type AuthorizedApp = {
   consentId: string
   clientId: string
-  name: string
+  name: string | null
   uri: string | null
   icon: string | null
   createdAt: string | null
+}
+
+function toIso(value: Date | string | number | null | undefined): string | null {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -25,12 +32,9 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-export const listIdentities = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<{ identities: LinkedIdentity[]; apps: AuthorizedApp[] }> => {
-    const userId = await currentUserId()
-    if (!userId) return { identities: [], apps: [] }
-
-    const accounts = await db
+async function loadIdentities(userId: string): Promise<LinkedIdentity[]> {
+  try {
+    const rows = await db
       .select({
         id: schema.account.id,
         providerId: schema.account.providerId,
@@ -40,7 +44,24 @@ export const listIdentities = createServerFn({ method: 'GET' }).handler(
       .from(schema.account)
       .where(eq(schema.account.userId, userId))
 
-    const consents = await db
+    return rows
+      .filter((row) => row.providerId && row.providerId.toLowerCase() !== 'appwrite')
+      .map((row) => ({
+        id: row.id,
+        provider: row.providerId.toLowerCase(),
+        accountId: row.accountId,
+        connected: true,
+        createdAt: toIso(row.createdAt),
+      }))
+  } catch (error) {
+    console.error('[identities] Failed to load linked accounts', error)
+    return []
+  }
+}
+
+async function loadAuthorizedApps(userId: string): Promise<AuthorizedApp[]> {
+  try {
+    const rows = await db
       .select({
         consentId: schema.oauthConsent.id,
         clientId: schema.oauthClient.clientId,
@@ -53,43 +74,102 @@ export const listIdentities = createServerFn({ method: 'GET' }).handler(
       .innerJoin(schema.oauthClient, eq(schema.oauthConsent.clientId, schema.oauthClient.clientId))
       .where(eq(schema.oauthConsent.userId, userId))
 
-    return {
-      identities: accounts.map((row) => ({
-        id: row.id,
-        provider: row.providerId,
-        accountId: row.accountId,
-        createdAt: row.createdAt.toISOString(),
-      })),
-      apps: consents.map((row) => ({
-        consentId: row.consentId,
-        clientId: row.clientId,
-        name: row.name ?? row.clientId,
-        uri: row.uri,
-        icon: row.icon,
-        createdAt: row.createdAt ? row.createdAt.toISOString() : null,
-      })),
-    }
+    return rows.map((row) => ({
+      consentId: row.consentId,
+      clientId: row.clientId,
+      name: row.name || null,
+      uri: row.uri,
+      icon: row.icon,
+      createdAt: toIso(row.createdAt),
+    }))
+  } catch (error) {
+    console.error('[identities] Failed to load authorized apps', error)
+    return []
+  }
+}
+
+export const listIdentities = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<{ identities: LinkedIdentity[]; apps: AuthorizedApp[] }> => {
+    const userId = await currentUserId()
+    if (!userId) return { identities: [], apps: [] }
+
+    const [identities, apps] = await Promise.all([
+      loadIdentities(userId),
+      loadAuthorizedApps(userId),
+    ])
+    return { identities, apps }
   },
 )
 
 export const unlinkIdentity = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string }) => ({ id: String(input.id ?? '') }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to manage connected accounts')
-    await db
-      .delete(schema.account)
+    if (!data.id) throw new Error('Connected account is missing')
+
+    const existing = await db
+      .select({ id: schema.account.id })
+      .from(schema.account)
       .where(and(eq(schema.account.id, data.id), eq(schema.account.userId, userId)))
+      .limit(1)
+    if (existing.length === 0) throw new Error('That connected account no longer exists')
+
+    await Promise.all([
+      db
+        .delete(schema.account)
+        .where(and(eq(schema.account.id, data.id), eq(schema.account.userId, userId))),
+      db
+        .delete(schema.oauthConsent)
+        .where(and(eq(schema.oauthConsent.id, data.id), eq(schema.oauthConsent.userId, userId))),
+    ])
     return { ok: true }
   })
 
 export const revokeAuthorizedApp = createServerFn({ method: 'POST' })
-  .validator((input: { consentId: string }) => ({ consentId: String(input.consentId) }))
+  .validator((input: { consentId: string }) => ({
+    consentId: String(input.consentId ?? ''),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to manage connected apps')
+    if (!data.consentId) throw new Error('Authorized app is missing')
+
+    const existing = await db
+      .select({ clientId: schema.oauthConsent.clientId })
+      .from(schema.oauthConsent)
+      .where(
+        and(eq(schema.oauthConsent.id, data.consentId), eq(schema.oauthConsent.userId, userId)),
+      )
+      .limit(1)
+    const consent = existing[0]
+    if (!consent) throw new Error('That authorized app no longer exists')
+
+    const revokedAt = new Date()
     await db
       .delete(schema.oauthConsent)
-      .where(and(eq(schema.oauthConsent.id, data.consentId), eq(schema.oauthConsent.userId, userId)))
+      .where(
+        and(eq(schema.oauthConsent.id, data.consentId), eq(schema.oauthConsent.userId, userId)),
+      )
+    await Promise.all([
+      db
+        .update(schema.oauthAccessToken)
+        .set({ revoked: revokedAt })
+        .where(
+          and(
+            eq(schema.oauthAccessToken.userId, userId),
+            eq(schema.oauthAccessToken.clientId, consent.clientId),
+          ),
+        ),
+      db
+        .update(schema.oauthRefreshToken)
+        .set({ revoked: revokedAt })
+        .where(
+          and(
+            eq(schema.oauthRefreshToken.userId, userId),
+            eq(schema.oauthRefreshToken.clientId, consent.clientId),
+          ),
+        ),
+    ])
     return { ok: true }
   })
