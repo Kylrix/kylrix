@@ -203,7 +203,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title'],
     },
-    run: (auth, args) => apiCreateIdea(auth.userId, args),
+    run: (auth, args) => apiCreateIdea(auth.userId, args, 'mcp'),
   },
   {
     name: 'update_idea',
@@ -221,7 +221,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateIdea(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateIdea(auth.userId, String(args.id), args, 'mcp'),
   },
   {
     name: 'delete_idea',
@@ -229,7 +229,7 @@ const TOOLS: ToolDef[] = [
     resource: 'notes',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Idea id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id), 'mcp'),
   },
   {
     name: 'list_goals',
@@ -267,7 +267,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title'],
     },
-    run: (auth, args) => apiCreateGoal(auth.userId, args),
+    run: (auth, args) => apiCreateGoal(auth.userId, args, 'mcp'),
   },
   {
     name: 'update_goal',
@@ -287,7 +287,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateGoal(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateGoal(auth.userId, String(args.id), args, 'mcp'),
   },
   {
     name: 'delete_goal',
@@ -295,7 +295,7 @@ const TOOLS: ToolDef[] = [
     resource: 'goals',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Goal id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteGoal(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteGoal(auth.userId, String(args.id), 'mcp'),
   },
   {
     name: 'list_events',
@@ -323,7 +323,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title', 'startTime'],
     },
-    run: (auth, args) => apiCreateEvent(auth.userId, args),
+    run: (auth, args) => apiCreateEvent(auth.userId, args, 'mcp'),
   },
   {
     name: 'list_chats',
@@ -779,7 +779,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title', 'fields'],
     },
-    run: (auth, args) => apiCreateForm(auth.userId, args),
+    run: (auth, args) => apiCreateForm(auth.userId, args, 'mcp'),
   },
   {
     name: 'update_form',
@@ -798,7 +798,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateForm(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateForm(auth.userId, String(args.id), args, 'mcp'),
   },
   {
     name: 'delete_form',
@@ -810,7 +810,7 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Form id') },
       required: ['id'],
     },
-    run: (auth, args) => apiDeleteForm(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteForm(auth.userId, String(args.id), 'mcp'),
   },
   {
     name: 'list_trash',
@@ -1348,7 +1348,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateEvent(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateEvent(auth.userId, String(args.id), args, 'mcp'),
   },
   {
     name: 'delete_event',
@@ -1356,7 +1356,7 @@ const TOOLS: ToolDef[] = [
     resource: 'events',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Event id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteEvent(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteEvent(auth.userId, String(args.id), 'mcp'),
   },
   {
     name: 'get_form',

@@ -49,6 +49,7 @@ import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
 import { parseFields } from './forms'
 import { createTokenForUser, PAT_SCOPES } from './pats'
 import { syncGoalReminder } from './reminders'
+import { dispatchServerFlowEvent } from './flow-runtime'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import {
   deriveMekFromMasterPassword,
@@ -59,6 +60,29 @@ import {
 } from '../lib/vault-crypto'
 
 const LIST_LIMIT = 200
+
+type FlowWriteSurface = 'api' | 'mcp'
+
+/** API/MCP writes fire installed flows; web writes are handled client-side. */
+function emitFlowWrite(
+  surface: FlowWriteSurface,
+  userId: string,
+  kind: string,
+  action: 'created' | 'updated' | 'deleted',
+  id: string,
+  row: Record<string, unknown>,
+  workspaceId?: string | null,
+): void {
+  void dispatchServerFlowEvent({
+    userId,
+    surface,
+    type: `${kind}.${action}`,
+    kind,
+    id,
+    row,
+    workspaceId: workspaceId ?? null,
+  })
+}
 const SEARCH_LIMIT = 25
 
 function parseTags(raw: string | null): string[] {
@@ -1032,7 +1056,11 @@ export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
   }))
 }
 
-export async function apiCreateIdea(userId: string, body: Record<string, unknown>) {
+export async function apiCreateIdea(
+  userId: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const title = str(body.title, 206).trim()
   const content = str(body.content)
   if (!title && !content.trim()) throw new ApiError(400, 'Add a title or some content first')
@@ -1044,10 +1072,11 @@ export async function apiCreateIdea(userId: string, body: Record<string, unknown
 
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
+  const resolvedTitle = title || content.trim().split('\n')[0]
   await db.insert(ideas).values({
     id,
     userId,
-    title: (title || content.trim().split('\n')[0]).slice(0, 206),
+    title: resolvedTitle.slice(0, 206),
     content,
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
     isWorkspace: Boolean(workspaceId),
@@ -1065,7 +1094,16 @@ export async function apiCreateIdea(userId: string, body: Record<string, unknown
       createdAt: now,
     })
   }
-  return { id, title: title || content.trim().split('\n')[0], content, tags, workspaceId, createdAt: now, updatedAt: now }
+  emitFlowWrite(
+    surface,
+    userId,
+    'note',
+    'created',
+    id,
+    { id, title: resolvedTitle, content, tags, workspaceId },
+    workspaceId,
+  )
+  return { id, title: resolvedTitle, content, tags, workspaceId, createdAt: now, updatedAt: now }
 }
 
 export async function apiGetIdea(userId: string, id: string) {
@@ -1105,7 +1143,12 @@ async function loadWritableIdea(userId: string, id: string) {
   return row
 }
 
-export async function apiUpdateIdea(userId: string, id: string, body: Record<string, unknown>) {
+export async function apiUpdateIdea(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const row = await loadWritableIdea(userId, id)
   const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
   if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
@@ -1118,15 +1161,21 @@ export async function apiUpdateIdea(userId: string, id: string, body: Record<str
     patch.tags = JSON.stringify(tags)
   }
   await db.update(ideas).set(patch).where(eq(ideas.id, id))
+  emitFlowWrite(surface, userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, updatedAt: patch.updatedAt }
 }
 
-export async function apiDeleteIdea(userId: string, id: string) {
-  await loadWritableIdea(userId, id)
+export async function apiDeleteIdea(
+  userId: string,
+  id: string,
+  surface: FlowWriteSurface = 'api',
+) {
+  const row = await loadWritableIdea(userId, id)
   await db
     .update(ideas)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(ideas.id, id))
+  emitFlowWrite(surface, userId, 'note', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
   return { id, trashed: true, success: true }
 }
 
@@ -1160,7 +1209,11 @@ export async function apiListGoals(userId: string, opts: ListOptions & { status?
   }))
 }
 
-export async function apiCreateGoal(userId: string, body: Record<string, unknown>) {
+export async function apiCreateGoal(
+  userId: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const title = str(body.title, 206).trim()
   if (!title) throw new ApiError(400, 'Give the goal a title')
   const workspaceId = optionalStr(body.workspaceId, 120)
@@ -1202,6 +1255,15 @@ export async function apiCreateGoal(userId: string, body: Record<string, unknown
     })
   }
   await syncGoalReminder(userId, id)
+  emitFlowWrite(
+    surface,
+    userId,
+    'goal',
+    'created',
+    id,
+    { id, title, status, priority, workspaceId },
+    workspaceId,
+  )
   return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
 }
 
@@ -1241,7 +1303,12 @@ async function loadWritableGoal(userId: string, id: string) {
   return row
 }
 
-export async function apiUpdateGoal(userId: string, id: string, body: Record<string, unknown>) {
+export async function apiUpdateGoal(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const row = await loadWritableGoal(userId, id)
   const now = new Date().toISOString()
   const patch: Record<string, unknown> = { updatedAt: now }
@@ -1263,16 +1330,22 @@ export async function apiUpdateGoal(userId: string, id: string, body: Record<str
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(userId, id)
+  emitFlowWrite(surface, userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, updatedAt: now }
 }
 
-export async function apiDeleteGoal(userId: string, id: string) {
-  await loadWritableGoal(userId, id)
+export async function apiDeleteGoal(
+  userId: string,
+  id: string,
+  surface: FlowWriteSurface = 'api',
+) {
+  const row = await loadWritableGoal(userId, id)
   await db
     .update(goals)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(goals.id, id))
   await syncGoalReminder(userId, id)
+  emitFlowWrite(surface, userId, 'goal', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
   return { id, trashed: true, success: true }
 }
 
@@ -1308,7 +1381,11 @@ export async function apiListEvents(userId: string, opts: ListOptions = {}) {
   }))
 }
 
-export async function apiCreateEvent(userId: string, body: Record<string, unknown>) {
+export async function apiCreateEvent(
+  userId: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const title = str(body.title, 206).trim()
   if (!title) throw new ApiError(400, 'Give the event a title')
   const startTime = optionalStr(body.startTime, 60)
@@ -1346,6 +1423,15 @@ export async function apiCreateEvent(userId: string, body: Record<string, unknow
       createdAt: now,
     })
   }
+  emitFlowWrite(
+    surface,
+    userId,
+    'event',
+    'created',
+    id,
+    { id, title, startTime, workspaceId },
+    workspaceId,
+  )
   return { id, title, startTime, workspaceId, createdAt: now, updatedAt: now }
 }
 
@@ -1388,7 +1474,12 @@ export async function apiGetEvent(userId: string, id: string) {
   }
 }
 
-export async function apiUpdateEvent(userId: string, id: string, body: Record<string, unknown>) {
+export async function apiUpdateEvent(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const existing = await loadEventForWrite(userId, id)
   const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
 
@@ -1409,15 +1500,30 @@ export async function apiUpdateEvent(userId: string, id: string, body: Record<st
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
-  return apiGetEvent(userId, existing.id)
+  const updated = await apiGetEvent(userId, existing.id)
+  emitFlowWrite(surface, userId, 'event', 'updated', existing.id, updated, existing.workspaceId)
+  return updated
 }
 
-export async function apiDeleteEvent(userId: string, id: string) {
+export async function apiDeleteEvent(
+  userId: string,
+  id: string,
+  surface: FlowWriteSurface = 'api',
+) {
   const existing = await loadEventForWrite(userId, id)
   await db
     .update(events)
     .set({ isTrash: true, isDeleted: true, updatedAt: new Date().toISOString() })
     .where(eq(events.id, existing.id))
+  emitFlowWrite(
+    surface,
+    userId,
+    'event',
+    'deleted',
+    existing.id,
+    { ...existing, isTrash: true, isDeleted: true },
+    existing.workspaceId,
+  )
   return { id: existing.id, trashed: true, success: true }
 }
 
@@ -2263,7 +2369,11 @@ export async function apiGetForm(userId: string, id: string) {
   }
 }
 
-export async function apiCreateForm(userId: string, body: Record<string, unknown>) {
+export async function apiCreateForm(
+  userId: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const title = str(body.title, 200).trim()
   if (!title) throw new ApiError(400, 'Give the form a title')
   const fields = normalizeFormFields(body.fields)
@@ -2301,10 +2411,17 @@ export async function apiCreateForm(userId: string, body: Record<string, unknown
       createdAt: now,
     })
   }
-  return apiGetForm(userId, id)
+  const created = await apiGetForm(userId, id)
+  emitFlowWrite(surface, userId, 'form', 'created', id, created, workspaceId)
+  return created
 }
 
-export async function apiUpdateForm(userId: string, id: string, body: Record<string, unknown>) {
+export async function apiUpdateForm(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  surface: FlowWriteSurface = 'api',
+) {
   const { row, canEdit } = await loadFormForUser(userId, id)
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
 
@@ -2336,16 +2453,31 @@ export async function apiUpdateForm(userId: string, id: string, body: Record<str
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
-  return apiGetForm(userId, row.id)
+  const updated = await apiGetForm(userId, row.id)
+  emitFlowWrite(surface, userId, 'form', 'updated', row.id, updated, row.workspaceId)
+  return updated
 }
 
-export async function apiDeleteForm(userId: string, id: string) {
+export async function apiDeleteForm(
+  userId: string,
+  id: string,
+  surface: FlowWriteSurface = 'api',
+) {
   const { row, canEdit } = await loadFormForUser(userId, id)
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
   await db
     .update(forms)
     .set({ isTrash: true, updatedAt: new Date().toISOString() })
     .where(eq(forms.id, row.id))
+  emitFlowWrite(
+    surface,
+    userId,
+    'form',
+    'deleted',
+    row.id,
+    { ...row, isTrash: true },
+    row.workspaceId,
+  )
   return { id: row.id, trashed: true, success: true }
 }
 

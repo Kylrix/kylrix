@@ -174,6 +174,12 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
 - Surfaces: `POST /flows/:id/run` (flows:write, returns
   `{success,flowId}` or `{success:false,error}`) and MCP `run_flow` /
   `list_flow_runs`. These live before the generic `/flows/:id` handler too.
+- Write events: `api-v1.ts` exports take an optional trailing
+  `surface: 'api' | 'mcp' = 'api'`; `emitFlowWrite(...)` fires
+  `dispatchServerFlowEvent` (fire-and-forget) for idea→`note.created|updated|
+  deleted`, goal, event and form writes. MCP handlers must pass `'mcp'` so
+  flows restricted to the mcp surface still fire; REST defaults to `'api'`.
+  Never make the emit awaitable or throwing — CRUD must not fail on flows.
 
 ## Scheduler (scheduled notifications and flow runs)
 
