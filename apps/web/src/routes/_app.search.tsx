@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   Bot,
   CalendarDays,
@@ -87,7 +87,19 @@ function matches(query: string, ...fields: (string | null | undefined)[]): boole
 
 function SearchPage() {
   const { signedIn, query, hits, offline } = Route.useLoaderData()
+  const navigate = useNavigate()
+  const [term, setTerm] = useState(query)
   const [localHits, setLocalHits] = useState<HitView[]>([])
+
+  useEffect(() => {
+    setTerm(query)
+  }, [query])
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    const q = term.trim()
+    void navigate({ to: '/search', search: { q: q.length >= 2 ? q : '' } })
+  }
 
   useEffect(() => {
     if (query.length < 2) {
@@ -273,6 +285,23 @@ function SearchPage() {
         title={query ? `Results for “${query}”` : 'Search'}
         description="Find ideas, goals, events, forms, flows, and sessions on this device or in your account."
       />
+
+      <form onSubmit={submit} className="mb-5">
+        <div className="relative">
+          <Search
+            size={16}
+            strokeWidth={2.5}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+          />
+          <input
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            placeholder="Search everything"
+            aria-label="Search your workspace"
+            className="h-12 w-full rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-11 pr-4 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]/40"
+          />
+        </div>
+      </form>
 
       {!signedIn && (
         <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">

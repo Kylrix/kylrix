@@ -338,3 +338,36 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   cookies/trusted origins break.
 - The repo fork sync stays off now that Vercel is retired; pushing the fork
   triggers Vercel builds.
+
+## Shell parity (topbar, panels, create, settings)
+
+- **One panel primitive, two presentations.** `components/shell/Panel.tsx`
+  renders a right rail below the 88px header on `md+` and a bottom sheet with
+  scrim on mobile. It is conditionally rendered (`if (!open) return null`), and
+  the desktop wrapper is `pointer-events-none` so the page stays clickable
+  while the rail is open. Every composer, search, notifications, profile,
+  workspaces, and create surface uses it; never reintroduce centered modals or
+  inline dropdowns for these.
+- **Guest topbar has no "Sign in" button.** Guests see the logo plus a `Sync`
+  button that opens the login drawer. Signed-in users see a centered search
+  pill + notification bell (both open panels), and an avatar that opens the
+  profile panel. `⌘K` / `Ctrl+K` opens the search panel.
+- **Logo click is contextual:** guest → login drawer; desktop → toggle sidebar;
+  mobile → open the nav drawer.
+- **Create is a shell-level panel, not a page-local dialog.** Sidebar `Create`
+  and the mobile FAB open `CreatePanel`, whose entries navigate to
+  `/ideas?new=true`, `/goals?new=true`, etc. Each board route declares
+  `validateSearch` returning `{ new?: boolean }` and opens its composer when
+  `new` is true. Closing the composer navigates back with `search: {}` so the
+  same URL can reopen it.
+- **Settings tabs are URL state.** `/_app/settings` validates `?tab=` against
+  `general|security|workspace|billing|developers|data`; only the active section
+  renders. Desktop shows a vertical 176px nav, mobile a horizontal pill row.
+  Do not add a tab without adding it to `SETTINGS_TABS` and gating its section.
+- **Workspace switching opens a right rail.** `WorkspaceSwitcher` is a pure
+  trigger; the list/create UI lives in `WorkspacesPanel` so switching feels
+  identical on desktop and mobile.
+- **ESLint must ignore Cloudflare build output.** `apps/web/.cloudflare/**`,
+  `dist/**`, and `.wrangler/**` contain generated JS with no TS project, which
+  makes `@typescript-eslint/parser` fail with hundreds of parsing errors. They
+  are in `eslint.config.js` `ignores`; keep them there.

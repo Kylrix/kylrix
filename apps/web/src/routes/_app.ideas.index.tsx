@@ -22,6 +22,10 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
   head: () => ({ meta: [{ title: 'Ideas · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
+    new:
+      search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
+  }),
   loader: async () => {
     try {
       const user = await getCurrentSession()
@@ -38,16 +42,26 @@ type IdeaView = Idea & { localOnly?: boolean; cachedOnly?: boolean; pendingActio
 
 function IdeasPage() {
   const { signedIn, ideas, offline } = Route.useLoaderData()
+  const search = Route.useSearch()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
   const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
-  const [composerOpen, setComposerOpen] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    if (search.new === true) setComposerOpen(true)
+  }, [search.new])
+
+  const closeComposer = () => {
+    setComposerOpen(false)
+    if (search.new) void router.navigate({ to: '/ideas', search: {}, replace: true })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -338,7 +352,7 @@ function IdeasPage() {
 
       <IdeaComposer
         open={composerOpen}
-        onClose={() => setComposerOpen(false)}
+        onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
         onLocalSaved={(idea) => {

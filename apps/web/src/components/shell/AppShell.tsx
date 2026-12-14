@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import {
   Bell,
   Bot,
@@ -13,6 +13,8 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
+  RefreshCw,
   Search,
   Settings,
   Tag,
@@ -23,26 +25,15 @@ import {
   X,
 } from 'lucide-react'
 import { Logo, LogoMark } from '../brand/Logo'
-import { AccountMenu } from './AccountMenu'
-import { ThemeMenu } from './ThemeMenu'
+import { CreatePanel } from './CreatePanel'
+import { NotificationsPanel } from './NotificationsPanel'
+import { ProfilePanel } from './ProfilePanel'
+import { SearchPanel } from './SearchPanel'
+import { WorkspacesPanel } from './WorkspacesPanel'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
-import { formatRelativeTime } from '../../lib/format'
-import {
-  applyPendingReads,
-  clearAllNotificationReads,
-  flushPendingNotificationReads,
-  getPendingNotificationReads,
-  queueAllNotificationsRead,
-  queueNotificationRead,
-  settleNotificationRead,
-} from '../../lib/offline/notification-reads'
-import { searchLocalEverything } from '../../lib/offline/quick-search'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
-import type { QuickHit } from '../../lib/offline/quick-search'
-import { markAllNotificationsRead, markNotificationRead } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
-import { searchAll } from '../../server/search'
-import type { SearchHit } from '../../server/search'
 import type { SessionUser } from '../../server/session'
 
 type NavItem = {
@@ -68,15 +59,6 @@ const NAV_ITEMS: NavItem[] = [
 
 const COLLAPSE_KEY = 'kylrix_sidebar_collapsed'
 
-const QUICK_KIND_META: Record<QuickHit['kind'], { label: string; icon: typeof FileText }> = {
-  idea: { label: 'Idea', icon: FileText },
-  goal: { label: 'Goal', icon: Target },
-  event: { label: 'Event', icon: CalendarDays },
-  form: { label: 'Form', icon: FileSpreadsheet },
-  flow: { label: 'Flow', icon: Workflow },
-  agent_session: { label: 'Session', icon: Bot },
-}
-
 const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
   { to: '/goals', label: 'Goals', icon: Target },
@@ -84,6 +66,8 @@ const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/vault', label: 'Vault', icon: Lock },
 ]
+
+type PanelKey = 'search' | 'notifications' | 'profile' | 'workspaces' | 'create' | null
 
 function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(false)
@@ -168,29 +152,64 @@ function SidebarSupportLinks({
   )
 }
 
-function MobileTabBar() {
+function CreateButton({
+  collapsed,
+  onOpen,
+}: {
+  collapsed: boolean
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Create"
+      aria-label="Create"
+      className={
+        collapsed
+          ? 'mb-2 flex h-9 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] transition-opacity hover:opacity-90'
+          : 'mb-2 flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90'
+      }
+    >
+      <Plus size={17} />
+      {!collapsed && <span>Create</span>}
+    </button>
+  )
+}
+
+function MobileTabBar({ onCreate }: { onCreate: () => void }) {
   const base =
     'flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-medium text-[var(--ob-text-muted)]'
   const active = `${base} text-[var(--ob-text-strong)]`
 
   return (
-    <nav
-      aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 lg:hidden"
-    >
-      {MOBILE_TABS.map(({ to, label, icon: Icon }) => (
-        <Link
-          key={to}
-          to={to}
-          activeProps={{ className: active }}
-          className={base}
-          aria-label={label}
-        >
-          <Icon size={18} />
-          <span>{label}</span>
-        </Link>
-      ))}
-    </nav>
+    <>
+      <button
+        type="button"
+        onClick={onCreate}
+        aria-label="Create"
+        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ob-primary)] text-[var(--ob-on-primary)] shadow-2xl transition-transform active:scale-95 lg:hidden"
+      >
+        <Plus size={22} />
+      </button>
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-1.5 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 lg:hidden"
+      >
+        {MOBILE_TABS.map(({ to, label, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            activeProps={{ className: active }}
+            className={base}
+            aria-label={label}
+          >
+            <Icon size={18} />
+            <span>{label}</span>
+          </Link>
+        ))}
+      </nav>
+    </>
   )
 }
 
@@ -203,27 +222,12 @@ export function AppShell({
 }) {
   const { collapsed, toggle } = useSidebarCollapsed()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [quickHits, setQuickHits] = useState<QuickHit[]>([])
-  const [hitIndex, setHitIndex] = useState(-1)
+  const [panel, setPanel] = useState<PanelKey>(null)
   const [online, setOnline] = useState(true)
-  const [notifList, setNotifList] = useState(notifications)
-  const [notifOpen, setNotifOpen] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
-  const notifRef = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
+  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
 
-  useEffect(() => {
-    const state = { cancelled: false }
-    void getPendingNotificationReads().then((pending) => {
-      if (!state.cancelled) setNotifList(applyPendingReads(notifications, pending))
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [notifications])
+  const unreadCount = notifications.filter((item) => !item.isRead).length
 
   useEffect(() => {
     if (!online || !user) return
@@ -235,139 +239,6 @@ export function AppShell({
       state.cancelled = true
     }
   }, [online, user, router])
-
-  useEffect(() => {
-    if (!online || !user) return
-    const state = { cancelled: false }
-    void getPendingNotificationReads().then((pending) => {
-      if (state.cancelled) return
-      if (!pending.all && pending.ids.length === 0) return
-      void flushPendingNotificationReads().then(() => {
-        if (!state.cancelled) void router.invalidate()
-      })
-    })
-    return () => {
-      state.cancelled = true
-    }
-  }, [online, user, router])
-
-  useEffect(() => {
-    if (!notifOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!notifRef.current?.contains(event.target as Node)) setNotifOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNotifOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [notifOpen])
-
-  const unreadCount = notifList.filter((item) => !item.isRead).length
-
-  const openNotification = (item: Notification) => {
-    setNotifOpen(false)
-    if (!item.isRead) {
-      setNotifList((rows) =>
-        rows.map((row) => (row.id === item.id ? { ...row, isRead: true } : row)),
-      )
-      void (async () => {
-        await queueNotificationRead(item.id)
-        if (!online) return
-        try {
-          await markNotificationRead({ data: { id: item.id } })
-          await settleNotificationRead(item.id)
-        } catch {
-          // stays queued and flushes on the next reconnect
-        }
-      })()
-    }
-    if (item.pointer) router.history.push(item.pointer)
-  }
-
-  const markAllRead = () => {
-    setNotifList((rows) => rows.map((row) => ({ ...row, isRead: true })))
-    void (async () => {
-      await queueAllNotificationsRead()
-      if (!online) return
-      try {
-        await markAllNotificationsRead()
-        await clearAllNotificationReads()
-      } catch {
-        // stays queued and flushes on the next reconnect
-      }
-    })()
-  }
-
-  const submitSearch = (event: React.FormEvent) => {
-    event.preventDefault()
-    const q = query.trim()
-    if (q.length < 2) return
-    setSearchOpen(false)
-    void navigate({ to: '/search', search: { q } })
-  }
-
-  const openSearch = () => {
-    setSearchOpen(true)
-    window.requestAnimationFrame(() => {
-      searchRef.current?.focus()
-      searchRef.current?.select()
-    })
-  }
-
-  useEffect(() => {
-    if (!searchOpen) {
-      setQuickHits([])
-      return
-    }
-    const state = { cancelled: false }
-    setHitIndex(-1)
-    const timer = window.setTimeout(() => {
-      void Promise.all([
-        searchLocalEverything(query),
-        user && online
-          ? searchAll({ data: { query: query.trim() } }).catch((): SearchHit[] => [])
-          : Promise.resolve<SearchHit[]>([]),
-      ]).then(([local, remote]) => {
-        if (state.cancelled) return
-        const merged: QuickHit[] = [...local]
-        const seen = new Set(local.map((hit) => `${hit.kind}-${hit.id}`))
-        for (const hit of remote) {
-          const key = `${hit.kind}-${hit.id}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          merged.push({
-            id: hit.id,
-            kind: hit.kind,
-            title: hit.title,
-            snippet: hit.snippet,
-            updatedAt: hit.updatedAt,
-          })
-        }
-        setQuickHits(merged.slice(0, 8))
-      })
-    }, 120)
-    return () => {
-      state.cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [searchOpen, query, user, online])
-
-  const openQuickHit = (hit: QuickHit) => {
-    setSearchOpen(false)
-    setQuery('')
-    const params = { id: hit.id }
-    if (hit.kind === 'idea') void navigate({ to: '/idea/$id', params })
-    else if (hit.kind === 'goal') void navigate({ to: '/goals/$id', params })
-    else if (hit.kind === 'event') void navigate({ to: '/events/$id', params })
-    else if (hit.kind === 'form') void navigate({ to: '/forms/$id', params })
-    else if (hit.kind === 'flow') void navigate({ to: '/flows/$id', params })
-    else void navigate({ to: '/agents/$id', params })
-  }
 
   useEffect(() => {
     setOnline(navigator.onLine)
@@ -388,13 +259,8 @@ export function AppShell({
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setSearchOpen(true)
-        window.requestAnimationFrame(() => {
-          searchRef.current?.focus()
-          searchRef.current?.select()
-        })
+        setPanel('search')
       }
-      if (event.key === 'Escape') setSearchOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -409,10 +275,24 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [mobileOpen])
 
+  const openPanel = (key: PanelKey) => {
+    setMobileOpen(false)
+    setPanel(key)
+  }
+
+  const onLogoClick = () => {
+    if (!user) {
+      openLogin()
+      return
+    }
+    if (window.matchMedia('(min-width: 1024px)').matches) toggle()
+    else setMobileOpen(true)
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <header className="fixed inset-x-0 top-0 z-40 flex h-[88px] w-full items-center rounded-b-[28px] border-b-2 border-[var(--ob-border)] bg-[var(--ob-panel)] shadow-[0_16px_42px_rgba(0,0,0,0.35)]">
-        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:grid-cols-[1fr_auto_1fr] md:px-8">
+        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -426,7 +306,7 @@ export function AppShell({
             <button
               type="button"
               aria-label="Kylrix"
-              onClick={() => void navigate({ to: '/app' })}
+              onClick={onLogoClick}
               className="inline-flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-90"
             >
               <LogoMark size={32} />
@@ -436,111 +316,42 @@ export function AppShell({
             </button>
           </div>
 
-          <div className="flex min-w-0 justify-center px-1 sm:px-4">
-            {searchOpen ? (
-              <div className="relative w-full max-w-[520px]">
-                <form onSubmit={submitSearch} className="relative">
-                  <Search
-                    size={15}
-                    strokeWidth={2.5}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
-                  />
-                  <input
-                    ref={searchRef}
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (quickHits.length === 0) return
-                      if (event.key === 'ArrowDown') {
-                        event.preventDefault()
-                        setHitIndex((index) => (index + 1) % quickHits.length)
-                      } else if (event.key === 'ArrowUp') {
-                        event.preventDefault()
-                        setHitIndex((index) => (index <= 0 ? quickHits.length - 1 : index - 1))
-                      } else if (event.key === 'Enter' && hitIndex >= 0 && hitIndex < quickHits.length) {
-                        event.preventDefault()
-                        openQuickHit(quickHits[hitIndex])
-                      }
-                    }}
-                    placeholder="Search everything"
-                    aria-label="Search your workspace"
-                    className="h-11 w-full rounded-full border border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] pl-10 pr-10 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] shadow-[0_0_26px_rgba(99,102,241,0.12)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setSearchOpen(false)}
-                    aria-label="Close search"
-                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-                  >
-                    <X size={15} />
-                  </button>
-                </form>
-
-                {query.trim().length >= 2 && (
-                  <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] shadow-2xl">
-                    {quickHits.length === 0 ? (
-                      <p className="px-3.5 py-6 text-center text-xs text-[var(--ob-text-subtle)]">
-                        Nothing saved on this device matches yet. Press Enter for a full search.
-                      </p>
-                    ) : (
-                      <ul className="max-h-80 overflow-y-auto py-1">
-                        {quickHits.map((hit, index) => {
-                          const meta = QUICK_KIND_META[hit.kind]
-                          const Icon = meta.icon
-                          return (
-                            <li key={`${hit.kind}-${hit.id}`}>
-                              <button
-                                type="button"
-                                onClick={() => openQuickHit(hit)}
-                                onMouseEnter={() => setHitIndex(index)}
-                                className={`flex w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)] ${
-                                  index === hitIndex ? 'bg-[var(--ob-hover)]' : ''
-                                }`}
-                              >
-                                <Icon
-                                  size={15}
-                                  className="mt-0.5 shrink-0 text-[var(--ob-text-subtle)]"
-                                />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                                    {hit.title}
-                                  </span>
-                                  {hit.snippet && (
-                                    <span className="mt-0.5 block truncate text-xs text-[var(--ob-text-muted)]">
-                                      {hit.snippet}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="mt-0.5 shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                                  {meta.label}
-                                </span>
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(event) => submitSearch(event)}
-                      className="flex w-full items-center justify-between gap-2 border-t border-[var(--ob-border)] px-3.5 py-2.5 text-xs font-medium text-[var(--ob-primary)] transition-colors hover:bg-[var(--ob-hover)]"
-                    >
-                      <span>See all results</span>
-                      <span className="text-[var(--ob-text-subtle)]">Enter</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+          <div className="flex min-w-0 items-center justify-center gap-1.5 px-1 sm:px-4">
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openPanel('search')}
+                  aria-label="Search"
+                  className="inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-colors hover:border-[var(--ob-primary)]/40 hover:bg-[var(--ob-hover)] md:w-[280px]"
+                >
+                  <Search size={17} strokeWidth={2.5} className="shrink-0" />
+                  <span className="hidden flex-1 text-left text-sm font-semibold md:inline">
+                    Search
+                  </span>
+                  <kbd className="hidden rounded-md border border-[var(--ob-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] lg:inline">
+                    ⌘K
+                  </kbd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPanel('notifications')}
+                  aria-label={
+                    unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+                  }
+                  aria-haspopup="dialog"
+                  className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                >
+                  <Bell size={17} />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ob-primary)] px-1 text-[9px] font-bold text-[var(--ob-on-primary)]">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={openSearch}
-                aria-label="Search"
-                className="inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-colors hover:border-[var(--ob-primary)]/40 hover:bg-[var(--ob-hover)] md:w-[160px]"
-              >
-                <Search size={17} strokeWidth={2.5} className="shrink-0" />
-                <span className="hidden text-sm font-semibold md:inline">Search</span>
-              </button>
+              <span />
             )}
           </div>
 
@@ -554,103 +365,40 @@ export function AppShell({
                 Offline
               </span>
             )}
-            {user && (
-              <Link
-                to="/agents"
-                aria-label="Agent sessions"
-                title="Agent sessions"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-              >
-                <Bot size={16} />
-              </Link>
-            )}
-            {user && (
-              <div ref={notifRef} className="relative">
+            {user ? (
+              <>
+                <Link
+                  to="/agents"
+                  aria-label="Agent sessions"
+                  title="Agent sessions"
+                  className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] sm:flex"
+                >
+                  <Bot size={16} />
+                </Link>
                 <button
                   type="button"
-                  aria-label={
-                    unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
-                  }
-                  aria-haspopup="menu"
-                  aria-expanded={notifOpen}
-                  onClick={() => setNotifOpen((value) => !value)}
-                  className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  onClick={() => openPanel('profile')}
+                  aria-label="Account"
+                  aria-haspopup="dialog"
+                  className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
                 >
-                  <Bell size={16} />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ob-primary)] px-1 text-[9px] font-bold text-[var(--ob-on-primary)]">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
+                  {user.image ? (
+                    <img src={user.image} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    (user.name || user.email).trim().charAt(0).toUpperCase()
                   )}
                 </button>
-
-                {notifOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] shadow-2xl"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-[var(--ob-border)] px-3.5 py-2.5">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
-                        Notifications
-                      </span>
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={markAllRead}
-                          className="text-[11px] font-medium text-[var(--ob-primary)] transition-opacity hover:opacity-80"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    {notifList.length === 0 ? (
-                      <p className="px-3.5 py-8 text-center text-xs text-[var(--ob-text-subtle)]">
-                        Nothing yet. Mentions, invites, and updates land here.
-                      </p>
-                    ) : (
-                      <ul className="max-h-80 overflow-y-auto">
-                        {notifList.slice(0, 12).map((item) => (
-                          <li key={item.id}>
-                            <button
-                              type="button"
-                              onClick={() => openNotification(item)}
-                              className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--ob-hover)]"
-                            >
-                              <span
-                                className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                                  item.isRead ? 'bg-transparent' : 'bg-[var(--ob-primary)]'
-                                }`}
-                              />
-                              <span className="min-w-0 flex-1">
-                                <span
-                                  className={`block truncate text-sm ${
-                                    item.isRead
-                                      ? 'text-[var(--ob-text-muted)]'
-                                      : 'font-semibold text-[var(--ob-text-strong)]'
-                                  }`}
-                                >
-                                  {item.title}
-                                </span>
-                                {item.body && (
-                                  <span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-[var(--ob-text-muted)]">
-                                    {item.body}
-                                  </span>
-                                )}
-                                <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
-                                  {formatRelativeTime(item.createdAt)}
-                                </span>
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                <RefreshCw size={15} />
+                Sync
+              </button>
             )}
-            <ThemeMenu />
-            <AccountMenu user={user} />
           </div>
         </div>
       </header>
@@ -663,9 +411,10 @@ export function AppShell({
             collapsed ? 'w-[72px]' : 'w-[232px]'
           }`}
         >
-          <div className="pb-3">
-            <WorkspaceSwitcher collapsed={collapsed} signedIn={Boolean(user)} />
+          <div className="pb-2">
+            <WorkspaceSwitcher collapsed={collapsed} onOpen={() => openPanel('workspaces')} />
           </div>
+          <CreateButton collapsed={collapsed} onOpen={() => openPanel('create')} />
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             <NavList collapsed={collapsed} />
@@ -706,8 +455,11 @@ export function AppShell({
                   <X size={17} />
                 </button>
               </div>
-              <WorkspaceSwitcher collapsed={false} signedIn={Boolean(user)} />
-              <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
+              <WorkspaceSwitcher collapsed={false} onOpen={() => openPanel('workspaces')} />
+              <div className="mt-2">
+                <CreateButton collapsed={false} onOpen={() => openPanel('create')} />
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
                 <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
               </div>
               <SidebarSupportLinks collapsed={false} onNavigate={() => setMobileOpen(false)} />
@@ -720,7 +472,32 @@ export function AppShell({
         </main>
       </div>
 
-      <MobileTabBar />
+      <MobileTabBar onCreate={() => openPanel('create')} />
+
+      <SearchPanel
+        open={panel === 'search'}
+        onClose={() => setPanel(null)}
+        user={user}
+        online={online}
+      />
+      <NotificationsPanel
+        open={panel === 'notifications'}
+        onClose={() => setPanel(null)}
+        notifications={notifications}
+        online={online}
+      />
+      <ProfilePanel
+        open={panel === 'profile'}
+        onClose={() => setPanel(null)}
+        user={user}
+        onOpenWorkspaces={() => setPanel('workspaces')}
+      />
+      <WorkspacesPanel
+        open={panel === 'workspaces'}
+        onClose={() => setPanel(null)}
+        signedIn={Boolean(user)}
+      />
+      <CreatePanel open={panel === 'create'} onClose={() => setPanel(null)} />
     </div>
   )
 }

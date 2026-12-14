@@ -28,6 +28,10 @@ import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
   head: () => ({ meta: [{ title: 'Forms · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
+    new:
+      search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
+  }),
   loader: async () => {
     try {
       const user = await getCurrentSession()
@@ -48,14 +52,24 @@ type FormView = Form & {
 
 function FormsPage() {
   const { signedIn, forms, offline } = Route.useLoaderData()
+  const search = Route.useSearch()
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [localForms, setLocalForms] = useState<LocalForm[]>([])
   const [cachedForms, setCachedForms] = useState<Form[]>([])
-  const [composerOpen, setComposerOpen] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(search.new === true)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    if (search.new === true) setComposerOpen(true)
+  }, [search.new])
+
+  const closeComposer = () => {
+    setComposerOpen(false)
+    if (search.new) void router.navigate({ to: '/forms', search: {}, replace: true })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -320,7 +334,7 @@ function FormsPage() {
 
       <FormComposer
         open={composerOpen}
-        onClose={() => setComposerOpen(false)}
+        onClose={closeComposer}
         workspaceId={active?.id ?? null}
         signedIn={signedIn}
         onLocalSaved={(form) => setLocalForms((rows) => [form, ...rows])}

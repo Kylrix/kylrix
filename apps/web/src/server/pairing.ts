@@ -301,7 +301,8 @@ export async function decidePairing(params: {
 
 export type PairingExchange =
   | { status: 'authorization_pending' }
-  | { status: 'expired' | 'access_denied'; error: string }
+  | { status: 'expired'; error: string }
+  | { status: 'access_denied'; error: string }
   | { status: 'approved'; token: string; userId: string; scopes: PatScope[] }
 
 export async function exchangePairingDeviceCode(deviceCode: string): Promise<PairingExchange> {

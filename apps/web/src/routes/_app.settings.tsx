@@ -5,6 +5,8 @@ import {
   BellRing,
   Check,
   CloudOff,
+  CreditCard,
+  Database,
   Download,
   Fingerprint,
   KeyRound,
@@ -13,10 +15,13 @@ import {
   Monitor,
   Moon,
   Send,
+  ShieldCheck,
+  SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react'
 import { PageHeader } from '../components/shell/PageHeader'
@@ -84,8 +89,26 @@ function downloadJson(payload: unknown, filename: string) {
   URL.revokeObjectURL(url)
 }
 
+const SETTINGS_TABS = [
+  { key: 'general', label: 'General', icon: SlidersHorizontal },
+  { key: 'security', label: 'Security', icon: ShieldCheck },
+  { key: 'workspace', label: 'Workspace', icon: Users },
+  { key: 'billing', label: 'Billing', icon: CreditCard },
+  { key: 'developers', label: 'Developers', icon: KeyRound },
+  { key: 'data', label: 'Data', icon: Database },
+] as const
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
+
+function isSettingsTab(value: string): value is SettingsTab {
+  return SETTINGS_TABS.some((tab) => tab.key === value)
+}
+
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+    tab: typeof search.tab === 'string' && isSettingsTab(search.tab) ? search.tab : undefined,
+  }),
   loader: async () => {
     try {
       const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
@@ -142,12 +165,22 @@ function planSummary(tier: string): string {
 function SettingsPage() {
   const { health, user, tokens, profile, billing, identities, schedules, offline } =
     Route.useLoaderData()
+  const { tab } = Route.useSearch()
   const { workspaces, active } = useWorkspace()
+  const router = useRouter()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
+  const activeTab: SettingsTab = tab ?? 'general'
+
+  const pick = (key: SettingsTab) => {
+    void router.navigate({ to: '/settings', search: { tab: key }, replace: true })
+  }
 
   return (
     <>
-      <PageHeader title="Settings" description="Appearance, workspace, and runtime details." />
+      <PageHeader
+        title="Settings"
+        description="Manage your account, workspace, and data."
+      />
 
       {offline && (
         <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
@@ -159,255 +192,325 @@ function SettingsPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
-        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Account</h2>
-          {user ? (
-            <ProfileForm user={user} profile={profile} />
-          ) : (
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
-              You are browsing as a guest.{" "}
-              <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{" "}
-              to sync ideas, goals, and vault items.
-            </p>
-          )}
-        </section>
-
-        {user && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Connected accounts</h2>
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-              Link Google or GitHub to sign in with one tap, and review apps you allowed to use
-              Sign in with Kylrix.
-            </p>
-            <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
-          </section>
-        )}
-
-        {user && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Connections</h2>
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-              Capture ideas, track goals, and search your workspace from Telegram or Discord.
-            </p>
-            <TelegramConnectionCard />
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link
-                to="/connect/discord"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <nav
+          aria-label="Settings"
+          className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:w-44 lg:shrink-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+        >
+          {SETTINGS_TABS.map(({ key, label, icon: Icon }) => {
+            const isActive = key === activeTab
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => pick(key)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'bg-[var(--ob-chip)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary)]'
+                    : 'text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                }`}
               >
-                <MessageCircle size={14} />
-                Discord
-              </Link>
-            </div>
-          </section>
-        )}
+                <Icon size={16} />
+                {label}
+              </button>
+            )
+          })}
+        </nav>
 
-        {user && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
-              <BellRing size={15} className="text-[var(--ob-text-subtle)]" />
-              Scheduled reminders
-            </h2>
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-              Goal deadlines and event start times schedule a reminder automatically. Cancel one
-              here to stop it.
-            </p>
-            <ScheduledReminders jobs={schedules} />
-          </section>
-        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {activeTab === 'general' && (
+            <>
+              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Account</h2>
+                {user ? (
+                  <ProfileForm user={user} profile={profile} />
+                ) : (
+                  <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+                    You are browsing as a guest.{" "}
+                    <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{" "}
+                    to sync ideas, goals, and vault items.
+                  </p>
+                )}
+              </section>
 
-        {user && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Security</h2>
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-              Control your password and the devices signed in to your account.
-            </p>
-            <AccountSecurity />
-          </section>
-        )}
-
-        {user && billing && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Plan</h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <span className="rounded-full border border-[var(--ob-primary)] bg-[var(--ob-chip)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ob-text-strong)]">
-                {billing.tier}
-              </span>
-              <span className="text-[var(--ob-text-muted)]">{planSummary(billing.tier)}</span>
-            </div>
-            {billing.expiresAt && (
-              <p className="mt-1 text-xs text-[var(--ob-text-subtle)]">
-                Active until {new Date(billing.expiresAt).toLocaleDateString()}
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {billing.tier === 'FREE' ? (
-                <Link
-                  to="/billing/checkout"
-                  search={{ planId: 'PRO_MONTH', months: '1', method: 'CRYPTO' }}
-                  className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-                >
-                  Upgrade your plan
-                </Link>
-              ) : (
-                <Link
-                  to="/pricing"
-                  className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-                >
-                  View plans
-                </Link>
-              )}
-              <Link
-                to="/billing/checkout"
-                search={{ planId: 'PRO_MONTH', months: '12', method: 'CRYPTO' }}
-                className="inline-flex items-center rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
-              >
-                Yearly option
-              </Link>
-            </div>
-            {billing.transactions.length > 0 && (
-              <ul className="mt-4 divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
-                {billing.transactions.slice(0, 5).map((tx) => (
-                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2 text-xs">
-                    <span className="min-w-0 truncate text-[var(--ob-text-muted)]">
-                      {tx.plan}
-                      {tx.createdAt
-                        ? ` · ${new Date(tx.createdAt).toLocaleDateString(undefined, {
-                            dateStyle: 'medium',
-                          })}`
-                        : ''}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <span
-                        className={
-                          tx.status === 'completed'
-                            ? 'text-[var(--ob-success)]'
-                            : 'text-[var(--ob-text-subtle)]'
-                        }
+              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Appearance</h2>
+                <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                  Follow your device, or pin a theme for this browser.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+                    const isActive = theme === value
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setTheme(value)
+                          applyTheme(value)
+                        }}
+                        className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm transition-colors ${
+                          isActive
+                            ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                            : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                        }`}
                       >
-                        {tx.status}
-                      </span>
-                      <span className="font-mono text-[var(--ob-text-strong)]">{tx.amountUsd}</span>
+                        <Icon size={15} />
+                        {label}
+                        {isActive && <Check size={14} className="text-[var(--ob-primary)]" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+
+          {activeTab === 'security' && (
+            <>
+              {!user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Security</h2>
+                  <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+                    <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{" "}
+                    to manage your password, passkeys, and signed-in devices.
+                  </p>
+                </section>
+              )}
+
+              {user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                    Connected accounts
+                  </h2>
+                  <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                    Link Google or GitHub to sign in with one tap, and review apps you allowed to use
+                    Sign in with Kylrix.
+                  </p>
+                  <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
+                </section>
+              )}
+
+              {user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Connections</h2>
+                  <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                    Capture ideas, track goals, and search your workspace from Telegram or Discord.
+                  </p>
+                  <TelegramConnectionCard />
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Link
+                      to="/connect/discord"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                    >
+                      <MessageCircle size={14} />
+                      Discord
+                    </Link>
+                  </div>
+                </section>
+              )}
+
+              {user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
+                    <BellRing size={15} className="text-[var(--ob-text-subtle)]" />
+                    Scheduled reminders
+                  </h2>
+                  <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                    Goal deadlines and event start times schedule a reminder automatically. Cancel one
+                    here to stop it.
+                  </p>
+                  <ScheduledReminders jobs={schedules} />
+                </section>
+              )}
+
+              {user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Security</h2>
+                  <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                    Control your password and the devices signed in to your account.
+                  </p>
+                  <AccountSecurity />
+                </section>
+              )}
+            </>
+          )}
+
+          {activeTab === 'workspace' && (
+            <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Workspace</h2>
+              <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                {active
+                  ? `You are in ${active.name}. Switch workspaces from the sidebar.`
+                  : 'You are in your personal space. Switch workspaces from the sidebar.'}
+              </p>
+              {workspaces.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-1.5">
+                  {workspaces.map((workspace) => (
+                    <li
+                      key={workspace.id}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        workspace.id === active?.id
+                          ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                          : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
+                      }`}
+                    >
+                      {workspace.name}
+                      {workspace.role === 'member' ? ' · shared' : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {active && (
+                <WorkspaceManagement
+                  id={active.id}
+                  name={active.name}
+                  description={active.description}
+                  role={active.role}
+                />
+              )}
+              {active && (
+                <WorkspaceMembers workspaceId={active.id} canManage={active.role === 'owner'} />
+              )}
+            </section>
+          )}
+
+          {activeTab === 'billing' && (
+            <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Plan</h2>
+              {billing ? (
+                <>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span className="rounded-full border border-[var(--ob-primary)] bg-[var(--ob-chip)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ob-text-strong)]">
+                      {billing.tier}
                     </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Workspace</h2>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-            {active
-              ? `You are in ${active.name}. Switch workspaces from the sidebar.`
-              : 'You are in your personal space. Switch workspaces from the sidebar.'}
-          </p>
-          {workspaces.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5">
-              {workspaces.map((workspace) => (
-                <li
-                  key={workspace.id}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    workspace.id === active?.id
-                      ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
-                  }`}
-                >
-                  {workspace.name}
-                  {workspace.role === 'member' ? ' · shared' : ''}
-                </li>
-              ))}
-            </ul>
+                    <span className="text-[var(--ob-text-muted)]">{planSummary(billing.tier)}</span>
+                  </div>
+                  {billing.expiresAt && (
+                    <p className="mt-1 text-xs text-[var(--ob-text-subtle)]">
+                      Active until {new Date(billing.expiresAt).toLocaleDateString()}
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {billing.tier === 'FREE' ? (
+                      <Link
+                        to="/billing/checkout"
+                        search={{ planId: 'PRO_MONTH', months: '1', method: 'CRYPTO' }}
+                        className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                      >
+                        Upgrade your plan
+                      </Link>
+                    ) : (
+                      <Link
+                        to="/pricing"
+                        className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                      >
+                        View plans
+                      </Link>
+                    )}
+                    <Link
+                      to="/billing/checkout"
+                      search={{ planId: 'PRO_MONTH', months: '12', method: 'CRYPTO' }}
+                      className="inline-flex items-center rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                    >
+                      Yearly option
+                    </Link>
+                  </div>
+                  {billing.transactions.length > 0 && (
+                    <ul className="mt-4 divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
+                      {billing.transactions.slice(0, 5).map((tx) => (
+                        <li
+                          key={tx.id}
+                          className="flex items-center justify-between gap-3 py-2 text-xs"
+                        >
+                          <span className="min-w-0 truncate text-[var(--ob-text-muted)]">
+                            {tx.plan}
+                            {tx.createdAt
+                              ? ` · ${new Date(tx.createdAt).toLocaleDateString(undefined, {
+                                  dateStyle: 'medium',
+                                })}`
+                              : ''}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={
+                                tx.status === 'completed'
+                                  ? 'text-[var(--ob-success)]'
+                                  : 'text-[var(--ob-text-subtle)]'
+                              }
+                            >
+                              {tx.status}
+                            </span>
+                            <span className="font-mono text-[var(--ob-text-strong)]">
+                              {tx.amountUsd}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+                  Billing is unavailable offline. Reconnect to check your plan.
+                </p>
+              )}
+            </section>
           )}
-          {active && (
-            <WorkspaceManagement
-              id={active.id}
-              name={active.name}
-              description={active.description}
-              role={active.role}
-            />
+
+          {activeTab === 'developers' && (
+            <>
+              {user && (
+                <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Developer</h2>
+                  <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                    Personal tokens let scripts, MCP clients, and agents talk to your workspace through
+                    the API. Each token is shown once, so copy it before you close this page.{" "}
+                    <Link to="/docs" className="font-medium text-[var(--ob-primary)] hover:underline">
+                      Read the API guide
+                    </Link>
+                    .
+                  </p>
+                  <DeveloperTokens initialTokens={tokens} />
+                </section>
+              )}
+
+              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Runtime</h2>
+                <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                  Names and counts only. Secrets are injected at runtime and never rendered.
+                </p>
+                <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+                  <dt className="text-[var(--ob-text-muted)]">Injected variables</dt>
+                  <dd className="font-mono text-[var(--ob-text-strong)]">{health.processKeys}</dd>
+                  <dt className="text-[var(--ob-text-muted)]">Worker bindings</dt>
+                  <dd className="font-mono text-[var(--ob-text-strong)]">{health.workerEnvKeys}</dd>
+                  <dt className="text-[var(--ob-text-muted)]">Database URL</dt>
+                  <dd className="font-mono text-[var(--ob-text-strong)]">
+                    {health.hasTursoUrl ? 'configured' : 'missing'}
+                  </dd>
+                  <dt className="text-[var(--ob-text-muted)]">Database token</dt>
+                  <dd className="font-mono text-[var(--ob-text-strong)]">
+                    {health.hasTursoToken ? 'configured' : 'missing'}
+                  </dd>
+                </dl>
+              </section>
+            </>
           )}
-          {active && <WorkspaceMembers workspaceId={active.id} canManage={active.role === 'owner'} />}
-        </section>
 
-        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Appearance</h2>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-            Follow your device, or pin a theme for this browser.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
-              const isActive = theme === value
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => {
-                    setTheme(value)
-                    applyTheme(value)
-                  }}
-                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm transition-colors ${
-                    isActive
-                      ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
-                  }`}
-                >
-                  <Icon size={15} />
-                  {label}
-                  {isActive && <Check size={14} className="text-[var(--ob-primary)]" />}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Data</h2>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-            Export everything as JSON, or bring a previous export back in. Vault and TOTP
-            entries stay encrypted; unlock them with your master password after importing.
-          </p>
-          <DataTransfer signedIn={Boolean(user)} />
-        </section>
-
-        {user && (
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Developer</h2>
-            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-              Personal tokens let scripts, MCP clients, and agents talk to your workspace through
-              the API. Each token is shown once, so copy it before you close this page.{' '}
-              <Link to="/docs" className="font-medium text-[var(--ob-primary)] hover:underline">
-                Read the API guide
-              </Link>
-              .
-            </p>
-            <DeveloperTokens initialTokens={tokens} />
-          </section>
-        )}
-
-        <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-          <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Runtime</h2>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
-            Names and counts only. Secrets are injected at runtime and never rendered.
-          </p>
-          <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-            <dt className="text-[var(--ob-text-muted)]">Injected variables</dt>
-            <dd className="font-mono text-[var(--ob-text-strong)]">{health.processKeys}</dd>
-            <dt className="text-[var(--ob-text-muted)]">Worker bindings</dt>
-            <dd className="font-mono text-[var(--ob-text-strong)]">{health.workerEnvKeys}</dd>
-            <dt className="text-[var(--ob-text-muted)]">Database URL</dt>
-            <dd className="font-mono text-[var(--ob-text-strong)]">
-              {health.hasTursoUrl ? 'configured' : 'missing'}
-            </dd>
-            <dt className="text-[var(--ob-text-muted)]">Database token</dt>
-            <dd className="font-mono text-[var(--ob-text-strong)]">
-              {health.hasTursoToken ? 'configured' : 'missing'}
-            </dd>
-          </dl>
-        </section>
+          {activeTab === 'data' && (
+            <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Data</h2>
+              <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+                Export everything as JSON, or bring a previous export back in. Vault and TOTP entries
+                stay encrypted; unlock them with your master password after importing.
+              </p>
+              <DataTransfer signedIn={Boolean(user)} />
+            </section>
+          )}
+        </div>
       </div>
     </>
   )

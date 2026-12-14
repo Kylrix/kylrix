@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { X } from 'lucide-react'
+import { Panel } from '../shell/Panel'
 import { createForm } from '../../server/forms'
 import { buildLocalForm, saveLocalForm } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
@@ -24,17 +24,6 @@ export function FormComposer({
   const [questions, setQuestions] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, busy, onClose])
-
-  if (!open) return null
 
   const fields = questions
     .split('\n')
@@ -73,31 +62,15 @@ export function FormComposer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <button
-        type="button"
-        aria-label="Close composer"
-        className="absolute inset-0 bg-black/50"
-        onClick={() => {
-          if (!busy) onClose()
-        }}
-      />
-      <form
-        onSubmit={submit}
-        className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-y-auto rounded-t-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-5 shadow-2xl sm:rounded-2xl"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">New form</h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
+    <Panel
+      open={open}
+      onClose={() => {
+        if (!busy) onClose()
+      }}
+      title="New form"
+      width={440}
+    >
+      <form onSubmit={submit} className="flex flex-col p-4">
         <input
           value={title}
           onChange={(event) => setTitle(event.target.value)}
@@ -155,6 +128,6 @@ export function FormComposer({
           </button>
         </div>
       </form>
-    </div>
+    </Panel>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { CloudOff, Plus, Workflow } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { Panel } from '../components/shell/Panel'
 import { formatRelativeTime } from '../lib/format'
 import {
   buildLocalFlow,
@@ -30,6 +31,10 @@ const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
 export const Route = createFileRoute('/_app/flows')({
   head: () => ({ meta: [{ title: 'Flows · Kylrix' }] }),
+  validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
+    new:
+      search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
+  }),
   loader: async () => {
     try {
       const user = await getCurrentSession()
@@ -53,11 +58,12 @@ type FlowView = Flow & {
 
 function FlowsPage() {
   const { signedIn, flows, installedIds, discover, offline } = Route.useLoaderData()
+  const search = Route.useSearch()
   const router = useRouter()
   const navigate = useNavigate()
   const [localFlows, setLocalFlows] = useState<LocalFlow[]>([])
   const [cachedFlows, setCachedFlows] = useState<Flow[]>([])
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(search.new === true)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
@@ -66,6 +72,15 @@ function FlowsPage() {
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
+
+  useEffect(() => {
+    if (search.new === true) setCreating(true)
+  }, [search.new])
+
+  const closeCreate = () => {
+    setCreating(false)
+    if (search.new) void navigate({ to: '/flows', search: {}, replace: true })
+  }
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -195,7 +210,7 @@ function FlowsPage() {
       const local = buildLocalFlow({ name, description, kind })
       await saveLocalFlow(local)
       await refreshLocal()
-      setCreating(false)
+      closeCreate()
       setName('')
       setDescription('')
       setKind('automation')
@@ -203,7 +218,7 @@ function FlowsPage() {
       const local = buildLocalFlow({ name, description, kind })
       await saveLocalFlow(local)
       await refreshLocal()
-      setCreating(false)
+      closeCreate()
       setName('')
       setDescription('')
       setKind('automation')
@@ -392,21 +407,15 @@ function FlowsPage() {
         </section>
       )}
 
-      {creating && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-          <button
-            type="button"
-            aria-label="Close"
-            className="absolute inset-0 bg-black/50"
-            onClick={() => {
-              if (!busy) setCreating(false)
-            }}
-          />
-          <form
-            onSubmit={submit}
-            className="relative w-full max-w-md rounded-t-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-5 shadow-2xl sm:rounded-2xl"
-          >
-            <h2 className="mb-3 text-base font-semibold text-[var(--ob-text-strong)]">New flow</h2>
+      <Panel
+        open={creating}
+        onClose={() => {
+          if (!busy) closeCreate()
+        }}
+        title="New flow"
+        width={440}
+      >
+          <form onSubmit={submit} className="flex flex-col p-4">
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -442,7 +451,7 @@ function FlowsPage() {
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCreating(false)}
+                onClick={closeCreate}
                 disabled={busy}
                 className="rounded-xl px-3.5 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-60"
               >
@@ -457,8 +466,7 @@ function FlowsPage() {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </Panel>
     </>
   )
 }
