@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, Clock, MapPin, Plus, Trash2, Users, WifiOff } from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Plus, Users, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { EventComposer } from '../components/events/EventComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -70,7 +70,6 @@ function EventsPage() {
   const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
   const [cachedEvents, setCachedEvents] = useState<EventItem[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
@@ -202,7 +201,7 @@ function EventsPage() {
   )
 
 
-  const eventShareUrl = (id: string) => `${window.location.origin}/e/${id}`
+  const eventShareUrl = (id: string) => `${window.location.origin}/events/${id}`
 
   const copyEventLink = async (event: EventView) => {
     try {
@@ -275,7 +274,6 @@ function EventsPage() {
   }
 
   const remove = async (event: EventView) => {
-    setDeletingId(event.id)
     try {
       if (event.localOnly && event.pendingAction !== 'update') {
         await deleteLocalEvent(event.id)
@@ -295,7 +293,6 @@ function EventsPage() {
         }
       }
     } finally {
-      setDeletingId(null)
     }
   }
 
@@ -414,15 +411,6 @@ function EventsPage() {
                       onClick={() => toggleShare(event)}
                       label={event.isPublic ? 'Stop sharing event' : 'Share event'}
                     />
-                    <button
-                      type="button"
-                      aria-label="Delete event"
-                      disabled={deletingId === event.id}
-                      onClick={() => void remove(event)}
-                      className="rounded-lg border border-white/10 bg-black/40 p-1.5 text-white opacity-0 transition-all duration-200 hover:text-[#EF4444] focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-                    >
-                      <Trash2 size={14} />
-                    </button>
                   </div>
 
                   {dayBadge ? (

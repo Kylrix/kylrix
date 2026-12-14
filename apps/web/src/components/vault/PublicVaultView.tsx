@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Eye, EyeOff, ExternalLink, Globe, Shield } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  ExternalLink,
+  Globe,
+  Lock,
+  Shield,
+  ShieldCheck,
+} from 'lucide-react'
 import { ObjectComments } from '../comments/ObjectComments'
-import { Logo } from '../brand/Logo'
-import { SignInButton } from '../auth/SignInButton'
+import { SharedPageShell, SharedUnavailable } from '../share/SharedPageShell'
+import { SharedWorkspaceBar } from '../share/SharedWorkspaceBar'
 import type { NoteComment } from '../../server/comments'
 import type { PublicVaultSecret } from '../../server/vault'
 import {
@@ -10,6 +20,7 @@ import {
   decryptWithDek,
   looksEncrypted,
 } from '../../lib/vault-crypto'
+import { formatDateLabel } from '../../lib/format'
 
 function customFieldPairs(raw: string | null): { label: string; value: string }[] {
   if (!raw) return []
@@ -60,11 +71,10 @@ async function decryptSecret(secret: PublicVaultSecret, key: string | null): Pro
   const dek = decodeDekFragment(key)
   const open = async (value: string | null): Promise<string | null> => {
     if (!value) return null
-    const plain = await decryptWithDek(value, dek)
-    return plain
+    return decryptWithDek(value, dek)
   }
   const name = looksEncrypted(secret.name)
-    ? (await open(secret.name)) ?? fallbackName
+    ? ((await open(secret.name)) ?? fallbackName)
     : secret.name || 'Shared item'
   const customRaw = await open(secret.customFields)
   return {
@@ -82,6 +92,37 @@ async function decryptSecret(secret: PublicVaultSecret, key: string | null): Pro
   }
 }
 
+function CopyButton({
+  value,
+  label,
+  className = '',
+}: {
+  value: string
+  label: string
+  className?: string
+}) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      aria-label={`Copy ${label}`}
+      onClick={() => void copy()}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 ${className}`}
+    >
+      {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+    </button>
+  )
+}
+
 function FieldRow({
   label,
   value,
@@ -94,58 +135,50 @@ function FieldRow({
   link?: boolean
 }) {
   const [shown, setShown] = useState(!secret)
-  const [copied, setCopied] = useState(false)
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      setCopied(false)
-    }
-  }
+  const display = secret && !shown ? '•'.repeat(Math.min(Math.max(value.length, 8), 20)) : value
 
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+    <div className="rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
           {label}
         </p>
-        {link ? (
-          <a
-            href={value}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="mt-0.5 inline-flex items-center gap-1 break-all text-sm text-[var(--ob-primary)] hover:underline"
-          >
-            {value}
-            <ExternalLink size={11} className="shrink-0" />
-          </a>
-        ) : (
-          <p className="mt-0.5 break-words font-mono text-sm text-[var(--ob-text)]">
-            {shown ? value : '••••••••••••'}
-          </p>
-        )}
+        <div className="flex items-center gap-1">
+          {secret && (
+            <button
+              type="button"
+              aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+              onClick={() => setShown((prev) => !prev)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10"
+            >
+              {shown ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+          )}
+          <CopyButton value={value} label={label} />
+        </div>
       </div>
-      {secret && (
-        <button
-          type="button"
-          aria-label={shown ? `Hide ${label}` : `Show ${label}`}
-          onClick={() => setShown((prev) => !prev)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+      {link ? (
+        <a
+          href={value}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="mt-1 inline-flex items-center gap-1 break-all text-sm font-semibold text-[#6366F1] hover:underline"
         >
-          {shown ? <EyeOff size={13} /> : <Eye size={13} />}
-        </button>
+          {value}
+          <ExternalLink size={11} className="shrink-0" />
+        </a>
+      ) : (
+        <p
+          className={`mt-1 break-words text-sm font-semibold text-white ${
+            secret || label.toLowerCase().includes('user') || label.toLowerCase().includes('card')
+              ? 'font-mono'
+              : ''
+          }`}
+        >
+          {display}
+        </p>
       )}
-      <button
-        type="button"
-        aria-label={`Copy ${label}`}
-        onClick={() => void copy()}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-      >
-        {copied ? <Check size={13} /> : <Copy size={13} />}
-      </button>
     </div>
   )
 }
@@ -185,7 +218,7 @@ export function PublicVaultView({
     const rows: { label: string; value: string; secret?: boolean; link?: boolean }[] = []
     if (decrypted.username) rows.push({ label: 'Username', value: decrypted.username })
     if (decrypted.password) rows.push({ label: 'Password', value: decrypted.password, secret: true })
-    if (decrypted.url) rows.push({ label: 'Link', value: decrypted.url, link: true })
+    if (decrypted.url) rows.push({ label: 'Website', value: decrypted.url, link: true })
     if (decrypted.cardNumber)
       rows.push({ label: 'Card number', value: decrypted.cardNumber, secret: true })
     if (decrypted.cardholderName)
@@ -193,106 +226,161 @@ export function PublicVaultView({
     if (decrypted.cardExpiry) rows.push({ label: 'Expiry', value: decrypted.cardExpiry })
     if (decrypted.cardCVV) rows.push({ label: 'CVV', value: decrypted.cardCVV, secret: true })
     if (decrypted.cardPIN) rows.push({ label: 'PIN', value: decrypted.cardPIN, secret: true })
-    for (const pair of decrypted.customFields) {
-      rows.push({ label: pair.label, value: pair.value })
-    }
     return rows
   }, [decrypted])
 
+  if (!secret) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <SharedUnavailable
+          icon={<Shield size={22} />}
+          title="This item is not public"
+          description="The link may be expired, or the owner turned sharing off."
+        />
+      </SharedPageShell>
+    )
+  }
+
+  const isEnv = secret.itemType === 'env' || secret.itemType === 'environment'
+  const typeLabel = isEnv ? 'Shared Environment' : 'Shared Secret'
+  const displayName = decrypted?.name ?? (looksEncrypted(secret.name) ? 'Shared item' : secret.name) ?? 'Shared item'
+  const initial = displayName.trim().charAt(0).toUpperCase() || 'K'
+  const envText = decrypted?.customFields.length
+    ? decrypted.customFields.map((pair) => `${pair.label}=${pair.value}`).join('\n')
+    : ''
+
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-14 w-full max-w-2xl items-center justify-between px-4 sm:px-6">
-          <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
-        </div>
-      </header>
+    <SharedPageShell signedIn={signedIn}>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-12 pt-4 sm:px-6">
+        <SharedWorkspaceBar
+          objectType="vault"
+          signedIn={signedIn}
+          itemData={{
+            id: secret.id,
+            title: displayName,
+            type: secret.itemType,
+            fields: decrypted?.username
+              ? [{ label: 'Username', value: decrypted.username }]
+              : undefined,
+          }}
+        />
 
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 md:py-12">
-        {!secret ? (
-          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <Shield size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
-            <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
-              This item is not public
-            </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
-              The link may be expired, or the owner turned sharing off.
-            </p>
-          </div>
-        ) : (
-          <>
-            <article className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 sm:p-8">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-chip)] text-[var(--ob-primary)]">
-                  <Shield size={18} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
-                    <Globe size={10} />
-                    Shared {secret.itemType}
-                  </span>
-                  <h1 className="mt-0.5 break-words text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
-                    {decrypted?.name ?? 'Shared item'}
-                  </h1>
-                </div>
-              </div>
-
-              {!key && (
-                <p className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs leading-5 text-[var(--ob-text-muted)]">
-                  This link is missing its unlock key, so the saved fields stay sealed. Ask the
-                  owner for a fresh share link.
+        <article className="mx-auto max-w-[480px] overflow-hidden rounded-[22px] border border-white/[0.08] bg-black shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
+          <div className="border-b border-white/[0.08] p-5 sm:p-6">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] text-lg font-black text-[#10B981] [font-family:var(--font-display)]">
+                {isEnv ? <Lock size={22} /> : initial}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#10B981]">
+                  <Globe size={10} />
+                  {typeLabel}
                 </p>
-              )}
+                <h1 className="mt-1 break-words text-xl font-extrabold leading-tight tracking-tight text-white [font-family:var(--font-display)]">
+                  {displayName}
+                </h1>
+              </div>
+            </div>
 
-              {key && !decrypted && (
-                <p className="mt-4 text-sm text-[var(--ob-text-muted)]">Unlocking…</p>
-              )}
+            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 px-3.5 py-3">
+              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#F59E0B]" />
+              <p className="text-xs font-medium leading-5 text-white">
+                Anyone with this link can view these credentials. The owner can stop sharing at any
+                time.
+              </p>
+            </div>
+          </div>
 
-              {decrypted && (
-                <div className="mt-4 flex flex-col gap-2">
-                  {fields.length === 0 ? (
-                    <p className="text-sm text-[var(--ob-text-muted)]">
-                      No saved fields were found for this item.
-                    </p>
-                  ) : (
-                    fields.map((field) => (
-                      <FieldRow
-                        key={`${field.label}-${field.value}`}
-                        label={field.label}
-                        value={field.value}
-                        secret={field.secret}
-                        link={field.link}
-                      />
-                    ))
-                  )}
-                  {decrypted.notes && (
-                    <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+          <div className="flex flex-col gap-2.5 p-5 sm:p-6">
+            {!key && (
+              <p className="rounded-2xl border border-white/15 bg-[#161412] px-4 py-3 text-xs leading-5 text-white">
+                This link is missing its unlock key, so the saved fields stay sealed. Ask the owner
+                for a fresh share link.
+              </p>
+            )}
+
+            {key && !decrypted && (
+              <p className="py-4 text-center text-sm font-medium text-white">Unlocking…</p>
+            )}
+
+            {decrypted && (
+              <>
+                {fields.length === 0 && (
+                  <p className="py-2 text-sm font-medium text-white">
+                    No saved fields were found for this item.
+                  </p>
+                )}
+                {fields.map((field) => (
+                  <FieldRow
+                    key={`${field.label}-${field.value}`}
+                    label={field.label}
+                    value={field.value}
+                    secret={field.secret}
+                    link={field.link}
+                  />
+                ))}
+
+                {decrypted.notes && (
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                         Notes
                       </p>
-                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ob-text)]">
-                        {decrypted.notes}
-                      </p>
+                      <CopyButton value={decrypted.notes} label="Notes" />
                     </div>
-                  )}
-                </div>
-              )}
-            </article>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-white">
+                      {decrypted.notes}
+                    </p>
+                  </div>
+                )}
 
-            <p className="mt-6 text-xs leading-5 text-[var(--ob-text-subtle)]">
-              Read-only view. Anyone with this link can open it — the owner can stop sharing at any
-              time.
-            </p>
+                {decrypted.customFields.length > 0 && (
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+                        {isEnv ? 'Environment variables' : 'Custom fields'}
+                      </p>
+                      {envText && <CopyButton value={envText} label="Custom fields" />}
+                    </div>
+                    <dl className="mt-2 flex flex-col gap-1.5">
+                      {decrypted.customFields.map((pair) => (
+                        <div
+                          key={`${pair.label}-${pair.value}`}
+                          className="flex items-start justify-between gap-3 rounded-xl bg-black px-3 py-2"
+                        >
+                          <dt className="font-mono text-[11px] font-bold text-white">{pair.label}</dt>
+                          <dd className="min-w-0 break-all text-right font-mono text-[11px] text-white">
+                            {pair.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+              </>
+            )}
 
-            <ObjectComments
-              targetType="vault"
-              targetId={secret.id}
-              signedIn={signedIn}
-              comments={comments}
-            />
-          </>
-        )}
-      </main>
-    </div>
+            <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+              <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+                <ShieldCheck size={12} className="text-[#10B981]" />
+                Secured by Kylrix Vault
+              </p>
+              <span className="text-[10px] font-medium text-white">
+                Updated {formatDateLabel(secret.updatedAt)}
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <div className="mx-auto mt-4 max-w-[480px]">
+          <ObjectComments
+            targetType="vault"
+            targetId={secret.id}
+            signedIn={signedIn}
+            comments={comments}
+          />
+        </div>
+      </div>
+    </SharedPageShell>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
-import { FileText, KeyRound, Lock, Pin, Plus, Shield, Trash2, WifiOff } from 'lucide-react'
+import { FileText, KeyRound, Lock, Pin, Plus, Shield, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
 import { ObjectCard } from '../components/objects/ObjectCard'
@@ -58,7 +58,6 @@ function IdeasPage() {
   const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const syncing = useRef(false)
@@ -201,7 +200,7 @@ function IdeasPage() {
   const rest = visible.filter((idea) => !idea.isPinned)
 
 
-  const shareUrl = (id: string) => `${window.location.origin}/note/${id}`
+  const shareUrl = (id: string) => `${window.location.origin}/idea/${id}`
 
   const copyIdeaLink = async (idea: IdeaView) => {
     try {
@@ -305,7 +304,6 @@ function IdeasPage() {
   }
 
   const remove = async (idea: IdeaView) => {
-    setDeletingId(idea.id)
     try {
       if (idea.localOnly && idea.pendingAction !== 'update') {
         await deleteLocalIdea(idea.id)
@@ -325,7 +323,6 @@ function IdeasPage() {
         }
       }
     } finally {
-      setDeletingId(null)
     }
   }
 
@@ -436,13 +433,11 @@ function IdeasPage() {
                   <IdeaCard
                     key={idea.id}
                     idea={idea}
-                    deleting={deletingId === idea.id}
                     shareBusy={shareBusyId === idea.id}
                     shareCopied={shareCopiedId === idea.id}
                     onOpen={() => openDetail('idea', idea.id)}
                     onShare={() => void toggleShare(idea)}
                     onContextMenu={() => showIdeaMenu(idea)}
-                    onDelete={() => remove(idea)}
                   />
                 ))}
               </div>
@@ -460,13 +455,11 @@ function IdeasPage() {
                 <IdeaCard
                   key={idea.id}
                   idea={idea}
-                  deleting={deletingId === idea.id}
                   shareBusy={shareBusyId === idea.id}
                   shareCopied={shareCopiedId === idea.id}
                   onOpen={() => openDetail('idea', idea.id)}
                   onShare={() => void toggleShare(idea)}
                   onContextMenu={() => showIdeaMenu(idea)}
-                  onDelete={() => remove(idea)}
                 />
               ))}
             </div>
@@ -498,13 +491,11 @@ function IdeaCard({
   onDelete,
 }: {
   idea: IdeaView
-  deleting: boolean
   shareBusy: boolean
   shareCopied: boolean
   onOpen: () => void
   onShare: () => void
   onContextMenu: () => void
-  onDelete: () => void
 }) {
   const encrypted =
     idea.isEncrypted || isCiphertext(idea.title) || isCiphertext(idea.content)
@@ -578,15 +569,6 @@ function IdeaCard({
             label={idea.isPublic ? 'Stop sharing idea' : 'Share idea'}
           />
           {idea.isPinned && <Pin size={13} className="shrink-0 text-[#F59E0B]" />}
-          <button
-            type="button"
-            aria-label="Move idea to trash"
-            disabled={deleting}
-            onClick={onDelete}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-          >
-            <Trash2 size={14} />
-          </button>
         </>
       }
       footer={

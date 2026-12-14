@@ -564,7 +564,7 @@ function FormDetailPage() {
           </button>
           {current.isPublished && (
             <Link
-              to="/f/$id"
+              to="/form/$id"
               params={{ id }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
@@ -574,7 +574,7 @@ function FormDetailPage() {
           )}
           {current.isPublished && (
             <CopyPublicLinkButton
-              path={`/f/${id}`}
+              path={`/form/${id}`}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             />
           )}
@@ -638,7 +638,7 @@ function FormDetailPage() {
             Anyone with this link can fill out the current.
           </p>
           <Link
-            to="/f/$id"
+            to="/form/$id"
             params={{ id: current.id }}
             target="_blank"
             className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"

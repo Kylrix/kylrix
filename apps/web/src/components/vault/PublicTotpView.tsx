@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Clock, Copy, Globe, Shield } from 'lucide-react'
+import { Check, Clock, Copy, Globe, Shield, ShieldCheck } from 'lucide-react'
 import { ObjectComments } from '../comments/ObjectComments'
-import { Logo } from '../brand/Logo'
-import { SignInButton } from '../auth/SignInButton'
+import { SharedPageShell, SharedUnavailable } from '../share/SharedPageShell'
+import { SharedWorkspaceBar } from '../share/SharedWorkspaceBar'
 import type { NoteComment } from '../../server/comments'
 import type { PublicTotpSecret } from '../../server/vault'
 import { decodeDekFragment, decryptWithDek, looksEncrypted } from '../../lib/vault-crypto'
@@ -108,6 +108,7 @@ export function PublicTotpView({
   const algorithm = isTemp ? (tempParams?.algo ?? 'SHA1') : (secret?.algorithm ?? 'SHA1')
   const code = seed ? generateTotp(seed, { digits, step, algorithm }) : null
   const remaining = secondsRemaining(step, now)
+  const urgent = remaining <= 5
 
   const title =
     (isTemp ? 'Temporary code' : unlocked?.issuer) ||
@@ -130,81 +131,145 @@ export function PublicTotpView({
   const unavailable = isTemp ? !tempParams || !tempAlive : !secret
   const needsKey = !isTemp && Boolean(secret) && !key
 
+  if (unavailable) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <SharedUnavailable
+          icon={<Shield size={22} />}
+          title={isTemp ? 'This code link has expired' : 'This authenticator is not public'}
+          description={
+            isTemp
+              ? 'Temporary links only work for 90 seconds. Ask the owner for a new one.'
+              : 'The link may be expired, or the owner turned sharing off.'
+          }
+        />
+      </SharedPageShell>
+    )
+  }
+
+  const radius = 20
+  const circumference = 2 * Math.PI * radius
+  const progress = Math.max(0, Math.min(1, remaining / step))
+  const dashOffset = circumference * (1 - progress)
+  const ringColor = urgent ? '#EF4444' : '#6366F1'
+
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-14 w-full max-w-xl items-center justify-between px-4 sm:px-6">
-          <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
-        </div>
-      </header>
+    <SharedPageShell signedIn={signedIn}>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-12 pt-4 sm:px-6">
+        <SharedWorkspaceBar
+          objectType="smart code"
+          signedIn={signedIn}
+          itemData={{
+            id: secret?.id,
+            title,
+            type: isTemp ? 'temporary' : 'totp',
+            fields: subtitle ? [{ label: 'Account', value: subtitle }] : undefined,
+          }}
+        />
 
-      <main className="mx-auto w-full max-w-xl px-4 py-8 sm:px-6 md:py-12">
-        {unavailable ? (
-          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <Shield size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
-            <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
-              {isTemp ? 'This code link has expired' : 'This authenticator is not public'}
-            </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
-              {isTemp
-                ? 'Temporary links only work for 90 seconds. Ask the owner for a new one.'
-                : 'The link may be expired, or the owner turned sharing off.'}
+        <article className="mx-auto max-w-[400px] rounded-[20px] border border-white/[0.08] bg-[#161412] p-6 text-center shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)] sm:p-8">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-[#6366F1]">
+            <Shield size={22} />
+          </span>
+          <p className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#6366F1]">
+            <Globe size={10} />
+            {isTemp ? 'Temporary code' : 'Shared authenticator'}
+          </p>
+          <h1 className="mt-1 break-words text-xl font-extrabold leading-tight tracking-tight text-white [font-family:var(--font-display)]">
+            {title}
+          </h1>
+          {subtitle && (
+            <p className="mt-1 break-words text-xs font-medium text-white">{subtitle}</p>
+          )}
+
+          {needsKey ? (
+            <p className="mt-5 rounded-2xl border border-white/15 bg-black px-4 py-3 text-xs leading-5 text-white">
+              This link is missing its unlock key. Ask the owner for a fresh share link.
             </p>
-          </div>
-        ) : (
-          <>
-            <article className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center sm:p-8">
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
-                <Globe size={10} />
-                {isTemp ? 'Temporary code' : 'Shared authenticator'}
-              </span>
-              <h1 className="mt-1 break-words text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="mt-0.5 break-words text-sm text-[var(--ob-text-muted)]">{subtitle}</p>
-              )}
+          ) : (
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-black px-4 py-4 font-mono text-[36px] font-bold leading-none tracking-[0.12em] text-white transition-colors hover:border-[#6366F1]/60"
+              >
+                {code ? code.replace(/(\d{3})(?=\d)/g, '$1 ') : '--- ---'}
+                {copied ? (
+                  <Check size={18} className="shrink-0 text-emerald-400" />
+                ) : (
+                  <Copy size={18} className="shrink-0 text-white" />
+                )}
+              </button>
 
-              {needsKey ? (
-                <p className="mt-6 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs leading-5 text-[var(--ob-text-muted)]">
-                  This link is missing its unlock key. Ask the owner for a fresh share link.
-                </p>
-              ) : (
-                <div className="mt-6">
-                  <button
-                    type="button"
-                    onClick={() => void copy()}
-                    className="inline-flex items-center gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-6 py-4 font-mono text-3xl font-semibold tracking-[0.18em] text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+              <div className="mt-5 flex items-center justify-center gap-3">
+                <span className="relative flex h-12 w-12 items-center justify-center">
+                  <svg viewBox="0 0 48 48" className="h-12 w-12 -rotate-90">
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r={radius}
+                      fill="none"
+                      stroke={ringColor}
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={dashOffset}
+                      className="transition-[stroke-dashoffset] duration-500 ease-linear"
+                    />
+                  </svg>
+                  <span
+                    className="absolute font-mono text-xs font-bold"
+                    style={{ color: ringColor }}
                   >
-                    {code ? code.replace(/(\d{3})(?=\d)/g, '$1 ') : '--- ---'}
-                    {copied ? <Check size={16} className="text-[var(--ob-success)]" /> : <Copy size={16} />}
-                  </button>
-                  <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-[var(--ob-text-subtle)]">
+                    {isTemp ? tempSeconds : remaining}
+                  </span>
+                </span>
+                <div className="text-left">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-white">
                     <Clock size={12} />
-                    {isTemp
-                      ? `Link expires in ${tempSeconds}s`
-                      : `Refreshes in ${remaining}s`}
+                    {isTemp ? 'Temporary access' : 'Refreshes automatically'}
                   </p>
-                  <p className="mt-4 text-xs leading-5 text-[var(--ob-text-subtle)]">
-                    Read-only view. Anyone with this link can see the code — the owner can stop
-                    sharing at any time.
+                  <p className="mt-0.5 text-[11px] font-medium text-white">
+                    {isTemp
+                      ? `This link expires in ${tempSeconds}s`
+                      : `New code in ${remaining}s`}
                   </p>
                 </div>
-              )}
-            </article>
+              </div>
 
-            {secret && (
-              <ObjectComments
-                targetType="totp"
-                targetId={secret.id}
-                signedIn={signedIn}
-                comments={comments}
-              />
-            )}
-          </>
+              {isTemp && (
+                <span className="mt-4 inline-flex items-center rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">
+                  Temporary link
+                </span>
+              )}
+            </div>
+          )}
+
+          <p className="mt-5 flex items-center justify-center gap-1.5 border-t border-white/[0.08] pt-4 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+            <ShieldCheck size={12} className="text-[#10B981]" />
+            Secured by Kylrix Vault
+          </p>
+        </article>
+
+        {!isTemp && secret && (
+          <div className="mx-auto mt-4 max-w-[400px]">
+            <ObjectComments
+              targetType="totp"
+              targetId={secret.id}
+              signedIn={signedIn}
+              comments={comments}
+            />
+          </div>
         )}
-      </main>
-    </div>
+      </div>
+    </SharedPageShell>
   )
 }

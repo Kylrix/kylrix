@@ -465,14 +465,14 @@ function GoalDetailPage() {
           {isPublic && (
             <>
               <Link
-                to="/g/$id"
+                to="/goal/$id"
                 params={{ id }}
                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
               >
                 <Globe size={12} />
                 Public page
               </Link>
-              <CopyPublicLinkButton path={`/g/${id}`} />
+              <CopyPublicLinkButton path={`/goal/${id}`} />
             </>
           )}
           <ObjectFlowMenu kind="goal" id={id} workspaceId={goal.workspaceId} />

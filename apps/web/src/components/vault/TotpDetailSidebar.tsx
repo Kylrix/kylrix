@@ -252,7 +252,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (next) {
         const dek = await unwrapDekBase64({ dek: row.dek }, mek)
         if (!dek) throw new Error('This authenticator has no unlock key yet')
-        const url = `${window.location.origin}/totp/${row.id}#${encodeDekFragment(dek)}`
+        const url = `${window.location.origin}/vault/totp/${row.id}#${encodeDekFragment(dek)}`
         await navigator.clipboard.writeText(url)
         setShareCopied(true)
         window.setTimeout(() => setShareCopied(false), 1600)

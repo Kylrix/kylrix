@@ -1,21 +1,30 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { Workflow } from 'lucide-react'
+import { useState } from 'react'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  Check,
+  Download,
+  Layers,
+  Settings2,
+  Share2,
+  Workflow,
+} from 'lucide-react'
+import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { ObjectComments } from '../components/comments/ObjectComments'
+import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { listObjectComments } from '../server/comments'
-import { getPublicFlow } from '../server/flows'
+import { getPublicFlow, installFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
-import { Logo } from '../components/brand/Logo'
-import { SignInButton } from '../components/auth/SignInButton'
 
 export const Route = createFileRoute('/flow/$id')({
   head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
   loader: async ({ params }) => {
     const [user, flow] = await Promise.all([
-      getCurrentSession(),
-      getPublicFlow({ data: { id: params.id } }),
+      getCurrentSession().catch(() => null),
+      getPublicFlow({ data: { id: params.id } }).catch(() => null),
     ])
     const comments = flow
-      ? await listObjectComments({ data: { targetType: 'flow', targetId: flow.id } })
+      ? await listObjectComments({ data: { targetType: 'flow', targetId: flow.id } }).catch(() => [])
       : []
     return { signedIn: Boolean(user), flow, comments }
   },
@@ -24,106 +33,199 @@ export const Route = createFileRoute('/flow/$id')({
 
 function PublicFlowPage() {
   const { signedIn, flow, comments } = Route.useLoaderData()
+  const router = useRouter()
+  const { open: openLogin } = useLoginDrawer()
+  const [installing, setInstalling] = useState(false)
+  const [installed, setInstalled] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!flow) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <SharedUnavailable
+          icon={<Workflow size={22} />}
+          title="This flow is not public"
+          description="It may be private or the link is wrong."
+        />
+      </SharedPageShell>
+    )
+  }
+
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
+
+  const copyShare = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setError('Could not copy the link')
+    }
+  }
+
+  const install = async () => {
+    if (installing) return
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    setInstalling(true)
+    setError(null)
+    try {
+      const result = await installFlow({ data: { id: flow.id } })
+      setInstalled(Boolean(result?.installed))
+      await router.invalidate()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not install this flow')
+    } finally {
+      setInstalling(false)
+    }
+  }
 
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
-          <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+    <SharedPageShell signedIn={signedIn}>
+      <div className="mx-auto w-full max-w-[640px] space-y-5 px-4 pb-12 pt-4 md:p-8">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            to="/flows"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-black px-3.5 text-sm font-semibold text-white transition-colors hover:border-white/40"
+          >
+            <ArrowLeft size={15} />
+            Flows
+          </Link>
+          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
+            Shared flow
+          </span>
         </div>
-      </header>
 
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
-        {!flow ? (
-          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <Workflow size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
-            <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
-              This flow is not public
-            </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
-              It may be private or the link is wrong.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-6">
-            <div>
-              <p className="text-[11px] font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
-                Shared flow
+        <section className="space-y-4 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5 shadow-[0_22px_50px_-24px_rgba(0,0,0,0.95)]">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-[#6366F1]">
+              <Layers size={22} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#A855F7]">
+                {flow.kind} · v{flow.version}
               </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+              <h1 className="mt-1 break-words text-2xl font-semibold leading-tight tracking-tight text-white [font-family:var(--font-display)]">
                 {flow.name || 'Untitled flow'}
               </h1>
-              <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
-                {flow.kind} · {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'} ·{' '}
-                {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-white">
+                <span>{flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}</span>
+                <span>·</span>
+                <span>{flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}</span>
+                <span>·</span>
+                <span>{flow.installCount} {flow.installCount === 1 ? 'install' : 'installs'}</span>
               </p>
             </div>
-
-            {flow.description && (
-              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">About</h2>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--ob-text-muted)]">
-                  {flow.description}
-                </p>
-              </section>
-            )}
-
-            {flow.triggers.length > 0 && (
-              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Triggers</h2>
-                <ol className="mt-3 flex flex-col gap-2">
-                  {flow.triggers.map((step, index) => (
-                    <li
-                      key={`trigger-${index}-${step.title}`}
-                      className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2"
-                    >
-                      <p className="text-sm font-medium text-[var(--ob-text-strong)]">
-                        {step.title}
-                      </p>
-                      {step.detail && (
-                        <p className="mt-0.5 text-xs leading-5 text-[var(--ob-text-muted)]">
-                          {step.detail}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-
-            {flow.steps.length > 0 && (
-              <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Steps</h2>
-                <ol className="mt-3 flex flex-col gap-2">
-                  {flow.steps.map((step, index) => (
-                    <li
-                      key={`step-${index}-${step.title}`}
-                      className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2"
-                    >
-                      <p className="text-sm font-medium text-[var(--ob-text-strong)]">
-                        {index + 1}. {step.title}
-                      </p>
-                      {step.detail && (
-                        <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ob-text-muted)]">
-                          {step.detail}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-
-            <ObjectComments
-              targetType="flow"
-              targetId={flow.id}
-              signedIn={signedIn}
-              comments={comments}
-            />
           </div>
+
+          {flow.description && (
+            <p className="whitespace-pre-wrap break-words text-sm leading-6 text-white">
+              {flow.description}
+            </p>
+          )}
+
+          {error && (
+            <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-4">
+            <button
+              type="button"
+              onClick={() => void install()}
+              disabled={installing || installed}
+              className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
+                installed
+                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  : 'bg-[#6366F1] text-white hover:bg-[#5254E8] disabled:opacity-60'
+              }`}
+            >
+              {installed ? <Check size={15} /> : <Download size={15} />}
+              {installed ? 'Installed' : installing ? 'Installing…' : 'Install flow'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyShare()}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-black px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
+            >
+              {copied ? <Check size={15} /> : <Share2 size={15} />}
+              {copied ? 'Link copied' : 'Share'}
+            </button>
+            {flow.isOwner && (
+              <Link
+                to="/flows/$id"
+                params={{ id: flow.id }}
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-black px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
+              >
+                <Settings2 size={15} />
+                Manage
+              </Link>
+            )}
+          </div>
+        </section>
+
+        {flow.triggers.length > 0 && (
+          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5">
+            <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
+              Triggers
+            </h2>
+            <ol className="space-y-2">
+              {flow.triggers.map((step, index) => (
+                <li
+                  key={`trigger-${index}-${step.title}`}
+                  className="rounded-xl border-2 border-white/20 bg-black px-3.5 py-3"
+                >
+                  <p className="text-sm font-semibold text-white">{step.title}</p>
+                  {step.detail && (
+                    <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-white">
+                      {step.detail}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
         )}
-      </main>
-    </div>
+
+        {flow.steps.length > 0 && (
+          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5">
+            <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
+              Steps
+            </h2>
+            <ol className="space-y-2">
+              {flow.steps.map((step, index) => (
+                <li
+                  key={`step-${index}-${step.title}`}
+                  className="flex items-start gap-3 rounded-xl border-2 border-white/20 bg-black px-3.5 py-3"
+                >
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#161412] font-mono text-[11px] font-bold text-[#6366F1]">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white">{step.title}</p>
+                    {step.detail && (
+                      <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-white">
+                        {step.detail}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        <ObjectComments
+          targetType="flow"
+          targetId={flow.id}
+          signedIn={signedIn}
+          comments={comments}
+        />
+      </div>
+    </SharedPageShell>
   )
 }

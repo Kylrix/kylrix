@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { ChevronRight, FileSpreadsheet, Plus, Trash2, WifiOff } from 'lucide-react'
+import { ChevronRight, FileSpreadsheet, Plus, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FormComposer } from '../components/forms/FormComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -194,7 +194,7 @@ function FormsPage() {
   )
 
 
-  const formShareUrl = (id: string) => `${window.location.origin}/f/${id}`
+  const formShareUrl = (id: string) => `${window.location.origin}/form/${id}`
 
   const buildFormShareUpdate = (form: FormView, isPublished: boolean): LocalForm => {
     const existing = form as Partial<LocalForm>
@@ -407,14 +407,6 @@ function FormsPage() {
                       >
                         {statusLabel}
                       </span>
-                      <button
-                        type="button"
-                        aria-label="Move form to trash"
-                        onClick={() => void remove(form)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/10 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
-                      >
-                        <Trash2 size={14} />
-                      </button>
                     </div>
                   </div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, Plus, Target, Trash2, WifiOff } from 'lucide-react'
+import { Check, Plus, Target, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
 import { ObjectCard } from '../components/objects/ObjectCard'
@@ -250,7 +250,7 @@ function GoalsPage() {
   }
 
 
-  const goalShareUrl = (id: string) => `${window.location.origin}/g/${id}`
+  const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
   const copyGoalLink = async (goal: GoalView) => {
     try {
@@ -516,15 +516,6 @@ function GoalsPage() {
                           </option>
                         ))}
                       </select>
-                      <button
-                        type="button"
-                        aria-label="Move goal to trash"
-                        disabled={busyId === goal.id}
-                        onClick={() => void remove(goal)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 opacity-0 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
-                      >
-                        <Trash2 size={14} />
-                      </button>
                     </>
                   }
                   footer={

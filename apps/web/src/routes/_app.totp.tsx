@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
@@ -67,17 +67,17 @@ function TotpCard({
   fields,
   now,
   onOpen,
-  onDelete,
   onToggleShare,
   onCopyLink,
+  onDelete,
 }: {
   item: TotpView
   fields: UnsealedVaultItem | undefined
   now: number
   onOpen: () => void
-  onDelete: () => void
   onToggleShare: () => Promise<boolean>
   onCopyLink: () => Promise<void>
+  onDelete: () => void | Promise<void>
 }) {
   const { openMenu } = useContextMenu()
   const [copied, setCopied] = useState(false)
@@ -173,7 +173,7 @@ function TotpCard({
         onCopyText: code ? () => navigator.clipboard.writeText(code) : undefined,
         onToggleShare: share,
         onCopyLink: copyLink,
-        onDelete: () => onDelete(),
+        onDelete,
       }),
     })
   }
@@ -305,16 +305,6 @@ function TotpCard({
             onClick={() => share()}
             label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
           />
-          {fields && (
-            <button
-              type="button"
-              onClick={onDelete}
-              aria-label="Delete authenticator"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-white/40 opacity-100 transition-all hover:bg-white/[0.08] hover:text-red-400 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
         </div>
       </div>
       {shareError && (
@@ -518,7 +508,7 @@ function TotpPage() {
     if (next) {
       const dek = await unwrapDekBase64({ dek: item.dek }, mek)
       if (!dek) throw new Error('This authenticator has no unlock key yet')
-      const url = `${window.location.origin}/totp/${item.id}#${encodeDekFragment(dek)}`
+      const url = `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`
       await navigator.clipboard.writeText(url)
       copied = true
     }
@@ -532,7 +522,7 @@ function TotpPage() {
     const dek = await unwrapDekBase64({ dek: item.dek }, mek)
     if (!dek) throw new Error('This authenticator has no unlock key yet')
     await navigator.clipboard.writeText(
-      `${window.location.origin}/totp/${item.id}#${encodeDekFragment(dek)}`,
+      `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`,
     )
   }
 
@@ -629,9 +619,9 @@ function TotpPage() {
                 fields={fields}
                 now={now}
                 onOpen={() => openDetail('totp', item.id)}
-                onDelete={() => void removeItem(item.id)}
                 onToggleShare={() => toggleShare(item)}
                 onCopyLink={() => copyTotpLink(item)}
+                onDelete={() => void removeItem(item.id)}
               />
             ))}
           </ul>

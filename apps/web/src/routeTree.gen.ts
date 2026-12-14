@@ -51,15 +51,16 @@ import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
 import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
 import { Route as DocsSplatRouteImport } from './routes/docs.$'
 import { Route as EIdRouteImport } from './routes/e.$id'
+import { Route as EventsIdRouteImport } from './routes/events.$id'
 import { Route as FIdRouteImport } from './routes/f.$id'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 import { Route as FormIdRouteImport } from './routes/form.$id'
 import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as GoalIdRouteImport } from './routes/goal.$id'
+import { Route as IdeaIdRouteImport } from './routes/idea.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LoginCodeRouteImport } from './routes/login.$code'
 import { Route as LoginAgentidRouteImport } from './routes/login.agentid'
-import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
@@ -73,13 +74,11 @@ import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
 import { Route as AppAppIdRouteImport } from './routes/_app.app.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
-import { Route as AppEventsIdRouteImport } from './routes/_app.events.$id'
 import { Route as AppFlowsIdRouteImport } from './routes/_app.flows.$id'
 import { Route as AppFormsIndexRouteImport } from './routes/_app.forms.index'
 import { Route as AppFormsIdRouteImport } from './routes/_app.forms.$id'
 import { Route as AppGoalsIndexRouteImport } from './routes/_app.goals.index'
 import { Route as AppGoalsIdRouteImport } from './routes/_app.goals.$id'
-import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppIdeasIndexRouteImport } from './routes/_app.ideas.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app.settings.agents'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
@@ -322,6 +321,11 @@ const EIdRoute = EIdRouteImport.update({
   path: '/e/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsIdRoute = EventsIdRouteImport.update({
+  id: '/events/$id',
+  path: '/events/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FIdRoute = FIdRouteImport.update({
   id: '/f/$id',
   path: '/f/$id',
@@ -347,6 +351,11 @@ const GoalIdRoute = GoalIdRouteImport.update({
   path: '/goal/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IdeaIdRoute = IdeaIdRouteImport.update({
+  id: '/idea/$id',
+  path: '/idea/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JoinCodeRoute = JoinCodeRouteImport.update({
   id: '/join/$code',
   path: '/join/$code',
@@ -361,11 +370,6 @@ const LoginAgentidRoute = LoginAgentidRouteImport.update({
   id: '/agentid',
   path: '/agentid',
   getParentRoute: () => LoginRoute,
-} as any)
-const NoteIdRoute = NoteIdRouteImport.update({
-  id: '/note/$id',
-  path: '/note/$id',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
@@ -432,11 +436,6 @@ const AppEventsIndexRoute = AppEventsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppEventsRoute,
 } as any)
-const AppEventsIdRoute = AppEventsIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => AppEventsRoute,
-} as any)
 const AppFlowsIdRoute = AppFlowsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -461,11 +460,6 @@ const AppGoalsIdRoute = AppGoalsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => AppGoalsRoute,
-} as any)
-const AppIdeaIdRoute = AppIdeaIdRouteImport.update({
-  id: '/idea/$id',
-  path: '/idea/$id',
-  getParentRoute: () => AppRoute,
 } as any)
 const AppIdeasIndexRoute = AppIdeasIndexRouteImport.update({
   id: '/ideas/',
@@ -646,15 +640,16 @@ export interface FileRoutesByFullPath {
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
+  '/events/$id': typeof EventsIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
+  '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
   '/login/agentid': typeof LoginAgentidRoute
-  '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -665,11 +660,9 @@ export interface FileRoutesByFullPath {
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
-  '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
-  '/idea/$id': typeof AppIdeaIdRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
@@ -741,15 +734,16 @@ export interface FileRoutesByTo {
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
+  '/events/$id': typeof EventsIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
+  '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
   '/login/agentid': typeof LoginAgentidRoute
-  '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -760,11 +754,9 @@ export interface FileRoutesByTo {
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
-  '/events/$id': typeof AppEventsIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
-  '/idea/$id': typeof AppIdeaIdRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
@@ -842,15 +834,16 @@ export interface FileRoutesById {
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
   '/e/$id': typeof EIdRoute
+  '/events/$id': typeof EventsIdRoute
   '/f/$id': typeof FIdRoute
   '/flow/$id': typeof FlowIdRoute
   '/form/$id': typeof FormIdRoute
   '/g/$id': typeof GIdRoute
   '/goal/$id': typeof GoalIdRoute
+  '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
   '/login/agentid': typeof LoginAgentidRoute
-  '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -861,11 +854,9 @@ export interface FileRoutesById {
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/app/$id': typeof AppAppIdRoute
-  '/_app/events/$id': typeof AppEventsIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
   '/_app/goals/$id': typeof AppGoalsIdRoute
-  '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
   '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
@@ -943,15 +934,16 @@ export interface FileRouteTypes {
     | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
+    | '/events/$id'
     | '/f/$id'
     | '/flow/$id'
     | '/form/$id'
     | '/g/$id'
     | '/goal/$id'
+    | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
     | '/login/agentid'
-    | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -962,11 +954,9 @@ export interface FileRouteTypes {
     | '/workspace/$id'
     | '/agents/$id'
     | '/app/$id'
-    | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
-    | '/idea/$id'
     | '/settings/agents'
     | '/workspaces/$projectId'
     | '/agents/chat/$id'
@@ -1038,15 +1028,16 @@ export interface FileRouteTypes {
     | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
+    | '/events/$id'
     | '/f/$id'
     | '/flow/$id'
     | '/form/$id'
     | '/g/$id'
     | '/goal/$id'
+    | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
     | '/login/agentid'
-    | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -1057,11 +1048,9 @@ export interface FileRouteTypes {
     | '/workspace/$id'
     | '/agents/$id'
     | '/app/$id'
-    | '/events/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
-    | '/idea/$id'
     | '/settings/agents'
     | '/workspaces/$projectId'
     | '/agents/chat/$id'
@@ -1138,15 +1127,16 @@ export interface FileRouteTypes {
     | '/connect/telegram'
     | '/docs/$'
     | '/e/$id'
+    | '/events/$id'
     | '/f/$id'
     | '/flow/$id'
     | '/form/$id'
     | '/g/$id'
     | '/goal/$id'
+    | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
     | '/login/agentid'
-    | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -1157,11 +1147,9 @@ export interface FileRouteTypes {
     | '/workspace/$id'
     | '/_app/agents/$id'
     | '/_app/app/$id'
-    | '/_app/events/$id'
     | '/_app/flows/$id'
     | '/_app/forms/$id'
     | '/_app/goals/$id'
-    | '/_app/idea/$id'
     | '/_app/settings/agents'
     | '/_app/workspaces/$projectId'
     | '/agents/chat/$id'
@@ -1228,13 +1216,14 @@ export interface RootRouteChildren {
   ConnectDiscordRoute: typeof ConnectDiscordRoute
   ConnectTelegramRoute: typeof ConnectTelegramRoute
   EIdRoute: typeof EIdRoute
+  EventsIdRoute: typeof EventsIdRoute
   FIdRoute: typeof FIdRoute
   FlowIdRoute: typeof FlowIdRoute
   FormIdRoute: typeof FormIdRoute
   GIdRoute: typeof GIdRoute
   GoalIdRoute: typeof GoalIdRoute
+  IdeaIdRoute: typeof IdeaIdRoute
   JoinCodeRoute: typeof JoinCodeRoute
-  NoteIdRoute: typeof NoteIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthConsentRoute: typeof OauthConsentRoute
   TotpIdRoute: typeof TotpIdRouteWithChildren
@@ -1555,6 +1544,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events/$id': {
+      id: '/events/$id'
+      path: '/events/$id'
+      fullPath: '/events/$id'
+      preLoaderRoute: typeof EventsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/f/$id': {
       id: '/f/$id'
       path: '/f/$id'
@@ -1590,6 +1586,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/idea/$id': {
+      id: '/idea/$id'
+      path: '/idea/$id'
+      fullPath: '/idea/$id'
+      preLoaderRoute: typeof IdeaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/join/$code': {
       id: '/join/$code'
       path: '/join/$code'
@@ -1610,13 +1613,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/login/agentid'
       preLoaderRoute: typeof LoginAgentidRouteImport
       parentRoute: typeof LoginRoute
-    }
-    '/note/$id': {
-      id: '/note/$id'
-      path: '/note/$id'
-      fullPath: '/note/$id'
-      preLoaderRoute: typeof NoteIdRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
       id: '/oauth/authorize'
@@ -1709,13 +1705,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEventsIndexRouteImport
       parentRoute: typeof AppEventsRoute
     }
-    '/_app/events/$id': {
-      id: '/_app/events/$id'
-      path: '/$id'
-      fullPath: '/events/$id'
-      preLoaderRoute: typeof AppEventsIdRouteImport
-      parentRoute: typeof AppEventsRoute
-    }
     '/_app/flows/$id': {
       id: '/_app/flows/$id'
       path: '/$id'
@@ -1750,13 +1739,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/goals/$id'
       preLoaderRoute: typeof AppGoalsIdRouteImport
       parentRoute: typeof AppGoalsRoute
-    }
-    '/_app/idea/$id': {
-      id: '/_app/idea/$id'
-      path: '/idea/$id'
-      fullPath: '/idea/$id'
-      preLoaderRoute: typeof AppIdeaIdRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_app/ideas/': {
       id: '/_app/ideas/'
@@ -1951,12 +1933,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppEventsRouteChildren {
-  AppEventsIdRoute: typeof AppEventsIdRoute
   AppEventsIndexRoute: typeof AppEventsIndexRoute
 }
 
 const AppEventsRouteChildren: AppEventsRouteChildren = {
-  AppEventsIdRoute: AppEventsIdRoute,
   AppEventsIndexRoute: AppEventsIndexRoute,
 }
 
@@ -2041,7 +2021,6 @@ interface AppRouteChildren {
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
   AppAppIdRoute: typeof AppAppIdRoute
-  AppIdeaIdRoute: typeof AppIdeaIdRoute
   AppWorkspacesProjectIdRoute: typeof AppWorkspacesProjectIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppAppIndexRoute: typeof AppAppIndexRoute
@@ -2062,7 +2041,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
   AppAppIdRoute: AppAppIdRoute,
-  AppIdeaIdRoute: AppIdeaIdRoute,
   AppWorkspacesProjectIdRoute: AppWorkspacesProjectIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppAppIndexRoute: AppAppIndexRoute,
@@ -2220,13 +2198,14 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectDiscordRoute: ConnectDiscordRoute,
   ConnectTelegramRoute: ConnectTelegramRoute,
   EIdRoute: EIdRoute,
+  EventsIdRoute: EventsIdRoute,
   FIdRoute: FIdRoute,
   FlowIdRoute: FlowIdRoute,
   FormIdRoute: FormIdRoute,
   GIdRoute: GIdRoute,
   GoalIdRoute: GoalIdRoute,
+  IdeaIdRoute: IdeaIdRoute,
   JoinCodeRoute: JoinCodeRoute,
-  NoteIdRoute: NoteIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthConsentRoute: OauthConsentRoute,
   TotpIdRoute: TotpIdRouteWithChildren,
