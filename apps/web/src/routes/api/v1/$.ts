@@ -119,6 +119,7 @@ import {
 } from '../../../server/flow-bindings'
 import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bindings'
 import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
+import { runServerFlow } from '../../../server/flow-runtime'
 import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
 import {
   decidePairing,
@@ -1013,6 +1014,23 @@ async function handle(request: Request, method: string, splat: string): Promise<
           })
           return json({ success: true, data: row })
         }
+      }
+      if (id && segments[2] === 'run' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'flows', 'write')
+        const body = await bodyOf(request)
+        const result = await runServerFlow({
+          userId: auth.userId,
+          surface: 'api',
+          flowId: id,
+          trigger: 'manual',
+          kind: body.kind ? String(body.kind) : undefined,
+          id: body.id ? String(body.id) : undefined,
+          workspaceId: body.workspaceId ? String(body.workspaceId) : null,
+        })
+        if (!result.ran) {
+          return json({ success: false, error: result.reason || 'Flow did not run' })
+        }
+        return json({ success: true, flowId: id })
       }
       if (!id && method === 'GET') {
         requireScope(auth, 'flows', 'read')

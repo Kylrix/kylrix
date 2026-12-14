@@ -86,9 +86,10 @@ import {
 } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService } from './flow-installs'
+import { runServerFlow } from './flow-runtime'
 import { db } from './db/client'
-import { workflows } from './db/schema'
-import { inArray } from 'drizzle-orm'
+import { flowRuns, workflows } from './db/schema'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import {
   isTrashKind,
   listTrashForUser,
@@ -607,7 +608,74 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'create_form',
+    name: 'run_flow',
+    description: 'Run an installed flow now on the MCP surface. Respects installs and bindings.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowId: stringProp('Flow id or workflow id'),
+        kind: stringProp('Optional entity kind the run targets'),
+        id: stringProp('Optional entity id the run targets'),
+        workspaceId: stringProp('Optional workspace context'),
+      },
+      required: ['flowId'],
+    },
+    run: async (auth, args) => {
+      const flowId = String(args.flowId ?? '').trim()
+      if (!flowId) throw new Error('flowId required')
+      const result = await runServerFlow({
+        userId: auth.userId,
+        surface: 'mcp',
+        flowId,
+        kind: args.kind ? String(args.kind) : undefined,
+        id: args.id ? String(args.id) : undefined,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+      })
+      if (!result.ran) throw new Error(result.reason || 'Flow did not run')
+      return { success: true, flowId }
+    },
+  },
+  {
+    name: 'list_flow_runs',
+    description: 'List recent flow run attempts with status, trigger, surface and error.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowId: stringProp('Optional flow id to filter'),
+        limit: numberProp('Maximum runs to return (capped at 200)'),
+      },
+    },
+    run: async (auth, args) => {
+      const limit = Math.min(Math.max(typeof args.limit === 'number' ? args.limit : 25, 1), 200)
+      const where = args.flowId
+        ? and(eq(flowRuns.userId, auth.userId), eq(flowRuns.flowId, String(args.flowId)))
+        : eq(flowRuns.userId, auth.userId)
+      const rows = await db
+        .select()
+        .from(flowRuns)
+        .where(where)
+        .orderBy(desc(flowRuns.createdAt))
+        .limit(limit)
+      return rows.map((row) => ({
+        id: row.id,
+        flowId: row.flowId,
+        trigger: row.trigger,
+        surface: row.surface,
+        status: row.status,
+        entityKind: row.entityKind,
+        entityId: row.entityId,
+        workspaceId: row.workspaceId,
+        error: row.error,
+        durationMs: row.durationMs,
+        createdAt: row.createdAt,
+      }))
+    },
+  },
+  {
     description: 'Create a form. Fields can be labels or objects with label and type.',
     resource: 'forms',
     field: 'write',

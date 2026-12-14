@@ -145,8 +145,35 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   the generic `/flows/:id` GET/PATCH/DELETE handlers or they get swallowed as
   flow ids.
 - MCP: `list_flow_plugins`, `install_flow`, `uninstall_flow`,
-  `set_flow_binding` (all `flows:read`/`flows:write`). `run_flow` and
-  `list_flow_runs` wait on the execution runtime slice.
+  `set_flow_binding` (all `flows:read`/`flows:write`).
+
+## Flow execution runtime
+
+- `server/flow-runtime.ts` is the server twin of the web runtime. A run is
+  allowed only when the flow is installed by the caller AND the binding chain
+  (object > workspace > user) resolves enabled AND the resolved surfaces
+  include the caller's surface (`api` or `mcp`). Manual runs bypass trigger
+  matching; event dispatch (`dispatchServerFlowEvent`) requires a matching
+  trigger.
+- Manifest resolution order: `workflows.metadata.manifest`, then a manifest
+  object in `metadata`, then the `steps`/`triggers` JSON columns. Plain
+  `{name, description}` steps (the UI editor shape) have no `actionId` and are
+  inert — only `actionId`/`flowId` steps execute.
+- Conditions and `{{object.title}}` interpolation are the same fail-closed
+  grammar as Next (`server/flow-runtime.ts`); unsupported actions mark the run
+  `skipped` rather than failing it, and `continueOnError` decides whether an
+  action error breaks the chain. Nested `flow.run`/`step.flowId` targets are
+  capped at depth 3.
+- Server-supported actions: `inbox.send`/`inbox.notify` (find-or-create direct
+  conversation + chat message), `notify.user` (notification row + best-effort
+  Telegram), `data.latest_digest`, idea/goal create+update, form create, event
+  create, and no-op `workspace.notify`/`ui.*`. Vault actions have no server
+  path because secrets are encrypted client-side; they show up as skipped.
+- Every attempt is logged to `flow_runs` with trigger, surface, status,
+  entity, error and duration (logging is best-effort and never breaks the run).
+- Surfaces: `POST /flows/:id/run` (flows:write, returns
+  `{success,flowId}` or `{success:false,error}`) and MCP `run_flow` /
+  `list_flow_runs`. These live before the generic `/flows/:id` handler too.
 
 ## Schema
 
