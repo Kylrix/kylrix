@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { formResponses, forms, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { emitFlowEvent } from './flow-runtime'
 
 export type Form = {
   id: string
@@ -228,7 +229,7 @@ export const createForm = createServerFn({ method: 'POST' })
       }
     }
 
-    return {
+    const form: Form = {
       id,
       title: data.title,
       description: data.description,
@@ -243,6 +244,8 @@ export const createForm = createServerFn({ method: 'POST' })
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
+    emitFlowEvent('web', userId, 'form', existing ? 'updated' : 'created', id, form, data.workspaceId)
+    return form
   })
 
 export type FormField = {
@@ -395,7 +398,7 @@ export const deleteForm = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete a form')
 
     const rows = await db
-      .select({ userId: forms.userId })
+      .select({ userId: forms.userId, workspaceId: forms.workspaceId })
       .from(forms)
       .where(eq(forms.id, data.id))
       .limit(1)
@@ -408,6 +411,16 @@ export const deleteForm = createServerFn({ method: 'POST' })
       .update(forms)
       .set({ isTrash: true, updatedAt: new Date().toISOString() })
       .where(eq(forms.id, data.id))
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'form',
+      'deleted',
+      data.id,
+      { id: data.id, isTrash: true },
+      rows[0].workspaceId,
+    )
 
     return { id: data.id }
   })
@@ -498,7 +511,7 @@ export const updateForm = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to edit a form')
 
     const rows = await db
-      .select({ userId: forms.userId })
+      .select({ userId: forms.userId, workspaceId: forms.workspaceId })
       .from(forms)
       .where(eq(forms.id, data.id))
       .limit(1)
@@ -524,6 +537,16 @@ export const updateForm = createServerFn({ method: 'POST' })
         updatedAt: new Date().toISOString(),
       })
       .where(eq(forms.id, data.id))
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'form',
+      'updated',
+      data.id,
+      { id: data.id, title: data.title },
+      rows[0].workspaceId,
+    )
 
     return { id: data.id }
   })

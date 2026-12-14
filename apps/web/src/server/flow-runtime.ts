@@ -50,7 +50,7 @@ type ScopeData = Record<string, unknown>
 type FlowRunScope = {
   userId: string
   workspaceId: string | null
-  surface: 'api' | 'mcp'
+  surface: FlowSurface
   object: { kind: string; id: string; row?: Record<string, unknown> } | null
   config: Record<string, unknown>
   depth: number
@@ -354,7 +354,7 @@ async function loadDefinitions(ids: string[]): Promise<Map<string, FlowDefinitio
 
 async function loadActiveFlows(
   userId: string,
-  surface: 'api' | 'mcp',
+  surface: FlowSurface,
   target: { workspaceId?: string | null; entityKind?: string | null; entityId?: string | null },
 ): Promise<Array<{ flow: FlowDefinition; config: Record<string, unknown> }>> {
   const installs = await FlowInstallService.listForInstaller(userId)
@@ -726,7 +726,7 @@ export const SERVER_FLOW_ACTIONS = new Set([
 
 type DispatchInput = {
   userId: string
-  surface: 'api' | 'mcp'
+  surface: FlowSurface
   type: string
   kind?: string
   id?: string
@@ -736,7 +736,7 @@ type DispatchInput = {
 
 async function executeFlow(
   userId: string,
-  surface: 'api' | 'mcp',
+  surface: FlowSurface,
   flow: FlowDefinition,
   input: DispatchInput,
   config: Record<string, unknown>,
@@ -828,9 +828,29 @@ async function executeFlow(
   }
 }
 
-/** API/MCP writes fire installed flows server-side; web writes run client-side. */
-export async function dispatchServerFlowEvent(input: DispatchInput): Promise<void> {
-  try {
+/** Fire-and-forget flow dispatch; callers never await failures. */
+export function emitFlowEvent(
+  surface: FlowSurface,
+  userId: string,
+  kind: string,
+  action: 'created' | 'updated' | 'deleted',
+  id: string,
+  row: Record<string, unknown> | null,
+  workspaceId?: string | null,
+): void {
+  void dispatchServerFlowEvent({
+    userId,
+    surface,
+    type: `${kind}.${action}`,
+    kind,
+    id,
+    row,
+    workspaceId: workspaceId ?? null,
+  })
+}
+
+/** API/MCP/web writes fire installed flows; never breaks the write path. */
+export async function dispatchServerFlowEvent(input: DispatchInput): Promise<void> {  try {
     if (!input.userId) return
     const target = {
       workspaceId: input.workspaceId ?? null,
@@ -857,7 +877,7 @@ export async function dispatchServerFlowEvent(input: DispatchInput): Promise<voi
 /** Explicit manual run from MCP/API. Enforces install, binding and surface rules. */
 export async function runServerFlow(input: {
   userId: string
-  surface: 'api' | 'mcp'
+  surface: FlowSurface
   flowId: string
   trigger?: string
   kind?: string

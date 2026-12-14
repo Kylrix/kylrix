@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { ideas, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { emitFlowEvent } from './flow-runtime'
 
 export type Idea = {
   id: string
@@ -194,7 +195,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       }
     }
 
-    return {
+    const idea = {
       id,
       title,
       content: data.content,
@@ -208,6 +209,8 @@ export const createIdea = createServerFn({ method: 'POST' })
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
+    emitFlowEvent('web', userId, 'note', existing ? 'updated' : 'created', id, idea, data.workspaceId)
+    return idea
   })
 
 export const getIdea = createServerFn({ method: 'GET' })
@@ -322,6 +325,15 @@ export const updateIdea = createServerFn({ method: 'POST' })
       .set(patch)
       .where(eq(ideas.id, data.id))
 
+    emitFlowEvent(
+      'web',
+      userId,
+      'note',
+      'updated',
+      data.id,
+      { id: data.id, ...patch },
+      existing.workspaceId,
+    )
     return { id: data.id }
   })
 
@@ -349,5 +361,14 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       .set({ isTrashed: true, updatedAt: new Date().toISOString() })
       .where(eq(ideas.id, data.id))
 
+    emitFlowEvent(
+      'web',
+      userId,
+      'note',
+      'deleted',
+      data.id,
+      { id: data.id, isTrashed: true },
+      existing.workspaceId,
+    )
     return { id: data.id }
   })

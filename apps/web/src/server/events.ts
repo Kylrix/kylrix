@@ -6,6 +6,7 @@ import { db } from './db/client'
 import { events, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { syncEventReminder } from './reminders'
+import { emitFlowEvent } from './flow-runtime'
 
 export type EventItem = {
   id: string
@@ -204,6 +205,16 @@ export const createEvent = createServerFn({ method: 'POST' })
 
     await syncEventReminder(userId, id)
 
+    emitFlowEvent(
+      'web',
+      userId,
+      'event',
+      existing ? 'updated' : 'created',
+      id,
+      { id, title: data.title, startTime: data.startTime, workspaceId: data.workspaceId },
+      data.workspaceId,
+    )
+
     return {
       id,
       title: data.title,
@@ -227,7 +238,7 @@ export const deleteEvent = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId })
+      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -242,6 +253,16 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
 
     await syncEventReminder(userId, data.id)
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'event',
+      'deleted',
+      data.id,
+      { id: data.id, isDeleted: true },
+      rows[0].workspaceId,
+    )
 
     return { id: data.id }
   })
@@ -335,7 +356,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId })
+      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -362,6 +383,16 @@ export const updateEvent = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
 
     await syncEventReminder(userId, data.id)
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'event',
+      'updated',
+      data.id,
+      { id: data.id, ...patch },
+      rows[0].workspaceId,
+    )
 
     return { id: data.id }
   })

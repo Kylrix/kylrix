@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { emitFlowEvent } from './flow-runtime'
 
 export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
 
@@ -217,6 +218,16 @@ export const createGoal = createServerFn({ method: 'POST' })
 
     await syncGoalReminder(userId, id)
 
+    emitFlowEvent(
+      'web',
+      userId,
+      'goal',
+      existing ? 'updated' : 'created',
+      id,
+      { id, title: data.title, status: data.status, workspaceId: data.workspaceId },
+      data.workspaceId,
+    )
+
     return {
       id,
       title: data.title,
@@ -255,7 +266,7 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update a goal')
 
     const rows = await db
-      .select({ userId: goals.userId })
+      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
@@ -276,6 +287,16 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
 
     await syncGoalReminder(userId, data.id)
 
+    emitFlowEvent(
+      'web',
+      userId,
+      'goal',
+      'updated',
+      data.id,
+      { id: data.id, status: data.status },
+      rows[0].workspaceId,
+    )
+
     return { id: data.id, status: data.status }
   })
 
@@ -286,7 +307,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete a goal')
 
     const rows = await db
-      .select({ userId: goals.userId })
+      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
@@ -301,6 +322,16 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
 
     await syncGoalReminder(userId, data.id)
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'goal',
+      'deleted',
+      data.id,
+      { id: data.id, isTrashed: true },
+      rows[0].workspaceId,
+    )
 
     return { id: data.id }
   })
@@ -389,7 +420,7 @@ export const updateGoal = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update a goal')
 
     const rows = await db
-      .select({ userId: goals.userId })
+      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
@@ -416,6 +447,8 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
 
     await syncGoalReminder(userId, data.id)
+
+    emitFlowEvent('web', userId, 'goal', 'updated', data.id, { id: data.id, ...patch }, rows[0].workspaceId)
 
     return { id: data.id }
   })
