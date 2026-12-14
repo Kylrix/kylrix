@@ -55,6 +55,7 @@ import { Route as GIdRouteImport } from './routes/g.$id'
 import { Route as GoalIdRouteImport } from './routes/goal.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LoginCodeRouteImport } from './routes/login.$code'
+import { Route as LoginAgentidRouteImport } from './routes/login.agentid'
 import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
@@ -335,6 +336,11 @@ const LoginCodeRoute = LoginCodeRouteImport.update({
   path: '/$code',
   getParentRoute: () => LoginRoute,
 } as any)
+const LoginAgentidRoute = LoginAgentidRouteImport.update({
+  id: '/agentid',
+  path: '/agentid',
+  getParentRoute: () => LoginRoute,
+} as any)
 const NoteIdRoute = NoteIdRouteImport.update({
   id: '/note/$id',
   path: '/note/$id',
@@ -608,6 +614,7 @@ export interface FileRoutesByFullPath {
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
+  '/login/agentid': typeof LoginAgentidRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
@@ -696,6 +703,7 @@ export interface FileRoutesByTo {
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
+  '/login/agentid': typeof LoginAgentidRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
@@ -790,6 +798,7 @@ export interface FileRoutesById {
   '/goal/$id': typeof GoalIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
+  '/login/agentid': typeof LoginAgentidRoute
   '/note/$id': typeof NoteIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
@@ -884,6 +893,7 @@ export interface FileRouteTypes {
     | '/goal/$id'
     | '/join/$code'
     | '/login/$code'
+    | '/login/agentid'
     | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
@@ -972,6 +982,7 @@ export interface FileRouteTypes {
     | '/goal/$id'
     | '/join/$code'
     | '/login/$code'
+    | '/login/agentid'
     | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
@@ -1065,6 +1076,7 @@ export interface FileRouteTypes {
     | '/goal/$id'
     | '/join/$code'
     | '/login/$code'
+    | '/login/agentid'
     | '/note/$id'
     | '/oauth/authorize'
     | '/oauth/consent'
@@ -1492,6 +1504,13 @@ declare module '@tanstack/react-router' {
       path: '/$code'
       fullPath: '/login/$code'
       preLoaderRoute: typeof LoginCodeRouteImport
+      parentRoute: typeof LoginRoute
+    }
+    '/login/agentid': {
+      id: '/login/agentid'
+      path: '/agentid'
+      fullPath: '/login/agentid'
+      preLoaderRoute: typeof LoginAgentidRouteImport
       parentRoute: typeof LoginRoute
     }
     '/note/$id': {
@@ -1948,10 +1967,12 @@ const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
 
 interface LoginRouteChildren {
   LoginCodeRoute: typeof LoginCodeRoute
+  LoginAgentidRoute: typeof LoginAgentidRoute
 }
 
 const LoginRouteChildren: LoginRouteChildren = {
   LoginCodeRoute: LoginCodeRoute,
+  LoginAgentidRoute: LoginAgentidRoute,
 }
 
 const LoginRouteWithChildren = LoginRoute._addFileChildren(LoginRouteChildren)
