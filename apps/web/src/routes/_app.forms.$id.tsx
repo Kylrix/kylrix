@@ -17,6 +17,7 @@ import {
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import type { FormDetail } from '../server/forms'
 import { readCache, writeCache } from '../lib/offline/store'
@@ -540,6 +541,7 @@ function FormDetailPage() {
           )}
         </div>
         <div className="flex items-center gap-1.5">
+          <ObjectFlowMenu kind="form" id={id} workspaceId={current.workspaceId} />
           <button
             type="button"
             onClick={startEdit}

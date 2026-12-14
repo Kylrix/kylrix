@@ -4,6 +4,7 @@ import { ArrowLeft, CloudOff, Globe, Lock, Pin, Trash2 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
 import { SignInButton } from '../components/auth/SignInButton'
+import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
 import { getPublicIdea } from '../server/public'
@@ -427,6 +428,7 @@ function IdeaDetailPage() {
             </Link>
           )}
           {current.isPublic && <CopyPublicLinkButton path={`/note/${id}`} />}
+          <ObjectFlowMenu kind="note" id={id} workspaceId={current.workspaceId} />
           <button
             type="button"
             onClick={toggleShare}
