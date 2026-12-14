@@ -66,6 +66,7 @@ Hard policy also lives in repo-root `AGENTS.md` (Table/Row terms, single DB `pas
 | `api` | Kylrix HTTP API (`/api/v1`), Personal Access Tokens (PATs), rate limiting, developer scopes, and programmatic resource CRUD. |
 | `mcp` | Model Context Protocol (MCP) server: Stateless JSON-RPC over Streamable HTTP for AI tools, Claude Code, Cursor, and autonomous agents. |
 | `oauth2` | Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorization code flow with PKCE, and consent token exchange. |
+| `tanstack-port` | TanStack Start parity port (`tanstack/`): route-tree regeneration, MCP/OAuth aliases, Discord link storage and ephemerality, Vectorize REST, schema tri-write rule. |
 | `cli` | `@kylrix/cli` command surface, local-first merge rules, goal status/workspace permission mappings, dogfooding workflow, and version-bump shipping rules. |
 | `vscode` | VS Code extension surface parity: command map, local-first views, cloud-backed workspace/chat/billing commands, packaging, and manifest wiring. |
 

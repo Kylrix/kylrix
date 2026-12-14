@@ -1,0 +1,99 @@
+# TanStack Start Port (`tanstack/`)
+
+The public product also ships as a TanStack Start app under `tanstack/`. It is a
+1:1 parity port of the Next.js surfaces, wired straight to Better Auth + Turso
+(no Appwrite, no shims). This skill records the quirks that cost real time.
+
+## Route tree is generated, never hand-edited
+
+`apps/web/src/routeTree.gen.ts` is output. After adding/removing any file under
+`routes/`, regenerate without running a build:
+
+```bash
+cd tanstack/apps/web && node --input-type=module -e "
+const mod = await import('file:///home/nathfavour/code/kylrix/kylrix/tanstack/node_modules/.pnpm/@tanstack+router-generator@1.169.1_supports-color@10.2.2/node_modules/@tanstack/router-generator/dist/esm/index.js');
+const { Generator, getConfig } = mod;
+const config = getConfig({ target: 'react' }, process.cwd());
+await new Generator({ config, root: process.cwd() }).run();
+"
+```
+
+Then verify with `grep -n "<route>" src/routeTree.gen.ts`.
+
+## File-name conventions
+
+- `/api/v1/mcp` → `routes/api/v1/mcp.ts`; `/api/v1/mcp/messages` →
+  `routes/api/v1/mcp/messages.ts`. Server handlers live in
+  `Route.server.handlers.{GET,POST,OPTIONS,DELETE}`.
+- Dot paths use brackets: `.well-known/jwks.json` → `routes/[.]well-known/jwks[.]json.ts`.
+- A dollar file is a splat: `routes/api/v1/$.ts` serves everything under
+  `/api/v1/*` that has no more specific static route. Static routes always win,
+  so aliases like `/api/v1/oauth/token` do not collide with the `$` splat.
+
+## Better Auth aliases
+
+Public docs advertise `/api/v1/oauth/token` and `/api/v1/oauth/userinfo`, but
+Better Auth actually serves `/api/auth/oauth2/*`. Keep thin aliases that
+rewrite `url.pathname` and call `auth.handler(new Request(url, {...}))`. Read
+the body with `await request.text()` and pass it as a string — passing the raw
+stream needs `duplex: 'half'` on Node and is not portable to Workers types.
+
+The `.well-known/oauth-authorization-server` metadata comes from
+`oauthProviderAuthServerMetadata(auth)` exactly like Next; do not hand-roll it.
+
+## MCP endpoint
+
+- `/api/v1/mcp` GET = discovery JSON, POST = JSON-RPC via `handleMcp(request, auth)`.
+- Auth order: PAT (`verifyBearer`) → OAuth (`verifyOAuthAccessToken`), then
+  filter scopes against `PAT_SCOPES`.
+- On 401 return `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`.
+- `/mcp` is a short alias of the same handlers. Shared logic lives in
+  `server/mcp-endpoint.ts`; routes stay one-liners.
+- Legacy SSE (`/api/v1/mcp/messages`) returns 410 — never resurrect it.
+
+## Agent discovery manifests
+
+`/.well-known/agent.json` and `/.well-known/ai-plugin.json` are public
+manifests consumed by agent registries. Shared content lives in
+`server/agent-manifest.ts`; derive the origin from forwarded headers, not a
+hardcoded domain.
+
+## Discord bridge
+
+- Signature verification is Ed25519 over `timestamp + rawBody` via Web Crypto;
+  accept the bot bearer (`Authorization: Bearer <DISCORD_BOT_TOKEN>`) only as a
+  literal, constant-time match for registration/sync calls.
+- Link storage is the dedicated `discord_connections` table (`id` = Discord
+  caller id) with lazy idempotent DDL (`CREATE TABLE IF NOT EXISTS`) plus an
+  in-memory cache. Legacy `oauth_consent` rows (`client_id='discord_account'`)
+  are read-only fallback. Never write `oauth_consent`: `oauth_client` FKs make
+  arbitrary inserts fail.
+- Unlinked callers act in a sandbox `{ userId: callerId }`; never persist an
+  active workspace for them (the cache would make them look linked).
+- Ephemerality is enforced server-side: always OR flag `64` onto responses and
+  convert type 7 (UPDATE_MESSAGE) to type 4 unless the source message was
+  already ephemeral.
+- Goal statuses: TanStack uses `todo | in_progress | done | blocked`; accept
+  legacy `completed` as input, always write `done`.
+- Outbound webhooks must pass the SSRF guard (`discord.com`/`discordapp.com`
+  hosts only, exact `/api/webhooks/<snowflake>/<token>` path, https:443).
+
+## Cloudflare Vectorize (semantic search)
+
+`server/vectorize.ts` is REST-only — no Workers bindings needed, so Node dev
+works too. Vector ids are namespaced `${userId}:${id}` and queries always pass
+`{ userId: { $eq } }` as the metadata filter; filter returned matches by id
+prefix as a second guard.
+
+## Form submissions
+
+The Next `/api/forms/[id]/submissions` GET existed because Next server actions
+were flaky. TanStack server functions are reliable, so the Responses tab uses
+`listFormResponses` directly; do not add the API route.
+
+## Schema
+
+Every new table must be added in three places: Drizzle in
+`apps/web/src/server/db/schema.ts`, DDL in `tanstack/turso-schema.sql`, and —
+for tables read before a migration is guaranteed — a lazy idempotent
+`db.run(sql\`CREATE TABLE IF NOT EXISTS ...\`)` guarded by a module-level memo.
