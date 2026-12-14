@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { workflows } from './db/schema'
+import { workflows, flowRuns } from './db/schema'
 import { FlowInstallService } from './flow-installs'
 import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
@@ -456,4 +456,38 @@ export const runFlowNow = createServerFn({ method: 'POST' })
       flowId: row.id,
       trigger: 'manual',
     })
+  })
+
+export type FlowRun = {
+  id: string
+  trigger: string
+  surface: string
+  status: string
+  error: string | null
+  durationMs: number | null
+  createdAt: string
+}
+
+export const listFlowRuns = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<FlowRun[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    const row = await loadFlowRow(data.id, userId)
+    if (!row) return []
+    const rows = await db
+      .select({
+        id: flowRuns.id,
+        trigger: flowRuns.trigger,
+        surface: flowRuns.surface,
+        status: flowRuns.status,
+        error: flowRuns.error,
+        durationMs: flowRuns.durationMs,
+        createdAt: flowRuns.createdAt,
+      })
+      .from(flowRuns)
+      .where(and(eq(flowRuns.userId, userId), eq(flowRuns.flowId, row.id)))
+      .orderBy(desc(flowRuns.createdAt))
+      .limit(20)
+    return rows
   })

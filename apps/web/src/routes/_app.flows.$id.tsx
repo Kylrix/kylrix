@@ -33,6 +33,7 @@ import {
   getFlow,
   getFlowActivation,
   installFlow,
+  listFlowRuns,
   runFlowNow,
   setFlowPublic,
   uninstallFlow,
@@ -49,9 +50,10 @@ export const Route = createFileRoute('/_app/flows/$id')({
       const flow = user ? await getFlow({ data: { id: params.id } }) : null
       const activation =
         user && flow ? await getFlowActivation({ data: { id: params.id } }) : null
-      return { signedIn: Boolean(user), flow, activation, offline: false }
+      const runs = user && flow ? await listFlowRuns({ data: { id: params.id } }) : []
+      return { signedIn: Boolean(user), flow, activation, runs, offline: false }
     } catch {
-      return { signedIn: false, flow: null, activation: null, offline: true }
+      return { signedIn: false, flow: null, activation: null, runs: [], offline: true }
     }
   },
   component: FlowDetailPage,
@@ -166,7 +168,7 @@ function StepList({
 }
 
 function FlowDetailPage() {
-  const { signedIn, flow, activation, offline } = Route.useLoaderData()
+  const { signedIn, flow, activation, runs, offline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -683,6 +685,43 @@ function FlowDetailPage() {
           busy={busy}
           onChange={(next) => void save({ steps: next })}
         />
+
+        {!localMode && runs.length > 0 && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Recent runs</h2>
+            <ul className="mt-2 flex flex-col divide-y divide-[var(--ob-border)]">
+              {runs.map((run) => (
+                <li key={run.id} className="flex flex-col gap-0.5 py-2">
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                    <span
+                      className={`font-medium ${
+                        run.status === 'error'
+                          ? 'text-[var(--ob-danger)]'
+                          : run.status === 'skipped'
+                            ? 'text-[var(--ob-text-subtle)]'
+                            : 'text-[var(--ob-success)]'
+                      }`}
+                    >
+                      {run.status}
+                    </span>
+                    <span className="text-[var(--ob-text-muted)]">
+                      {run.trigger} · {run.surface}
+                    </span>
+                    {run.durationMs != null && (
+                      <span className="text-[var(--ob-text-subtle)]">{run.durationMs}ms</span>
+                    )}
+                    <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+                      {formatRelativeTime(run.createdAt)}
+                    </span>
+                  </div>
+                  {run.error && (
+                    <p className="break-words text-[11px] text-[var(--ob-danger)]">{run.error}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </>
   )
