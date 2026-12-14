@@ -94,6 +94,8 @@ import {
   rescheduleJob,
 } from './scheduler'
 import { db } from './db/client'
+import { resolveBillingEmail, startCheckoutForUser } from './billing/checkout'
+import { claimCouponForUser } from './billing/coupons'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import {
@@ -1274,6 +1276,59 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: (auth) => apiBillingStatus(auth.userId),
+  },
+  {
+    name: 'create_billing_checkout',
+    description:
+      'Start a Pro or Teams checkout with card or crypto and return the payment URL to finish paying.',
+    resource: 'billing',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        planId: stringProp('Plan id such as PRO_MONTH or TEAMS_MONTH'),
+        method: {
+          type: 'string',
+          enum: ['CRYPTO', 'CARD'],
+          description: 'How the buyer wants to pay',
+        },
+        months: numberProp('Optional prepaid months (crypto only, max 36)'),
+        couponId: stringProp('Optional coupon code to apply'),
+      },
+      required: ['planId', 'method'],
+    },
+    run: async (auth, args) => {
+      const email = await resolveBillingEmail(auth.userId)
+      if (!email) throw new Error('Account email missing')
+      return startCheckoutForUser(
+        { id: auth.userId, email },
+        {
+          planId: String(args.planId ?? ''),
+          method: String(args.method ?? ''),
+          months: typeof args.months === 'number' ? args.months : null,
+          countryCode: 'US',
+          couponId: typeof args.couponId === 'string' ? args.couponId : null,
+          giftRecipientId: null,
+          giftRecipientName: null,
+          giftMessage: null,
+        },
+      )
+    },
+  },
+  {
+    name: 'claim_billing_coupon',
+    description:
+      'Apply a coupon code. Fully discounted gift passes activate immediately; others apply at checkout.',
+    resource: 'billing',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        couponId: stringProp('Coupon or gift pass code'),
+      },
+      required: ['couponId'],
+    },
+    run: (auth, args) => claimCouponForUser(auth.userId, String(args.couponId ?? '')),
   },
   {
     name: 'list_tags',

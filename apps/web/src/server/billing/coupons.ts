@@ -212,6 +212,68 @@ export const inspectCoupon = createServerFn({ method: 'POST' })
     }
   })
 
+export async function claimCouponForUser(userId: string, couponId: string): Promise<CouponClaim> {
+  const validation = await validateCouponForUser(userId, couponId)
+  if (!validation.ok) return validation
+  const { value } = validation
+
+  if (value.alreadyClaimed) {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: true,
+      requiresPayment: false,
+      currentPeriodEnd:
+        typeof value.metadata.currentPeriodEnd === 'string'
+          ? value.metadata.currentPeriodEnd
+          : undefined,
+    }
+  }
+
+  if (value.offer.discountPercent < 100) {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: false,
+      requiresPayment: true,
+    }
+  }
+
+  const result = await activatePaidSubscription({
+    paymentId: `coupon_claim_${value.offer.couponId}_${userId}_${Date.now()}`,
+    payerUserId: userId,
+    planId: value.offer.planId,
+    months: value.offer.months,
+    amountUsd: 0,
+    provider: 'manual',
+    effectiveRatio: 1,
+    lifetime: value.offer.isLifetime,
+    metadata: { couponCode: value.offer.couponId, source: 'coupon_claim' },
+  })
+
+  if (!result.ok) {
+    return { ok: false, error: 'This pass could not be applied to your account.' }
+  }
+
+  await recordCouponRedemption({
+    couponId: value.offer.couponId,
+    userId,
+    subscriptionId: result.subscriptionId,
+    redemptionCount: value.redemptionCount,
+    redemptionLimit: value.redemptionLimit,
+    metadata: value.metadata,
+  })
+
+  return {
+    ...value.offer,
+    ok: true,
+    alreadyClaimed: false,
+    requiresPayment: false,
+    subscriptionId: result.subscriptionId,
+    currentPeriodEnd: result.currentPeriodEnd,
+  }
+}
+
 export const claimCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({
     couponId:
@@ -222,64 +284,5 @@ export const claimCoupon = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<CouponClaim> => {
     const userId = await currentUserId()
     if (!userId) return { ok: false, error: 'Authentication required' }
-
-    const validation = await validateCouponForUser(userId, data.couponId)
-    if (!validation.ok) return validation
-    const { value } = validation
-
-    if (value.alreadyClaimed) {
-      return {
-        ...value.offer,
-        ok: true,
-        alreadyClaimed: true,
-        requiresPayment: false,
-        currentPeriodEnd:
-          typeof value.metadata.currentPeriodEnd === 'string'
-            ? value.metadata.currentPeriodEnd
-            : undefined,
-      }
-    }
-
-    if (value.offer.discountPercent < 100) {
-      return {
-        ...value.offer,
-        ok: true,
-        alreadyClaimed: false,
-        requiresPayment: true,
-      }
-    }
-
-    const result = await activatePaidSubscription({
-      paymentId: `coupon_claim_${value.offer.couponId}_${userId}_${Date.now()}`,
-      payerUserId: userId,
-      planId: value.offer.planId,
-      months: value.offer.months,
-      amountUsd: 0,
-      provider: 'manual',
-      effectiveRatio: 1,
-      lifetime: value.offer.isLifetime,
-      metadata: { couponCode: value.offer.couponId, source: 'coupon_claim' },
-    })
-
-    if (!result.ok) {
-      return { ok: false, error: 'This pass could not be applied to your account.' }
-    }
-
-    await recordCouponRedemption({
-      couponId: value.offer.couponId,
-      userId,
-      subscriptionId: result.subscriptionId,
-      redemptionCount: value.redemptionCount,
-      redemptionLimit: value.redemptionLimit,
-      metadata: value.metadata,
-    })
-
-    return {
-      ...value.offer,
-      ok: true,
-      alreadyClaimed: false,
-      requiresPayment: false,
-      subscriptionId: result.subscriptionId,
-      currentPeriodEnd: result.currentPeriodEnd,
-    }
+    return claimCouponForUser(userId, data.couponId)
   })

@@ -142,6 +142,20 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   `CREATE TABLE IF NOT EXISTS` before the first read/write. Profiles upsert is
   best-effort (it is cosmetic and must never fail provisioning).
 
+## Billing surfaces
+
+- The TanStack billing stack is Bachs (cards) + BlockBee hosted checkout
+  (crypto); there is no direct on-chain address flow, so
+  `list_supported_payment_coins` from Next is intentionally absent.
+- MCP/REST parity is provided by shared cores, not by the server fns:
+  `startCheckoutForUser({id,email}, input)` in `billing/checkout.ts` (server fn
+  resolves the session then delegates) and `claimCouponForUser(userId, code)`
+  in `billing/coupons.ts`. `resolveBillingEmail(userId)` supplies the buyer
+  email for token actors.
+- MCP tools `create_billing_checkout` / `claim_billing_coupon` use
+  `resource: 'billing', field: 'write'`; REST mirrors Next at
+  `POST /api/v1/billing/checkout|pay` and `POST /api/v1/billing/coupon|claim|redeem`.
+
 ## Flow installs, bindings, and plugins
 
 - Tables: `flow_installs`, `flow_bindings`, `flow_runs` (Drizzle declarations

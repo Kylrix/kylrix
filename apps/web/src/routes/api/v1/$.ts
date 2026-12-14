@@ -128,6 +128,8 @@ import {
   requestPairing,
 } from '../../../server/pairing'
 import { auth as betterAuth } from '../../../server/auth'
+import { resolveBillingEmail, startCheckoutForUser } from '../../../server/billing/checkout'
+import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'
 import {
@@ -513,6 +515,40 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'billing' && id === 'status' && method === 'GET') {
       requireScope(auth, 'billing', 'read')
       return json(await apiBillingStatus(auth.userId))
+    }
+
+    if (resource === 'billing' && (id === 'checkout' || id === 'pay') && method === 'POST') {
+      requireScope(auth, 'billing', 'write')
+      const email = await resolveBillingEmail(auth.userId)
+      if (!email) throw new ApiError(400, 'Account email missing')
+      const body = await bodyOf(request)
+      const text = (key: string) =>
+        typeof body[key] === 'string' && body[key].trim() ? String(body[key]).trim() : null
+      return json(
+        await startCheckoutForUser(
+          { id: auth.userId, email },
+          {
+            planId: String(body.planId ?? ''),
+            method: String(body.method ?? ''),
+            months: typeof body.months === 'number' ? body.months : null,
+            countryCode: text('countryCode') ?? 'US',
+            couponId: text('couponId'),
+            giftRecipientId: text('giftRecipientId'),
+            giftRecipientName: text('giftRecipientName'),
+            giftMessage: text('giftMessage'),
+          },
+        ),
+      )
+    }
+
+    if (
+      resource === 'billing' &&
+      (id === 'coupon' || id === 'claim' || id === 'redeem') &&
+      method === 'POST'
+    ) {
+      requireScope(auth, 'billing', 'write')
+      const body = await bodyOf(request)
+      return json(await claimCouponForUser(auth.userId, String(body.couponId ?? '')))
     }
 
     if (resource === 'sync' && id === 'account' && method === 'POST') {
