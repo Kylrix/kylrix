@@ -95,7 +95,7 @@ export const Route = createFileRoute('/_app/settings')({
             getMyProfileDetails(),
             getBillingStatus(),
             listIdentities(),
-            listMyScheduledJobs(),
+            listMyScheduledJobs().catch((): UpcomingJob[] => []),
           ])
         : [[], null, null, { identities: [], apps: [] }, []]
       return { health, user, tokens, profile, billing, identities, schedules, offline: false }
