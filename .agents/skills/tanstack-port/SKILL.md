@@ -331,8 +331,8 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
 - Workers Free allows 64 total variables (secrets + text). The vault carries
   legacy Appwrite/`VERCEL_OIDC_TOKEN`/`PORT` keys that nothing reads — trim them
   before deploying or the upload fails with error 10055.
-- The workers.dev hostname is `<worker>.<account-subdomain>.workers.dev`, i.e.
-  `kylrix.kylrix.workers.dev`, not `kylrix.workers.dev`. Override
+- The workers.dev hostname is `<worker>.<account-subdomain>.workers.dev`. The
+  worker is named `app`, so it serves `app.kylrix.workers.dev`. Override
   `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_APP_URI` and
   `NEXT_PUBLIC_ORIGIN` in the secrets file to that exact origin or sign-in
   cookies/trusted origins break.
