@@ -15,8 +15,11 @@ type ShellSnapshot = {
 export const Route = createFileRoute('/_app')({
   loader: async () => {
     try {
-      const [user, workspaces] = await Promise.all([getCurrentSession(), listWorkspaces()])
-      const notifications = user ? await listNotifications() : []
+      const [user, workspaces, notifications] = await Promise.all([
+        getCurrentSession(),
+        listWorkspaces(),
+        listNotifications(),
+      ])
       if (typeof indexedDB !== 'undefined') {
         void writeCache<ShellSnapshot>('shell', [{ user, workspaces }])
         if (user) void writeCache('notifications', notifications)

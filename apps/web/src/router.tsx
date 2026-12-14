@@ -1,4 +1,5 @@
 import { createRouter as createTanStackRouter } from '@tanstack/react-router'
+import { RoutePending } from './components/shell/RoutePending'
 import { routeTree } from './routeTree.gen'
 
 export function getRouter() {
@@ -6,7 +7,10 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
     defaultPreload: 'intent',
-    defaultPreloadStaleTime: 0,
+    defaultPreloadStaleTime: 30_000,
+    defaultPendingMs: 0,
+    defaultPendingMinMs: 0,
+    defaultPendingComponent: RoutePending,
   })
 
   return router

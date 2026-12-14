@@ -111,16 +111,15 @@ export const Route = createFileRoute('/_app/settings')({
   }),
   loader: async () => {
     try {
-      const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
-      const [tokens, profile, billing, identities, schedules] = user
-        ? await Promise.all([
-            listTokens(),
-            getMyProfileDetails(),
-            getBillingStatus(),
-            listIdentities(),
-            listMyScheduledJobs().catch((): UpcomingJob[] => []),
-          ])
-        : [[], null, null, { identities: [], apps: [] }, []]
+      const [health, user, tokens, profile, billing, identities, schedules] = await Promise.all([
+        systemHealth(),
+        getCurrentSession(),
+        listTokens(),
+        getMyProfileDetails(),
+        getBillingStatus(),
+        listIdentities(),
+        listMyScheduledJobs().catch((): UpcomingJob[] => []),
+      ])
       return { health, user, tokens, profile, billing, identities, schedules, offline: false }
     } catch {
       const cached = await readCache<{ user: SessionUser | null }>('shell')

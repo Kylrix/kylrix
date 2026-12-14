@@ -40,10 +40,11 @@ export const Route = createFileRoute('/_app/vault/')({
   head: () => ({ meta: [{ title: 'Vault · Kylrix' }] }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const [keychain, secrets] = user
-        ? await Promise.all([getVaultKeychain(), getVaultSecrets()])
-        : [[], []]
+      const [user, keychain, secrets] = await Promise.all([
+        getCurrentSession(),
+        getVaultKeychain(),
+        getVaultSecrets(),
+      ])
       return { signedIn: Boolean(user), keychain, secrets, offline: false }
     } catch {
       return { signedIn: false, keychain: [], secrets: [], offline: true }

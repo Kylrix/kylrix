@@ -49,10 +49,11 @@ export const Route = createFileRoute('/_app/totp')({
   head: () => ({ meta: [{ title: 'One-time passwords · Kylrix' }] }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const [keychain, items] = user
-        ? await Promise.all([getVaultKeychain(), getTotpSecrets()])
-        : [[], []]
+      const [user, keychain, items] = await Promise.all([
+        getCurrentSession(),
+        getVaultKeychain(),
+        getTotpSecrets(),
+      ])
       return { signedIn: Boolean(user), keychain, items, offline: false }
     } catch {
       return { signedIn: false, keychain: [], items: [], offline: true }

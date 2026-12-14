@@ -34,10 +34,12 @@ export const Route = createFileRoute('/_app/flows')({
   }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const flows = user ? await listFlows() : []
-      const installedIds = user ? await listInstalledFlowIds() : []
-      const discover = user ? await listSharedFlows() : []
+      const [user, flows, installedIds, discover] = await Promise.all([
+        getCurrentSession(),
+        listFlows(),
+        listInstalledFlowIds(),
+        listSharedFlows(),
+      ])
       return { signedIn: Boolean(user), flows, installedIds, discover, offline: false }
     } catch {
       return { signedIn: false, flows: [], installedIds: [], discover: [], offline: true }

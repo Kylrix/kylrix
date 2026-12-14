@@ -31,8 +31,7 @@ export const Route = createFileRoute('/_app/ideas/')({
   }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const ideas = user ? await listIdeas() : []
+      const [user, ideas] = await Promise.all([getCurrentSession(), listIdeas()])
       return { signedIn: Boolean(user), ideas, offline: false }
     } catch {
       return { signedIn: false, ideas: [], offline: true }

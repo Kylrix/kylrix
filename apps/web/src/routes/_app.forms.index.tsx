@@ -35,8 +35,7 @@ export const Route = createFileRoute('/_app/forms/')({
   }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const forms = user ? await listForms() : []
+      const [user, forms] = await Promise.all([getCurrentSession(), listForms()])
       return { signedIn: Boolean(user), forms, offline: false }
     } catch {
       return { signedIn: false, forms: [], offline: true }

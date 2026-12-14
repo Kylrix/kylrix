@@ -14,8 +14,7 @@ export const Route = createFileRoute('/_app/tags')({
   head: () => ({ meta: [{ title: 'Tags · Kylrix' }] }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const tags = user ? await listTags() : []
+      const [user, tags] = await Promise.all([getCurrentSession(), listTags()])
       return { signedIn: Boolean(user), tags, offline: false }
     } catch {
       return { signedIn: false, tags: [], offline: true }

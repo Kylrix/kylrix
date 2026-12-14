@@ -29,8 +29,7 @@ export const Route = createFileRoute('/_app/events/')({
   }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const events = user ? await listEvents() : []
+      const [user, events] = await Promise.all([getCurrentSession(), listEvents()])
       return { signedIn: Boolean(user), events, offline: false }
     } catch {
       return { signedIn: false, events: [], offline: true }

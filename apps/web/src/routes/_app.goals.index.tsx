@@ -31,8 +31,7 @@ export const Route = createFileRoute('/_app/goals/')({
   }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const goals = user ? await listGoals() : []
+      const [user, goals] = await Promise.all([getCurrentSession(), listGoals()])
       return { signedIn: Boolean(user), goals, offline: false }
     } catch {
       return { signedIn: false, goals: [], offline: true }

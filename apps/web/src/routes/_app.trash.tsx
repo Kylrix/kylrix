@@ -33,8 +33,7 @@ export const Route = createFileRoute('/_app/trash')({
   head: () => ({ meta: [{ title: 'Trash · Kylrix' }] }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const items = user ? await listTrash() : []
+      const [user, items] = await Promise.all([getCurrentSession(), listTrash()])
       return { signedIn: Boolean(user), items, offline: false }
     } catch {
       return { signedIn: false, items: [], offline: true }

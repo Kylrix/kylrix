@@ -27,8 +27,7 @@ export const Route = createFileRoute('/_app/agents/')({
   head: () => ({ meta: [{ title: 'Agents · Kylrix' }] }),
   loader: async () => {
     try {
-      const user = await getCurrentSession()
-      const sessions = user ? await listAgentSessions() : []
+      const [user, sessions] = await Promise.all([getCurrentSession(), listAgentSessions()])
       return { signedIn: Boolean(user), sessions, offline: false }
     } catch {
       return { signedIn: false, sessions: [], offline: true }
