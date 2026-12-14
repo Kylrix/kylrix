@@ -463,3 +463,25 @@ module evaluation and `hydrateRoot` never ran. Two causes bit us together:
 Diagnose without a browser by crawling the dev module graph from
 `/src/router.tsx` + `/src/routeTree.gen.ts`, fetching each `/src/**` module and
 looking for top-level `process.env` reads.
+
+## Third crash class: node builtins in client-reachable modules
+
+Named imports from `node:*` (verified with `node:crypto` in
+`server/billing/prefs.ts`) are rewritten by Vite into top-level property reads
+on the browser-external shim:
+
+```js
+const createHash = __vite__cjsImport0_node_crypto["createHash"]; // throws
+```
+
+That throw happens at module evaluation, so the whole client entry aborts and
+every button is dead — same symptom as the `process.env` crashes above, but
+your env scan will not find it. Rules:
+
+- Prefer keeping such code in a server-only file that no route imports.
+- If the module can land in the client graph, use `import * as nodeCrypto from
+  'node:crypto'` and access properties only inside functions that run on the
+  server. Never destructure/named-import node builtins there.
+- When chasing "nothing clicks", attach to the running headless Chrome
+  (`http://127.0.0.1:9223/json/new?...`) and listen for
+  `Runtime.exceptionThrown`; the first exception is the answer.
