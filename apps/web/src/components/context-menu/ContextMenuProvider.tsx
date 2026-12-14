@@ -329,7 +329,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
             { label: 'Forms', icon: <FileSpreadsheet size={16} />, onClick: () => void router.navigate({ to: '/forms' }) },
             { label: 'Flows', icon: <Workflow size={16} />, onClick: () => void router.navigate({ to: '/flows' }) },
             { label: 'Vault', icon: <Lock size={16} />, onClick: () => void router.navigate({ to: '/vault' }) },
-            { label: 'Smart Codes', icon: <ShieldCheck size={16} />, onClick: () => void router.navigate({ to: '/totp' }) },
+            { label: 'Auth codes', icon: <ShieldCheck size={16} />, onClick: () => void router.navigate({ to: '/codes' }) },
             { label: 'Tags', icon: <Tag size={16} />, onClick: () => void router.navigate({ to: '/tags' }) },
             { label: 'Settings', icon: <Settings size={16} />, onClick: () => void router.navigate({ to: '/settings' }) },
           ],
@@ -360,11 +360,11 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
           { label: 'Home', icon: <Layers size={16} />, onClick: () => void router.navigate({ to: '/app' }) },
           { label: 'Settings', icon: <Settings size={16} />, onClick: () => void router.navigate({ to: '/settings' }) },
         )
-      } else if (pathname.startsWith('/vault') || pathname.startsWith('/totp')) {
+      } else if (pathname.startsWith('/vault') || pathname.startsWith('/totp') || pathname.startsWith('/codes')) {
         title = 'Security Vault'
         items.push(
           { label: 'Add Password / Secret', icon: <Plus size={16} />, onClick: () => void router.navigate({ to: '/vault' }) },
-          { label: 'Add 2FA Smart Code', icon: <ShieldCheck size={16} />, onClick: () => void router.navigate({ to: '/totp' }) },
+          { label: 'Add Auth Code', icon: <ShieldCheck size={16} />, onClick: () => void router.navigate({ to: '/codes' }) },
           { label: 'Settings', icon: <Settings size={16} />, onClick: () => void router.navigate({ to: '/settings' }) },
         )
       } else if (pathname.startsWith('/goals') || pathname.startsWith('/events') || pathname.startsWith('/flows')) {

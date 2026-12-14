@@ -16,7 +16,8 @@ const NAV_LINK_CLASS =
 
 function topbarLabel(pathname: string): string {
   if (pathname.startsWith('/flows')) return 'FLOW'
-  if (pathname.startsWith('/vault') || pathname.startsWith('/totp')) return 'VAULT'
+  if (pathname.startsWith('/codes') || pathname.startsWith('/totp')) return 'CODES'
+  if (pathname.startsWith('/vault')) return 'VAULT'
   if (pathname.startsWith('/workspaces')) return 'PROJECTS'
   if (pathname.startsWith('/agents')) return 'CONNECT'
   if (pathname.startsWith('/ideas')) return 'IDEA'

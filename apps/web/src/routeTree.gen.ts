@@ -30,6 +30,7 @@ import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-kn
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
 import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
+import { Route as AppCodesRouteImport } from './routes/_app.codes'
 import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
@@ -47,6 +48,7 @@ import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
+import { Route as CodesIdRouteImport } from './routes/codes.$id'
 import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
 import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
 import { Route as DocsSplatRouteImport } from './routes/docs.$'
@@ -97,6 +99,7 @@ import { Route as ApiV1McpRouteImport } from './routes/api/v1/mcp'
 import { Route as ApiWebhooksKelviqRouteImport } from './routes/api/webhooks/kelviq'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
 import { Route as BillingKelviqNotifyRouteImport } from './routes/billing.kelviq.notify'
+import { Route as CodesIdSplatRouteImport } from './routes/codes.$id.$'
 import { Route as TotpIdSplatRouteImport } from './routes/totp.$id.$'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
@@ -216,6 +219,11 @@ const DotwellKnownOpenidConfigurationRoute =
     path: '/.well-known/openid-configuration',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppCodesRoute = AppCodesRouteImport.update({
+  id: '/codes',
+  path: '/codes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppEventsRoute = AppEventsRouteImport.update({
   id: '/events',
   path: '/events',
@@ -299,6 +307,11 @@ const BillingNotifyRoute = BillingNotifyRouteImport.update({
 const BillingSuccessRoute = BillingSuccessRouteImport.update({
   id: '/billing/success',
   path: '/billing/success',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CodesIdRoute = CodesIdRouteImport.update({
+  id: '/codes/$id',
+  path: '/codes/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectDiscordRoute = ConnectDiscordRouteImport.update({
@@ -552,6 +565,11 @@ const BillingKelviqNotifyRoute = BillingKelviqNotifyRouteImport.update({
   path: '/billing/kelviq/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CodesIdSplatRoute = CodesIdSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => CodesIdRoute,
+} as any)
 const TotpIdSplatRoute = TotpIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -619,6 +637,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/codes': typeof AppCodesRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
@@ -636,6 +655,7 @@ export interface FileRoutesByFullPath {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/codes/$id': typeof CodesIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -678,6 +698,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/codes/$id/$': typeof CodesIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -717,6 +738,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/codes': typeof AppCodesRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
@@ -730,6 +752,7 @@ export interface FileRoutesByTo {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/codes/$id': typeof CodesIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -772,6 +795,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/codes/$id/$': typeof CodesIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -813,6 +837,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/_app/codes': typeof AppCodesRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
@@ -830,6 +855,7 @@ export interface FileRoutesById {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/codes/$id': typeof CodesIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -872,6 +898,7 @@ export interface FileRoutesById {
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/codes/$id/$': typeof CodesIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -913,6 +940,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/.well-known/openid-configuration'
+    | '/codes'
     | '/events'
     | '/flows'
     | '/forms'
@@ -930,6 +958,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
+    | '/codes/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -972,6 +1001,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
+    | '/codes/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1011,6 +1041,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/.well-known/openid-configuration'
+    | '/codes'
     | '/flows'
     | '/search'
     | '/settings'
@@ -1024,6 +1055,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
+    | '/codes/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -1066,6 +1098,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
+    | '/codes/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1106,6 +1139,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/.well-known/openid-configuration'
+    | '/_app/codes'
     | '/_app/events'
     | '/_app/flows'
     | '/_app/forms'
@@ -1123,6 +1157,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
+    | '/codes/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -1165,6 +1200,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
+    | '/codes/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1213,6 +1249,7 @@ export interface RootRouteChildren {
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
+  CodesIdRoute: typeof CodesIdRouteWithChildren
   ConnectDiscordRoute: typeof ConnectDiscordRoute
   ConnectTelegramRoute: typeof ConnectTelegramRoute
   EIdRoute: typeof EIdRoute
@@ -1397,6 +1434,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownOpenidConfigurationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/codes': {
+      id: '/_app/codes'
+      path: '/codes'
+      fullPath: '/codes'
+      preLoaderRoute: typeof AppCodesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/events': {
       id: '/_app/events'
       path: '/events'
@@ -1514,6 +1558,13 @@ declare module '@tanstack/react-router' {
       path: '/billing/success'
       fullPath: '/billing/success'
       preLoaderRoute: typeof BillingSuccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/codes/$id': {
+      id: '/codes/$id'
+      path: '/codes/$id'
+      fullPath: '/codes/$id'
+      preLoaderRoute: typeof CodesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect/discord': {
@@ -1866,6 +1917,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingKelviqNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/codes/$id/$': {
+      id: '/codes/$id/$'
+      path: '/$'
+      fullPath: '/codes/$id/$'
+      preLoaderRoute: typeof CodesIdSplatRouteImport
+      parentRoute: typeof CodesIdRoute
+    }
     '/totp/$id/$': {
       id: '/totp/$id/$'
       path: '/$'
@@ -2009,6 +2067,7 @@ const AppVaultRouteWithChildren = AppVaultRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppCodesRoute: typeof AppCodesRoute
   AppEventsRoute: typeof AppEventsRouteWithChildren
   AppFlowsRoute: typeof AppFlowsRouteWithChildren
   AppFormsRoute: typeof AppFormsRouteWithChildren
@@ -2029,6 +2088,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCodesRoute: AppCodesRoute,
   AppEventsRoute: AppEventsRouteWithChildren,
   AppFlowsRoute: AppFlowsRouteWithChildren,
   AppFormsRoute: AppFormsRouteWithChildren,
@@ -2093,6 +2153,17 @@ const ApiDiscordRouteChildren: ApiDiscordRouteChildren = {
 const ApiDiscordRouteWithChildren = ApiDiscordRoute._addFileChildren(
   ApiDiscordRouteChildren,
 )
+
+interface CodesIdRouteChildren {
+  CodesIdSplatRoute: typeof CodesIdSplatRoute
+}
+
+const CodesIdRouteChildren: CodesIdRouteChildren = {
+  CodesIdSplatRoute: CodesIdSplatRoute,
+}
+
+const CodesIdRouteWithChildren =
+  CodesIdRoute._addFileChildren(CodesIdRouteChildren)
 
 interface TotpIdRouteChildren {
   TotpIdSplatRoute: typeof TotpIdSplatRoute
@@ -2195,6 +2266,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,
   BillingSuccessRoute: BillingSuccessRoute,
+  CodesIdRoute: CodesIdRouteWithChildren,
   ConnectDiscordRoute: ConnectDiscordRoute,
   ConnectTelegramRoute: ConnectTelegramRoute,
   EIdRoute: EIdRoute,

@@ -699,10 +699,10 @@ function SettingsPage() {
                         Open vault
                       </Link>
                       <Link
-                        to="/totp"
+                        to="/codes"
                         className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
                       >
-                        Open authenticator
+                        Open auth codes
                       </Link>
                     </div>
                   </SettingsCard>

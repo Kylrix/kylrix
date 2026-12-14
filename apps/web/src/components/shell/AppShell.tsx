@@ -42,7 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
-  { to: '/totp', label: 'TOTPs', icon: ShieldCheck },
+  { to: '/codes', label: 'Auth codes', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -262,7 +262,7 @@ function SidebarSupportLinks({
 
 function isCoreSurface(pathname: string) {
   if (pathname.startsWith('/vault/reset')) return false
-  if (pathname.startsWith('/vault/totp') || pathname.startsWith('/totp')) return true
+  if (pathname.startsWith('/vault/totp') || pathname.startsWith('/totp') || pathname.startsWith('/codes')) return true
   if (pathname.startsWith('/vault') || pathname.startsWith('/credentials')) return true
   return (
     pathname.startsWith('/ideas') ||
@@ -302,7 +302,7 @@ function MobileBottomBar({
       ? 'goal'
       : pathname.startsWith('/vault')
         ? 'vault'
-        : pathname.startsWith('/totp')
+        : pathname.startsWith('/totp') || pathname.startsWith('/codes')
           ? 'vault'
           : pathname.startsWith('/settings')
             ? 'settings'
@@ -505,7 +505,7 @@ export function AppShell({
       void router.navigate({ to: '/forms', search: { new: true } })
       return
     }
-    if (currentPath.startsWith('/totp')) {
+    if (currentPath.startsWith('/totp') || currentPath.startsWith('/codes')) {
       window.dispatchEvent(new CustomEvent('kylrix:totp-add'))
       return
     }

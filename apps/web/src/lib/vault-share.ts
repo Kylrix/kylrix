@@ -113,7 +113,7 @@ async function unwrapDekOrThrow(wrappedDek: string, mek: Uint8Array<ArrayBuffer>
 
 export function buildPublicOriginPath(kind: 'vault' | 'totp', id: string): string {
   const base = typeof window !== 'undefined' ? window.location.origin : ''
-  return kind === 'totp' ? `${base}/vault/totp/${id}` : `${base}/vault/${id}`
+  return kind === 'totp' ? `${base}/codes/${id}` : `${base}/vault/${id}`
 }
 
 export async function buildCredentialShareLink(
