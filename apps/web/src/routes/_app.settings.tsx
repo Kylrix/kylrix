@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   AppWindow,
+  BellRing,
   Check,
   CloudOff,
   Download,
@@ -30,6 +31,8 @@ import { listLocalGoals } from '../lib/offline/goal-store'
 import { listLocalIdeas } from '../lib/offline/idea-store'
 import type { EventItem } from '../server/events'
 import type { Flow } from '../server/flows'
+import type { UpcomingJob } from '../server/scheduled-jobs'
+import { cancelMyScheduledJob, listMyScheduledJobs } from '../server/scheduled-jobs'
 import type { Form } from '../server/forms'
 import type { Goal } from '../server/goals'
 import type { Idea } from '../server/ideas'
@@ -86,15 +89,16 @@ export const Route = createFileRoute('/_app/settings')({
   loader: async () => {
     try {
       const [health, user] = await Promise.all([systemHealth(), getCurrentSession()])
-      const [tokens, profile, billing, identities] = user
+      const [tokens, profile, billing, identities, schedules] = user
         ? await Promise.all([
             listTokens(),
             getMyProfileDetails(),
             getBillingStatus(),
             listIdentities(),
+            listMyScheduledJobs(),
           ])
-        : [[], null, null, { identities: [], apps: [] }]
-      return { health, user, tokens, profile, billing, identities, offline: false }
+        : [[], null, null, { identities: [], apps: [] }, []]
+      return { health, user, tokens, profile, billing, identities, schedules, offline: false }
     } catch {
       const cached = await readCache<{ user: SessionUser | null }>('shell')
       return {
@@ -104,6 +108,7 @@ export const Route = createFileRoute('/_app/settings')({
         profile: null,
         billing: null,
         identities: { identities: [], apps: [] },
+        schedules: [],
         offline: true,
       }
     }
@@ -135,7 +140,8 @@ function planSummary(tier: string): string {
 }
 
 function SettingsPage() {
-  const { health, user, tokens, profile, billing, identities, offline } = Route.useLoaderData()
+  const { health, user, tokens, profile, billing, identities, schedules, offline } =
+    Route.useLoaderData()
   const { workspaces, active } = useWorkspace()
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
 
@@ -194,6 +200,20 @@ function SettingsPage() {
                 Discord
               </Link>
             </div>
+          </section>
+        )}
+
+        {user && (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
+              <BellRing size={15} className="text-[var(--ob-text-subtle)]" />
+              Scheduled reminders
+            </h2>
+            <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+              Goal deadlines and event start times schedule a reminder automatically. Cancel one
+              here to stop it.
+            </p>
+            <ScheduledReminders jobs={schedules} />
           </section>
         )}
 
@@ -390,6 +410,62 @@ function SettingsPage() {
         </section>
       </div>
     </>
+  )
+}
+
+function formatRunAt(epochMs: number): string {
+  return new Date(epochMs).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+}
+
+function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
+  const router = useRouter()
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  async function cancel(jobId: string) {
+    setBusyId(jobId)
+    try {
+      await cancelMyScheduledJob({ data: { id: jobId } })
+      await router.invalidate()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (jobs.length === 0) {
+    return (
+      <p className="mt-3 text-xs text-[var(--ob-text-subtle)]">
+        Nothing scheduled. Add a deadline or a start time and a reminder appears here.
+      </p>
+    )
+  }
+
+  return (
+    <ul className="mt-3 divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
+      {jobs.map((job) => (
+        <li key={job.id} className="flex items-center justify-between gap-3 py-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-sm text-[var(--ob-text-strong)]">{job.title}</p>
+            <p className="text-xs text-[var(--ob-text-subtle)]">
+              {formatRunAt(job.nextRunAt)}
+              {job.status === 'running' ? ' · Running now' : ''}
+              {job.repeats ? ' · Repeats' : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => cancel(job.id)}
+            disabled={busyId === job.id}
+            className="shrink-0 rounded-lg border border-[var(--ob-border)] p-1.5 text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+            aria-label={`Cancel ${job.title}`}
+          >
+            <Trash2 size={14} />
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -227,6 +227,12 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   expressible as `resource:read/write`).
 - `flow.run` jobs call `runServerFlow(..., surface:'api', trigger:'schedule')`,
   so the flow must be installed, enabled, and allowed on the `api` surface.
+- Visibility: `server/scheduled-jobs.ts` wraps `listScheduledJobs` into
+  `listMyScheduledJobs` (pending/running only, soonest first, title from
+  `params.title` with per-tool fallback labels) and `cancelMyScheduledJob`.
+  The Settings page loads it in the main loader and renders a "Scheduled
+  reminders" card with cancel buttons; re-run `router.invalidate()` after
+  cancelling.
 - Goal deadlines auto-schedule through `server/reminders.ts`
   (`syncGoalReminder`), called from both web server functions and
   `api-v1` goal create/update/delete. Future due dates get one `notify.user`
