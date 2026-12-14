@@ -19,6 +19,7 @@ import {
   apiDeleteVaultItem,
   apiDeleteWorkspace,
   apiGetAgentBrief,
+  apiGetAgentSession,
   apiGetEvent,
   apiGetFlow,
   apiGetForm,
@@ -501,7 +502,7 @@ const TOOLS: ToolDef[] = [
       listTrashForUser(auth.userId, typeof args.limit === 'number' ? args.limit : undefined),
   },
   {
-    name: 'restore_trash_item',
+    name: 'restore_trash',
     description: 'Restore a trashed item by kind and id.',
     resource: 'trash',
     field: 'write',
@@ -519,7 +520,7 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'purge_trash_item',
+    name: 'purge_trash',
     description: 'Permanently delete a trashed item by kind and id.',
     resource: 'trash',
     field: 'write',
@@ -713,6 +714,18 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) => apiCreateAgentSession(auth.userId, args),
+  },
+  {
+    name: 'get_agent_session',
+    description: 'Load one agent session by id.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { sessionId: stringProp('Session id') },
+      required: ['sessionId'],
+    },
+    run: (auth, args) => apiGetAgentSession(auth.userId, String(args.sessionId)),
   },
   {
     name: 'list_agent_session_messages',
