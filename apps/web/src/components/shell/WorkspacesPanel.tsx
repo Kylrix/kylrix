@@ -17,12 +17,13 @@ function workspaceSubtitle(workspace: Workspace): string {
 function WorkspacesPanelContent({
   api,
   signedIn,
+  onOpenLogin,
 }: {
   api: SidebarLayerApi
   signedIn: boolean
+  onOpenLogin: () => void
 }) {
   const { workspaces, active, setActive } = useWorkspace()
-  const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -66,7 +67,7 @@ function WorkspacesPanelContent({
     if (!signedIn) {
       setCreating(false)
       api.close()
-      openLogin()
+      onOpenLogin()
       return
     }
     setBusy(true)
@@ -287,6 +288,8 @@ export function WorkspacesPanel({
   onClose: () => void
   signedIn: boolean
 }) {
+  const { open: openLogin } = useLoginDrawer()
+
   useSidebarPanel(open, {
     key: 'workspaces',
     width: 380,
@@ -300,6 +303,7 @@ export function WorkspacesPanel({
           },
         }}
         signedIn={signedIn}
+        onOpenLogin={openLogin}
       />
     ),
   })
