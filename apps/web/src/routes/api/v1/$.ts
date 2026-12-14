@@ -281,16 +281,32 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
   }
 
-  if (segments[0] === 'vault' && segments[1] === 'public' && segments[2] && method === 'GET') {
+  if (
+    method === 'GET' &&
+    segments[2] &&
+    ((segments[0] === 'vault' && segments[1] === 'public') ||
+      (segments[0] === 'public' && segments[1] === 'vault'))
+  ) {
     const url = new URL(request.url)
+    const format = url.searchParams.get('format')
     try {
-      return json(
-        await apiGetPublicVaultItem(segments.slice(2).join('/'), {
-          shareKey: url.searchParams.get('shareKey') ?? request.headers.get('x-share-key'),
-          format: url.searchParams.get('format'),
-          pure: url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true',
-        }),
-      )
+      const result = await apiGetPublicVaultItem(segments.slice(2).join('/'), {
+        shareKey: url.searchParams.get('shareKey') ?? request.headers.get('x-share-key'),
+        format,
+        pure: url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true',
+      })
+      if (format === 'env' && request.headers.get('accept')?.includes('text/plain')) {
+        return new Response(
+          typeof result.envText === 'string' ? result.envText : '',
+          {
+            headers: {
+              'content-type': 'text/plain; charset=utf-8',
+              'access-control-allow-origin': '*',
+            },
+          },
+        )
+      }
+      return json(result)
     } catch (error) {
       return errorResponse(error)
     }
