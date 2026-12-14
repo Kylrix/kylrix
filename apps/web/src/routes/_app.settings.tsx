@@ -86,6 +86,24 @@ import {
   initializeTelegramConnection,
 } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
+import { useVaultSession } from '../components/vault/VaultSession'
+import {
+  passkeyDeviceKind,
+  passkeyUseLabels,
+  type PasskeySummary,
+} from '../lib/passkey-webauthn-options'
+import {
+  performPasskeyRegistration,
+  removeCachedPasskeySeed,
+} from '../lib/passkey-client'
+import { isWebAuthnSupported } from '../lib/webauthn-utils'
+import {
+  deletePasskey,
+  getPasskeyRegisterFallbackSeed,
+  listPasskeys,
+  registerPasskey,
+  updatePasskey,
+} from '../server/passkeys'
 import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel'
 import { isCurrentUserAdmin } from '../server/admin'
 
@@ -665,7 +683,7 @@ function SettingsPage() {
                       title="Security & 2FA"
                       description="Control your password, passkeys, and the devices signed in to your account."
                     />
-                    <AccountSecurity />
+                    <AccountSecurity userId={user.id} />
                   </SettingsCard>
                   <SettingsCard>
                     <SettingsHeading
@@ -2168,7 +2186,29 @@ function ConnectedAccounts({
   )
 }
 
-function AccountSecurity() {
+function isPasskeyPromptCancelled(error: unknown): boolean {
+  if (
+    error instanceof DOMException &&
+    (error.name === 'AbortError' || error.name === 'NotAllowedError')
+  ) {
+    return true
+  }
+  const record = error as { name?: unknown; message?: unknown } | null
+  const text = [record?.name, record?.message]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join(' ')
+    .toLowerCase()
+  return /cancel|not allowed|notallowed|dismiss|abort|not completed/.test(text)
+}
+
+function AccountSecurity({ userId }: { userId: string }) {
+  const {
+    ensureVaultReadyForUse,
+    requestSudo,
+    refreshKeychain,
+    usePasskeysByDefault,
+    setUsePasskeysByDefault,
+  } = useVaultSession()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -2248,25 +2288,254 @@ function AccountSecurity() {
 
   const otherCount = sessions?.filter((session) => !session.isCurrent).length ?? 0
 
-  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeys, setPasskeys] = useState<PasskeySummary[] | null>(null)
+  const [passkeysRefresh, setPasskeysRefresh] = useState(0)
+  const [passkeyFormOpen, setPasskeyFormOpen] = useState(false)
+  const [passkeyName, setPasskeyName] = useState('')
+  const [passkeyUseForLogin, setPasskeyUseForLogin] = useState(true)
+  const [passkeyBusy, setPasskeyBusy] = useState<string | null>(null)
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null)
+  const [passkeyError, setPasskeyError] = useState<string | null>(null)
+  const [editingPasskeyId, setEditingPasskeyId] = useState<string | null>(null)
+  const [editingPasskeyName, setEditingPasskeyName] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [confirmDisableLoginId, setConfirmDisableLoginId] = useState<string | null>(null)
+  const [webAuthnSupported, setWebAuthnSupported] = useState(true)
 
-  const addPasskey = async () => {
-    setError(null)
-    setPasskeyNotice(null)
-    setPasskeyBusy(true)
-    try {
-      const result = await authClient.passkey.addPasskey({ name: 'This device' })
-      if (result.error) {
-        setError(result.error.message || 'Could not add a passkey to this device')
-        return
+  useEffect(() => {
+    setWebAuthnSupported(isWebAuthnSupported())
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const rows = await listPasskeys()
+        if (!cancelled) setPasskeys(rows)
+      } catch {
+        if (!cancelled) {
+          setPasskeys([])
+          setPasskeyError('Could not load your passkeys.')
+        }
       }
-      setPasskeyNotice('Passkey added. Next time, continue with a passkey.')
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not add a passkey')
-    } finally {
-      setPasskeyBusy(false)
     }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [passkeysRefresh])
+
+  const ensureVaultUnlocked = async (
+    reason: string,
+    run: (mekBytes: Uint8Array<ArrayBuffer>) => Promise<void> | void,
+  ) => {
+    let activeMek: Uint8Array<ArrayBuffer> | null = null
+    try {
+      activeMek = await ensureVaultReadyForUse()
+    } catch {
+      activeMek = null
+    }
+    if (activeMek) {
+      await run(activeMek)
+      return
+    }
+    requestSudo({
+      reason,
+      onSuccess: () => {
+        void (async () => {
+          let latestMek: Uint8Array<ArrayBuffer> | null = null
+          try {
+            latestMek = await ensureVaultReadyForUse()
+          } catch {
+            latestMek = null
+          }
+          if (!latestMek) {
+            setPasskeyBusy(null)
+            setPasskeyError('Unlock your vault to continue.')
+            return
+          }
+          await run(latestMek)
+        })()
+      },
+      onCancel: () => {
+        setPasskeyBusy(null)
+      },
+    })
+  }
+
+  const togglePasskeyForm = () => {
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    if (!passkeyFormOpen && !passkeyName.trim()) setPasskeyName('This device')
+    setPasskeyFormOpen((open) => !open)
+  }
+
+  const submitAddPasskey = async () => {
+    if (passkeyBusy) return
+    const name = passkeyName.trim()
+    if (!name) {
+      setPasskeyError('Give your passkey a name.')
+      return
+    }
+    if (!webAuthnSupported) {
+      setPasskeyError('Passkeys are not supported in this browser.')
+      return
+    }
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setPasskeyBusy('add')
+
+    const complete = async (mekBytes: Uint8Array<ArrayBuffer>) => {
+      try {
+        const registration = await performPasskeyRegistration({
+          userId,
+          name,
+          useForLogin: passkeyUseForLogin,
+          mek: mekBytes,
+          fetchFallbackSeed: async (credentialId) => {
+            const response = await getPasskeyRegisterFallbackSeed({
+              data: { credentialId },
+            }).catch(() => null)
+            return response && response.success && typeof response.seed === 'string'
+              ? response.seed
+              : null
+          },
+        })
+        await registerPasskey({
+          data: {
+            registrationResponse: registration.registrationResponse,
+            expectedChallenge: registration.expectedChallenge,
+            hostname: window.location.hostname,
+            hostHeader: window.location.host,
+            name,
+            useForLogin: passkeyUseForLogin,
+            wrappedKey: registration.wrappedKey,
+            prf: registration.prfEnabled,
+          },
+        })
+        await refreshKeychain().catch(() => [])
+        setPasskeyFormOpen(false)
+        setPasskeyName('')
+        setPasskeyUseForLogin(true)
+        setPasskeyNotice('Passkey added.')
+        setPasskeysRefresh((count) => count + 1)
+      } catch (caught) {
+        if (isPasskeyPromptCancelled(caught)) return
+        setPasskeyError(caught instanceof Error ? caught.message : 'Could not add your passkey.')
+      } finally {
+        setPasskeyBusy(null)
+      }
+    }
+
+    await ensureVaultUnlocked('Unlock your vault to add a passkey', complete)
+  }
+
+  const startRenamePasskey = (row: PasskeySummary) => {
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setConfirmDeleteId(null)
+    setConfirmDisableLoginId(null)
+    setEditingPasskeyId(row.credentialId)
+    setEditingPasskeyName(row.name ?? '')
+  }
+
+  const cancelRenamePasskey = () => {
+    setEditingPasskeyId(null)
+    setEditingPasskeyName('')
+  }
+
+  const submitRenamePasskey = async (row: PasskeySummary) => {
+    if (passkeyBusy) return
+    const name = editingPasskeyName.trim()
+    if (!name) {
+      setPasskeyError('Passkey name cannot be empty.')
+      return
+    }
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setPasskeyBusy(`rename:${row.credentialId}`)
+    try {
+      await updatePasskey({ data: { credentialId: row.credentialId, name } })
+      setEditingPasskeyId(null)
+      setEditingPasskeyName('')
+      setPasskeyNotice('Passkey renamed.')
+      setPasskeysRefresh((count) => count + 1)
+      void refreshKeychain().catch(() => [])
+    } catch (caught) {
+      setPasskeyError(caught instanceof Error ? caught.message : 'Could not rename the passkey.')
+    } finally {
+      setPasskeyBusy(null)
+    }
+  }
+
+  const submitLoginChange = async (row: PasskeySummary, enabled: boolean) => {
+    if (passkeyBusy) return
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setPasskeyBusy(`login:${row.credentialId}`)
+    try {
+      await updatePasskey({
+        data: { credentialId: row.credentialId, authPasskey: enabled },
+      })
+      setConfirmDisableLoginId(null)
+      setPasskeyNotice(
+        enabled
+          ? 'Sign in enabled for this passkey.'
+          : 'Sign in disabled. This passkey can still unlock your vault.',
+      )
+      setPasskeysRefresh((count) => count + 1)
+      if (row.hasVaultKey) void refreshKeychain().catch(() => [])
+    } catch (caught) {
+      setPasskeyError(
+        caught instanceof Error ? caught.message : 'Could not update sign in for this passkey.',
+      )
+    } finally {
+      setPasskeyBusy(null)
+    }
+  }
+
+  const requestDeletePasskey = (row: PasskeySummary) => {
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setEditingPasskeyId(null)
+    setEditingPasskeyName('')
+    setConfirmDisableLoginId(null)
+    setConfirmDeleteId(row.credentialId)
+  }
+
+  const submitDeletePasskey = async (row: PasskeySummary) => {
+    if (passkeyBusy) return
+    setPasskeyError(null)
+    setPasskeyNotice(null)
+    setPasskeyBusy(`delete:${row.credentialId}`)
+
+    const complete = async () => {
+      try {
+        await deletePasskey({
+          data: {
+            credentialId: row.credentialId,
+            ...(row.keychainId ? { keychainId: row.keychainId } : {}),
+          },
+        })
+        await removeCachedPasskeySeed(userId, row.credentialId).catch(() => {})
+        await refreshKeychain().catch(() => [])
+        setConfirmDeleteId(null)
+        setPasskeyNotice('Passkey removed.')
+        setPasskeysRefresh((count) => count + 1)
+      } catch (caught) {
+        setPasskeyError(
+          caught instanceof Error ? caught.message : 'Could not remove the passkey.',
+        )
+      } finally {
+        setPasskeyBusy(null)
+      }
+    }
+
+    if (row.hasVaultKey) {
+      await ensureVaultUnlocked('Unlock your vault to remove this passkey', complete)
+      return
+    }
+    await complete()
   }
 
   return (
@@ -2323,27 +2592,286 @@ function AccountSecurity() {
         </div>
       </form>
 
-      <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
-          <Fingerprint size={12} />
-          Passkeys
-        </h3>
-        <p className="text-xs text-[var(--ob-text-muted)]">
-          Sign in with your face, fingerprint, or device PIN. No password to remember.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void addPasskey()}
-            disabled={passkeyBusy}
-            className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
-          >
-            {passkeyBusy ? 'Waiting for your device…' : 'Add a passkey'}
-          </button>
-          {passkeyNotice && (
-            <span className="text-xs text-[var(--ob-success)]">{passkeyNotice}</span>
+      <div className="flex flex-col gap-3 border-t border-[var(--ob-border)] pt-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              <Fingerprint size={12} />
+              Passkeys
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+              Use your face, fingerprint, device PIN, or a security key to sign in and unlock your
+              vault.
+            </p>
+          </div>
+          {webAuthnSupported && (
+            <button
+              type="button"
+              onClick={togglePasskeyForm}
+              disabled={passkeyBusy !== null}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+            >
+              {passkeyFormOpen ? 'Close' : 'Add a passkey'}
+            </button>
           )}
         </div>
+
+        {!webAuthnSupported && (
+          <p className="text-xs text-[var(--ob-text-muted)]">
+            Passkeys are not supported in this browser.
+          </p>
+        )}
+
+        {passkeyFormOpen && webAuthnSupported && (
+          <div className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-[var(--ob-text-muted)]">Passkey name</span>
+              <input
+                value={passkeyName}
+                onChange={(event) => setPasskeyName(event.target.value)}
+                placeholder="e.g. This laptop"
+                maxLength={80}
+                disabled={passkeyBusy === 'add'}
+                autoFocus
+                className={inputClass}
+              />
+            </label>
+            <label className="flex items-start gap-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+              <input
+                type="checkbox"
+                checked={passkeyUseForLogin}
+                onChange={(event) => setPasskeyUseForLogin(event.target.checked)}
+                disabled={passkeyBusy === 'add'}
+                className="mt-0.5 h-4 w-4 accent-[var(--ob-primary)]"
+              />
+              <span>
+                Also use this passkey to sign in. Leave unchecked to use it only for unlocking your
+                vault.
+              </span>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void submitAddPasskey()}
+                disabled={passkeyBusy !== null || !passkeyName.trim()}
+                className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {passkeyBusy === 'add' ? 'Waiting for your device…' : 'Create passkey'}
+              </button>
+              <button
+                type="button"
+                onClick={togglePasskeyForm}
+                disabled={passkeyBusy === 'add'}
+                className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {passkeyNotice && (
+          <span className="text-xs text-[var(--ob-success)]">{passkeyNotice}</span>
+        )}
+        {passkeyError && <p className="text-xs text-[var(--ob-danger)]">{passkeyError}</p>}
+
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-[var(--ob-border)] px-3 py-2.5">
+          <div>
+            <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
+              Ask for a passkey first
+            </p>
+            <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
+              When unlocking your vault, try a passkey before asking for your master password.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            aria-label="Ask for a passkey first when unlocking your vault"
+            checked={usePasskeysByDefault}
+            onChange={(event) => setUsePasskeysByDefault(event.target.checked)}
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--ob-primary)]"
+          />
+        </div>
+
+        {passkeys === null ? (
+          <p className="text-xs text-[var(--ob-text-subtle)]">Loading…</p>
+        ) : passkeys.length === 0 ? (
+          <p className="text-xs text-[var(--ob-text-muted)]">
+            No passkeys yet. Add one to sign in or unlock your vault with this device.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {passkeys.map((row) => {
+              const isEditing = editingPasskeyId === row.credentialId
+              const labels = passkeyUseLabels(row)
+              const busy = passkeyBusy !== null
+              const rowRenameBusy = passkeyBusy === `rename:${row.credentialId}`
+              return (
+                <li
+                  key={row.credentialId}
+                  className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] px-3 py-2.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      {isEditing ? (
+                        <form
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            void submitRenamePasskey(row)
+                          }}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          <input
+                            value={editingPasskeyName}
+                            onChange={(event) => setEditingPasskeyName(event.target.value)}
+                            placeholder="Passkey name"
+                            maxLength={80}
+                            disabled={rowRenameBusy}
+                            autoFocus
+                            className={`${inputClass} min-w-[180px] flex-1`}
+                          />
+                          <button
+                            type="submit"
+                            disabled={busy || !editingPasskeyName.trim()}
+                            className="rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelRenamePasskey}
+                            disabled={busy}
+                            className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                            {row.name?.trim() || 'Passkey'}
+                          </p>
+                          {labels.map((label) => (
+                            <span
+                              key={label}
+                              className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="mt-0.5 text-xs text-[var(--ob-text-muted)]">
+                        {passkeyDeviceKind(row.transports)}
+                        {row.createdAt ? ` · Added ${row.createdAt.slice(0, 10)}` : ''}
+                      </p>
+                    </div>
+                    {!isEditing && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startRenamePasskey(row)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeletePasskey(row)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {row.hasVaultKey ? (
+                    <label className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={row.authPasskey}
+                        disabled={busy}
+                        onChange={(event) => {
+                          if (event.target.checked) {
+                            void submitLoginChange(row, true)
+                          } else {
+                            setConfirmDisableLoginId(row.credentialId)
+                          }
+                        }}
+                        className="h-4 w-4 accent-[var(--ob-primary)]"
+                      />
+                      <span>Use this passkey to sign in</span>
+                    </label>
+                  ) : (
+                    <p className="text-xs text-[var(--ob-text-muted)]">
+                      Sign in only. This passkey cannot unlock your vault.
+                    </p>
+                  )}
+
+                  {confirmDisableLoginId === row.credentialId && row.hasVaultKey && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
+                      <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
+                        You will not be able to sign in with this passkey anymore. It can still
+                        unlock your vault.
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDisableLoginId(null)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                        >
+                          Keep sign in
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void submitLoginChange(row, false)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                        >
+                          {passkeyBusy === `login:${row.credentialId}` ? 'Disabling…' : 'Disable sign in'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {confirmDeleteId === row.credentialId && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-danger)]/30 bg-[var(--ob-canvas)] px-3 py-2">
+                      <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
+                        Remove this passkey?{' '}
+                        {row.hasVaultKey ? 'It will no longer unlock your vault. ' : ''}
+                        {row.authPasskey ? 'It will no longer sign you in.' : ''}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void submitDeletePasskey(row)}
+                          disabled={busy}
+                          className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                        >
+                          {passkeyBusy === `delete:${row.credentialId}`
+                            ? 'Removing…'
+                            : 'Remove passkey'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">

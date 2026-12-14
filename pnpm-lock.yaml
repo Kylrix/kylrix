@@ -213,6 +213,12 @@ importers:
       '@noble/hashes':
         specifier: 2.5.0
         version: 2.5.0
+      '@simplewebauthn/browser':
+        specifier: ^13.3.0
+        version: 13.3.0
+      '@simplewebauthn/server':
+        specifier: ^13.3.3
+        version: 13.3.3
       '@tailwindcss/vite':
         specifier: ^4.1.18
         version: 4.3.5(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))

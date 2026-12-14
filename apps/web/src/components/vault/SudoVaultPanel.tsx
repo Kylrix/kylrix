@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Eye, EyeOff, KeyRound, Lock, LockOpen, ShieldCheck } from 'lucide-react'
-import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useEffect, useRef, useState } from 'react'
+import { Eye, EyeOff, Fingerprint, KeyRound, Lock, LockOpen, ShieldCheck } from 'lucide-react'
+import { passkeyMatchesHostname } from '../../lib/passkey-webauthn-options'
+import { isWebAuthnSupported } from '../../lib/webauthn-utils'
 import {
   SIDEBAR_INPUT,
   SidebarCard,
@@ -12,16 +13,14 @@ import {
 import type { SudoIntent } from './VaultSession'
 import { VAULT_MIN_PASSWORD_LENGTH, useVaultSession } from './VaultSession'
 
-type Mode = 'checking' | 'unlock' | 'setup' | 'change' | 'blocked'
+type Mode = 'checking' | 'unlock' | 'passkey' | 'setup' | 'change' | 'blocked'
 
 export function SudoVaultPanel({
-  api,
   intent,
   reason,
   onCancel,
   onSuccess,
 }: {
-  api: SidebarLayerApi
   intent?: SudoIntent
   reason?: string
   onCancel: () => void
@@ -31,6 +30,8 @@ export function SudoVaultPanel({
     mek,
     ensureVaultReadyForUse,
     unlockWithPassword,
+    unlockWithPasskey,
+    usePasskeysByDefault,
     setupVault,
     changeMasterPassword,
     refreshKeychain,
@@ -44,6 +45,46 @@ export function SudoVaultPanel({
   const [error, setError] = useState<string | null>(null)
   const [blockedMessage, setBlockedMessage] = useState('')
   const [changeAfterUnlock, setChangeAfterUnlock] = useState(false)
+  const [hasPassword, setHasPassword] = useState(false)
+  const [hasPasskey, setHasPasskey] = useState(false)
+  const passkeyAbortRef = useRef<AbortController | null>(null)
+
+  const beginPasskeyUnlock = async (fallbackMode: 'unlock' | 'passkey') => {
+    passkeyAbortRef.current?.abort()
+    const controller = new AbortController()
+    passkeyAbortRef.current = controller
+    setMode('passkey')
+    setBusy(true)
+    setError(null)
+    try {
+      const unlocked = await unlockWithPasskey(controller.signal)
+      if (controller.signal.aborted || !unlocked) {
+        if (!controller.signal.aborted) setMode(fallbackMode)
+        return
+      }
+      if (intent === 'change-masterpass' || changeAfterUnlock) {
+        setChangeAfterUnlock(false)
+        setMode('change')
+        return
+      }
+      onSuccess()
+    } catch (caught) {
+      if (controller.signal.aborted) return
+      setError(caught instanceof Error ? caught.message : 'Could not unlock with your passkey')
+      setMode(fallbackMode)
+    } finally {
+      if (passkeyAbortRef.current === controller) passkeyAbortRef.current = null
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+
+  const usePasswordInstead = () => {
+    passkeyAbortRef.current?.abort()
+    passkeyAbortRef.current = null
+    setBusy(false)
+    setError(null)
+    setMode('unlock')
+  }
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -52,10 +93,23 @@ export function SudoVaultPanel({
       try {
         const [rows, current] = await Promise.all([refreshKeychain(), refreshStatus()])
         if (isCancelled()) return
-        const hasPassword = rows.some((item) => item.type === 'password')
+        const passwordRow = rows.some((item) => item.type === 'password')
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+        const passkeyRows = rows.filter(
+          (item) =>
+            item.type === 'passkey' &&
+            Boolean(item.credentialId) &&
+            passkeyMatchesHostname(item.rpId, hostname),
+        )
+        const canPasskey =
+          passkeyRows.length > 0 &&
+          typeof window !== 'undefined' &&
+          isWebAuthnSupported()
+        setHasPassword(passwordRow)
+        setHasPasskey(canPasskey)
         if (mek) {
-          setMode(intent === 'change-masterpass' ? 'change' : 'unlock')
-          if (intent !== 'change-masterpass') onSuccess()
+          if (intent === 'change-masterpass') setMode('change')
+          else onSuccess()
           return
         }
         try {
@@ -69,9 +123,24 @@ export function SudoVaultPanel({
           /* fall through to manual unlock */
         }
         if (isCancelled()) return
-        if (hasPassword) {
-          setMode('unlock')
+        if (passwordRow) {
           setChangeAfterUnlock(intent === 'change-masterpass')
+          if (canPasskey && usePasskeysByDefault && intent !== 'change-masterpass') {
+            setMode('passkey')
+            void beginPasskeyUnlock('unlock')
+            return
+          }
+          setMode('unlock')
+          return
+        }
+        if (canPasskey) {
+          setChangeAfterUnlock(intent === 'change-masterpass')
+          if (usePasskeysByDefault && intent !== 'change-masterpass') {
+            setMode('passkey')
+            void beginPasskeyUnlock('passkey')
+            return
+          }
+          setMode('passkey')
           return
         }
         if (current.personalKeychain) {
@@ -96,11 +165,16 @@ export function SudoVaultPanel({
     void inspect()
     return () => {
       state.cancelled = true
+      passkeyAbortRef.current?.abort()
     }
   }, [])
 
   const handleSubmit = async () => {
     if (busy || mode === 'checking' || mode === 'blocked') return
+    if (mode === 'passkey') {
+      await beginPasskeyUnlock(hasPassword ? 'unlock' : 'passkey')
+      return
+    }
     if (mode === 'unlock') {
       if (!password) return
       setBusy(true)
@@ -158,40 +232,73 @@ export function SudoVaultPanel({
       ? 'Protect your saved items on this device'
       : mode === 'change'
         ? 'Rewrap your existing vault key'
-        : 'Confirm it is you to view encrypted items'
+        : mode === 'passkey'
+          ? 'Use your face, fingerprint, or security key'
+          : 'Confirm it is you to view encrypted items'
+  const primaryDisabled =
+    busy ||
+    (mode === 'unlock'
+      ? !password
+      : mode === 'passkey'
+        ? false
+        : !confirm || password.length < VAULT_MIN_PASSWORD_LENGTH || !password)
+  const primaryLabel = busy
+    ? mode === 'passkey'
+      ? 'Waiting for your device…'
+      : mode === 'unlock'
+        ? 'Unlocking…'
+        : 'Saving…'
+    : mode === 'passkey'
+      ? 'Unlock with passkey'
+      : mode === 'unlock'
+        ? 'Unlock'
+        : mode === 'setup'
+          ? 'Create vault'
+          : 'Save password'
+  const closePanel = () => {
+    passkeyAbortRef.current?.abort()
+    onCancel()
+  }
 
   return (
     <SidebarFrame
-      icon={mode === 'change' ? <KeyRound size={15} /> : <Lock size={15} />}
+      icon={
+        mode === 'change' ? (
+          <KeyRound size={15} />
+        ) : mode === 'passkey' ? (
+          <Fingerprint size={15} />
+        ) : (
+          <Lock size={15} />
+        )
+      }
       accent="#10B981"
       title={title}
       subtitle={subtitle}
-      onClose={onCancel}
+      onClose={closePanel}
       footer={
         <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={onCancel} disabled={busy}>
+          <SidebarGhostButton onClick={closePanel} disabled={busy && mode !== 'passkey'}>
             Cancel
           </SidebarGhostButton>
+          {mode === 'unlock' && hasPasskey && (
+            <SidebarGhostButton onClick={() => void beginPasskeyUnlock('unlock')} disabled={busy}>
+              <Fingerprint size={13} />
+              Use passkey
+            </SidebarGhostButton>
+          )}
+          {mode === 'passkey' && hasPassword && (
+            <SidebarGhostButton onClick={usePasswordInstead} disabled={busy}>
+              Use password
+            </SidebarGhostButton>
+          )}
           {mode !== 'blocked' && mode !== 'checking' && (
             <SidebarPrimaryButton
               accent="#10B981"
               onClick={() => void handleSubmit()}
-              disabled={
-                busy ||
-                !password ||
-                (mode !== 'unlock' && (!confirm || password.length < VAULT_MIN_PASSWORD_LENGTH))
-              }
+              disabled={primaryDisabled}
               className="text-white"
             >
-              {busy
-                ? mode === 'unlock'
-                  ? 'Unlocking…'
-                  : 'Saving…'
-                : mode === 'unlock'
-                  ? 'Unlock'
-                  : mode === 'setup'
-                    ? 'Create vault'
-                    : 'Save password'}
+              {primaryLabel}
             </SidebarPrimaryButton>
           )}
         </div>
@@ -221,6 +328,17 @@ export function SudoVaultPanel({
           </p>
         )}
 
+        {mode === 'passkey' && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white/70">
+            <Fingerprint size={17} className="mt-0.5 shrink-0 text-[#10B981]" />
+            <span>
+              {busy
+                ? 'Confirm it is you with your face, fingerprint, or security key.'
+                : 'Use a passkey saved on this account to unlock your vault.'}
+            </span>
+          </div>
+        )}
+
         {(mode === 'unlock' || mode === 'change') && (
           <>
             {mode === 'change' && (
@@ -229,32 +347,38 @@ export function SudoVaultPanel({
                 unlocks it changes.
               </p>
             )}
-            <label className="flex flex-col gap-1.5">
-              <SidebarLabel>{mode === 'change' ? 'New master password' : 'Master password'}</SidebarLabel>
-              <div className="relative">
-                <input
-                  type={show ? 'text' : 'password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === 'change' ? 'New master password' : 'Enter master password'}
-                  autoFocus
-                  autoComplete={mode === 'change' ? 'new-password' : 'current-password'}
-                  className={`${SIDEBAR_INPUT} pr-10`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow((value) => !value)}
-                  aria-label={show ? 'Hide password' : 'Show password'}
-                  className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
-                >
-                  {show ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </div>
-            </label>
+            {(mode === 'change' || hasPassword) && (
+              <label className="flex flex-col gap-1.5">
+                <SidebarLabel>
+                  {mode === 'change' ? 'New master password' : 'Master password'}
+                </SidebarLabel>
+                <div className="relative">
+                  <input
+                    type={show ? 'text' : 'password'}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={
+                      mode === 'change' ? 'New master password' : 'Enter master password'
+                    }
+                    autoFocus
+                    autoComplete={mode === 'change' ? 'new-password' : 'current-password'}
+                    className={`${SIDEBAR_INPUT} pr-10`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShow((value) => !value)}
+                    aria-label={show ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+                  >
+                    {show ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </div>
+              </label>
+            )}
           </>
         )}
 
-        {mode === 'unlock' && (
+        {mode === 'unlock' && hasPassword && (
           <p className="text-xs leading-5 text-white/40">
             Your password is only used on this device to unlock your vault key. It is never sent to
             the server.

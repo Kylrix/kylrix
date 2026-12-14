@@ -13,6 +13,7 @@ import {
   isEmailPasswordSignupEnabled,
 } from './auth-policy'
 import { sendMailerooEmail } from './email'
+import { parsePasskeyMeta, resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
 
 // This module leaks into the browser graph through server modules that also
 // export plain helpers. Nothing in it may touch `process` during a client
@@ -101,23 +102,66 @@ async function sendOtpToTelegram(userId: string, otp: string, label: string): Pr
   return dispatchTelegramNotification(userId, text, { notificationType: 'standard', title: label })
 }
 
+function parseJsonObject(value: unknown): Record<string, unknown> {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return {}
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      return {}
+    }
+    return {}
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return { ...(value as Record<string, unknown>) }
+  }
+  return {}
+}
+
 function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) {
     throw new Error('BETTER_AUTH_SECRET is not configured')
   }
+  const trustedOrigins = Array.from(
+    new Set([
+      baseURL,
+      'http://localhost:3005',
+      'http://127.0.0.1:3005',
+      process.env.NEXT_PUBLIC_APP_URI || '',
+    ].filter(Boolean)),
+  )
+  let passkeyRpID = 'localhost'
+  try {
+    passkeyRpID = resolvePasskeyRpId(new URL(baseURL).hostname)
+  } catch {
+    /* keep localhost default */
+  }
+  const passkeyOrigins = Array.from(
+    new Set([
+      ...trustedOrigins
+        .map((origin) => {
+          try {
+            return new URL(origin).origin
+          } catch {
+            return ''
+          }
+        })
+        .filter(Boolean),
+      ...(passkeyRpID === 'kylrix.space'
+        ? ['https://kylrix.space', 'https://www.kylrix.space']
+        : []),
+    ]),
+  )
   return betterAuth({
     appName: 'Kylrix',
     baseURL,
     secret,
-    trustedOrigins: Array.from(
-      new Set([
-        baseURL,
-        'http://localhost:3005',
-        'http://127.0.0.1:3005',
-        process.env.NEXT_PUBLIC_APP_URI || '',
-      ].filter(Boolean)),
-    ),
+    trustedOrigins,
     emailAndPassword: {
       enabled: !isAuthPasswordlessModeEnabled(),
       disableSignUp: !isEmailPasswordSignupEnabled(),
@@ -221,6 +265,68 @@ function createAuth() {
       }),
       passkey({
         rpName: 'Kylrix',
+        rpID: passkeyRpID,
+        origin: passkeyOrigins,
+        authentication: {
+          async afterVerification({ verification, clientData }) {
+            let denied = false
+            try {
+              const info = verification.authenticationInfo as unknown as {
+                credentialID?: string
+                newCounter?: number
+              }
+              const credentialId =
+                typeof info?.credentialID === 'string' && info.credentialID
+                  ? info.credentialID
+                  : typeof clientData?.id === 'string'
+                    ? clientData.id
+                    : ''
+              const newCounter = Number(info?.newCounter) || 0
+              if (!credentialId) return
+              const rows = await db
+                .select({
+                  id: schema.keychain.id,
+                  account: schema.keychain.account,
+                  metadata: schema.keychain.metadata,
+                  nonce: schema.keychain.nonce,
+                })
+                .from(schema.keychain)
+                .where(eq(schema.keychain.type, 'passkey'))
+              for (const row of rows) {
+                const parsed = parsePasskeyMeta(row)
+                if (parsed.credentialId !== credentialId) continue
+                if (!parsed.authPasskey) {
+                  denied = true
+                  break
+                }
+                const rawMeta = parseJsonObject(row.metadata)
+                const params = parseJsonObject(rawMeta.params ?? row.nonce ?? null)
+                params.counter = newCounter
+                const paramsJson = JSON.stringify(params)
+                await db
+                  .update(schema.keychain)
+                  .set({
+                    nonce: paramsJson,
+                    metadata: JSON.stringify({
+                      ...rawMeta,
+                      counter: newCounter,
+                      params: paramsJson,
+                    }),
+                    updatedAt: new Date().toISOString(),
+                  })
+                  .where(eq(schema.keychain.id, row.id))
+              }
+            } catch (error) {
+              console.warn(
+                '[auth] Failed to sync passkey unlock counter:',
+                error instanceof Error ? error.message : error,
+              )
+            }
+            if (denied) {
+              throw new Error('Passkey login is disabled for this credential')
+            }
+          },
+        },
       }),
       oauthProvider({
         loginPage: '/app',

@@ -13,6 +13,7 @@ import {
   unsealFields,
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
+import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 
 export type TotpSecretRow = {
   id: string
@@ -193,6 +194,18 @@ export type VaultKeychainEntry = {
   params: VaultKeychainParams | string | null
   isArgon: boolean
   isPending: boolean
+  credentialId?: string | null
+  publicKey?: string | null
+  counter?: number
+  transports?: string[]
+  authPasskey?: boolean
+  rpId?: string | null
+  prf?: boolean
+  name?: string | null
+  createdAt?: string | null
+  deviceType?: string | null
+  backedUp?: boolean | null
+  aaguid?: string | null
 }
 
 function parseKeychainParams(meta: Record<string, unknown>): VaultKeychainParams | string | null {
@@ -268,13 +281,13 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
       .select()
       .from(keychain)
       .where(eq(keychain.userId, userId))
-      .limit(20)
+      .limit(200)
 
     return rows.map((row) => {
       const meta = parseMetadata(row.metadata)
       const salt = row.nonce ?? (typeof meta.salt === 'string' ? meta.salt : '')
       const params = parseKeychainParams(meta)
-      return {
+      const entry: VaultKeychainEntry = {
         id: row.id,
         account: row.account,
         type: row.type,
@@ -284,6 +297,22 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
         isArgon: keychainIsArgon(row.type, salt, params, meta),
         isPending: meta.isPending === true,
       }
+      if (row.type === 'passkey') {
+        const parsed = parsePasskeyMeta(row)
+        entry.credentialId = parsed.credentialId
+        entry.publicKey = parsed.publicKey
+        entry.counter = parsed.counter
+        entry.transports = parsed.transports
+        entry.authPasskey = parsed.authPasskey
+        entry.rpId = parsed.rpId
+        entry.prf = parsed.prf
+        entry.name = parsed.name
+        entry.createdAt = parsed.created ?? row.createdAt ?? null
+        entry.deviceType = parsed.deviceType
+        entry.backedUp = parsed.backedUp
+        entry.aaguid = parsed.aaguid
+      }
+      return entry
     })
   },
 )

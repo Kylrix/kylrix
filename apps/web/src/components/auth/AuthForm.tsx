@@ -2,15 +2,48 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Fingerprint, KeyRound, Mail, Send } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
+import { performNativePasskeyAuthentication } from '../../lib/webauthn-utils'
 import { getAuthMethods } from '../../server/auth-methods'
 import { checkEmailAuthStatus } from '../../server/auth-status'
 import type { EmailAuthStatus } from '../../server/auth-status'
+import {
+  getPasskeyLoginOptions,
+  getPasskeyLoginStrategy,
+  verifyPasskeyLogin,
+} from '../../server/passkeys'
 
 export type AuthStep = 'initial' | 'email' | 'otp'
 type Method = 'google' | 'github' | 'agentid' | 'passkey' | 'email'
 
 const LAST_USED_KEY = 'kylrix:auth:last-used'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+type PasskeySignInResult = {
+  data?: { session?: unknown; user?: unknown } | null
+  error?: { message?: string; code?: string; name?: string } | null
+}
+
+function authErrorText(error: unknown): string {
+  if (!error) return ''
+  if (typeof error === 'string') return error
+  if (error instanceof Error) return error.message || error.name
+  if (typeof error === 'object') {
+    const record = error as { message?: unknown; name?: unknown; code?: unknown }
+    const parts = [record.message, record.name, record.code]
+      .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+      .map((part) => part.trim())
+    return parts.join(' ')
+  }
+  return ''
+}
+
+function isPasskeyCancellation(error: unknown): boolean {
+  if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'NotAllowedError')) {
+    return true
+  }
+  const text = authErrorText(error).toLowerCase()
+  return /cancel|not allowed|notallowed|dismiss|abort|not completed/.test(text)
+}
 
 const GOOGLE_ICON = (
   <svg width="20" height="20" viewBox="0 0 24 24" className="shrink-0">
@@ -191,17 +224,75 @@ export function AuthForm({
     setError(null)
     setLoadingMethod('passkey')
     try {
-      const result = await authClient.signIn.passkey({ autoFill: false })
-      if (result.error) {
+      const strategy = await getPasskeyLoginStrategy({ data: {} }).catch(() => null)
+      if (!strategy || !strategy.success) {
+        setError('Could not check your passkeys. Try again or sign in another way.')
+        return
+      }
+
+      if (strategy.native) {
+        const result = (await authClient.signIn.passkey({
+          autoFill: false,
+          returnWebAuthnResponse: true,
+        })) as unknown as PasskeySignInResult
+        if (result?.error) {
+          if (isPasskeyCancellation(result.error)) return
+          setError(
+            authErrorText(result.error) ||
+              'That passkey did not work. Try again or sign in with your email.',
+          )
+          return
+        }
+        if (!result?.data?.session && !result?.data?.user) {
+          setError('Passkey sign-in did not complete. Try again or sign in with your email.')
+          return
+        }
+        rememberMethod('passkey')
+        await finish()
+        return
+      }
+
+      if (strategy.eligibleCount === 0) {
+        setError('No passkeys are registered. Sign in with email first, then add one.')
+        return
+      }
+
+      const hostname = window.location.hostname
+      const hostHeader = window.location.host
+      const optionsResult = await getPasskeyLoginOptions({ data: { hostname, hostHeader } })
+      if (!optionsResult.success) {
+        setError(optionsResult.error || 'Could not start passkey sign-in.')
+        return
+      }
+
+      let authResp: Record<string, unknown>
+      try {
+        authResp = await performNativePasskeyAuthentication(optionsResult.options)
+      } catch (caught) {
+        if (isPasskeyCancellation(caught)) return
+        setError(caught instanceof Error ? caught.message : 'Passkey sign-in did not complete.')
+        return
+      }
+
+      const verified = await verifyPasskeyLogin({
+        data: {
+          authResp,
+          challengeToken: optionsResult.challengeToken,
+          hostname,
+          hostHeader,
+        },
+      })
+      if (!verified.success) {
         setError(
-          result.error.message ||
-            'That passkey did not work. Try again or sign in with your email.',
+          verified.error || 'That passkey did not work. Try again or sign in with your email.',
         )
         return
       }
+
       rememberMethod('passkey')
       await finish()
     } catch (caught) {
+      if (isPasskeyCancellation(caught)) return
       setError(caught instanceof Error ? caught.message : 'Passkey sign-in did not complete.')
     } finally {
       setLoadingMethod(null)

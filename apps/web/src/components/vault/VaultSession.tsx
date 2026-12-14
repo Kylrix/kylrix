@@ -28,6 +28,9 @@ import {
   wrapMekForPassword,
 } from '../../lib/vault-crypto'
 import { readCache, writeCache } from '../../lib/offline/store'
+import { unlockMekWithPasskey } from '../../lib/passkey-client'
+import { getCurrentSession } from '../../server/session'
+import { getPasskeyRegisterFallbackSeed } from '../../server/passkeys'
 import { SudoVaultPanel } from './SudoVaultPanel'
 
 export const VAULT_MIN_PASSWORD_LENGTH = 16
@@ -55,10 +58,28 @@ type VaultSessionValue = {
   closeSudo: () => void
   ensureVaultReadyForUse: () => Promise<Uint8Array<ArrayBuffer> | null>
   unlockWithPassword: (password: string) => Promise<Uint8Array<ArrayBuffer>>
+  unlockWithPasskey: (signal?: AbortSignal) => Promise<boolean>
+  usePasskeysByDefault: boolean
+  setUsePasskeysByDefault: (enabled: boolean) => void
   setupVault: (password: string) => Promise<Uint8Array<ArrayBuffer>>
   changeMasterPassword: (newPassword: string) => Promise<void>
   ensureManagedConvenience: (mekBytes?: Uint8Array<ArrayBuffer>) => Promise<void>
 }
+
+type PasskeyPreferenceCache = {
+  name: string
+  usePasskeysByDefault?: boolean
+}
+
+type CachedVaultUser = {
+  name: string
+  userId?: string
+}
+
+const PASSKEY_PREF_CACHE = 'vault:passkey-preference'
+const PASSKEY_PREF_NAME = 'passkey-preference'
+const VAULT_USER_CACHE = 'vault:session-user'
+const VAULT_USER_NAME = 'session-user'
 
 const VaultSessionContext = createContext<VaultSessionValue | null>(null)
 
@@ -97,6 +118,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const mekRef = useRef<Uint8Array<ArrayBuffer> | null>(null)
   const [keychain, setKeychain] = useState<VaultKeychainEntry[]>([])
   const [status, setStatus] = useState<VaultSecurityStatus | null>(null)
+  const [usePasskeysByDefault, setUsePasskeysByDefaultState] = useState(true)
   const sudoKeyRef = useRef<string | null>(null)
   const pendingSudoRef = useRef<{ settled: boolean; request: SudoRequest } | null>(null)
 
@@ -125,7 +147,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     try {
       const rows = await getVaultKeychain()
       setKeychain(rows)
-      if (rows.length > 0) void writeCache('vault:keychain', rows)
+      void writeCache('vault:keychain', rows)
       return rows
     } catch {
       const cached = await readCache<VaultKeychainEntry>('vault:keychain')
@@ -156,6 +178,28 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [refreshKeychain, refreshStatus])
+
+  useEffect(() => {
+    let cancelled = false
+    void readCache<PasskeyPreferenceCache>(PASSKEY_PREF_CACHE).then((rows) => {
+      if (cancelled) return
+      const preference =
+        rows.find((row) => row?.name === PASSKEY_PREF_NAME) ?? rows[0] ?? null
+      if (preference && typeof preference.usePasskeysByDefault === 'boolean') {
+        setUsePasskeysByDefaultState(preference.usePasskeysByDefault)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const setUsePasskeysByDefault = useCallback((enabled: boolean) => {
+    setUsePasskeysByDefaultState(enabled)
+    void writeCache<PasskeyPreferenceCache>(PASSKEY_PREF_CACHE, [
+      { name: PASSKEY_PREF_NAME, usePasskeysByDefault: enabled },
+    ])
+  }, [])
 
   const ensureManagedConvenience = useCallback(
     async (mekBytes?: Uint8Array<ArrayBuffer>): Promise<void> => {
@@ -237,6 +281,57 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         }
       }
       return derived
+    },
+    [applyMek, ensureManagedConvenience, refreshKeychain],
+  )
+
+  const unlockWithPasskey = useCallback(
+    async (signal?: AbortSignal): Promise<boolean> => {
+      let userId: string | null = null
+      try {
+        const session = await getCurrentSession()
+        userId = session?.id ?? null
+        if (userId) {
+          void writeCache<CachedVaultUser>(VAULT_USER_CACHE, [
+            { name: VAULT_USER_NAME, userId },
+          ])
+        }
+      } catch {
+        /* offline: use cached account id below */
+      }
+      if (!userId) {
+        const cachedUsers = await readCache<CachedVaultUser>(VAULT_USER_CACHE).catch(() => [])
+        const cached =
+          cachedUsers.find((row) => row?.name === VAULT_USER_NAME) ?? cachedUsers[0] ?? null
+        if (cached && typeof cached.userId === 'string' && cached.userId) {
+          userId = cached.userId
+        }
+      }
+      if (!userId) throw new Error('Sign in to unlock your vault with a passkey.')
+      const rows = await refreshKeychain()
+      const result = await unlockMekWithPasskey({
+        userId,
+        entries: rows,
+        signal,
+        fetchFallbackSeed: async (credentialId) => {
+          const response = await getPasskeyRegisterFallbackSeed({
+            data: { credentialId },
+          }).catch(() => null)
+          return response && response.success && typeof response.seed === 'string'
+            ? response.seed
+            : null
+        },
+      })
+      if (!result.ok) {
+        if (result.reason === 'cancelled') return false
+        if (result.reason === 'no-passkeys') {
+          throw new Error('No passkeys are registered for this account.')
+        }
+        throw new Error(result.error || 'Passkey unlock failed.')
+      }
+      applyMek(result.mek)
+      await ensureManagedConvenience(result.mek)
+      return true
     },
     [applyMek, ensureManagedConvenience, refreshKeychain],
   )
@@ -334,7 +429,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         title: options.intent === 'change-masterpass' ? 'Change master password' : 'Vault access',
         render: (api) => (
           <SudoVaultPanel
-            api={api}
             intent={options.intent}
             reason={options.reason}
             onCancel={() => {
@@ -393,6 +487,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       closeSudo,
       ensureVaultReadyForUse,
       unlockWithPassword,
+      unlockWithPasskey,
+      usePasskeysByDefault,
+      setUsePasskeysByDefault,
       setupVault,
       changeMasterPassword,
       ensureManagedConvenience,
@@ -409,6 +506,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       closeSudo,
       ensureVaultReadyForUse,
       unlockWithPassword,
+      unlockWithPasskey,
+      usePasskeysByDefault,
+      setUsePasskeysByDefault,
       setupVault,
       changeMasterPassword,
       ensureManagedConvenience,

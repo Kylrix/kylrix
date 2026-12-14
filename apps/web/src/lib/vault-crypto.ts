@@ -280,6 +280,51 @@ export async function wrapMekForPassword(
   }
 }
 
+function seedToBytes(seed: ArrayBuffer | Uint8Array): Uint8Array<ArrayBuffer> {
+  const source = seed instanceof Uint8Array ? seed : new Uint8Array(seed)
+  const copy = new Uint8Array(source.byteLength)
+  copy.set(source)
+  return copy
+}
+
+export async function wrapMekWithPasskeySeed(
+  seed: ArrayBuffer | Uint8Array,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const seedBytes = seedToBytes(seed)
+  const key = await crypto.subtle.importKey('raw', seedBytes, { name: 'AES-GCM' }, false, [
+    'encrypt',
+  ])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, mekBytes)
+  const combined = new Uint8Array(iv.length + encrypted.byteLength)
+  combined.set(iv, 0)
+  combined.set(new Uint8Array(encrypted), iv.length)
+  return bytesToBase64(combined)
+}
+
+export async function unwrapMekWithPasskeySeed(
+  seed: ArrayBuffer | Uint8Array,
+  wrappedKeyBase64: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  try {
+    const seedBytes = seedToBytes(seed)
+    const combined = base64ToBytes(wrappedKeyBase64)
+    if (combined.length <= 12) return null
+    const iv = new Uint8Array(combined.subarray(0, 12))
+    const ciphertext = new Uint8Array(combined.subarray(12))
+    const key = await crypto.subtle.importKey('raw', seedBytes, { name: 'AES-GCM' }, false, [
+      'decrypt',
+    ])
+    const decrypted = new Uint8Array(
+      await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext),
+    )
+    return normalizeWrappedKeyBytes(decrypted)
+  } catch {
+    return null
+  }
+}
+
 export async function createMekForPassword(password: string): Promise<{
   mekBytes: Uint8Array<ArrayBuffer>
   wrappedKey: string
