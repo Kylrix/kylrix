@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-r
 import { ArrowLeft, Bell, BellOff, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
 import type { Goal, GoalStatus } from '../server/goals'
@@ -474,6 +475,7 @@ function GoalDetailPage() {
               <CopyPublicLinkButton path={`/g/${id}`} />
             </>
           )}
+          <ObjectFlowMenu kind="goal" id={id} workspaceId={goal.workspaceId} />
           <button
             type="button"
             onClick={() => void toggleReminder()}

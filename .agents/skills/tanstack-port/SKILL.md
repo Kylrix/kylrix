@@ -151,6 +151,15 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   shows an Installed chip via `listInstalledFlowIds`. These server functions
   resolve ids through `loadFlowRow` (owner-only) and always operate on the
   physical `workflows.id`, never the public `workflowId`.
+- Per-object toggles: `getObjectFlows({kind,id,workspaceId})` returns installed
+  flows with the resolved state for that object (object > workspace > user
+  chain) and `setObjectFlowEnabled` upserts an `object` binding at
+  `objectScopeKey(kind,id)`. Do not owner-filter the read — installed shared
+  flows owned by others must appear. Toggling on writes an explicit
+  `enabled:true` row instead of deleting it. The UI is
+  `components/flows/ObjectFlowMenu.tsx` (self-hides when nothing is installed,
+  optimistic toggle with rollback); it is mounted on the goal and event detail
+  headers.
 - Discover: `listSharedFlows` lists public flows owned by others (install
   count desc); `installSharedFlow` / `uninstallSharedFlow` go straight through
   `FlowInstallService` (no owner check, public-only guard lives there). The

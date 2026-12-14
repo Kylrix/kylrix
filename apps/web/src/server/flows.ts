@@ -1,11 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, ne, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { workflows, flowRuns } from './db/schema'
 import { FlowInstallService } from './flow-installs'
-import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
+import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
 
@@ -553,4 +553,81 @@ export const uninstallSharedFlow = createServerFn({ method: 'POST' })
       if (install.flowId === data.id) await FlowInstallService.revoke(install.id, userId)
     }
     return { installed: false }
+  })
+
+export type ObjectFlowToggle = {
+  id: string
+  name: string
+  kind: string
+  enabled: boolean
+}
+
+function normalizeObjectTarget(input: {
+  kind: string
+  id: string
+  workspaceId?: string | null
+}) {
+  return {
+    kind: String(input.kind)
+      .trim()
+      .toLowerCase()
+      .slice(0, 40),
+    id: String(input.id).trim(),
+    workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+  }
+}
+
+/** Installed flows with their effective on/off state for one object. */
+export const getObjectFlows = createServerFn({ method: 'GET' })
+  .validator(normalizeObjectTarget)
+  .handler(async ({ data }): Promise<ObjectFlowToggle[]> => {
+    const userId = await currentUserId()
+    if (!userId || !data.kind || !data.id) return []
+    const installs = await FlowInstallService.listForInstaller(userId)
+    const flowIds = [...new Set(installs.map((install) => install.flowId))]
+    if (flowIds.length === 0) return []
+    const rows = await db
+      .select({ id: workflows.id, name: workflows.name, kind: workflows.flowKind })
+      .from(workflows)
+      .where(inArray(workflows.id, flowIds))
+      .orderBy(desc(workflows.updatedAt))
+    const bindings = await FlowBindingService.listForUser(userId)
+    const target = {
+      workspaceId: data.workspaceId,
+      entityKind: data.kind,
+      entityId: data.id,
+    }
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind ?? 'automation',
+      enabled: resolveFlowBinding(bindings, row.id, target).enabled,
+    }))
+  })
+
+/** Turn an installed flow on or off for one object, leaving global settings alone. */
+export const setObjectFlowEnabled = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { kind: string; id: string; flowId: string; enabled: boolean; workspaceId?: string | null }) => ({
+      ...normalizeObjectTarget(input),
+      flowId: String(input.flowId).trim(),
+      enabled: input.enabled === true,
+    }),
+  )
+  .handler(async ({ data }): Promise<{ enabled: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change flows')
+    if (!data.kind || !data.id || !data.flowId) throw new Error('Missing item')
+    const installs = await FlowInstallService.listForInstaller(userId)
+    if (!installs.some((install) => install.flowId === data.flowId)) {
+      throw new Error('Install this flow first')
+    }
+    await FlowBindingService.upsert({
+      userId,
+      flowId: data.flowId,
+      scopeType: 'object',
+      scopeKey: objectScopeKey(data.kind, data.id),
+      enabled: data.enabled,
+    })
+    return { enabled: data.enabled }
   })

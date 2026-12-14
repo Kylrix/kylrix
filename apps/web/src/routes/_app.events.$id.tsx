@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate, useRouter } from '@tansta
 import { ArrowLeft, Bell, BellOff, CalendarDays, CloudOff, Globe, GlobeLock, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
 import type { EventItem } from '../server/events'
@@ -494,6 +495,7 @@ function EventDetailPage() {
               <CopyPublicLinkButton path={`/e/${id}`} />
             </>
           )}
+          <ObjectFlowMenu kind="event" id={id} workspaceId={event.workspaceId} />
           <button
             type="button"
             onClick={() => void toggleReminder()}
