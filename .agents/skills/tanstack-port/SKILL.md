@@ -180,6 +180,11 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   deleted`, goal, event and form writes. MCP handlers must pass `'mcp'` so
   flows restricted to the mcp surface still fire; REST defaults to `'api'`.
   Never make the emit awaitable or throwing — CRUD must not fail on flows.
+- Web surface: unlike Next (client runtime in `sync-engine`), TanStack has **no
+  client flow runtime**, so web server functions (`ideas.ts`, `goals.ts`,
+  `events.ts`, `forms.ts`) call `emitFlowEvent('web', ...)`. If a client
+  runtime is ever added, remove the server-side web emits in the same change —
+  keeping both double-runs flows.
 
 ## Scheduler (scheduled notifications and flow runs)
 
