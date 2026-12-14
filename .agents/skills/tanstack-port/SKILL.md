@@ -437,3 +437,12 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   landing loader only resolves the session.
 - Anchor ids live on the landing sections (`#vault`, `#architecture`); the
   reference's `#secrets`/`#memory` ids were renamed during the translation.
+
+## Standalone marketing routes
+
+`/pricing` and `/sponsor` are top-level routes (not `_app` children), so they
+render without the sidebar `AppShell`. Both use the same lightweight chrome:
+a `min-h-dvh` canvas wrapper, a 64px panel header with `Logo` + links + an
+`Open workspace` button, and a `Back home` link at the top of `<main>`.
+Keep new marketing pages out of `_app`; anything that needs the workspace
+sidebar or right-rail panels belongs inside `_app`.

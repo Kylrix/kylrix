@@ -22,6 +22,7 @@ import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SponsorRouteImport } from './routes/sponsor'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as DotwellKnownAgentDotjsonRouteImport } from './routes/[.]well-known/agent[.]json'
 import { Route as DotwellKnownAiPluginDotjsonRouteImport } from './routes/[.]well-known/ai-plugin[.]json'
@@ -35,7 +36,6 @@ import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
-import { Route as AppSponsorRouteImport } from './routes/_app.sponsor'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTotpRouteImport } from './routes/_app.totp'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
@@ -172,6 +172,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SponsorRoute = SponsorRouteImport.update({
+  id: '/sponsor',
+  path: '/sponsor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
   id: '/terms-of-service',
   path: '/terms-of-service',
@@ -240,11 +245,6 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSponsorRoute = AppSponsorRouteImport.update({
-  id: '/sponsor',
-  path: '/sponsor',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTagsRoute = AppTagsRouteImport.update({
@@ -617,6 +617,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sign-in': typeof SignInRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sponsor': typeof SponsorRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
@@ -630,7 +631,6 @@ export interface FileRoutesByFullPath {
   '/goals': typeof AppGoalsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
-  '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
   '/trash': typeof AppTrashRoute
@@ -716,6 +716,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sign-in': typeof SignInRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sponsor': typeof SponsorRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
@@ -726,7 +727,6 @@ export interface FileRoutesByTo {
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
-  '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
   '/trash': typeof AppTrashRoute
@@ -813,6 +813,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sign-in': typeof SignInRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sponsor': typeof SponsorRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
@@ -826,7 +827,6 @@ export interface FileRoutesById {
   '/_app/goals': typeof AppGoalsRouteWithChildren
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
-  '/_app/sponsor': typeof AppSponsorRoute
   '/_app/tags': typeof AppTagsRoute
   '/_app/totp': typeof AppTotpRoute
   '/_app/trash': typeof AppTrashRoute
@@ -914,6 +914,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sign-in'
     | '/sitemap.xml'
+    | '/sponsor'
     | '/terms-of-service'
     | '/.well-known/agent.json'
     | '/.well-known/ai-plugin.json'
@@ -927,7 +928,6 @@ export interface FileRouteTypes {
     | '/goals'
     | '/search'
     | '/settings'
-    | '/sponsor'
     | '/tags'
     | '/totp'
     | '/trash'
@@ -1013,6 +1013,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sign-in'
     | '/sitemap.xml'
+    | '/sponsor'
     | '/terms-of-service'
     | '/.well-known/agent.json'
     | '/.well-known/ai-plugin.json'
@@ -1023,7 +1024,6 @@ export interface FileRouteTypes {
     | '/flows'
     | '/search'
     | '/settings'
-    | '/sponsor'
     | '/tags'
     | '/totp'
     | '/trash'
@@ -1109,6 +1109,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sign-in'
     | '/sitemap.xml'
+    | '/sponsor'
     | '/terms-of-service'
     | '/.well-known/agent.json'
     | '/.well-known/ai-plugin.json'
@@ -1122,7 +1123,6 @@ export interface FileRouteTypes {
     | '/_app/goals'
     | '/_app/search'
     | '/_app/settings'
-    | '/_app/sponsor'
     | '/_app/tags'
     | '/_app/totp'
     | '/_app/trash'
@@ -1210,6 +1210,7 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SignInRoute: typeof SignInRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SponsorRoute: typeof SponsorRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
   DotwellKnownAgentDotjsonRoute: typeof DotwellKnownAgentDotjsonRoute
   DotwellKnownAiPluginDotjsonRoute: typeof DotwellKnownAiPluginDotjsonRoute
@@ -1351,6 +1352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sponsor': {
+      id: '/sponsor'
+      path: '/sponsor'
+      fullPath: '/sponsor'
+      preLoaderRoute: typeof SponsorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terms-of-service': {
       id: '/terms-of-service'
       path: '/terms-of-service'
@@ -1440,13 +1448,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/sponsor': {
-      id: '/_app/sponsor'
-      path: '/sponsor'
-      fullPath: '/sponsor'
-      preLoaderRoute: typeof AppSponsorRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tags': {
@@ -2034,7 +2035,6 @@ interface AppRouteChildren {
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
-  AppSponsorRoute: typeof AppSponsorRoute
   AppTagsRoute: typeof AppTagsRoute
   AppTotpRoute: typeof AppTotpRoute
   AppTrashRoute: typeof AppTrashRoute
@@ -2056,7 +2056,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppGoalsRoute: AppGoalsRouteWithChildren,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
-  AppSponsorRoute: AppSponsorRoute,
   AppTagsRoute: AppTagsRoute,
   AppTotpRoute: AppTotpRoute,
   AppTrashRoute: AppTrashRoute,
@@ -2201,6 +2200,7 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SignInRoute: SignInRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SponsorRoute: SponsorRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
   DotwellKnownAgentDotjsonRoute: DotwellKnownAgentDotjsonRoute,
   DotwellKnownAiPluginDotjsonRoute: DotwellKnownAiPluginDotjsonRoute,
