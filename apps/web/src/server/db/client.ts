@@ -24,10 +24,10 @@ function createDb() {
 export const db: Database =
   typeof window === 'undefined'
     ? (globalForDb.__kylrixDb ??= createDb())
-    : (new Proxy({} as Database, {
+    : new Proxy({} as Database, {
         get() {
           throw new Error('Database access is server-only')
         },
-      }) as Database)
+      })
 
 export { schema }

@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { ArrowLeft, X } from 'lucide-react'
+import { AuthForm } from './AuthForm'
+import type { AuthStep } from './AuthForm'
+
+export function LoginPanel({
+  inline = false,
+  onClose,
+  onSuccess,
+}: {
+  inline?: boolean
+  onClose?: () => void
+  onSuccess?: () => void
+}) {
+  const [step, setStep] = useState<AuthStep>('initial')
+
+  return (
+    <div className="flex min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#161412] px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          {step !== 'initial' && (
+            <button
+              type="button"
+              onClick={() => setStep('initial')}
+              aria-label="Back"
+              className="cursor-pointer rounded-lg border border-white/5 bg-white/[0.04] p-1.5 text-[#9B9691] transition-all hover:border-white/20 hover:text-white"
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          <h3 className="m-0 truncate text-xl leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
+            Continue to Kylrix
+          </h3>
+        </div>
+        {!inline && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/5 bg-white/[0.04] text-[#9B9691] transition-all hover:border-white/20 hover:text-white"
+          >
+            <X className="h-[18px] w-[18px]" />
+          </button>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[#161412] px-5 py-5">
+        <AuthForm step={step} onStepChange={setStep} onSuccess={onSuccess} />
+      </div>
+
+      <div className="shrink-0 border-t border-white/[0.06] bg-[#161412] px-5 py-3">
+        <p className="text-center text-[10px] leading-normal font-medium text-[#9B9691]">
+          <span className="mb-1 block">
+            <Link
+              to="/pricing"
+              onClick={inline ? undefined : onClose}
+              className="text-white/80 underline transition-colors hover:text-white"
+            >
+              Plans &amp; Pricing
+            </Link>
+          </span>
+          By continuing, you agree to our{' '}
+          <Link
+            to="/terms-of-service"
+            onClick={inline ? undefined : onClose}
+            className="text-white underline transition-colors hover:text-white/80"
+          >
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link
+            to="/privacy-policy"
+            onClick={inline ? undefined : onClose}
+            className="text-white underline transition-colors hover:text-white/80"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      </div>
+    </div>
+  )
+}

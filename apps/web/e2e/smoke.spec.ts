@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-function collectPageErrors(page: import('@playwright/test').Page): string[] {
+function collectPageErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
@@ -9,7 +10,7 @@ function collectPageErrors(page: import('@playwright/test').Page): string[] {
   return errors
 }
 
-async function expectHydrated(page: import('@playwright/test').Page) {
+async function expectHydrated(page: Page) {
   await page.waitForFunction(() => {
     const el = document.querySelector('button, a')
     if (!el) return false
@@ -32,10 +33,10 @@ test('topbar Sync opens the login right sidebar', async ({ page }) => {
   await page.goto('/sponsor')
   await expectHydrated(page)
   await page.getByRole('button', { name: 'Sync', exact: true }).click()
-  const panel = page.locator('div.fixed.inset-0', { hasText: 'Continue to Kylrix' })
+  const panel = page.getByRole('dialog', { name: 'Sign in' })
   await expect(panel).toBeVisible()
-  await expect(panel).toHaveClass(/sm:justify-end/)
-  await expect(page.getByText('Continue with a passkey')).toBeVisible()
+  await expect(panel).toHaveClass(/sm:w-\[480px\]/)
+  await expect(page.getByText('Continue with Passkey')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
 })
@@ -51,6 +52,15 @@ test('sponsor amount selection updates state', async ({ page }) => {
   await five.click()
   await expect(five).toHaveClass(/ob-primary/)
   await expect(page.getByText('Sponsor with crypto · $5')).toBeVisible()
+})
+
+test('login page renders the inline sign-in panel', async ({ page }) => {
+  await page.goto('/login')
+  await expectHydrated(page)
+  await expect(page.getByText('Continue to Kylrix')).toBeVisible()
+  await page.getByRole('button', { name: 'Continue with Email' }).click()
+  await expect(page.getByPlaceholder('Enter your email')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in with password' })).toBeVisible()
 })
 
 test('client-side navigation switches routes', async ({ page }) => {
