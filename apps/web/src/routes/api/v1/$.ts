@@ -132,7 +132,7 @@ import {
   requestPairing,
 } from '../../../server/pairing'
 import { auth as betterAuth } from '../../../server/auth'
-import { resolveBillingEmail, startCheckoutForUser } from '../../../server/billing/checkout'
+import { resolveBillingEmail, startCheckoutForUser } from '../../../server/billing/checkout-actions'
 import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'

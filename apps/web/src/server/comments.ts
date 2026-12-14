@@ -16,7 +16,7 @@ import {
   vaultItems,
   workflows,
 } from './db/schema'
-import { createNotification } from './notifications'
+import { createNotification } from './notifications-send'
 
 export type NoteComment = {
   id: string

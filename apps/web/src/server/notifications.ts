@@ -17,11 +17,6 @@ export type Notification = {
 
 const LIST_LIMIT = 200
 
-function escapeHtml(value: string | null | undefined): string {
-  if (!value) return ''
-  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
@@ -115,36 +110,3 @@ export const markAllNotificationsRead = createServerFn({ method: 'POST' }).handl
 
   return { ok: true }
 })
-
-export async function createNotification(input: {
-  userId: string
-  originatorId: string
-  title: string
-  body: string
-  type: string
-  pointer?: string | null
-}): Promise<void> {
-  if (input.userId === input.originatorId) return
-  const now = new Date().toISOString()
-  await db.insert(notifications).values({
-    id: crypto.randomUUID(),
-    originatorId: input.originatorId,
-    targets: JSON.stringify([input.userId]),
-    targetPointer: input.pointer ?? null,
-    type: input.type,
-    metadata: JSON.stringify({ title: input.title, body: input.body }),
-    isRead: false,
-    createdAt: now,
-  })
-
-  // Lazy import keeps the notifications ↔ api-v1 module graph acyclic.
-  void import('./telegram')
-    .then(({ dispatchTelegramNotification }) =>
-      dispatchTelegramNotification(
-        input.userId,
-        `<b>${escapeHtml(input.title)}</b>\n${escapeHtml(input.body)}`,
-        { title: input.title, ctaUrl: input.pointer ?? null, ctaText: 'Open' },
-      ),
-    )
-    .catch(() => undefined)
-}

@@ -95,7 +95,7 @@ import {
   rescheduleJob,
 } from './scheduler'
 import { db } from './db/client'
-import { resolveBillingEmail, startCheckoutForUser } from './billing/checkout'
+import { resolveBillingEmail, startCheckoutForUser } from './billing/checkout-actions'
 import { claimCouponForUser } from './billing/coupons'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'

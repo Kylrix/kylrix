@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { collaborators, user, workspaceMembers, workspaceObjects, workspaces } from './db/schema'
-import { createNotification } from './notifications'
+import { createNotification } from './notifications-send'
 
 export type Workspace = {
   id: string

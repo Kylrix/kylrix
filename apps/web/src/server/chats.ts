@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { conversationMembers, conversations, inboxChannels, messages, user, workspaceMembers } from './db/schema'
-import { createNotification } from './notifications'
+import { createNotification } from './notifications-send'
 import { canWriteToWorkspace } from './workspaces'
 
 export type Conversation = {
