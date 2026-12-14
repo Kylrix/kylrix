@@ -108,7 +108,7 @@ function IdeaPage() {
 }
 
 function IdeaPageContent() {
-  const loaderData = Route.useLoaderData() as IdeaRouteData
+  const loaderData = Route.useLoaderData<IdeaRouteData>()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -139,6 +139,7 @@ function IdeaPageContent() {
     setHydrated(Boolean(loaderData.idea))
     if (typeof window === 'undefined') return
     let cancelled = false
+    const isCancelled = () => cancelled
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
@@ -150,7 +151,7 @@ function IdeaPageContent() {
         } catch {
           failed = true
         }
-        if (cancelled) return
+        if (isCancelled()) return
         if (remote) {
           setData({
             signedIn: true,
@@ -165,13 +166,13 @@ function IdeaPageContent() {
             const nextComments = await listNoteComments({ data: { noteId: remote.id } }).catch(
               () => [],
             )
-            if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+            if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
           }
           return
         }
       }
       const sharedIdea = await getPublicIdea({ data: { id } }).catch(() => null)
-      if (cancelled) return
+      if (isCancelled()) return
       if (sharedIdea) {
         setData({
           signedIn: Boolean(user),
@@ -185,7 +186,7 @@ function IdeaPageContent() {
         const nextComments = await listNoteComments({ data: { noteId: sharedIdea.id } }).catch(
           () => [],
         )
-        if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+        if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
         return
       }
       setData({

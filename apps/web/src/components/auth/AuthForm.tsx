@@ -235,7 +235,7 @@ export function AuthForm({
           autoFill: false,
           returnWebAuthnResponse: true,
         })) as unknown as PasskeySignInResult
-        if (result?.error) {
+        if (result.error) {
           if (isPasskeyCancellation(result.error)) return
           setError(
             authErrorText(result.error) ||
@@ -243,7 +243,7 @@ export function AuthForm({
           )
           return
         }
-        if (!result?.data?.session && !result?.data?.user) {
+        if (!result.data?.session && !result.data?.user) {
           setError('Passkey sign-in did not complete. Try again or sign in with your email.')
           return
         }

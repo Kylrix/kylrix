@@ -158,7 +158,7 @@ function EventDetailPage() {
 }
 
 function EventDetailContent() {
-  const loaderData = Route.useLoaderData() as EventRouteData
+  const loaderData = Route.useLoaderData<EventRouteData>()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -201,6 +201,7 @@ function EventDetailContent() {
     setHydrated(Boolean(loaderData.event))
     if (typeof window === 'undefined') return
     let cancelled = false
+    const isCancelled = () => cancelled
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
@@ -212,7 +213,7 @@ function EventDetailContent() {
         } catch {
           failed = true
         }
-        if (cancelled) return
+        if (isCancelled()) return
         if (remote) {
           setData({
             signedIn: true,
@@ -227,13 +228,13 @@ function EventDetailContent() {
             const nextComments = await listObjectComments({
               data: { targetType: 'event', targetId: remote.id },
             }).catch(() => [])
-            if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+            if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
           }
           return
         }
       }
       const sharedEvent = await getPublicEvent({ data: { id } }).catch(() => null)
-      if (cancelled) return
+      if (isCancelled()) return
       if (sharedEvent) {
         setData({
           signedIn: Boolean(user),
@@ -247,7 +248,7 @@ function EventDetailContent() {
         const nextComments = await listObjectComments({
           data: { targetType: 'event', targetId: sharedEvent.id },
         }).catch(() => [])
-        if (!cancelled) setData((previous) => ({ ...previous, comments: nextComments }))
+        if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
         return
       }
       setData({

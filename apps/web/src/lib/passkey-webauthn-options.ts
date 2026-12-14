@@ -196,8 +196,8 @@ export function transportsForPasskeyEntry(
     raw === undefined &&
     (entry?.metadata !== undefined || entry?.params !== undefined || entry?.nonce !== undefined)
   ) {
-    const meta = parseJsonRecord(entry?.metadata)
-    const params = parseJsonRecord(meta?.params ?? entry?.params ?? entry?.nonce ?? null)
+    const meta = parseJsonRecord(entry.metadata)
+    const params = parseJsonRecord(meta?.params ?? entry.params ?? entry.nonce ?? null)
     raw = meta?.transports ?? params?.transports
   }
 

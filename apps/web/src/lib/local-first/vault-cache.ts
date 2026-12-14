@@ -49,7 +49,7 @@ export function vaultItemMatchesScope(row: ScopeableRow, scope?: string | null):
 function dedupeById<T extends LocalRow>(rows: T[]): T[] {
   const byId = new Map<string, T>()
   for (const row of rows) {
-    if (!row || typeof row.id !== 'string' || !row.id) continue
+    if (typeof row.id !== 'string' || !row.id) continue
     const previous = byId.get(row.id)
     if (!previous || String(row.updatedAt ?? '') >= String(previous.updatedAt ?? '')) {
       byId.set(row.id, row)
@@ -177,14 +177,14 @@ export async function writeVaultTotpCache(
 export async function resolveCachedShelfUserId(): Promise<string | null> {
   try {
     const shell = await readCache<{ user?: { id?: string } | null }>('shell')
-    const shellId = shell.find((entry) => entry?.user?.id)?.user?.id
+    const shellId = shell.find((entry) => entry.user?.id)?.user?.id
     if (shellId) return shellId
   } catch {
     /* ignore */
   }
   try {
     const rows = await readCache<{ name?: string; userId?: string }>('vault:session-user')
-    const match = rows.find((row) => row?.name === 'session-user' && row.userId) ?? rows[0]
+    const match = rows.find((row) => row.name === 'session-user' && row.userId) ?? rows.at(0)
     return match?.userId ?? null
   } catch {
     return null

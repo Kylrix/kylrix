@@ -185,7 +185,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     void readCache<PasskeyPreferenceCache>(PASSKEY_PREF_CACHE).then((rows) => {
       if (cancelled) return
       const preference =
-        rows.find((row) => row?.name === PASSKEY_PREF_NAME) ?? rows[0] ?? null
+        rows.find((row) => row.name === PASSKEY_PREF_NAME) ?? rows.at(0) ?? null
       if (preference && typeof preference.usePasskeysByDefault === 'boolean') {
         setUsePasskeysByDefaultState(preference.usePasskeysByDefault)
       }
@@ -317,7 +317,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       if (!userId) {
         const cachedUsers = await readCache<CachedVaultUser>(VAULT_USER_CACHE).catch(() => [])
         const cached =
-          cachedUsers.find((row) => row?.name === VAULT_USER_NAME) ?? cachedUsers[0] ?? null
+          cachedUsers.find((row) => row.name === VAULT_USER_NAME) ?? cachedUsers.at(0) ?? null
         if (cached && typeof cached.userId === 'string' && cached.userId) {
           userId = cached.userId
         }

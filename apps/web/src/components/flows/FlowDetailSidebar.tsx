@@ -62,7 +62,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const initialListHit = readCacheSync<Flow>('flows')?.items.find((row) => row.id === id) ?? null
   const initialCached =
     initialDetail ??
-    (initialListHit ? ({ ...initialListHit, steps: [], triggers: [], isOwner: false } as FlowDetail) : null)
+    (initialListHit ? ({ ...initialListHit, steps: [], triggers: [], isOwner: false }) : null)
   const [flow, setFlow] = useState<FlowView | null>(initialCached)
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
@@ -129,7 +129,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       const detailCached = detailEntry?.items.find((row) => row.id === id) ?? null
       const listHit = listEntry?.items.find((row) => row.id === id) ?? null
       const cached =
-        detailCached ?? (listHit ? ({ ...listHit, steps: [], triggers: [], isOwner: false } as FlowView) : null)
+        detailCached ?? (listHit ? ({ ...listHit, steps: [], triggers: [], isOwner: false }) : null)
       if (cached) {
         setFlow(cached)
         setLoading(false)

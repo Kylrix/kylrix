@@ -92,9 +92,10 @@ import type { TelegramStatus } from '../server/telegram'
 import { useVaultSession } from '../components/vault/VaultSession'
 import {
   passkeyDeviceKind,
-  passkeyUseLabels,
-  type PasskeySummary,
+  passkeyUseLabels
+  
 } from '../lib/passkey-webauthn-options'
+import type {PasskeySummary} from '../lib/passkey-webauthn-options';
 import {
   performPasskeyRegistration,
   removeCachedPasskeySeed,
@@ -388,6 +389,7 @@ function SettingsPage() {
     lastRevisionRef.current = loaderData.revision
     const force = revisionChanged && loaderData.revision !== 0
     let cancelled = false
+    const isCancelled = () => cancelled
     const load = async () => {
       if (initialFromServer && !seededServerRef.current) {
         seededServerRef.current = true
@@ -397,9 +399,9 @@ function SettingsPage() {
         return
       }
       const entry = await readCacheEntry<SettingsData>(cacheKey).catch(() => null)
-      if (cancelled) return
+      if (isCancelled()) return
       const cached = entry?.items[0] ?? null
-      const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt!) < LOCAL_FIRST_TTL_MS
+      const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt) < LOCAL_FIRST_TTL_MS
       if (cached) {
         setSettingsData(cached)
         setOffline(false)
@@ -414,28 +416,28 @@ function SettingsPage() {
         listAgentSessions(),
         isCurrentUserAdmin(),
       ])
-      if (cancelled) return
+      if (isCancelled()) return
       const base = cached ?? initialFromServer ?? EMPTY_SETTINGS
       const next: SettingsData = {
         tokens:
-          results[0].status === 'fulfilled' ? (results[0].value as TokenView[]) : base.tokens,
+          results[0].status === 'fulfilled' ? (results[0].value) : base.tokens,
         profile:
           results[1].status === 'fulfilled'
-            ? (results[1].value as ProfileDetails | null)
+            ? (results[1].value)
             : base.profile,
         billing:
           results[2].status === 'fulfilled'
-            ? (results[2].value as SettingsData['billing'])
+            ? (results[2].value)
             : base.billing,
         identities:
           results[3].status === 'fulfilled'
-            ? (results[3].value as SettingsData['identities'])
+            ? (results[3].value)
             : base.identities,
         schedules:
-          results[4].status === 'fulfilled' ? (results[4].value as UpcomingJob[]) : base.schedules,
+          results[4].status === 'fulfilled' ? (results[4].value) : base.schedules,
         agentSessions:
           results[5].status === 'fulfilled'
-            ? (results[5].value as AgentSession[])
+            ? (results[5].value)
             : base.agentSessions,
         isAdmin:
           results[6].status === 'fulfilled' ? Boolean(results[6].value) : base.isAdmin,
@@ -452,7 +454,6 @@ function SettingsPage() {
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, loaderData.revision])
 
   const pick = (key: SettingsTab) => {
@@ -2389,7 +2390,7 @@ function AccountSecurity({ userId }: { userId: string }) {
           void writeCache(sessionsCacheKey, rows).catch(() => undefined)
         }
       } catch {
-        if (!cancelled) setSessions((current) => current ?? [])
+        if (!cancelled) setSessions((previous) => previous ?? [])
       }
     }
     void load()
@@ -2483,7 +2484,7 @@ function AccountSecurity({ userId }: { userId: string }) {
         }
       } catch {
         if (!cancelled) {
-          setPasskeys((current) => current ?? [])
+          setPasskeys((previous) => previous ?? [])
           setPasskeyError('Could not load your passkeys.')
         }
       }
@@ -2871,7 +2872,7 @@ function AccountSecurity({ userId }: { userId: string }) {
             {passkeys.map((row) => {
               const isEditing = editingPasskeyId === row.credentialId
               const labels = passkeyUseLabels(row)
-              const busy = passkeyBusy !== null
+              const rowBusy = passkeyBusy !== null
               const rowRenameBusy = passkeyBusy === `rename:${row.credentialId}`
               return (
                 <li
@@ -2899,7 +2900,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                           />
                           <button
                             type="submit"
-                            disabled={busy || !editingPasskeyName.trim()}
+                            disabled={rowBusy || !editingPasskeyName.trim()}
                             className="rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
                           >
                             Save
@@ -2907,7 +2908,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                           <button
                             type="button"
                             onClick={cancelRenamePasskey}
-                            disabled={busy}
+                            disabled={rowBusy}
                             className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
                           >
                             Cancel
@@ -2938,7 +2939,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => startRenamePasskey(row)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
                         >
                           Rename
@@ -2946,7 +2947,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => requestDeletePasskey(row)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
                         >
                           Remove
@@ -2960,7 +2961,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                       <input
                         type="checkbox"
                         checked={row.authPasskey}
-                        disabled={busy}
+                        disabled={rowBusy}
                         onChange={(event) => {
                           if (event.target.checked) {
                             void submitLoginChange(row, true)
@@ -2988,7 +2989,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => setConfirmDisableLoginId(null)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
                         >
                           Keep sign in
@@ -2996,7 +2997,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => void submitLoginChange(row, false)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                         >
                           {passkeyBusy === `login:${row.credentialId}` ? 'Disabling…' : 'Disable sign in'}
@@ -3016,7 +3017,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
                         >
                           Cancel
@@ -3024,7 +3025,7 @@ function AccountSecurity({ userId }: { userId: string }) {
                         <button
                           type="button"
                           onClick={() => void submitDeletePasskey(row)}
-                          disabled={busy}
+                          disabled={rowBusy}
                           className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                         >
                           {passkeyBusy === `delete:${row.credentialId}`

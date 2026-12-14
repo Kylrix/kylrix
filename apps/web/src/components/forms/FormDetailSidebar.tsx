@@ -83,7 +83,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
   const initialCached =
-    initialDetail ?? (initialListHit ? ({ ...initialListHit, fields: [] } as FormDetail) : null)
+    initialDetail ?? (initialListHit ? ({ ...initialListHit, fields: [] }) : null)
   const initialResponses = readCacheSync<FormResponse>(`form-responses:${id}`)?.items ?? []
   const [form, setForm] = useState<FormView | null>(initialCached)
   const [responses, setResponses] = useState<FormResponse[]>(initialResponses)
@@ -142,7 +142,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (isCancelled()) return
       const detailCached = detailEntry?.items.find((row) => row.id === id) ?? null
       const listHit = listEntry?.items.find((row) => row.id === id) ?? null
-      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] } as FormView) : null)
+      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] }) : null)
       if (cached) {
         setForm(cached)
         setLoading(false)

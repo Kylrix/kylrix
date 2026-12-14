@@ -338,6 +338,18 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
   cookies/trusted origins break.
 - The repo fork sync stays off now that Vercel is retired; pushing the fork
   triggers Vercel builds.
+- **Gated auto-deploy from `run`:** `.github/workflows/deploy-cloudflare.yml`
+  deploys on pushes to `run` only when repository variable
+  `SUCCESSFUL_BUILD == 'true'`. It re-runs `pnpm install --frozen-lockfile`,
+  `pnpm lint`, and `pnpm build` before `cf deploy`, then deletes its temporary
+  secrets file. Only set `SUCCESSFUL_BUILD=true` after the user explicitly asks
+  for verification and both lint and build pass with zero errors. Agents must
+  not run build (or flip this flag) unless explicitly asked; turn it off if
+  checks fail or code changes. Required GitHub secrets:
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and
+  `CLOUDFLARE_WORKER_SECRETS` (JSON object; workflow forces the four origin keys
+  to `https://app.kylrix.workers.dev`). Deployed URL:
+  `https://app.kylrix.workers.dev`.
 
 ## Shell parity (topbar, panels, drawers, bottom bar, settings)
 

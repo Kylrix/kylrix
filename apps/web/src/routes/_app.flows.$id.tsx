@@ -209,7 +209,7 @@ function FlowDetailPage() {
     (() => {
       const hit = readCacheSync<Flow>('flows')?.items.find((row) => row.id === id)
       return hit
-        ? ({ ...hit, steps: [], triggers: [], isOwner: false } as FlowDetail)
+        ? ({ ...hit, steps: [], triggers: [], isOwner: false })
         : null
     })()
   const initialFlow = loaderFlow ?? initialCached
@@ -247,9 +247,10 @@ function FlowDetailPage() {
   useEffect(() => {
     if (!localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const detail = await readCacheEntry<FlowDetail>(`flow:${id}`).catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const cached = detail?.items.find((row) => row.id === id) ?? null
       if (cached) {
         setCachedFlow(cached)
@@ -257,9 +258,9 @@ function FlowDetailPage() {
         return
       }
       const list = await readCacheEntry<Flow>('flows').catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const hit = list?.items.find((row) => row.id === id)
-      setCachedFlow(hit ? ({ ...hit, steps: [], triggers: [], isOwner: false } as FlowDetail) : null)
+      setCachedFlow(hit ? ({ ...hit, steps: [], triggers: [], isOwner: false }) : null)
     })()
     return () => {
       state.cancelled = true
@@ -269,16 +270,17 @@ function FlowDetailPage() {
   useEffect(() => {
     if (!signedIn || localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const detail = await readCacheEntry<FlowDetail>(`flow:${id}`).catch(() => null)
       const list = await readCacheEntry<Flow>('flows').catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const detailCached = detail?.items.find((row) => row.id === id) ?? null
       const listHit = list?.items.find((row) => row.id === id) ?? null
       const cached =
         detailCached ??
         (listHit
-          ? ({ ...listHit, steps: [], triggers: [], isOwner: false } as FlowDetail)
+          ? ({ ...listHit, steps: [], triggers: [], isOwner: false })
           : null)
       if (detailCached) {
         setHasDetail(true)
@@ -296,7 +298,7 @@ function FlowDetailPage() {
         let target = cached
         if (!fresh || !detailCached) {
           const remote = await getFlow({ data: { id } }).catch(() => null)
-          if (state.cancelled) return
+          if (isCancelled()) return
           if (remote) {
             target = remote
             setFlow(remote)
@@ -313,12 +315,12 @@ function FlowDetailPage() {
           getFlowActivation({ data: { id } }).catch(() => undefined),
           target ? listFlowRuns({ data: { id } }).catch(() => null) : Promise.resolve(null),
         ])
-        if (state.cancelled) return
+        if (isCancelled()) return
         if (nextActivation !== undefined) setActivation(nextActivation)
         if (nextRuns) setRuns(nextRuns)
         setOffline(false)
       } catch {
-        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
         }
       }

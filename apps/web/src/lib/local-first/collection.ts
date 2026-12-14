@@ -146,6 +146,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     const current = optionsRef.current
     if (!enabled || !current.fetchRemote) return
     let cancelled = false
+    const isCancelled = () => cancelled
     const run = async () => {
       const scoped = await readCacheEntry<T>(cacheName).catch(() => null)
       let entry = scoped
@@ -153,7 +154,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
         if (fallback && fallback.items.length > 0) entry = fallback
       }
-      if (cancelled) return
+      if (isCancelled()) return
       const seededFresh =
         initialFromServer &&
         seededKeyRef.current === cacheName &&
@@ -167,7 +168,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       }
       try {
         const remote = await current.fetchRemote!()
-        if (cancelled) return
+        if (isCancelled()) return
         const existing = entry?.items ?? rowsRef.current
         const keepExisting = remote.length === 0 && (existing.length > 0 || rowsRef.current.length > 0)
         if (!keepExisting) {
@@ -179,7 +180,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         setLoaded(true)
         optionsRef.current.onFetched?.(remote)
       } catch (caught) {
-        if (cancelled) return
+        if (isCancelled()) return
         const fallbackEntry = entry ?? (await readCacheEntry<T>(cacheName).catch(() => null))
         if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
         setOffline(true)
@@ -191,7 +192,6 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheName, fallbackName, enabled, revalidateKey, retry.tick, retry.force])
 
   return { rows, setRows, offline, error, loaded, refresh }

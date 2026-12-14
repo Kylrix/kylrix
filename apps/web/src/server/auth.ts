@@ -276,12 +276,12 @@ function createAuth() {
                 newCounter?: number
               }
               const credentialId =
-                typeof info?.credentialID === 'string' && info.credentialID
+                typeof info.credentialID === 'string' && info.credentialID
                   ? info.credentialID
-                  : typeof clientData?.id === 'string'
+                  : typeof clientData.id === 'string'
                     ? clientData.id
                     : ''
-              const newCounter = Number(info?.newCounter) || 0
+              const newCounter = Number(info.newCounter) || 0
               if (!credentialId) return
               const rows = await db
                 .select({

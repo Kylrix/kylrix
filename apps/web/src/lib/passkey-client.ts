@@ -2,10 +2,11 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import {
   parsePasskeyMeta,
   resolvePasskeyRpId,
-  transportsForPasskeyEntry,
-  type PasskeyKeychainRowLike,
-  type PasskeyTransport,
+  transportsForPasskeyEntry
+  
+  
 } from './passkey-webauthn-options'
+import type {PasskeyKeychainRowLike, PasskeyTransport} from './passkey-webauthn-options';
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
@@ -60,7 +61,7 @@ export async function getCachedPasskeySeed(
 ): Promise<string | null> {
   if (!userId || !credentialId) return null
   const items = await readCache<CachedPasskeySeed>(seedCacheKey(userId))
-  const hit = items.find((item) => item?.name === credentialId)
+  const hit = items.find((item) => item.name === credentialId)
   return typeof hit?.seed === 'string' && hit.seed.trim() ? hit.seed : null
 }
 
@@ -72,7 +73,7 @@ export async function cachePasskeySeed(
   if (!userId || !credentialId || !seedBase64) return
   const key = seedCacheKey(userId)
   const items = await readCache<CachedPasskeySeed>(key)
-  const next = items.filter((item) => item?.name !== credentialId)
+  const next = items.filter((item) => item.name !== credentialId)
   next.push({ name: credentialId, seed: seedBase64, updatedAt: new Date().toISOString() })
   await writeCache(key, next)
 }
@@ -84,7 +85,7 @@ export async function removeCachedPasskeySeed(
   if (!userId || !credentialId) return
   const key = seedCacheKey(userId)
   const items = await readCache<CachedPasskeySeed>(key)
-  const next = items.filter((item) => item?.name !== credentialId)
+  const next = items.filter((item) => item.name !== credentialId)
   if (next.length !== items.length) await writeCache(key, next)
 }
 
@@ -243,19 +244,19 @@ export async function unlockMekWithPasskey(input: {
     const error = caught as { name?: string; message?: string }
     if (
       input.signal?.aborted ||
-      error?.name === 'AbortError' ||
-      error?.name === 'NotAllowedError'
+      error.name === 'AbortError' ||
+      error.name === 'NotAllowedError'
     ) {
       return { ok: false, reason: 'cancelled' }
     }
     return {
       ok: false,
       reason: 'failed',
-      error: error?.message || 'Passkey verification failed',
+      error: error.message || 'Passkey verification failed',
     }
   }
 
-  const responseId = typeof authResp?.id === 'string' ? authResp.id : ''
+  const responseId = typeof authResp.id === 'string' ? authResp.id : ''
   const matchingEntry = resolvedEntries.find((entry) => entry.credentialId === responseId)
   if (!matchingEntry) {
     return { ok: false, reason: 'failed', error: 'Authenticated with an unregistered passkey.' }

@@ -12,9 +12,10 @@ import { db } from './db/client'
 import { keychain, passkey, user, verification } from './db/schema'
 import {
   parsePasskeyMeta,
-  resolvePasskeyRpId,
-  type PasskeySummary,
+  resolvePasskeyRpId
+  
 } from '../lib/passkey-webauthn-options'
+import type {PasskeySummary} from '../lib/passkey-webauthn-options';
 
 type KeychainRow = typeof keychain.$inferSelect
 type BetterAuthPasskeyRow = typeof passkey.$inferSelect
@@ -346,8 +347,8 @@ export const listPasskeys = createServerFn({ method: 'GET' }).handler(
         rpId: null,
         prf: false,
         counter: Number(row.counter) || 0,
-        deviceType: row.deviceType ?? null,
-        backedUp: row.backedUp ?? null,
+        deviceType: row.deviceType,
+        backedUp: row.backedUp,
         aaguid: row.aaguid ?? null,
         createdAt: isoFromUnknown(row.createdAt),
       })
@@ -375,20 +376,18 @@ export type RegisterPasskeyInput = {
 export const registerPasskey = createServerFn({ method: 'POST' })
   .validator((input: RegisterPasskeyInput) => ({
     registrationResponse:
-      input &&
       typeof input.registrationResponse === 'object' &&
-      input.registrationResponse !== null &&
       !Array.isArray(input.registrationResponse)
-        ? (input.registrationResponse as Record<string, unknown>)
+        ? input.registrationResponse
         : null,
     expectedChallenge:
-      typeof input?.expectedChallenge === 'string' ? input.expectedChallenge.trim() : '',
-    hostname: typeof input?.hostname === 'string' ? input.hostname.trim() : '',
-    hostHeader: typeof input?.hostHeader === 'string' ? input.hostHeader.trim() : '',
-    name: typeof input?.name === 'string' ? input.name.trim().slice(0, 80) : '',
-    useForLogin: input?.useForLogin !== false,
-    wrappedKey: typeof input?.wrappedKey === 'string' ? input.wrappedKey.trim() : '',
-    prf: input?.prf === true,
+      typeof input.expectedChallenge === 'string' ? input.expectedChallenge.trim() : '',
+    hostname: typeof input.hostname === 'string' ? input.hostname.trim() : '',
+    hostHeader: typeof input.hostHeader === 'string' ? input.hostHeader.trim() : '',
+    name: typeof input.name === 'string' ? input.name.trim().slice(0, 80) : '',
+    useForLogin: input.useForLogin !== false,
+    wrappedKey: typeof input.wrappedKey === 'string' ? input.wrappedKey.trim() : '',
+    prf: input.prf === true,
   }))
   .handler(
     async ({
@@ -441,7 +440,7 @@ export const registerPasskey = createServerFn({ method: 'POST' })
         )
       }
 
-      if (!verificationResult.verified || !verificationResult.registrationInfo) {
+      if (!verificationResult.verified) {
         throw new Error('Passkey registration could not be verified.')
       }
 
@@ -602,12 +601,12 @@ export type UpdatePasskeyInput = {
 
 export const updatePasskey = createServerFn({ method: 'POST' })
   .validator((input: UpdatePasskeyInput) => ({
-    credentialId: typeof input?.credentialId === 'string' ? input.credentialId.trim() : '',
+    credentialId: typeof input.credentialId === 'string' ? input.credentialId.trim() : '',
     name:
-      typeof input?.name === 'string' && input.name.trim()
+      typeof input.name === 'string' && input.name.trim()
         ? input.name.trim().slice(0, 80)
         : undefined,
-    authPasskey: typeof input?.authPasskey === 'boolean' ? input.authPasskey : undefined,
+    authPasskey: typeof input.authPasskey === 'boolean' ? input.authPasskey : undefined,
   }))
   .handler(async ({ data }): Promise<{ success: true }> => {
     const userId = await currentUserId()
@@ -761,8 +760,8 @@ export type DeletePasskeyInput = {
 
 export const deletePasskey = createServerFn({ method: 'POST' })
   .validator((input: DeletePasskeyInput) => ({
-    credentialId: typeof input?.credentialId === 'string' ? input.credentialId.trim() : '',
-    keychainId: typeof input?.keychainId === 'string' ? input.keychainId.trim() : '',
+    credentialId: typeof input.credentialId === 'string' ? input.credentialId.trim() : '',
+    keychainId: typeof input.keychainId === 'string' ? input.keychainId.trim() : '',
   }))
   .handler(async ({ data }): Promise<{ success: true }> => {
     const userId = await currentUserId()
@@ -978,16 +977,14 @@ export type VerifyPasskeyLoginInput = {
 export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
   .validator((input: VerifyPasskeyLoginInput) => ({
     authResp:
-      input &&
       typeof input.authResp === 'object' &&
-      input.authResp !== null &&
       !Array.isArray(input.authResp)
-        ? (input.authResp as Record<string, unknown>)
+        ? input.authResp
         : null,
     challengeToken:
-      typeof input?.challengeToken === 'string' ? input.challengeToken.trim() : '',
-    hostname: typeof input?.hostname === 'string' ? input.hostname.trim() : '',
-    hostHeader: typeof input?.hostHeader === 'string' ? input.hostHeader.trim() : '',
+      typeof input.challengeToken === 'string' ? input.challengeToken.trim() : '',
+    hostname: typeof input.hostname === 'string' ? input.hostname.trim() : '',
+    hostHeader: typeof input.hostHeader === 'string' ? input.hostHeader.trim() : '',
   }))
   .handler(
     async ({
@@ -1033,7 +1030,7 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
             .from(passkey)
             .where(eq(passkey.credentialID, authRespId))
             .limit(1)
-          baOnlyRow = baMatches[0] ?? null
+          baOnlyRow = baMatches.at(0) ?? null
           if (!baOnlyRow) return { success: false, error: 'Credential not found.' }
         }
 

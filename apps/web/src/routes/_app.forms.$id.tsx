@@ -103,7 +103,7 @@ function FormDetailPage() {
     initialDetailEntry ??
     (() => {
       const hit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id)
-      return hit ? ({ ...hit, fields: [] } as FormDetail) : null
+      return hit ? ({ ...hit, fields: [] }) : null
     })()
   const initialForm = loaderForm ?? initialDetail
   const [form, setForm] = useState<FormDetail | null>(initialForm)
@@ -143,9 +143,10 @@ function FormDetailPage() {
   useEffect(() => {
     if (!localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const detail = await readCacheEntry<FormDetail>(`form:${id}`).catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const cached = detail?.items.find((row) => row.id === id) ?? null
       if (cached) {
         setCachedDetail(cached)
@@ -153,9 +154,9 @@ function FormDetailPage() {
         return
       }
       const list = await readCacheEntry<Form>('forms').catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const hit = list?.items.find((row) => row.id === id)
-      setCachedDetail(hit ? ({ ...hit, fields: [] } as FormDetail) : null)
+      setCachedDetail(hit ? ({ ...hit, fields: [] }) : null)
     })()
     return () => {
       state.cancelled = true
@@ -165,13 +166,14 @@ function FormDetailPage() {
   useEffect(() => {
     if (!signedIn || localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const detail = await readCacheEntry<FormDetail>(`form:${id}`).catch(() => null)
       const list = await readCacheEntry<Form>('forms').catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const detailCached = detail?.items.find((row) => row.id === id) ?? null
       const listHit = list?.items.find((row) => row.id === id) ?? null
-      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] } as FormDetail) : null)
+      const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] }) : null)
       if (detailCached) {
         setHasDetail(true)
         if (!hasDetail) setForm(detailCached)
@@ -190,10 +192,10 @@ function FormDetailPage() {
       }
       try {
         const remote = await getFormDetail({ data: { id } }).catch(() => null)
-        if (state.cancelled) return
+        if (isCancelled()) return
         if (remote) {
           const nextResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
-          if (state.cancelled) return
+          if (isCancelled()) return
           setForm(remote)
           setResponses(nextResponses)
           setHasDetail(true)
@@ -206,7 +208,7 @@ function FormDetailPage() {
         }
         setOffline(false)
       } catch {
-        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
         }
       }

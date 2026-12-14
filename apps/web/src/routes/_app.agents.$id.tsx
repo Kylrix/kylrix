@@ -481,6 +481,7 @@ function AgentSessionPage() {
   useEffect(() => {
     if (!signedIn || localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const [sessionEntry, messagesEntry, handoffEntry] = await Promise.all([
         readCacheEntry<AgentSession>(`agent:session:${sessionId}`).catch(() => null),
@@ -489,7 +490,7 @@ function AgentSessionPage() {
           () => null,
         ),
       ])
-      if (state.cancelled) return
+      if (isCancelled()) return
       const cachedSession = sessionEntry?.items.find((row) => row.id === sessionId) ?? null
       if (cachedSession && !session) setSession(cachedSession)
       if (messagesEntry?.items.length && messages.length === 0) setMessages(messagesEntry.items)
@@ -510,7 +511,7 @@ function AgentSessionPage() {
           getAgentSession({ data: { id: sessionId } }).catch(() => null),
           getAgentSessionHandoff({ data: { id: sessionId } }).catch(() => undefined),
         ])
-        if (state.cancelled) return
+        if (isCancelled()) return
         if (remoteSession) {
           setSession(remoteSession)
           void writeCache(`agent:session:${sessionId}`, [remoteSession]).catch(() => undefined)
@@ -528,14 +529,14 @@ function AgentSessionPage() {
           setOffline(false)
           return
         }
-        if (!cachedSession && !localMode && remoteMessages) {
+        if (!cachedSession && remoteMessages) {
           const shared = await getPublicAgentSession({ data: { id: sessionId } }).catch(() => null)
-          if (!state.cancelled && shared) {
+          if (!isCancelled() && shared) {
             await navigate({ to: '/agents/session/$id', params: { id: sessionId }, replace: true })
           }
         }
       } catch {
-        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
         }
       }
@@ -557,7 +558,7 @@ function AgentSessionPage() {
           await deleteAgentSession({ data: { id: sessionId } })
           await deleteLocalAgentSession(sessionId)
           setPendingSession(null)
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
           return
         }
         if (pendingSession?.pendingAction === 'create') {
@@ -600,7 +601,7 @@ function AgentSessionPage() {
           await deleteLocalAgentCheckpoint(checkpoint.id)
           setPendingCheckpoints((rows) => rows.filter((row) => row.id !== checkpoint.id))
         }
-        setRevalidateTick((tick) => tick + 1)
+        setRevalidateTick((nextTick) => nextTick + 1)
       } catch {
         // Keep the queued change for the next reconnect.
       } finally {
@@ -649,7 +650,7 @@ function AgentSessionPage() {
         const next = `${latest.length}:${latest[latest.length - 1]?.id ?? ''}`
         if (next !== signatureRef.current) {
           signatureRef.current = next
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
         }
       } catch {
         // keep polling; the next tick retries
@@ -684,7 +685,7 @@ function AgentSessionPage() {
         try {
           await updateAgentSession({ data: { id: sessionId, title: next } })
           setSession((previous) => (previous ? { ...previous, title: next } : previous))
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
           return
         } catch {
           // queue below
@@ -706,7 +707,7 @@ function AgentSessionPage() {
           setSession((previous) =>
             previous ? { ...previous, isPinned: !previous.isPinned } : previous,
           )
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
           return
         } catch {
           // queue below
@@ -730,7 +731,7 @@ function AgentSessionPage() {
           setSession((previous) =>
             previous ? { ...previous, isPublic: !previous.isPublic } : previous,
           )
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
           return
         } catch {
           // queue below
@@ -758,7 +759,7 @@ function AgentSessionPage() {
           .writeText(`${window.location.origin}/agents/chat/${sessionId}__${message.id}`)
           .catch(() => {})
       }
-      setRevalidateTick((tick) => tick + 1)
+      setRevalidateTick((nextTick) => nextTick + 1)
     } catch {
       // Leave the message shared state unchanged.
     } finally {
@@ -773,7 +774,7 @@ function AgentSessionPage() {
       try {
         if (localMode) throw new Error('offline')
         await deleteAgentSession({ data: { id: sessionId } })
-        setRevalidateTick((tick) => tick + 1)
+        setRevalidateTick((nextTick) => nextTick + 1)
       } catch {
         if (current) {
           const tombstone = buildPendingAgentDelete(current)
@@ -793,7 +794,7 @@ function AgentSessionPage() {
         await addAgentCheckpoint({
           data: { id: sessionId, summary: input.summary, next: input.next, kind: input.kind },
         })
-        setRevalidateTick((tick) => tick + 1)
+        setRevalidateTick((nextTick) => nextTick + 1)
         return
       } catch {
         // queue below
@@ -813,7 +814,7 @@ function AgentSessionPage() {
         try {
           await postAgentMessage({ data: { sessionId, content } })
           setDraft('')
-          setRevalidateTick((tick) => tick + 1)
+          setRevalidateTick((nextTick) => nextTick + 1)
           return
         } catch {
           // queue below

@@ -112,9 +112,10 @@ function GoalDetailPage() {
   useEffect(() => {
     if (!signedIn || localMode) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const entry = await readCacheEntry<Goal>('goals').catch(() => null)
-      if (state.cancelled) return
+      if (isCancelled()) return
       const cached = entry?.items.find((row) => row.id === id) ?? null
       if (cached && !goal) setGoal(cached)
       const savedAt = entry?.savedAt ? Date.parse(entry.savedAt) : 0
@@ -129,7 +130,7 @@ function GoalDetailPage() {
       }
       try {
         const remote = await getGoal({ data: { id } })
-        if (state.cancelled || !remote) return
+        if (isCancelled() || !remote) return
         setGoal(remote)
         setOffline(false)
         const rows = entry?.items ?? []
@@ -138,7 +139,7 @@ function GoalDetailPage() {
           : [remote, ...rows]
         void writeCache('goals', nextRows).catch(() => undefined)
       } catch {
-        if (!state.cancelled && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
         }
       }

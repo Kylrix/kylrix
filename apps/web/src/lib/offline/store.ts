@@ -133,7 +133,7 @@ export function readCacheSync<T>(name: string): CacheEntry<T> | null {
 
 function rememberCacheEntry<T>(entry: CacheEntry<T>): void {
   if (typeof window === 'undefined') return
-  memoryCache.set(entry.name, entry as CacheEntry<unknown>)
+  memoryCache.set(entry.name, entry)
 }
 
 function fingerprint(items: unknown[]): string {
@@ -162,7 +162,7 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
     const changed = !previous || fingerprint(previous.items) !== fingerprint(items)
     rememberCacheEntry({
       name,
-      items: changed ? items : previous!.items,
+      items: changed ? items : previous.items,
       savedAt: new Date().toISOString(),
     })
     if (changed) notifyChange('cache', name)
@@ -216,7 +216,7 @@ export async function listCacheKeys(prefix: string): Promise<string[]> {
     const tx = db.transaction('cache', 'readonly')
     const request = tx.objectStore('cache').getAllKeys()
     request.onsuccess = () => {
-      const keys = (request.result as IDBValidKey[])
+      const keys = (request.result)
         .filter((key): key is string => typeof key === 'string' && key.startsWith(prefix))
       resolve(keys)
     }

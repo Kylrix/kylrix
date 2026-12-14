@@ -81,11 +81,11 @@ export async function readShellCache(): Promise<ShellState | null> {
       readCache<ShellSnapshot>('shell'),
       readCache<Notification>('notifications'),
     ])
-    const snapshot = cached[0]
+    const snapshot = cached.at(0)
     if (!snapshot) return null
     return {
       user: snapshot.user ?? null,
-      workspaces: snapshot.workspaces ?? [],
+      workspaces: snapshot.workspaces,
       notifications: cachedNotifications,
     }
   } catch {
