@@ -11,8 +11,10 @@ const DOC_MAP: Record<string, string> = {
 export const Route = createFileRoute('/docs/$')({
   beforeLoad: ({ params }) => {
     const first = params._splat?.split('/').filter(Boolean)[0]
+    // A splat also matches the bare `/docs` URL; let the parent page render.
+    if (!first) return
     throw redirect({
-      href: (first && DOC_MAP[first]) || 'https://github.com/Kylrix/kylrix/tree/master/docs',
+      href: DOC_MAP[first] || 'https://github.com/Kylrix/kylrix/tree/master/docs',
     })
   },
 })
