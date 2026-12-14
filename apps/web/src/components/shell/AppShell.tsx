@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useRouter } from '@tanstack/react-router'
+import { Link, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import {
   Bell,
   Bot,
   CalendarDays,
-  CloudOff,
   FileSpreadsheet,
   FileText,
   GitBranch,
   Heart,
   Lock,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  RefreshCw,
   Search,
   Settings,
   Tag,
@@ -66,6 +63,15 @@ const MOBILE_TABS: { to: string; label: string; icon: typeof FileText }[] = [
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/vault', label: 'Vault', icon: Lock },
 ]
+
+function topbarLabel(pathname: string): string {
+  if (pathname.startsWith('/flows')) return 'FLOW'
+  if (pathname.startsWith('/vault') || pathname.startsWith('/totp')) return 'VAULT'
+  if (pathname.startsWith('/workspaces')) return 'PROJECTS'
+  if (pathname.startsWith('/agents')) return 'CONNECT'
+  if (pathname.startsWith('/ideas')) return 'IDEA'
+  return 'KYLRIX'
+}
 
 type PanelKey = 'search' | 'notifications' | 'profile' | 'workspaces' | 'create' | null
 
@@ -226,6 +232,7 @@ export function AppShell({
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const pathname = useLocation({ select: (location) => location.pathname })
 
   const unreadCount = notifications.filter((item) => !item.isRead).length
 
@@ -291,47 +298,33 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="fixed inset-x-0 top-0 z-40 flex h-[88px] w-full items-center rounded-b-[28px] border-b-2 border-[var(--ob-border)] bg-[var(--ob-panel)] shadow-[0_16px_42px_rgba(0,0,0,0.35)]">
-        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-3 md:px-8">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              aria-label="Open menu"
-              onClick={() => setMobileOpen(true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] lg:hidden"
-            >
-              <Menu size={17} />
-            </button>
-
+      <header className="fixed inset-x-0 top-0 z-40 h-[88px] w-full rounded-b-[28px] border-b-2 border-white/25 bg-black shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
+        <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
+          <div className="flex justify-start">
             <button
               type="button"
               aria-label="Kylrix"
               onClick={onLogoClick}
-              className="inline-flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-90"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
             >
               <LogoMark size={32} />
-              <span className="hidden text-[21px] font-black leading-none tracking-[-0.04em] text-[var(--ob-text-strong)] sm:block">
-                KYLRIX
+              <span className="hidden text-[21px] font-black leading-none tracking-[-0.04em] text-white sm:block">
+                {topbarLabel(pathname)}
               </span>
             </button>
           </div>
 
-          <div className="flex min-w-0 items-center justify-center gap-1.5 px-1 sm:px-4">
+          <div className="flex min-w-0 items-center justify-center gap-1">
             {user ? (
               <>
                 <button
                   type="button"
                   onClick={() => openPanel('search')}
                   aria-label="Search"
-                  className="inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-colors hover:border-[var(--ob-primary)]/40 hover:bg-[var(--ob-hover)] md:w-[280px]"
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/10 bg-[#161412] text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-all duration-200 hover:border-[#6366F1]/40 hover:bg-[#1C1917] hover:shadow-[0_0_20px_rgba(99,102,241,0.15)] md:w-[160px]"
                 >
-                  <Search size={17} strokeWidth={2.5} className="shrink-0" />
-                  <span className="hidden flex-1 text-left text-sm font-semibold md:inline">
-                    Search
-                  </span>
-                  <kbd className="hidden rounded-md border border-[var(--ob-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] lg:inline">
-                    ⌘K
-                  </kbd>
+                  <Search size={18} strokeWidth={2.5} className="shrink-0" />
+                  <span className="hidden text-[0.8rem] font-bold md:inline">Search</span>
                 </button>
                 <button
                   type="button"
@@ -340,65 +333,55 @@ export function AppShell({
                     unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
                   }
                   aria-haspopup="dialog"
-                  className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[#161412] text-white transition-colors hover:border-white/[0.18] hover:bg-[#1C1917]"
                 >
-                  <Bell size={17} />
+                  <Bell size={18} strokeWidth={2.2} />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ob-primary)] px-1 text-[9px] font-bold text-[var(--ob-on-primary)]">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
+                    <span className="absolute right-2 top-2 h-[7px] w-[7px] rounded-full border-[1.5px] border-black bg-[#6366F1]" />
                   )}
                 </button>
               </>
             ) : (
-              <span />
+              <span className="h-11" />
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-1.5">
-            {!online && (
-              <span
-                className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] sm:inline-flex"
-                title="You are offline. Changes stay on this device and sync when you reconnect."
-              >
-                <CloudOff size={12} />
-                Offline
-              </span>
-            )}
-            {user ? (
-              <>
-                <Link
-                  to="/agents"
-                  aria-label="Agent sessions"
-                  title="Agent sessions"
-                  className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] sm:flex"
-                >
-                  <Bot size={16} />
-                </Link>
+          <div className="flex justify-end">
+            <div className="flex shrink-0 items-center gap-1.5">
+              {user ? (
+                <>
+                  <Link
+                    to="/agents"
+                    aria-label="Workspace Copilot"
+                    title="Workspace Copilot"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-[#6366F1] shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
+                  >
+                    <Bot size={18} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openPanel('profile')}
+                    aria-label="Account"
+                    aria-haspopup="dialog"
+                    className="flex h-[38px] w-[38px] items-center justify-center overflow-hidden rounded-full border border-white/10 bg-[#161412] text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
+                  >
+                    {user.image ? (
+                      <img src={user.image} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      (user.name || user.email).trim().charAt(0).toUpperCase()
+                    )}
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => openPanel('profile')}
-                  aria-label="Account"
-                  aria-haspopup="dialog"
-                  className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+                  onClick={openLogin}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
                 >
-                  {user.image ? (
-                    <img src={user.image} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    (user.name || user.email).trim().charAt(0).toUpperCase()
-                  )}
+                  Sync
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={openLogin}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-              >
-                <RefreshCw size={15} />
-                Sync
-              </button>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </header>

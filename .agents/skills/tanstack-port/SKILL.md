@@ -396,3 +396,22 @@ is the source of truth; the legacy `wrangler.jsonc` only mirrors the worker name
 - **The WebCrypto demo is client-only by construction.** It derives AES-GCM
   keys inside a click handler; there is no SSR guard needed and lint rejects
   `typeof window` / `crypto?.subtle` checks as unnecessary.
+
+## Topbar parity with ConnectTopbar
+
+- **Structure mirrors the Next AppBar:** black surface, `border-b-2` white/25,
+  28px bottom radius, 88px height, and a `1fr auto 1fr` desktop grid
+  (`auto 1fr auto` on mobile) inside `max-w-[1440px]`.
+- **No hamburger.** The logo is the menu trigger: guest → login drawer;
+  `lg+` → toggle sidebar; below `lg` → open the nav drawer. This matches the
+  Next behavior of using the logo as the menu control.
+- **Logo label is route-aware:** `/flows` → FLOW, `/vault|/totp` → VAULT,
+  `/workspaces` → PROJECTS, `/agents` → CONNECT, `/ideas` → IDEA, else KYLRIX.
+  The label is hidden below `sm`, exactly like the reference full logo.
+- **Center cluster:** 44px round search island (160px wide on `md+`, icon-only
+  below) and a separate 44px bell. Unread state is a 7px indigo dot with a
+  black ring, not a numeric badge. Guests get an 11-height spacer.
+- **Right cluster:** 44px circular Workspace Copilot button (indigo border and
+  glow) plus a 38px circular avatar. Guests see the icon-less indigo `Sync`
+  button. The offline pill that used to live here was removed to match Next;
+  offline state still drives panel behavior.
