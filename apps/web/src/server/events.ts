@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { events, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { syncEventReminder } from './reminders'
 
 export type EventItem = {
   id: string
@@ -201,6 +202,8 @@ export const createEvent = createServerFn({ method: 'POST' })
       }
     }
 
+    await syncEventReminder(userId, id)
+
     return {
       id,
       title: data.title,
@@ -237,6 +240,8 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       .update(events)
       .set({ isDeleted: true, updatedAt: new Date().toISOString() })
       .where(eq(events.id, data.id))
+
+    await syncEventReminder(userId, data.id)
 
     return { id: data.id }
   })
@@ -355,6 +360,8 @@ export const updateEvent = createServerFn({ method: 'POST' })
       .update(events)
       .set(patch)
       .where(eq(events.id, data.id))
+
+    await syncEventReminder(userId, data.id)
 
     return { id: data.id }
   })

@@ -48,7 +48,7 @@ import { sendChatMessageCore } from './chats'
 import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
 import { parseFields } from './forms'
 import { createTokenForUser, PAT_SCOPES } from './pats'
-import { syncGoalReminder } from './reminders'
+import { syncEventReminder, syncGoalReminder } from './reminders'
 import { dispatchServerFlowEvent } from './flow-runtime'
 import { canManageWorkspace, canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import {
@@ -1423,6 +1423,7 @@ export async function apiCreateEvent(
       createdAt: now,
     })
   }
+  await syncEventReminder(userId, id)
   emitFlowWrite(
     surface,
     userId,
@@ -1500,6 +1501,7 @@ export async function apiUpdateEvent(
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
+  await syncEventReminder(userId, existing.id)
   const updated = await apiGetEvent(userId, existing.id)
   emitFlowWrite(surface, userId, 'event', 'updated', existing.id, updated, existing.workspaceId)
   return updated
@@ -1515,6 +1517,7 @@ export async function apiDeleteEvent(
     .update(events)
     .set({ isTrash: true, isDeleted: true, updatedAt: new Date().toISOString() })
     .where(eq(events.id, existing.id))
+  await syncEventReminder(userId, existing.id)
   emitFlowWrite(
     surface,
     userId,

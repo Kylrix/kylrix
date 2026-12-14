@@ -218,6 +218,9 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   due ms, title and run-at live in `goals.metadata`
   (`reminderJobId`/`reminderDueMs`/`reminderTitle`/`reminderRunAt`), and
   unchanged deadline+title is a no-op so autosaves never churn jobs.
+- Event start times get the same treatment via `syncEventReminder` (metadata
+  keys identical, cta `/event/<id>`). Cancel when deleted/trashed, status is
+  done/completed/cancelled, or `startTime` has already passed.
 
 ## Schema
 

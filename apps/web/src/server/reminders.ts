@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { db } from './db/client'
-import { goals } from './db/schema'
+import { events, goals } from './db/schema'
 import { cancelScheduledJob, createScheduledJob } from './scheduler'
 
 const REMINDER_LEAD_MS = 10 * 60 * 1000
@@ -111,5 +111,94 @@ export async function syncGoalReminder(userId: string, goalId: string): Promise<
       .where(eq(goals.id, goalId))
   } catch (error) {
     console.warn('[reminders] goal reminder sync skipped:', error)
+  }
+}
+
+const INACTIVE_EVENT_STATUSES = new Set(['done', 'completed', 'cancelled', 'canceled'])
+
+/**
+ * One auto reminder per event at `startTime - 10m`. Deleted, trashed,
+ * finished, and already-started events keep no pending job so overdue
+ * items never hot-loop.
+ */
+export async function syncEventReminder(userId: string, eventId: string): Promise<void> {
+  try {
+    const rows = await db
+      .select({
+        title: events.title,
+        startTime: events.startTime,
+        status: events.status,
+        isTrash: events.isTrash,
+        isDeleted: events.isDeleted,
+        metadata: events.metadata,
+      })
+      .from(events)
+      .where(eq(events.id, eventId))
+      .limit(1)
+    const event = rows.at(0)
+    if (!event) return
+
+    const metadata = parseMetadata(event.metadata)
+    const existingJobId =
+      typeof metadata.reminderJobId === 'string' ? metadata.reminderJobId : null
+    const startMs = Date.parse(event.startTime)
+    const now = Date.now()
+    const active =
+      Number.isFinite(startMs) &&
+      !event.isTrash &&
+      !event.isDeleted &&
+      !INACTIVE_EVENT_STATUSES.has(String(event.status ?? '').toLowerCase()) &&
+      startMs > now
+
+    if (!active) {
+      if (existingJobId) await cancelScheduledJob(userId, existingJobId)
+      if (Object.keys(metadata).length !== Object.keys(withoutReminder(metadata)).length) {
+        await db
+          .update(events)
+          .set({ metadata: JSON.stringify(withoutReminder(metadata)) })
+          .where(eq(events.id, eventId))
+      }
+      return
+    }
+
+    if (
+      existingJobId &&
+      metadata.reminderDueMs === startMs &&
+      metadata.reminderTitle === event.title
+    ) {
+      return
+    }
+    if (existingJobId) await cancelScheduledJob(userId, existingJobId)
+
+    const runAt = Math.max(startMs - REMINDER_LEAD_MS, now + MIN_LEAD_MS)
+    const job = await createScheduledJob({
+      userId,
+      toolId: 'notify.user',
+      params: {
+        title: 'Event starting soon',
+        body: `${event.title} starts ${new Date(startMs).toISOString()}`,
+        type: 'reminder',
+        ctaUrl: `/event/${eventId}`,
+        ctaText: 'Open event',
+      },
+      runAt,
+    })
+
+    await db
+      .update(events)
+      .set({
+        metadata: JSON.stringify({
+          ...withoutReminder(metadata),
+          scheduled: true,
+          reminderJobId: job.id,
+          reminderDueMs: startMs,
+          reminderTitle: event.title,
+          reminderRunAt: runAt,
+          reminderSource: 'auto',
+        }),
+      })
+      .where(eq(events.id, eventId))
+  } catch (error) {
+    console.warn('[reminders] event reminder sync skipped:', error)
   }
 }
