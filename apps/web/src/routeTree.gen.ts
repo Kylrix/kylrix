@@ -13,12 +13,15 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
+import { Route as DotwellKnownAgentDotjsonRouteImport } from './routes/[.]well-known/agent[.]json'
+import { Route as DotwellKnownAiPluginDotjsonRouteImport } from './routes/[.]well-known/ai-plugin[.]json'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
@@ -91,6 +94,8 @@ import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
 import { Route as ApiV1McpMessagesRouteImport } from './routes/api/v1/mcp/messages'
+import { Route as ApiV1OauthTokenRouteImport } from './routes/api/v1/oauth/token'
+import { Route as ApiV1OauthUserinfoRouteImport } from './routes/api/v1/oauth/userinfo'
 import { Route as ApiV1SearchSemanticRouteImport } from './routes/api/v1/search/semantic'
 import { Route as VaultTotpIdSplatRouteImport } from './routes/vault.totp.$id.$'
 
@@ -111,6 +116,11 @@ const DocsRoute = DocsRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PairRoute = PairRouteImport.update({
@@ -143,6 +153,18 @@ const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
   path: '/terms-of-service',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAgentDotjsonRoute =
+  DotwellKnownAgentDotjsonRouteImport.update({
+    id: '/.well-known/agent.json',
+    path: '/.well-known/agent.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownAiPluginDotjsonRoute =
+  DotwellKnownAiPluginDotjsonRouteImport.update({
+    id: '/.well-known/ai-plugin.json',
+    path: '/.well-known/ai-plugin.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
   id: '/.well-known/jwks.json',
   path: '/.well-known/jwks.json',
@@ -506,6 +528,16 @@ const ApiV1McpMessagesRoute = ApiV1McpMessagesRouteImport.update({
   path: '/messages',
   getParentRoute: () => ApiV1McpRoute,
 } as any)
+const ApiV1OauthTokenRoute = ApiV1OauthTokenRouteImport.update({
+  id: '/api/v1/oauth/token',
+  path: '/api/v1/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OauthUserinfoRoute = ApiV1OauthUserinfoRouteImport.update({
+  id: '/api/v1/oauth/userinfo',
+  path: '/api/v1/oauth/userinfo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SearchSemanticRoute = ApiV1SearchSemanticRouteImport.update({
   id: '/api/v1/search/semantic',
   path: '/api/v1/search/semantic',
@@ -521,12 +553,15 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
+  '/mcp': typeof McpRoute
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
+  '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -599,6 +634,8 @@ export interface FileRoutesByFullPath {
   '/vault/': typeof AppVaultIndexRoute
   '/workspaces/': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
@@ -606,12 +643,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
+  '/mcp': typeof McpRoute
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
+  '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -680,6 +720,8 @@ export interface FileRoutesByTo {
   '/vault': typeof AppVaultIndexRoute
   '/workspaces': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
@@ -689,12 +731,15 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
+  '/mcp': typeof McpRoute
   '/pair': typeof PairRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/sign-in': typeof SignInRoute
   '/terms-of-service': typeof TermsOfServiceRoute
+  '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
+  '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -767,6 +812,8 @@ export interface FileRoutesById {
   '/_app/vault/': typeof AppVaultIndexRoute
   '/_app/workspaces/': typeof AppWorkspacesIndexRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
+  '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
+  '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
 }
@@ -776,12 +823,15 @@ export interface FileRouteTypes {
     | '/'
     | '/docs'
     | '/login'
+    | '/mcp'
     | '/pair'
     | '/pricing'
     | '/privacy-policy'
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/agent.json'
+    | '/.well-known/ai-plugin.json'
     | '/.well-known/jwks.json'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -854,6 +904,8 @@ export interface FileRouteTypes {
     | '/vault/'
     | '/workspaces/'
     | '/api/v1/mcp/messages'
+    | '/api/v1/oauth/token'
+    | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   fileRoutesByTo: FileRoutesByTo
@@ -861,12 +913,15 @@ export interface FileRouteTypes {
     | '/'
     | '/docs'
     | '/login'
+    | '/mcp'
     | '/pair'
     | '/pricing'
     | '/privacy-policy'
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/agent.json'
+    | '/.well-known/ai-plugin.json'
     | '/.well-known/jwks.json'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -935,6 +990,8 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspaces'
     | '/api/v1/mcp/messages'
+    | '/api/v1/oauth/token'
+    | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   id:
@@ -943,12 +1000,15 @@ export interface FileRouteTypes {
     | '/_app'
     | '/docs'
     | '/login'
+    | '/mcp'
     | '/pair'
     | '/pricing'
     | '/privacy-policy'
     | '/refund-policy'
     | '/sign-in'
     | '/terms-of-service'
+    | '/.well-known/agent.json'
+    | '/.well-known/ai-plugin.json'
     | '/.well-known/jwks.json'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -1021,6 +1081,8 @@ export interface FileRouteTypes {
     | '/_app/vault/'
     | '/_app/workspaces/'
     | '/api/v1/mcp/messages'
+    | '/api/v1/oauth/token'
+    | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
   fileRoutesById: FileRoutesById
@@ -1030,12 +1092,15 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRouteWithChildren
+  McpRoute: typeof McpRoute
   PairRoute: typeof PairRouteWithChildren
   PricingRoute: typeof PricingRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   RefundPolicyRoute: typeof RefundPolicyRoute
   SignInRoute: typeof SignInRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
+  DotwellKnownAgentDotjsonRoute: typeof DotwellKnownAgentDotjsonRoute
+  DotwellKnownAiPluginDotjsonRoute: typeof DotwellKnownAiPluginDotjsonRoute
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
@@ -1073,6 +1138,8 @@ export interface RootRouteChildren {
   BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
   VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
+  ApiV1OauthTokenRoute: typeof ApiV1OauthTokenRoute
+  ApiV1OauthUserinfoRoute: typeof ApiV1OauthUserinfoRoute
   ApiV1SearchSemanticRoute: typeof ApiV1SearchSemanticRoute
 }
 
@@ -1104,6 +1171,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair': {
@@ -1146,6 +1220,20 @@ declare module '@tanstack/react-router' {
       path: '/terms-of-service'
       fullPath: '/terms-of-service'
       preLoaderRoute: typeof TermsOfServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/agent.json': {
+      id: '/.well-known/agent.json'
+      path: '/.well-known/agent.json'
+      fullPath: '/.well-known/agent.json'
+      preLoaderRoute: typeof DotwellKnownAgentDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/ai-plugin.json': {
+      id: '/.well-known/ai-plugin.json'
+      path: '/.well-known/ai-plugin.json'
+      fullPath: '/.well-known/ai-plugin.json'
+      preLoaderRoute: typeof DotwellKnownAiPluginDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/jwks.json': {
@@ -1652,6 +1740,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1McpMessagesRouteImport
       parentRoute: typeof ApiV1McpRoute
     }
+    '/api/v1/oauth/token': {
+      id: '/api/v1/oauth/token'
+      path: '/api/v1/oauth/token'
+      fullPath: '/api/v1/oauth/token'
+      preLoaderRoute: typeof ApiV1OauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/oauth/userinfo': {
+      id: '/api/v1/oauth/userinfo'
+      path: '/api/v1/oauth/userinfo'
+      fullPath: '/api/v1/oauth/userinfo'
+      preLoaderRoute: typeof ApiV1OauthUserinfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/search/semantic': {
       id: '/api/v1/search/semantic'
       path: '/api/v1/search/semantic'
@@ -1887,12 +1989,15 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRouteWithChildren,
+  McpRoute: McpRoute,
   PairRoute: PairRouteWithChildren,
   PricingRoute: PricingRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   RefundPolicyRoute: RefundPolicyRoute,
   SignInRoute: SignInRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
+  DotwellKnownAgentDotjsonRoute: DotwellKnownAgentDotjsonRoute,
+  DotwellKnownAiPluginDotjsonRoute: DotwellKnownAiPluginDotjsonRoute,
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
@@ -1932,6 +2037,8 @@ const rootRouteChildren: RootRouteChildren = {
   BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
   VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
+  ApiV1OauthTokenRoute: ApiV1OauthTokenRoute,
+  ApiV1OauthUserinfoRoute: ApiV1OauthUserinfoRoute,
   ApiV1SearchSemanticRoute: ApiV1SearchSemanticRoute,
 }
 export const routeTree = rootRouteImport
