@@ -22,6 +22,7 @@ export type EventItem = {
   status: string | null
   reminderEnabled: boolean
   createdAt: string
+  updatedAt: string
 }
 
 const LIST_LIMIT = 300
@@ -69,6 +70,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
         status: events.status,
         metadata: events.metadata,
         createdAt: events.createdAt,
+        updatedAt: events.updatedAt,
       })
       .from(events)
       .where(and(scope, eq(events.isDeleted, false), eq(events.isTrash, false)))
@@ -89,6 +91,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
     }))
   },
 )
@@ -232,6 +235,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       status: null,
       reminderEnabled: true,
       createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
     }
   })
 
@@ -298,6 +302,7 @@ export const getEvent = createServerFn({ method: 'GET' })
         status: events.status,
         metadata: events.metadata,
         createdAt: events.createdAt,
+        updatedAt: events.updatedAt,
       })
       .from(events)
       .where(
@@ -327,6 +332,7 @@ export const getEvent = createServerFn({ method: 'GET' })
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
     }
   })
 

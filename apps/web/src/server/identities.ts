@@ -63,7 +63,7 @@ export const listIdentities = createServerFn({ method: 'GET' }).handler(
       apps: consents.map((row) => ({
         consentId: row.consentId,
         clientId: row.clientId,
-        name: row.name,
+        name: row.name ?? row.clientId,
         uri: row.uri,
         icon: row.icon,
         createdAt: row.createdAt ? row.createdAt.toISOString() : null,

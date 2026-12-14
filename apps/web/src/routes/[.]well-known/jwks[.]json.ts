@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { db } from '../../../server/db/client'
-import { jwks } from '../../../server/db/schema'
+import { db } from '../../server/db/client'
+import { jwks } from '../../server/db/schema'
 
 function formatJwks(keys: { id: string; publicKey: string | null; alg?: string | null }[]) {
   return keys

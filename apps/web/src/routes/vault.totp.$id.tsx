@@ -4,6 +4,8 @@ import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { getPublicTotpSecret } from '../server/vault'
 
+// Legacy share links (/vault/totp/<id>#<key>) still carry the unlock fragment,
+// so they render in place instead of redirecting (a redirect would drop it).
 export const Route = createFileRoute('/vault/totp/$id')({
   head: () => ({ meta: [{ title: 'Shared authenticator · Kylrix' }] }),
   loader: async ({ params }) => {

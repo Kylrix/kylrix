@@ -12,7 +12,8 @@ export const systemHealth = createServerFn({ method: 'GET' }).handler(async () =
 
   let workerEnvKeys = 0
   try {
-    const worker = (await import(/* @vite-ignore */ 'cloudflare:workers')) as {
+    const workersModule = 'cloudflare:workers'
+    const worker = (await import(/* @vite-ignore */ workersModule)) as {
       env?: Record<string, unknown>
     }
     workerEnvKeys = worker.env ? Object.keys(worker.env).length : 0

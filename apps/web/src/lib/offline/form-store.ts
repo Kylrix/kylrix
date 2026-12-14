@@ -1,7 +1,7 @@
 import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
 
-export type LocalForm = Form & {
+export type LocalForm = Omit<Form, 'fields'> & {
   localOnly: true
   fields: string[]
   detailFields?: FormField[]
@@ -90,5 +90,6 @@ export function buildPendingFormDelete(
     ...form,
     localOnly: true,
     pendingDelete: true,
+    fields: [],
   }
 }

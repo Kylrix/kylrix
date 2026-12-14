@@ -13,7 +13,17 @@ type PaymentMethodId = 'CRYPTO' | 'CARD'
 
 export const Route = createFileRoute('/billing/checkout')({
   head: () => ({ meta: [{ title: 'Checkout · Kylrix' }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    planId?: string
+    months?: string
+    method?: string
+    giftRecipientId?: string
+    giftRecipientName?: string
+    giftMessage?: string
+    couponId?: string
+  } => ({
     planId: typeof search.planId === 'string' ? search.planId : undefined,
     months: typeof search.months === 'string' ? search.months : undefined,
     method:

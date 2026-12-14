@@ -77,10 +77,10 @@ export function validateAetEnvelope(envelope: unknown): AetEnvelope {
   const fail = (): never => {
     throw new ZeroKnowledgeError('invalid_envelope', 'Invalid agent key envelope')
   }
-  if (!isRecord(envelope)) fail()
-  const env = envelope as Record<string, unknown>
-  if (env.v !== 1 || env.alg !== 'AES-256-GCM' || env.kdf !== 'HKDF-SHA256') fail()
-  if (typeof env.salt !== 'string' || decodedLength(env.salt) !== 16) fail()
+  if (!isRecord(envelope)) return fail()
+  const env = envelope
+  if (env.v !== 1 || env.alg !== 'AES-256-GCM' || env.kdf !== 'HKDF-SHA256') return fail()
+  if (typeof env.salt !== 'string' || decodedLength(env.salt) !== 16) return fail()
   const resources = env.resources
   if (
     !isRecord(resources) ||
@@ -88,18 +88,18 @@ export function validateAetEnvelope(envelope: unknown): AetEnvelope {
     typeof resources.totp !== 'boolean' ||
     typeof resources.note !== 'boolean'
   ) {
-    fail()
+    return fail()
   }
-  if (typeof env.createdAt !== 'string' || !env.createdAt) fail()
+  if (typeof env.createdAt !== 'string' || !env.createdAt) return fail()
   const deks = env.deks
-  if (!isRecord(deks)) fail()
+  if (!isRecord(deks)) return fail()
   const entries = Object.entries(deks)
-  if (entries.length > AET_MAX_DEK_ENTRIES) fail()
+  if (entries.length > AET_MAX_DEK_ENTRIES) return fail()
   for (const [key, entry] of entries) {
-    if (!AET_RESOURCE_KEY_RE.test(key) || !isRecord(entry)) fail()
-    if (entry.algorithm !== 'AES-256-GCM') fail()
-    if (typeof entry.iv !== 'string' || decodedLength(entry.iv) !== 12) fail()
-    if (typeof entry.wrappedDek !== 'string' || decodedLength(entry.wrappedDek) !== 48) fail()
+    if (!AET_RESOURCE_KEY_RE.test(key) || !isRecord(entry)) return fail()
+    if (entry.algorithm !== 'AES-256-GCM') return fail()
+    if (typeof entry.iv !== 'string' || decodedLength(entry.iv) !== 12) return fail()
+    if (typeof entry.wrappedDek !== 'string' || decodedLength(entry.wrappedDek) !== 48) return fail()
   }
-  return envelope as AetEnvelope
+  return envelope as unknown as AetEnvelope
 }

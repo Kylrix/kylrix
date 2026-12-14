@@ -109,7 +109,7 @@ async function notifyCommentOwner(
                           .where(eq(workflows.id, resourceId))
                           .limit(1)
                       ).at(0)
-    if (!owner) return
+    if (!owner?.userId) return
     await createNotification({
       userId: owner.userId,
       originatorId: actor.id,

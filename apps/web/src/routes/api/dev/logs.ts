@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { devLogStreamer } from '../../server/dev-logs'
-import type { DevLogEntry } from '../../server/dev-logs'
+import { devLogStreamer } from '../../../server/dev-logs'
+import type { DevLogEntry } from '../../../server/dev-logs'
 
 function isDev(): boolean {
   const env =

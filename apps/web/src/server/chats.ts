@@ -315,7 +315,7 @@ export const listChatMessages = createServerFn({ method: 'GET' })
         id: row.id,
         senderId: row.senderId,
         type: row.type,
-        content: row.content,
+        content: row.content ?? '',
         createdAt: row.createdAt,
         mine: row.senderId === userId,
       }))

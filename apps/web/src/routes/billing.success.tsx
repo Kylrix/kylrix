@@ -12,7 +12,7 @@ const MAX_POLLS = 24
 
 export const Route = createFileRoute('/billing/success')({
   head: () => ({ meta: [{ title: 'Subscription · Kylrix' }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { sponsor?: boolean } => ({
     sponsor: search.sponsor === '1',
   }),
   loader: async () => {

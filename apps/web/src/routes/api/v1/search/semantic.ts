@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { scopeOk } from '../../../server/api-v1'
-import type { BearerAuth } from '../../../server/pats'
-import { PAT_SCOPES, verifyBearer } from '../../../server/pats'
-import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
-import { searchSemantic, upsertVectors, generateEmbedding } from '../../../server/vectorize'
+import { scopeOk } from '../../../../server/api-v1'
+import type { BearerAuth } from '../../../../server/pats'
+import { PAT_SCOPES, verifyBearer } from '../../../../server/pats'
+import { verifyOAuthAccessToken } from '../../../../server/oauth-verify'
+import { searchSemantic, upsertVectors, generateEmbedding } from '../../../../server/vectorize'
 
 const corsHeaders = {
   'access-control-allow-origin': '*',

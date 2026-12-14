@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { KYLRIX_OAUTH_SCOPES, authBaseURL } from '../../../server/auth'
+import { KYLRIX_OAUTH_SCOPES, authBaseURL } from '../../server/auth'
 
 function publicOrigin(request: Request): string {
   const url = new URL(request.url)

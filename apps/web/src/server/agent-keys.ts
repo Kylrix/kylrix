@@ -157,7 +157,6 @@ export async function apiInitAgentIdentity(
       throw new ApiError(403, 'Forbidden: You do not own this agent')
     }
     if (existing.publicKey && !forceReset) {
-      const config = parseJson(existing.config)
       throw new ApiError(
         409,
         'Conflict: Sovereign cryptographic identity is already sealed for this agent. Pass forceReset: true to regenerate.',

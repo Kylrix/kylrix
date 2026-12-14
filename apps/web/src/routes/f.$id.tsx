@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { CheckCircle2, FileSpreadsheet } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { listObjectComments } from '../server/comments'

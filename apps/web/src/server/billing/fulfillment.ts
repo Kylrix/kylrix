@@ -86,7 +86,7 @@ async function completeLedgerRow(params: ActivationParams & { subscriptionId: st
   }
 }
 
-async function syncSubscriptionPrefs(
+export async function syncSubscriptionPrefs(
   userId: string,
   tier: 'PRO' | 'TEAMS' | 'LIFETIME',
   expiresAtIso: string,

@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { Globe } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
 import { formatDateLabel } from '../lib/format'

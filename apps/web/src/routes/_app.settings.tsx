@@ -1707,7 +1707,7 @@ function AccountSecurity() {
                 {!session.isCurrent && (
                   <button
                     type="button"
-                    onClick={() => void revoke(session.id)}
+                    onClick={() => void revoke(session.token)}
                     className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
                   >
                     Sign out

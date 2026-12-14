@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Bot, Fingerprint, Github, KeyRound, Mail, UserRound } from 'lucide-react'
+import { Bot, Fingerprint, GitBranch, KeyRound, Mail, UserRound } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { getAuthMethods } from '../../server/auth-methods'
 
@@ -140,7 +140,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
               disabled={busy}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-60"
             >
-              <Github size={16} />
+              <GitBranch size={16} />
               Continue with GitHub
             </button>
           )}

@@ -113,19 +113,30 @@ function NotFoundPage() {
   )
 }
 
-function RootErrorPage({ error }: { error: Error }) {
+function RootErrorPage({ error, reset }: { error: unknown; reset: () => void }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--ob-canvas)] px-6 text-center text-[var(--ob-text)]">
       <p className="text-lg font-semibold text-[var(--ob-text-strong)]">Something went wrong</p>
       <p className="max-w-md text-sm text-[var(--ob-text-muted)]">
-        {error.message || 'An unexpected error occurred. Please try again.'}
+        {error instanceof Error && error.message
+          ? error.message
+          : 'An unexpected error occurred. Please try again.'}
       </p>
-      <Link
-        to="/"
-        className="mt-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
-      >
-        Back to Kylrix
-      </Link>
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={reset}
+          className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-strong)]"
+        >
+          Try again
+        </button>
+        <Link
+          to="/"
+          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
+        >
+          Back to Kylrix
+        </Link>
+      </div>
     </div>
   )
 }

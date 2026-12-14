@@ -139,24 +139,6 @@ export const createWorkspace = createServerFn({ method: 'POST' })
       updatedAt: now,
     })
 
-    try {
-      const workspaceRows = await db
-        .select({ name: workspaces.name })
-        .from(workspaces)
-        .where(eq(workspaces.id, data.workspaceId))
-        .limit(1)
-      await createNotification({
-        userId: found.id,
-        originatorId: userId,
-        title: 'Added to a workspace',
-        body: `You now have access to ${workspaceRows.at(0)?.name ?? 'a workspace'}.`,
-        type: 'workspace',
-        pointer: `workspace:${data.workspaceId}`,
-      })
-    } catch {
-      // notifications are best-effort
-    }
-
     await db.insert(workspaceMembers).values({
       id: crypto.randomUUID(),
       workspaceId: id,

@@ -20,6 +20,7 @@
     "@better-auth/drizzle-adapter": "^1.7.30",
     "@better-auth/oauth-provider": "^1.7.30",
     "@better-auth/passkey": "^1.7.30",
+    "@kelviq/node-sdk": "3.0.0-beta.1",
     "@kylrix/protocol": "workspace:*",
     "@kylrix/sdk": "workspace:*",
     "@libsql/client": "^0.18.0",

@@ -79,6 +79,7 @@ import {
 import { exportAccountDataForUser } from './data-transfer'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
+import type { PatScope } from './scopes'
 import {
   FlowBindingService,
   objectScopeKey,
@@ -920,7 +921,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['idOrShareUrl'],
     },
-    run: (auth, args) =>
+    run: (_auth, args) =>
       apiGetPublicVaultItem(String(args.idOrShareUrl), {
         shareKey: typeof args.shareKey === 'string' ? args.shareKey : null,
         format: typeof args.format === 'string' ? args.format : null,
@@ -1246,7 +1247,7 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: () => ({ scopes: scopeCatalog() }),
+    run: async () => ({ scopes: scopeCatalog() }),
   },
   {
     name: 'refresh_token_scopes',
@@ -1750,7 +1751,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
     if (!tool) {
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
-    if (tool.scope ? !auth.scopes.includes(tool.scope) : !scopeOk(auth.scopes, tool.resource, tool.field)) {
+    if (tool.scope ? !auth.scopes.includes(tool.scope as PatScope) : !scopeOk(auth.scopes, tool.resource, tool.field)) {
       return new Response(
         JSON.stringify(
           rpcResult(id, {

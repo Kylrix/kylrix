@@ -37,6 +37,7 @@ import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppSponsorRouteImport } from './routes/_app.sponsor'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
+import { Route as AppTotpRouteImport } from './routes/_app.totp'
 import { Route as AppTrashRouteImport } from './routes/_app.trash'
 import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiDiscordRouteImport } from './routes/api/discord'
@@ -62,8 +63,10 @@ import { Route as NoteIdRouteImport } from './routes/note.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
+import { Route as TotpIdRouteImport } from './routes/totp.$id'
 import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as VaultIdRouteImport } from './routes/vault.$id'
+import { Route as VaultTotpRouteImport } from './routes/vault.totp'
 import { Route as WorkspaceIdRouteImport } from './routes/workspace.$id'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
@@ -80,7 +83,6 @@ import { Route as AppIdeaIdRouteImport } from './routes/_app.idea.$id'
 import { Route as AppIdeasIndexRouteImport } from './routes/_app.ideas.index'
 import { Route as AppSettingsAgentsRouteImport } from './routes/_app.settings.agents'
 import { Route as AppVaultIndexRouteImport } from './routes/_app.vault.index'
-import { Route as AppVaultTotpRouteImport } from './routes/_app.vault.totp'
 import { Route as AppWorkspacesIndexRouteImport } from './routes/_app.workspaces.index'
 import { Route as AppWorkspacesProjectIdRouteImport } from './routes/_app.workspaces.$projectId'
 import { Route as AgentsChatIdRouteImport } from './routes/agents.chat.$id'
@@ -93,8 +95,10 @@ import { Route as ApiInternalRuntimeFunctionsRouteImport } from './routes/api/in
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1McpRouteImport } from './routes/api/v1/mcp'
-import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
+import { Route as ApiWebhooksKelviqRouteImport } from './routes/api/webhooks/kelviq'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
+import { Route as BillingKelviqNotifyRouteImport } from './routes/billing.kelviq.notify'
+import { Route as TotpIdSplatRouteImport } from './routes/totp.$id.$'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
@@ -248,6 +252,11 @@ const AppTagsRoute = AppTagsRouteImport.update({
   path: '/tags',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTotpRoute = AppTotpRouteImport.update({
+  id: '/totp',
+  path: '/totp',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTrashRoute = AppTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -373,6 +382,11 @@ const PairCodeRoute = PairCodeRouteImport.update({
   path: '/$code',
   getParentRoute: () => PairRoute,
 } as any)
+const TotpIdRoute = TotpIdRouteImport.update({
+  id: '/totp/$id',
+  path: '/totp/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UUsernameRoute = UUsernameRouteImport.update({
   id: '/u/$username',
   path: '/u/$username',
@@ -381,6 +395,11 @@ const UUsernameRoute = UUsernameRouteImport.update({
 const VaultIdRoute = VaultIdRouteImport.update({
   id: '/vault/$id',
   path: '/vault/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VaultTotpRoute = VaultTotpRouteImport.update({
+  id: '/vault/totp',
+  path: '/vault/totp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspaceIdRoute = WorkspaceIdRouteImport.update({
@@ -463,11 +482,6 @@ const AppVaultIndexRoute = AppVaultIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppVaultRoute,
 } as any)
-const AppVaultTotpRoute = AppVaultTotpRouteImport.update({
-  id: '/totp',
-  path: '/totp',
-  getParentRoute: () => AppVaultRoute,
-} as any)
 const AppWorkspacesIndexRoute = AppWorkspacesIndexRouteImport.update({
   id: '/workspaces/',
   path: '/workspaces/',
@@ -529,9 +543,9 @@ const ApiV1McpRoute = ApiV1McpRouteImport.update({
   path: '/api/v1/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BillingBachsNotifyRoute = BillingBachsNotifyRouteImport.update({
-  id: '/billing/bachs/notify',
-  path: '/billing/bachs/notify',
+const ApiWebhooksKelviqRoute = ApiWebhooksKelviqRouteImport.update({
+  id: '/api/webhooks/kelviq',
+  path: '/api/webhooks/kelviq',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingCouponIdRoute = BillingCouponIdRouteImport.update({
@@ -539,15 +553,25 @@ const BillingCouponIdRoute = BillingCouponIdRouteImport.update({
   path: '/billing/coupon/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingKelviqNotifyRoute = BillingKelviqNotifyRouteImport.update({
+  id: '/billing/kelviq/notify',
+  path: '/billing/kelviq/notify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TotpIdSplatRoute = TotpIdSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => TotpIdRoute,
+} as any)
 const VaultIdSplatRoute = VaultIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
   getParentRoute: () => VaultIdRoute,
 } as any)
 const VaultTotpIdRoute = VaultTotpIdRouteImport.update({
-  id: '/vault/totp/$id',
-  path: '/vault/totp/$id',
-  getParentRoute: () => rootRouteImport,
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => VaultTotpRoute,
 } as any)
 const WorkspaceIdInviteCodeRoute = WorkspaceIdInviteCodeRouteImport.update({
   id: '/$inviteCode',
@@ -608,6 +632,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteWithChildren
   '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
+  '/totp': typeof AppTotpRoute
   '/trash': typeof AppTrashRoute
   '/vault': typeof AppVaultRouteWithChildren
   '/api/discord': typeof ApiDiscordRouteWithChildren
@@ -633,8 +658,10 @@ export interface FileRoutesByFullPath {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
+  '/totp/$id': typeof TotpIdRouteWithChildren
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
+  '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
@@ -644,7 +671,6 @@ export interface FileRoutesByFullPath {
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
-  '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -656,8 +682,10 @@ export interface FileRoutesByFullPath {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
-  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
+  '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -700,6 +728,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRouteWithChildren
   '/sponsor': typeof AppSponsorRoute
   '/tags': typeof AppTagsRoute
+  '/totp': typeof AppTotpRoute
   '/trash': typeof AppTrashRoute
   '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -724,8 +753,10 @@ export interface FileRoutesByTo {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
+  '/totp/$id': typeof TotpIdRouteWithChildren
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
+  '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
@@ -735,7 +766,6 @@ export interface FileRoutesByTo {
   '/goals/$id': typeof AppGoalsIdRoute
   '/idea/$id': typeof AppIdeaIdRoute
   '/settings/agents': typeof AppSettingsAgentsRoute
-  '/vault/totp': typeof AppVaultTotpRoute
   '/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -747,8 +777,10 @@ export interface FileRoutesByTo {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
-  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
+  '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -796,6 +828,7 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/sponsor': typeof AppSponsorRoute
   '/_app/tags': typeof AppTagsRoute
+  '/_app/totp': typeof AppTotpRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/vault': typeof AppVaultRouteWithChildren
   '/api/discord': typeof ApiDiscordRouteWithChildren
@@ -821,8 +854,10 @@ export interface FileRoutesById {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
+  '/totp/$id': typeof TotpIdRouteWithChildren
   '/u/$username': typeof UUsernameRoute
   '/vault/$id': typeof VaultIdRouteWithChildren
+  '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/app/$id': typeof AppAppIdRoute
@@ -832,7 +867,6 @@ export interface FileRoutesById {
   '/_app/goals/$id': typeof AppGoalsIdRoute
   '/_app/idea/$id': typeof AppIdeaIdRoute
   '/_app/settings/agents': typeof AppSettingsAgentsRoute
-  '/_app/vault/totp': typeof AppVaultTotpRoute
   '/_app/workspaces/$projectId': typeof AppWorkspacesProjectIdRoute
   '/agents/chat/$id': typeof AgentsChatIdRoute
   '/agents/session/$id': typeof AgentsSessionIdRoute
@@ -844,8 +878,10 @@ export interface FileRoutesById {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
-  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
+  '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
+  '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
+  '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
   '/workspace/$id/$inviteCode': typeof WorkspaceIdInviteCodeRoute
@@ -893,6 +929,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sponsor'
     | '/tags'
+    | '/totp'
     | '/trash'
     | '/vault'
     | '/api/discord'
@@ -918,8 +955,10 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
+    | '/totp/$id'
     | '/u/$username'
     | '/vault/$id'
+    | '/vault/totp'
     | '/workspace/$id'
     | '/agents/$id'
     | '/app/$id'
@@ -929,7 +968,6 @@ export interface FileRouteTypes {
     | '/goals/$id'
     | '/idea/$id'
     | '/settings/agents'
-    | '/vault/totp'
     | '/workspaces/$projectId'
     | '/agents/chat/$id'
     | '/agents/session/$id'
@@ -941,8 +979,10 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
-    | '/billing/bachs/notify'
+    | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
+    | '/billing/kelviq/notify'
+    | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -985,6 +1025,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sponsor'
     | '/tags'
+    | '/totp'
     | '/trash'
     | '/api/discord'
     | '/api/health'
@@ -1009,8 +1050,10 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
+    | '/totp/$id'
     | '/u/$username'
     | '/vault/$id'
+    | '/vault/totp'
     | '/workspace/$id'
     | '/agents/$id'
     | '/app/$id'
@@ -1020,7 +1063,6 @@ export interface FileRouteTypes {
     | '/goals/$id'
     | '/idea/$id'
     | '/settings/agents'
-    | '/vault/totp'
     | '/workspaces/$projectId'
     | '/agents/chat/$id'
     | '/agents/session/$id'
@@ -1032,8 +1074,10 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
-    | '/billing/bachs/notify'
+    | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
+    | '/billing/kelviq/notify'
+    | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -1080,6 +1124,7 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/sponsor'
     | '/_app/tags'
+    | '/_app/totp'
     | '/_app/trash'
     | '/_app/vault'
     | '/api/discord'
@@ -1105,8 +1150,10 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
+    | '/totp/$id'
     | '/u/$username'
     | '/vault/$id'
+    | '/vault/totp'
     | '/workspace/$id'
     | '/_app/agents/$id'
     | '/_app/app/$id'
@@ -1116,7 +1163,6 @@ export interface FileRouteTypes {
     | '/_app/goals/$id'
     | '/_app/idea/$id'
     | '/_app/settings/agents'
-    | '/_app/vault/totp'
     | '/_app/workspaces/$projectId'
     | '/agents/chat/$id'
     | '/agents/session/$id'
@@ -1128,8 +1174,10 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
-    | '/billing/bachs/notify'
+    | '/api/webhooks/kelviq'
     | '/billing/coupon/$id'
+    | '/billing/kelviq/notify'
+    | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
     | '/workspace/$id/$inviteCode'
@@ -1188,8 +1236,10 @@ export interface RootRouteChildren {
   NoteIdRoute: typeof NoteIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthConsentRoute: typeof OauthConsentRoute
+  TotpIdRoute: typeof TotpIdRouteWithChildren
   UUsernameRoute: typeof UUsernameRoute
   VaultIdRoute: typeof VaultIdRouteWithChildren
+  VaultTotpRoute: typeof VaultTotpRouteWithChildren
   WorkspaceIdRoute: typeof WorkspaceIdRouteWithChildren
   AgentsChatIdRoute: typeof AgentsChatIdRoute
   AgentsSessionIdRoute: typeof AgentsSessionIdRoute
@@ -1200,9 +1250,9 @@ export interface RootRouteChildren {
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiV1McpRoute: typeof ApiV1McpRouteWithChildren
-  BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
+  ApiWebhooksKelviqRoute: typeof ApiWebhooksKelviqRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
-  VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
+  BillingKelviqNotifyRoute: typeof BillingKelviqNotifyRoute
   ApiV1OauthTokenRoute: typeof ApiV1OauthTokenRoute
   ApiV1OauthUserinfoRoute: typeof ApiV1OauthUserinfoRoute
   ApiV1SearchSemanticRoute: typeof ApiV1SearchSemanticRoute
@@ -1406,6 +1456,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTagsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/totp': {
+      id: '/_app/totp'
+      path: '/totp'
+      fullPath: '/totp'
+      preLoaderRoute: typeof AppTotpRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/trash': {
       id: '/_app/trash'
       path: '/trash'
@@ -1581,6 +1638,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PairCodeRouteImport
       parentRoute: typeof PairRoute
     }
+    '/totp/$id': {
+      id: '/totp/$id'
+      path: '/totp/$id'
+      fullPath: '/totp/$id'
+      preLoaderRoute: typeof TotpIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$username': {
       id: '/u/$username'
       path: '/u/$username'
@@ -1593,6 +1657,13 @@ declare module '@tanstack/react-router' {
       path: '/vault/$id'
       fullPath: '/vault/$id'
       preLoaderRoute: typeof VaultIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vault/totp': {
+      id: '/vault/totp'
+      path: '/vault/totp'
+      fullPath: '/vault/totp'
+      preLoaderRoute: typeof VaultTotpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspace/$id': {
@@ -1707,13 +1778,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVaultIndexRouteImport
       parentRoute: typeof AppVaultRoute
     }
-    '/_app/vault/totp': {
-      id: '/_app/vault/totp'
-      path: '/totp'
-      fullPath: '/vault/totp'
-      preLoaderRoute: typeof AppVaultTotpRouteImport
-      parentRoute: typeof AppVaultRoute
-    }
     '/_app/workspaces/': {
       id: '/_app/workspaces/'
       path: '/workspaces'
@@ -1798,11 +1862,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1McpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/billing/bachs/notify': {
-      id: '/billing/bachs/notify'
-      path: '/billing/bachs/notify'
-      fullPath: '/billing/bachs/notify'
-      preLoaderRoute: typeof BillingBachsNotifyRouteImport
+    '/api/webhooks/kelviq': {
+      id: '/api/webhooks/kelviq'
+      path: '/api/webhooks/kelviq'
+      fullPath: '/api/webhooks/kelviq'
+      preLoaderRoute: typeof ApiWebhooksKelviqRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing/coupon/$id': {
@@ -1811,6 +1875,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/billing/coupon/$id'
       preLoaderRoute: typeof BillingCouponIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/billing/kelviq/notify': {
+      id: '/billing/kelviq/notify'
+      path: '/billing/kelviq/notify'
+      fullPath: '/billing/kelviq/notify'
+      preLoaderRoute: typeof BillingKelviqNotifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/totp/$id/$': {
+      id: '/totp/$id/$'
+      path: '/$'
+      fullPath: '/totp/$id/$'
+      preLoaderRoute: typeof TotpIdSplatRouteImport
+      parentRoute: typeof TotpIdRoute
     }
     '/vault/$id/$': {
       id: '/vault/$id/$'
@@ -1821,10 +1899,10 @@ declare module '@tanstack/react-router' {
     }
     '/vault/totp/$id': {
       id: '/vault/totp/$id'
-      path: '/vault/totp/$id'
+      path: '/$id'
       fullPath: '/vault/totp/$id'
       preLoaderRoute: typeof VaultTotpIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof VaultTotpRoute
     }
     '/workspace/$id/$inviteCode': {
       id: '/workspace/$id/$inviteCode'
@@ -1938,12 +2016,10 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 )
 
 interface AppVaultRouteChildren {
-  AppVaultTotpRoute: typeof AppVaultTotpRoute
   AppVaultIndexRoute: typeof AppVaultIndexRoute
 }
 
 const AppVaultRouteChildren: AppVaultRouteChildren = {
-  AppVaultTotpRoute: AppVaultTotpRoute,
   AppVaultIndexRoute: AppVaultIndexRoute,
 }
 
@@ -1960,6 +2036,7 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSponsorRoute: typeof AppSponsorRoute
   AppTagsRoute: typeof AppTagsRoute
+  AppTotpRoute: typeof AppTotpRoute
   AppTrashRoute: typeof AppTrashRoute
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
@@ -1981,6 +2058,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSponsorRoute: AppSponsorRoute,
   AppTagsRoute: AppTagsRoute,
+  AppTotpRoute: AppTotpRoute,
   AppTrashRoute: AppTrashRoute,
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
@@ -2039,6 +2117,17 @@ const ApiDiscordRouteWithChildren = ApiDiscordRoute._addFileChildren(
   ApiDiscordRouteChildren,
 )
 
+interface TotpIdRouteChildren {
+  TotpIdSplatRoute: typeof TotpIdSplatRoute
+}
+
+const TotpIdRouteChildren: TotpIdRouteChildren = {
+  TotpIdSplatRoute: TotpIdSplatRoute,
+}
+
+const TotpIdRouteWithChildren =
+  TotpIdRoute._addFileChildren(TotpIdRouteChildren)
+
 interface VaultIdRouteChildren {
   VaultIdSplatRoute: typeof VaultIdSplatRoute
 }
@@ -2049,6 +2138,30 @@ const VaultIdRouteChildren: VaultIdRouteChildren = {
 
 const VaultIdRouteWithChildren =
   VaultIdRoute._addFileChildren(VaultIdRouteChildren)
+
+interface VaultTotpIdRouteChildren {
+  VaultTotpIdSplatRoute: typeof VaultTotpIdSplatRoute
+}
+
+const VaultTotpIdRouteChildren: VaultTotpIdRouteChildren = {
+  VaultTotpIdSplatRoute: VaultTotpIdSplatRoute,
+}
+
+const VaultTotpIdRouteWithChildren = VaultTotpIdRoute._addFileChildren(
+  VaultTotpIdRouteChildren,
+)
+
+interface VaultTotpRouteChildren {
+  VaultTotpIdRoute: typeof VaultTotpIdRouteWithChildren
+}
+
+const VaultTotpRouteChildren: VaultTotpRouteChildren = {
+  VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
+}
+
+const VaultTotpRouteWithChildren = VaultTotpRoute._addFileChildren(
+  VaultTotpRouteChildren,
+)
 
 interface WorkspaceIdRouteChildren {
   WorkspaceIdInviteCodeRoute: typeof WorkspaceIdInviteCodeRoute
@@ -2072,18 +2185,6 @@ const ApiV1McpRouteChildren: ApiV1McpRouteChildren = {
 
 const ApiV1McpRouteWithChildren = ApiV1McpRoute._addFileChildren(
   ApiV1McpRouteChildren,
-)
-
-interface VaultTotpIdRouteChildren {
-  VaultTotpIdSplatRoute: typeof VaultTotpIdSplatRoute
-}
-
-const VaultTotpIdRouteChildren: VaultTotpIdRouteChildren = {
-  VaultTotpIdSplatRoute: VaultTotpIdSplatRoute,
-}
-
-const VaultTotpIdRouteWithChildren = VaultTotpIdRoute._addFileChildren(
-  VaultTotpIdRouteChildren,
 )
 
 const rootRouteChildren: RootRouteChildren = {
@@ -2128,8 +2229,10 @@ const rootRouteChildren: RootRouteChildren = {
   NoteIdRoute: NoteIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthConsentRoute: OauthConsentRoute,
+  TotpIdRoute: TotpIdRouteWithChildren,
   UUsernameRoute: UUsernameRoute,
   VaultIdRoute: VaultIdRouteWithChildren,
+  VaultTotpRoute: VaultTotpRouteWithChildren,
   WorkspaceIdRoute: WorkspaceIdRouteWithChildren,
   AgentsChatIdRoute: AgentsChatIdRoute,
   AgentsSessionIdRoute: AgentsSessionIdRoute,
@@ -2140,9 +2243,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiV1McpRoute: ApiV1McpRouteWithChildren,
-  BillingBachsNotifyRoute: BillingBachsNotifyRoute,
+  ApiWebhooksKelviqRoute: ApiWebhooksKelviqRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
-  VaultTotpIdRoute: VaultTotpIdRouteWithChildren,
+  BillingKelviqNotifyRoute: BillingKelviqNotifyRoute,
   ApiV1OauthTokenRoute: ApiV1OauthTokenRoute,
   ApiV1OauthUserinfoRoute: ApiV1OauthUserinfoRoute,
   ApiV1SearchSemanticRoute: ApiV1SearchSemanticRoute,

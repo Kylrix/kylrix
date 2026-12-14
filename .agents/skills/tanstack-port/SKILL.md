@@ -30,6 +30,14 @@ Then verify with `grep -n "<route>" src/routeTree.gen.ts`.
   `/api/v1/*` that has no more specific static route. Static routes always win,
   so aliases like `/api/v1/oauth/token` do not collide with the `$` splat.
 
+## TOTP routes
+
+TOTP has its own top-level surface: the app list is `/totp` (`_app.totp.tsx`)
+and public share pages are `/totp/$id` / `/totp/$id/$`. Do not move it back
+under `/vault`. Legacy `/vault/totp/<id>#<key>` share links still render in
+place because the decryption key lives in the hash (a redirect would drop it);
+plain `/vault/totp` redirects to `/totp`.
+
 ## Better Auth aliases
 
 Public docs advertise `/api/v1/oauth/token` and `/api/v1/oauth/userinfo`, but
@@ -144,9 +152,18 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
 
 ## Billing surfaces
 
-- The TanStack billing stack is Bachs (cards) + BlockBee hosted checkout
+- The TanStack billing stack is Kelviq (cards) + BlockBee hosted checkout
   (crypto); there is no direct on-chain address flow, so
-  `list_supported_payment_coins` from Next is intentionally absent.
+  `list_supported_payment_coins` from Next is intentionally absent. Never add
+  wallet/address generation — every crypto sale goes through BlockBee's hosted
+  checkout and IPN.
+- Kelviq uses the official `@kelviq/node-sdk` (`server/billing/kelviq.ts`):
+  `KELVIQ_SERVER_API_KEY` + `KELVIQ_ENV` for checkout, `KELVIQ_WEBHOOK_SECRET`
+  for `validateEvent`. Card months collapse to monthly/yearly (`resolveKelviqPlan`).
+  The webhook is served at both `/billing/kelviq/notify` and the canonical Next
+  URL `/api/webhooks/kelviq`; `checkout.completed` fulfils the pending intent
+  via `activatePaidSubscription`, while subscription events update the latest
+  subscription row and access window.
 - MCP/REST parity is provided by shared cores, not by the server fns:
   `startCheckoutForUser({id,email}, input)` in `billing/checkout.ts` (server fn
   resolves the session then delegates) and `claimCouponForUser(userId, code)`

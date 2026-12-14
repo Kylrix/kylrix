@@ -178,7 +178,7 @@ function SearchPage() {
             id: flow.id,
             title: flow.name || 'Untitled flow',
             snippet: snippetOf(flow.description, query),
-            updatedAt: flow.updatedAt,
+            updatedAt: flow.updatedAt ?? '',
             localOnly: true,
           })
         }

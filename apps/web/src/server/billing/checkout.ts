@@ -25,7 +25,7 @@ import { activatePaidSubscription } from './fulfillment'
 export type BillingOptions = {
   enabled: boolean
   methods: EnabledPaymentMethod[]
-  plans: Array<{ ledgerKey: string; name: string; priceUsd: number }>
+  plans: Array<{ ledgerKey: string; name: string; priceUsd: number; description: string }>
 }
 
 /**
@@ -51,6 +51,7 @@ export const getBillingOptions = createServerFn({ method: 'GET' }).handler(
         ledgerKey: plan.ledgerKey,
         name: plan.name,
         priceUsd: plan.priceUsd,
+        description: plan.description,
       })),
     }
   },

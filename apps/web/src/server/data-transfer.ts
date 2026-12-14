@@ -21,7 +21,7 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-type Row = Record<string, unknown>
+type Row = Record<string, string | number | boolean | null>
 
 export type AccountExport = {
   version: number

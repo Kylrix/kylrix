@@ -61,6 +61,8 @@ import {
 
 const LIST_LIMIT = 200
 
+const TOTP_SEALED_FIELDS = ['issuer', 'accountName', 'url', 'secretKey'] as const
+
 type FlowWriteSurface = 'api' | 'mcp'
 
 /** API/MCP writes fire installed flows; web writes are handled client-side. */
@@ -1331,7 +1333,7 @@ export async function apiUpdateGoal(
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(userId, id)
   emitFlowWrite(surface, userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
-  return { id, updatedAt: now }
+  return { id, title: row.title, updatedAt: now }
 }
 
 export async function apiDeleteGoal(
@@ -1495,9 +1497,18 @@ export async function apiUpdateEvent(
     if (!startTime) throw new ApiError(400, 'An event needs a start time')
     patch.startTime = startTime
   }
-  if (body.endTime !== undefined) patch.endTime = optionalStr(body.endTime, 60)
-  if (body.location !== undefined) patch.location = optionalStr(body.location, 300)
-  if (body.meetingUrl !== undefined) patch.meetingUrl = optionalStr(body.meetingUrl, 500)
+  if (body.endTime !== undefined) {
+    const endTime = optionalStr(body.endTime, 60)
+    if (endTime) patch.endTime = endTime
+  }
+  if (body.location !== undefined) {
+    const location = optionalStr(body.location, 300)
+    if (location) patch.location = location
+  }
+  if (body.meetingUrl !== undefined) {
+    const meetingUrl = optionalStr(body.meetingUrl, 500)
+    if (meetingUrl) patch.meetingUrl = meetingUrl
+  }
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))

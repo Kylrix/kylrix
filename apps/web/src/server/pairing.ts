@@ -33,7 +33,7 @@ type PairingRecord = {
   status: PairingStatus
   clientName: string
   clientType: string
-  pairingMetadata: unknown
+  pairingMetadata: PairingMetadata | null
   statusMeta: {
     grantedUserId?: string
     grantedScopes?: PatScope[]
@@ -160,6 +160,19 @@ function isExpired(record: PairingRecord): boolean {
   return new Date(record.expiresAt).getTime() < Date.now()
 }
 
+export type PairingMetadata = Record<string, string | number | boolean | null>
+
+function toPairingMetadata(value: unknown): PairingMetadata | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const out: PairingMetadata = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (entry === null || typeof entry === 'string' || typeof entry === 'number' || typeof entry === 'boolean') {
+      out[key] = entry
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
 export type PairingRequestInput = {
   clientName?: string
   clientType?: string
@@ -179,7 +192,7 @@ export async function requestPairing(input: PairingRequestInput, baseUrl: string
     status: 'pending',
     clientName: String(input.clientName ?? 'Kylrix Client').trim().slice(0, 120) || 'Kylrix Client',
     clientType: String(input.clientType ?? 'cli').trim().slice(0, 40) || 'cli',
-    pairingMetadata: input.pairingMetadata ?? null,
+    pairingMetadata: toPairingMetadata(input.pairingMetadata),
     statusMeta: {},
     createdAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
@@ -210,7 +223,7 @@ export type PairingLookupView = {
   requestedScopes: PatScope[]
   status: PairingStatus
   expiresAt: string
-  pairingMetadata: unknown
+  pairingMetadata: PairingMetadata | null
 }
 
 export async function lookupPairingByUserCode(

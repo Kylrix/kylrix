@@ -4,6 +4,7 @@ import type {
   CheckoutSession,
   CreateCheckoutInput,
 } from './types'
+import { getKelviqClient, isKelviqConfigured, resolveKelviqPlan } from './kelviq'
 
 const CHECKOUT_TIMEOUT_MS = 25_000
 
@@ -80,83 +81,65 @@ class BlockBeeBillingAdapter implements BillingProviderAdapter {
   }
 }
 
-class BachsBillingAdapter implements BillingProviderAdapter {
-  id = 'bachs'
+class KelviqBillingAdapter implements BillingProviderAdapter {
+  id = 'kelviq'
   method = PaymentMethod.CARD
-  displayName = 'Card (Bachs)'
+  displayName = 'Credit / Debit Card (Kelviq)'
 
   isConfigured(): boolean {
-    return Boolean(process.env.BACHS_API_KEY?.trim())
-  }
-
-  private apiBase(apiKey: string): string {
-    const override = process.env.BACHS_API_BASE?.trim().replace(/\/+$/, '')
-    if (override) return override
-    const env = (process.env.BACHS_ENVIRONMENT ?? '').trim().toLowerCase()
-    if (env === 'sandbox' || apiKey.startsWith('sk_sandbox_')) return 'https://sandbox-api.bachs.io'
-    return 'https://api.bachs.io'
+    return isKelviqConfigured()
   }
 
   async createCheckoutSession(input: CreateCheckoutInput): Promise<CheckoutSession> {
-    const apiKey = process.env.BACHS_API_KEY?.trim()
-    if (!apiKey) throw new Error('BACHS_API_KEY is not configured')
+    const mapping = resolveKelviqPlan(input.planId, input.months)
+    if (!mapping) {
+      throw new Error('Kelviq checkout supports the Pro and Teams plans only.')
+    }
 
-    const payload: Record<string, unknown> = {
-      pricing: { currency: 'USD', amount: input.amountUsd.toFixed(2), price_type: 'fixed' },
-      payment_method_types: ['USD_CARD'],
-      success_url: input.redirectUrl,
-      cancel_url: input.redirectUrl,
+    const session = await getKelviqClient().checkout.createSession({
+      planIdentifier: mapping.planIdentifier,
+      chargePeriod: mapping.chargePeriod,
+      customerId: input.userId,
+      successUrl: input.redirectUrl,
+      cancelUrl: input.redirectUrl,
+      email: input.email ?? null,
       metadata: {
+        source: 'kylrix',
         planId: input.planId,
         userId: input.userId,
-        months: String(input.months),
+        months: mapping.months,
+        chargePeriod: mapping.chargePeriod,
         countryCode: input.countryCode,
-        couponId: input.options?.couponId ?? '',
-        giftRecipientId: input.giftDetails?.recipientUserId ?? '',
-        giftRecipientName: input.giftDetails?.recipientName ?? '',
+        couponId: input.options?.couponId ?? null,
+        giftRecipientId: input.giftDetails?.recipientUserId ?? null,
+        giftRecipientName: input.giftDetails?.recipientName ?? null,
+        giftMessage: input.giftDetails?.giftMessage ?? null,
       },
-    }
-    if (input.email) payload.customer = { email: input.email }
-
-    const response = await fetch(`${this.apiBase(apiKey)}/v1/checkout-sessions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(CHECKOUT_TIMEOUT_MS),
     })
-    const data = asRecord(await response.json().catch(() => ({})))
 
-    if (!response.ok) {
-      throw new Error(`Bachs API error (${response.status}): ${describeProviderError(data)}`)
+    if (!session.checkoutSessionId || !session.checkoutUrl) {
+      throw new Error('Kelviq returned an incomplete checkout session')
     }
 
-    const checkoutId = readString(data, 'checkout_id') || readString(data, 'id')
-    const checkoutUrl = readString(data, 'checkout_url') || readString(data, 'url')
-    if (!checkoutId || !checkoutUrl) {
-      throw new Error('Bachs returned an incomplete checkout session')
+    return {
+      id: session.checkoutSessionId,
+      url: session.checkoutUrl,
+      provider: this.method,
+      adapterId: this.id,
     }
-
-    return { id: checkoutId, url: checkoutUrl, provider: this.method, adapterId: this.id }
   }
 
-  async verifyTransaction(checkoutId: string): Promise<boolean> {
-    const apiKey = process.env.BACHS_API_KEY?.trim()
-    if (!apiKey) return false
+  async verifyTransaction(transactionId: string): Promise<boolean> {
     try {
-      const response = await fetch(
-        `${this.apiBase(apiKey)}/v1/checkout-sessions/${encodeURIComponent(checkoutId)}`,
-        {
-          headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
-          signal: AbortSignal.timeout(CHECKOUT_TIMEOUT_MS),
-        },
+      const subscriptions = await getKelviqClient().subscriptions.list({
+        status: ['active', 'trialing'],
+      })
+      const rows = Array.isArray(subscriptions.results) ? subscriptions.results : []
+      return rows.some(
+        (subscription) =>
+          subscription.id === transactionId ||
+          subscription.externalSubscriptionId === transactionId,
       )
-      if (!response.ok) return false
-      const data = asRecord(await response.json())
-      return readString(data, 'status') === 'completed' || readString(data, 'payment_status') === 'paid'
     } catch {
       return false
     }
@@ -185,7 +168,7 @@ class StubBillingAdapter implements BillingProviderAdapter {
 
 const BUILTIN_ADAPTERS: BillingProviderAdapter[] = [
   new BlockBeeBillingAdapter(),
-  new BachsBillingAdapter(),
+  new KelviqBillingAdapter(),
   new StubBillingAdapter(),
 ]
 
@@ -229,8 +212,8 @@ export function resolveCardBillingAdapter(): BillingProviderAdapter | null {
     }
     return adapter
   }
-  const bachs = getBillingAdapter('bachs')
-  if (bachs?.isConfigured()) return bachs
+  const kelviq = getBillingAdapter('kelviq')
+  if (kelviq?.isConfigured()) return kelviq
   return null
 }
 
@@ -265,7 +248,7 @@ export function listEnabledPaymentMethods(): EnabledPaymentMethod[] {
       methods.push({
         id: 'CARD',
         label: 'Card',
-        description: 'Visa and Mastercard, securely processed by Bachs.',
+        description: 'Visa and Mastercard, securely processed by Kelviq.',
         adapterId: adapter.id,
       })
     }

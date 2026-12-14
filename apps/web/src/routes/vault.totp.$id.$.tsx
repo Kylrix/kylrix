@@ -4,6 +4,7 @@ import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { getPublicTotpSecret } from '../server/vault'
 
+// Legacy linked share links; the key lives after the id, so render in place.
 export const Route = createFileRoute('/vault/totp/$id/$')({
   head: () => ({ meta: [{ title: 'Shared authenticator · Kylrix' }] }),
   loader: async ({ params }) => {

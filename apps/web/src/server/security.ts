@@ -4,6 +4,7 @@ import { auth } from './auth'
 
 export type ActiveSession = {
   id: string
+  token: string
   createdAt: string
   expiresAt: string
   ipAddress: string | null
@@ -21,6 +22,7 @@ export const listActiveSessions = createServerFn({ method: 'GET' }).handler(
     return sessions
       .map((session) => ({
         id: session.id,
+        token: session.token,
         createdAt: new Date(session.createdAt).toISOString(),
         expiresAt: new Date(session.expiresAt).toISOString(),
         ipAddress: session.ipAddress ?? null,
@@ -36,7 +38,7 @@ export const revokeActiveSession = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     await auth.api.revokeSession({
       headers: getRequestHeaders(),
-      body: { sessionId: data.sessionId },
+      body: { token: data.sessionId },
     })
     return { ok: true }
   })

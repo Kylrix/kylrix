@@ -30,6 +30,8 @@ export interface CheckpointState {
   commit?: string
 }
 
+export type CheckpointRefs = Record<string, string | number | boolean | null>
+
 export interface CheckpointRow {
   id: string
   sessionId: string
@@ -40,7 +42,7 @@ export interface CheckpointRow {
   title: string | null
   summary: string
   state: CheckpointState | null
-  refs: Record<string, unknown> | null
+  refs: CheckpointRefs | null
   repo: string | null
   branch: string | null
   commit: string | null
@@ -142,7 +144,7 @@ export function shapeCheckpoint(row: typeof agenticSessionCheckpoints.$inferSele
     title: row.title,
     summary: row.summary,
     state: parseObject<CheckpointState>(row.state),
-    refs: parseObject<Record<string, unknown>>(row.refs),
+    refs: parseObject<CheckpointRefs>(row.refs),
     repo: row.repo,
     branch: row.branch,
     commit: row.commitRef,

@@ -1,4 +1,3 @@
-import type { AgentSession } from '../../server/agents'
 import type { EventItem } from '../../server/events'
 import type { Flow } from '../../server/flows'
 import type { Form } from '../../server/forms'
@@ -6,6 +5,7 @@ import type { Goal } from '../../server/goals'
 import type { Idea } from '../../server/ideas'
 import { readCache } from './store'
 import { listLocalAgentSessions } from './agent-store'
+import type { LocalAgentSession } from './agent-store'
 import { listLocalEvents } from './event-store'
 import { listLocalFlows } from './flow-store'
 import { listLocalForms } from './form-store'
@@ -62,7 +62,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
     listLocalFlows(),
     readCache<Flow>('flows'),
     listLocalAgentSessions(),
-    readCache<AgentSession>('agent-sessions'),
+    readCache<LocalAgentSession>('agent-sessions'),
   ])
 
   const candidates: Candidate[] = []
@@ -143,7 +143,7 @@ export async function searchLocalEverything(raw: string): Promise<QuickHit[]> {
         id: session.id,
         kind: 'agent_session',
         title: session.title || 'Untitled session',
-        snippet: session.harness,
+        snippet: session.harness ?? '',
         updatedAt: session.updatedAt ?? '',
       },
       [],

@@ -61,6 +61,7 @@ export function buildLocalEvent(input: {
     status: null,
     reminderEnabled: true,
     createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: 'create',
   }

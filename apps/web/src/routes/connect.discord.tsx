@@ -22,7 +22,9 @@ const DEFAULT_PERMISSIONS = '277025778752'
 
 export const Route = createFileRoute('/connect/discord')({
   head: () => ({ meta: [{ title: 'Connect Discord · Kylrix' }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { client_id?: string; app_id?: string; auto?: string; redirect?: string } => ({
     client_id: typeof search.client_id === 'string' ? search.client_id : undefined,
     app_id: typeof search.app_id === 'string' ? search.app_id : undefined,
     auto: typeof search.auto === 'string' ? search.auto : undefined,

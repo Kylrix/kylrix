@@ -276,7 +276,7 @@ export async function verifyDiscordSignature(input: {
   try {
     const key = await crypto.subtle.importKey(
       'raw',
-      hexToBytes(clientPublicKey),
+      new Uint8Array(hexToBytes(clientPublicKey)),
       { name: 'Ed25519' },
       false,
       ['verify'],
@@ -284,7 +284,7 @@ export async function verifyDiscordSignature(input: {
     return await crypto.subtle.verify(
       { name: 'Ed25519' },
       key,
-      hexToBytes(signature),
+      new Uint8Array(hexToBytes(signature)),
       new TextEncoder().encode(timestamp + rawBody),
     )
   } catch {

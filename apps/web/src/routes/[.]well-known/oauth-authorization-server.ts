@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider'
-import { auth } from '../../../server/auth'
+import { auth } from '../../server/auth'
 
 const handler = oauthProviderAuthServerMetadata(auth)
 

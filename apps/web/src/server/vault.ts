@@ -72,13 +72,15 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+export type VaultKeychainParams = Record<string, string | number | boolean | null>
+
 export type VaultKeychainEntry = {
   id: string
   account: string
   type: string
   wrappedKey: string
   salt: string
-  params: unknown
+  params: VaultKeychainParams | string | null
   isArgon: boolean
   isPending: boolean
 }
@@ -115,7 +117,7 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
     return rows.map((row) => {
       const meta = parseMetadata(row.metadata)
       const salt = row.nonce ?? (typeof meta.salt === 'string' ? meta.salt : '')
-      const params = meta.params ?? null
+      const params = (meta.params ?? null) as VaultKeychainParams | string | null
       const paramsIsArgon =
         typeof params === 'string'
           ? params.includes('Argon2id')

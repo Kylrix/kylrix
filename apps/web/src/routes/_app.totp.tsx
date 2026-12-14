@@ -32,7 +32,7 @@ import {
   setTotpSecretPublic,
 } from '../server/vault'
 
-export const Route = createFileRoute('/_app/vault/totp')({
+export const Route = createFileRoute('/_app/totp')({
   head: () => ({ meta: [{ title: 'One-time passwords · Kylrix' }] }),
   loader: async () => {
     try {
@@ -552,7 +552,7 @@ function TotpPage() {
     if (next) {
       const dek = await unwrapDekBase64({ dek: item.dek }, mek)
       if (!dek) throw new Error('This authenticator has no unlock key yet')
-      const url = `${window.location.origin}/vault/totp/${item.id}#${encodeDekFragment(dek)}`
+      const url = `${window.location.origin}/totp/${item.id}#${encodeDekFragment(dek)}`
       await navigator.clipboard.writeText(url)
       copied = true
     }

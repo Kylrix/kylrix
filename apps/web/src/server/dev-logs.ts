@@ -66,7 +66,8 @@ class DevLogStreamer {
         })
       })
 
-      proc.on('uncaughtException', (error: Error) => {
+      proc.on('uncaughtException', (payload: unknown) => {
+        const error = payload instanceof Error ? payload : new Error(String(payload))
         this.addEntry({
           id: crypto.randomUUID(),
           timestamp: new Date().toISOString(),

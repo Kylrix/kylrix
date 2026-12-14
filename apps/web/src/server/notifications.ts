@@ -53,6 +53,7 @@ export const listNotifications = createServerFn({ method: 'GET' }).handler(
         type: notifications.type,
         metadata: notifications.metadata,
         isRead: notifications.isRead,
+        targetPointer: notifications.targetPointer,
         createdAt: notifications.createdAt,
       })
       .from(notifications)

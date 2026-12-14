@@ -10,9 +10,16 @@ import {
   shouldVerifyBlockBeeWebhookSignature,
   verifyBlockBeeWebhookPostSignature,
 } from './blockbee-verify'
-import { verifyBachsWebhookSignature } from './bachs-verify'
-import { activatePaidSubscription, logBillingWebhook } from './fulfillment'
+import { validateEvent, WebhookVerificationError } from '@kelviq/node-sdk'
+import { and, desc, eq } from 'drizzle-orm'
+import { db, schema } from '../db/client'
+import {
+  activatePaidSubscription,
+  logBillingWebhook,
+  syncSubscriptionPrefs,
+} from './fulfillment'
 import { consumeCouponForCheckout } from './coupons'
+import { tierFromKelviqPlanIdentifier } from './kelviq'
 import { recordCompletedSponsorship } from '../sponsorship'
 
 function parseSponsorshipMeta(raw: string | null): Record<string, unknown> {
@@ -238,85 +245,86 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
   }
 }
 
-export async function handleBachsWebhook(request: Request): Promise<Response> {
-  let rawBody = ''
+type KelviqEvent = {
+  id?: string
+  type?: string
+  test?: boolean
+  created_at?: string
+  data?: { object?: Record<string, unknown> }
+}
+
+const KELVIQ_SUBSCRIPTION_EVENTS = new Set([
+  'subscription.created',
+  'subscription.updated',
+  'subscription.plan_changed',
+  'subscription.cancelled',
+])
+
+function parseMaybeJson(value: unknown): Record<string, unknown> {
+  if (!value) return {}
+  if (typeof value === 'object') return value as Record<string, unknown>
   try {
-    rawBody = await request.text()
+    const parsed: unknown = JSON.parse(String(value))
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
   } catch {
-    return new Response('Bad request body', { status: 400 })
+    return {}
   }
+}
 
-  if (!verifyBachsWebhookSignature(rawBody, request.headers)) {
-    console.error('[Bachs Webhook] Invalid signature rejected')
-    await logBillingWebhook({
-      provider: 'bachs',
-      payload: rawBody,
-      status: 'signature_failed',
-      errorMessage: 'Signature verification failed',
-    })
-    return new Response('Invalid signature', { status: 401 })
-  }
+function readStringField(record: Record<string, unknown>, key: string): string {
+  const value = record[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
 
-  let event: Record<string, unknown>
-  try {
-    const parsed: unknown = JSON.parse(rawBody)
-    if (!parsed || typeof parsed !== 'object') throw new Error('not an object')
-    event = parsed as Record<string, unknown>
-  } catch {
-    return new Response('Invalid JSON payload', { status: 400 })
-  }
+function toIso(value: unknown): string | null {
+  if (!value) return null
+  const ms = new Date(String(value)).getTime()
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
+}
 
-  const eventType = String(event.type ?? '').toLowerCase()
-  const eventData =
-    event.data && typeof event.data === 'object' ? (event.data as Record<string, unknown>) : {}
-  const isCheckoutCompleted = eventType === 'checkout.completed'
-  const isCollectionSucceeded = eventType === 'collection.succeeded'
-
-  if (!isCheckoutCompleted && !isCollectionSucceeded) {
-    return Response.json({ received: true, ignored: true })
-  }
-
-  if (
-    isCheckoutCompleted &&
-    eventData.payment_status !== 'paid' &&
-    eventData.payment_status !== 'no_payment_required'
-  ) {
-    return Response.json({ received: true, pending: true })
-  }
-
-  const checkoutId = String(eventData.checkout_id ?? eventData.reference ?? '').trim()
-  if (!checkoutId) return new Response('Missing checkout_id', { status: 400 })
+async function fulfillKelviqCheckout(
+  event: KelviqEvent,
+  rawBody: string,
+): Promise<Response> {
+  const object = event.data?.object ?? {}
+  const metadata = parseMaybeJson(object.metadata)
+  const checkoutId =
+    readStringField(object, 'id') ||
+    readStringField(object, 'checkout_session_id') ||
+    readStringField(object, 'checkoutSessionId') ||
+    String(event.id ?? '').trim()
+  if (!checkoutId) return new Response('Missing checkout id', { status: 400 })
 
   const pending = await getPendingCheckout(checkoutId)
   if (!pending) {
-    console.error(`[Bachs Webhook] No registered checkout intent for checkoutId=${checkoutId}`)
+    console.error(`[Kelviq Webhook] No registered checkout intent for checkoutId=${checkoutId}`)
     return Response.json({ received: true, status: 'unknown_checkout' })
   }
 
   const meta = pending.meta
   const targetUserId = meta.giftRecipientId || meta.payerUserId
-  if (!targetUserId) {
-    return Response.json({ received: true, status: 'no_user' })
-  }
+  if (!targetUserId) return Response.json({ received: true, status: 'no_user' })
 
   const expectedAmountUsd = Number(meta.expectedAmountUsd) || 0
-  const pricing =
-    eventData.pricing && typeof eventData.pricing === 'object'
-      ? (eventData.pricing as Record<string, unknown>)
-      : {}
-  const collectedUsd =
-    Number.parseFloat(String(eventData.amount ?? pricing.amount ?? '')) || expectedAmountUsd
-  if (expectedAmountUsd > 0 && collectedUsd + 0.01 < expectedAmountUsd) {
+  const collectedRaw = object.amount ?? metadata.expectedAmountUsd
+  const collectedUsd = Number.parseFloat(String(collectedRaw ?? '')) || expectedAmountUsd
+  const tolerance = 0.01
+  if (expectedAmountUsd > 0 && collectedUsd + tolerance < expectedAmountUsd) {
     console.warn(
-      `[Bachs Webhook] Collected ${collectedUsd} below expected ${expectedAmountUsd} for checkoutId=${checkoutId}`,
+      `[Kelviq Webhook] Collected ${collectedUsd} below expected ${expectedAmountUsd} for checkoutId=${checkoutId}`,
     )
+    await logBillingWebhook({
+      paymentId: checkoutId,
+      provider: 'kelviq',
+      payload: rawBody,
+      status: 'failed',
+      errorMessage: 'Underpaid checkout',
+    })
     return Response.json({ received: true, status: 'underpaid' })
   }
 
   const lock = await acquireCheckoutIpnLock(checkoutId)
-  if (lock === 'skip') {
-    return Response.json({ received: true, fulfilled: true, alreadyProcessed: true })
-  }
+  if (lock === 'skip') return Response.json({ received: true, fulfilled: true, alreadyProcessed: true })
   if (lock === 'retry') return new Response('retry', { status: 503 })
 
   try {
@@ -326,14 +334,16 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
       planId: meta.planId,
       months: meta.months,
       amountUsd: collectedUsd,
-      provider: meta.providerAdapterId || 'bachs',
+      provider: meta.providerAdapterId || 'kelviq',
       effectiveRatio: 1,
       giftRecipientId: meta.giftRecipientId ?? null,
       giftRecipientName: meta.giftRecipientName ?? null,
       giftMessage: meta.giftMessage ?? null,
       metadata: {
         isGift: Boolean(meta.giftRecipientId && meta.giftRecipientId !== meta.payerUserId),
-        bachsEventId: event.id ?? null,
+        kelviqEventId: event.id ?? null,
+        kelviqCheckoutSessionId: checkoutId,
+        kelviqSubscriptionId: readStringField(object, 'subscription_id') || null,
       },
     })
 
@@ -348,13 +358,13 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
         userId: result.targetUserId,
         subscriptionId: result.subscriptionId,
       }).catch((error: unknown) => {
-        console.error('[Bachs Webhook] Failed to consume coupon', error)
+        console.error('[Kelviq Webhook] Failed to consume coupon', error)
       })
     }
 
     await logBillingWebhook({
       paymentId: checkoutId,
-      provider: 'bachs',
+      provider: 'kelviq',
       payload: rawBody,
       status: 'success',
       metadata: {
@@ -366,10 +376,10 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
 
     return Response.json({ received: true, fulfilled: true })
   } catch (error) {
-    console.error('[Bachs Webhook] Error fulfilling subscription:', error)
+    console.error('[Kelviq Webhook] Error fulfilling subscription:', error)
     await logBillingWebhook({
       paymentId: checkoutId,
-      provider: 'bachs',
+      provider: 'kelviq',
       payload: rawBody,
       status: 'failed',
       errorMessage: error instanceof Error ? error.message : String(error),
@@ -377,4 +387,188 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
     await releaseCheckoutIpnLock(checkoutId)
     return new Response('Internal error', { status: 500 })
   }
+}
+
+async function applyKelviqSubscriptionEvent(event: KelviqEvent, eventType: string): Promise<void> {
+  const object = event.data?.object ?? {}
+  const metadata = parseMaybeJson(object.metadata)
+  const customer =
+    object.customer && typeof object.customer === 'object'
+      ? (object.customer as Record<string, unknown>)
+      : {}
+  const userId =
+    readStringField(object, 'customer_id') ||
+    readStringField(customer, 'customer_id') ||
+    readStringField(customer, 'id') ||
+    readStringField(metadata, 'userId')
+  if (!userId) return
+
+  const planRecord =
+    object.plan && typeof object.plan === 'object'
+      ? (object.plan as Record<string, unknown>)
+      : {}
+  const tier =
+    tierFromKelviqPlanIdentifier(
+      readStringField(planRecord, 'identifier') ||
+        readStringField(planRecord, 'name') ||
+        readStringField(object, 'plan_identifier'),
+    ) || 'PRO'
+
+  const statusRaw = readStringField(object, 'status').toLowerCase()
+  const cancelled =
+    eventType === 'subscription.cancelled' ||
+    ['cancelled', 'canceled', 'expired', 'incomplete_expired', 'paused', 'unpaid'].includes(
+      statusRaw,
+    )
+  const periodEnd =
+    toIso(object.end_date) ||
+    toIso(object.billing_period_end_time) ||
+    toIso(object.billingPeriodEndTime)
+  const periodStart =
+    toIso(object.start_date) ||
+    toIso(object.billing_period_start_time) ||
+    toIso(object.billingPeriodStartTime)
+
+  const rows = await db
+    .select()
+    .from(schema.subscriptions)
+    .where(eq(schema.subscriptions.userId, userId))
+    .orderBy(desc(schema.subscriptions.createdAt))
+    .limit(1)
+  const existing = rows.at(0)
+  if (!existing) return
+
+  const now = new Date().toISOString()
+  await db
+    .update(schema.subscriptions)
+    .set({
+      status: cancelled ? 'cancelled' : 'active',
+      tier: tier.toLowerCase(),
+      plan: tier,
+      ...(periodStart ? { currentPeriodStart: periodStart } : {}),
+      ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+      metadata: JSON.stringify({
+        ...parseMaybeJson(existing.metadata),
+        provider: 'kelviq',
+        kelviqSubscriptionId: readStringField(object, 'id') || null,
+        kelviqStatus: statusRaw || null,
+        lastKelviqEventType: eventType,
+        lastKelviqEventId: event.id ?? null,
+        updatedAt: now,
+      }),
+      updatedAt: now,
+    })
+    .where(eq(schema.subscriptions.id, existing.id))
+
+  if (periodEnd) {
+    await syncSubscriptionPrefs(userId, tier, periodEnd)
+  }
+  if (cancelled && periodEnd && new Date(periodEnd).getTime() <= Date.now()) {
+    await db
+      .update(schema.profiles)
+      .set({ status: 'FREE', updatedAt: now })
+      .where(eq(schema.profiles.userId, userId))
+      .catch((error: unknown) => {
+        console.error('[Kelviq Webhook] Failed to sync profile status', error)
+      })
+  }
+}
+
+export async function handleKelviqWebhook(request: Request): Promise<Response> {
+  let rawBody = ''
+  try {
+    rawBody = await request.text()
+  } catch {
+    return new Response('Bad request body', { status: 400 })
+  }
+
+  const secret = process.env.KELVIQ_WEBHOOK_SECRET?.trim()
+  if (!secret) {
+    console.error('[Kelviq Webhook] KELVIQ_WEBHOOK_SECRET is not configured')
+    return new Response('Webhook secret not configured', { status: 500 })
+  }
+
+  const headerRecord = Object.fromEntries(request.headers.entries())
+  let event: KelviqEvent
+  try {
+    event = validateEvent(rawBody, headerRecord, secret)
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      console.error('[Kelviq Webhook] Invalid signature rejected')
+      await logBillingWebhook({
+        provider: 'kelviq',
+        payload: rawBody,
+        status: 'signature_failed',
+        errorMessage: 'Signature verification failed',
+      })
+      return new Response('Invalid signature', { status: 403 })
+    }
+    console.error('[Kelviq Webhook] Failed to validate payload:', error)
+    return new Response('Invalid payload', { status: 400 })
+  }
+
+  const eventId = String(event.id ?? headerRecord['webhook-id']).trim() || null
+  if (eventId) {
+    const duplicate = await db
+      .select({ id: schema.billingWebhookLogs.id })
+      .from(schema.billingWebhookLogs)
+      .where(
+        and(
+          eq(schema.billingWebhookLogs.provider, 'kelviq'),
+          eq(schema.billingWebhookLogs.paymentId, eventId),
+          eq(schema.billingWebhookLogs.status, 'success'),
+        ),
+      )
+      .limit(1)
+    if (duplicate.length > 0) return Response.json({ received: true, duplicate: true })
+  }
+
+  if (event.test === true) {
+    await logBillingWebhook({
+      paymentId: eventId,
+      provider: 'kelviq',
+      payload: rawBody,
+      status: 'success',
+      metadata: { type: event.type, test: true },
+    })
+    return Response.json({ received: true, test: true })
+  }
+
+  const eventType = String(event.type ?? '').trim().toLowerCase()
+  try {
+    if (eventType === 'checkout.completed') {
+      return await fulfillKelviqCheckout(event, rawBody)
+    }
+    if (KELVIQ_SUBSCRIPTION_EVENTS.has(eventType)) {
+      await applyKelviqSubscriptionEvent(event, eventType)
+    } else if (eventType === 'invoice.payment_failed') {
+      // Dunning: keep access while Kelviq retries; cancellation arrives later.
+      console.warn('[Kelviq Webhook] Invoice payment failed', {
+        eventId: event.id,
+        invoice: (event.data?.object ?? {}).id,
+      })
+    } else {
+      console.log('[Kelviq Webhook] Ignoring event type', { eventType, eventId: event.id })
+    }
+  } catch (error) {
+    console.error('[Kelviq Webhook] Processing failed:', error)
+    await logBillingWebhook({
+      paymentId: eventId,
+      provider: 'kelviq',
+      payload: rawBody,
+      status: 'failed',
+      errorMessage: error instanceof Error ? error.message : String(error),
+      metadata: { type: event.type },
+    })
+    return Response.json({ received: false, error: 'processing_failed' }, { status: 500 })
+  }
+
+  await logBillingWebhook({
+    paymentId: eventId,
+    provider: 'kelviq',
+    payload: rawBody,
+    status: 'success',
+    metadata: { type: event.type },
+  })
+  return Response.json({ received: true })
 }

@@ -6,7 +6,11 @@ import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
-import { isReminderEnabled, setGoalReminderEnabled as applyGoalReminderToggle } from './reminders'
+import {
+  isReminderEnabled,
+  setGoalReminderEnabled as applyGoalReminderToggle,
+  syncGoalReminder,
+} from './reminders'
 
 export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
 
@@ -384,6 +388,7 @@ export const getGoal = createServerFn({ method: 'GET' })
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
+      isPublic: row.metadata ? JSON.parse(row.metadata).isPublic === true : false,
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

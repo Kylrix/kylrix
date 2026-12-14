@@ -7,7 +7,7 @@ import {
   CloudOff,
   FileSpreadsheet,
   FileText,
-  Github,
+  GitBranch,
   Heart,
   Lock,
   Menu,
@@ -60,7 +60,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/vault', label: 'Vault', icon: Lock },
-  { to: '/vault/totp', label: 'TOTPs', icon: ShieldCheck },
+  { to: '/totp', label: 'TOTPs', icon: ShieldCheck },
   { to: '/tags', label: 'Tags', icon: Tag },
   { to: '/trash', label: 'Trash', icon: Trash2 },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -161,7 +161,7 @@ function SidebarSupportLinks({
         aria-label="View source on GitHub"
         className={base}
       >
-        <Github size={17} className="shrink-0" />
+        <GitBranch size={17} className="shrink-0" />
         {!collapsed && <span>Source</span>}
       </a>
     </div>
