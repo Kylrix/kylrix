@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import {
+  Bot,
   CalendarDays,
   FileSpreadsheet,
   FileText,
