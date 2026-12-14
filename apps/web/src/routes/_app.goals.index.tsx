@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Plus, Target, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
@@ -65,6 +66,7 @@ function GoalsPage() {
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const { openDetail } = useObjectSidebar()
   const [localGoals, setLocalGoals] = useState<LocalGoal[]>([])
   const [cachedGoals, setCachedGoals] = useState<Goal[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -386,13 +388,13 @@ function GoalsPage() {
                         : 'text-[var(--ob-text-strong)]'
                     }`}
                   >
-                    {goal.localOnly ? (
-                      goal.title
-                    ) : (
-                      <Link to="/goals/$id" params={{ id: goal.id }} className="hover:underline">
-                        {goal.title}
-                      </Link>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => openDetail('goal', goal.id)}
+                      className="max-w-full truncate text-left hover:underline"
+                    >
+                      {goal.title}
+                    </button>
                   </p>
                   {goal.description && (
                     <p className="truncate text-xs text-[var(--ob-text-muted)]">

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { FileSpreadsheet, Plus, Reply, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FormComposer } from '../components/forms/FormComposer'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
@@ -56,6 +57,7 @@ function FormsPage() {
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const { openDetail } = useObjectSidebar()
   const [localForms, setLocalForms] = useState<LocalForm[]>([])
   const [cachedForms, setCachedForms] = useState<Form[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -267,13 +269,13 @@ function FormsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                    {form.localOnly && form.pendingAction !== 'update' ? (
-                      <span>{encrypted ? 'Encrypted form' : form.title || 'Untitled form'}</span>
-                    ) : (
-                      <Link to="/forms/$id" params={{ id: form.id }} className="hover:underline">
-                        {encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
-                      </Link>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => openDetail('form', form.id)}
+                      className="max-w-full truncate text-left hover:underline"
+                    >
+                      {encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
+                    </button>
                   </h3>
                   {(
                     <button

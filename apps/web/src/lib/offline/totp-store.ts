@@ -3,7 +3,7 @@ import { createLocalStore } from './store'
 
 export type LocalTotpItem = TotpSecretRow & {
   localOnly?: boolean
-  pendingKind?: 'create' | 'delete'
+  pendingKind?: 'create' | 'update' | 'delete'
   pendingAccount?: string
   pendingMetadata?: string | null
 }

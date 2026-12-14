@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
+  Bot,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -7,40 +8,64 @@ import {
   Target,
   Workflow,
 } from 'lucide-react'
-import { Panel } from './Panel'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { SidebarFrame } from '../sidebar/SidebarChrome'
 
 const ITEMS = [
-  { to: '/ideas', label: 'Idea', hint: 'Capture a thought or note', icon: FileText },
-  { to: '/goals', label: 'Goal', hint: 'Track something you want to finish', icon: Target },
-  { to: '/events', label: 'Event', hint: 'Plan something on a date', icon: CalendarDays },
-  { to: '/forms', label: 'Form', hint: 'Ask questions and collect answers', icon: FileSpreadsheet },
-  { to: '/flows', label: 'Flow', hint: 'Automate a sequence of steps', icon: Workflow },
+  { to: '/ideas', label: 'Idea', hint: 'Capture a thought or note', icon: FileText, accent: '#EC4899' },
+  { to: '/goals', label: 'Goal', hint: 'Track something you want to finish', icon: Target, accent: '#A855F7' },
+  { to: '/events', label: 'Event', hint: 'Plan something on a date', icon: CalendarDays, accent: '#22C55E' },
+  { to: '/forms', label: 'Form', hint: 'Ask questions and collect answers', icon: FileSpreadsheet, accent: '#6366F1' },
+  { to: '/flows', label: 'Flow', hint: 'Automate a sequence of steps', icon: Workflow, accent: '#A855F7' },
+  { to: '/agents', label: 'Agent', hint: 'Start a working session', icon: Bot, accent: '#F59E0B' },
 ] as const
 
 export function CreatePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <Panel open={open} onClose={onClose} title="Create" icon={<Plus size={16} />} width={360}>
-      <div className="flex flex-col gap-0.5 p-2">
-        {ITEMS.map(({ to, label, hint, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            search={{ new: true }}
-            onClick={onClose}
-            className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--ob-hover)]"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
-              <Icon size={16} />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-[var(--ob-text-strong)]">
-                {label}
+  useSidebarPanel(open, {
+    key: 'create',
+    width: 380,
+    render: (api) => (
+      <SidebarFrame
+        icon={<Plus size={15} />}
+        accent="#6366F1"
+        title="Create"
+        subtitle="What do you want to add?"
+        onClose={() => {
+          api.close()
+          onClose()
+        }}
+      >
+        <div className="flex flex-col gap-0.5 p-2">
+          {ITEMS.map(({ to, label, hint, icon: Icon, accent }) => (
+            <Link
+              key={to}
+              to={to}
+              search={{ new: true }}
+              onClick={() => {
+                api.close()
+                onClose()
+              }}
+              className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-white/[0.06]"
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+                style={{
+                  backgroundColor: `${accent}1A`,
+                  borderColor: `${accent}33`,
+                  color: accent,
+                }}
+              >
+                <Icon size={16} />
               </span>
-              <span className="block truncate text-xs text-[var(--ob-text-muted)]">{hint}</span>
-            </span>
-          </Link>
-        ))}
-      </div>
-    </Panel>
-  )
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-white">{label}</span>
+                <span className="block truncate text-xs text-white/45">{hint}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </SidebarFrame>
+    ),
+  })
+  return null
 }

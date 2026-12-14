@@ -1,0 +1,702 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import {
+  Check,
+  Eye,
+  FileSpreadsheet,
+  Globe,
+  GlobeLock,
+  ListChecks,
+  Lock,
+  Pencil,
+  Plus,
+  Send,
+  Settings2,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import {
+  SidebarCard,
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+  SIDEBAR_INPUT,
+} from '../sidebar/SidebarChrome'
+import { formatDateLabel, formatRelativeTime } from '../../lib/format'
+import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
+import {
+  deleteForm,
+  getFormDetail,
+  listFormResponses,
+  setFormClosed,
+  setFormPublished,
+  updateForm,
+} from '../../server/forms'
+import { readCache } from '../../lib/offline/store'
+import {
+  buildPendingFormDelete,
+  buildPendingFormUpdate,
+  deleteLocalForm,
+  getLocalForm,
+  saveLocalForm,
+} from '../../lib/offline/form-store'
+import type { LocalForm } from '../../lib/offline/form-store'
+
+const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
+const FIELD_TYPE_OPTIONS = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'select', label: 'Dropdown' },
+  { value: 'radio', label: 'Single choice' },
+  { value: 'checkbox', label: 'Checkboxes' },
+]
+
+type DraftField = {
+  key: string
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string
+}
+
+type Tab = 'responses' | 'overview' | 'fields' | 'preview'
+
+type FormView = FormDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
+
+function fieldsFromLocal(form: LocalForm): FormField[] {
+  if (form.detailFields?.length) return form.detailFields
+  return form.fields.map((label, index) => ({
+    id: `local-${index}`,
+    label,
+    type: 'text',
+    required: false,
+    options: [],
+  }))
+}
+
+export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const router = useRouter()
+  const [form, setForm] = useState<FormView | null>(null)
+  const [responses, setResponses] = useState<FormResponse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState<Tab>('responses')
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [draftFields, setDraftFields] = useState<DraftField[]>([])
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
+    void (async () => {
+      let local: LocalForm | null = null
+      try {
+        local = await getLocalForm(id)
+      } catch {
+        local = null
+      }
+      let remote: FormDetail | null = null
+      let remoteResponses: FormResponse[] = []
+      try {
+        remote = await getFormDetail({ data: { id } })
+        if (remote) {
+          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
+        }
+      } catch {
+        remote = null
+      }
+      if (isCancelled()) return
+      if (local?.pendingDelete) {
+        setLoading(false)
+        return
+      }
+      let next: FormView | null = null
+      if (local) {
+        next = {
+          ...(remote ?? {
+            id: local.id,
+            title: local.title,
+            description: local.description,
+            fields: [],
+            isPublished: local.isPublished,
+            isClosed: local.isClosed,
+            status: local.status,
+            workspaceId: local.workspaceId,
+            fieldCount: local.fieldCount,
+            responseCount: local.responseCount,
+            createdAt: local.createdAt,
+            updatedAt: local.updatedAt,
+          }),
+          ...local,
+          fields: fieldsFromLocal(local),
+          localOnly: true,
+        }
+      } else if (remote) {
+        next = remote
+      } else {
+        const cached = await readCache<Form>('forms').catch(() => [])
+        const hit = cached.find((row) => row.id === id)
+        next = hit ? { ...hit, fields: [] } : null
+      }
+      if (isCancelled()) return
+      setForm(next)
+      setResponses(remoteResponses)
+      setLoading(false)
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
+
+  const labelById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const field of form?.fields ?? []) map.set(field.id, field.label)
+    return map
+  }, [form])
+
+  const startEdit = () => {
+    if (!form) return
+    setTitle(form.title)
+    setDescription(form.description)
+    setDraftFields(
+      form.fields.map((field) => ({
+        key: field.id || crypto.randomUUID(),
+        id: field.id,
+        label: field.label,
+        type: field.type || 'text',
+        required: field.required,
+        options: field.options.join('\n'),
+      })),
+    )
+    setEditing(true)
+    setError(null)
+  }
+
+  const updateDraft = (index: number, patch: Partial<DraftField>) => {
+    setDraftFields((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  }
+
+  const patchLocal = async (
+    patch: Partial<Pick<FormDetail, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
+      detailFields?: FormField[]
+    },
+  ) => {
+    if (!form) return
+    const local = buildPendingFormUpdate(form, patch)
+    await saveLocalForm(local)
+    setForm({
+      ...form,
+      ...patch,
+      fields: patch.detailFields ?? form.fields,
+      fieldCount: (patch.detailFields ?? form.fields).length,
+      localOnly: true,
+    })
+    setSaved(true)
+  }
+
+  const saveEdit = async () => {
+    if (!form || busy) return
+    const nextFields: FormField[] = draftFields
+      .filter((field) => field.label.trim())
+      .map((field, index) => ({
+        id: field.id || `field-${index + 1}`,
+        label: field.label.trim(),
+        type: field.type,
+        required: field.required,
+        options: field.options
+          .split('\n')
+          .map((option) => option.trim())
+          .filter(Boolean),
+      }))
+    if (!title.trim() || nextFields.length === 0) return
+    setBusy(true)
+    setError(null)
+    try {
+      if (!form.localOnly) {
+        await updateForm({
+          data: {
+            id,
+            title: title.trim(),
+            description,
+            fields: nextFields.map((field) => ({
+              id: field.id && !field.id.startsWith('field-') ? field.id : undefined,
+              label: field.label,
+              type: field.type,
+              required: field.required,
+              options: field.options,
+            })),
+          },
+        })
+        setForm({ ...form, title: title.trim(), description, fields: nextFields, fieldCount: nextFields.length })
+        setEditing(false)
+        setSaved(true)
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal({ title: title.trim(), description, detailFields: nextFields })
+      setEditing(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const togglePublished = async () => {
+    if (!form || busy) return
+    const next = !form.isPublished
+    setBusy(true)
+    try {
+      if (!form.localOnly) {
+        await setFormPublished({ data: { id, published: next } })
+        setForm({ ...form, isPublished: next })
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal({ isPublished: next })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleClosed = async () => {
+    if (!form || busy) return
+    const next = !form.isClosed
+    setBusy(true)
+    try {
+      if (!form.localOnly) {
+        await setFormClosed({ data: { id, closed: next } })
+        setForm({ ...form, isClosed: next })
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal({ isClosed: next })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!form || busy) return
+    setBusy(true)
+    try {
+      try {
+        if (!form.localOnly && form.pendingAction !== 'create') {
+          await deleteForm({ data: { id } })
+          await router.invalidate()
+        } else {
+          throw new Error('local')
+        }
+      } catch {
+        await saveLocalForm(buildPendingFormDelete(form))
+      }
+      await deleteLocalForm(id).catch(() => {})
+      api.close()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const statusLabel = form?.isClosed ? 'Closed' : form?.isPublished ? 'Live' : 'Draft'
+
+  return (
+    <SidebarFrame
+      icon={<FileSpreadsheet size={15} />}
+      accent="#6366F1"
+      title={form?.title || 'Form'}
+      subtitle={form ? `${statusLabel} · ${form.responseCount} responses` : loading ? 'Loading...' : 'Not found'}
+      onBack={() => api.close()}
+      headerActions={
+        form ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void togglePublished()}
+              disabled={busy}
+              title={form.isPublished ? 'Unpublish form' : 'Publish form'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                form.isPublished
+                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#818CF8]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {form.isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleClosed()}
+              disabled={busy}
+              title={form.isClosed ? 'Reopen form' : 'Close form'}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+            >
+              {form.isClosed ? <Unlock size={14} /> : <Lock size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={startEdit}
+              title="Edit form"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white"
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true)
+                  return
+                }
+                void remove()
+              }}
+              disabled={busy}
+              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
+              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
+                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
+              }`}
+            >
+              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
+            </button>
+          </>
+        ) : undefined
+      }
+      footer={
+        editing ? (
+          <div className="flex items-center justify-end gap-2">
+            <SidebarGhostButton onClick={() => setEditing(false)} disabled={busy}>
+              Cancel
+            </SidebarGhostButton>
+            <SidebarDoneButton
+              onClick={() => void saveEdit()}
+              busy={busy}
+              disabled={!title.trim() || draftFields.length === 0}
+              label="Save form"
+              accent="#6366F1"
+            />
+          </div>
+        ) : form ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white/35">
+              {saved ? 'Saved' : `Updated ${formatRelativeTime(form.updatedAt)}`}
+            </span>
+            <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
+          </div>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <p className="py-12 text-center text-xs text-white/35">Loading form...</p>
+      ) : !form ? (
+        <p className="py-12 text-center text-xs text-white/35">This form could not be found.</p>
+      ) : editing ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-black p-3.5">
+            <SidebarLabel>Title</SidebarLabel>
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Form title"
+              className={SIDEBAR_INPUT}
+            />
+            <SidebarLabel>Description</SidebarLabel>
+            <textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+              placeholder="Optional context for respondents"
+              className={`${SIDEBAR_INPUT} resize-y leading-6`}
+            />
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-black p-3.5">
+            <div className="flex items-center justify-between">
+              <SidebarLabel>Questions</SidebarLabel>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftFields((prev) => [
+                    ...prev,
+                    {
+                      key: crypto.randomUUID(),
+                      id: '',
+                      label: '',
+                      type: 'text',
+                      required: false,
+                      options: '',
+                    },
+                  ])
+                }
+                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white/60 hover:bg-white/[0.06] hover:text-white"
+              >
+                <Plus size={12} /> Add question
+              </button>
+            </div>
+            {draftFields.map((field, index) => (
+              <div
+                key={field.key}
+                className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-[#818CF8]">
+                    {index + 1}
+                  </span>
+                  <input
+                    value={field.label}
+                    onChange={(event) => updateDraft(index, { label: event.target.value })}
+                    placeholder="Question"
+                    className={`${SIDEBAR_INPUT} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDraftFields((prev) => prev.filter((_, i) => i !== index))}
+                    className="rounded-lg p-1.5 text-white/40 hover:bg-white/5 hover:text-red-400"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pl-8">
+                  <select
+                    value={field.type}
+                    onChange={(event) => updateDraft(index, { type: event.target.value })}
+                    className={`${SIDEBAR_INPUT} w-auto`}
+                  >
+                    {FIELD_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="flex items-center gap-1.5 text-xs text-white/50">
+                    <input
+                      type="checkbox"
+                      checked={field.required}
+                      onChange={(event) => updateDraft(index, { required: event.target.checked })}
+                    />
+                    Required
+                  </label>
+                </div>
+                {CHOICE_TYPES.has(field.type) && (
+                  <textarea
+                    value={field.options}
+                    onChange={(event) => updateDraft(index, { options: event.target.value })}
+                    rows={3}
+                    placeholder={'First option\nSecond option'}
+                    className={`${SIDEBAR_INPUT} ml-8 resize-y font-mono text-xs leading-6`}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-black p-1">
+            {(
+              [
+                { key: 'responses', label: 'Responses', icon: Send },
+                { key: 'overview', label: 'Overview', icon: Settings2 },
+                { key: 'fields', label: 'Fields', icon: ListChecks },
+                { key: 'preview', label: 'Preview', icon: Eye },
+              ] as const
+            ).map(({ key, label, icon: Icon }) => {
+              const active = tab === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 font-mono text-[9px] font-bold tracking-wider uppercase transition-colors ${
+                    active
+                      ? 'bg-[#6366F1]/15 text-[#818CF8]'
+                      : 'text-white/40 hover:bg-white/[0.04] hover:text-white'
+                  }`}
+                >
+                  <Icon size={14} />
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+
+          {tab === 'responses' && (
+            <div className="flex flex-col gap-2">
+              {responses.length === 0 ? (
+                <SidebarCard className="py-10 text-center">
+                  <FileSpreadsheet size={22} className="mx-auto text-white/25" />
+                  <p className="mt-2 text-sm font-bold text-white">No responses yet</p>
+                  <p className="mt-1 text-xs text-white/45">
+                    Responses will appear here as people fill out the form.
+                  </p>
+                </SidebarCard>
+              ) : (
+                responses.map((response, index) => (
+                  <SidebarCard key={response.id} className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-white">
+                        Response {responses.length - index}
+                      </span>
+                      <span className="font-mono text-[10px] text-white/35">
+                        {formatDateLabel(response.createdAt)}
+                      </span>
+                    </div>
+                    {Object.entries(response.answers).map(([key, value]) => (
+                      <div key={key} className="flex flex-col gap-0.5">
+                        <span className="font-mono text-[10px] text-white/35">
+                          {labelById.get(key) ?? key}
+                        </span>
+                        <span className="text-sm break-words whitespace-pre-wrap text-white/80">
+                          {value || '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </SidebarCard>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === 'overview' && (
+            <div className="flex flex-col gap-3">
+              <SidebarCard className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                      form.isClosed
+                        ? 'border-white/15 text-white/45'
+                        : form.isPublished
+                          ? 'border-[#10B981]/40 bg-[#10B981]/10 text-[#34D399]'
+                          : 'border-white/15 text-white/50'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                  <span className="font-mono text-[10px] text-white/35">
+                    Updated {formatRelativeTime(form.updatedAt)}
+                  </span>
+                </div>
+                <p className="text-sm leading-6 text-white/65">
+                  {form.description || 'No description yet.'}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
+                    <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">Fields</p>
+                    <p className="text-lg font-black text-white">{form.fieldCount}</p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
+                    <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">Responses</p>
+                    <p className="text-lg font-black text-white">{form.responseCount}</p>
+                  </div>
+                </div>
+              </SidebarCard>
+              {form.isPublished && (
+                <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2 text-[11px] text-white/60">
+                  Anyone with the public link can fill out this form.
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'fields' && (
+            <div className="flex flex-col gap-2">
+              {form.fields.length === 0 ? (
+                <p className="py-10 text-center text-xs text-white/35">No questions yet.</p>
+              ) : (
+                form.fields.map((field, index) => (
+                  <SidebarCard key={field.id || index} className="flex items-center gap-3 py-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-[#818CF8]">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-white">
+                        {field.label}
+                        {field.required && <span className="ml-1 text-red-400">*</span>}
+                      </p>
+                      {field.options.length > 0 && (
+                        <p className="truncate text-xs text-white/45">{field.options.join(' · ')}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white/40 uppercase">
+                      {field.type}
+                    </span>
+                  </SidebarCard>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === 'preview' && (
+            <div className="rounded-[18px] border border-white/10 bg-[#050505] p-4">
+              <div className="rounded-2xl border border-white/10 bg-[#0A0908] p-4">
+                <h3 className="text-lg font-black text-white [font-family:var(--font-display)]">
+                  {form.title || 'Untitled form'}
+                </h3>
+                {form.description && (
+                  <p className="mt-1 text-xs text-white/50">{form.description}</p>
+                )}
+                <div className="mt-4 flex flex-col gap-3">
+                  {form.fields.map((field) => (
+                    <label key={field.id} className="flex flex-col gap-1.5">
+                      <span className="text-xs font-bold text-white/75">
+                        {field.label}
+                        {field.required && <span className="ml-1 text-red-400">*</span>}
+                      </span>
+                      {CHOICE_TYPES.has(field.type) ? (
+                        <select disabled className={SIDEBAR_INPUT}>
+                          {field.options.length === 0 ? (
+                            <option>Choose an option</option>
+                          ) : (
+                            field.options.map((option) => (
+                              <option key={option}>{option}</option>
+                            ))
+                          )}
+                        </select>
+                      ) : field.type === 'textarea' ? (
+                        <textarea disabled rows={3} placeholder="Your answer" className={SIDEBAR_INPUT} />
+                      ) : (
+                        <input
+                          disabled
+                          type={field.type === 'email' ? 'email' : field.type === 'number' ? 'number' : 'text'}
+                          placeholder="Your answer"
+                          className={SIDEBAR_INPUT}
+                        />
+                      )}
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-4 w-full rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-extrabold text-white opacity-70"
+                >
+                  Submit
+                </button>
+                <p className="mt-2 flex items-center justify-center gap-1 font-mono text-[10px] text-white/30">
+                  <Check size={10} /> This is a preview
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </SidebarFrame>
+  )
+}

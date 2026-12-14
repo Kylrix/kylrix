@@ -5,6 +5,9 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import appCss from '../styles.css?url'
 import { LoginDrawer } from '../components/auth/LoginDrawer'
 import { LoginDrawerProvider, useLoginDrawer } from '../components/auth/LoginDrawerProvider'
+import { NativeSidebarProvider } from '../components/sidebar/NativeSidebar'
+import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
+import { VaultSessionProvider } from '../components/vault/VaultSession'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -164,10 +167,16 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <LoginDrawerProvider>
-          <RootFrame>{children}</RootFrame>
-          <LoginDrawer />
-        </LoginDrawerProvider>
+        <NativeSidebarProvider>
+          <ObjectSidebarProvider>
+            <VaultSessionProvider>
+              <LoginDrawerProvider>
+                <RootFrame>{children}</RootFrame>
+                <LoginDrawer />
+              </LoginDrawerProvider>
+            </VaultSessionProvider>
+          </ObjectSidebarProvider>
+        </NativeSidebarProvider>
         <TanStackDevtools
           config={{
             position: 'bottom-right',

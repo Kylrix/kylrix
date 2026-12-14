@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 
 import { FileText, Globe, Lock, Pin, Plus, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
@@ -46,6 +47,7 @@ function IdeasPage() {
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const { openDetail } = useObjectSidebar()
   const [localIdeas, setLocalIdeas] = useState<LocalIdea[]>([])
   const [cachedIdeas, setCachedIdeas] = useState<Idea[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -323,6 +325,7 @@ function IdeasPage() {
                     key={idea.id}
                     idea={idea}
                     deleting={deletingId === idea.id}
+                    onOpen={() => openDetail('idea', idea.id)}
                     onDelete={() => remove(idea)}
                   />
                 ))}
@@ -342,6 +345,7 @@ function IdeasPage() {
                   key={idea.id}
                   idea={idea}
                   deleting={deletingId === idea.id}
+                  onOpen={() => openDetail('idea', idea.id)}
                   onDelete={() => remove(idea)}
                 />
               ))}
@@ -366,10 +370,12 @@ function IdeasPage() {
 function IdeaCard({
   idea,
   deleting,
+  onOpen,
   onDelete,
 }: {
   idea: IdeaView
   deleting: boolean
+  onOpen: () => void
   onDelete: () => void
 }) {
   const encrypted = idea.isEncrypted || idea.isLocked || isCiphertext(idea.title) || isCiphertext(idea.content)
@@ -378,23 +384,18 @@ function IdeaCard({
     ? 'Unlock in a Kylrix app to read this idea.'
     : idea.summary || idea.content.replace(/\s+/g, ' ').trim().slice(0, 180)
   const updated = formatRelativeTime(idea.updatedAt)
-  const readOnly = Boolean(idea.localOnly) && idea.pendingAction !== 'update'
 
   return (
     <article className="group relative flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 transition-colors hover:border-[var(--ob-border-mid)]">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-          {readOnly ? (
-            <span className="line-clamp-2">{title}</span>
-          ) : (
-            <Link
-              to="/idea/$id"
-              params={{ id: idea.id }}
-              className="line-clamp-2 hover:underline"
-            >
-              {title}
-            </Link>
-          )}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="line-clamp-2 text-left hover:underline"
+          >
+            {title}
+          </button>
         </h3>
         <div className="flex items-center gap-1">
           {idea.localOnly && (

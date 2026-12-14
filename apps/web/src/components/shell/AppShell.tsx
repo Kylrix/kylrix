@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, Outlet, useRouter } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
 import {
   Bot,
   CalendarDays,
@@ -27,6 +27,7 @@ import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
 import { WorkspacesPanel } from './WorkspacesPanel'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
 import type { Notification } from '../../server/notifications'
@@ -221,7 +222,16 @@ export function AppShell({
   const [panel, setPanel] = useState<PanelKey>(null)
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
+  const { width: railWidth, dismissNonSticky } = useNativeSidebar()
   const router = useRouter()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const previousPathname = useRef(pathname)
+
+  useEffect(() => {
+    if (previousPathname.current === pathname) return
+    previousPathname.current = pathname
+    dismissNonSticky()
+  }, [pathname, dismissNonSticky])
 
   const unreadCount = notifications.filter((item) => !item.isRead).length
 
@@ -370,9 +380,14 @@ export function AppShell({
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-24 py-6 sm:px-6 md:py-10 lg:pb-10">
-          <Outlet />
-        </main>
+        <div
+          style={{ '--rail-w': `${railWidth}px` } as React.CSSProperties}
+          className="min-w-0 flex-1 transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--rail-w)]"
+        >
+          <main className="mx-auto w-full max-w-[1200px] px-4 pb-24 py-6 sm:px-6 md:py-10 lg:pb-10">
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       <MobileTabBar onCreate={() => openPanel('create')} />

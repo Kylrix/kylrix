@@ -1,0 +1,454 @@
+import { useEffect, useState } from 'react'
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Plus,
+  Tag as TagIcon,
+  Trash2,
+  Video,
+} from 'lucide-react'
+import type { SidebarLayerApi } from './NativeSidebar'
+import {
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarGhostButton,
+  SIDEBAR_INPUT,
+} from './SidebarChrome'
+import { listTags } from '../../server/tags'
+
+export type DatePickerMessage = { type: 'date-picked'; value: string | null }
+export type DateTimePickerMessage = {
+  type: 'datetime-picked'
+  start: string | null
+  end: string | null
+}
+export type LocationPickerMessage = {
+  type: 'location-picked'
+  location: string
+  meetingUrl: string
+}
+export type TagPickerMessage = { type: 'tags-picked'; tags: string[] }
+
+function dateInputFrom(value: string | null | undefined): string {
+  if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function localInputFrom(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function isoFromLocalInput(value: string): string | null {
+  if (!value) return null
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return null
+  return date.toISOString()
+}
+
+function offsetDate(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+export function DatePickerLayer({
+  api,
+  parentKey,
+  value,
+  title = 'Due date',
+  accent = '#A855F7',
+}: {
+  api: SidebarLayerApi
+  parentKey: string
+  value: string | null
+  title?: string
+  accent?: string
+}) {
+  const [draft, setDraft] = useState(() => dateInputFrom(value))
+
+  const apply = () => {
+    const next = draft || null
+    api.send(parentKey, { type: 'date-picked', value: next } satisfies DatePickerMessage)
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Calendar size={15} />}
+      accent={accent}
+      title={title}
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setDraft('')}
+            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white/40 hover:text-white"
+          >
+            <Trash2 size={12} />
+            Clear
+          </button>
+          <div className="flex items-center gap-2">
+            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+            <SidebarDoneButton onClick={apply} label="Set date" accent={accent} />
+          </div>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <input
+          type="date"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { label: 'Today', value: offsetDate(0) },
+            { label: 'Tomorrow', value: offsetDate(1) },
+            { label: 'Next week', value: offsetDate(7) },
+            { label: 'In 30 days', value: offsetDate(30) },
+          ].map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              onClick={() => setDraft(option.value)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                draft === option.value
+                  ? 'border-white/25 bg-white/10 text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white/50 hover:text-white'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </SidebarFrame>
+  )
+}
+
+export function DateTimePickerLayer({
+  api,
+  parentKey,
+  start,
+  end,
+  title = 'Date & time',
+  accent = '#22C55E',
+}: {
+  api: SidebarLayerApi
+  parentKey: string
+  start: string | null
+  end: string | null
+  title?: string
+  accent?: string
+}) {
+  const [startDraft, setStartDraft] = useState(() => localInputFrom(start))
+  const [endDraft, setEndDraft] = useState(() => localInputFrom(end))
+
+  useEffect(() => {
+    if (!endDraft && startDraft) {
+      const startDate = new Date(startDraft)
+      if (Number.isFinite(startDate.getTime())) {
+        const endDate = new Date(startDate.getTime() + 60 * 60 * 1000)
+        setEndDraft(localInputFrom(endDate.toISOString()))
+      }
+    }
+  }, [startDraft, endDraft])
+
+  const apply = () => {
+    const startValue = isoFromLocalInput(startDraft)
+    const endValue = isoFromLocalInput(endDraft) ?? startValue
+    api.send(parentKey, {
+      type: 'datetime-picked',
+      start: startValue,
+      end: endValue,
+    } satisfies DateTimePickerMessage)
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Clock size={15} />}
+      accent={accent}
+      title={title}
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+          <SidebarDoneButton
+            onClick={apply}
+            disabled={!startDraft}
+            label="Apply"
+            accent={accent}
+          />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+            Starts
+          </span>
+          <input
+            type="datetime-local"
+            value={startDraft}
+            onChange={(event) => setStartDraft(event.target.value)}
+            className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+          />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+            Ends
+          </span>
+          <input
+            type="datetime-local"
+            value={endDraft}
+            onChange={(event) => setEndDraft(event.target.value)}
+            className={`${SIDEBAR_INPUT} [color-scheme:dark]`}
+          />
+        </label>
+      </div>
+    </SidebarFrame>
+  )
+}
+
+export function LocationPickerLayer({
+  api,
+  parentKey,
+  location,
+  meetingUrl,
+  accent = '#10B981',
+}: {
+  api: SidebarLayerApi
+  parentKey: string
+  location: string
+  meetingUrl: string
+  accent?: string
+}) {
+  const [locationDraft, setLocationDraft] = useState(location)
+  const [meetingDraft, setMeetingDraft] = useState(meetingUrl)
+
+  const apply = () => {
+    api.send(parentKey, {
+      type: 'location-picked',
+      location: locationDraft.trim(),
+      meetingUrl: meetingDraft.trim(),
+    } satisfies LocationPickerMessage)
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<MapPin size={15} />}
+      accent={accent}
+      title="Location & meeting"
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+          <SidebarDoneButton onClick={apply} label="Apply" accent={accent} />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+            <MapPin size={11} className="mr-1 inline" />
+            Place
+          </span>
+          <input
+            value={locationDraft}
+            onChange={(event) => setLocationDraft(event.target.value)}
+            placeholder="Online event or address"
+            className={SIDEBAR_INPUT}
+          />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+            <Video size={11} className="mr-1 inline" />
+            Join link
+          </span>
+          <input
+            value={meetingDraft}
+            onChange={(event) => setMeetingDraft(event.target.value)}
+            placeholder="https://meet.example.com/room"
+            type="url"
+            maxLength={500}
+            className={SIDEBAR_INPUT}
+          />
+        </label>
+      </div>
+    </SidebarFrame>
+  )
+}
+
+export function TagPickerLayer({
+  api,
+  parentKey,
+  value,
+  accent = '#6366F1',
+}: {
+  api: SidebarLayerApi
+  parentKey: string
+  value: string[]
+  accent?: string
+}) {
+  const [selected, setSelected] = useState<string[]>(value)
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [draft, setDraft] = useState('')
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    void listTags()
+      .then((rows) => {
+        if (state.cancelled) return
+        setSuggestions(rows.map((row) => row.tag).slice(0, 30))
+      })
+      .catch(() => {
+        if (!state.cancelled) setSuggestions([])
+      })
+    return () => {
+      state.cancelled = true
+    }
+  }, [])
+
+  const toggle = (tag: string) => {
+    setSelected((current) =>
+      current.some((entry) => entry.toLowerCase() === tag.toLowerCase())
+        ? current.filter((entry) => entry.toLowerCase() !== tag.toLowerCase())
+        : [...current, tag],
+    )
+  }
+
+  const addDraft = () => {
+    const clean = draft.trim().slice(0, 40)
+    if (!clean) return
+    setSelected((current) =>
+      current.some((entry) => entry.toLowerCase() === clean.toLowerCase())
+        ? current
+        : [...current, clean],
+    )
+    setDraft('')
+  }
+
+  const apply = () => {
+    api.send(parentKey, { type: 'tags-picked', tags: selected } satisfies TagPickerMessage)
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<TagIcon size={15} />}
+      accent={accent}
+      title="Select tags"
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono text-white/35">
+            {selected.length} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+            <SidebarDoneButton onClick={apply} label="Apply" accent={accent} />
+          </div>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                addDraft()
+              }
+            }}
+            placeholder="Create a tag"
+            maxLength={40}
+            className={SIDEBAR_INPUT}
+          />
+          <button
+            type="button"
+            onClick={addDraft}
+            disabled={!draft.trim()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 text-white/50 hover:text-white disabled:opacity-40"
+            aria-label="Add tag"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+
+        {selected.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {selected.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggle(tag)}
+                className="rounded-full border px-2.5 py-1 text-[11px] font-bold"
+                style={{
+                  borderColor: `${accent}55`,
+                  backgroundColor: `${accent}22`,
+                  color: accent,
+                }}
+              >
+                {tag} ×
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white/30 uppercase">
+            Your tags
+          </span>
+          {suggestions.length === 0 ? (
+            <p className="py-6 text-center text-xs text-white/30">
+              No saved tags yet. Type one above to create it.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {suggestions.map((tag) => {
+                const isSelected = selected.some(
+                  (entry) => entry.toLowerCase() === tag.toLowerCase(),
+                )
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggle(tag)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
+                      isSelected
+                        ? 'border-white/20 bg-white/[0.06] text-white'
+                        : 'border-transparent text-white/50 hover:bg-white/[0.03] hover:text-white'
+                    }`}
+                  >
+                    <span className="truncate">{tag}</span>
+                    {isSelected && (
+                      <span className="text-[10px] font-mono" style={{ color: accent }}>
+                        Selected
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </SidebarFrame>
+  )
+}

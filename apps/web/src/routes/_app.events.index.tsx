@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { CalendarDays, MapPin, Plus, Trash2, WifiOff } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { EventComposer } from '../components/events/EventComposer'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDayLabel, formatTimeLabel } from '../lib/format'
@@ -49,6 +50,7 @@ function EventsPage() {
   const { active } = useWorkspace()
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
+  const { openDetail } = useObjectSidebar()
   const [localEvents, setLocalEvents] = useState<LocalEvent[]>([])
   const [cachedEvents, setCachedEvents] = useState<EventItem[]>([])
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -291,19 +293,13 @@ function EventsPage() {
                       {formatTimeLabel(event.startTime, event.isAllDay)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      {event.localOnly ? (
-                        <p className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                          {event.title}
-                        </p>
-                      ) : (
-                        <Link
-                          to="/events/$id"
-                          params={{ id: event.id }}
-                          className="block truncate text-sm font-semibold text-[var(--ob-text-strong)] hover:underline"
-                        >
-                          {event.title}
-                        </Link>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => openDetail('event', event.id)}
+                        className="block max-w-full truncate text-left text-sm font-semibold text-[var(--ob-text-strong)] hover:underline"
+                      >
+                        {event.title}
+                      </button>
                       {event.location && (
                         <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--ob-text-muted)]">
                           <MapPin size={11} className="shrink-0" />

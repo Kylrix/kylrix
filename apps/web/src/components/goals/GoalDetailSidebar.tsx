@@ -1,0 +1,537 @@
+import { useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import {
+  Bell,
+  BellOff,
+  Calendar,
+  Globe,
+  GlobeLock,
+  Plus,
+  Tag as TagIcon,
+  Target,
+  Trash2,
+  X,
+} from 'lucide-react'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
+import {
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+  toDateInputValue,
+} from '../sidebar/SidebarChrome'
+import {
+  DatePickerLayer,
+  TagPickerLayer,
+} from '../sidebar/SidebarPickers'
+import type {
+  DatePickerMessage,
+  TagPickerMessage,
+} from '../sidebar/SidebarPickers'
+import { formatDateLabel } from '../../lib/format'
+import {
+  deleteGoal,
+  getGoal,
+  setGoalPublic,
+  setGoalReminderEnabled,
+  updateGoal,
+} from '../../server/goals'
+import type { Goal, GoalStatus } from '../../server/goals'
+import { readCache } from '../../lib/offline/store'
+import {
+  buildPendingGoalDelete,
+  buildPendingGoalUpdate,
+  deleteLocalGoal,
+  getLocalGoal,
+  saveLocalGoal,
+} from '../../lib/offline/goal-store'
+
+const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
+  { value: 'todo', label: 'To do', color: '#9B9691' },
+  { value: 'in_progress', label: 'In progress', color: '#6366F1' },
+  { value: 'done', label: 'Done', color: '#10B981' },
+  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
+]
+
+const PRIORITY_COLORS: Record<string, string> = {
+  low: '#22C55E',
+  medium: '#6366F1',
+  high: '#F59E0B',
+}
+
+type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
+
+export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const router = useRouter()
+  const sidebar = useNativeSidebar()
+  const [goal, setGoal] = useState<GoalView | null>(null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [status, setStatus] = useState<GoalStatus>('todo')
+  const [priority, setPriority] = useState('medium')
+  const [dueDate, setDueDate] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [reminderEnabled, setReminderEnabled] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
+    void (async () => {
+      let local: GoalView | null = null
+      try {
+        local = await getLocalGoal(id)
+      } catch {
+        local = null
+      }
+      let remote: Goal | null = null
+      try {
+        remote = await getGoal({ data: { id } })
+      } catch {
+        remote = null
+      }
+      if (isCancelled()) return
+      if (local?.pendingDelete) {
+        setLoading(false)
+        return
+      }
+      let next: GoalView | null = local ?? remote
+      if (!next) {
+        const cached = await readCache<Goal>('goals').catch(() => [])
+        next = cached.find((row) => row.id === id) ?? null
+      }
+      if (isCancelled()) return
+      setGoal(next)
+      setTitle(next?.title ?? '')
+      setDescription(next?.description ?? '')
+      setStatus(next?.status ?? 'todo')
+      setPriority(next?.priority ?? 'medium')
+      setDueDate(next?.dueDate ?? '')
+      setTags(next?.tags ?? [])
+      setReminderEnabled(next?.reminderEnabled ?? true)
+      setLoading(false)
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
+
+  useEffect(
+    () =>
+      api.subscribe((payload) => {
+        const message = payload as DatePickerMessage | TagPickerMessage
+        if (message.type === 'date-picked') {
+          setDueDate(message.value ? new Date(`${message.value}T12:00:00`).toISOString() : '')
+          setSaved(false)
+        } else {
+          setTags(message.tags)
+          setSaved(false)
+        }
+      }),
+    [api],
+  )
+
+  const patchLocal = async (
+    patch: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic'>>,
+    shareChanged = false,
+  ) => {
+    if (!goal) return
+    const local = buildPendingGoalUpdate(goal, patch, shareChanged)
+    await saveLocalGoal(local)
+    setGoal(local)
+    setSaved(true)
+  }
+
+  const save = async () => {
+    if (!goal || busy || !title.trim()) return
+    setBusy(true)
+    setError(null)
+    const due = dueDate
+      ? toDateInputValue(dueDate).length === 10
+        ? new Date(`${toDateInputValue(dueDate)}T12:00:00`).toISOString()
+        : dueDate
+      : null
+    const patch = { title, description, status, priority, dueDate: due, tags }
+    try {
+      if (!goal.localOnly) {
+        await updateGoal({ data: { id, ...patch } })
+        setGoal({ ...goal, ...patch })
+        setSaved(true)
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal(patch, Boolean(goal.shareChanged))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleShare = async () => {
+    if (!goal || busy) return
+    setBusy(true)
+    const next = !goal.isPublic
+    try {
+      if (!goal.localOnly) {
+        const result = await setGoalPublic({ data: { id, isPublic: next } })
+        setGoal({ ...goal, isPublic: result.isPublic })
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal({ isPublic: next }, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleReminder = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await setGoalReminderEnabled({ data: { id, enabled: !reminderEnabled } })
+      setReminderEnabled(result.reminderEnabled)
+      await router.invalidate()
+    } catch {
+      setReminderEnabled((value) => !value)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!goal || busy) return
+    setBusy(true)
+    try {
+      try {
+        if (!goal.localOnly && goal.pendingAction !== 'create') {
+          await deleteGoal({ data: { id } })
+          await router.invalidate()
+        } else {
+          throw new Error('local')
+        }
+      } catch {
+        await saveLocalGoal(buildPendingGoalDelete(goal))
+      }
+      await deleteLocalGoal(id).catch(() => {})
+      api.close()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openDatePicker = () => {
+    sidebar.push({
+      key: 'date-picker',
+      width: 460,
+      render: (pickerApi) => (
+        <DatePickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          value={dueDate || null}
+          title="Target due date"
+          accent="#A855F7"
+        />
+      ),
+    })
+  }
+
+  const openTagPicker = () => {
+    sidebar.push({
+      key: 'tag-picker',
+      width: 440,
+      render: (pickerApi) => (
+        <TagPickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          value={tags}
+          accent="#A855F7"
+        />
+      ),
+    })
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Target size={15} />}
+      accent="#A855F7"
+      title={goal?.title || 'Goal'}
+      subtitle={goal ? (goal.completedAt ? `Completed ${formatDateLabel(goal.completedAt)}` : 'Goal details') : loading ? 'Loading...' : 'Not found'}
+      onBack={() => api.close()}
+      headerActions={
+        goal ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void toggleReminder()}
+              disabled={busy}
+              title={reminderEnabled ? 'Turn off reminder' : 'Remind me before due date'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                reminderEnabled
+                  ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-[#C084FC]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleShare()}
+              disabled={busy}
+              title={goal.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                goal.isPublic
+                  ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-[#C084FC]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {goal.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true)
+                  return
+                }
+                void remove()
+              }}
+              disabled={busy}
+              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
+              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
+                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
+              }`}
+            >
+              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
+            </button>
+          </>
+        ) : undefined
+      }
+      footer={
+        goal ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white/35">
+              {saved ? (goal.localOnly ? 'Saved on this device' : 'Saved') : 'Unsaved changes'}
+            </span>
+            <div className="flex items-center gap-2">
+              <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
+              <SidebarDoneButton
+                onClick={() => void save()}
+                busy={busy}
+                disabled={!title.trim()}
+                label="Save goal"
+                accent="#A855F7"
+              />
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <p className="py-12 text-center text-xs text-white/35">Loading goal...</p>
+      ) : !goal ? (
+        <p className="py-12 text-center text-xs text-white/35">This goal could not be found.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {goal.localOnly && (
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-[11px] text-white/45">
+              Saved on this device. It syncs automatically when you reconnect.
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <SidebarLabel>Goal Title</SidebarLabel>
+            <input
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value)
+                setSaved(false)
+              }}
+              placeholder="Goal title"
+              maxLength={206}
+              className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-xl font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#A855F7] [font-family:var(--font-display)]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <SidebarLabel>Description &amp; Milestones</SidebarLabel>
+            <div className="rounded-2xl border border-white/10 bg-[#100F0E] transition-colors focus-within:border-[#A855F7]/40">
+              <textarea
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value)
+                  setSaved(false)
+                }}
+                placeholder="What does done look like?"
+                rows={6}
+                className="min-h-[140px] w-full resize-y rounded-2xl border-0 bg-transparent p-3.5 text-sm leading-relaxed text-white/85 placeholder-white/25 outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+            <div className="flex flex-col gap-2">
+              <SidebarLabel>Status</SidebarLabel>
+              <div className="grid grid-cols-2 gap-1.5">
+                {STATUS_OPTIONS.map((option) => {
+                  const active = status === option.value
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => {
+                        setStatus(option.value)
+                        setSaved(false)
+                      }}
+                      className="rounded-xl border px-2 py-2 text-xs font-bold transition-all"
+                      style={{
+                        color: active ? '#FFFFFF' : option.color,
+                        borderColor: active ? option.color : `${option.color}30`,
+                        backgroundColor: active ? `${option.color}33` : `${option.color}0c`,
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-white/5 pt-3">
+              <SidebarLabel>Priority Level</SidebarLabel>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['low', 'medium', 'high'] as const).map((value) => {
+                  const color = PRIORITY_COLORS[value]
+                  const active = priority === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setPriority(value)
+                        setSaved(false)
+                      }}
+                      className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
+                      style={{
+                        color: active ? '#FFFFFF' : color,
+                        borderColor: active ? color : `${color}30`,
+                        backgroundColor: active ? `${color}44` : `${color}0c`,
+                      }}
+                    >
+                      {value}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-t border-white/5 pt-3">
+              <div className="flex items-center justify-between">
+                <SidebarLabel>Target Due Date</SidebarLabel>
+                {dueDate ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDueDate('')
+                      setSaved(false)
+                    }}
+                    className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase transition-colors hover:text-red-300"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openDatePicker}
+                  className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40 hover:bg-white/[0.03]"
+                >
+                  <Calendar size={14} className="shrink-0 text-[#A855F7]" />
+                  <span className={dueDate ? 'text-white' : 'text-white/35'}>
+                    {dueDate
+                      ? new Date(dueDate).toLocaleDateString('en-US', {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })
+                      : 'Select a date'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openDatePicker}
+                  className="shrink-0 rounded-xl border border-[#A855F7]/20 bg-[#A855F7]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-wider text-[#A855F7] uppercase transition-all hover:bg-[#A855F7]/20"
+                >
+                  Pick Date
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-white/5 pt-3">
+              <div className="flex items-center justify-between">
+                <SidebarLabel>Tags &amp; Categories</SidebarLabel>
+                <button
+                  type="button"
+                  onClick={openTagPicker}
+                  className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#A855F7] uppercase transition-colors hover:text-[#C084FC]"
+                >
+                  <Plus size={12} />
+                  <span>Add Tag</span>
+                </button>
+              </div>
+              {tags.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setTags((current) => current.filter((entry) => entry !== tag))
+                        setSaved(false)
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-[#C084FC] uppercase transition-colors hover:bg-[#1C1A18]"
+                    >
+                      {tag}
+                      <X size={10} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openTagPicker}
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white/30 transition-all hover:border-[#A855F7]/30 hover:text-white/60"
+                >
+                  <TagIcon size={13} className="text-[#A855F7]/60" />
+                  <span>No tags selected. Tap to add tags...</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {goal.isPublic && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#A855F7]/25 bg-[#A855F7]/10 px-3 py-2 text-[11px] text-white/60">
+              <Globe size={13} className="text-[#C084FC]" />
+              <span>Anyone with the public link can view this goal.</span>
+            </div>
+          )}
+
+          {error && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </SidebarFrame>
+  )
+}

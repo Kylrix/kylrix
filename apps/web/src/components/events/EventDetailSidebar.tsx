@@ -1,0 +1,464 @@
+import { useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import {
+  Bell,
+  BellOff,
+  Calendar,
+  CalendarDays,
+  Globe,
+  GlobeLock,
+  MapPin,
+  Trash2,
+  Video,
+} from 'lucide-react'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
+import {
+  SidebarCard,
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+  formatSidebarClock,
+  formatSidebarDay,
+} from '../sidebar/SidebarChrome'
+import {
+  DateTimePickerLayer,
+  LocationPickerLayer,
+} from '../sidebar/SidebarPickers'
+import type {
+  DateTimePickerMessage,
+  LocationPickerMessage,
+} from '../sidebar/SidebarPickers'
+import {
+  deleteEvent,
+  getEvent,
+  setEventPublic,
+  setEventReminderEnabled,
+  updateEvent,
+} from '../../server/events'
+import type { EventItem } from '../../server/events'
+import { readCache } from '../../lib/offline/store'
+import {
+  buildPendingEventDelete,
+  buildPendingEventUpdate,
+  deleteLocalEvent,
+  getLocalEvent,
+  saveLocalEvent,
+} from '../../lib/offline/event-store'
+
+type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
+
+export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const router = useRouter()
+  const sidebar = useNativeSidebar()
+  const [event, setEvent] = useState<EventView | null>(null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
+  const [location, setLocation] = useState('')
+  const [meetingUrl, setMeetingUrl] = useState('')
+  const [isAllDay, setIsAllDay] = useState(false)
+  const [reminderEnabled, setReminderEnabled] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
+    void (async () => {
+      let local: EventView | null = null
+      try {
+        local = await getLocalEvent(id)
+      } catch {
+        local = null
+      }
+      let remote: EventItem | null = null
+      try {
+        remote = await getEvent({ data: { id } })
+      } catch {
+        remote = null
+      }
+      if (isCancelled()) return
+      if (local?.pendingDelete) {
+        setLoading(false)
+        return
+      }
+      let next: EventView | null = local ?? remote
+      if (!next) {
+        const cached = await readCache<EventItem>('events').catch(() => [])
+        next = cached.find((row) => row.id === id) ?? null
+      }
+      if (isCancelled()) return
+      setEvent(next)
+      setTitle(next?.title ?? '')
+      setDescription(next?.description ?? '')
+      setStartTime(next?.startTime ?? '')
+      setEndTime(next?.endTime ?? '')
+      setLocation(next?.location ?? '')
+      setMeetingUrl(next?.meetingUrl ?? '')
+      setIsAllDay(next?.isAllDay ?? false)
+      setReminderEnabled(next?.reminderEnabled ?? true)
+      setLoading(false)
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
+
+  useEffect(
+    () =>
+      api.subscribe((payload) => {
+        const message = payload as DateTimePickerMessage | LocationPickerMessage
+        if (message.type === 'datetime-picked') {
+          if (message.start) setStartTime(message.start)
+          if (message.end) setEndTime(message.end)
+          setSaved(false)
+        } else {
+          setLocation(message.location)
+          setMeetingUrl(message.meetingUrl)
+          setSaved(false)
+        }
+      }),
+    [api],
+  )
+
+  const patchLocal = async (
+    patch: Partial<
+      Pick<
+        EventItem,
+        'title' | 'description' | 'startTime' | 'endTime' | 'location' | 'meetingUrl' | 'isAllDay' | 'isPublic'
+      >
+    >,
+    shareChanged = false,
+  ) => {
+    if (!event) return
+    const local = buildPendingEventUpdate(event, patch, shareChanged)
+    await saveLocalEvent(local)
+    setEvent(local)
+    setSaved(true)
+  }
+
+  const save = async () => {
+    if (!event || busy || !title.trim() || !startTime) return
+    setBusy(true)
+    setError(null)
+    const patch = {
+      title,
+      description,
+      startTime,
+      endTime: endTime || startTime,
+      location: location.trim() ? location.trim() : null,
+      meetingUrl: meetingUrl.trim() ? meetingUrl.trim() : null,
+      isAllDay,
+    }
+    try {
+      if (!event.localOnly) {
+        await updateEvent({ data: { id, ...patch } })
+        setEvent({ ...event, ...patch })
+        setSaved(true)
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal(patch, Boolean(event.shareChanged))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleShare = async () => {
+    if (!event || busy) return
+    setBusy(true)
+    const next = !event.isPublic
+    try {
+      if (!event.localOnly) {
+        const result = await setEventPublic({ data: { id, isPublic: next } })
+        setEvent({ ...event, isPublic: result.isPublic })
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      await patchLocal({ isPublic: next }, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleReminder = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await setEventReminderEnabled({ data: { id, enabled: !reminderEnabled } })
+      setReminderEnabled(result.reminderEnabled)
+      await router.invalidate()
+    } catch {
+      setReminderEnabled((value) => !value)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!event || busy) return
+    setBusy(true)
+    try {
+      try {
+        if (!event.localOnly && event.pendingAction !== 'create') {
+          await deleteEvent({ data: { id } })
+          await router.invalidate()
+        } else {
+          throw new Error('local')
+        }
+      } catch {
+        await saveLocalEvent(buildPendingEventDelete(event))
+      }
+      await deleteLocalEvent(id).catch(() => {})
+      api.close()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openDateTimePicker = () => {
+    sidebar.push({
+      key: 'datetime-picker',
+      width: 460,
+      render: (pickerApi) => (
+        <DateTimePickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          start={startTime || null}
+          end={endTime || null}
+          title="Event schedule"
+          accent="#22C55E"
+        />
+      ),
+    })
+  }
+
+  const openLocationPicker = () => {
+    sidebar.push({
+      key: 'location-picker',
+      width: 460,
+      render: (pickerApi) => (
+        <LocationPickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          location={location}
+          meetingUrl={meetingUrl}
+          accent="#22C55E"
+        />
+      ),
+    })
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Calendar size={15} />}
+      accent="#22C55E"
+      title={event?.title || 'Event'}
+      subtitle={event ? formatSidebarDay(event.startTime) : loading ? 'Loading...' : 'Not found'}
+      onBack={() => api.close()}
+      headerActions={
+        event ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void toggleReminder()}
+              disabled={busy}
+              title={reminderEnabled ? 'Turn off reminder' : 'Remind me before it starts'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                reminderEnabled
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleShare()}
+              disabled={busy}
+              title={event.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                event.isPublic
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {event.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true)
+                  return
+                }
+                void remove()
+              }}
+              disabled={busy}
+              title={confirmDelete ? 'Click again to delete' : 'Delete event'}
+              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
+                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
+              }`}
+            >
+              {confirmDelete ? 'Delete?' : <Trash2 size={14} />}
+            </button>
+          </>
+        ) : undefined
+      }
+      footer={
+        event ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white/35">
+              {saved ? (event.localOnly ? 'Saved on this device' : 'Saved') : 'Unsaved changes'}
+            </span>
+            <div className="flex items-center gap-2">
+              <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
+              <SidebarDoneButton
+                onClick={() => void save()}
+                busy={busy}
+                disabled={!title.trim() || !startTime}
+                label="Save event"
+                accent="#22C55E"
+              />
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <p className="py-12 text-center text-xs text-white/35">Loading event...</p>
+      ) : !event ? (
+        <p className="py-12 text-center text-xs text-white/35">This event could not be found.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {event.localOnly && (
+            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-[11px] text-white/45">
+              Saved on this device. It syncs automatically when you reconnect.
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <SidebarLabel>Event Title</SidebarLabel>
+            <input
+              value={title}
+              onChange={(input) => {
+                setTitle(input.target.value)
+                setSaved(false)
+              }}
+              placeholder="Event title"
+              maxLength={206}
+              className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-xl font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#22C55E] [font-family:var(--font-display)]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={openDateTimePicker}
+            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#6366F1]/40 hover:bg-white/[0.02]"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15 text-[#818CF8]">
+              <CalendarDays size={16} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+                When
+              </p>
+              <p className="mt-0.5 truncate text-sm font-bold text-white">
+                {startTime ? formatSidebarDay(startTime) : 'Select a date'}
+              </p>
+              {startTime && (
+                <p className="mt-0.5 font-mono text-[11px] text-white/45">
+                  {formatSidebarClock(startTime)} - {formatSidebarClock(endTime || startTime)}
+                </p>
+              )}
+            </div>
+            <span className="text-[10px] font-mono font-bold tracking-wider text-[#818CF8] uppercase">
+              Edit
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openLocationPicker}
+            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#10B981]/40 hover:bg-white/[0.02]"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/30 bg-[#10B981]/15 text-[#34D399]">
+              <MapPin size={16} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+                Where
+              </p>
+              <p className={`mt-0.5 truncate text-sm font-bold ${location ? 'text-white' : 'text-white/35'}`}>
+                {location || 'Add a place or meeting link'}
+              </p>
+              {meetingUrl && (
+                <p className="mt-0.5 flex items-center gap-1 truncate font-mono text-[11px] text-[#818CF8]">
+                  <Video size={11} /> {meetingUrl}
+                </p>
+              )}
+            </div>
+            <span className="text-[10px] font-mono font-bold tracking-wider text-[#34D399] uppercase">
+              Edit
+            </span>
+          </button>
+
+          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#1C1A18] px-3.5 py-2.5">
+            <SidebarLabel>All day</SidebarLabel>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAllDay((value) => !value)
+                setSaved(false)
+              }}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
+                isAllDay
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
+                  : 'border-white/10 bg-white/[0.03] text-white/45'
+              }`}
+            >
+              {isAllDay ? 'Yes' : 'No'}
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <SidebarLabel>About</SidebarLabel>
+            <textarea
+              value={description}
+              onChange={(input) => {
+                setDescription(input.target.value)
+                setSaved(false)
+              }}
+              placeholder="Write your event..."
+              rows={6}
+              className="min-h-[140px] w-full resize-y rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm leading-6 text-white/85 placeholder-white/25 outline-none transition-colors focus:border-[#22C55E]/40"
+            />
+          </div>
+
+          {event.isPublic && (
+            <SidebarCard className="flex items-center gap-2 border-[#22C55E]/25 bg-[#22C55E]/10 text-[11px] text-white/60">
+              <Globe size={13} className="text-[#22C55E]" />
+              <span>Anyone with the public link can view this event.</span>
+            </SidebarCard>
+          )}
+
+          {error && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </SidebarFrame>
+  )
+}

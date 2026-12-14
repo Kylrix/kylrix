@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { Check, Home, Plus, Sparkles, Users } from 'lucide-react'
-import { Panel } from './Panel'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { SIDEBAR_INPUT, SidebarFrame } from '../sidebar/SidebarChrome'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { createWorkspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 
-export function WorkspacesPanel({
-  open,
-  onClose,
+function WorkspacesPanelContent({
+  api,
   signedIn,
 }: {
-  open: boolean
-  onClose: () => void
+  api: SidebarLayerApi
   signedIn: boolean
 }) {
   const { workspaces, active, setActive } = useWorkspace()
@@ -25,7 +25,7 @@ export function WorkspacesPanel({
 
   const choose = (id: string | null) => {
     setActive(id)
-    onClose()
+    api.close()
   }
 
   const submitCreate = async (event: React.FormEvent) => {
@@ -35,7 +35,7 @@ export function WorkspacesPanel({
     setError(null)
     if (!signedIn) {
       setCreating(false)
-      onClose()
+      api.close()
       openLogin()
       return
     }
@@ -46,7 +46,7 @@ export function WorkspacesPanel({
       setActive(id)
       setName('')
       setCreating(false)
-      onClose()
+      api.close()
     } catch {
       setError('Workspaces need a connection. Try again when you are back online.')
     } finally {
@@ -55,22 +55,21 @@ export function WorkspacesPanel({
   }
 
   const row =
-    'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]'
+    'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white'
 
   return (
-    <Panel
-      open={open}
-      onClose={onClose}
+    <SidebarFrame
+      icon={<Users size={15} />}
+      accent="#6366F1"
       title="Workspaces"
       subtitle="Everything you create lands in the active workspace."
-      icon={<Users size={16} />}
-      width={380}
+      onClose={() => api.close()}
     >
       <div className="flex flex-col gap-0.5 p-2">
         <button type="button" onClick={() => choose(null)} className={row}>
-          <Home size={16} className="text-[var(--ob-text-muted)]" />
+          <Home size={16} className="text-white/40" />
           <span className="flex-1 text-left">Personal</span>
-          {!active && <Check size={15} className="text-[var(--ob-primary)]" />}
+          {!active && <Check size={15} className="text-[#818CF8]" />}
         </button>
 
         {workspaces.map((workspace) => {
@@ -83,23 +82,21 @@ export function WorkspacesPanel({
               className={row}
             >
               {workspace.isAgentic ? (
-                <Sparkles size={16} className="text-[var(--ob-text-muted)]" />
+                <Sparkles size={16} className="text-white/40" />
               ) : (
-                <Home size={16} className="text-[var(--ob-text-muted)]" />
+                <Home size={16} className="text-white/40" />
               )}
               <span className="flex-1 truncate text-left">{workspace.name}</span>
               {workspace.role === 'member' && (
-                <span className="text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
-                  Shared
-                </span>
+                <span className="text-[10px] font-bold uppercase text-white/35">Shared</span>
               )}
-              {isActive && <Check size={15} className="text-[var(--ob-primary)]" />}
+              {isActive && <Check size={15} className="text-[#818CF8]" />}
             </button>
           )
         })}
       </div>
 
-      <div className="border-t border-[var(--ob-border)] p-3">
+      <div className="border-t border-white/5 p-3">
         {creating ? (
           <form onSubmit={submitCreate} className="flex flex-col gap-2">
             <input
@@ -108,23 +105,23 @@ export function WorkspacesPanel({
               placeholder="Workspace name"
               autoFocus
               maxLength={120}
-              className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+              className={SIDEBAR_INPUT}
             />
-            {error && <p className="text-[11px] text-[var(--ob-danger)]">{error}</p>}
+            {error && <p className="text-[11px] text-red-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+                className="rounded-lg px-3 py-1.5 text-xs font-bold text-white/50 hover:bg-white/[0.06] hover:text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy || !name.trim()}
-                className="rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
+                className="rounded-lg bg-[#6366F1] px-3 py-1.5 text-xs font-extrabold text-white disabled:opacity-40"
               >
-                {busy ? 'Creating…' : 'Create'}
+                {busy ? 'Creating...' : 'Create'}
               </button>
             </div>
           </form>
@@ -135,7 +132,7 @@ export function WorkspacesPanel({
               setCreating(true)
               setError(null)
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/55 transition-colors hover:bg-white/[0.06] hover:text-white"
           >
             <Plus size={16} />
             New workspace
@@ -145,12 +142,40 @@ export function WorkspacesPanel({
         <Link
           to="/settings"
           search={{ tab: 'workspace' }}
-          onClick={onClose}
-          className="mt-1 block px-3 py-1 text-[11px] font-medium text-[var(--ob-primary)] hover:underline"
+          onClick={() => api.close()}
+          className="mt-1 block px-3 py-1 text-[11px] font-bold text-[#818CF8] hover:underline"
         >
           Manage workspaces and members
         </Link>
       </div>
-    </Panel>
+    </SidebarFrame>
   )
+}
+
+export function WorkspacesPanel({
+  open,
+  onClose,
+  signedIn,
+}: {
+  open: boolean
+  onClose: () => void
+  signedIn: boolean
+}) {
+  useSidebarPanel(open, {
+    key: 'workspaces',
+    width: 380,
+    render: (api) => (
+      <WorkspacesPanelContent
+        api={{
+          ...api,
+          close: (result) => {
+            api.close(result)
+            onClose()
+          },
+        }}
+        signedIn={signedIn}
+      />
+    ),
+  })
+  return null
 }

@@ -1,0 +1,330 @@
+import { useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import { FileText, Globe, Pin, Tag as TagIcon, Trash2, X } from 'lucide-react'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
+import {
+  SidebarCard,
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+} from '../sidebar/SidebarChrome'
+import { TagPickerLayer } from '../sidebar/SidebarPickers'
+import type { TagPickerMessage } from '../sidebar/SidebarPickers'
+import { formatRelativeTime } from '../../lib/format'
+import { deleteIdea, getIdea, updateIdea } from '../../server/ideas'
+import type { Idea } from '../../server/ideas'
+import { readCache } from '../../lib/offline/store'
+import {
+  buildPendingIdeaDelete,
+  buildPendingIdeaUpdate,
+  deleteLocalIdea,
+  getLocalIdea,
+  saveLocalIdea,
+} from '../../lib/offline/idea-store'
+
+type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
+
+export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const router = useRouter()
+  const sidebar = useNativeSidebar()
+  const [idea, setIdea] = useState<IdeaView | null>(null)
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
+    void (async () => {
+      let local: IdeaView | null = null
+      try {
+        local = await getLocalIdea(id)
+      } catch {
+        local = null
+      }
+      let remote: Idea | null = null
+      try {
+        remote = await getIdea({ data: { id } })
+      } catch {
+        remote = null
+      }
+      if (isCancelled()) return
+      if (local?.pendingDelete) {
+        setLoading(false)
+        return
+      }
+      let next: IdeaView | null = local ?? remote
+      if (!next) {
+        const cached = await readCache<Idea>('ideas').catch(() => [])
+        next = cached.find((row) => row.id === id) ?? null
+      }
+      if (isCancelled()) return
+      setIdea(next)
+      setTitle(next?.title ?? '')
+      setContent(next?.content ?? '')
+      setLoading(false)
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [id])
+
+  useEffect(
+    () =>
+      api.subscribe((payload) => {
+        const message = payload as TagPickerMessage
+        void mutate({ tags: message.tags })
+      }),
+    [api, idea],
+  )
+
+  const mutate = async (patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>) => {
+    if (!idea || busy) return
+    setBusy(true)
+    setError(null)
+    const next = { ...idea, ...patch, updatedAt: new Date().toISOString() }
+    try {
+      if (!idea.localOnly) {
+        await updateIdea({ data: { id, ...patch } })
+        setIdea(next)
+        setSaved(true)
+        await router.invalidate()
+        return
+      }
+      throw new Error('local')
+    } catch {
+      const local = buildPendingIdeaUpdate(idea, patch)
+      await saveLocalIdea(local)
+      setIdea(local)
+      setSaved(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveContent = async () => {
+    if (!idea) return
+    if (title === idea.title && content === idea.content) {
+      setSaved(true)
+      return
+    }
+    await mutate({ title, content })
+  }
+
+  const openTagPicker = () => {
+    if (!idea) return
+    sidebar.push({
+      key: 'tag-picker',
+      width: 440,
+      render: (pickerApi) => (
+        <TagPickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          value={idea.tags}
+          accent="#6366F1"
+        />
+      ),
+    })
+  }
+
+  const remove = async () => {
+    if (!idea || busy) return
+    setBusy(true)
+    try {
+      try {
+        if (!idea.localOnly && idea.pendingAction !== 'create') {
+          await deleteIdea({ data: { id } })
+          await router.invalidate()
+        } else {
+          throw new Error('local')
+        }
+      } catch {
+        await saveLocalIdea(buildPendingIdeaDelete(idea))
+      }
+      await deleteLocalIdea(id).catch(() => {})
+      api.close()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const locked = idea?.isEncrypted || idea?.isLocked
+
+  return (
+    <SidebarFrame
+      icon={<FileText size={15} />}
+      accent="#EC4899"
+      title="Idea"
+      subtitle={idea ? `Updated ${formatRelativeTime(idea.updatedAt)}` : loading ? 'Loading...' : 'Not found'}
+      onBack={() => api.close()}
+      headerActions={
+        idea ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void mutate({ isPublic: !idea.isPublic })}
+              disabled={busy || locked}
+              title={idea.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                idea.isPublic
+                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              <Globe size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void mutate({ isPinned: !idea.isPinned })}
+              disabled={busy}
+              title={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                idea.isPinned
+                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'
+                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              <Pin size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true)
+                  return
+                }
+                void remove()
+              }}
+              disabled={busy}
+              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
+              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
+                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
+              }`}
+            >
+              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
+            </button>
+          </>
+        ) : undefined
+      }
+      footer={
+        idea ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white/35">
+              {saved ? (idea.localOnly ? 'Saved on this device' : 'Saved') : 'Unsaved changes'}
+            </span>
+            <div className="flex items-center gap-2">
+              <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
+              <SidebarDoneButton
+                onClick={() => void saveContent()}
+                busy={busy}
+                label="Save"
+                accent="#EC4899"
+              />
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <p className="py-12 text-center text-xs text-white/35">Loading idea...</p>
+      ) : !idea ? (
+        <p className="py-12 text-center text-xs text-white/35">This idea could not be found.</p>
+      ) : locked ? (
+        <SidebarCard className="text-center">
+          <p className="text-sm font-bold text-white">Encrypted idea</p>
+          <p className="mt-1 text-xs text-white/45">
+            Unlock it in a Kylrix app to read or edit this idea.
+          </p>
+        </SidebarCard>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {idea.localOnly && (
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-[11px] text-white/45">
+              Saved on this device. It syncs automatically when you reconnect.
+            </div>
+          )}
+
+          <div className="rounded-[22px] border-2 border-white/20 bg-black p-4">
+            <input
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value)
+                setSaved(false)
+              }}
+              placeholder="Untitled idea"
+              maxLength={206}
+              className="w-full bg-transparent text-xl font-black tracking-tight text-white placeholder-white/20 outline-none [font-family:var(--font-display)]"
+            />
+            <textarea
+              value={content}
+              onChange={(event) => {
+                setContent(event.target.value)
+                setSaved(false)
+              }}
+              placeholder="Write here..."
+              rows={14}
+              className="mt-3 min-h-[300px] w-full resize-y bg-transparent text-sm leading-7 text-white/85 outline-none placeholder-white/25"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+            <div className="flex items-center justify-between">
+              <SidebarLabel>Tags</SidebarLabel>
+              <button
+                type="button"
+                onClick={openTagPicker}
+                className="text-[10px] font-mono font-bold tracking-wider text-[#818CF8] uppercase transition-colors hover:text-white"
+              >
+                + Add tag
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {idea.tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() =>
+                    void mutate({ tags: idea.tags.filter((entry) => entry !== tag) })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-[#818CF8] uppercase transition-colors hover:bg-[#1C1A18]"
+                >
+                  {tag}
+                  <X size={10} />
+                </button>
+              ))}
+              {idea.tags.length === 0 && (
+                <button
+                  type="button"
+                  onClick={openTagPicker}
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-xs text-white/30 transition-all hover:border-[#6366F1]/30 hover:text-white/60"
+                >
+                  <TagIcon size={13} className="text-[#818CF8]/60" />
+                  <span>No tags yet. Tap to add tags...</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {idea.isPublic && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#EC4899]/25 bg-[#EC4899]/10 px-3 py-2 text-[11px] text-white/60">
+              <Globe size={13} className="text-[#EC4899]" />
+              <span>Anyone with the public link can read this idea.</span>
+            </div>
+          )}
+
+          {error && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </SidebarFrame>
+  )
+}

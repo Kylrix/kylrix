@@ -17,6 +17,8 @@ export const VAULT_ENCRYPTED_FIELDS = [
   'cardPIN',
 ] as const
 
+export const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url'] as const
+
 export function looksEncrypted(value: unknown): boolean {
   if (typeof value !== 'string') return false
   const trimmed = value.trim()

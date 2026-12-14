@@ -9,7 +9,10 @@ import {
   Target,
   Workflow,
 } from 'lucide-react'
-import { Panel } from './Panel'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
+import { SidebarFrame, SIDEBAR_INPUT } from '../sidebar/SidebarChrome'
 import { searchLocalEverything } from '../../lib/offline/quick-search'
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { searchAll } from '../../server/search'
@@ -25,14 +28,12 @@ const KIND_META: Record<QuickHit['kind'], { label: string; icon: typeof FileText
   agent_session: { label: 'Session', icon: Bot },
 }
 
-export function SearchPanel({
-  open,
-  onClose,
+function SearchPanelContent({
+  api,
   user,
   online,
 }: {
-  open: boolean
-  onClose: () => void
+  api: SidebarLayerApi
   user: SessionUser | null
   online: boolean
 }) {
@@ -41,23 +42,17 @@ export function SearchPanel({
   const [hitIndex, setHitIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
+  const { openDetail } = useObjectSidebar()
 
   useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setHits([])
-      setHitIndex(-1)
-      return
-    }
     const id = window.setTimeout(() => {
       inputRef.current?.focus()
       inputRef.current?.select()
     }, 40)
     return () => window.clearTimeout(id)
-  }, [open])
+  }, [])
 
   useEffect(() => {
-    if (!open) return
     setHitIndex(-1)
     const state = { cancelled: false }
     if (query.trim().length < 2) {
@@ -95,40 +90,36 @@ export function SearchPanel({
       state.cancelled = true
       window.clearTimeout(timer)
     }
-  }, [open, query, user, online])
-
-  const close = () => {
-    onClose()
-  }
+  }, [query, user, online])
 
   const openHit = (hit: QuickHit) => {
-    close()
-    const params = { id: hit.id }
-    if (hit.kind === 'idea') void navigate({ to: '/idea/$id', params })
-    else if (hit.kind === 'goal') void navigate({ to: '/goals/$id', params })
-    else if (hit.kind === 'event') void navigate({ to: '/events/$id', params })
-    else if (hit.kind === 'form') void navigate({ to: '/forms/$id', params })
-    else if (hit.kind === 'flow') void navigate({ to: '/flows/$id', params })
-    else void navigate({ to: '/agents/$id', params })
+    api.close()
+    openDetail(hit.kind === 'agent_session' ? 'agent' : hit.kind, hit.id)
   }
 
   const seeAll = () => {
     const q = query.trim()
     if (q.length < 2) return
-    close()
+    api.close()
     void navigate({ to: '/search', search: { q } })
   }
 
   const trimmed = query.trim()
 
   return (
-    <Panel open={open} onClose={close} title="Search" icon={<Search size={16} />} width={520}>
-      <div className="border-b border-[var(--ob-border)] p-4">
+    <SidebarFrame
+      icon={<Search size={15} />}
+      accent="#6366F1"
+      title="Search"
+      subtitle="Ideas, goals, events, forms, flows"
+      onClose={() => api.close()}
+    >
+      <div className="border-b border-white/5 p-4">
         <div className="relative">
           <Search
             size={15}
             strokeWidth={2.5}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35"
           />
           <input
             ref={inputRef}
@@ -151,24 +142,24 @@ export function SearchPanel({
                 setHitIndex((index) => (index <= 0 ? hits.length - 1 : index - 1))
               }
             }}
-            placeholder="Search ideas, goals, events, forms, flows…"
+            placeholder="Search ideas, goals, events, forms, flows..."
             aria-label="Search your workspace"
-            className="h-11 w-full rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] pl-10 pr-4 text-sm font-semibold text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]/40"
+            className={`${SIDEBAR_INPUT} h-11 rounded-full pl-10 pr-4`}
           />
         </div>
         {!user && (
-          <p className="mt-2 text-[11px] text-[var(--ob-text-subtle)]">
+          <p className="mt-2 text-[11px] text-white/35">
             Searching items saved on this device. Sign in to search everything.
           </p>
         )}
       </div>
 
       {trimmed.length < 2 ? (
-        <p className="px-4 py-10 text-center text-xs text-[var(--ob-text-subtle)]">
+        <p className="px-4 py-10 text-center text-xs text-white/35">
           Type at least two characters.
         </p>
       ) : hits.length === 0 ? (
-        <p className="px-4 py-10 text-center text-xs text-[var(--ob-text-subtle)]">
+        <p className="px-4 py-10 text-center text-xs text-white/35">
           Nothing matched on this device yet. Press Enter for a full search.
         </p>
       ) : (
@@ -182,22 +173,22 @@ export function SearchPanel({
                   type="button"
                   onClick={() => openHit(hit)}
                   onMouseEnter={() => setHitIndex(index)}
-                  className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--ob-hover)] ${
-                    index === hitIndex ? 'bg-[var(--ob-hover)]' : ''
+                  className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.06] ${
+                    index === hitIndex ? 'bg-white/[0.06]' : ''
                   }`}
                 >
-                  <Icon size={15} className="mt-0.5 shrink-0 text-[var(--ob-text-subtle)]" />
+                  <Icon size={15} className="mt-0.5 shrink-0 text-white/45" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                    <span className="block truncate text-sm font-semibold text-white">
                       {hit.title}
                     </span>
                     {hit.snippet && (
-                      <span className="mt-0.5 block truncate text-xs text-[var(--ob-text-muted)]">
+                      <span className="mt-0.5 block truncate text-xs text-white/50">
                         {hit.snippet}
                       </span>
                     )}
                   </span>
-                  <span className="mt-0.5 shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                  <span className="mt-0.5 shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold text-white/45">
                     {meta.label}
                   </span>
                 </button>
@@ -208,17 +199,48 @@ export function SearchPanel({
       )}
 
       {trimmed.length >= 2 && (
-        <div className="sticky bottom-0 border-t border-[var(--ob-border)] bg-[var(--ob-surface-raised)]">
+        <div className="sticky bottom-0 border-t border-white/5 bg-[#161412]">
           <button
             type="button"
             onClick={seeAll}
-            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-xs font-medium text-[var(--ob-primary)] transition-colors hover:bg-[var(--ob-hover)]"
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-[#818CF8] transition-colors hover:bg-white/[0.04]"
           >
             <span>See all results</span>
-            <span className="text-[var(--ob-text-subtle)]">Enter</span>
+            <span className="font-mono text-white/35">Enter</span>
           </button>
         </div>
       )}
-    </Panel>
+    </SidebarFrame>
   )
+}
+
+export function SearchPanel({
+  open,
+  onClose,
+  user,
+  online,
+}: {
+  open: boolean
+  onClose: () => void
+  user: SessionUser | null
+  online: boolean
+}) {
+  useSidebarPanel(open, {
+    key: 'search',
+    width: 460,
+    render: (api) => (
+      <SearchPanelContent
+        api={{
+          ...api,
+          close: (result) => {
+            api.close(result)
+            onClose()
+          },
+        }}
+        user={user}
+        online={online}
+      />
+    ),
+  })
+  return null
 }

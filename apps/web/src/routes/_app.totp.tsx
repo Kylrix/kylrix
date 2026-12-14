@@ -4,12 +4,15 @@ import { Check, CloudOff, Copy, Globe, GlobeLock, Lock, Plus, ShieldCheck, Trash
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
+import { TotpComposer } from '../components/vault/TotpComposer'
+import { useVaultSession } from '../components/vault/VaultSession'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel } from '../lib/format'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
   encodeDekFragment,
-  sealFields,
+  TOTP_FIELDS,
   unsealFields,
   unwrapDekBase64,
 } from '../lib/vault-crypto'
@@ -30,6 +33,7 @@ import {
   getTotpSecrets,
   getVaultKeychain,
   setTotpSecretPublic,
+  updateTotpSecret,
 } from '../server/vault'
 
 export const Route = createFileRoute('/_app/totp')({
@@ -50,21 +54,21 @@ export const Route = createFileRoute('/_app/totp')({
 
 type TotpView = TotpSecretRow & {
   localOnly?: boolean
-  pendingKind?: 'create' | 'delete'
+  pendingKind?: 'create' | 'update' | 'delete'
 }
-
-const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url'] as const
 
 function TotpCard({
   item,
   fields,
   now,
+  onOpen,
   onDelete,
   onToggleShare,
 }: {
   item: TotpView
   fields: UnsealedVaultItem | undefined
   now: number
+  onOpen: () => void
   onDelete: () => void
   onToggleShare: () => Promise<boolean>
 }) {
@@ -117,17 +121,22 @@ function TotpCard({
   return (
     <li className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3">
       <div className="flex items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label="Open authenticator details"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]"
+        >
           <ShieldCheck size={14} className={readable ? 'text-[var(--ob-primary)]' : undefined} />
-        </span>
-        <div className="min-w-0 flex-1">
+        </button>
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
           <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
             {fields?.issuer || (readable ? 'Authenticator' : 'Encrypted authenticator')}
           </p>
           <p className="truncate text-xs text-[var(--ob-text-muted)]">
             {fields?.accountName || `Added ${formatDateLabel(item.createdAt)}`}
           </p>
-        </div>
+        </button>
         {code ? (
           <div className="flex items-center gap-2">
             <span className="font-mono text-lg font-semibold tracking-[0.18em] text-[var(--ob-text-strong)]">
@@ -205,186 +214,15 @@ function TotpCard({
   )
 }
 
-function NewTotp({
-  mek,
-  offline,
-  onSaved,
-}: {
-  mek: Uint8Array<ArrayBuffer>
-  offline: boolean
-  onSaved: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [issuer, setIssuer] = useState('')
-  const [accountName, setAccountName] = useState('')
-  const [secret, setSecret] = useState('')
-  const [algorithm, setAlgorithm] = useState('SHA1')
-  const [digits, setDigits] = useState('6')
-  const [period, setPeriod] = useState('30')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const inputClass =
-    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy || !secret.trim()) return
-    setBusy(true)
-    setError(null)
-    try {
-      const { encryptedFields, wrappedDek } = await sealFields(
-        { issuer, accountName, secretKey: secret.trim().replace(/\s+/g, '') },
-        TOTP_FIELDS,
-        mek,
-      )
-      const account = issuer.trim() || accountName.trim() || 'Authenticator'
-      const metadata = JSON.stringify({
-        issuer: encryptedFields.issuer ?? null,
-        accountName: encryptedFields.accountName ?? null,
-        algorithm,
-        digits: Number(digits),
-        period: Number(period),
-        dek: wrappedDek,
-      })
-      try {
-        if (offline) throw new Error('offline')
-        await createTotpSecret({
-          data: {
-            account,
-            encryptedSecret: encryptedFields.secretKey ?? '',
-            metadata,
-          },
-        })
-      } catch {
-        const pending: LocalTotpItem = {
-          id: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          encryptedSecret: encryptedFields.secretKey ?? '',
-          accountName: encryptedFields.accountName ?? null,
-          issuer: encryptedFields.issuer ?? null,
-          url: null,
-          dek: wrappedDek,
-          algorithm,
-          digits: Number(digits),
-          period: Number(period),
-          localOnly: true,
-          pendingKind: 'create',
-          pendingAccount: account,
-          pendingMetadata: metadata,
-        }
-        await saveLocalTotpItem(pending)
-      }
-      setIssuer('')
-      setAccountName('')
-      setSecret('')
-      setAlgorithm('SHA1')
-      setDigits('6')
-      setPeriod('30')
-      setOpen(false)
-      onSaved()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-      >
-        <Plus size={15} />
-        Add authenticator
-      </button>
-    )
-  }
-
-  return (
-    <form
-      onSubmit={(event) => void save(event)}
-      className="mb-4 flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
-    >
-      <div className="grid gap-2 sm:grid-cols-3">
-        <input
-          value={issuer}
-          onChange={(event) => setIssuer(event.target.value)}
-          placeholder="Service (e.g. GitHub)"
-          className={inputClass}
-        />
-        <input
-          value={accountName}
-          onChange={(event) => setAccountName(event.target.value)}
-          placeholder="Account name"
-          className={inputClass}
-        />
-        <input
-          value={secret}
-          onChange={(event) => setSecret(event.target.value)}
-          placeholder="Base32 secret"
-          autoComplete="off"
-          className={inputClass}
-        />
-        <select
-          value={algorithm}
-          onChange={(event) => setAlgorithm(event.target.value)}
-          className={inputClass}
-        >
-          <option value="SHA1">SHA-1</option>
-          <option value="SHA256">SHA-256</option>
-          <option value="SHA512">SHA-512</option>
-        </select>
-        <select
-          value={digits}
-          onChange={(event) => setDigits(event.target.value)}
-          className={inputClass}
-        >
-          <option value="6">6 digits</option>
-          <option value="8">8 digits</option>
-        </select>
-        <select
-          value={period}
-          onChange={(event) => setPeriod(event.target.value)}
-          className={inputClass}
-        >
-          <option value="30">30 seconds</option>
-          <option value="60">60 seconds</option>
-        </select>
-      </div>
-      <p className="text-[11px] text-[var(--ob-text-subtle)]">
-        Paste the setup key from the service. It is encrypted on this device before saving.
-      </p>
-      {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={busy || !secret.trim()}
-          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          {busy ? 'Saving…' : 'Save authenticator'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
-  )
-}
-
 function TotpPage() {
   const { signedIn, keychain, items, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const router = useRouter()
-  const [mek, setMek] = useState<Uint8Array<ArrayBuffer> | null>(null)
+  const { openDetail } = useObjectSidebar()
+  const { mek, setMek } = useVaultSession()
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
+  const [creating, setCreating] = useState(false)
   const [cachedKeychain, setCachedKeychain] = useState<VaultKeychainEntry[]>([])
   const [cachedItems, setCachedItems] = useState<TotpSecretRow[]>([])
   const [localItems, setLocalItems] = useState<LocalTotpItem[]>([])
@@ -404,6 +242,15 @@ function TotpPage() {
       state.cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    const handler = () => {
+      void listLocalTotpItems().then(setLocalItems)
+      void router.invalidate()
+    }
+    window.addEventListener('kylrix:totp-changed', handler)
+    return () => window.removeEventListener('kylrix:totp-changed', handler)
+  }, [router])
 
   useEffect(() => {
     if (offline || !signedIn) return
@@ -436,6 +283,15 @@ function TotpPage() {
         for (const item of localItems) {
           if (item.pendingKind === 'delete') {
             await deleteTotpSecret({ data: { id: item.id } })
+          } else if (item.pendingKind === 'update') {
+            await updateTotpSecret({
+              data: {
+                id: item.id,
+                account: item.pendingAccount ?? 'Authenticator',
+                encryptedSecret: item.encryptedSecret,
+                metadata: item.pendingMetadata ?? null,
+              },
+            })
           } else {
             await createTotpSecret({
               data: {
@@ -612,9 +468,7 @@ function TotpPage() {
           icon={<ShieldCheck size={22} />}
           title="Sign in to see your authenticators"
           description="TOTP entries belong to your account and are decrypted only on your devices."
-          action={
-            <SignInButton />
-          }
+          action={<SignInButton />}
         />
       ) : allItems.length === 0 ? (
         <EmptyState
@@ -630,7 +484,22 @@ function TotpPage() {
             </div>
           )}
           {mek && (
-            <NewTotp mek={mek} offline={offline} onSaved={() => void refreshAfterSave()} />
+            <>
+              <button
+                type="button"
+                onClick={() => setCreating(true)}
+                className="mb-4 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              >
+                <Plus size={15} />
+                Add Smart Code
+              </button>
+              <TotpComposer
+                open={creating}
+                onClose={() => setCreating(false)}
+                offline={offline}
+                onSaved={() => void refreshAfterSave()}
+              />
+            </>
           )}
           <ul className="flex flex-col gap-2">
             {codes.map(({ item, fields }) => (
@@ -639,6 +508,7 @@ function TotpPage() {
                 item={item}
                 fields={fields}
                 now={now}
+                onOpen={() => openDetail('totp', item.id)}
                 onDelete={() => void removeItem(item.id)}
                 onToggleShare={() => toggleShare(item)}
               />

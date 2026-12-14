@@ -443,6 +443,54 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     return { id }
   })
 
+export const updateTotpSecret = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      account: string
+      encryptedSecret: string
+      metadata?: string | null
+    }) => ({
+      id: String(input.id),
+      account: String(input.account).trim().slice(0, 200),
+      encryptedSecret: String(input.encryptedSecret),
+      metadata: input.metadata ? String(input.metadata).slice(0, 20_000) : null,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update an authenticator')
+    if (!data.account) throw new Error('Give the authenticator an account name')
+    if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
+
+    const rows = await db
+      .select({ id: totpSecrets.id, metadata: totpSecrets.metadata })
+      .from(totpSecrets)
+      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.userId, userId)))
+      .limit(1)
+    const existing = rows.at(0)
+    if (!existing) throw new Error('Authenticator not found')
+
+    const previous = parseMetadata(existing.metadata)
+    const next = parseMetadata(data.metadata)
+    const merged = {
+      ...next,
+      ...(previous.isPublic === true ? { isPublic: true } : {}),
+      ...(previous.isGuest === true ? { isGuest: true } : {}),
+    }
+
+    await db
+      .update(totpSecrets)
+      .set({
+        account: data.account,
+        encryptedSecret: data.encryptedSecret,
+        metadata: JSON.stringify(merged),
+      })
+      .where(eq(totpSecrets.id, data.id))
+
+    return { id: data.id }
+  })
+
 export const deleteTotpSecret = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {

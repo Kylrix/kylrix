@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Bot, CloudOff, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { AgentComposer } from '../components/agents/AgentComposer'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
 import {
-  buildLocalAgentSession,
   deleteLocalAgentSession,
   listLocalAgentSessions,
-  saveLocalAgentSession,
 } from '../lib/offline/agent-store'
 import type { LocalAgentSession } from '../lib/offline/agent-store'
 import { useOnlineTick } from '../lib/offline/online'
@@ -49,8 +49,8 @@ function AgentSessionsPage() {
   const { signedIn, sessions, offline } = Route.useLoaderData()
   const { active } = useWorkspace()
   const router = useRouter()
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
+  const { openDetail } = useObjectSidebar()
+  const [composerOpen, setComposerOpen] = useState(false)
   const [chosenScope, setChosenScope] = useState<AgentSessionScope | null>(null)
   const [localSessions, setLocalSessions] = useState<LocalAgentSession[]>([])
   const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
@@ -159,30 +159,25 @@ function AgentSessionsPage() {
     all: allSessions.length,
   }
 
-  const start = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      if (!offline) {
-        try {
-          const { id } = await createAgentSession({
-            data: { workspaceId: scope === 'workspace' ? active?.id ?? null : null },
-          })
-          await router.invalidate()
-          await navigate({ to: '/agents/$id', params: { id } })
-          return
-        } catch {
-          // queue below
-        }
-      }
-      const local = buildLocalAgentSession({
-        workspaceId: scope === 'workspace' ? active?.id ?? null : null,
-      })
-      await saveLocalAgentSession(local)
-      await refreshLocal()
-    } finally {
-      setBusy(false)
-    }
+  const refreshLocal = async () => {
+    setLocalSessions(await listLocalAgentSessions())
+  }
+
+  // Default to the active workspace tab; personal when no workspace is open.
+  // "All" is always one click away so sessions can never look lost.
+  const scope: AgentSessionScope = chosenScope ?? (active ? 'workspace' : 'personal')
+  const inScope = (session: AgentSession) => {
+    if (scope === 'all') return true
+    if (scope === 'personal') return !session.workspaceId
+    return active ? session.workspaceId === active.id : Boolean(session.workspaceId)
+  }
+  const visible = allSessions.filter(inScope)
+  const counts: Record<AgentSessionScope, number> = {
+    workspace: allSessions.filter((session) =>
+      active ? session.workspaceId === active.id : Boolean(session.workspaceId),
+    ).length,
+    personal: allSessions.filter((session) => !session.workspaceId).length,
+    all: allSessions.length,
   }
 
   return (
@@ -194,8 +189,7 @@ function AgentSessionsPage() {
           signedIn || offline ? (
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void start()}
+              onClick={() => setComposerOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Plus size={15} />
@@ -303,23 +297,30 @@ function AgentSessionsPage() {
                 )}
               </>
             )
-            if (session.localOnly && session.pendingAction !== 'update') {
-              return (
-                <li key={session.id} className={cardClass}>
-                  {body}
-                </li>
-              )
-            }
             return (
               <li key={session.id}>
-                <Link to="/agents/$id" params={{ id: session.id }} className={cardClass}>
+                <button
+                  type="button"
+                  onClick={() => openDetail('agent', session.id)}
+                  className={`${cardClass} w-full text-left`}
+                >
                   {body}
-                </Link>
+                </button>
               </li>
             )
           })}
         </ul>
       )}
+      <AgentComposer
+        open={composerOpen}
+        onClose={() => {
+          setComposerOpen(false)
+          void refreshLocal()
+        }}
+        signedIn={signedIn && !offline}
+        workspaceId={scope === 'workspace' ? active?.id ?? null : null}
+        onSelect={(id) => openDetail('agent', id)}
+      />
     </>
   )
 }
