@@ -85,6 +85,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevLogsRouteImport } from './routes/api/dev/logs'
 import { Route as ApiDiscordInteractionsRouteImport } from './routes/api/discord/interactions'
 import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
+import { Route as ApiInternalRuntimeFunctionsRouteImport } from './routes/api/internal/runtime-functions'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1McpRouteImport } from './routes/api/v1/mcp'
@@ -483,6 +484,12 @@ const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
   path: '/api/github/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalRuntimeFunctionsRoute =
+  ApiInternalRuntimeFunctionsRouteImport.update({
+    id: '/api/internal/runtime-functions',
+    path: '/api/internal/runtime-functions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
   id: '/api/telegram/webhook',
   path: '/api/telegram/webhook',
@@ -617,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/internal/runtime-functions': typeof ApiInternalRuntimeFunctionsRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
@@ -703,6 +711,7 @@ export interface FileRoutesByTo {
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/internal/runtime-functions': typeof ApiInternalRuntimeFunctionsRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
@@ -795,6 +804,7 @@ export interface FileRoutesById {
   '/api/dev/logs': typeof ApiDevLogsRoute
   '/api/discord/interactions': typeof ApiDiscordInteractionsRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
+  '/api/internal/runtime-functions': typeof ApiInternalRuntimeFunctionsRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
@@ -887,6 +897,7 @@ export interface FileRouteTypes {
     | '/api/dev/logs'
     | '/api/discord/interactions'
     | '/api/github/webhook'
+    | '/api/internal/runtime-functions'
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
@@ -973,6 +984,7 @@ export interface FileRouteTypes {
     | '/api/dev/logs'
     | '/api/discord/interactions'
     | '/api/github/webhook'
+    | '/api/internal/runtime-functions'
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
@@ -1064,6 +1076,7 @@ export interface FileRouteTypes {
     | '/api/dev/logs'
     | '/api/discord/interactions'
     | '/api/github/webhook'
+    | '/api/internal/runtime-functions'
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
@@ -1132,6 +1145,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDevLogsRoute: typeof ApiDevLogsRoute
   ApiGithubWebhookRoute: typeof ApiGithubWebhookRoute
+  ApiInternalRuntimeFunctionsRoute: typeof ApiInternalRuntimeFunctionsRoute
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiV1McpRoute: typeof ApiV1McpRouteWithChildren
@@ -1677,6 +1691,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGithubWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/runtime-functions': {
+      id: '/api/internal/runtime-functions'
+      path: '/api/internal/runtime-functions'
+      fullPath: '/api/internal/runtime-functions'
+      preLoaderRoute: typeof ApiInternalRuntimeFunctionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/telegram/webhook': {
       id: '/api/telegram/webhook'
       path: '/api/telegram/webhook'
@@ -2031,6 +2052,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevLogsRoute: ApiDevLogsRoute,
   ApiGithubWebhookRoute: ApiGithubWebhookRoute,
+  ApiInternalRuntimeFunctionsRoute: ApiInternalRuntimeFunctionsRoute,
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiV1McpRoute: ApiV1McpRouteWithChildren,

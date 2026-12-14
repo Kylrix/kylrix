@@ -87,6 +87,12 @@ import {
 import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService } from './flow-installs'
 import { runServerFlow } from './flow-runtime'
+import {
+  cancelScheduledJob,
+  createScheduledJob,
+  listScheduledJobs,
+  rescheduleJob,
+} from './scheduler'
 import { db } from './db/client'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -104,6 +110,8 @@ type ToolDef = {
   description: string
   resource: string
   field: 'read' | 'write'
+  /** Explicit scope when a tool is not expressible as resource:read/write. */
+  scope?: string
   inputSchema: JsonObject
   run: (auth: BearerAuth, args: JsonObject) => Promise<unknown>
 }
@@ -676,6 +684,88 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'schedule_job',
+    description:
+      'Schedule a notification or flow run later, one-shot or repeating. toolId: notify.user (params.body), notify.telegram (params.text), or flow.run (params.flowId).',
+    resource: 'tools',
+    field: 'write',
+    scope: 'tools:execute',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        toolId: stringProp('Tool id: notify.user, notify.telegram, or flow.run'),
+        params: { type: 'object', description: 'Parameters passed to the tool on execution' },
+        runAt: stringProp('ISO timestamp for the first run'),
+        intervalSeconds: numberProp('Optional repeat interval in seconds (minimum 60)'),
+        maxAttempts: numberProp('Retry cap, default 5'),
+      },
+      required: ['toolId', 'runAt'],
+    },
+    run: (auth, args) =>
+      createScheduledJob({
+        userId: auth.userId,
+        toolId: String(args.toolId || ''),
+        params:
+          args.params && typeof args.params === 'object'
+            ? (args.params as Record<string, unknown>)
+            : {},
+        runAt: String(args.runAt || ''),
+        intervalSeconds: typeof args.intervalSeconds === 'number' ? args.intervalSeconds : undefined,
+        maxAttempts: typeof args.maxAttempts === 'number' ? args.maxAttempts : undefined,
+      }),
+  },
+  {
+    name: 'list_scheduled_jobs',
+    description: 'List your scheduled jobs with status, next run time, and last result or error.',
+    resource: 'tools',
+    field: 'read',
+    scope: 'tools:execute',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: numberProp('Max jobs to return (default 50, max 100)') },
+    },
+    run: (auth, args) =>
+      listScheduledJobs(auth.userId, typeof args.limit === 'number' ? args.limit : 50),
+  },
+  {
+    name: 'cancel_scheduled_job',
+    description: 'Cancel a pending, running, or failed scheduled job by id.',
+    resource: 'tools',
+    field: 'write',
+    scope: 'tools:execute',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Scheduled job id') },
+      required: ['id'],
+    },
+    run: async (auth, args) => {
+      const id = String(args.id || '')
+      const success = await cancelScheduledJob(auth.userId, id)
+      return { success, id }
+    },
+  },
+  {
+    name: 'reschedule_scheduled_job',
+    description: 'Move a pending, failed, or cancelled scheduled job to a new run time.',
+    resource: 'tools',
+    field: 'write',
+    scope: 'tools:execute',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Scheduled job id'),
+        runAt: stringProp('New ISO timestamp'),
+      },
+      required: ['id', 'runAt'],
+    },
+    run: async (auth, args) => {
+      const id = String(args.id || '')
+      const success = await rescheduleJob(auth.userId, id, String(args.runAt || ''))
+      return { success, id }
+    },
+  },
+  {
+    name: 'create_form',
     description: 'Create a form. Fields can be labels or objects with label and type.',
     resource: 'forms',
     field: 'write',
@@ -1605,12 +1695,17 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
     if (!tool) {
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
-    if (!scopeOk(auth.scopes, tool.resource, tool.field)) {
+    if (tool.scope ? !auth.scopes.includes(tool.scope) : !scopeOk(auth.scopes, tool.resource, tool.field)) {
       return new Response(
         JSON.stringify(
           rpcResult(id, {
             isError: true,
-            content: [{ type: 'text', text: `This token lacks the ${tool.resource}:${tool.field} permission` }],
+            content: [
+              {
+                type: 'text',
+                text: `This token lacks the ${tool.scope ?? `${tool.resource}:${tool.field}`} permission`,
+              },
+            ],
           }),
         ),
         { headers },

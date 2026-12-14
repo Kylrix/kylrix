@@ -175,6 +175,37 @@ were flaky. TanStack server functions are reliable, so the Responses tab uses
   `{success,flowId}` or `{success:false,error}`) and MCP `run_flow` /
   `list_flow_runs`. These live before the generic `/flows/:id` handler too.
 
+## Scheduler (scheduled notifications and flow runs)
+
+- Table `scheduled_jobs` mirrors the Next shape exactly (epoch-ms `next_run_at`,
+  `lease_until`, attempts/max attempts). The Drizzle block lives in
+  `schema.ts`; the DDL is already in `turso-schema.sql`.
+- `server/scheduler.ts` owns `createScheduledJob`, `listScheduledJobs`,
+  `cancelScheduledJob`, `rescheduleJob`, `getScheduledJob` and
+  `runDueScheduledJobs`. Built-in tool ids in TanStack are only
+  `notify.user`, `notify.telegram`, and `flow.run` — there is no AI runner or
+  tool registry in this app, so `agent.run`/registry tools must be rejected as
+  unknown rather than silently stored.
+- Tick contract: `POST /api/internal/runtime-functions` with
+  `{job:"run_scheduled_jobs", payload:{batchSize}}`, guarded by
+  `x-kylrix-jobs-secret` matching `KYLRIX_INTERNAL_JOBS_SECRET` (constant-time,
+  min 32 chars, 503 when unset). The Next cron drivers can be retargeted with
+  `KYLRIX_APP_URL`; the route must never be public.
+- Lease rules: select due pending ids, then a conditional update to `running`
+  (attempts+1, lease 120s) with `.returning()` so concurrent ticks cannot run
+  the same job twice. Stop between jobs on the time budget and release
+  unprocessed leased rows back to `pending`. Success: one-shot → `succeeded`;
+  repeating → `pending` with `next_run_at` advanced by the interval (min 60s)
+  and attempts reset. Failure: exponential backoff (1m→1h) until
+  `max_attempts`, then `failed`. Terminal rows older than 30 days are purged
+  best-effort.
+- MCP: `schedule_job`, `list_scheduled_jobs`, `cancel_scheduled_job`,
+  `reschedule_scheduled_job`, all gated by the literal `tools:execute` scope
+  (ToolDef carries an optional `scope` override because that scope is not
+  expressible as `resource:read/write`).
+- `flow.run` jobs call `runServerFlow(..., surface:'api', trigger:'schedule')`,
+  so the flow must be installed, enabled, and allowed on the `api` surface.
+
 ## Schema
 
 Every new table must be added in three places: Drizzle in
