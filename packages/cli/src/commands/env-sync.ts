@@ -189,6 +189,21 @@ export function diffEnvMaps(
  * Match order is strict on purpose: SECRETS_ID beats repository identity,
  * repository identity beats aliases, and a title match is the last resort.
  */
+export function itemRepoSyncMeta(item: any): RepoSyncMeta {
+  const meta = parseRepoSyncMeta(envTextOf(item));
+  if (!meta.repoUri) {
+    const fromUrl = normalizeRepoUri(item?.url);
+    if (fromUrl) meta.repoUri = fromUrl;
+  }
+  return meta;
+}
+
+export function formatEnvCustomFields(vars: Record<string, string>): string {
+  return JSON.stringify(
+    Object.entries(vars).map(([label, value]) => ({ label, value })),
+  );
+}
+
 export function matchEnvSyncTarget(
   items: any[],
   identity: Pick<RepoIdentity, 'repoUri' | 'repoPath' | 'aliases'>,
@@ -200,7 +215,7 @@ export function matchEnvSyncTarget(
   if (wanted) {
     const annotated = candidates.map((item) => ({
       item,
-      meta: parseRepoSyncMeta(envTextOf(item)),
+      meta: itemRepoSyncMeta(item),
     }));
 
     const exact = annotated.filter(

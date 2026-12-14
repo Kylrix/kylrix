@@ -5,6 +5,8 @@ import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable, printWarning } from '../formatter';
 import { getVaultSession, setVaultSession, clearVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
+import { parseEnvContent } from './envs';
+import { formatEnvCustomFields } from './env-sync';
 
 export async function unlockVaultCommand(opts: {
   url?: string;
@@ -274,7 +276,16 @@ export async function createVaultCommand(
       if (!fs.existsSync(opts.envFile)) {
         throw new Error(`File not found: ${opts.envFile}`);
       }
-      customFields = fs.readFileSync(opts.envFile, 'utf-8');
+      const raw = fs.readFileSync(opts.envFile, 'utf-8');
+      const content = raw
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*(?:export\s+)?SECRETS_ID\s*=/.test(line))
+        .join('\n');
+      const vars = parseEnvContent(content);
+      if (Object.keys(vars).length === 0) {
+        throw new Error(`${opts.envFile} contains no environment variables.`);
+      }
+      customFields = formatEnvCustomFields(vars);
     }
 
     const payload = {

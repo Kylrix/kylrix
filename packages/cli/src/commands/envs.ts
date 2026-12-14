@@ -10,7 +10,9 @@ import { LocalStore } from '../local/store';
 import {
   diffEnvMaps,
   envTextOf,
+  formatEnvCustomFields,
   isEnvItem,
+  itemRepoSyncMeta,
   looksLikeCiphertext,
   matchEnvSyncTarget,
   normalizeSecretName,
@@ -19,7 +21,6 @@ import {
   stripRepoSyncMeta,
   withRepoSyncMeta,
   type EnvMatch,
-  type RepoSyncMeta,
 } from './env-sync';
 
 export function parseEnvContent(raw: string): Record<string, string> {
@@ -33,7 +34,25 @@ export function parseEnvContent(raw: string): Record<string, string> {
       const parsed = JSON.parse(trimmed);
       if (typeof parsed === 'object' && parsed !== null) {
         for (const [k, v] of Object.entries(parsed)) {
+          if (k === 'SECRETS_ID') continue;
           result[k] = typeof v === 'string' ? v : JSON.stringify(v);
+        }
+        return result;
+      }
+    } catch {}
+  }
+
+  // Structured web custom fields: [{ label, value }, ...]
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          if (!entry || typeof entry !== 'object') continue;
+          const record = entry as Record<string, unknown>;
+          const key = String(record.label ?? record.key ?? record.name ?? '').trim();
+          if (!key || key === 'SECRETS_ID' || key.startsWith('#')) continue;
+          result[key] = String(record.value ?? '');
         }
         return result;
       }
@@ -405,7 +424,15 @@ export async function pullEnvCommand(
 
     // Carry repo identity into pulled files so a later push from a workstation
     // without git metadata still attaches to the same bundle.
-    const remoteMeta = parseRepoSyncMeta(remoteRaw);
+    const remoteMetaRaw = parseRepoSyncMeta(remoteRaw);
+    const remoteMeta =
+      remoteMetaRaw.repoUri || !(matchedRepo && identity.repoUri)
+        ? remoteMetaRaw
+        : {
+            repoUri: identity.repoUri,
+            repoPath: identity.repoPath,
+            aliases: identity.aliases,
+          };
     if (remoteMeta.repoUri) {
       content = withRepoSyncMeta(content, remoteMeta);
     }
@@ -617,21 +644,11 @@ export async function pushEnvCommand(
     // Local wins on conflicts; remote-only keys survive unless --prune is explicit.
     const merged = opts.prune ? { ...parsed } : { ...remoteVars, ...parsed };
 
-    const existingMeta = parseRepoSyncMeta(remoteRaw);
-    const meta: RepoSyncMeta = identity.repoUri
-      ? {
-          repoUri: identity.repoUri,
-          repoPath: identity.repoPath,
-          aliases: Array.from(new Set([...identity.aliases, ...existingMeta.aliases])).filter(
-            (alias) => alias !== identity.repoUri,
-          ),
-        }
-      : existingMeta;
-    const storedContent = withRepoSyncMeta(formatEnvLines(merged, true), meta);
+    const storedContent = formatEnvLines(merged, true);
 
     const payload: Record<string, any> = {
       name: requestedName || existingItem?.name || secretName,
-      customFields: storedContent,
+      customFields: formatEnvCustomFields(merged),
       isEnv: true,
       itemType: 'env',
     };
@@ -745,7 +762,7 @@ export async function listEnvsCommand(opts: {
     }
 
     const rows = sliced.map((v: any) => {
-      const meta = parseRepoSyncMeta(envTextOf(v));
+      const meta = itemRepoSyncMeta(v);
       return {
         id: v.id,
         name: v.name,
