@@ -10,9 +10,7 @@ import {
   Settings,
   ShieldCheck,
   Target,
-  X,
 } from 'lucide-react'
-import { Logo } from '../brand/Logo'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { WorkspaceCopilotPanel } from '../agents/WorkspaceCopilotPanel'
 import { Topbar } from './Topbar'
@@ -21,6 +19,7 @@ import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
 import { SponsorPanel } from './SponsorPanel'
 import { WorkspacesPanel } from './WorkspacesPanel'
+import { EcosystemPanel } from './EcosystemPanel'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
@@ -53,6 +52,7 @@ type PanelKey =
   | 'notifications'
   | 'profile'
   | 'workspaces'
+  | 'ecosystem'
   | 'agent'
   | 'sponsor'
   | null
@@ -385,7 +385,6 @@ export function AppShell({
   notifications: Notification[]
 }) {
   const { collapsed, toggle } = useSidebarCollapsed()
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [panel, setPanel] = useState<PanelKey>(null)
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
@@ -467,17 +466,7 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  useEffect(() => {
-    if (!mobileOpen) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mobileOpen])
-
   const openPanel = (key: PanelKey) => {
-    setMobileOpen(false)
     setPanel(key)
   }
 
@@ -487,7 +476,7 @@ export function AppShell({
       return
     }
     if (window.matchMedia('(min-width: 768px)').matches) toggle()
-    else setMobileOpen(true)
+    else setPanel((current) => (current === 'ecosystem' ? null : 'ecosystem'))
   }
 
   const handleMobileCreate = (currentPath: string) => {
@@ -565,44 +554,6 @@ export function AppShell({
           <SidebarSupportLinks collapsed={collapsed} onSponsor={() => openPanel('sponsor')} />
         </aside>
 
-        {mobileOpen && (
-          <div className="fixed inset-0 top-[88px] z-[1340] md:hidden">
-            <button
-              type="button"
-              aria-label="Close menu"
-              className="absolute inset-0 bg-black/50"
-              onClick={() => setMobileOpen(false)}
-            />
-            <div className="animate-slide-up absolute inset-x-0 bottom-0 flex max-h-[60dvh] flex-col rounded-t-[28px] border-t border-white/[0.14] bg-[var(--ob-surface)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.75)]">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
-              <div className="flex items-center justify-between px-1.5 pb-3">
-                <Logo size={26} to={user ? '/app' : '/'} />
-                <button
-                  type="button"
-                  aria-label="Close menu"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
-                >
-                  <X size={17} />
-                </button>
-              </div>
-              <WorkspaceSwitcher
-                collapsed={false}
-                open={panel === 'workspaces'}
-                onOpen={() => openPanel('workspaces')}
-              />
-              <div className="min-h-0 flex-1 overflow-y-auto pt-2">
-                <NavList collapsed={false} onNavigate={() => setMobileOpen(false)} />
-              </div>
-              <SidebarSupportLinks
-                collapsed={false}
-                onNavigate={() => setMobileOpen(false)}
-                onSponsor={() => openPanel('sponsor')}
-              />
-            </div>
-          </div>
-        )}
-
         <div
           style={{ '--rail-w': `${railWidth}px` } as React.CSSProperties}
           className="min-w-0 flex-1 transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--rail-w)]"
@@ -645,6 +596,12 @@ export function AppShell({
         open={panel === 'workspaces'}
         onClose={() => setPanel(null)}
         signedIn={Boolean(user)}
+      />
+      <EcosystemPanel
+        open={panel === 'ecosystem'}
+        onClose={() => setPanel(null)}
+        signedIn={Boolean(user)}
+        onOpenLogin={openLogin}
       />
       <WorkspaceCopilotPanel
         open={panel === 'agent'}
