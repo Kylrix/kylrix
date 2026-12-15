@@ -12,7 +12,7 @@ export default defineConfig({
 		compatibilityFlags: [
 			"nodejs_compat",
 		],
-		entrypoint: "@tanstack/react-start/server-entry",
+		entrypoint: "./src/server.ts",
 		domains: ["kylrix.tech", "kylrix.space", "www.kylrix.space"],
 	},
 });
