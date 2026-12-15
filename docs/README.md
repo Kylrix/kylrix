@@ -38,20 +38,21 @@ Comprehensive documentation for developers, integrators, and autonomous agents w
 
 ---
 
-## 📚 Documentation vs. Agent Skills (`.agents/skills/`)
+## 📚 Documentation vs. Agent Context
 
 - **System Documentation (`docs/`)**: Complete technical documentation answering all questions about system architecture, data models, edge cases, security, feature behavior, and API integrations. Intended for human developers, external integrators, and AI agents alike.
-- **Agent Skills (`.agents/skills/`)**: Operational guides specifically tailored for autonomous agents and developers actively writing or modifying code in real-time. Contains non-negotiables, code quirks, implementation rules, invariants, and step-by-step modification guidelines.
+- **Product & Agent Context (Kylrix workspace `kylrix`)**: Operational guides for agents modifying the codebase in real time — non-negotiables, code quirks, implementation rules, invariants, and modification playbooks. Migrated out of the repo into tagged ideas (category `product-context`; tags `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags). Retrieve with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea directly.
+- **Installable Product Skills (`.agents/skills/`)**: Only the handful of skills external agents install to use Kylrix (`kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`), catalogued in [`.agents/skills/SKILLS.md`](../.agents/skills/SKILLS.md).
 
 ---
 
-## Agent Skills
+## Installable Product Skills
 
 ```bash
-npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
+npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli
 ```
 
-Optional OAuth integrators: add `--skill oauth2` or use `--skill '*' -y` for everything.
+Optional integrators: add `--skill oauth2 --skill selfhost`.
 
 ---
 

@@ -52,17 +52,8 @@ where the human expects.
 ## Docs and skills
 
 - Docs hub: https://www.kylrix.space/docs — api, mcp, agents, oauth2, markdown
-- Inside the Kylrix repo: `.agents/skills/SKILLS.md` is the catalog. Open only the skill that matches the task:
-- Product vision, architecture, vendor/stack decisions: `kylrix`, `why`, `invariants`, `guardrails`, `system.ops`
-- Designing UI: `openbricks`
-- API, MCP, CLI, OAuth, editor extensions: `api`, `mcp`, `cli`, `oauth2`, `vscode`
-- Workspaces, notes, sharing, discussions: `workspace`, `note`, `threads`, `collaboration`, `share`
-- Offline sync, data, storage, import/export: `sync`, `storage`, `data-transfer`, `turso-first-auth`
-- Security, vault, passkeys, accounts: `security`, `passkeys`, `multi-account`, `agentid`
-- Automations, forms, inbox, notifications, schedules: `flows`, `forms`, `inbox`, `notifications`, `scheduler`
-- Agents and runtime sessions: `agents`, `agentic.runtime`
-- Self-hosting and deployment: `selfhost`, `vercel`, `ota`
-- Human/agent contribution rules: `invariants`, `guardrails`
+- Installable product-usage skills live in `.agents/skills/` (catalog: `.agents/skills/SKILLS.md`): `kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`.
+- Product-specific context and implementation guidance live in the Kylrix workspace (`kylrix`) as ideas with category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus skill/domain tags (e.g. `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`). Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea with `kylrix ideas update <id>` or MCP `update_idea`.
 - Integrating from another repository: this skill is sufficient; use the generated AGENTS.md/CLAUDE.md block for the endpoint and rules.
 
 ## Rules

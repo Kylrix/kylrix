@@ -97,4 +97,4 @@ Kylrix exposes workspace capabilities to autonomous agents across four unified t
 | `packages/` | Standalone monorepo packages (`packages/cli` and `packages/vscode`). |
 | `sdk/` | Reusable TypeScript SDK for external application integration (`@kylrix/sdk`). |
 | `docs/` | Comprehensive technical and ecosystem documentation. |
-| `.agents/skills/` | Agent skill definitions and operational rules. |
+| `.agents/skills/` | Installable product-usage skills for external agents (`kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`); product context lives in the Kylrix workspace. |

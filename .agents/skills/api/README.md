@@ -3,7 +3,7 @@
 Install into Claude Code, Cursor, Codex, and other agents:
 
 ```bash
-npx skills add kylrix/kylrix --skill mcp --skill api --skill agents
+npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli
 ```
 
 See [SKILL.md](./SKILL.md) for full HTTP API + PAT documentation.

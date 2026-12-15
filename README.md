@@ -137,7 +137,7 @@ The full reference lives at **[kylrix.github.io/kylrix](https://kylrix.github.io
 - [Autonomous agents](docs/agents.md)
 - [Self-hosting](SELFHOST.md)
 
-Agent skills for autonomous coding sessions live in [`.agents/skills/`](.agents/skills/SKILLS.md) and are catalogued alongside the documentation in [`docs/README.md`](docs/README.md).
+Installable product-usage skills live in [`.agents/skills/`](.agents/skills/SKILLS.md) (`kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`). Product architecture and implementation context lives in the Kylrix workspace (`kylrix`) as tagged `product-context` ideas rather than repo skill files.
 
 ---
 
