@@ -1,30 +1,29 @@
 import serverEntry from '@tanstack/react-start/server-entry'
+import { DurableObject } from 'cloudflare:workers'
 import { runDueScheduledJobs } from './server/scheduler'
 
-type RateLimitResult = { success: boolean }
-type RateLimitDiagnostic = {
+type RateLimitResult = { allowed: boolean; binding?: LimiterName }
+type RateLimitCheck = {
   binding: LimiterName
-  present: boolean
-  success?: unknown
-  error?: string
+  limit: number
+  windowMs: number
 }
-type RateLimiter = {
-  limit: (options: { key: string }) => Promise<RateLimitResult>
+type RateLimiterNamespace = {
+  getByName: (name: string) => {
+    check: (checks: RateLimitCheck[], now: number) => Promise<RateLimitResult>
+  }
 }
 type QueueProducer = {
   send: (body: unknown, options?: { contentType?: string }) => Promise<void>
 }
 type WorkerEnv = {
   JOBS?: QueueProducer
-  RL_AUTH?: RateLimiter
-  RL_AUTH_STRICT?: RateLimiter
-  RL_MCP?: RateLimiter
-  RL_API?: RateLimiter
-  RL_PUBLIC?: RateLimiter
-  RL_PAGE?: RateLimiter
 }
 type ExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void
+  exports?: {
+    StrictRateLimiter?: RateLimiterNamespace
+  }
 }
 type QueueMessage = {
   body: unknown
@@ -41,6 +40,15 @@ type ScheduledController = {
 }
 type LimiterName = 'RL_AUTH' | 'RL_AUTH_STRICT' | 'RL_MCP' | 'RL_API' | 'RL_PUBLIC' | 'RL_PAGE'
 type CacheStorageWithDefault = CacheStorage & { default?: Cache }
+
+const RATE_LIMITS: Record<LimiterName, { limit: number; windowMs: number }> = {
+  RL_AUTH_STRICT: { limit: 10, windowMs: 10_000 },
+  RL_AUTH: { limit: 120, windowMs: 60_000 },
+  RL_PUBLIC: { limit: 60, windowMs: 60_000 },
+  RL_MCP: { limit: 300, windowMs: 60_000 },
+  RL_API: { limit: 300, windowMs: 60_000 },
+  RL_PAGE: { limit: 300, windowMs: 60_000 },
+}
 
 const JOB_MESSAGE_TYPE = 'run_scheduled_jobs'
 const PUBLIC_METADATA_PATHS = new Set([
@@ -122,23 +130,34 @@ function isPublicShareApiPath(path: string): boolean {
   )
 }
 
-function rateLimitChecks(method: string, path: string, ip: string): Array<{ binding: LimiterName; key: string }> {
-  const checks: Array<{ binding: LimiterName; key: string }> = []
-  if (isAuthMutation(method, path)) {
-    checks.push({ binding: 'RL_AUTH_STRICT', key: `auth-strict:${ip}` })
+export class StrictRateLimiter extends DurableObject {
+  private windows = new Map<LimiterName, { start: number; count: number }>()
+
+  check(checks: RateLimitCheck[], now: number): RateLimitResult {
+    for (const check of checks) {
+      const window = this.windows.get(check.binding)
+      if (!window || now - window.start >= check.windowMs) continue
+      if (window.count >= check.limit) return { allowed: false, binding: check.binding }
+    }
+    for (const check of checks) {
+      const window = this.windows.get(check.binding)
+      if (!window || now - window.start >= check.windowMs) {
+        this.windows.set(check.binding, { start: now, count: 1 })
+      } else {
+        window.count += 1
+      }
+    }
+    return { allowed: true }
   }
-  if (isAuthPath(path)) {
-    checks.push({ binding: 'RL_AUTH', key: `auth:${ip}` })
-  }
-  if (isPublicShareApiPath(path)) {
-    checks.push({ binding: 'RL_PUBLIC', key: `public:${ip}` })
-  }
-  if (isMcpPath(path)) {
-    checks.push({ binding: 'RL_MCP', key: `mcp:${ip}` })
-  }
-  if (path.startsWith('/api/')) {
-    checks.push({ binding: 'RL_API', key: `api:${ip}` })
-  }
+}
+
+function rateLimitChecks(method: string, path: string): LimiterName[] {
+  const checks: LimiterName[] = []
+  if (isAuthMutation(method, path)) checks.push('RL_AUTH_STRICT')
+  if (isAuthPath(path)) checks.push('RL_AUTH')
+  if (isPublicShareApiPath(path)) checks.push('RL_PUBLIC')
+  if (isMcpPath(path)) checks.push('RL_MCP')
+  if (path.startsWith('/api/')) checks.push('RL_API')
   if (
     (method === 'GET' || method === 'HEAD') &&
     !path.startsWith('/api/') &&
@@ -146,7 +165,7 @@ function rateLimitChecks(method: string, path: string, ip: string): Array<{ bind
     !path.startsWith('/assets/') &&
     !path.startsWith('/brand/')
   ) {
-    checks.push({ binding: 'RL_PAGE', key: `page:${ip}` })
+    checks.push('RL_PAGE')
   }
   return checks
 }
@@ -168,33 +187,34 @@ function rateLimitResponse(): Response {
 
 async function enforceRateLimits(
   request: Request,
-  env: WorkerEnv,
   method: string,
   path: string,
-  diagnostics?: RateLimitDiagnostic[],
+  ctx: ExecutionContext,
 ): Promise<Response | null> {
-  const checks = rateLimitChecks(method, path, clientIp(request))
-  for (const check of checks) {
-    const limiter = env[check.binding]
-    if (!limiter) {
-      diagnostics?.push({ binding: check.binding, present: false })
-      continue
-    }
-    try {
-      const result = await limiter.limit({ key: check.key })
-      diagnostics?.push({ binding: check.binding, present: true, success: result.success })
-      if (!result.success) {
-        logEvent('warn', 'rate_limit.blocked', { binding: check.binding, path, method })
-        return rateLimitResponse()
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      diagnostics?.push({ binding: check.binding, present: true, error: message })
-      logEvent('error', 'rate_limit.error', {
-        binding: check.binding,
-        message,
+  const bindings = rateLimitChecks(method, path)
+  if (bindings.length === 0) return null
+  const namespace = ctx.exports?.StrictRateLimiter
+  if (!namespace) {
+    logEvent('error', 'rate_limit.unavailable', { path, method })
+    return null
+  }
+  const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
+  try {
+    const result = await namespace.getByName(clientIp(request)).check(checks, Date.now())
+    if (!result.allowed) {
+      logEvent('warn', 'rate_limit.blocked', {
+        binding: result.binding ?? 'unknown',
+        path,
+        method,
       })
+      return rateLimitResponse()
     }
+  } catch (error) {
+    logEvent('error', 'rate_limit.error', {
+      path,
+      method,
+      message: error instanceof Error ? error.message : String(error),
+    })
   }
   return null
 }
@@ -237,11 +257,9 @@ async function handleFetch(
   const method = request.method
   const path = url.pathname
   const started = Date.now()
-  const debug = request.headers.get('x-kylrix-debug') === '1'
-  const diagnostics: RateLimitDiagnostic[] | undefined = debug ? [] : undefined
 
   try {
-    const limited = await enforceRateLimits(request, env, method, path, diagnostics)
+    const limited = await enforceRateLimits(request, method, path, ctx)
     if (limited) return limited
 
     const cache = defaultCache()
@@ -251,20 +269,7 @@ async function handleFetch(
       if (cached) return cached
     }
 
-    let response = await serverEntry.fetch(request)
-    if (debug) {
-      const headers = new Headers(response.headers)
-      headers.set('x-kylrix-edge', 'active')
-      headers.set(
-        'x-kylrix-debug',
-        JSON.stringify({ ip: clientIp(request), diagnostics }),
-      )
-      response = new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      })
-    }
+    const response = await serverEntry.fetch(request)
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()

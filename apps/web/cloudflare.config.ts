@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 /**
  * Secret-like files were detected but not read or migrated: .env.local, dist/server/.dev.vars. Only `secrets.required` entries are migrated.
@@ -11,36 +11,16 @@ export default defineConfig({
 		compatibilityDate: "2025-09-02",
 		compatibilityFlags: [
 			"nodejs_compat",
+			"enable_ctx_exports",
 		],
 		entrypoint: "./src/server.ts",
+		exports: {
+			StrictRateLimiter: exports.durableObject({ storage: "sqlite" }),
+		},
 		domains: ["kylrix.tech", "kylrix.space", "www.kylrix.space"],
 		placement: { mode: "smart" },
 		env: {
 			JOBS: bindings.queue({ name: "kylrix-jobs" }),
-			RL_AUTH: bindings.rateLimit({
-				namespace: "1001",
-				simple: { limit: 120, period: 60 },
-			}),
-			RL_AUTH_STRICT: bindings.rateLimit({
-				namespace: "1002",
-				simple: { limit: 10, period: 10 },
-			}),
-			RL_MCP: bindings.rateLimit({
-				namespace: "1003",
-				simple: { limit: 300, period: 60 },
-			}),
-			RL_API: bindings.rateLimit({
-				namespace: "1004",
-				simple: { limit: 300, period: 60 },
-			}),
-			RL_PUBLIC: bindings.rateLimit({
-				namespace: "1005",
-				simple: { limit: 60, period: 60 },
-			}),
-			RL_PAGE: bindings.rateLimit({
-				namespace: "1006",
-				simple: { limit: 300, period: 60 },
-			}),
 		},
 		triggers: [
 			triggers.scheduled({ schedule: "* * * * *" }),
