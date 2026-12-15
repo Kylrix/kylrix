@@ -328,32 +328,44 @@ async function ensureLogpushJob() {
     console.log(`Logpush job already exists: ${existing.id || existing.name}`);
     return;
   }
-  const created = await api(`/accounts/${accountId}/logpush/jobs`, {
-    method: 'POST',
-    body: JSON.stringify({
-      name: 'kylrix-workers-trace-events',
-      dataset: 'workers_trace_events',
-      destination_conf: logpushDestination,
-      enabled: true,
-      output_options: {
-        field_names: [
-          'EventTimestampMs',
-          'Outcome',
-          'Event',
-          'Logs',
-          'Exceptions',
-          'ScriptName',
-          'DispatchNamespace',
-          'ScriptTags',
-          'EventType',
-          'Request',
-          'Response',
-          'RayID',
-        ],
-      },
-    }),
-  });
-  console.log(`Created Logpush job: ${created?.id || 'unknown'}`);
+  try {
+    const created = await api(`/accounts/${accountId}/logpush/jobs`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'kylrix-workers-trace-events',
+        dataset: 'workers_trace_events',
+        destination_conf: logpushDestination,
+        enabled: true,
+        output_options: {
+          field_names: [
+            'EventTimestampMs',
+            'Outcome',
+            'Event',
+            'Logs',
+            'Exceptions',
+            'ScriptName',
+            'DispatchNamespace',
+            'ScriptTags',
+            'EventType',
+            'Request',
+            'Response',
+            'RayID',
+          ],
+        },
+      }),
+    });
+    console.log(`Created Logpush job: ${created?.id || 'unknown'}`);
+  } catch (error) {
+    const codes = Array.isArray(error.body?.errors)
+      ? error.body.errors.map((entry) => entry?.code)
+      : [];
+    const text = `${error.message} ${JSON.stringify(error.body || {})}`.toLowerCase();
+    if (codes.includes(10023) || (error.status === 403 && text.includes('logpush'))) {
+      console.log('Skipping Logpush job creation: account is not entitled to Logpush');
+      return;
+    }
+    throw error;
+  }
 }
 
 await ensureQueue('kylrix-jobs');

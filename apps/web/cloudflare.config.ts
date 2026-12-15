@@ -34,7 +34,6 @@ export default defineConfig({
 				retryDelay: 30,
 			}),
 		],
-		logpush: true,
 		observability: {
 			enabled: true,
 			redactQueryString: true,
