@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Copy, Search, Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -6,10 +6,13 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { colorForTag } from '../components/objects/ObjectCardMeta'
-import { listLocalGoals } from '../lib/offline/goal-store'
-import { listLocalIdeas } from '../lib/offline/idea-store'
+import type { Goal } from '../server/goals'
+import type { Idea } from '../server/ideas'
+import type { LocalGoal } from '../lib/offline/goal-store'
+import type { LocalIdea } from '../lib/offline/idea-store'
 import { getCurrentSession } from '../server/session'
 import { useLocalFirstCollection } from '../lib/local-first/collection'
+import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { listTags } from '../server/tags'
@@ -51,57 +54,67 @@ function TagsPage() {
   })
   const navigate = useNavigate()
   const { openMenu } = useContextMenu()
-  const [localTags, setLocalTags] = useState<TagSummary[]>([])
+  const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
+  const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
+  const cachedIdeas = useCachedRows<Idea>('ideas')
+  const cachedGoals = useCachedRows<Goal>('goals')
 
-  useEffect(() => {
-    const state = { cancelled: false }
-    void (async () => {
-      const [ideas, goals] = await Promise.all([listLocalIdeas(), listLocalGoals()])
-      if (state.cancelled) return
-      const counts = new Map<string, { ideas: number; goals: number }>()
-      for (const idea of ideas) {
-        for (const tag of idea.tags) {
-          const entry = counts.get(tag) ?? { ideas: 0, goals: 0 }
-          entry.ideas += 1
-          counts.set(tag, entry)
-        }
-      }
-      for (const goal of goals) {
-        for (const tag of goal.tags) {
-          const entry = counts.get(tag) ?? { ideas: 0, goals: 0 }
-          entry.goals += 1
-          counts.set(tag, entry)
-        }
-      }
-      setLocalTags(
-        Array.from(counts.entries()).map(([tag, entry]) => ({
-          tag,
-          ideas: entry.ideas,
-          goals: entry.goals,
-          total: entry.ideas + entry.goals,
-        })),
-      )
-    })()
-    return () => {
-      state.cancelled = true
+  const localTags = useMemo<TagSummary[]>(() => {
+    const counts = new Map<string, { tag: string; ideas: number; goals: number }>()
+    const add = (raw: string, kind: 'ideas' | 'goals') => {
+      const tag = raw.trim()
+      if (!tag) return
+      const key = tag.toLowerCase()
+      const entry = counts.get(key) ?? { tag, ideas: 0, goals: 0 }
+      entry[kind] += 1
+      counts.set(key, entry)
     }
-  }, [])
+    if (signedIn && !offline) {
+      for (const idea of localIdeas) for (const tag of idea.tags) add(tag, 'ideas')
+      for (const goal of localGoals) for (const tag of goal.tags) add(tag, 'goals')
+    } else {
+      const ideasById = new Map<string, Idea>()
+      for (const idea of cachedIdeas) ideasById.set(idea.id, idea)
+      for (const idea of localIdeas) ideasById.set(idea.id, idea)
+      const goalsById = new Map<string, Goal>()
+      for (const goal of cachedGoals) goalsById.set(goal.id, goal)
+      for (const goal of localGoals) goalsById.set(goal.id, goal)
+      for (const idea of ideasById.values()) {
+        for (const tag of idea.tags) add(tag, 'ideas')
+      }
+      for (const goal of goalsById.values()) {
+        for (const tag of goal.tags) add(tag, 'goals')
+      }
+    }
+    return Array.from(counts.values())
+      .map((entry) => ({
+        tag: entry.tag,
+        ideas: entry.ideas,
+        goals: entry.goals,
+        total: entry.ideas + entry.goals,
+      }))
+      .sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag))
+  }, [signedIn, offline, localIdeas, localGoals, cachedIdeas, cachedGoals])
 
-  const source = (() => {
-    if (signedIn && !offline) return tags
-    const merged = new Map<string, TagSummary>()
-    for (const row of tags) merged.set(row.tag, { ...row })
-    for (const row of localTags) {
-      const existing = merged.get(row.tag)
-      merged.set(row.tag, {
-        tag: row.tag,
-        ideas: (existing?.ideas ?? 0) + row.ideas,
-        goals: (existing?.goals ?? 0) + row.goals,
-        total: (existing?.total ?? 0) + row.total,
-      })
+  const source = useMemo(() => {
+    if (signedIn && !offline) {
+      const merged = new Map<string, TagSummary>()
+      for (const row of tags) merged.set(row.tag.toLowerCase(), { ...row })
+      for (const row of localTags) {
+        const key = row.tag.toLowerCase()
+        const existing = merged.get(key)
+        if (!existing) {
+          merged.set(key, row)
+          continue
+        }
+        const ideas = existing.ideas + row.ideas
+        const goals = existing.goals + row.goals
+        merged.set(key, { tag: existing.tag, ideas, goals, total: ideas + goals })
+      }
+      return Array.from(merged.values()).sort((a, b) => b.total - a.total)
     }
-    return Array.from(merged.values()).sort((a, b) => b.total - a.total)
-  })()
+    return localTags
+  }, [signedIn, offline, tags, localTags])
 
   return (
     <>

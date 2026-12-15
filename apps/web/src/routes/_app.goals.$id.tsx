@@ -23,7 +23,14 @@ import {
 import type { LocalGoal } from '../lib/offline/goal-store'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
+import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
+
+type LiveGoal = Goal & {
+  localOnly?: true
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+}
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
   { value: 'todo', label: 'To do' },
@@ -90,6 +97,24 @@ function GoalDetailPage() {
   const [offlinePriority, setOfflinePriority] = useState(initialCached?.priority ?? 'medium')
   const [offlineDueDate, setOfflineDueDate] = useState(initialCached?.dueDate?.slice(0, 10) ?? '')
   const localMode = offline || !signedIn
+  const liveGoal = useLiveObjectRow<LiveGoal>('goal', id)
+
+  useEffect(() => {
+    if (!liveGoal) return
+    if (liveGoal.localOnly) {
+      setPendingGoal(liveGoal)
+      setCachedGoal(liveGoal)
+      return
+    }
+    setPendingGoal(null)
+    if (localMode) {
+      setCachedGoal(liveGoal)
+      return
+    }
+    setGoal((previous) =>
+      !previous || String(liveGoal.updatedAt) > String(previous.updatedAt) ? liveGoal : previous,
+    )
+  }, [liveGoal, localMode])
 
   useEffect(() => {
     if (!localMode) return

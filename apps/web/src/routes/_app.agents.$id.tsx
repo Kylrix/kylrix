@@ -42,6 +42,9 @@ import type {
   LocalAgentSession,
 } from '../lib/offline/agent-store'
 import { useOnlineTick } from '../lib/offline/online'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
+import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   addAgentCheckpoint,
@@ -419,8 +422,27 @@ function AgentSessionPage() {
   const syncing = useRef(false)
   const onlineTick = useOnlineTick()
   const localMode = offline || !signedIn
+  const liveSession = useLiveObjectRow<LocalAgentSession>(
+    'agent',
+    sessionId,
+    `agent:session:${sessionId}`,
+  )
 
-  const current: AgentSession | null = pendingSession
+  useEffect(() => {
+    if (!liveSession || liveSession.localOnly) return
+    setSession((previous) =>
+      !previous || String(liveSession.updatedAt ?? '') > String(previous.updatedAt ?? '')
+        ? liveSession
+        : previous,
+    )
+    setCachedThread((previous) =>
+      previous
+        ? { ...previous, session: liveSession }
+        : { session: liveSession, messages: [], handoff: null },
+    )
+  }, [liveSession])
+
+  const current: LocalAgentSession | null = pendingSession
     ? pendingSession
     : localMode
       ? cachedThread?.session ?? null
@@ -679,16 +701,7 @@ function AgentSessionPage() {
     if (!next || next === current?.title || busy) return
     setBusy(true)
     try {
-      if (!localMode) {
-        try {
-          await updateAgentSession({ data: { id: sessionId, title: next } })
-          setSession((previous) => (previous ? { ...previous, title: next } : previous))
-          setRevalidateTick((nextTick) => nextTick + 1)
-          return
-        } catch {
-          // queue below
-        }
-      }
+      setSession((previous) => (previous ? { ...previous, title: next } : previous))
       await queueSessionUpdate({ title: next })
     } finally {
       setBusy(false)
@@ -699,19 +712,11 @@ function AgentSessionPage() {
     if (!current || busy) return
     setBusy(true)
     try {
-      if (!localMode) {
-        try {
-          await updateAgentSession({ data: { id: sessionId, isPinned: !current.isPinned } })
-          setSession((previous) =>
-            previous ? { ...previous, isPinned: !previous.isPinned } : previous,
-          )
-          setRevalidateTick((nextTick) => nextTick + 1)
-          return
-        } catch {
-          // queue below
-        }
-      }
-      await queueSessionUpdate({ isPinned: !current.isPinned })
+      const nextPinned = !current.isPinned
+      setSession((previous) =>
+        previous ? { ...previous, isPinned: nextPinned } : previous,
+      )
+      await queueSessionUpdate({ isPinned: nextPinned })
     } finally {
       setBusy(false)
     }
@@ -721,21 +726,11 @@ function AgentSessionPage() {
     if (!current || busy) return
     setBusy(true)
     try {
-      if (!localMode) {
-        try {
-          await setAgentSessionPublic({
-            data: { id: sessionId, isPublic: !current.isPublic },
-          })
-          setSession((previous) =>
-            previous ? { ...previous, isPublic: !previous.isPublic } : previous,
-          )
-          setRevalidateTick((nextTick) => nextTick + 1)
-          return
-        } catch {
-          // queue below
-        }
-      }
-      await queueSessionUpdate({ isPublic: !current.isPublic })
+      const nextPublic = !current.isPublic
+      setSession((previous) =>
+        previous ? { ...previous, isPublic: nextPublic } : previous,
+      )
+      await queueSessionUpdate({ isPublic: nextPublic })
     } finally {
       setBusy(false)
     }
@@ -769,15 +764,15 @@ function AgentSessionPage() {
     if (busy) return
     setBusy(true)
     try {
-      try {
-        if (localMode) throw new Error('offline')
-        await deleteAgentSession({ data: { id: sessionId } })
-        setRevalidateTick((nextTick) => nextTick + 1)
-      } catch {
-        if (current) {
+      if (current) {
+        if (current.localOnly && current.pendingAction === 'create') {
+          await deleteLocalAgentSession(sessionId).catch(() => {})
+          await cancelPending('agent', sessionId)
+        } else {
           const tombstone = buildPendingAgentDelete(current)
           await saveLocalAgentSession(tombstone)
-          setPendingSession(tombstone)
+          await enqueuePending('agent', sessionId, 'delete')
+          nudgeSync()
         }
       }
       await navigate({ to: '/agents' })
@@ -787,20 +782,9 @@ function AgentSessionPage() {
   }
 
   const saveCheckpoint = async (input: { summary: string; next?: string; kind: string }) => {
-    if (!localMode) {
-      try {
-        await addAgentCheckpoint({
-          data: { id: sessionId, summary: input.summary, next: input.next, kind: input.kind },
-        })
-        setRevalidateTick((nextTick) => nextTick + 1)
-        return
-      } catch {
-        // queue below
-      }
-    }
     const queued = buildLocalAgentCheckpoint(sessionId, input)
-    await saveLocalAgentCheckpoint(queued)
     setPendingCheckpoints((rows) => [...rows, queued])
+    await saveLocalAgentCheckpoint(queued)
   }
 
   const send = async () => {
@@ -808,20 +792,10 @@ function AgentSessionPage() {
     if (!content || sending) return
     setSending(true)
     try {
-      if (!localMode) {
-        try {
-          await postAgentMessage({ data: { sessionId, content } })
-          setDraft('')
-          setRevalidateTick((nextTick) => nextTick + 1)
-          return
-        } catch {
-          // queue below
-        }
-      }
       const queued = buildLocalAgentMessage(sessionId, content)
-      await saveLocalAgentMessage(queued)
       setPendingMessages((rows) => [...rows, queued])
       setDraft('')
+      await saveLocalAgentMessage(queued)
     } finally {
       setSending(false)
     }

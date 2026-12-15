@@ -71,6 +71,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
   optionsRef.current = options
   const seededKeyRef = useRef<string | null>(null)
   const previousCacheKeyRef = useRef(cacheName)
+  const requestSeqRef = useRef(0)
 
   const [rows, setRowsState] = useState<T[]>(() => {
     if (initialFromServer && initialRows) return initialRows
@@ -167,30 +168,25 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
   useEffect(() => {
     const kinds = kindsForCache(cacheName)
     if (kinds.length === 0) return
-    let timer: number | null = null
     const onRemote = (event: Event) => {
       const detail = (event as CustomEvent<{ kind?: string } | null>).detail
       const kind = detail?.kind
       if (!kind) return
       if (!kinds.includes('*') && !kinds.includes(kind)) return
-      if (timer !== null) window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        timer = null
-        refresh(true)
-      }, 50)
+      const memory =
+        readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
+      if (memory) setRows(memory.items)
     }
     window.addEventListener('kylrix-remote-change', onRemote)
-    return () => {
-      if (timer !== null) window.clearTimeout(timer)
-      window.removeEventListener('kylrix-remote-change', onRemote)
-    }
-  }, [cacheName, refresh])
+    return () => window.removeEventListener('kylrix-remote-change', onRemote)
+  }, [cacheName, fallbackName, setRows])
 
   useEffect(() => {
     const current = optionsRef.current
     if (!enabled || !current.fetchRemote) return
     let cancelled = false
     const isCancelled = () => cancelled
+    const seq = ++requestSeqRef.current
     const run = async () => {
       const seededFresh =
         initialFromServer &&
@@ -202,17 +198,56 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         setLoaded(true)
         return
       }
-      try {
-        const remote = await current.fetchRemote!()
-        if (isCancelled()) return
-        setRows(remote)
-        await persist(remote, cacheName)
+      const cachedEntry = await readCacheEntry<T>(cacheName).catch(() => null)
+      if (isCancelled() || seq !== requestSeqRef.current) return
+      if (!retry.force && cachedEntry && cachedEntry.items.length > 0 && isFreshEntry(cachedEntry)) {
+        setRows(cachedEntry.items)
         setOffline(false)
         setError(null)
         setLoaded(true)
-        optionsRef.current.onFetched?.(remote)
+        return
+      }
+      const startedAt = Date.now()
+      try {
+        const remote = await current.fetchRemote!()
+        if (isCancelled() || seq !== requestSeqRef.current) return
+        const existingEntry = await readCacheEntry<T>(cacheName).catch(() => null)
+        if (isCancelled() || seq !== requestSeqRef.current) return
+        const existing = existingEntry?.items ?? []
+        const existingById = new Map(
+          existing
+            .filter((row): row is T & { id: string } =>
+              Boolean(row && typeof row === 'object' && 'id' in row),
+            )
+            .map((row) => [row.id, row]),
+        )
+        const remoteIds = new Set<string>()
+        const merged = remote.map((row) => {
+          const record = row as T & { id?: string; updatedAt?: string | null }
+          if (!record.id) return row
+          remoteIds.add(record.id)
+          const cached = existingById.get(record.id) as
+            | (T & { updatedAt?: string | null })
+            | undefined
+          if (cached && String(cached.updatedAt ?? '') > String(record.updatedAt ?? '')) {
+            return cached
+          }
+          return row
+        })
+        for (const row of existing) {
+          const record = row as T & { id?: string; updatedAt?: string | null }
+          if (!record.id || remoteIds.has(record.id)) continue
+          const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN
+          if (Number.isFinite(updatedAt) && updatedAt >= startedAt - 1000) merged.push(row)
+        }
+        setRows(merged)
+        await persist(merged, cacheName)
+        setOffline(false)
+        setError(null)
+        setLoaded(true)
+        optionsRef.current.onFetched?.(merged)
       } catch (caught) {
-        if (isCancelled()) return
+        if (isCancelled() || seq !== requestSeqRef.current) return
         const fallbackEntry = await readCacheEntry<T>(cacheName).catch(() => null)
         if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
         setOffline(true)
@@ -224,7 +259,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     return () => {
       cancelled = true
     }
-  }, [cacheName, fallbackName, enabled, revalidateKey, retry.tick, retry.force])
+  }, [cacheName, fallbackName, enabled, revalidateKey, retry.tick, retry.force, initialFromServer, initialRows, persist, setRows])
 
   return { rows, setRows, offline, error, loaded, refresh }
 }

@@ -21,18 +21,25 @@ let dbPromise: Promise<IDBDatabase | null> | null = null
 const changeChannel =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kylrix-local-change') : null
 
-export type LocalChangeDetail = { store: string; id: string }
+export type LocalChangeDetail = {
+  store: string
+  id: string
+  record?: LocalRecord
+  removed?: boolean
+  cacheEntry?: CacheEntry<unknown>
+}
 
-function notifyChange(storeName: string, id: string): void {
+function notifyChange(
+  storeName: string,
+  id: string,
+  extra: Pick<LocalChangeDetail, 'record' | 'removed' | 'cacheEntry'> = {},
+): void {
+  const detail: LocalChangeDetail = { store: storeName, id, ...extra }
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent<LocalChangeDetail>('kylrix-local-change', {
-        detail: { store: storeName, id },
-      }),
-    )
+    window.dispatchEvent(new CustomEvent<LocalChangeDetail>('kylrix-local-change', { detail }))
   }
   try {
-    changeChannel?.postMessage({ store: storeName, id })
+    changeChannel?.postMessage(detail)
   } catch {
     /* channel closed */
   }
@@ -75,42 +82,97 @@ function openDb(): Promise<IDBDatabase | null> {
   return dbPromise
 }
 
+const storeMemories = new Map<string, Map<string, LocalRecord>>()
+
+export function listLocalStoreSync<T extends LocalRecord>(storeName: string): T[] {
+  const records = storeMemories.get(storeName)
+  return records ? (Array.from(records.values()) as T[]) : []
+}
+
+export function getLocalStoreRecordSync<T extends LocalRecord>(
+  storeName: string,
+  id: string,
+): T | null {
+  const records = storeMemories.get(storeName)
+  return ((records?.get(id) as T | undefined) ?? null)
+}
+
 export function createLocalStore<T extends LocalRecord>(storeName: string) {
+  const records = (storeMemories.get(storeName) as Map<string, T> | undefined) ?? new Map<string, T>()
+  storeMemories.set(storeName, records)
+  const removed = new Set<string>()
+  let loaded = false
+  let loading: Promise<void> | null = null
+
+  const load = async (): Promise<void> => {
+    if (loaded) return
+    if (!loading) {
+      loading = (async () => {
+        const db = await openDb()
+        if (db) {
+          const stored = await new Promise<T[]>((resolve) => {
+            const tx = db.transaction(storeName, 'readonly')
+            const request = tx.objectStore(storeName).getAll()
+            request.onsuccess = () => resolve(request.result as T[])
+            request.onerror = () => resolve([])
+          })
+          for (const record of stored) {
+            if (!records.has(record.id) && !removed.has(record.id)) records.set(record.id, record)
+          }
+        }
+        removed.clear()
+        loaded = true
+        loading = null
+      })()
+    }
+    await loading
+  }
+
+  changeChannel?.addEventListener('message', (event: MessageEvent<LocalChangeDetail>) => {
+    const detail = event.data
+    if (detail.store !== storeName) return
+    if (detail.removed) {
+      records.delete(detail.id)
+      removed.add(detail.id)
+    } else if (detail.record && typeof detail.record === 'object' && detail.record.id) {
+      records.set(detail.record.id, detail.record as T)
+      removed.delete(detail.record.id)
+    } else {
+      records.delete(detail.id)
+    }
+  })
+
   return {
     async list(): Promise<T[]> {
-      const db = await openDb()
-      if (!db) return []
-      return new Promise((resolve) => {
-        const tx = db.transaction(storeName, 'readonly')
-        const request = tx.objectStore(storeName).getAll()
-        request.onsuccess = () => resolve(request.result as T[])
-        request.onerror = () => resolve([])
-      })
+      await load()
+      return Array.from(records.values())
     },
     async save(record: T): Promise<void> {
+      records.set(record.id, record)
+      removed.delete(record.id)
+      notifyChange(storeName, record.id, { record })
       const db = await openDb()
       if (!db) return
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
         tx.objectStore(storeName).put(record)
-        tx.oncomplete = () => {
-          notifyChange(storeName, record.id)
-          resolve()
-        }
+        tx.oncomplete = () => resolve()
         tx.onerror = () => resolve()
+        tx.onabort = () => resolve()
       })
     },
     async remove(id: string): Promise<void> {
+      records.delete(id)
+      removed.add(id)
+      notifyChange(storeName, id, { removed: true })
       const db = await openDb()
       if (!db) return
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
         tx.objectStore(storeName).delete(id)
-        tx.oncomplete = () => {
-          notifyChange(storeName, id)
-          resolve()
-        }
+        tx.oncomplete = () => resolve()
         tx.onerror = () => resolve()
+        tx.onabort = () => resolve()
       })
     },
   }
@@ -119,6 +181,15 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
 export type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
 const memoryCache = new Map<string, CacheEntry<unknown>>()
+
+if (typeof changeChannel !== 'undefined' && changeChannel) {
+  changeChannel.addEventListener('message', (event: MessageEvent<LocalChangeDetail>) => {
+    const detail = event.data
+    if (detail.store === 'cache' && detail.cacheEntry) {
+      memoryCache.set(detail.id, detail.cacheEntry)
+    }
+  })
+}
 
 export function listCacheSync<T = unknown>(namePrefix?: string): CacheEntry<T>[] {
   const entries = Array.from(memoryCache.values()) as CacheEntry<T>[]
@@ -165,30 +236,22 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
   if (typeof window !== 'undefined') {
     const previous = memoryCache.get(name) as CacheEntry<T> | undefined
     const changed = !previous || fingerprint(previous.items) !== fingerprint(items)
-    rememberCacheEntry({
+    const entry: CacheEntry<T> = {
       name,
       items: changed ? items : previous.items,
       savedAt: new Date().toISOString(),
-    })
-    if (changed) notifyChange('cache', name)
+    }
+    rememberCacheEntry(entry)
+    if (changed) notifyChange('cache', name, { cacheEntry: entry })
   }
   const db = await openDb()
   if (!db) return
   await new Promise<void>((resolve) => {
     const tx = db.transaction('cache', 'readwrite')
-    const store = tx.objectStore('cache')
-    const existing = store.get(name)
-    existing.onsuccess = () => {
-      const previous = existing.result as CacheEntry<T> | undefined
-      if (previous && fingerprint(previous.items) === fingerprint(items)) {
-        store.put({ name, items: previous.items, savedAt: new Date().toISOString() })
-        return
-      }
-      store.put({ name, items, savedAt: new Date().toISOString() })
-      notifyChange('cache', name)
-    }
+    tx.objectStore('cache').put({ name, items, savedAt: new Date().toISOString() })
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()
+    tx.onabort = () => resolve()
   })
 }
 

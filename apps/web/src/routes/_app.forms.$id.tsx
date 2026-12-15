@@ -32,6 +32,7 @@ import {
 } from '../lib/offline/form-store'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
+import { useLiveObjectRow } from '../lib/local-first/hooks'
 import type { LocalForm } from '../lib/offline/form-store'
 import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
@@ -124,6 +125,44 @@ function FormDetailPage() {
   const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(initialDetail)
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
   const localMode = offline || !signedIn
+  const liveForm = useLiveObjectRow<LocalForm & FormDetail>('form', id, `form:${id}`)
+
+  useEffect(() => {
+    if (!liveForm) return
+    const rawFields = (liveForm as { fields?: unknown }).fields
+    const isLocal =
+      'detailFields' in liveForm ||
+      (Array.isArray(rawFields) && rawFields.some((field) => typeof field === 'string'))
+    if (isLocal) {
+      const local = liveForm as unknown as LocalForm
+      setPendingForm(local)
+      if (localMode) {
+        const detailFields =
+          local.detailFields && local.detailFields.length > 0
+            ? local.detailFields
+            : local.fields.map((label, index) => ({
+                id: `local-${index}`,
+                label,
+                type: 'text',
+                required: false,
+                options: [],
+              }))
+        setCachedDetail({ ...local, fields: detailFields })
+        setHasDetail(true)
+      }
+      return
+    }
+    setPendingForm(null)
+    if (localMode) {
+      setCachedDetail(liveForm)
+      setHasDetail(true)
+      return
+    }
+    setForm((previous) =>
+      !previous || String(liveForm.updatedAt) > String(previous.updatedAt) ? liveForm : previous,
+    )
+    setHasDetail(true)
+  }, [liveForm, localMode])
 
   useEffect(() => {
     if (!offline && form && hasDetail) void writeCache(`form:${id}`, [form])

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import {
   Bot,
   Check,
@@ -34,14 +33,9 @@ import {
 } from '../../lib/offline/agent-store'
 import type { LocalAgentMessage, LocalAgentSession } from '../../lib/offline/agent-store'
 import { readCache, writeCache } from '../../lib/offline/store'
-import {
-  createAgentSession,
-  deleteAgentSession,
-  listAgentMessages,
-  listAgentSessions,
-  postAgentMessage,
-  updateAgentSession,
-} from '../../server/agents'
+import { listAgentMessages, listAgentSessions } from '../../server/agents'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
 import type { AgentMessage, AgentSession } from '../../server/agents'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 
@@ -138,7 +132,6 @@ export function WorkspaceCopilotPanel({
           },
         }}
         open={open}
-        onClose={onClose}
         signedIn={signedIn}
       />
     ),
@@ -149,15 +142,12 @@ export function WorkspaceCopilotPanel({
 function WorkspaceCopilotPanelContent({
   api,
   open,
-  onClose,
   signedIn,
 }: {
   api: SidebarLayerApi
   open: boolean
-  onClose: () => void
   signedIn: boolean
 }) {
-  const router = useRouter()
   const { active } = useWorkspace()
   const workspaceId = active?.id ?? null
   const workspaceTitle = active?.name ?? 'Personal'
@@ -268,7 +258,7 @@ function WorkspaceCopilotPanelContent({
     async (session: SessionRow) => {
       const local = await listLocalAgentMessages(session.id).catch(() => [])
       let remote: AgentMessage[] = []
-      if (signedIn && !session.localOnly) {
+      if (signedIn) {
         try {
           remote = await listAgentMessages({ data: { sessionId: session.id } })
         } catch {
@@ -383,65 +373,41 @@ function WorkspaceCopilotPanelContent({
 
   const queueLocalMessage = async (sessionId: string, text: string) => {
     const message = buildLocalAgentMessage(sessionId, text)
-    await saveLocalAgentMessage(message).catch(() => {})
+    setPendingMessages((prev) =>
+      prev.some((row) => row.id === message.id) ? prev : [...prev, message],
+    )
     pendingSigRef.current = ''
-    setPendingMessages((prev) => (prev.some((row) => row.id === message.id) ? prev : [...prev, message]))
     rememberThreadMeta(sessionId, [...messages, ...pendingMessages, message])
+    await saveLocalAgentMessage(message).catch(() => {})
+    nudgeSync()
   }
 
   const persistLocalPatch = async (
     session: SessionRow,
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
-  ) => {
-    if (session.pendingAction === 'create') {
-      await saveLocalAgentSession({
-        ...session,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      }).catch(() => {})
-      return
-    }
-    await saveLocalAgentSession(buildPendingAgentUpdate(session, patch)).catch(() => {})
+  ): Promise<SessionRow> => {
+    const next: SessionRow =
+      session.pendingAction === 'create'
+        ? {
+            ...session,
+            ...patch,
+            updatedAt: new Date().toISOString(),
+          }
+        : buildPendingAgentUpdate(session, patch)
+    await saveLocalAgentSession(next).catch(() => {})
+    await enqueuePending('agent', session.id, 'upsert')
+    nudgeSync()
+    return next
   }
 
   const startNewSession = async () => {
     if (sending) return
     setError(null)
     const targetWorkspaceId = effectiveScope === 'personal' ? null : workspaceId
-    const title = 'New session'
-    const now = new Date().toISOString()
-    let row: SessionRow | null = null
-    const online = typeof navigator !== 'undefined' ? navigator.onLine : true
-    if (signedIn && online) {
-      try {
-        const created = await createAgentSession({
-          data: { title, workspaceId: targetWorkspaceId },
-        })
-        row = {
-          id: created.id,
-          title,
-          harness: 'kylrix',
-          status: 'active',
-          isPinned: false,
-          isPublic: false,
-          workspaceId: targetWorkspaceId,
-          createdAt: now,
-          updatedAt: now,
-        }
-        void router.invalidate()
-      } catch {
-        row = null
-      }
-    }
-    if (!row) {
-      const localSession = buildLocalAgentSession({ title, workspaceId: targetWorkspaceId })
-      await saveLocalAgentSession(localSession).catch(() => {})
-      row = localSession
-    }
-    const next = row
-    setSessions((prev) => sortSessions([next, ...prev.filter((item) => item.id !== next.id)]))
-    setActiveSessionId(next.id)
-    setActiveSessionTitle(next.title || 'Agent session')
+    const localSession = buildLocalAgentSession({ title: 'New session', workspaceId: targetWorkspaceId })
+    setSessions((prev) => sortSessions([localSession, ...prev.filter((item) => item.id !== localSession.id)]))
+    setActiveSessionId(localSession.id)
+    setActiveSessionTitle(localSession.title || 'Agent session')
     setView('chat')
     setMessages([])
     setPendingMessages([])
@@ -449,6 +415,9 @@ function WorkspaceCopilotPanelContent({
     setRenamingId(null)
     messageSigRef.current = ''
     pendingSigRef.current = ''
+    await saveLocalAgentSession(localSession).catch(() => {})
+    await enqueuePending('agent', localSession.id, 'upsert')
+    nudgeSync()
   }
 
   const handleSend = async (overridePrompt?: string) => {
@@ -463,140 +432,40 @@ function WorkspaceCopilotPanelContent({
     setError(null)
     setInput('')
     const targetWorkspaceId = effectiveScope === 'personal' ? null : workspaceId
-    const optimisticMessage: DisplayMessage = {
-      id: `optimistic_${crypto.randomUUID()}`,
-      role: 'user',
-      content: text,
-      source: 'kylrix-web',
-      author: null,
-      createdAt: new Date().toISOString(),
-    }
-    setOptimistic(optimisticMessage)
-    const online = typeof navigator !== 'undefined' ? navigator.onLine : true
-    let session: SessionRow | null = activeSession
-    let createdNow = false
-
     try {
-      if (!online) {
-        if (!session) {
-          const localSession = buildLocalAgentSession({
-            title: text.slice(0, 60),
-            workspaceId: targetWorkspaceId,
-          })
-          await saveLocalAgentSession(localSession).catch(() => {})
-          session = localSession
-          setSessions((prev) =>
-            sortSessions([localSession, ...prev.filter((item) => item.id !== localSession.id)]),
-          )
-          setActiveSessionId(localSession.id)
-          setActiveSessionTitle(localSession.title || 'Agent session')
-          setView('chat')
-          setMessages([])
-          setPendingMessages([])
-          messageSigRef.current = ''
-          pendingSigRef.current = ''
-        }
-        await queueLocalMessage(session.id, text)
-        return
-      }
-
+      let session: SessionRow | null = activeSession
       if (!session) {
-        try {
-          const title = text.slice(0, 60)
-          const created = await createAgentSession({
-            data: { title, workspaceId: targetWorkspaceId },
-          })
-          const now = new Date().toISOString()
-          const row: SessionRow = {
-            id: created.id,
-            title,
-            harness: 'kylrix',
-            status: 'active',
-            isPinned: false,
-            isPublic: false,
-            workspaceId: targetWorkspaceId,
-            createdAt: now,
-            updatedAt: now,
-          }
-          session = row
-          createdNow = true
-          setSessions((prev) => sortSessions([row, ...prev.filter((item) => item.id !== row.id)]))
-          setActiveSessionId(row.id)
-          setActiveSessionTitle(row.title || 'Agent session')
-          setView('chat')
-          setMessages([])
-          setPendingMessages([])
-          messageSigRef.current = ''
-          pendingSigRef.current = ''
-        } catch {
-          const localSession = buildLocalAgentSession({
-            title: text.slice(0, 60),
-            workspaceId: targetWorkspaceId,
-          })
-          await saveLocalAgentSession(localSession).catch(() => {})
-          session = localSession
-          setSessions((prev) =>
-            sortSessions([localSession, ...prev.filter((item) => item.id !== localSession.id)]),
-          )
-          setActiveSessionId(localSession.id)
-          setActiveSessionTitle(localSession.title || 'Agent session')
-          setView('chat')
-          setMessages([])
-          setPendingMessages([])
-          messageSigRef.current = ''
-          pendingSigRef.current = ''
-          await queueLocalMessage(localSession.id, text)
-          return
-        }
-      } else if (session.localOnly) {
-        try {
-          await createAgentSession({
-            data: {
-              id: session.id,
-              title: session.title || text.slice(0, 60),
-              workspaceId: session.workspaceId ?? null,
-            },
-          })
-          await deleteLocalAgentSession(session.id).catch(() => {})
-          const upgraded: SessionRow = {
-            ...session,
-            localOnly: false,
-            pendingAction: undefined,
-          }
-          session = upgraded
-          setSessions((prev) =>
-            prev.map((item) => (item.id === upgraded.id ? upgraded : item)),
-          )
-        } catch {
-          await queueLocalMessage(session.id, text)
-          return
-        }
-      }
-
-      const activeRow = session
-      if (!activeRow.title || activeRow.title === 'New session') {
+        const localSession = buildLocalAgentSession({
+          title: text.slice(0, 60),
+          workspaceId: targetWorkspaceId,
+        })
+        session = localSession
+        setSessions((prev) =>
+          sortSessions([localSession, ...prev.filter((item) => item.id !== localSession.id)]),
+        )
+        setActiveSessionId(localSession.id)
+        setActiveSessionTitle(localSession.title || 'Agent session')
+        setView('chat')
+        setMessages([])
+        setPendingMessages([])
+        messageSigRef.current = ''
+        pendingSigRef.current = ''
+        await saveLocalAgentSession(localSession).catch(() => {})
+        await enqueuePending('agent', localSession.id, 'upsert')
+        nudgeSync()
+      } else if (!session.title || session.title === 'New session') {
         const title = text.slice(0, 60)
-        const renamed: SessionRow = { ...activeRow, title }
-        session = renamed
-        setSessions((prev) => prev.map((item) => (item.id === renamed.id ? renamed : item)))
-        if (createdNow || activeSessionId === renamed.id) setActiveSessionTitle(title)
-        void updateAgentSession({ data: { id: renamed.id, title } }).catch(() => {})
+        const queued = await persistLocalPatch(session, { title })
+        session = queued
+        setSessions((prev) =>
+          sortSessions(prev.map((item) => (item.id === queued.id ? queued : item))),
+        )
+        if (activeSessionId === queued.id) setActiveSessionTitle(title)
       }
-
-      await postAgentMessage({ data: { sessionId: activeRow.id, content: text } })
-      await refreshMessages(session)
-      const rows = await fetchSessions()
-      if (rows.length) {
-        sessionSigRef.current = sessionSignature(rows)
-        setSessions(rows)
-      }
-      void router.invalidate()
+      await queueLocalMessage(session.id, text)
+      nudgeSync()
     } catch {
-      if (session) {
-        await queueLocalMessage(session.id, text)
-      } else {
-        setError('Could not send your message. Try again when you are online.')
-      }
+      setError('Could not send your message. Try again.')
     } finally {
       setOptimistic(null)
       setSending(false)
@@ -608,16 +477,11 @@ function WorkspaceCopilotPanelContent({
     const nextPinned = !session.isPinned
     const nextRow: SessionRow = { ...session, isPinned: nextPinned }
     setSessions((prev) => sortSessions(prev.map((row) => (row.id === session.id ? nextRow : row))))
-    const online = typeof navigator !== 'undefined' ? navigator.onLine : true
-    try {
-      if (!session.localOnly && signedIn && online) {
-        await updateAgentSession({ data: { id: session.id, isPinned: nextPinned } })
-        void router.invalidate()
-      } else {
-        await persistLocalPatch(session, { isPinned: nextPinned })
-      }
-    } catch {
-      await persistLocalPatch(session, { isPinned: nextPinned })
+    const queued = await persistLocalPatch(session, { isPinned: nextPinned }).catch(() => null)
+    if (queued) {
+      setSessions((prev) =>
+        sortSessions(prev.map((row) => (row.id === queued.id ? queued : row))),
+      )
     }
   }
 
@@ -632,16 +496,9 @@ function WorkspaceCopilotPanelContent({
     if (!session) return
     setSessions((prev) => prev.map((row) => (row.id === id ? { ...row, title } : row)))
     if (activeSessionId === id) setActiveSessionTitle(title)
-    const online = typeof navigator !== 'undefined' ? navigator.onLine : true
-    try {
-      if (!session.localOnly && signedIn && online) {
-        await updateAgentSession({ data: { id, title } })
-        void router.invalidate()
-      } else {
-        await persistLocalPatch(session, { title })
-      }
-    } catch {
-      await persistLocalPatch(session, { title })
+    const queued = await persistLocalPatch(session, { title }).catch(() => null)
+    if (queued) {
+      setSessions((prev) => prev.map((row) => (row.id === id ? queued : row)))
     }
   }
 
@@ -664,21 +521,34 @@ function WorkspaceCopilotPanelContent({
       messageSigRef.current = ''
       pendingSigRef.current = ''
     }
-    const online = typeof navigator !== 'undefined' ? navigator.onLine : true
-    try {
-      if (session.localOnly && session.pendingAction === 'create') {
-        await deleteLocalAgentSession(session.id).catch(() => {})
-      } else if (signedIn && online && !session.localOnly) {
-        await deleteAgentSession({ data: { id: session.id } })
-        await deleteLocalAgentSession(session.id).catch(() => {})
-        void router.invalidate()
-      } else {
-        await saveLocalAgentSession(buildPendingAgentDelete(session)).catch(() => {})
-      }
-    } catch {
-      await saveLocalAgentSession(buildPendingAgentDelete(session)).catch(() => {})
+    if (session.localOnly && session.pendingAction === 'create') {
+      await deleteLocalAgentSession(session.id).catch(() => {})
+      await cancelPending('agent', session.id)
+      return
     }
+    await saveLocalAgentSession(buildPendingAgentDelete(session)).catch(() => {})
+    await enqueuePending('agent', session.id, 'delete')
+    nudgeSync()
   }
+
+  useEffect(() => {
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string } | null>).detail
+      if (detail?.kind !== 'agent') return
+      if (detail.id === activeSessionId) {
+        const session = sessionsRef.current.find((row) => row.id === detail.id)
+        if (session) void refreshMessages(session)
+      }
+      void fetchSessions().then((rows) => {
+        if (rows.length) {
+          sessionSigRef.current = sessionSignature(rows)
+          setSessions(rows)
+        }
+      })
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [activeSessionId, refreshMessages, fetchSessions])
 
   const openHistory = () => {
     setRenamingId(null)

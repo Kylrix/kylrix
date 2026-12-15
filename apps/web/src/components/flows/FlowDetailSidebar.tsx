@@ -39,6 +39,7 @@ import type { LocalFlow } from '../../lib/offline/flow-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 type FlowView = FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 type DraftStep = { id: string; title: string; detail: string }
@@ -55,6 +56,33 @@ function plainFrom(steps: DraftStep[]): FlowStep[] {
   return steps
     .map((step) => ({ title: step.title.trim(), detail: step.detail.trim() }))
     .filter((step) => step.title || step.detail)
+}
+
+function flowViewFromLocal(local: LocalFlow): FlowView {
+  const base: FlowDetail = {
+    id: local.id,
+    workflowId: local.workflowId,
+    name: local.name,
+    description: local.description,
+    kind: local.kind,
+    isPublic: local.isPublic,
+    reviewStatus: local.reviewStatus,
+    stepCount: local.stepCount,
+    triggerCount: local.triggerCount,
+    installCount: local.installCount,
+    version: local.version,
+    updatedAt: local.updatedAt,
+    steps: local.detailSteps ?? [],
+    triggers: local.detailTriggers ?? [],
+    isOwner: true,
+  }
+  return {
+    ...base,
+    ...local,
+    steps: local.detailSteps ?? base.steps,
+    triggers: local.detailTriggers ?? base.triggers,
+    localOnly: true,
+  }
 }
 
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
@@ -164,6 +192,21 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       state.cancelled = true
     }
   }, [id])
+
+  const liveFlow = useLiveObjectRow<LocalFlow & FlowView>('flow', id, `flow:${id}`)
+  useEffect(() => {
+    if (!liveFlow) return
+    if (flow && String(liveFlow.updatedAt) <= String(flow.updatedAt)) return
+    const isLocal =
+      'detailSteps' in liveFlow ||
+      'pendingAction' in liveFlow ||
+      Boolean((liveFlow as { localOnly?: boolean }).localOnly)
+    const next = isLocal
+      ? flowViewFromLocal(liveFlow)
+      : liveFlow
+    setFlow(next)
+    setLoading(false)
+  }, [liveFlow, flow])
 
   const startEdit = () => {
     if (!flow) return

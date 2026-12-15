@@ -44,6 +44,7 @@ import {
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
@@ -81,7 +82,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
     void (async () => {
-      let local: EventView | null = null
+      let local: (EventView & { pendingDelete?: boolean }) | null = null
       try {
         local = await getLocalEvent(id)
       } catch {
@@ -126,6 +127,24 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       state.cancelled = true
     }
   }, [id])
+
+  const liveEvent = useLiveObjectRow<EventView>('event', id)
+  useEffect(() => {
+    if (!liveEvent) return
+    if (event && String(liveEvent.updatedAt) <= String(event.updatedAt)) return
+    if (
+      event &&
+      (title !== event.title ||
+        description !== event.description ||
+        startTime !== event.startTime ||
+        endTime !== event.endTime)
+    ) {
+      setEvent(liveEvent)
+      return
+    }
+    applyEvent(liveEvent)
+    setLoading(false)
+  }, [liveEvent, event, title, description, startTime, endTime])
 
   useEffect(
     () =>

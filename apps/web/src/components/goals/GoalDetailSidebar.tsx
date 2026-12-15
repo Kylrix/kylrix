@@ -44,6 +44,7 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
   { value: 'todo', label: 'To do', color: 'var(--ob-text-muted)' },
@@ -92,7 +93,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
     void (async () => {
-      let local: GoalView | null = null
+      let local: (GoalView & { pendingDelete?: boolean }) | null = null
       try {
         local = await getLocalGoal(id)
       } catch {
@@ -137,6 +138,18 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       state.cancelled = true
     }
   }, [id])
+
+  const liveGoal = useLiveObjectRow<GoalView>('goal', id)
+  useEffect(() => {
+    if (!liveGoal) return
+    if (goal && String(liveGoal.updatedAt) <= String(goal.updatedAt)) return
+    if (goal && (title !== goal.title || description !== goal.description)) {
+      setGoal(liveGoal)
+      return
+    }
+    applyGoal(liveGoal)
+    setLoading(false)
+  }, [liveGoal, goal, title, description])
 
   useEffect(
     () =>

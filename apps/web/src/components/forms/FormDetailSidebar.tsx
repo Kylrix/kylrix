@@ -42,6 +42,7 @@ import type { LocalForm } from '../../lib/offline/form-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
 const FIELD_TYPE_OPTIONS = [
@@ -186,6 +187,39 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     for (const field of form?.fields ?? []) map.set(field.id, field.label)
     return map
   }, [form])
+
+  const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
+  useEffect(() => {
+    if (!liveForm) return
+    if (form && String(liveForm.updatedAt) <= String(form.updatedAt)) return
+    const rawFields = (liveForm as { fields?: unknown }).fields
+    const isLocal =
+      'detailFields' in liveForm ||
+      (Array.isArray(rawFields) && rawFields.some((field) => typeof field === 'string'))
+    if (isLocal) {
+      const local = liveForm as unknown as LocalForm
+      setForm({
+        id: local.id,
+        title: local.title,
+        description: local.description,
+        isPublished: local.isPublished,
+        isClosed: local.isClosed,
+        status: local.status,
+        workspaceId: local.workspaceId,
+        fieldCount: local.fieldCount,
+        responseCount: local.responseCount,
+        createdAt: local.createdAt,
+        updatedAt: local.updatedAt,
+        fields: fieldsFromLocal(local),
+        localOnly: true,
+        pendingAction: local.pendingAction,
+      })
+      setLoading(false)
+    } else if (Array.isArray(rawFields) && rawFields.length > 0) {
+      setForm(liveForm)
+      setLoading(false)
+    }
+  }, [liveForm, form])
 
   const startEdit = () => {
     if (!form) return

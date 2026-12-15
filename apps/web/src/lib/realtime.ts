@@ -1,4 +1,5 @@
 import { applyRemoteTrashChange } from './local-first/trash-cache'
+import { applyRemoteObjectChange } from './local-first/remote-cache'
 
 export type RemoteRealtimeAction = 'create' | 'update' | 'delete'
 
@@ -144,6 +145,7 @@ function dispatchRemote(detail: RemoteRealtimeDetail): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<RemoteRealtimeDetail>('kylrix-remote-change', { detail }))
   void applyRemoteTrashChange(detail).catch(() => undefined)
+  void applyRemoteObjectChange(detail).catch(() => undefined)
 }
 
 export function connectRealtime(userId: string | null): () => void {

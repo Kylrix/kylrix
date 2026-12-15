@@ -1,3 +1,5 @@
+import type { LocalRecord } from '../offline/store'
+import { getLocalStoreRecordSync, listLocalStoreSync } from '../offline/store'
 import type { ObjectKind } from './queue'
 import {
   deleteLocalAgentSession,
@@ -73,6 +75,14 @@ export const CACHE_BY_KIND: Record<ObjectKind, string> = {
 export const KIND_BY_STORE: Record<string, ObjectKind> = Object.fromEntries(
   Object.entries(STORE_BY_KIND).map(([kind, store]) => [store, kind as ObjectKind]),
 )
+
+export function listLocalRowsSync(kind: ObjectKind): LocalRow[] {
+  return listLocalStoreSync<LocalRecord>(STORE_BY_KIND[kind])
+}
+
+export function getLocalRowSync(kind: ObjectKind, id: string): LocalRow | null {
+  return getLocalStoreRecordSync<LocalRecord>(STORE_BY_KIND[kind], id)
+}
 
 export async function listLocalRows(kind: ObjectKind): Promise<LocalRow[]> {
   switch (kind) {

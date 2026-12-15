@@ -51,6 +51,7 @@ import type {
 } from '../../lib/offline/agent-store'
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
 import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
 
@@ -208,6 +209,15 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [allMessages.length])
+
+  const liveSession = useLiveObjectRow<AgentView>('agent', id, `agent:session:${id}`)
+  useEffect(() => {
+    if (!liveSession) return
+    if (session && String(liveSession.updatedAt ?? '') <= String(session.updatedAt ?? '')) return
+    setSession((previous) => (previous ? { ...previous, ...liveSession } : liveSession))
+    if (liveSession.title && liveSession.title !== title) setTitle(liveSession.title)
+    setLoading(false)
+  }, [liveSession, session, title])
 
   const patchSession = async (
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,

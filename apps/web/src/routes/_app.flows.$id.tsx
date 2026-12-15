@@ -27,6 +27,7 @@ import {
 import type { LocalFlow } from '../lib/offline/flow-store'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
+import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import type { Flow, FlowDetail, FlowStep } from '../server/flows'
 import type { FlowSurface } from '../server/flow-bindings'
@@ -228,6 +229,39 @@ function FlowDetailPage() {
   const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(initialCached)
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const localMode = offline || !signedIn
+  const liveFlow = useLiveObjectRow<LocalFlow & FlowDetail>('flow', id, `flow:${id}`)
+
+  useEffect(() => {
+    if (!liveFlow) return
+    const isLocal =
+      'detailSteps' in liveFlow ||
+      'pendingAction' in liveFlow ||
+      Boolean((liveFlow as { localOnly?: boolean }).localOnly)
+    if (isLocal) {
+      const local = liveFlow as unknown as LocalFlow
+      setPendingFlow(local)
+      if (localMode) {
+        setCachedFlow({
+          ...local,
+          steps: local.detailSteps ?? [],
+          triggers: local.detailTriggers ?? [],
+          isOwner: true,
+        })
+        setHasDetail(true)
+      }
+      return
+    }
+    setPendingFlow(null)
+    if (localMode) {
+      setCachedFlow(liveFlow)
+      setHasDetail(true)
+      return
+    }
+    setFlow((previous) =>
+      !previous || String(liveFlow.updatedAt) > String(previous.updatedAt) ? liveFlow : previous,
+    )
+    setHasDetail(true)
+  }, [liveFlow, localMode])
 
   useEffect(() => {
     if (!offline && flow && hasDetail) void writeCache(`flow:${id}`, [flow])

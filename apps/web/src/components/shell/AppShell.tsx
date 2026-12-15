@@ -429,41 +429,24 @@ export function AppShell({
       if (!kind) return
       if (kind === 'vault') {
         window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      } else if (kind === 'totp') {
-        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+        return
       }
-      if (timer !== null) window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        timer = null
-        void router.invalidate()
-      }, 120)
+      if (kind === 'totp') {
+        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+        return
+      }
+      if (kind === 'workspace') {
+        if (timer !== null) window.clearTimeout(timer)
+        timer = window.setTimeout(() => {
+          timer = null
+          void router.invalidate()
+        }, 200)
+      }
     }
     window.addEventListener('kylrix-remote-change', onRemote)
     return () => {
       if (timer !== null) window.clearTimeout(timer)
       window.removeEventListener('kylrix-remote-change', onRemote)
-    }
-  }, [router])
-
-  useEffect(() => {
-    let timer: number | null = null
-    const onSynced = (event: Event) => {
-      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
-      if (detail?.kind === 'vault') {
-        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      } else if (detail?.kind === 'totp') {
-        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-      }
-      if (timer !== null) window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        timer = null
-        void router.invalidate()
-      }, 150)
-    }
-    window.addEventListener('kylrix-local-synced', onSynced)
-    return () => {
-      if (timer !== null) window.clearTimeout(timer)
-      window.removeEventListener('kylrix-local-synced', onSynced)
     }
   }, [router])
 

@@ -27,6 +27,7 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { useLiveObjectRow } from '../../lib/local-first/hooks'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
@@ -52,7 +53,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
     void (async () => {
-      let local: IdeaView | null = null
+      let local: (IdeaView & { pendingDelete?: boolean }) | null = null
       try {
         local = await getLocalIdea(id)
       } catch {
@@ -97,6 +98,18 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       state.cancelled = true
     }
   }, [id])
+
+  const liveIdea = useLiveObjectRow<IdeaView>('idea', id)
+  useEffect(() => {
+    if (!liveIdea) return
+    if (idea && String(liveIdea.updatedAt) <= String(idea.updatedAt)) return
+    if (idea && (title !== idea.title || content !== idea.content)) {
+      setIdea(liveIdea)
+      return
+    }
+    applyIdea(liveIdea)
+    setLoading(false)
+  }, [liveIdea, idea, title, content])
 
   useEffect(
     () =>
