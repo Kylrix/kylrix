@@ -6,6 +6,7 @@ import { db } from './db/client'
 import { formResponses, forms, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type Form = {
   id: string
@@ -245,6 +246,27 @@ export const createForm = createServerFn({ method: 'POST' })
       updatedAt: now,
     }
     emitFlowEvent('web', userId, 'form', existing ? 'updated' : 'created', id, form, data.workspaceId)
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: id,
+      action: existing ? 'update' : 'create',
+      workspaceId: data.workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: form.id,
+        title: form.title,
+        description: form.description,
+        isPublished: form.isPublished,
+        isClosed: form.isClosed,
+        status: form.status,
+        workspaceId: form.workspaceId,
+        fieldCount: form.fieldCount,
+        responseCount: form.responseCount,
+        createdAt: form.createdAt,
+        updatedAt: form.updatedAt,
+      },
+    })
     return form
   })
 
@@ -398,7 +420,7 @@ export const deleteForm = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete a form')
 
     const rows = await db
-      .select({ userId: forms.userId, workspaceId: forms.workspaceId })
+      .select({ userId: forms.userId, workspaceId: forms.workspaceId, title: forms.title })
       .from(forms)
       .where(eq(forms.id, data.id))
       .limit(1)
@@ -407,9 +429,10 @@ export const deleteForm = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this form')
     }
 
+    const now = new Date().toISOString()
     await db
       .update(forms)
-      .set({ isTrash: true, updatedAt: new Date().toISOString() })
+      .set({ isTrash: true, updatedAt: now })
       .where(eq(forms.id, data.id))
 
     emitFlowEvent(
@@ -421,6 +444,22 @@ export const deleteForm = createServerFn({ method: 'POST' })
       { id: data.id, isTrash: true },
       rows[0].workspaceId,
     )
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        title: rows[0].title,
+        isTrash: true,
+        updatedAt: now,
+        deletedAt: now,
+      },
+    })
 
     return { id: data.id }
   })
@@ -435,7 +474,7 @@ export const setFormPublished = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to publish a form')
 
     const rows = await db
-      .select({ userId: forms.userId })
+      .select({ userId: forms.userId, workspaceId: forms.workspaceId })
       .from(forms)
       .where(eq(forms.id, data.id))
       .limit(1)
@@ -444,15 +483,33 @@ export const setFormPublished = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this form')
     }
 
+    const now = new Date().toISOString()
     await db
       .update(forms)
       .set({
         isPublished: data.published,
         isPublic: data.published,
         status: data.published ? 'published' : 'draft',
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       })
       .where(eq(forms.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        published: data.published,
+        isPublished: data.published,
+        isPublic: data.published,
+        status: data.published ? 'published' : 'draft',
+        updatedAt: now,
+      },
+    })
 
     return { id: data.id, published: data.published }
   })
@@ -527,6 +584,7 @@ export const updateForm = createServerFn({ method: 'POST' })
       id: field.id || crypto.randomUUID(),
     }))
 
+    const now = new Date().toISOString()
     await db
       .update(forms)
       .set({
@@ -534,7 +592,7 @@ export const updateForm = createServerFn({ method: 'POST' })
         description: data.description,
         fields: JSON.stringify(fields),
         schemaJson: JSON.stringify({ fields }),
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       })
       .where(eq(forms.id, data.id))
 
@@ -547,6 +605,22 @@ export const updateForm = createServerFn({ method: 'POST' })
       { id: data.id, title: data.title },
       rows[0].workspaceId,
     )
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        title: data.title,
+        description: data.description,
+        fieldCount: fields.length,
+        updatedAt: now,
+      },
+    })
 
     return { id: data.id }
   })
@@ -561,7 +635,7 @@ export const setFormClosed = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to change this form')
 
     const rows = await db
-      .select({ userId: forms.userId, isPublished: forms.isPublished })
+      .select({ userId: forms.userId, workspaceId: forms.workspaceId, isPublished: forms.isPublished })
       .from(forms)
       .where(eq(forms.id, data.id))
       .limit(1)
@@ -570,14 +644,26 @@ export const setFormClosed = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this form')
     }
 
+    const now = new Date().toISOString()
+    const status = data.closed ? 'closed' : rows[0].isPublished ? 'published' : 'draft'
     await db
       .update(forms)
       .set({
         isClosed: data.closed,
-        status: data.closed ? 'closed' : rows[0].isPublished ? 'published' : 'draft',
-        updatedAt: new Date().toISOString(),
+        status,
+        updatedAt: now,
       })
       .where(eq(forms.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: { id: data.id, isClosed: data.closed, closed: data.closed, status, updatedAt: now },
+    })
 
     return { id: data.id, closed: data.closed }
   })

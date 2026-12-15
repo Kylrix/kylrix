@@ -46,6 +46,12 @@ import {
   updateVaultSecret,
 } from '../../server/vault'
 import type { LocalTotpItem } from '../offline/totp-store'
+import {
+  removeTrashCacheItem,
+  isTrashableKind,
+  trashItemFromLocalRow,
+  upsertTrashCacheItem,
+} from './trash-cache'
 import { vaultFieldsFromRow } from '../offline/vault-store'
 import type { LocalVaultItem } from '../offline/vault-store'
 import {
@@ -586,6 +592,10 @@ async function finalizeSuccess(entry: PendingEntry, snapshot: LocalRow | null): 
   if (!acked) return
   const current = await getLocalRow(entry.kind, entry.id)
   if (entry.action === 'delete' || !snapshot) {
+    if (entry.action === 'delete' && snapshot) {
+      const trashItem = trashItemFromLocalRow(entry.kind, snapshot)
+      if (trashItem) await upsertTrashCacheItem(trashItem)
+    }
     if (current && current.updatedAt === snapshot?.updatedAt) {
       await removeLocalRow(entry.kind, entry.id)
     } else if (!current) {
@@ -667,6 +677,7 @@ async function flushQueue(force = false): Promise<void> {
         if (await ackPending(entry.key, entry.revision)) {
           await removeLocalRow(entry.kind, entry.id)
           await removeCacheRow(entry.kind, entry.id)
+          if (isTrashableKind(entry.kind)) await removeTrashCacheItem(entry.kind, entry.id)
           dispatchSynced(entry)
         }
         continue

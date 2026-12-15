@@ -35,6 +35,28 @@ function isFreshEntry(entry: { savedAt?: string | null } | null): boolean {
   return Number.isFinite(savedAt) && Date.now() - savedAt < LOCAL_FIRST_TTL_MS
 }
 
+const CACHE_KIND_MAP: Record<string, string[]> = {
+  ideas: ['idea'],
+  goals: ['goal'],
+  events: ['event'],
+  forms: ['form'],
+  flows: ['flow'],
+  'flow-installed-ids': ['flow'],
+  'discover-flows': ['flow'],
+  'agent-sessions': ['agent'],
+  trash: ['idea', 'goal', 'event', 'form', 'vault'],
+  tags: ['idea', 'goal', 'event', 'form', 'flow', 'vault'],
+  vault: ['vault'],
+  'vault:secrets': ['vault'],
+  totp: ['totp'],
+  'vault:totp': ['totp'],
+}
+
+function kindsForCache(cacheName: string): string[] {
+  if (cacheName.startsWith('search_')) return ['*']
+  return CACHE_KIND_MAP[cacheName] ?? []
+}
+
 export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<T>): LocalFirstCollectionResult<T> {
   const {
     cacheName,
@@ -143,24 +165,38 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
   }, [cacheName, fallbackName, initialFromServer, setRows])
 
   useEffect(() => {
+    const kinds = kindsForCache(cacheName)
+    if (kinds.length === 0) return
+    let timer: number | null = null
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
+      const kind = detail?.kind
+      if (!kind) return
+      if (!kinds.includes('*') && !kinds.includes(kind)) return
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = null
+        refresh(true)
+      }, 50)
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+      window.removeEventListener('kylrix-remote-change', onRemote)
+    }
+  }, [cacheName, refresh])
+
+  useEffect(() => {
     const current = optionsRef.current
     if (!enabled || !current.fetchRemote) return
     let cancelled = false
     const isCancelled = () => cancelled
     const run = async () => {
-      const scoped = await readCacheEntry<T>(cacheName).catch(() => null)
-      let entry = scoped
-      if ((!entry || entry.items.length === 0) && fallbackName) {
-        const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
-        if (fallback && fallback.items.length > 0) entry = fallback
-      }
-      if (isCancelled()) return
       const seededFresh =
         initialFromServer &&
         seededKeyRef.current === cacheName &&
         (initialRows?.length ?? 0) > 0
-      if (!retry.force && (seededFresh || isFreshEntry(entry))) {
-        if (entry && rowsRef.current.length === 0) setRows(entry.items)
+      if (!retry.force && seededFresh) {
         setOffline(false)
         setError(null)
         setLoaded(true)
@@ -169,19 +205,15 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       try {
         const remote = await current.fetchRemote!()
         if (isCancelled()) return
-        const existing = entry?.items ?? rowsRef.current
-        const keepExisting = remote.length === 0 && (existing.length > 0 || rowsRef.current.length > 0)
-        if (!keepExisting) {
-          setRows(remote)
-          await persist(remote, cacheName)
-        }
+        setRows(remote)
+        await persist(remote, cacheName)
         setOffline(false)
         setError(null)
         setLoaded(true)
         optionsRef.current.onFetched?.(remote)
       } catch (caught) {
         if (isCancelled()) return
-        const fallbackEntry = entry ?? (await readCacheEntry<T>(cacheName).catch(() => null))
+        const fallbackEntry = await readCacheEntry<T>(cacheName).catch(() => null)
         if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
         setOffline(true)
         setError(caught instanceof Error ? caught : new Error('Could not refresh'))

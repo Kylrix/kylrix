@@ -1,9 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { events, forms, goals, ideas, vaultItems } from './db/schema'
+import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type TrashKind = 'idea' | 'goal' | 'event' | 'form' | 'vault'
 
@@ -25,88 +27,140 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
+async function canManageEntity(
+  userId: string,
+  ownerId: string,
+  workspaceId: string | null,
+): Promise<boolean> {
+  if (ownerId === userId) return true
+  if (!workspaceId) return false
+  return canWriteToWorkspace(userId, workspaceId)
+}
+
 export async function listTrashForUser(userId: string, limit = 200): Promise<TrashItem[]> {
   const perKind = Math.min(200, Math.max(1, limit))
+  const wsIds = await myWorkspaceIds(userId)
   const items: TrashItem[] = []
 
-  const ideaRows = await db
-    .select({ id: ideas.id, title: ideas.title, updatedAt: ideas.updatedAt })
-    .from(ideas)
-    .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, true)))
-    .orderBy(desc(ideas.updatedAt))
-    .limit(perKind)
-  for (const row of ideaRows) {
-    items.push({
-      kind: 'idea',
-      id: row.id,
-      title: row.title || 'Untitled idea',
-      deletedAt: row.updatedAt,
-    })
+  const push = (item: TrashItem) => items.push(item)
+
+  try {
+    const scope =
+      wsIds.length > 0
+        ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
+        : eq(ideas.userId, userId)
+    const rows = await db
+      .select({ id: ideas.id, title: ideas.title, updatedAt: ideas.updatedAt })
+      .from(ideas)
+      .where(and(scope, eq(ideas.isTrashed, true)))
+      .orderBy(desc(ideas.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'idea',
+        id: row.id,
+        title: row.title || 'Untitled idea',
+        deletedAt: row.updatedAt,
+      })
+    }
+  } catch {
+    // Skip a kind whose table/column is unavailable instead of failing the whole list.
   }
 
-  const goalRows = await db
-    .select({ id: goals.id, title: goals.title, updatedAt: goals.updatedAt })
-    .from(goals)
-    .where(and(eq(goals.userId, userId), eq(goals.isTrashed, true)))
-    .orderBy(desc(goals.updatedAt))
-    .limit(perKind)
-  for (const row of goalRows) {
-    items.push({
-      kind: 'goal',
-      id: row.id,
-      title: row.title || 'Untitled goal',
-      deletedAt: row.updatedAt,
-    })
+  try {
+    const scope =
+      wsIds.length > 0
+        ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
+        : eq(goals.userId, userId)
+    const rows = await db
+      .select({ id: goals.id, title: goals.title, updatedAt: goals.updatedAt })
+      .from(goals)
+      .where(and(scope, eq(goals.isTrashed, true)))
+      .orderBy(desc(goals.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'goal',
+        id: row.id,
+        title: row.title || 'Untitled goal',
+        deletedAt: row.updatedAt,
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
   }
 
-  const eventRows = await db
-    .select({ id: events.id, title: events.title, updatedAt: events.updatedAt })
-    .from(events)
-    .where(and(eq(events.creatorId, userId), or(eq(events.isTrash, true), eq(events.isDeleted, true))))
-    .orderBy(desc(events.updatedAt))
-    .limit(perKind)
-  for (const row of eventRows) {
-    items.push({
-      kind: 'event',
-      id: row.id,
-      title: row.title || 'Untitled event',
-      deletedAt: row.updatedAt,
-    })
+  try {
+    const scope =
+      wsIds.length > 0
+        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+        : eq(events.creatorId, userId)
+    const rows = await db
+      .select({ id: events.id, title: events.title, updatedAt: events.updatedAt })
+      .from(events)
+      .where(and(scope, or(eq(events.isTrash, true), eq(events.isDeleted, true))))
+      .orderBy(desc(events.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'event',
+        id: row.id,
+        title: row.title || 'Untitled event',
+        deletedAt: row.updatedAt,
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
   }
 
-  const formRows = await db
-    .select({ id: forms.id, title: forms.title, updatedAt: forms.updatedAt })
-    .from(forms)
-    .where(and(eq(forms.userId, userId), eq(forms.isTrash, true)))
-    .orderBy(desc(forms.updatedAt))
-    .limit(perKind)
-  for (const row of formRows) {
-    items.push({
-      kind: 'form',
-      id: row.id,
-      title: row.title || 'Untitled form',
-      deletedAt: row.updatedAt,
-    })
+  try {
+    const scope =
+      wsIds.length > 0
+        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
+        : eq(forms.userId, userId)
+    const rows = await db
+      .select({ id: forms.id, title: forms.title, updatedAt: forms.updatedAt })
+      .from(forms)
+      .where(and(scope, eq(forms.isTrash, true)))
+      .orderBy(desc(forms.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'form',
+        id: row.id,
+        title: row.title || 'Untitled form',
+        deletedAt: row.updatedAt,
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
   }
 
-  const vaultRows = await db
-    .select({
-      id: vaultItems.id,
-      title: vaultItems.title,
-      type: vaultItems.type,
-      updatedAt: vaultItems.updatedAt,
-    })
-    .from(vaultItems)
-    .where(and(eq(vaultItems.userId, userId), eq(vaultItems.isTrashed, true)))
-    .orderBy(desc(vaultItems.updatedAt))
-    .limit(perKind)
-  for (const row of vaultRows) {
-    items.push({
-      kind: 'vault',
-      id: row.id,
-      title: `Encrypted ${row.type || 'item'}`,
-      deletedAt: row.updatedAt,
-    })
+  try {
+    const scope =
+      wsIds.length > 0
+        ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
+        : eq(vaultItems.userId, userId)
+    const rows = await db
+      .select({
+        id: vaultItems.id,
+        type: vaultItems.type,
+        updatedAt: vaultItems.updatedAt,
+      })
+      .from(vaultItems)
+      .where(and(scope, eq(vaultItems.isTrashed, true)))
+      .orderBy(desc(vaultItems.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'vault',
+        id: row.id,
+        title: `Encrypted ${row.type || 'item'}`,
+        deletedAt: row.updatedAt,
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
   }
 
   return items
@@ -122,42 +176,137 @@ export const listTrash = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+async function broadcastTrashRestore(
+  userId: string,
+  kind: TrashKind,
+  id: string,
+  workspaceId: string | null,
+) {
+  const tableId =
+    kind === 'idea' ? 'ideas' : kind === 'goal' ? 'goals' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : 'vault_items'
+  await broadcastRealtimeEvent({
+    userId,
+    kind,
+    rowId: id,
+    action: 'update',
+    workspaceId,
+    tableId,
+    payload: {
+      id,
+      restored: true,
+      isTrashed: false,
+      isTrash: false,
+      isDeleted: false,
+      updatedAt: new Date().toISOString(),
+    },
+  })
+}
+
+async function broadcastTrashPurge(
+  userId: string,
+  kind: TrashKind,
+  id: string,
+  workspaceId: string | null,
+) {
+  const tableId =
+    kind === 'idea' ? 'ideas' : kind === 'goal' ? 'goals' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : 'vault_items'
+  await broadcastRealtimeEvent({
+    userId,
+    kind,
+    rowId: id,
+    action: 'delete',
+    workspaceId,
+    tableId,
+    payload: { id, purged: true, deleted: true },
+  })
+}
+
 export async function restoreTrashItemForUser(userId: string, kind: TrashKind, id: string) {
   const now = new Date().toISOString()
+  let workspaceId: string | null = null
 
   switch (kind) {
-    case 'idea':
-      await db
-        .update(ideas)
-        .set({ isTrashed: false, updatedAt: now })
-        .where(and(eq(ideas.id, id), eq(ideas.userId, userId)))
+    case 'idea': {
+      const rows = await db
+        .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
+        .from(ideas)
+        .where(eq(ideas.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.update(ideas).set({ isTrashed: false, updatedAt: now }).where(eq(ideas.id, id))
       break
-    case 'goal':
-      await db
-        .update(goals)
-        .set({ isTrashed: false, updatedAt: now })
-        .where(and(eq(goals.id, id), eq(goals.userId, userId)))
+    }
+    case 'goal': {
+      const rows = await db
+        .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+        .from(goals)
+        .where(eq(goals.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.update(goals).set({ isTrashed: false, updatedAt: now }).where(eq(goals.id, id))
       break
-    case 'event':
+    }
+    case 'event': {
+      const rows = await db
+        .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+        .from(events)
+        .where(eq(events.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
       await db
         .update(events)
         .set({ isTrash: false, isDeleted: false, updatedAt: now })
-        .where(and(eq(events.id, id), eq(events.creatorId, userId)))
+        .where(eq(events.id, id))
       break
-    case 'form':
-      await db
-        .update(forms)
-        .set({ isTrash: false, updatedAt: now })
-        .where(and(eq(forms.id, id), eq(forms.userId, userId)))
+    }
+    case 'form': {
+      const rows = await db
+        .select({ userId: forms.userId, workspaceId: forms.workspaceId })
+        .from(forms)
+        .where(eq(forms.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.update(forms).set({ isTrash: false, updatedAt: now }).where(eq(forms.id, id))
       break
-    case 'vault':
-      await db
-        .update(vaultItems)
-        .set({ isTrashed: false, updatedAt: now })
-        .where(and(eq(vaultItems.id, id), eq(vaultItems.userId, userId)))
+    }
+    case 'vault': {
+      const rows = await db
+        .select({ userId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+        .from(vaultItems)
+        .where(eq(vaultItems.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.update(vaultItems).set({ isTrashed: false, updatedAt: now }).where(eq(vaultItems.id, id))
       break
+    }
   }
 
+  await broadcastTrashRestore(userId, kind, id, workspaceId)
   return { kind, id, restored: true }
 }
 
@@ -173,24 +322,87 @@ export const restoreTrashItem = createServerFn({ method: 'POST' })
   })
 
 export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id: string) {
+  let workspaceId: string | null = null
+
   switch (kind) {
-    case 'idea':
-      await db.delete(ideas).where(and(eq(ideas.id, id), eq(ideas.userId, userId)))
+    case 'idea': {
+      const rows = await db
+        .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
+        .from(ideas)
+        .where(eq(ideas.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(ideas).where(eq(ideas.id, id))
       break
-    case 'goal':
-      await db.delete(goals).where(and(eq(goals.id, id), eq(goals.userId, userId)))
+    }
+    case 'goal': {
+      const rows = await db
+        .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+        .from(goals)
+        .where(eq(goals.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(goals).where(eq(goals.id, id))
       break
-    case 'event':
-      await db.delete(events).where(and(eq(events.id, id), eq(events.creatorId, userId)))
+    }
+    case 'event': {
+      const rows = await db
+        .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+        .from(events)
+        .where(eq(events.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(events).where(eq(events.id, id))
       break
-    case 'form':
-      await db.delete(forms).where(and(eq(forms.id, id), eq(forms.userId, userId)))
+    }
+    case 'form': {
+      const rows = await db
+        .select({ userId: forms.userId, workspaceId: forms.workspaceId })
+        .from(forms)
+        .where(eq(forms.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(forms).where(eq(forms.id, id))
       break
-    case 'vault':
-      await db.delete(vaultItems).where(and(eq(vaultItems.id, id), eq(vaultItems.userId, userId)))
+    }
+    case 'vault': {
+      const rows = await db
+        .select({ userId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+        .from(vaultItems)
+        .where(eq(vaultItems.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(vaultItems).where(eq(vaultItems.id, id))
       break
+    }
   }
 
+  await broadcastTrashPurge(userId, kind, id, workspaceId)
   return { kind, id, purged: true }
 }
 

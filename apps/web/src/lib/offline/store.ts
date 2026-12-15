@@ -148,8 +148,13 @@ function fingerprint(items: unknown[]): string {
   ) {
     return items
       .map((item) => {
-        const row = item as { id: string; updatedAt?: string | null }
-        return `${row.id}:${row.updatedAt ?? ''}`
+        const row = item as {
+          id: string
+          kind?: string | null
+          updatedAt?: string | null
+          deletedAt?: string | null
+        }
+        return `${row.kind ?? ''}:${row.id}:${row.updatedAt ?? row.deletedAt ?? ''}`
       })
       .join('|')
   }

@@ -25,6 +25,7 @@ import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
 import { initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
+import { connectRealtime } from '../../lib/realtime'
 import type { Notification } from '../../server/notifications'
 import type { SessionUser } from '../../server/session'
 
@@ -414,8 +415,45 @@ export function AppShell({
   }, [user])
 
   useEffect(() => {
+    if (!user?.id) return
+    return connectRealtime(user.id)
+  }, [user?.id])
+
+  useEffect(() => {
     let timer: number | null = null
-    const onSynced = () => {
+    const onRemote = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ kind?: string; action?: string; id?: string | null } | null>
+      ).detail
+      const kind = detail?.kind
+      if (!kind) return
+      if (kind === 'vault') {
+        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      } else if (kind === 'totp') {
+        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+      }
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = null
+        void router.invalidate()
+      }, 120)
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+      window.removeEventListener('kylrix-remote-change', onRemote)
+    }
+  }, [router])
+
+  useEffect(() => {
+    let timer: number | null = null
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
+      if (detail?.kind === 'vault') {
+        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      } else if (detail?.kind === 'totp') {
+        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+      }
       if (timer !== null) window.clearTimeout(timer)
       timer = window.setTimeout(() => {
         timer = null

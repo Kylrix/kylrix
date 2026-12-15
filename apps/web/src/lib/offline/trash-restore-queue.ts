@@ -1,6 +1,7 @@
 import type { TrashItem } from '../../server/trash'
 import { restoreTrashItem } from '../../server/trash'
 import { readCache, writeCache } from './store'
+import { removeTrashCacheItem } from '../local-first/trash-cache'
 
 const KEY = 'trash-restores'
 
@@ -34,6 +35,10 @@ export async function flushPendingTrashRestores(): Promise<number> {
     try {
       await restoreTrashItem({ data: { kind: row.kind, id: row.trashId } })
       await settleTrashRestore(row.kind, row.trashId)
+      await removeTrashCacheItem(row.kind, row.trashId)
+      if (row.kind === 'vault' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      }
       restored += 1
     } catch {
       // stays queued until the next reconnect

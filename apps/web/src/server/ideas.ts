@@ -6,6 +6,7 @@ import { db } from './db/client'
 import { ideas, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type Idea = {
   id: string
@@ -210,6 +211,25 @@ export const createIdea = createServerFn({ method: 'POST' })
       updatedAt: now,
     }
     emitFlowEvent('web', userId, 'note', existing ? 'updated' : 'created', id, idea, data.workspaceId)
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'idea',
+      rowId: id,
+      action: existing ? 'update' : 'create',
+      workspaceId: data.workspaceId,
+      tableId: 'ideas',
+      payload: {
+        id,
+        title,
+        content: data.content,
+        tags: data.tags,
+        isPinned: data.isPinned,
+        isPublic: data.isPublic,
+        workspaceId: data.workspaceId,
+        createdAt: idea.createdAt,
+        updatedAt: now,
+      },
+    })
     return idea
   })
 
@@ -336,6 +356,15 @@ export const updateIdea = createServerFn({ method: 'POST' })
       { id: data.id, ...patch },
       existing.workspaceId,
     )
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'idea',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: existing.workspaceId,
+      tableId: 'ideas',
+      payload: { id: data.id, ...patch },
+    })
     return { id: data.id }
   })
 
@@ -347,7 +376,7 @@ export const deleteIdea = createServerFn({ method: 'POST' })
     if (!data.id) throw new Error('Missing idea id')
 
     const rows = await db
-      .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
+      .select({ userId: ideas.userId, workspaceId: ideas.workspaceId, title: ideas.title })
       .from(ideas)
       .where(eq(ideas.id, data.id))
       .limit(1)
@@ -358,9 +387,10 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
     if (!allowed) throw new Error('You do not have access to this idea')
 
+    const now = new Date().toISOString()
     await db
       .update(ideas)
-      .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+      .set({ isTrashed: true, updatedAt: now })
       .where(eq(ideas.id, data.id))
 
     emitFlowEvent(
@@ -372,5 +402,20 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       { id: data.id, isTrashed: true },
       existing.workspaceId,
     )
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'idea',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: existing.workspaceId,
+      tableId: 'ideas',
+      payload: {
+        id: data.id,
+        title: existing.title,
+        isTrashed: true,
+        updatedAt: now,
+        deletedAt: now,
+      },
+    })
     return { id: data.id }
   })

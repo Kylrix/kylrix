@@ -8,6 +8,7 @@ import { FlowInstallService } from './flow-installs'
 import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type Flow = {
   id: string
@@ -271,11 +272,25 @@ export const createFlow = createServerFn({ method: 'POST' })
           updatedAt: now,
         })
         .where(eq(workflows.id, data.id as string))
+      await broadcastRealtimeEvent({
+        userId,
+        kind: 'flow',
+        rowId: data.id as string,
+        action: 'update',
+        tableId: 'workflows',
+        payload: {
+          id: data.id as string,
+          name: data.name || 'Untitled flow',
+          description: data.description,
+          kind: data.kind,
+          updatedAt: now,
+        },
+      })
       return { id: data.id as string }
     }
 
     const id = data.id ?? crypto.randomUUID()
-    await db.insert(workflows).values({
+    const inserted = {
       id,
       workflowId: `wf_${crypto.randomUUID()}`,
       name: data.name || 'Untitled flow',
@@ -291,6 +306,23 @@ export const createFlow = createServerFn({ method: 'POST' })
       version: 1,
       createdAt: now,
       updatedAt: now,
+    }
+    await db.insert(workflows).values(inserted)
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: id,
+      action: 'create',
+      tableId: 'workflows',
+      payload: {
+        id,
+        name: inserted.name,
+        description: inserted.description,
+        kind: inserted.flowKind,
+        isPublic: false,
+        createdAt: now,
+        updatedAt: now,
+      },
     })
     return { id }
   })
@@ -306,6 +338,14 @@ export async function updateFlowForUser(userId: string, id: string, patch: FlowP
   const row = await loadFlowRow(id, userId)
   if (!row) throw new Error('Flow not found')
   await applyFlowPatch(row.id, patch)
+  await broadcastRealtimeEvent({
+    userId,
+    kind: 'flow',
+    rowId: row.id,
+    action: 'update',
+    tableId: 'workflows',
+    payload: { id: row.id, ...patch, updatedAt: new Date().toISOString() },
+  })
   return row.id
 }
 
@@ -365,6 +405,14 @@ export const deleteFlow = createServerFn({ method: 'POST' })
     const row = await loadFlowRow(data.id, userId)
     if (!row) throw new Error('Flow not found')
     await db.delete(workflows).where(eq(workflows.id, row.id))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: row.id,
+      action: 'delete',
+      tableId: 'workflows',
+      payload: { id: row.id, deleted: true },
+    })
     return { deleted: true }
   })
 
@@ -378,10 +426,19 @@ export const setFlowPublic = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to share a flow')
     const row = await loadFlowRow(data.id, userId)
     if (!row) throw new Error('Flow not found')
+    const now = new Date().toISOString()
     await db
       .update(workflows)
-      .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
+      .set({ isPublic: data.isPublic, updatedAt: now })
       .where(eq(workflows.id, row.id))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: row.id,
+      action: 'update',
+      tableId: 'workflows',
+      payload: { id: row.id, isPublic: data.isPublic, updatedAt: now },
+    })
     return { id: row.id, isPublic: data.isPublic }
   })
 
@@ -430,6 +487,14 @@ export const installFlow = createServerFn({ method: 'POST' })
     const row = await loadFlowRow(data.id, userId)
     if (!row) throw new Error('Flow not found')
     await FlowInstallService.install(userId, row.id, { type: data.scope })
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: row.id,
+      action: 'update',
+      tableId: 'workflows',
+      payload: { id: row.id, installed: true },
+    })
     return getFlowActivation({ data: { id: row.id } })
   })
 
@@ -444,6 +509,14 @@ export const uninstallFlow = createServerFn({ method: 'POST' })
     for (const install of installs) {
       if (install.flowId === row.id) await FlowInstallService.revoke(install.id, userId)
     }
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: row.id,
+      action: 'update',
+      tableId: 'workflows',
+      payload: { id: row.id, installed: false },
+    })
     return getFlowActivation({ data: { id: row.id } })
   })
 
@@ -472,6 +545,18 @@ export const updateFlowActivation = createServerFn({ method: 'POST' })
       scopeKey: 'user',
       enabled: data.enabled,
       surfaces: data.surfaces,
+    })
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'flow',
+      rowId: row.id,
+      action: 'update',
+      tableId: 'workflows',
+      payload: {
+        id: row.id,
+        enabled: data.enabled,
+        surfaces: data.surfaces,
+      },
     })
     return getFlowActivation({ data: { id: row.id } })
   })

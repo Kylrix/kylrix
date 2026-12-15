@@ -121,19 +121,9 @@ export async function writeVaultSecretsCache(
   const all = sortVaultRows(dedupeById(rows))
   const scopedKey = vaultSecretsCacheKey(userId, scope)
   const fallbackKey = vaultSecretsFallbackKey(userId)
-  const existingScoped = await readCacheEntry<VaultSecretRow>(scopedKey).catch(() => null)
-  const existingFallback = await readCacheEntry<VaultSecretRow>(fallbackKey).catch(() => null)
-  if (
-    all.length === 0 &&
-    ((existingScoped?.items.length ?? 0) > 0 || (existingFallback?.items.length ?? 0) > 0)
-  ) {
-    return existingScoped?.items ?? []
-  }
   const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
   await writeCache(scopedKey, scoped)
-  if (all.length > 0 || !existingFallback?.items.length) {
-    await writeCache(fallbackKey, all)
-  }
+  await writeCache(fallbackKey, all)
   return scoped
 }
 
@@ -158,19 +148,9 @@ export async function writeVaultTotpCache(
   const all = sortTotpRows(dedupeById(rows))
   const scopedKey = vaultTotpCacheKey(userId, scope)
   const fallbackKey = vaultTotpFallbackKey(userId)
-  const existingScoped = await readCacheEntry<TotpSecretRow>(scopedKey).catch(() => null)
-  const existingFallback = await readCacheEntry<TotpSecretRow>(fallbackKey).catch(() => null)
-  if (
-    all.length === 0 &&
-    ((existingScoped?.items.length ?? 0) > 0 || (existingFallback?.items.length ?? 0) > 0)
-  ) {
-    return existingScoped?.items ?? []
-  }
   const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
   await writeCache(scopedKey, scoped)
-  if (all.length > 0 || !existingFallback?.items.length) {
-    await writeCache(fallbackKey, all)
-  }
+  await writeCache(fallbackKey, all)
   return scoped
 }
 

@@ -14,6 +14,7 @@ import {
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type TotpSecretRow = {
   id: string
@@ -592,6 +593,15 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
             .set(patch)
             .where(eq(vaultItems.id, id))
         }
+        await broadcastRealtimeEvent({
+          userId,
+          kind: 'vault',
+          rowId: id,
+          action: 'update',
+          workspaceId: data.workspaceId ?? existing.workspaceId ?? null,
+          tableId: 'vault_items',
+          payload: { id, ...patch },
+        })
         return { id }
       }
     }
@@ -628,6 +638,24 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     if (workspaceId) {
       await attachWorkspaceObject(workspaceId, 'credential', id, userId)
     }
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'vault',
+      rowId: id,
+      action: 'create',
+      workspaceId: workspaceId ?? null,
+      tableId: 'vault_items',
+      payload: {
+        id,
+        title: data.title,
+        type: data.type ?? 'login',
+        isTrashed: false,
+        workspaceId: workspaceId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    })
 
     return { id }
   })
@@ -722,6 +750,15 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (data.workspaceId) {
       await attachWorkspaceObject(data.workspaceId, 'credential', data.id, userId)
     }
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'vault',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: data.workspaceId ?? row.workspaceId ?? null,
+      tableId: 'vault_items',
+      payload: { id: data.id, ...patch },
+    })
     return { id: data.id }
   })
 
@@ -734,10 +771,28 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     const row = await loadAccessibleVaultRow(userId, data.id)
     if (!row) throw new Error('Vault item not found')
 
+    const now = new Date().toISOString()
     await db
       .update(vaultItems)
-      .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+      .set({ isTrashed: true, updatedAt: now })
       .where(eq(vaultItems.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'vault',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: row.workspaceId ?? null,
+      tableId: 'vault_items',
+      payload: {
+        id: data.id,
+        title: `Encrypted ${row.type || 'item'}`,
+        type: row.type,
+        isTrashed: true,
+        updatedAt: now,
+        deletedAt: now,
+      },
+    })
 
     return { id: data.id }
   })
@@ -764,13 +819,25 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
     const row = await loadAccessibleVaultRow(userId, data.id)
     if (!row) throw new Error('Vault item not found')
 
+    const metadata = mergeShareFlags(row.metadata, data.isPublic)
+    const now = new Date().toISOString()
     await db
       .update(vaultItems)
       .set({
-        metadata: mergeShareFlags(row.metadata, data.isPublic),
-        updatedAt: new Date().toISOString(),
+        metadata,
+        updatedAt: now,
       })
       .where(eq(vaultItems.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'vault',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: row.workspaceId ?? null,
+      tableId: 'vault_items',
+      payload: { id: data.id, isPublic: data.isPublic, metadata, updatedAt: now },
+    })
 
     return { id: data.id, isPublic: data.isPublic }
   })
@@ -885,6 +952,15 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         if (workspaceId) {
           await attachWorkspaceObject(workspaceId, 'totp', id, userId)
         }
+        await broadcastRealtimeEvent({
+          userId,
+          kind: 'totp',
+          rowId: id,
+          action: 'update',
+          workspaceId: workspaceId ?? null,
+          tableId: 'totp_secrets',
+          payload: { id, account: data.account, updatedAt: now },
+        })
         return { id }
       }
     }
@@ -902,6 +978,16 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (workspaceId) {
       await attachWorkspaceObject(workspaceId, 'totp', id, userId)
     }
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'totp',
+      rowId: id,
+      action: 'create',
+      workspaceId: workspaceId ?? null,
+      tableId: 'totp_secrets',
+      payload: { id, account: data.account, createdAt: now, updatedAt: now },
+    })
 
     return { id }
   })
@@ -959,6 +1045,15 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     if (data.workspaceId) {
       await attachWorkspaceObject(data.workspaceId, 'totp', data.id, userId)
     }
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'totp',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: data.workspaceId ?? null,
+      tableId: 'totp_secrets',
+      payload: { id: data.id, ...patch },
+    })
     return { id: data.id }
   })
 
@@ -983,6 +1078,16 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
         ),
       )
 
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'totp',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: null,
+      tableId: 'totp_secrets',
+      payload: { id: data.id, account: row.account, deleted: true },
+    })
+
     return { id: data.id }
   })
 
@@ -998,10 +1103,21 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
     const row = await loadAccessibleTotpRow(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
 
+    const metadata = mergeShareFlags(row.metadata, data.isPublic)
     await db
       .update(totpSecrets)
-      .set({ metadata: mergeShareFlags(row.metadata, data.isPublic) })
+      .set({ metadata })
       .where(eq(totpSecrets.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'totp',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: null,
+      tableId: 'totp_secrets',
+      payload: { id: data.id, isPublic: data.isPublic, metadata },
+    })
 
     return { id: data.id, isPublic: data.isPublic }
   })

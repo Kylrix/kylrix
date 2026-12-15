@@ -40,8 +40,6 @@ import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import {
-  LOCAL_FIRST_TTL_MS,
-  readVaultSecretsCache,
   resolveCachedShelfUserId,
   vaultItemMatchesScope,
   vaultSecretsCacheKey,
@@ -162,18 +160,6 @@ function VaultPage() {
     if (!signedIn || !userId || offline) return
     let cancelled = false
     const run = async () => {
-      const cache = await readVaultSecretsCache(userId, activeScope).catch(() => null)
-      const savedAt = cache?.savedAt ? Date.parse(cache.savedAt) : 0
-      const fresh =
-        Boolean(cache?.savedAt) &&
-        Number.isFinite(savedAt) &&
-        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
-      if (fresh) {
-        if (!cancelled) {
-          setSecrets((current) => (current.length > 0 ? current : (cache?.items ?? [])))
-        }
-        return
-      }
       try {
         const rows = await getVaultSecrets()
         if (cancelled) return
@@ -190,6 +176,16 @@ function VaultPage() {
       cancelled = true
     }
   }, [signedIn, userId, activeScope, offline, revalidateTick])
+
+  useEffect(() => {
+    const onChanged = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      setOffline(false)
+      setRevalidateTick((tick) => tick + 1)
+    }
+    window.addEventListener('kylrix:vault-changed', onChanged)
+    return () => window.removeEventListener('kylrix:vault-changed', onChanged)
+  }, [])
 
   useEffect(() => {
     if (!signedIn || offline || mek) return

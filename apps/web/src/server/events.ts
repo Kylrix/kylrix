@@ -7,6 +7,7 @@ import { events, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type EventItem = {
   id: string
@@ -221,6 +222,29 @@ export const createEvent = createServerFn({ method: 'POST' })
       data.workspaceId,
     )
 
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'event',
+      rowId: id,
+      action: existing ? 'update' : 'create',
+      workspaceId: data.workspaceId,
+      tableId: 'events',
+      payload: {
+        id,
+        title: data.title,
+        description: data.description,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        location: data.location,
+        meetingUrl: data.meetingUrl,
+        isAllDay: data.isAllDay,
+        isPublic: Boolean(existing?.isPublic),
+        workspaceId: data.workspaceId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      },
+    })
+
     return {
       id,
       title: data.title,
@@ -246,7 +270,7 @@ export const deleteEvent = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId, title: events.title })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -255,9 +279,10 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this event')
     }
 
+    const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isDeleted: true, updatedAt: new Date().toISOString() })
+      .set({ isTrash: true, isDeleted: true, updatedAt: now })
       .where(eq(events.id, data.id))
 
     await syncEventReminder(userId, data.id)
@@ -268,9 +293,26 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       'event',
       'deleted',
       data.id,
-      { id: data.id, isDeleted: true },
+      { id: data.id, isDeleted: true, isTrash: true },
       rows[0].workspaceId,
     )
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'event',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'events',
+      payload: {
+        id: data.id,
+        title: rows[0].title,
+        isTrash: true,
+        isDeleted: true,
+        updatedAt: now,
+        deletedAt: now,
+      },
+    })
 
     return { id: data.id }
   })
@@ -406,6 +448,16 @@ export const updateEvent = createServerFn({ method: 'POST' })
       rows[0].workspaceId,
     )
 
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'event',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'events',
+      payload: { id: data.id, ...patch },
+    })
+
     return { id: data.id }
   })
 
@@ -419,7 +471,7 @@ export const setEventPublic = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to share an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId })
+      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -428,10 +480,21 @@ export const setEventPublic = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this event')
     }
 
+    const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isPublic: data.isPublic, updatedAt: new Date().toISOString() })
+      .set({ isPublic: data.isPublic, updatedAt: now })
       .where(eq(events.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'event',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'events',
+      payload: { id: data.id, isPublic: data.isPublic, updatedAt: now },
+    })
 
     return { id: data.id, isPublic: data.isPublic }
   })
@@ -492,7 +555,7 @@ export const setEventReminderEnabled = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to change this event reminder')
 
     const rows = await db
-      .select({ creatorId: events.creatorId })
+      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -502,5 +565,14 @@ export const setEventReminderEnabled = createServerFn({ method: 'POST' })
     }
 
     await applyEventReminderToggle(userId, data.id, data.enabled)
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'event',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'events',
+      payload: { id: data.id, reminderEnabled: data.enabled },
+    })
     return { id: data.id, reminderEnabled: data.enabled }
   })
