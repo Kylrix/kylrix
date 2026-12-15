@@ -19,6 +19,12 @@ type QueueProducer = {
 type WorkerEnv = {
   JOBS?: QueueProducer
 }
+type RateLimitDebug = {
+  namespace?: boolean
+  exportsKeys?: string[]
+  result?: RateLimitResult
+  error?: string
+}
 type ExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void
   exports?: {
@@ -190,10 +196,15 @@ async function enforceRateLimits(
   method: string,
   path: string,
   ctx: ExecutionContext,
+  debug?: RateLimitDebug,
 ): Promise<Response | null> {
   const bindings = rateLimitChecks(method, path)
   if (bindings.length === 0) return null
   const namespace = ctx.exports?.StrictRateLimiter
+  if (debug) {
+    debug.namespace = Boolean(namespace)
+    debug.exportsKeys = ctx.exports ? Object.keys(ctx.exports) : []
+  }
   if (!namespace) {
     logEvent('error', 'rate_limit.unavailable', { path, method })
     return null
@@ -201,6 +212,7 @@ async function enforceRateLimits(
   const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
   try {
     const result = await namespace.getByName(clientIp(request)).check(checks, Date.now())
+    if (debug) debug.result = result
     if (!result.allowed) {
       logEvent('warn', 'rate_limit.blocked', {
         binding: result.binding ?? 'unknown',
@@ -210,10 +222,12 @@ async function enforceRateLimits(
       return rateLimitResponse()
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (debug) debug.error = message
     logEvent('error', 'rate_limit.error', {
       path,
       method,
-      message: error instanceof Error ? error.message : String(error),
+      message,
     })
   }
   return null
@@ -257,9 +271,11 @@ async function handleFetch(
   const method = request.method
   const path = url.pathname
   const started = Date.now()
+  const debug = request.headers.get('x-kylrix-debug') === '1'
+  const rateDebug: RateLimitDebug | undefined = debug ? {} : undefined
 
   try {
-    const limited = await enforceRateLimits(request, method, path, ctx)
+    const limited = await enforceRateLimits(request, method, path, ctx, rateDebug)
     if (limited) return limited
 
     const cache = defaultCache()
@@ -269,7 +285,16 @@ async function handleFetch(
       if (cached) return cached
     }
 
-    const response = await serverEntry.fetch(request)
+    let response = await serverEntry.fetch(request)
+    if (debug) {
+      const headers = new Headers(response.headers)
+      headers.set('x-kylrix-debug', JSON.stringify(rateDebug))
+      response = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      })
+    }
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()
