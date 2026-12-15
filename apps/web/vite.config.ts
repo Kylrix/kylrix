@@ -70,7 +70,7 @@ function serverOnlyClientStubs(): Plugin {
     name: 'kylrix:server-only-client-stubs',
     enforce: 'pre',
     resolveId(source) {
-      if (this.environment?.name !== 'client') return null
+      if (this.environment.name !== 'client') return null
       if (!(source in stubs)) return null
       return `${stubPrefix}${source}`
     },
