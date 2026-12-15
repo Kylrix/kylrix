@@ -267,13 +267,6 @@ async function syncZoneRules() {
       expression: 'starts_with(http.request.uri.path, "/api/dev/")',
       action: 'block',
       enabled: true,
-      action_parameters: {
-        response: {
-          status_code: 404,
-          content_type: 'application/json',
-          content: '{"error":"not_found"}',
-        },
-      },
     },
   ];
   await replaceEntrypoint(
