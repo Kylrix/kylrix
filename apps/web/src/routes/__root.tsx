@@ -87,6 +87,14 @@ export const Route = createRootRoute({
         href: appCss,
       },
       {
+        rel: 'stylesheet',
+        href: 'https://api.fontshare.com/v2/css?f[]=clash-display@200,300,400,500,600,700&f[]=satoshi@300,400,500,700,900&display=swap',
+      },
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap',
+      },
+      {
         rel: 'icon',
         href: '/favicon.ico',
         sizes: '16x16 32x32',

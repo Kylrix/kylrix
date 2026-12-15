@@ -5,13 +5,14 @@
 @import './light.css';
 
 @theme {
-  --font-display: 'Clash Display', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Clash Display', 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-satoshi: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-clash: 'Clash Display', 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .landing-shell {
-  --font-sans: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-family: var(--font-sans);
   background: #161412;
   color: #ffffff;
   color-scheme: dark;
@@ -54,6 +55,7 @@ body,
 
 body {
   margin: 0;
+  font-family: var(--font-sans);
 }
 
 
