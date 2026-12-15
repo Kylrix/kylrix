@@ -1,0 +1,340 @@
+import serverEntry from '@tanstack/react-start/server-entry'
+import { runDueScheduledJobs } from './server/scheduler'
+
+type RateLimitResult = { success: boolean }
+type RateLimiter = {
+  limit: (options: { key: string }) => Promise<RateLimitResult>
+}
+type QueueProducer = {
+  send: (body: unknown, options?: { contentType?: string }) => Promise<void>
+}
+type WorkerEnv = {
+  JOBS?: QueueProducer
+  RL_AUTH?: RateLimiter
+  RL_AUTH_STRICT?: RateLimiter
+  RL_MCP?: RateLimiter
+  RL_API?: RateLimiter
+  RL_PUBLIC?: RateLimiter
+  RL_PAGE?: RateLimiter
+}
+type ExecutionContext = {
+  waitUntil: (promise: Promise<unknown>) => void
+}
+type QueueMessage = {
+  body: unknown
+  ack: () => void
+  retry: (options?: { delaySeconds?: number }) => void
+}
+type QueueBatch = {
+  queue: string
+  messages: QueueMessage[]
+}
+type ScheduledController = {
+  cron?: string
+  scheduledTime?: number
+}
+type LimiterName = 'RL_AUTH' | 'RL_AUTH_STRICT' | 'RL_MCP' | 'RL_API' | 'RL_PUBLIC' | 'RL_PAGE'
+type CacheStorageWithDefault = CacheStorage & { default?: Cache }
+
+const JOB_MESSAGE_TYPE = 'run_scheduled_jobs'
+const PUBLIC_METADATA_PATHS = new Set([
+  '/robots.txt',
+  '/sitemap.xml',
+  '/.well-known/agent.json',
+  '/.well-known/ai-plugin.json',
+  '/.well-known/jwks.json',
+  '/.well-known/oauth-authorization-server',
+  '/.well-known/oauth-protected-resource',
+  '/.well-known/openid-configuration',
+])
+const CACHEABLE_CONTENT_TYPES = ['application/json', 'application/xml', 'text/xml', 'text/plain']
+
+function logEvent(
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  fields: Record<string, unknown> = {},
+): void {
+  const line = JSON.stringify({ time: new Date().toISOString(), level, event, ...fields })
+  if (level === 'error') console.error(line)
+  else if (level === 'warn') console.warn(line)
+  else console.log(line)
+}
+
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return request.headers.get('cf-connecting-ip') || forwarded || 'unknown'
+}
+
+function isAuthPath(path: string): boolean {
+  return (
+    path === '/login' ||
+    path.startsWith('/login/') ||
+    path === '/sign-in' ||
+    path.startsWith('/sign-in/') ||
+    path.startsWith('/join/') ||
+    path.startsWith('/api/auth/') ||
+    path.startsWith('/api/v1/auth/') ||
+    path === '/oauth/authorize' ||
+    path === '/oauth/consent'
+  )
+}
+
+function isAuthMutation(method: string, path: string): boolean {
+  if (method !== 'POST') return false
+  return (
+    path.startsWith('/api/auth/sign-in') ||
+    path.startsWith('/api/auth/sign-up') ||
+    path.startsWith('/api/auth/email-otp') ||
+    path.startsWith('/api/auth/request-password-reset') ||
+    path.startsWith('/api/auth/reset-password') ||
+    path.startsWith('/api/auth/change-password') ||
+    path.startsWith('/api/auth/oauth2/register') ||
+    path.startsWith('/api/auth/oauth2/consent') ||
+    path === '/api/v1/auth/signin' ||
+    path === '/api/v1/auth/login' ||
+    path === '/api/v1/auth/signup' ||
+    path === '/api/v1/auth/register'
+  )
+}
+
+function isMcpPath(path: string): boolean {
+  return (
+    path === '/mcp' ||
+    path === '/api/mcp' ||
+    path === '/api/v1/mcp' ||
+    path.startsWith('/api/v1/mcp/')
+  )
+}
+
+function isPublicShareApiPath(path: string): boolean {
+  return (
+    path.startsWith('/api/v1/public/') ||
+    path.startsWith('/api/v1/vault/public/') ||
+    path.startsWith('/api/v1/pairing/') ||
+    path.startsWith('/api/v1/notes/public/') ||
+    path.startsWith('/api/v1/ideas/public/')
+  )
+}
+
+function rateLimitChecks(method: string, path: string, ip: string): Array<{ binding: LimiterName; key: string }> {
+  const checks: Array<{ binding: LimiterName; key: string }> = []
+  if (isAuthMutation(method, path)) {
+    checks.push({ binding: 'RL_AUTH_STRICT', key: `auth-strict:${ip}` })
+  }
+  if (isAuthPath(path)) {
+    checks.push({ binding: 'RL_AUTH', key: `auth:${ip}` })
+  }
+  if (isPublicShareApiPath(path)) {
+    checks.push({ binding: 'RL_PUBLIC', key: `public:${ip}` })
+  }
+  if (isMcpPath(path)) {
+    checks.push({ binding: 'RL_MCP', key: `mcp:${ip}` })
+  }
+  if (path.startsWith('/api/')) {
+    checks.push({ binding: 'RL_API', key: `api:${ip}` })
+  }
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    !path.startsWith('/api/') &&
+    !path.startsWith('/.well-known/') &&
+    !path.startsWith('/assets/') &&
+    !path.startsWith('/brand/')
+  ) {
+    checks.push({ binding: 'RL_PAGE', key: `page:${ip}` })
+  }
+  return checks
+}
+
+function rateLimitResponse(): Response {
+  return new Response(
+    JSON.stringify({ error: 'rate_limited', message: 'Too many requests. Try again shortly.' }),
+    {
+      status: 429,
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'retry-after': '60',
+        'access-control-allow-origin': '*',
+      },
+    },
+  )
+}
+
+async function enforceRateLimits(
+  request: Request,
+  env: WorkerEnv,
+  method: string,
+  path: string,
+): Promise<Response | null> {
+  const checks = rateLimitChecks(method, path, clientIp(request))
+  for (const check of checks) {
+    const limiter = env[check.binding]
+    if (!limiter) continue
+    try {
+      const result = await limiter.limit({ key: check.key })
+      if (!result.success) {
+        logEvent('warn', 'rate_limit.blocked', { binding: check.binding, path, method })
+        return rateLimitResponse()
+      }
+    } catch (error) {
+      logEvent('error', 'rate_limit.error', {
+        binding: check.binding,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  return null
+}
+
+function isCacheableRequest(request: Request, path: string): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false
+  if (request.headers.has('cookie') || request.headers.has('authorization')) return false
+  if (request.headers.get('cache-control')?.includes('no-cache')) return false
+  if (PUBLIC_METADATA_PATHS.has(path)) return true
+  return path.startsWith('/.well-known/oauth-authorization-server/') ||
+    path.startsWith('/.well-known/oauth-protected-resource/') ||
+    path.startsWith('/.well-known/openid-configuration/')
+}
+
+function isCacheableResponse(response: Response): boolean {
+  if (response.status !== 200) return false
+  if (response.headers.has('set-cookie')) return false
+  const cacheControl = response.headers.get('cache-control') ?? ''
+  if (!/\bpublic\b/i.test(cacheControl)) return false
+  if (/\b(no-store|private)\b/i.test(cacheControl)) return false
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
+  return CACHEABLE_CONTENT_TYPES.some((type) => contentType.includes(type))
+}
+
+function defaultCache(): Cache | null {
+  try {
+    if (typeof caches === 'undefined') return null
+    return (caches as CacheStorageWithDefault).default ?? null
+  } catch {
+    return null
+  }
+}
+
+async function handleFetch(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const url = new URL(request.url)
+  const method = request.method
+  const path = url.pathname
+  const started = Date.now()
+
+  try {
+    const limited = await enforceRateLimits(request, env, method, path)
+    if (limited) return limited
+
+    const cache = defaultCache()
+    const cacheable = Boolean(cache && isCacheableRequest(request, path))
+    if (cacheable && cache) {
+      const cached = await cache.match(request).catch(() => undefined)
+      if (cached) return cached
+    }
+
+    const response = await serverEntry.fetch(request)
+
+    if (cacheable && cache && isCacheableResponse(response)) {
+      const copy = response.clone()
+      const persistence = cache.put(request, copy).catch((error) => {
+        logEvent('warn', 'cache.put_failed', {
+          path,
+          message: error instanceof Error ? error.message : String(error),
+        })
+      })
+      if (typeof ctx.waitUntil === 'function') ctx.waitUntil(persistence)
+    }
+
+    if (response.status >= 500) {
+      logEvent('error', 'request.server_error', {
+        method,
+        path,
+        status: response.status,
+        durationMs: Date.now() - started,
+      })
+    }
+
+    return response
+  } catch (error) {
+    logEvent('error', 'request.unhandled_error', {
+      method,
+      path,
+      durationMs: Date.now() - started,
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return new Response(JSON.stringify({ error: 'internal_error' }), {
+      status: 500,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    })
+  }
+}
+
+function isJobMessage(body: unknown): body is { type: typeof JOB_MESSAGE_TYPE; requestedAt?: number } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
+  return (body as { type?: unknown }).type === JOB_MESSAGE_TYPE
+}
+
+async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
+  const requestedAt = controller.scheduledTime ?? Date.now()
+  const message = { type: JOB_MESSAGE_TYPE, requestedAt }
+  try {
+    if (env.JOBS) {
+      await env.JOBS.send(message, { contentType: 'json' })
+      logEvent('info', 'jobs.enqueued', { cron: controller.cron ?? null })
+      return
+    }
+  } catch (error) {
+    logEvent('error', 'jobs.enqueue_failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  try {
+    const result = await runDueScheduledJobs({ limit: 10, budgetMs: 30_000 })
+    logEvent('info', 'jobs.direct_run', { ...result })
+  } catch (error) {
+    logEvent('error', 'jobs.direct_run_failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
+  const jobMessages: QueueMessage[] = []
+  for (const message of batch.messages) {
+    if (isJobMessage(message.body)) {
+      jobMessages.push(message)
+    } else {
+      logEvent('warn', 'jobs.unknown_message', { queue: batch.queue })
+      message.ack()
+    }
+  }
+  if (jobMessages.length === 0) return
+
+  try {
+    const result = await runDueScheduledJobs({ limit: 25, budgetMs: 30_000 })
+    logEvent('info', 'jobs.processed', {
+      queue: batch.queue,
+      messages: jobMessages.length,
+      ...result,
+    })
+    for (const message of jobMessages) message.ack()
+  } catch (error) {
+    logEvent('error', 'jobs.process_failed', {
+      queue: batch.queue,
+      messages: jobMessages.length,
+      message: error instanceof Error ? error.message : String(error),
+    })
+    for (const message of jobMessages) message.retry({ delaySeconds: 30 })
+  }
+}
+
+export default {
+  fetch: handleFetch,
+  scheduled: handleScheduled,
+  queue: handleQueue,
+}

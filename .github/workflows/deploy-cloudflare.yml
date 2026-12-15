@@ -79,6 +79,14 @@ jobs:
           REDIRECT_TARGET: ${{ vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
         run: pnpm --filter @kylrix/web run sync-redirects
 
+      - name: Provision Cloudflare queues and edge protections
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KYLRIX_ZONE: kylrix.tech
+          CLOUDFLARE_LOGPUSH_DESTINATION: ${{ secrets.CLOUDFLARE_LOGPUSH_DESTINATION }}
+        run: pnpm --filter @kylrix/web run sync-platform
+
       - name: Deploy to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
