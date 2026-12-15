@@ -39,7 +39,7 @@ const args = command.length > 0 ? command : ['vite', 'dev', '--port', '3005'];
 // The CLI may be pointed at localhost:3005 to dogfood this dev server, which
 // cannot answer the secret lookup before it starts. Resolve repo envs from the
 // hosted API unless an explicit override is supplied.
-const secretsApiUrl = (process.env.KYLRIX_SECRETS_API_URL || 'https://www.kylrix.space').replace(/\/+$/, '');
+const secretsApiUrl = (process.env.KYLRIX_SECRETS_API_URL || 'https://kylrix.tech').replace(/\/+$/, '');
 
 const child = spawn('kylrix', ['--url', secretsApiUrl, 'exec', secretsId, '--', ...args], {
   stdio: 'inherit',

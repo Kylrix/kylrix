@@ -2,6 +2,7 @@ import { verifyOAuthAccessToken } from './oauth-verify'
 import { PAT_SCOPES, verifyBearer } from './pats'
 import type { BearerAuth, PatScope } from './pats'
 import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './scopes'
+import { recordTokenRequestSignal } from './security-manager'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -24,7 +25,10 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   const key = bearer || request.headers.get('x-api-key') || ''
   if (!key) return null
   const pat = await verifyBearer(key)
-  if (pat) return pat
+  if (pat) {
+    await recordTokenRequestSignal(pat, request).catch(() => undefined)
+    return pat
+  }
   const oauth = await verifyOAuthAccessToken(key).catch(() => null)
   if (!oauth) return null
   const tokenScopes = new Set(oauth.scopes)

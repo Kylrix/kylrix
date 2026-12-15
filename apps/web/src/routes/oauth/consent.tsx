@@ -52,6 +52,8 @@ const SCOPE_LABELS: Record<string, string> = {
   'workspaces:write': 'Change your workspaces',
   'collaborators:read': 'Read collaborators and invites',
   'collaborators:write': 'Invite and remove collaborators',
+  'security:read': 'Read Security Manager status and incidents',
+  'security:write': 'Restrict, report, or remotely revoke keys',
   'chats:read': 'Read chats',
   'chats:write': 'Send chats',
   'agents:read': 'Read agent sessions',

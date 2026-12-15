@@ -770,6 +770,61 @@ export const apikey = sqliteTable(
   (table) => [index('apikey_user_idx').on(table.userId)],
 )
 
+export const tokenSecurityStates = sqliteTable(
+  'token_security_states',
+  {
+    tokenId: text('token_id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    status: text('status').notNull().default('healthy'),
+    riskScore: integer('risk_score').notNull().default(0),
+    riskLevel: text('risk_level').notNull().default('low'),
+    reason: text('reason'),
+    firstSeenAt: text('first_seen_at'),
+    lastSeenAt: text('last_seen_at'),
+    lastIp: text('last_ip'),
+    lastUserAgent: text('last_user_agent'),
+    lastPath: text('last_path'),
+    requestCount: integer('request_count').notNull().default(0),
+    windowStartedAt: text('window_started_at'),
+    windowCount: integer('window_count').notNull().default(0),
+    recentIps: text('recent_ips'),
+    indicators: text('indicators'),
+    leakDetectedAt: text('leak_detected_at'),
+    restrictedAt: text('restricted_at'),
+    revokedAt: text('revoked_at'),
+    scopesBeforeRestriction: text('scopes_before_restriction'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('token_security_states_owner_idx').on(table.ownerId),
+    index('token_security_states_status_idx').on(table.status),
+  ],
+)
+
+export const tokenSecurityEvents = sqliteTable(
+  'token_security_events',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    tokenId: text('token_id'),
+    tokenName: text('token_name'),
+    tokenPrefix: text('token_prefix'),
+    type: text('type').notNull(),
+    severity: text('severity').notNull().default('info'),
+    message: text('message').notNull(),
+    path: text('path'),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('token_security_events_owner_idx').on(table.ownerId, table.createdAt),
+    index('token_security_events_token_idx').on(table.tokenId, table.createdAt),
+  ],
+)
+
 export const passkey = sqliteTable(
   'passkey',
   {

@@ -83,6 +83,13 @@ import {
   assertBoundMcpTool,
 } from './access'
 import { exportAccountDataForUser } from './data-transfer'
+import {
+  apiGetSecurityManager,
+  apiReportTokenLeak,
+  apiRestrictTokenScopes,
+  apiRevokeTokenRemote,
+  apiScanTokenActivity,
+} from './security-manager'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import type { PatScope } from './scopes'
@@ -1187,7 +1194,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_collaborator_tokens',
-    description: 'List collaborator tokens that grant an agent access to a single object.',
+    description:
+      'List granular collaborator keys: object-scoped keys that grant an agent access to one selected object. Teams and Organization only.',
     resource: 'collaborators',
     field: 'read',
     inputSchema: {
@@ -1205,7 +1213,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_collaborator_token',
-    description: 'Create a token that grants an agent read or edit access to one object.',
+    description:
+      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time. Teams and Organization only.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1213,7 +1222,7 @@ const TOOLS: ToolDef[] = [
       properties: {
         name: stringProp('Token label'),
         resourceType: stringProp('note | goal | event | form | vault | totp | flow | workspace | agent_session'),
-        resourceId: stringProp('Object id'),
+        resourceId: stringProp('Exact object id this key can access'),
         permission: { type: 'string', enum: ['viewer', 'editor'] },
         expiresInDays: numberProp('Days until expiry (0 for never)'),
       },
@@ -1223,7 +1232,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'revoke_collaborator_token',
-    description: 'Revoke a collaborator token.',
+    description:
+      'Revoke a granular collaborator key. Teams and Organization only.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1232,6 +1242,87 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) => apiRevokeCollaboratorToken(auth.userId, String(args.id)),
+  },
+  {
+    name: 'get_security_manager',
+    description:
+      'Teams Security Manager overview: token risk states, leak/abuse detections, incident trail, and remote revoke endpoints. Teams and Organization only.',
+    resource: 'security',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiGetSecurityManager(auth.userId),
+  },
+  {
+    name: 'scan_key_activity',
+    description:
+      'Re-scan key activity for leaks and abuse, auto-restricting risky keys. Teams and Organization only.',
+    resource: 'security',
+    field: 'write',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiScanTokenActivity(auth.userId),
+  },
+  {
+    name: 'report_leaked_key',
+    description:
+      'Report a key as leaked. Its scopes are automatically reduced to read-only immediately. Teams and Organization only.',
+    resource: 'security',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Token id'),
+        reason: stringProp('Optional incident note'),
+        source: stringProp('Optional leak source'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiReportTokenLeak(auth.userId, String(args.id), {
+        reason: args.reason,
+        source: args.source,
+      }),
+  },
+  {
+    name: 'restrict_key_scopes',
+    description:
+      'Restrict a key to read-only (or supplied) scopes. Teams and Organization only.',
+    resource: 'security',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Token id'),
+        reason: stringProp('Optional reason'),
+        scopes: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional subset of the current scopes to keep',
+        },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiRestrictTokenScopes(auth.userId, String(args.id), {
+        reason: args.reason,
+        scopes: args.scopes,
+      }),
+  },
+  {
+    name: 'revoke_key_remotely',
+    description:
+      'Instantly revoke a key remotely. Teams and Organization only.',
+    resource: 'security',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Token id'),
+        reason: stringProp('Optional reason'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiRevokeTokenRemote(auth.userId, String(args.id), { reason: args.reason }),
   },
   {
     name: 'list_collaborators',
@@ -1806,7 +1897,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Teams plans unlock granular collaborator keys (create_collaborator_token / list_collaborator_tokens / revoke_collaborator_token) which scope a key to one chosen object, plus Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     return new Response(JSON.stringify(rpcResult(id, result)), { headers })
   }

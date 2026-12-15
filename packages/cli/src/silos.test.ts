@@ -56,18 +56,18 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
       expect(normalizeBaseUrl('http://localhost:3005/')).toBe('http://localhost:3005');
       expect(normalizeBaseUrl('http://localhost:3005/api/v1')).toBe('http://localhost:3005');
       expect(normalizeBaseUrl('http://localhost:3005/api/')).toBe('http://localhost:3005');
-      expect(normalizeBaseUrl('https://kylrix.space/api/v1')).toBe('https://kylrix.space');
+      expect(normalizeBaseUrl('https://kylrix.tech/api/v1')).toBe('https://kylrix.tech');
     });
 
     it('prepends https if protocol is missing', () => {
-      expect(normalizeBaseUrl('kylrix.space')).toBe('https://kylrix.space');
+      expect(normalizeBaseUrl('kylrix.tech')).toBe('https://kylrix.tech');
     });
   });
 
   describe('getBaseUriPartitionKey', () => {
     it('maps default cloud URL to "default"', () => {
-      expect(getBaseUriPartitionKey('https://kylrix.space')).toBe('default');
-      expect(getBaseUriPartitionKey('https://kylrix.space')).toBe('default');
+      expect(getBaseUriPartitionKey('https://kylrix.tech')).toBe('default');
+      expect(getBaseUriPartitionKey('https://kylrix.tech')).toBe('default');
     });
 
     it('creates safe filesystem slugs for custom servers and ports', () => {
@@ -78,7 +78,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
 
   describe('Silo Path Resolution', () => {
     it('resolves partitioned silo directories correctly', () => {
-      const defaultSilo = getSiloDir('https://kylrix.space', 'usr_alpha');
+      const defaultSilo = getSiloDir('https://kylrix.tech', 'usr_alpha');
       expect(defaultSilo).toContain(path.join('silos', 'default', 'usr_alpha'));
 
       const customSilo = getSiloDir('http://localhost:3005', 'usr_beta');
@@ -94,7 +94,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
   describe('Multi-Account Configuration per Base URI', () => {
     it('stores and switches multiple accounts under the same base URI', () => {
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_1',
         email: 'user1@example.com',
         token: 'token_1',
@@ -108,7 +108,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
 
       // Add second account to same base URI
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_2',
         email: 'user2@example.com',
         token: 'token_2',
@@ -119,7 +119,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
       expect(env.userId).toBe('usr_2');
       expect(env.email).toBe('user2@example.com');
 
-      const accounts = listAccounts('https://kylrix.space');
+      const accounts = listAccounts('https://kylrix.tech');
       expect(accounts.accounts.length).toBe(2);
 
       // Switch back to account 1 by email
@@ -138,7 +138,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
     it('isolates accounts across different base URIs', () => {
       // Cloud account
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'cloud_user',
         email: 'cloud@example.com',
         token: 'cloud_pat',
@@ -160,16 +160,16 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
       expect(env.siloDbPath).toContain('http_localhost_3005');
 
       // Resolve explicitly for cloud
-      const cloudEnv = resolveEnvironment({ url: 'https://kylrix.space' });
-      expect(cloudEnv.apiUrl).toBe('https://kylrix.space');
+      const cloudEnv = resolveEnvironment({ url: 'https://kylrix.tech' });
+      expect(cloudEnv.apiUrl).toBe('https://kylrix.tech');
       expect(cloudEnv.userId).toBe('cloud_user');
       expect(cloudEnv.token).toBe('cloud_pat');
       expect(cloudEnv.partitionKey).toBe('default');
 
       // Switch active server
-      switchServer('https://kylrix.space');
+      switchServer('https://kylrix.tech');
       env = resolveEnvironment();
-      expect(env.apiUrl).toBe('https://kylrix.space');
+      expect(env.apiUrl).toBe('https://kylrix.tech');
       expect(env.userId).toBe('cloud_user');
 
       const servers = listServers();
@@ -178,20 +178,20 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
 
     it('removes accounts and falls back cleanly', () => {
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_a',
         email: 'a@example.com',
       });
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_b',
         email: 'b@example.com',
       });
 
-      expect(listAccounts('https://kylrix.space').accounts.length).toBe(2);
+      expect(listAccounts('https://kylrix.tech').accounts.length).toBe(2);
 
-      removeAccount('usr_b', 'https://kylrix.space');
-      const updated = listAccounts('https://kylrix.space');
+      removeAccount('usr_b', 'https://kylrix.tech');
+      const updated = listAccounts('https://kylrix.tech');
       expect(updated.accounts.length).toBe(1);
       expect(updated.accounts[0].userId).toBe('usr_a');
       expect(updated.activeAccountId).toBe('usr_a');
@@ -202,7 +202,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
     it('defaults offline account slug to DEFAULT_OFFLINE_ACCOUNT (default)', () => {
       expect(getAccountSlug()).toBe(DEFAULT_OFFLINE_ACCOUNT);
       expect(getAccountSlug(undefined)).toBe('default');
-      expect(getSiloDir('https://kylrix.space')).toContain(path.join('silos', 'default', 'default'));
+      expect(getSiloDir('https://kylrix.tech')).toContain(path.join('silos', 'default', 'default'));
     });
 
     it('allows switching the default sync point container via config', () => {
@@ -211,7 +211,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
       saveMasterConfig(config);
 
       expect(getAccountSlug()).toBe('work_container');
-      expect(getSiloDir('https://kylrix.space')).toContain(path.join('silos', 'default', 'work_container'));
+      expect(getSiloDir('https://kylrix.tech')).toContain(path.join('silos', 'default', 'work_container'));
     });
 
     it('blocks automatic sync if active server is on a custom partition', () => {
@@ -227,22 +227,22 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
 
     it('blocks automatic sync if partition already has multiple accounts (earmarked)', () => {
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'first_user',
       });
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'second_user',
       });
 
-      const verdict = evaluateOfflineAutoSync('https://kylrix.space', 'third_user');
+      const verdict = evaluateOfflineAutoSync('https://kylrix.tech', 'third_user');
       expect(verdict.canAutoSync).toBe(false);
       expect(verdict.reason).toContain('already contains multiple accounts');
     });
 
     it('lists offline containers without leaking authenticated user accounts', () => {
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'authenticated_user_99',
       });
 
@@ -256,7 +256,7 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
   describe('Sync Command', () => {
     it('handles syncCommand for free accounts and authenticated evaluateOfflineAutoSync path', async () => {
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_free',
         email: 'free@example.com',
         token: 'token_free',
@@ -270,14 +270,14 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
 
       // Verify evaluateOfflineAutoSync does not throw ReferenceError when called on Pro account
       saveConfig({
-        apiUrl: 'https://kylrix.space',
+        apiUrl: 'https://kylrix.tech',
         userId: 'usr_pro',
         email: 'pro@example.com',
         token: 'token_pro',
         tier: 'PRO',
       });
 
-      const verdict = evaluateOfflineAutoSync('https://kylrix.space', 'usr_pro');
+      const verdict = evaluateOfflineAutoSync('https://kylrix.tech', 'usr_pro');
       expect(verdict).toBeDefined();
       expect(typeof verdict.canAutoSync).toBe('boolean');
     });

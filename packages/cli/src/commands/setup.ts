@@ -181,6 +181,8 @@ const AGENT_DOMAINS: Array<[string, string]> = [
   ['workspaces', '`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins'],
   ['tags & trash', '`list_tags`, `list_trash`'],
   ['vault', 'vault item metadata and CRUD; secrets stay encrypted'],
+  ['granular collaborator keys (Teams)', '`list_collaborator_tokens`, `create_collaborator_token`, `revoke_collaborator_token`; object-scoped `kyl_ct_` keys that pick one exact object (idea, goal, event, form, flow, vault item, auth code, workspace, agent session) as viewer or editor — different from broad standard agent keys'],
+  ['security manager (Teams)', '`get_security_manager`, `scan_key_activity`, `report_leaked_key`, `restrict_key_scopes`, `revoke_key_remotely`; automatic leak/abuse detection, read-only scope restriction, instant remote revoke'],
   ['platform', 'agents, scheduler, export/import, search, self-hosting'],
 ];
 
@@ -211,8 +213,13 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
     '- CLI (local-first cache): `kylrix <domain> <command>`',
     `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
-    `- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers`,
+    `- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers · Security Manager: ${apiBase}/settings?tab=security-manager`,
     '- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`',
+    '',
+    '### Teams features to use',
+    '- Granular collaborator keys (Teams/Organization only): use `create_collaborator_token` to scope an `kyl_ct_...` key to one exact object (`resourceType`: note | goal | event | form | vault | totp | flow | workspace | agent_session, `resourceId`, `permission`: viewer | editor). Prefer these over broad standard agent keys whenever an agent only needs one object; manage with `list_collaborator_tokens` and `revoke_collaborator_token`. REST: `GET/POST /api/v1/collaborators/tokens`, `GET/DELETE /api/v1/collaborators/tokens/:id`.',
+    '- Security Manager (Teams/Organization only): inspect key health and incidents with `get_security_manager`, rescan with `scan_key_activity`, flag a compromised key with `report_leaked_key` (automatically reduces it to read-only scopes), limit scopes with `restrict_key_scopes`, and kill access instantly with `revoke_key_remotely`. REST: `GET /api/v1/security`, `POST /api/v1/security/scan`, `POST /api/v1/security/tokens/:id/report-leak|restrict|revoke`, `DELETE /api/v1/security/tokens/:id`. Requires `security:read` / `security:write`.',
+    '- On a suspected leak: report the key first so its scopes are cut to read-only, then revoke it remotely if it is confirmed compromised; the incident trail records every step.',
     '',
     '### Getting started out of the box',
     '1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.',
@@ -281,7 +288,24 @@ where the human expects.
 - Hosted endpoint: ${mcpUrl} (Streamable HTTP)
 - CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
 - REST fallback: ${apiBase}/api/v1
-- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers
+- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers · Security Manager: ${apiBase}/settings?tab=security-manager
+
+## Teams features (granular collaborator keys and Security Manager)
+
+- **Granular collaborator keys** are Teams/Organization-only \`kyl_ct_...\` keys that grant access
+  to one chosen object instead of a broad permission set. Use \`create_collaborator_token\` with
+  \`resourceType\` (note, goal, event, form, vault, totp, flow, workspace, agent_session),
+  \`resourceId\`, and \`permission\` (viewer or editor); list with \`list_collaborator_tokens\`;
+  revoke with \`revoke_collaborator_token\`. REST: \`GET/POST /api/v1/collaborators/tokens\`,
+  \`GET/DELETE /api/v1/collaborators/tokens/:id\`. Prefer these when an agent needs only one object.
+- **Security Manager** watches key activity for leaks and abuse. Use \`get_security_manager\` to read
+  risk states and incidents, \`scan_key_activity\` to rescan, \`report_leaked_key\` to flag a leaked
+  key (its scopes are automatically reduced to read-only), \`restrict_key_scopes\` to narrow scopes,
+  and \`revoke_key_remotely\` for instant revocation. REST: \`GET /api/v1/security\`,
+  \`POST /api/v1/security/scan\`, \`POST /api/v1/security/tokens/:id/report-leak\`,
+  \`POST /api/v1/security/tokens/:id/restrict\`, \`POST /api/v1/security/tokens/:id/revoke\`,
+  \`DELETE /api/v1/security/tokens/:id\` (needs \`security:read\` / \`security:write\`).
+- If a key leaks: report it immediately to cut scopes, then revoke it remotely if compromised.
 
 ## Start of session
 
@@ -432,6 +456,31 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
       },
       domains: AGENT_DOMAINS.map(([domain, detail]) => ({ domain, detail })),
       skills: AGENT_SKILL_ROUTES.map(([goal, skills]) => ({ goal, skills })),
+      teamsFeatures: {
+        granularCollaboratorKeys: {
+          tools: ['list_collaborator_tokens', 'create_collaborator_token', 'revoke_collaborator_token'],
+          rest: ['GET/POST /api/v1/collaborators/tokens', 'GET/DELETE /api/v1/collaborators/tokens/:id'],
+          note: 'Teams/Organization only. Object-scoped kyl_ct_ keys that pick one exact object.',
+        },
+        securityManager: {
+          tools: [
+            'get_security_manager',
+            'scan_key_activity',
+            'report_leaked_key',
+            'restrict_key_scopes',
+            'revoke_key_remotely',
+          ],
+          rest: [
+            'GET /api/v1/security',
+            'POST /api/v1/security/scan',
+            'POST /api/v1/security/tokens/:id/report-leak',
+            'POST /api/v1/security/tokens/:id/restrict',
+            'POST /api/v1/security/tokens/:id/revoke',
+            'DELETE /api/v1/security/tokens/:id',
+          ],
+          note: 'Teams/Organization only. Leak detection, automatic read-only restriction, instant remote revoke.',
+        },
+      },
     });
     if (failures.length) process.exitCode = 1;
     return;
@@ -486,6 +535,13 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   for (const [domain, detail] of AGENT_DOMAINS) {
     console.log(`  • ${pc.bold(domain.padEnd(15))} ${pc.dim(detail)}`);
   }
+  console.log();
+  console.log(pc.bold('Teams features (use these when available)'));
+  console.log('  • Granular collaborator keys: create_collaborator_token / list_collaborator_tokens / revoke_collaborator_token');
+  console.log('    Pick one exact object per kyl_ct_ key (idea, goal, event, form, flow, vault, totp, workspace, agent session).');
+  console.log('  • Security Manager: get_security_manager, scan_key_activity, report_leaked_key,');
+  console.log('    restrict_key_scopes, revoke_key_remotely — auto-restrict leaked keys and revoke instantly.');
+  console.log(`    Dashboard: ${apiBase}/settings?tab=security-manager`);
   console.log();
   console.log(pc.bold('Docs'));
   console.log(`  ${apiBase}/docs ${pc.dim('(api · mcp · agents · oauth2 · markdown)')}`);

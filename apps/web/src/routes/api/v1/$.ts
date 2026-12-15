@@ -124,6 +124,13 @@ import {
   apiProvisionAgent,
 } from '../../../server/agent-keys'
 import {
+  apiGetSecurityManager,
+  apiReportTokenLeak,
+  apiRestrictTokenScopes,
+  apiRevokeTokenRemote,
+  apiScanTokenActivity,
+} from '../../../server/security-manager'
+import {
   FlowBindingService,
   objectScopeKey,
   workspaceScopeKey,
@@ -269,6 +276,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/feedback',
         '/objects',
         '/identities',
+        '/collaborators/tokens',
+        '/security',
         '/sync/handshake',
       ],
     })
@@ -586,6 +595,37 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'sync' && (!id || id === 'handshake') && (method === 'GET' || method === 'POST')) {
       requireScope(auth, 'profile', 'read')
       return json(await apiSyncHandshake(auth.userId, auth.tokenId))
+    }
+
+    if (resource === 'security') {
+      if (!id && method === 'GET') {
+        requireScope(auth, 'security', 'read')
+        return json(await apiGetSecurityManager(auth.userId))
+      }
+      if (id === 'scan' && method === 'POST') {
+        requireScope(auth, 'security', 'write')
+        return json(await apiScanTokenActivity(auth.userId))
+      }
+      if (id === 'tokens' && segments[2]) {
+        const tokenId = segments[2]
+        const action = segments[3]
+        if (!action && method === 'DELETE') {
+          requireScope(auth, 'security', 'write')
+          return json(await apiRevokeTokenRemote(auth.userId, tokenId, await bodyOf(request)))
+        }
+        if (action === 'report-leak' && method === 'POST') {
+          requireScope(auth, 'security', 'write')
+          return json(await apiReportTokenLeak(auth.userId, tokenId, await bodyOf(request)))
+        }
+        if (action === 'restrict' && method === 'POST') {
+          requireScope(auth, 'security', 'write')
+          return json(await apiRestrictTokenScopes(auth.userId, tokenId, await bodyOf(request)))
+        }
+        if (action === 'revoke' && method === 'POST') {
+          requireScope(auth, 'security', 'write')
+          return json(await apiRevokeTokenRemote(auth.userId, tokenId, await bodyOf(request)))
+        }
+      }
     }
 
     if (resource === 'collaborators' && id === 'tokens' && !segments[3]) {

@@ -143,7 +143,7 @@ program
 
 // Global flags
 program
-  .option('-u, --url <url>', 'Kylrix API base URL (default: https://kylrix.space)')
+  .option('-u, --url <url>', 'Kylrix API base URL (default: https://kylrix.tech)')
   .option('-t, --token <token>', 'Personal Access Token (PAT) or Agent Key')
   .option('-w, --workspace <id>', 'Active workspace ID filter')
   .option('--no-auto-update', 'Disable silent automatic updates')

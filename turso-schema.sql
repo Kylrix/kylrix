@@ -1588,3 +1588,49 @@ CREATE TABLE IF NOT EXISTS token_grants (
 );
 CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id);
 CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id);
+
+-- Teams Security Manager: per-token risk telemetry and incident trail.
+CREATE TABLE IF NOT EXISTS token_security_states (
+  token_id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'healthy',
+  risk_score INTEGER NOT NULL DEFAULT 0,
+  risk_level TEXT NOT NULL DEFAULT 'low',
+  reason TEXT,
+  first_seen_at TEXT,
+  last_seen_at TEXT,
+  last_ip TEXT,
+  last_user_agent TEXT,
+  last_path TEXT,
+  request_count INTEGER NOT NULL DEFAULT 0,
+  window_started_at TEXT,
+  window_count INTEGER NOT NULL DEFAULT 0,
+  recent_ips TEXT,
+  indicators TEXT,
+  leak_detected_at TEXT,
+  restricted_at TEXT,
+  revoked_at TEXT,
+  scopes_before_restriction TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS token_security_states_owner_idx ON token_security_states(owner_id);
+CREATE INDEX IF NOT EXISTS token_security_states_status_idx ON token_security_states(status);
+
+CREATE TABLE IF NOT EXISTS token_security_events (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  token_id TEXT,
+  token_name TEXT,
+  token_prefix TEXT,
+  type TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'info',
+  message TEXT NOT NULL,
+  path TEXT,
+  ip TEXT,
+  user_agent TEXT,
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS token_security_events_owner_idx ON token_security_events(owner_id, created_at);
+CREATE INDEX IF NOT EXISTS token_security_events_token_idx ON token_security_events(token_id, created_at);

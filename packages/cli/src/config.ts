@@ -3,7 +3,9 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-knowledge';
 
-export const DEFAULT_API_URL = 'https://kylrix.space';
+export const DEFAULT_API_URL = 'https://kylrix.tech';
+
+const CANONICAL_HOST_ALIASES = new Set(['kylrix.space', 'www.kylrix.space', 'www.kylrix.tech']);
 
 export interface CliAccountRecord {
   userId: string;
@@ -72,6 +74,12 @@ export function normalizeBaseUrl(rawUrl?: string): string {
   }
   url = url.replace(/\/+$/, '');
   url = url.replace(/\/api\/v1$/, '').replace(/\/api$/, '');
+  try {
+    const parsed = new URL(url);
+    if (!parsed.port && CANONICAL_HOST_ALIASES.has(parsed.hostname.toLowerCase())) {
+      return DEFAULT_API_URL;
+    }
+  } catch {}
   return url;
 }
 
@@ -81,7 +89,7 @@ export function normalizeBaseUrl(rawUrl?: string): string {
  */
 export function getBaseUriPartitionKey(rawUrl?: string): string {
   const normalized = normalizeBaseUrl(rawUrl);
-  if (normalized === DEFAULT_API_URL || normalized === 'https://kylrix.space') {
+  if (normalized === DEFAULT_API_URL) {
     return 'default';
   }
   try {
@@ -205,9 +213,46 @@ function syncLegacyFields(config: CliMasterConfig, activeServerUrl: string, acco
   config.profileCachedAt = account?.profileCachedAt;
 }
 
+function canonicalizeServers(parsed: any): CliMasterConfig {
+  const config = parsed as CliMasterConfig;
+  const rawServers = config.servers && typeof config.servers === 'object' ? config.servers : {};
+  const servers: Record<string, CliServerRecord> = {};
+  for (const [key, rawServer] of Object.entries(rawServers)) {
+    const server = rawServer as CliServerRecord & Record<string, unknown>;
+    if (!server || typeof server !== 'object') continue;
+    const normUrl = normalizeBaseUrl(server.baseUrl || key);
+    const accounts = { ...(server.accounts || {}) };
+    const existing = servers[normUrl];
+    if (existing) {
+      existing.accounts = { ...existing.accounts, ...accounts };
+      if (!existing.activeAccountId && server.activeAccountId) {
+        existing.activeAccountId = server.activeAccountId;
+      }
+      continue;
+    }
+    servers[normUrl] = {
+      ...server,
+      baseUrl: normUrl,
+      partitionKey: getBaseUriPartitionKey(normUrl),
+      accounts,
+    };
+  }
+  config.servers = servers;
+  const currentServer = normalizeBaseUrl(config.currentServer || DEFAULT_API_URL);
+  config.currentServer = currentServer;
+  if (!config.servers[currentServer]) {
+    config.servers[currentServer] = {
+      baseUrl: currentServer,
+      partitionKey: getBaseUriPartitionKey(currentServer),
+      accounts: {},
+    };
+  }
+  return config;
+}
+
 function migrateConfigIfNeeded(parsed: any): CliMasterConfig {
   if (parsed && typeof parsed === 'object' && parsed.servers && typeof parsed.servers === 'object') {
-    return parsed as CliMasterConfig;
+    return canonicalizeServers(parsed);
   }
 
   // Migrate legacy flat config
@@ -509,7 +554,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
 
   // Multi-source token fallback if not found under active server
   if (!token && config.servers) {
-    // Check other registered servers (e.g. https://kylrix.space vs https://kylrix.space)
+    // Check other registered servers for any cached account token.
     for (const s of Object.values(config.servers)) {
       if (s.activeAccountId && s.accounts[s.activeAccountId]?.token) {
         token = s.accounts[s.activeAccountId].token;

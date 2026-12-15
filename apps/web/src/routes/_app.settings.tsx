@@ -69,9 +69,12 @@ import type { TokenView } from '../server/pats'
 import { createToken, listTokens, revokeToken } from '../server/pats'
 import {
   createCollaboratorToken,
+  listCollaboratorObjects,
   listCollaboratorTokens,
   revokeCollaboratorToken,
 } from '../server/access'
+import type { CollaboratorObjectOption } from '../server/access'
+import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -131,6 +134,7 @@ const SETTINGS_TABS = [
   { key: 'identities', label: 'Connected Apps', icon: Fingerprint },
   { key: 'workspace', label: 'Agent Workspace', icon: Users },
   { key: 'audit', label: 'Audit Logs', icon: Activity },
+  { key: 'security-manager', label: 'Security Manager', icon: ShieldAlert },
   { key: 'agents', label: 'Smart Agents', icon: Bot },
   { key: 'developers', label: 'Agent Keys', icon: KeyRound },
   { key: 'billing', label: 'Billing & Plans', icon: CreditCard },
@@ -161,6 +165,9 @@ const TAB_ALIASES: Record<string, SettingsTab> = {
   plans: 'billing',
   subscription: 'billing',
   workspaces: 'workspace',
+  securitymanager: 'security-manager',
+  leaks: 'security-manager',
+  abuse: 'security-manager',
 }
 
 function isSettingsTab(value: string): value is SettingsTab {
@@ -498,7 +505,11 @@ function SettingsPage() {
     }
   }
 
-  const hasAuditAccess = billing?.tier === 'TEAMS' || billing?.tier === 'ORG'
+  const teamsFeatureFlag = billing?.features?.teams === true
+  const hasTeamsAccess =
+    teamsFeatureFlag ||
+    ['TEAMS', 'ORG', 'LIFETIME'].includes(String(billing?.tier ?? '').toUpperCase())
+  const hasAuditAccess = hasTeamsAccess
 
   const guestCard = (message: string) => (
     <SettingsCard>
@@ -847,6 +858,22 @@ function SettingsPage() {
             </div>
           )}
 
+          {activeTab === 'security-manager' && (
+            <div className="flex flex-col gap-5 pb-12">
+              <div>
+                <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                  <ShieldAlert size={22} className="text-[var(--ob-primary)]" />
+                  Security Manager
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                  Automatic leak detection, scope restriction, abuse alerts, and instant remote
+                  revocation for team keys.
+                </p>
+              </div>
+              {!user ? guestCard('to protect keys with Security Manager.') : <SecurityManagerPanel hasTeams={hasTeamsAccess} />}
+            </div>
+          )}
+
           {activeTab === 'identities' && (
             <div className="flex flex-col gap-5 pb-12">
               {!user ? (
@@ -1093,17 +1120,18 @@ function SettingsPage() {
               <SettingsCard>
                 <SettingsHeading
                   icon={KeyRound}
-                  title="Item Keys"
-                  description="Give an agent access to one specific item only. Choose what it can see and whether it can make changes. Each key is shown once."
+                  title="Granular Collaborator Keys"
+                  description="Pick the exact object a key can access — no broad workspace access. Each key is shown once, and Teams includes automatic leak protection for every key."
                 />
                 {user ? (
                   <CollaboratorTokens
                     initialTokens={tokens.filter((token) => token.category === 'collaborator_token')}
+                    canCreate={hasTeamsAccess}
                   />
                 ) : (
                   <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
                     <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{' '}
-                    to manage item keys.
+                    to manage granular collaborator keys.
                   </p>
                 )}
               </SettingsCard>
@@ -1518,12 +1546,20 @@ function itemTypeLabel(value: string): string {
   return ITEM_KEY_TYPES.find((entry) => entry.value === value)?.label ?? value.replace(/_/g, ' ')
 }
 
-function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
+function CollaboratorTokens({
+  initialTokens,
+  canCreate,
+}: {
+  initialTokens: TokenView[]
+  canCreate: boolean
+}) {
   const router = useRouter()
   const [tokens, setTokens] = useState(initialTokens)
   useEffect(() => {
     setTokens(initialTokens)
   }, [initialTokens])
+  const [objects, setObjects] = useState<CollaboratorObjectOption[]>([])
+  const [loadingObjects, setLoadingObjects] = useState(false)
   const [name, setName] = useState('')
   const [resourceType, setResourceType] = useState('note')
   const [resourceId, setResourceId] = useState('')
@@ -1533,6 +1569,36 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!canCreate) {
+      setObjects([])
+      return
+    }
+    let cancelled = false
+    setLoadingObjects(true)
+    void listCollaboratorObjects()
+      .then((list) => {
+        if (!cancelled) setObjects(list)
+      })
+      .catch(() => {
+        if (!cancelled) setObjects([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingObjects(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canCreate])
+
+  const filteredObjects = objects.filter((entry) => entry.resourceType === resourceType)
+  useEffect(() => {
+    const options = objects.filter((entry) => entry.resourceType === resourceType)
+    if (!resourceId || !options.some((entry) => entry.resourceId === resourceId)) {
+      setResourceId(options[0]?.resourceId ?? '')
+    }
+  }, [objects, resourceType, resourceId])
 
   const refresh = async () => {
     setTokens(await listCollaboratorTokens())
@@ -1562,7 +1628,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
       setExpiry('0')
       await refresh()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the item key')
+      setError(caught instanceof Error ? caught.message : 'Could not create the granular key')
     } finally {
       setBusy(false)
     }
@@ -1575,7 +1641,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
       await revokeCollaboratorToken({ data: { id } })
       await refresh()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not revoke the item key')
+      setError(caught instanceof Error ? caught.message : 'Could not revoke the granular key')
     } finally {
       setBusy(false)
     }
@@ -1655,6 +1721,25 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
         </div>
       )}
 
+      {!canCreate ? (
+        <div className="rounded-xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] p-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">
+            <ShieldAlert size={11} />
+            Teams plan exclusive
+          </span>
+          <p className="mt-2 text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
+            Granular collaborator keys let you pick the exact individual object a key can reach.
+            Standard agent keys cover a broad set of permissions; granular keys are locked to one
+            chosen item. Upgrade to Teams to mint them, with automatic leak protection included.
+          </p>
+          <Link
+            to="/pricing"
+            className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90"
+          >
+            Upgrade to Teams plan
+          </Link>
+        </div>
+      ) : (
       <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-40 flex-1 flex-col gap-1">
@@ -1668,10 +1753,13 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Item type</span>
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Object type</span>
             <select
               value={resourceType}
-              onChange={(event) => setResourceType(event.target.value)}
+              onChange={(event) => {
+                setResourceType(event.target.value)
+                setResourceId('')
+              }}
               className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
             >
               {ITEM_KEY_TYPES.map((entry) => (
@@ -1708,18 +1796,40 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
         </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-[var(--ob-text-muted)]">
-            Item ID
+            Object this key can access
             <span className="ml-1 font-normal text-[var(--ob-text-subtle)]">
-              (the last part of the item&apos;s link)
+              (only this one object is reachable)
             </span>
           </span>
-          <input
-            value={resourceId}
-            onChange={(event) => setResourceId(event.target.value)}
-            placeholder="Paste the item id"
-            maxLength={200}
-            className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-          />
+          {loadingObjects ? (
+            <input
+              disabled
+              value="Loading your objects…"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text-muted)]"
+            />
+          ) : filteredObjects.length > 0 ? (
+            <select
+              value={resourceId}
+              onChange={(event) => setResourceId(event.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            >
+              <option value="">Select an object…</option>
+              {filteredObjects.map((entry) => (
+                <option key={`${entry.resourceType}:${entry.resourceId}`} value={entry.resourceId}>
+                  {entry.title}
+                  {entry.subtitle ? ` · ${entry.subtitle}` : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              value={resourceId}
+              onChange={(event) => setResourceId(event.target.value)}
+              placeholder="Paste the object id"
+              maxLength={200}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            />
+          )}
         </label>
         {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
         <div>
@@ -1728,10 +1838,11 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
             disabled={busy || !resourceId.trim()}
             className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? 'Working…' : 'Create item key'}
+            {busy ? 'Working…' : 'Create granular key'}
           </button>
         </div>
       </form>
+      )}
     </div>
   )
 }

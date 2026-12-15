@@ -41,11 +41,13 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Teams',
-    description: 'One flat price for the whole team. Unlimited seats.',
+    description: 'One flat price for the whole team, with granular key control and automatic leak protection.',
     priceUsd: 50,
     ledgerKey: 'TEAMS',
     features: [
       '3,000 requests/min (500k calls/day)',
+      'Granular collaborator keys — pick the exact object a key can access',
+      'Security Manager: leak detection, auto-restrict, instant remote revoke',
       'Unlimited team roles and collaborators',
       'Shared private vaults',
       'Team audit logs',
@@ -107,12 +109,14 @@ function PricingPage() {
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
           Kylrix is free to start. Paid plans unlock higher API limits, team roles, shared vaults, and
-          audit logs. Teams is one flat monthly price for everyone — never per seat.
+          audit logs. Teams adds granular collaborator keys scoped to individual objects plus Security
+          Manager with automatic leak detection, scope restriction, and instant remote revocation — one
+          flat monthly price for everyone, never per seat.
         </p>
 
         <section className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Pricing plans">
           {PLANS.map((plan) => {
-            const featured = plan.ledgerKey === 'PRO'
+            const featured = plan.ledgerKey === 'TEAMS'
             return (
               <article
                 key={plan.ledgerKey}
@@ -127,7 +131,7 @@ function PricingPage() {
                   {featured && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-primary)]/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-primary)]">
                       <Sparkles size={10} />
-                      Popular
+                      {plan.ledgerKey === 'TEAMS' ? 'Best for teams' : 'Popular'}
                     </span>
                   )}
                 </div>
@@ -182,8 +186,9 @@ function PricingPage() {
             </h2>
             <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
               Paid plans are monthly subscriptions for hosted software access: faster API limits, team
-              roles, shared vaults, audit logs, and AI features. Access is delivered digitally right
-              after a successful payment. Prices are shown in US dollars.
+              roles, shared vaults, audit logs, AI features, granular collaborator keys, and Security
+              Manager protections. Access is delivered digitally right after a successful payment.
+              Prices are shown in US dollars.
             </p>
           </div>
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">

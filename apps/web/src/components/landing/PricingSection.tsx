@@ -31,7 +31,7 @@ const PLANS = [
     cadence: 'per month',
     description:
       'Built for daily AI-native developers needing cloud sync, unlimited Kylie Sidekick, and infinite tool calls.',
-    highlight: true,
+    highlight: false,
     cta: 'Choose Pro',
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
@@ -52,8 +52,8 @@ const PLANS = [
     price: '$50',
     cadence: 'per month',
     description:
-      'Shared vaults, cloud sync, audit logs, infinite tool calls, and unlimited Kylie Sidekick for your whole org.',
-    highlight: false,
+      'Granular collaborator keys, Security Manager, shared vaults, audit logs, infinite tool calls, and unlimited Kylie Sidekick for your whole org.',
+    highlight: true,
     cta: 'Choose Teams',
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
@@ -61,9 +61,13 @@ const PLANS = [
       { label: 'Tool Calls', value: 'Infinite' },
       { label: 'Kylie Sidekick', value: 'Unlimited' },
       { label: 'Audit Logs', value: 'Included' },
+      { label: 'Granular Keys', value: 'Included' },
+      { label: 'Security Manager', value: 'Included' },
     ],
     features: [
       'Encrypted cloud sync across shared team workspaces',
+      'Granular collaborator keys scoped to one selected object',
+      'Security Manager: leak detection, auto-restrict & instant remote revoke',
       'Unlimited Kylie Sidekick & infinite tool calls',
       'Audit logs for all vault, workspace & agent actions',
       'Team role governance, OIDC provider & Passkey 2FA',
@@ -88,7 +92,8 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
           <p className="max-w-sm text-sm text-[#A8A29E]">
             Cloud sync is included on every tier. Upgrade for unlimited Kylie Sidekick AI, infinite
-            tool calls, and team audit logs.
+            tool calls, and team audit logs — Teams adds granular collaborator keys and Security
+            Manager leak protection.
           </p>
         </div>
 
@@ -105,7 +110,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
                   {plan.highlight && (
                     <span className="font-mono text-xs font-semibold text-[#6366F1]">
-                      Most Popular
+                      {plan.id === 'teams' ? 'Best for Teams' : 'Most Popular'}
                     </span>
                   )}
                 </div>

@@ -35,7 +35,7 @@ async function makeEnvelope(etk: Uint8Array, dek: Uint8Array, key: AetResourceKe
 describe('assertSecureTransport', () => {
   it('rejects non-https non-local URLs', () => {
     expect(() => assertSecureTransport('http://evil.example.com')).toThrow(/secure \(https\)/);
-    expect(() => assertSecureTransport('https://kylrix.space')).not.toThrow();
+    expect(() => assertSecureTransport('https://kylrix.tech')).not.toThrow();
     expect(() => assertSecureTransport('http://localhost:3005')).not.toThrow();
     expect(() => assertSecureTransport('http://127.0.0.1:3005')).not.toThrow();
   });

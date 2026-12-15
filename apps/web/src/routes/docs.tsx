@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { BookOpen, KeyRound, Terminal } from 'lucide-react'
+import { BookOpen, KeyRound, ShieldAlert, Terminal } from 'lucide-react'
 import { getCurrentSession } from '../server/session'
 import { Topbar } from '../components/shell/Topbar'
 
@@ -67,9 +67,10 @@ function DocsPage() {
             Build on Kylrix
           </h1>
           <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
-            The API and MCP server use personal tokens. Create one in Settings → Developer, then
+            The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
             send it as a bearer token. Each token can be limited to read-only or read/write per
-            resource, and revoked at any time.
+            resource, and revoked at any time. Teams plans add granular collaborator keys scoped to
+            one exact object and Security Manager protection.
           </p>
         </div>
 
@@ -80,7 +81,7 @@ function DocsPage() {
               <Link to="/settings" className="font-medium text-[var(--ob-primary)] hover:underline">
                 Settings
               </Link>{' '}
-              → Developer, name the token, pick permissions, and copy it. The full token is shown
+              → Agent Keys, name the token, pick permissions, and copy it. The full token is shown
               once.
             </p>
           </Section>
@@ -117,6 +118,10 @@ function DocsPage() {
               <li>GET /objects · GET /identities · GET /sync/handshake · POST /sync/account</li>
               <li>GET /billing/status</li>
               <li>GET/POST/PATCH/DELETE /collaborators (union sharing)</li>
+              <li>GET/POST /collaborators/tokens · GET/DELETE /collaborators/tokens/:id</li>
+              <li>GET /security · POST /security/scan</li>
+              <li>POST /security/tokens/:id/report-leak · POST /security/tokens/:id/restrict</li>
+              <li>POST /security/tokens/:id/revoke · DELETE /security/tokens/:id</li>
               <li>GET /agents/sessions · POST /agents/sessions</li>
               <li>GET /agents/sessions/:id/messages · POST /agents/sessions/:id/messages</li>
               <li>POST /agents/harness · POST /agents/sessions/:id/mirror</li>
@@ -135,6 +140,45 @@ function DocsPage() {
               collaborators, tags, trash, token introspection, and account export.
             </p>
             <Code>{MCP_EXAMPLE}</Code>
+          </Section>
+
+          <Section icon={<KeyRound size={15} />} title="Granular collaborator keys (Teams)">
+            <p>
+              Standard agent keys carry a broad permission set. Granular collaborator keys are
+              different: you pick the exact individual object — an idea, goal, event, form, flow,
+              vault item, auth code, workspace, or agent session — and the key can reach only that
+              object as a viewer or editor.
+            </p>
+            <p>
+              Create them in Settings → Agent Keys or over REST/MCP with{' '}
+              <code>POST /collaborators/tokens</code> (scope <code>collaborators:write</code>) or{' '}
+              <code>create_collaborator_token</code>. They are available on Teams and Organization
+              plans.
+            </p>
+          </Section>
+
+          <Section icon={<ShieldAlert size={15} />} title="Security Manager (Teams)">
+            <p>
+              Settings → Security Manager watches live key activity for leaks and abuse. Leaked or
+              abusive keys are automatically restricted to read-only scopes, granular collaborator
+              keys are reduced to viewer on their object, and every incident is recorded in an
+              audit trail.
+            </p>
+            <p>
+              Team managers can act instantly from the dashboard or remotely with a token carrying{' '}
+              <code>security:read</code> / <code>security:write</code>:
+            </p>
+            <ul className="list-inside list-disc">
+              <li>GET /security — overview, token risk states, incident trail</li>
+              <li>POST /security/scan — rescan and auto-restrict risky keys</li>
+              <li>POST /security/tokens/:id/report-leak — report a leak and reduce scopes</li>
+              <li>POST /security/tokens/:id/restrict — restrict a key to read-only scopes</li>
+              <li>POST /security/tokens/:id/revoke or DELETE /security/tokens/:id — instant remote revoke</li>
+            </ul>
+            <p className="font-mono text-xs text-[var(--ob-text-subtle)]">
+              MCP tools: get_security_manager, scan_key_activity, report_leaked_key,
+              restrict_key_scopes, revoke_key_remotely
+            </p>
           </Section>
 
           <Section icon={<KeyRound size={15} />} title="Safety">

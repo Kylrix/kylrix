@@ -6,6 +6,7 @@ import { db } from './db/client'
 import { apiKeys, tokenGrants, workspaceObjects } from './db/schema'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
+import { userHasTeamsAccess } from './billing/entitlements'
 import {
   AET_MAX_ENVELOPE_CHARS,
   toBearerCredential,
@@ -99,7 +100,7 @@ export function normalizeScopes(raw: unknown): PatScope[] {
   return [...seen]
 }
 
-function scopesToPermissions(scopes: readonly PatScope[]): Record<string, string[]> {
+export function scopesToPermissions(scopes: readonly PatScope[]): Record<string, string[]> {
   const permissions: Record<string, string[]> = {}
   for (const scope of scopes) {
     const [resource, ...rest] = scope.split(':')
@@ -269,6 +270,8 @@ export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean 
   'workspaces:write': { label: 'Write workspaces' },
   'collaborators:read': { label: 'Read collaborators and invites' },
   'collaborators:write': { label: 'Invite and remove collaborators', danger: true },
+  'security:read': { label: 'Read Security Manager status and incidents' },
+  'security:write': { label: 'Restrict, report, or remotely revoke keys', danger: true },
   'chats:read': { label: 'Read chats' },
   'chats:write': { label: 'Write chats', danger: true },
   'agents:read': { label: 'Read agent sessions' },
@@ -397,11 +400,21 @@ export async function getOwnedToken(userId: string, tokenId: string): Promise<To
   return toView(row, grant)
 }
 
+export async function getTokenViewById(tokenId: string): Promise<TokenView | null> {
+  await ensureTokenSchema()
+  const rows = await db.select().from(apiKeys).where(eq(apiKeys.id, tokenId)).limit(1)
+  const row = rows.at(0)
+  if (!row) return null
+  const grant = await getTokenGrantByTokenId(row.id)
+  return toView(row, grant)
+}
+
 const TOKEN_REFRESH_HINT = 'New scopes apply on the next request with this same token (no re-mint).'
 
-function tokenError(message: string, status: number) {
-  const err = new Error(message) as Error & { status: number }
+function tokenError(message: string, status: number, code?: string) {
+  const err = new Error(message) as Error & { status: number; code?: string }
   err.status = status
+  if (code) err.code = code
   return err
 }
 
@@ -504,6 +517,13 @@ export async function mintScopedTokenForUser(
   const category: PatCategory = isPatCategory(input.keyCategory) ? input.keyCategory : 'user_pat'
   if (category === 'collaborator_token' && !grantBinding) {
     throw tokenError('A collaborator token needs an object grant', 400)
+  }
+  if (category === 'collaborator_token' && !(await userHasTeamsAccess(userId))) {
+    throw tokenError(
+      'Granular collaborator keys are available on the Teams and Organization plans',
+      402,
+      'teams_plan_required',
+    )
   }
   if (category !== 'collaborator_token' && grantBinding) {
     throw tokenError('Only collaborator tokens can carry an object grant', 400)
@@ -764,6 +784,7 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
   const category = asPatCategory(meta.category)
   let grant: TokenGrantView | null = null
   if (category === 'collaborator_token') {
+    if (!(await userHasTeamsAccess(row.referenceId ?? ''))) return null
     grant = await getTokenGrantByTokenId(row.id)
     if (!isGrantActive(grant)) return null
   }

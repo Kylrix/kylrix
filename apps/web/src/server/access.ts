@@ -24,6 +24,7 @@ import {
   revokeTokenForUser,
 } from './pats'
 import type { BearerAuth, CreatedToken, PatScope, TokenView } from './pats'
+import { userHasTeamsAccess } from './billing/entitlements'
 
 export class AccessError extends Error {
   status: number
@@ -380,6 +381,13 @@ export async function apiCreateCollaboratorToken(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<CreatedToken> {
+  if (!(await userHasTeamsAccess(userId))) {
+    throw new AccessError(
+      402,
+      'Granular collaborator keys are available on the Teams and Organization plans',
+      'teams_plan_required',
+    )
+  }
   const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
   if (!resourceType || !resourceId) {
@@ -413,6 +421,124 @@ export async function apiCreateCollaboratorToken(
     },
     { resourceType, resourceId: resource.canonicalId ?? resourceId, permission },
   )
+}
+
+export type CollaboratorObjectOption = {
+  resourceType: string
+  resourceId: string
+  title: string
+  subtitle: string
+}
+
+export async function apiListCollaboratorObjects(
+  userId: string,
+): Promise<CollaboratorObjectOption[]> {
+  const safe = async <T>(run: () => Promise<T[]>): Promise<T[]> => run().catch(() => [])
+  const [ideaRows, goalRows, eventRows, formRows, flowRows, vaultRows, totpRows, workspaceRows, sessionRows] =
+    await Promise.all([
+      safe(() =>
+        db
+          .select({ id: ideas.id, title: ideas.title, updatedAt: ideas.updatedAt })
+          .from(ideas)
+          .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: goals.id, title: goals.title, status: goals.status })
+          .from(goals)
+          .where(and(eq(goals.userId, userId), eq(goals.isTrashed, false)))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: events.id, title: events.title, startTime: events.startTime })
+          .from(events)
+          .where(eq(events.creatorId, userId))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: forms.id, title: forms.title, status: forms.status })
+          .from(forms)
+          .where(eq(forms.userId, userId))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: workflows.workflowId, title: workflows.name })
+          .from(workflows)
+          .where(eq(workflows.ownerId, userId))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: vaultItems.id, title: vaultItems.title, type: vaultItems.type })
+          .from(vaultItems)
+          .where(eq(vaultItems.userId, userId))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: totpSecrets.id, title: totpSecrets.account })
+          .from(totpSecrets)
+          .where(eq(totpSecrets.userId, userId))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({ id: workspaces.id, title: workspaces.name })
+          .from(workspaces)
+          .where(or(eq(workspaces.ownerId, userId), eq(workspaces.creatorId, userId)))
+          .limit(60),
+      ),
+      safe(() =>
+        db
+          .select({
+            id: agenticSessions.id,
+            title: agenticSessions.sessionTitle,
+            harness: agenticSessions.harness,
+          })
+          .from(agenticSessions)
+          .where(eq(agenticSessions.userId, userId))
+          .limit(60),
+      ),
+    ])
+
+  const options: CollaboratorObjectOption[] = []
+  for (const row of ideaRows) {
+    options.push({ resourceType: 'note', resourceId: row.id, title: row.title || 'Untitled idea', subtitle: 'Idea / note' })
+  }
+  for (const row of goalRows) {
+    options.push({ resourceType: 'goal', resourceId: row.id, title: row.title || 'Untitled goal', subtitle: `Goal · ${row.status || 'todo'}` })
+  }
+  for (const row of eventRows) {
+    options.push({ resourceType: 'event', resourceId: row.id, title: row.title || 'Untitled event', subtitle: `Event · ${row.startTime || ''}` })
+  }
+  for (const row of formRows) {
+    options.push({ resourceType: 'form', resourceId: row.id, title: row.title || 'Untitled form', subtitle: `Form · ${row.status || 'draft'}` })
+  }
+  for (const row of flowRows) {
+    options.push({ resourceType: 'flow', resourceId: row.id, title: row.title || 'Untitled flow', subtitle: 'Flow' })
+  }
+  for (const row of vaultRows) {
+    options.push({ resourceType: 'vault', resourceId: row.id, title: row.title || 'Untitled vault item', subtitle: `Vault · ${row.type || 'item'}` })
+  }
+  for (const row of totpRows) {
+    options.push({ resourceType: 'totp', resourceId: row.id, title: row.title || 'Authenticator code', subtitle: 'Auth code' })
+  }
+  for (const row of workspaceRows) {
+    options.push({ resourceType: 'workspace', resourceId: row.id, title: row.title || 'Untitled workspace', subtitle: 'Workspace' })
+  }
+  for (const row of sessionRows) {
+    options.push({
+      resourceType: 'agent_session',
+      resourceId: row.id,
+      title: row.title || 'Untitled session',
+      subtitle: `Agent session · ${row.harness || 'kylrix'}`,
+    })
+  }
+  return options
 }
 
 export async function apiListCollaboratorTokens(
@@ -639,6 +765,14 @@ async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
 }
+
+export const listCollaboratorObjects = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<CollaboratorObjectOption[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    return apiListCollaboratorObjects(userId)
+  },
+)
 
 export const listCollaboratorTokens = createServerFn({ method: 'GET' }).handler(
   async (): Promise<TokenView[]> => {

@@ -56,7 +56,8 @@ function defaultPlans(): PricingPlan[] {
     {
       index: 3,
       name: 'Teams',
-      description: 'Flat $50/mo for the whole team — unlimited seats.',
+      description:
+        'Flat $50/mo for the whole team — granular collaborator keys, Security Manager, and unlimited seats.',
       priceUsd: 50,
       ledgerKey: 'TEAMS',
     },
