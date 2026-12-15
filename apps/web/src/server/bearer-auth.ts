@@ -1,6 +1,22 @@
 import { verifyOAuthAccessToken } from './oauth-verify'
 import { PAT_SCOPES, verifyBearer } from './pats'
 import type { BearerAuth, PatScope } from './pats'
+import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './scopes'
+
+function isMcpRequest(request: Request): boolean {
+  let pathname = ''
+  try {
+    pathname = new URL(request.url).pathname.replace(/\/+$/, '') || '/'
+  } catch {
+    return false
+  }
+  return (
+    pathname === '/mcp' ||
+    pathname === '/api/v1/mcp' ||
+    pathname === '/api/mcp' ||
+    pathname.startsWith('/api/v1/mcp/')
+  )
+}
 
 export async function authenticateBearerRequest(request: Request): Promise<BearerAuth | null> {
   const header = request.headers.get('authorization') ?? ''
@@ -11,12 +27,20 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   if (pat) return pat
   const oauth = await verifyOAuthAccessToken(key).catch(() => null)
   if (!oauth) return null
-  const scopes = oauth.scopes.filter((scope): scope is PatScope =>
-    (PAT_SCOPES as readonly string[]).includes(scope),
-  )
+  const tokenScopes = new Set(oauth.scopes)
+  const scopes = new Set<PatScope>()
+  for (const scope of PAT_SCOPES) {
+    if (tokenScopes.has(scope)) scopes.add(scope)
+  }
+  if (
+    isMcpRequest(request) &&
+    GEMINI_COMPATIBILITY_SCOPES.some((scope) => tokenScopes.has(scope))
+  ) {
+    for (const scope of MCP_COMPATIBILITY_PAT_SCOPES) scopes.add(scope)
+  }
   return {
     userId: oauth.userId,
-    scopes,
+    scopes: [...scopes],
     tokenId: `oauth:${oauth.clientId}`,
     kind: 'oauth',
   }

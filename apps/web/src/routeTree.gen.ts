@@ -71,6 +71,9 @@ import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as VaultIdRouteImport } from './routes/vault.$id'
 import { Route as VaultTotpRouteImport } from './routes/vault.totp'
 import { Route as WorkspaceIdRouteImport } from './routes/workspace.$id'
+import { Route as DotwellKnownOauthAuthorizationServerMcpRouteImport } from './routes/[.]well-known/oauth-authorization-server/mcp'
+import { Route as DotwellKnownOauthProtectedResourceMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource/mcp'
+import { Route as DotwellKnownOpenidConfigurationMcpRouteImport } from './routes/[.]well-known/openid-configuration/mcp'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
@@ -104,11 +107,17 @@ import { Route as TotpIdSplatRouteImport } from './routes/totp.$id.$'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
 import { Route as WorkspaceIdInviteCodeRouteImport } from './routes/workspace.$id.$inviteCode'
+import { Route as DotwellKnownOauthAuthorizationServerApiMcpRouteImport } from './routes/[.]well-known/oauth-authorization-server/api/mcp'
+import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource/api/mcp'
+import { Route as DotwellKnownOpenidConfigurationApiMcpRouteImport } from './routes/[.]well-known/openid-configuration/api/mcp'
 import { Route as ApiV1McpMessagesRouteImport } from './routes/api/v1/mcp/messages'
 import { Route as ApiV1OauthTokenRouteImport } from './routes/api/v1/oauth/token'
 import { Route as ApiV1OauthUserinfoRouteImport } from './routes/api/v1/oauth/userinfo'
 import { Route as ApiV1SearchSemanticRouteImport } from './routes/api/v1/search/semantic'
 import { Route as VaultTotpIdSplatRouteImport } from './routes/vault.totp.$id.$'
+import { Route as DotwellKnownOauthAuthorizationServerApiV1McpRouteImport } from './routes/[.]well-known/oauth-authorization-server/api/v1/mcp'
+import { Route as DotwellKnownOauthProtectedResourceApiV1McpRouteImport } from './routes/[.]well-known/oauth-protected-resource/api/v1/mcp'
+import { Route as DotwellKnownOpenidConfigurationApiV1McpRouteImport } from './routes/[.]well-known/openid-configuration/api/v1/mcp'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -424,6 +433,24 @@ const WorkspaceIdRoute = WorkspaceIdRouteImport.update({
   path: '/workspace/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOauthAuthorizationServerMcpRoute =
+  DotwellKnownOauthAuthorizationServerMcpRouteImport.update({
+    id: '/mcp',
+    path: '/mcp',
+    getParentRoute: () => DotwellKnownOauthAuthorizationServerRoute,
+  } as any)
+const DotwellKnownOauthProtectedResourceMcpRoute =
+  DotwellKnownOauthProtectedResourceMcpRouteImport.update({
+    id: '/mcp',
+    path: '/mcp',
+    getParentRoute: () => DotwellKnownOauthProtectedResourceRoute,
+  } as any)
+const DotwellKnownOpenidConfigurationMcpRoute =
+  DotwellKnownOpenidConfigurationMcpRouteImport.update({
+    id: '/mcp',
+    path: '/mcp',
+    getParentRoute: () => DotwellKnownOpenidConfigurationRoute,
+  } as any)
 const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
   id: '/agents/',
   path: '/agents/',
@@ -590,6 +617,24 @@ const WorkspaceIdInviteCodeRoute = WorkspaceIdInviteCodeRouteImport.update({
   path: '/$inviteCode',
   getParentRoute: () => WorkspaceIdRoute,
 } as any)
+const DotwellKnownOauthAuthorizationServerApiMcpRoute =
+  DotwellKnownOauthAuthorizationServerApiMcpRouteImport.update({
+    id: '/api/mcp',
+    path: '/api/mcp',
+    getParentRoute: () => DotwellKnownOauthAuthorizationServerRoute,
+  } as any)
+const DotwellKnownOauthProtectedResourceApiMcpRoute =
+  DotwellKnownOauthProtectedResourceApiMcpRouteImport.update({
+    id: '/api/mcp',
+    path: '/api/mcp',
+    getParentRoute: () => DotwellKnownOauthProtectedResourceRoute,
+  } as any)
+const DotwellKnownOpenidConfigurationApiMcpRoute =
+  DotwellKnownOpenidConfigurationApiMcpRouteImport.update({
+    id: '/api/mcp',
+    path: '/api/mcp',
+    getParentRoute: () => DotwellKnownOpenidConfigurationRoute,
+  } as any)
 const ApiV1McpMessagesRoute = ApiV1McpMessagesRouteImport.update({
   id: '/messages',
   path: '/messages',
@@ -615,6 +660,24 @@ const VaultTotpIdSplatRoute = VaultTotpIdSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => VaultTotpIdRoute,
 } as any)
+const DotwellKnownOauthAuthorizationServerApiV1McpRoute =
+  DotwellKnownOauthAuthorizationServerApiV1McpRouteImport.update({
+    id: '/api/v1/mcp',
+    path: '/api/v1/mcp',
+    getParentRoute: () => DotwellKnownOauthAuthorizationServerRoute,
+  } as any)
+const DotwellKnownOauthProtectedResourceApiV1McpRoute =
+  DotwellKnownOauthProtectedResourceApiV1McpRouteImport.update({
+    id: '/api/v1/mcp',
+    path: '/api/v1/mcp',
+    getParentRoute: () => DotwellKnownOauthProtectedResourceRoute,
+  } as any)
+const DotwellKnownOpenidConfigurationApiV1McpRoute =
+  DotwellKnownOpenidConfigurationApiV1McpRouteImport.update({
+    id: '/api/v1/mcp',
+    path: '/api/v1/mcp',
+    getParentRoute: () => DotwellKnownOpenidConfigurationRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -634,9 +697,9 @@ export interface FileRoutesByFullPath {
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
-  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
-  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
-  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRouteWithChildren
   '/codes': typeof AppCodesRoute
   '/events': typeof AppEventsRouteWithChildren
   '/flows': typeof AppFlowsRouteWithChildren
@@ -678,6 +741,9 @@ export interface FileRoutesByFullPath {
   '/vault/$id': typeof VaultIdRouteWithChildren
   '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
+  '/.well-known/oauth-authorization-server/mcp': typeof DotwellKnownOauthAuthorizationServerMcpRoute
+  '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
+  '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
@@ -711,11 +777,17 @@ export interface FileRoutesByFullPath {
   '/ideas/': typeof AppIdeasIndexRoute
   '/vault/': typeof AppVaultIndexRoute
   '/workspaces/': typeof AppWorkspacesIndexRoute
+  '/.well-known/oauth-authorization-server/api/mcp': typeof DotwellKnownOauthAuthorizationServerApiMcpRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
+  '/.well-known/openid-configuration/api/mcp': typeof DotwellKnownOpenidConfigurationApiMcpRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
   '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
+  '/.well-known/oauth-authorization-server/api/v1/mcp': typeof DotwellKnownOauthAuthorizationServerApiV1McpRoute
+  '/.well-known/oauth-protected-resource/api/v1/mcp': typeof DotwellKnownOauthProtectedResourceApiV1McpRoute
+  '/.well-known/openid-configuration/api/v1/mcp': typeof DotwellKnownOpenidConfigurationApiV1McpRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -735,9 +807,9 @@ export interface FileRoutesByTo {
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
-  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
-  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
-  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRouteWithChildren
   '/codes': typeof AppCodesRoute
   '/flows': typeof AppFlowsRouteWithChildren
   '/search': typeof AppSearchRoute
@@ -775,6 +847,9 @@ export interface FileRoutesByTo {
   '/vault/$id': typeof VaultIdRouteWithChildren
   '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
+  '/.well-known/oauth-authorization-server/mcp': typeof DotwellKnownOauthAuthorizationServerMcpRoute
+  '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
+  '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
@@ -808,11 +883,17 @@ export interface FileRoutesByTo {
   '/ideas': typeof AppIdeasIndexRoute
   '/vault': typeof AppVaultIndexRoute
   '/workspaces': typeof AppWorkspacesIndexRoute
+  '/.well-known/oauth-authorization-server/api/mcp': typeof DotwellKnownOauthAuthorizationServerApiMcpRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
+  '/.well-known/openid-configuration/api/mcp': typeof DotwellKnownOpenidConfigurationApiMcpRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
   '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
+  '/.well-known/oauth-authorization-server/api/v1/mcp': typeof DotwellKnownOauthAuthorizationServerApiV1McpRoute
+  '/.well-known/oauth-protected-resource/api/v1/mcp': typeof DotwellKnownOauthProtectedResourceApiV1McpRoute
+  '/.well-known/openid-configuration/api/v1/mcp': typeof DotwellKnownOpenidConfigurationApiV1McpRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -834,9 +915,9 @@ export interface FileRoutesById {
   '/.well-known/agent.json': typeof DotwellKnownAgentDotjsonRoute
   '/.well-known/ai-plugin.json': typeof DotwellKnownAiPluginDotjsonRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
-  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
-  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
-  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
+  '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRouteWithChildren
   '/_app/codes': typeof AppCodesRoute
   '/_app/events': typeof AppEventsRouteWithChildren
   '/_app/flows': typeof AppFlowsRouteWithChildren
@@ -878,6 +959,9 @@ export interface FileRoutesById {
   '/vault/$id': typeof VaultIdRouteWithChildren
   '/vault/totp': typeof VaultTotpRouteWithChildren
   '/workspace/$id': typeof WorkspaceIdRouteWithChildren
+  '/.well-known/oauth-authorization-server/mcp': typeof DotwellKnownOauthAuthorizationServerMcpRoute
+  '/.well-known/oauth-protected-resource/mcp': typeof DotwellKnownOauthProtectedResourceMcpRoute
+  '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/app/$id': typeof AppAppIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
@@ -911,11 +995,17 @@ export interface FileRoutesById {
   '/_app/ideas/': typeof AppIdeasIndexRoute
   '/_app/vault/': typeof AppVaultIndexRoute
   '/_app/workspaces/': typeof AppWorkspacesIndexRoute
+  '/.well-known/oauth-authorization-server/api/mcp': typeof DotwellKnownOauthAuthorizationServerApiMcpRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
+  '/.well-known/openid-configuration/api/mcp': typeof DotwellKnownOpenidConfigurationApiMcpRoute
   '/api/v1/mcp/messages': typeof ApiV1McpMessagesRoute
   '/api/v1/oauth/token': typeof ApiV1OauthTokenRoute
   '/api/v1/oauth/userinfo': typeof ApiV1OauthUserinfoRoute
   '/api/v1/search/semantic': typeof ApiV1SearchSemanticRoute
   '/vault/totp/$id/$': typeof VaultTotpIdSplatRoute
+  '/.well-known/oauth-authorization-server/api/v1/mcp': typeof DotwellKnownOauthAuthorizationServerApiV1McpRoute
+  '/.well-known/oauth-protected-resource/api/v1/mcp': typeof DotwellKnownOauthProtectedResourceApiV1McpRoute
+  '/.well-known/openid-configuration/api/v1/mcp': typeof DotwellKnownOpenidConfigurationApiV1McpRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -981,6 +1071,9 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/vault/totp'
     | '/workspace/$id'
+    | '/.well-known/oauth-authorization-server/mcp'
+    | '/.well-known/oauth-protected-resource/mcp'
+    | '/.well-known/openid-configuration/mcp'
     | '/agents/$id'
     | '/app/$id'
     | '/flows/$id'
@@ -1014,11 +1107,17 @@ export interface FileRouteTypes {
     | '/ideas/'
     | '/vault/'
     | '/workspaces/'
+    | '/.well-known/oauth-authorization-server/api/mcp'
+    | '/.well-known/oauth-protected-resource/api/mcp'
+    | '/.well-known/openid-configuration/api/mcp'
     | '/api/v1/mcp/messages'
     | '/api/v1/oauth/token'
     | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
+    | '/.well-known/oauth-authorization-server/api/v1/mcp'
+    | '/.well-known/oauth-protected-resource/api/v1/mcp'
+    | '/.well-known/openid-configuration/api/v1/mcp'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1078,6 +1177,9 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/vault/totp'
     | '/workspace/$id'
+    | '/.well-known/oauth-authorization-server/mcp'
+    | '/.well-known/oauth-protected-resource/mcp'
+    | '/.well-known/openid-configuration/mcp'
     | '/agents/$id'
     | '/app/$id'
     | '/flows/$id'
@@ -1111,11 +1213,17 @@ export interface FileRouteTypes {
     | '/ideas'
     | '/vault'
     | '/workspaces'
+    | '/.well-known/oauth-authorization-server/api/mcp'
+    | '/.well-known/oauth-protected-resource/api/mcp'
+    | '/.well-known/openid-configuration/api/mcp'
     | '/api/v1/mcp/messages'
     | '/api/v1/oauth/token'
     | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
+    | '/.well-known/oauth-authorization-server/api/v1/mcp'
+    | '/.well-known/oauth-protected-resource/api/v1/mcp'
+    | '/.well-known/openid-configuration/api/v1/mcp'
   id:
     | '__root__'
     | '/'
@@ -1180,6 +1288,9 @@ export interface FileRouteTypes {
     | '/vault/$id'
     | '/vault/totp'
     | '/workspace/$id'
+    | '/.well-known/oauth-authorization-server/mcp'
+    | '/.well-known/oauth-protected-resource/mcp'
+    | '/.well-known/openid-configuration/mcp'
     | '/_app/agents/$id'
     | '/_app/app/$id'
     | '/_app/flows/$id'
@@ -1213,11 +1324,17 @@ export interface FileRouteTypes {
     | '/_app/ideas/'
     | '/_app/vault/'
     | '/_app/workspaces/'
+    | '/.well-known/oauth-authorization-server/api/mcp'
+    | '/.well-known/oauth-protected-resource/api/mcp'
+    | '/.well-known/openid-configuration/api/mcp'
     | '/api/v1/mcp/messages'
     | '/api/v1/oauth/token'
     | '/api/v1/oauth/userinfo'
     | '/api/v1/search/semantic'
     | '/vault/totp/$id/$'
+    | '/.well-known/oauth-authorization-server/api/v1/mcp'
+    | '/.well-known/oauth-protected-resource/api/v1/mcp'
+    | '/.well-known/openid-configuration/api/v1/mcp'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1239,9 +1356,9 @@ export interface RootRouteChildren {
   DotwellKnownAgentDotjsonRoute: typeof DotwellKnownAgentDotjsonRoute
   DotwellKnownAiPluginDotjsonRoute: typeof DotwellKnownAiPluginDotjsonRoute
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
-  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
-  DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
-  DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
+  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
+  DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
+  DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRouteWithChildren
   ApiDiscordRoute: typeof ApiDiscordRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
@@ -1721,6 +1838,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/oauth-authorization-server/mcp': {
+      id: '/.well-known/oauth-authorization-server/mcp'
+      path: '/mcp'
+      fullPath: '/.well-known/oauth-authorization-server/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerMcpRouteImport
+      parentRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+    }
+    '/.well-known/oauth-protected-resource/mcp': {
+      id: '/.well-known/oauth-protected-resource/mcp'
+      path: '/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceMcpRouteImport
+      parentRoute: typeof DotwellKnownOauthProtectedResourceRoute
+    }
+    '/.well-known/openid-configuration/mcp': {
+      id: '/.well-known/openid-configuration/mcp'
+      path: '/mcp'
+      fullPath: '/.well-known/openid-configuration/mcp'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationMcpRouteImport
+      parentRoute: typeof DotwellKnownOpenidConfigurationRoute
+    }
     '/_app/agents/': {
       id: '/_app/agents/'
       path: '/agents'
@@ -1952,6 +2090,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceIdInviteCodeRouteImport
       parentRoute: typeof WorkspaceIdRoute
     }
+    '/.well-known/oauth-authorization-server/api/mcp': {
+      id: '/.well-known/oauth-authorization-server/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/.well-known/oauth-authorization-server/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerApiMcpRouteImport
+      parentRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+    }
+    '/.well-known/oauth-protected-resource/api/mcp': {
+      id: '/.well-known/oauth-protected-resource/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRouteImport
+      parentRoute: typeof DotwellKnownOauthProtectedResourceRoute
+    }
+    '/.well-known/openid-configuration/api/mcp': {
+      id: '/.well-known/openid-configuration/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/.well-known/openid-configuration/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationApiMcpRouteImport
+      parentRoute: typeof DotwellKnownOpenidConfigurationRoute
+    }
     '/api/v1/mcp/messages': {
       id: '/api/v1/mcp/messages'
       path: '/messages'
@@ -1986,6 +2145,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/vault/totp/$id/$'
       preLoaderRoute: typeof VaultTotpIdSplatRouteImport
       parentRoute: typeof VaultTotpIdRoute
+    }
+    '/.well-known/oauth-authorization-server/api/v1/mcp': {
+      id: '/.well-known/oauth-authorization-server/api/v1/mcp'
+      path: '/api/v1/mcp'
+      fullPath: '/.well-known/oauth-authorization-server/api/v1/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerApiV1McpRouteImport
+      parentRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+    }
+    '/.well-known/oauth-protected-resource/api/v1/mcp': {
+      id: '/.well-known/oauth-protected-resource/api/v1/mcp'
+      path: '/api/v1/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/api/v1/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceApiV1McpRouteImport
+      parentRoute: typeof DotwellKnownOauthProtectedResourceRoute
+    }
+    '/.well-known/openid-configuration/api/v1/mcp': {
+      id: '/.well-known/openid-configuration/api/v1/mcp'
+      path: '/api/v1/mcp'
+      fullPath: '/.well-known/openid-configuration/api/v1/mcp'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationApiV1McpRouteImport
+      parentRoute: typeof DotwellKnownOpenidConfigurationRoute
     }
   }
 }
@@ -2142,6 +2322,69 @@ const PairRouteChildren: PairRouteChildren = {
 
 const PairRouteWithChildren = PairRoute._addFileChildren(PairRouteChildren)
 
+interface DotwellKnownOauthAuthorizationServerRouteChildren {
+  DotwellKnownOauthAuthorizationServerMcpRoute: typeof DotwellKnownOauthAuthorizationServerMcpRoute
+  DotwellKnownOauthAuthorizationServerApiMcpRoute: typeof DotwellKnownOauthAuthorizationServerApiMcpRoute
+  DotwellKnownOauthAuthorizationServerApiV1McpRoute: typeof DotwellKnownOauthAuthorizationServerApiV1McpRoute
+}
+
+const DotwellKnownOauthAuthorizationServerRouteChildren: DotwellKnownOauthAuthorizationServerRouteChildren =
+  {
+    DotwellKnownOauthAuthorizationServerMcpRoute:
+      DotwellKnownOauthAuthorizationServerMcpRoute,
+    DotwellKnownOauthAuthorizationServerApiMcpRoute:
+      DotwellKnownOauthAuthorizationServerApiMcpRoute,
+    DotwellKnownOauthAuthorizationServerApiV1McpRoute:
+      DotwellKnownOauthAuthorizationServerApiV1McpRoute,
+  }
+
+const DotwellKnownOauthAuthorizationServerRouteWithChildren =
+  DotwellKnownOauthAuthorizationServerRoute._addFileChildren(
+    DotwellKnownOauthAuthorizationServerRouteChildren,
+  )
+
+interface DotwellKnownOauthProtectedResourceRouteChildren {
+  DotwellKnownOauthProtectedResourceMcpRoute: typeof DotwellKnownOauthProtectedResourceMcpRoute
+  DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
+  DotwellKnownOauthProtectedResourceApiV1McpRoute: typeof DotwellKnownOauthProtectedResourceApiV1McpRoute
+}
+
+const DotwellKnownOauthProtectedResourceRouteChildren: DotwellKnownOauthProtectedResourceRouteChildren =
+  {
+    DotwellKnownOauthProtectedResourceMcpRoute:
+      DotwellKnownOauthProtectedResourceMcpRoute,
+    DotwellKnownOauthProtectedResourceApiMcpRoute:
+      DotwellKnownOauthProtectedResourceApiMcpRoute,
+    DotwellKnownOauthProtectedResourceApiV1McpRoute:
+      DotwellKnownOauthProtectedResourceApiV1McpRoute,
+  }
+
+const DotwellKnownOauthProtectedResourceRouteWithChildren =
+  DotwellKnownOauthProtectedResourceRoute._addFileChildren(
+    DotwellKnownOauthProtectedResourceRouteChildren,
+  )
+
+interface DotwellKnownOpenidConfigurationRouteChildren {
+  DotwellKnownOpenidConfigurationMcpRoute: typeof DotwellKnownOpenidConfigurationMcpRoute
+  DotwellKnownOpenidConfigurationApiMcpRoute: typeof DotwellKnownOpenidConfigurationApiMcpRoute
+  DotwellKnownOpenidConfigurationApiV1McpRoute: typeof DotwellKnownOpenidConfigurationApiV1McpRoute
+}
+
+const DotwellKnownOpenidConfigurationRouteChildren: DotwellKnownOpenidConfigurationRouteChildren =
+  {
+    DotwellKnownOpenidConfigurationMcpRoute:
+      DotwellKnownOpenidConfigurationMcpRoute,
+    DotwellKnownOpenidConfigurationApiMcpRoute:
+      DotwellKnownOpenidConfigurationApiMcpRoute,
+    DotwellKnownOpenidConfigurationApiV1McpRoute:
+      DotwellKnownOpenidConfigurationApiV1McpRoute,
+  }
+
+const DotwellKnownOpenidConfigurationRouteWithChildren =
+  DotwellKnownOpenidConfigurationRoute._addFileChildren(
+    DotwellKnownOpenidConfigurationRouteChildren,
+  )
+
 interface ApiDiscordRouteChildren {
   ApiDiscordInteractionsRoute: typeof ApiDiscordInteractionsRoute
 }
@@ -2255,10 +2498,11 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownAiPluginDotjsonRoute: DotwellKnownAiPluginDotjsonRoute,
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
   DotwellKnownOauthAuthorizationServerRoute:
-    DotwellKnownOauthAuthorizationServerRoute,
+    DotwellKnownOauthAuthorizationServerRouteWithChildren,
   DotwellKnownOauthProtectedResourceRoute:
-    DotwellKnownOauthProtectedResourceRoute,
-  DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
+    DotwellKnownOauthProtectedResourceRouteWithChildren,
+  DotwellKnownOpenidConfigurationRoute:
+    DotwellKnownOpenidConfigurationRouteWithChildren,
   ApiDiscordRoute: ApiDiscordRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,

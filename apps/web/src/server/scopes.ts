@@ -39,3 +39,19 @@ export const PAT_SCOPES = [
 ] as const
 
 export type PatScope = (typeof PAT_SCOPES)[number]
+
+// Scopes requested by Google Gemini connected apps. Gemini rejects servers
+// that do not accept these in dynamic client registration / authorize.
+export const GEMINI_COMPATIBILITY_SCOPES = [
+  'ACCESS_VIEW_MANAGE_MCP_CONTENT',
+  'SHARE_THROUGH_MCP_CONVERSATION_INFO',
+  'TRIGGER_TOOLS_AND_FUNCTION',
+] as const
+
+export type GeminiCompatibilityScope = (typeof GEMINI_COMPATIBILITY_SCOPES)[number]
+
+// OAuth tokens carrying Gemini compatibility scopes are granted the full MCP
+// tool surface (everything except Kylrix personal-token management).
+export const MCP_COMPATIBILITY_PAT_SCOPES: PatScope[] = PAT_SCOPES.filter(
+  (scope) => !scope.startsWith('pats:'),
+)

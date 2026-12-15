@@ -7,7 +7,10 @@ import { bearer, emailOTP, genericOAuth, jwt, username } from 'better-auth/plugi
 import { agentid } from '@agentmail/agentid-better-auth'
 import { eq } from 'drizzle-orm'
 import { db, schema } from './db/client'
-import { PAT_SCOPES } from './scopes'
+import {
+  GEMINI_COMPATIBILITY_SCOPES,
+  PAT_SCOPES,
+} from './scopes'
 import {
   ACCOUNT_PASSWORD_MIN_LENGTH,
   isAuthPasswordlessModeEnabled,
@@ -37,7 +40,10 @@ export const KYLRIX_OAUTH_SCOPES = [
   'offline_access',
   'phone',
   ...PAT_SCOPES,
+  ...GEMINI_COMPATIBILITY_SCOPES,
 ] as const
+
+const MCP_RESOURCE_PATHS = ['/mcp', '/api/v1/mcp', '/api/mcp'] as const
 
 type OtpDeliveryChannel = 'telegram' | 'email' | 'auto'
 
@@ -137,6 +143,28 @@ function createAuth() {
       'http://127.0.0.1:3005',
       process.env.NEXT_PUBLIC_APP_URI || '',
     ].filter(Boolean)),
+  )
+  const oauthResourceOrigins = Array.from(
+    new Set(
+      [
+        baseURL,
+        'https://kylrix.space',
+        'https://www.kylrix.space',
+        ...(!isProduction ? ['http://localhost:3005', 'http://127.0.0.1:3005'] : []),
+        process.env.NEXT_PUBLIC_APP_URI || '',
+      ]
+        .map((origin) => {
+          try {
+            return new URL(origin).origin
+          } catch {
+            return ''
+          }
+        })
+        .filter(Boolean),
+    ),
+  )
+  const mcpResourceIdentifiers = oauthResourceOrigins.flatMap((origin) =>
+    MCP_RESOURCE_PATHS.map((path) => `${origin}${path}`),
   )
   let passkeyRpID = 'localhost'
   try {
@@ -359,13 +387,20 @@ function createAuth() {
         },
       }),
       oauthProvider({
-        loginPage: '/app',
+        loginPage: '/login',
         consentPage: '/oauth/consent',
         scopes: [...KYLRIX_OAUTH_SCOPES],
+        resources: mcpResourceIdentifiers,
+        resourceSeedMode: 'merge',
+        resourceSeedScope: 'process',
+        enforcePerClientResources: false,
+        clientRegistrationDefaultResources: mcpResourceIdentifiers,
+        clientRegistrationAllowedResources: mcpResourceIdentifiers,
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationRequirePKCE: true,
         clientRegistrationDefaultApplicationType: 'infer',
+        refreshTokenReuseInterval: 30,
       }),
     ],
   })

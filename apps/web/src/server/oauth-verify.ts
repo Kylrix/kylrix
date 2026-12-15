@@ -52,21 +52,36 @@ export async function verifyOAuthAccessToken(token: string): Promise<VerifiedOAu
   }
 
   try {
-    const issuer =
-      process.env.BETTER_AUTH_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.KYLRIX_AUTH_BASE_URL ||
-      'http://localhost:3005'
+    const configuredIssuer =
+      process.env.NODE_ENV === 'production'
+        ? process.env.BETTER_AUTH_URL ||
+          process.env.NEXT_PUBLIC_APP_URL ||
+          'https://www.kylrix.space'
+        : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
+    const issuers = Array.from(
+      new Set([configuredIssuer, configuredIssuer.replace(/\/+$/, '')].filter(Boolean)),
+    )
     const rows = await db.select().from(jwks).limit(10)
     for (const keyRow of rows) {
       if (!keyRow.publicKey) continue
       try {
         const parsedKey = JSON.parse(keyRow.publicKey)
-        const alg = typeof parsedKey.alg === 'string' ? parsedKey.alg : 'EdDSA'
+        const alg =
+          typeof keyRow.alg === 'string' && keyRow.alg
+            ? keyRow.alg
+            : typeof parsedKey.alg === 'string' && parsedKey.alg
+              ? parsedKey.alg
+              : parsedKey.crv === 'P-256'
+                ? 'ES256'
+                : parsedKey.crv === 'P-384'
+                  ? 'ES384'
+                  : parsedKey.crv === 'P-521'
+                    ? 'ES512'
+                    : 'EdDSA'
         const key = await importJWK(parsedKey, alg)
         const { payload } = await jwtVerify(token, key, {
           algorithms: [alg],
-          issuer,
+          issuer: issuers,
         })
         const sub = typeof payload.sub === 'string' ? payload.sub : ''
         if (!sub) continue

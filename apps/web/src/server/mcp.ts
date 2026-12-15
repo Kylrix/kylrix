@@ -1759,8 +1759,10 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
   const headers = {
     'content-type': 'application/json',
     'access-control-allow-origin': '*',
-    'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'POST, GET, OPTIONS',
+    'access-control-allow-headers':
+      'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id',
+    'access-control-allow-methods': 'POST, GET, HEAD, OPTIONS',
+    'access-control-expose-headers': 'www-authenticate, retry-after, mcp-protocol-version',
   }
 
   if (request.method === 'OPTIONS') {
@@ -1792,10 +1794,19 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
   }
 
   if (method === 'initialize') {
+    const requestedVersion =
+      payload.params && typeof payload.params.protocolVersion === 'string'
+        ? payload.params.protocolVersion
+        : ''
+    const supportedVersions = ['2025-06-18', '2025-03-26', '2024-11-05']
     const result = {
-      protocolVersion: '2025-06-18',
+      protocolVersion: supportedVersions.includes(requestedVersion)
+        ? requestedVersion
+        : '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
+      instructions:
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items.',
     }
     return new Response(JSON.stringify(rpcResult(id, result)), { headers })
   }

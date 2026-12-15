@@ -39,6 +39,7 @@ export function LoginDrawer() {
 
   const handleSuccess = () => {
     close()
+    if (new URLSearchParams(window.location.search).has('sig')) return
     if (PUBLIC_PATHS.has(location.pathname)) {
       window.location.assign('/app')
       return

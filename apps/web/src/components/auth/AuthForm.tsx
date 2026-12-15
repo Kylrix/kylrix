@@ -19,7 +19,7 @@ const LAST_USED_KEY = 'kylrix:auth:last-used'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type PasskeySignInResult = {
-  data?: { session?: unknown; user?: unknown } | null
+  data?: { session?: unknown; user?: unknown; redirect?: boolean; url?: string } | null
   error?: { message?: string; code?: string; name?: string } | null
 }
 
@@ -43,6 +43,37 @@ function isPasskeyCancellation(error: unknown): boolean {
   }
   const text = authErrorText(error).toLowerCase()
   return /cancel|not allowed|notallowed|dismiss|abort|not completed/.test(text)
+}
+
+function hasSignedOAuthQuery(): boolean {
+  if (typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).has('sig')
+}
+
+async function continueOAuthLogin(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const response = await fetch('/api/auth/oauth2/continue', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        postLogin: true,
+        oauth_query: window.location.search,
+      }),
+    })
+    const data = (await response.json().catch(() => null)) as
+      | { url?: string; redirect_uri?: string; redirectUrl?: string }
+      | null
+    const url = data?.url || data?.redirect_uri || data?.redirectUrl
+    if (response.ok && url) {
+      window.location.assign(url)
+      return true
+    }
+  } catch {
+    // Navigation may already be in progress from the auth response hook.
+  }
+  return false
 }
 
 const GOOGLE_ICON = (
@@ -197,6 +228,10 @@ export function AuthForm({
   }, [])
 
   const finish = useCallback(async () => {
+    if (hasSignedOAuthQuery()) {
+      await continueOAuthLogin()
+      return
+    }
     await router.invalidate()
     onSuccess?.()
   }, [router, onSuccess])
@@ -243,7 +278,7 @@ export function AuthForm({
           )
           return
         }
-        if (!result.data?.session && !result.data?.user) {
+        if (!result.data?.session && !result.data?.user && !result.data?.redirect && !result.data?.url) {
           setError('Passkey sign-in did not complete. Try again or sign in with your email.')
           return
         }

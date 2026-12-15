@@ -23,7 +23,16 @@ export const Route = createFileRoute('/oauth/consent')({
   component: ConsentPage,
 })
 
-const LOCKED_SCOPES = new Set(['openid', 'profile', 'email', 'offline_access', 'phone'])
+const LOCKED_SCOPES = new Set([
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+  'phone',
+  'ACCESS_VIEW_MANAGE_MCP_CONTENT',
+  'SHARE_THROUGH_MCP_CONVERSATION_INFO',
+  'TRIGGER_TOOLS_AND_FUNCTION',
+])
 
 const SCOPE_LABELS: Record<string, string> = {
   'notes:read': 'Read your ideas',
@@ -47,6 +56,14 @@ const SCOPE_LABELS: Record<string, string> = {
   'chats:write': 'Send chats',
   'agents:read': 'Read agent sessions',
   'agents:write': 'Write agent sessions',
+  'agents:harness': 'Run agent harness actions',
+  'agents:provision': 'Provision agent workspaces',
+  'moments:read': 'Read shared moments',
+  'moments:write': 'Create and change moments',
+  'objects:read': 'Read workspace objects',
+  'objects:write': 'Change workspace objects',
+  'trash:read': 'Read trashed items',
+  'trash:write': 'Restore or permanently delete trashed items',
   'tags:read': 'Read tags',
   'tags:write': 'Change tags',
   'pats:read': 'List access tokens',
@@ -54,6 +71,9 @@ const SCOPE_LABELS: Record<string, string> = {
   'tools:execute': 'Run tools on your behalf',
   'billing:read': 'Read your plan and billing',
   'billing:write': 'Create checkouts and change your plan',
+  ACCESS_VIEW_MANAGE_MCP_CONTENT: 'View and manage your workspace content',
+  SHARE_THROUGH_MCP_CONVERSATION_INFO: 'Share conversation context with enabled tools',
+  TRIGGER_TOOLS_AND_FUNCTION: 'Run Kylrix tools and actions on your behalf',
 }
 
 function scopeLabel(scope: string): string {
