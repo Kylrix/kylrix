@@ -34,6 +34,53 @@ function startDefineFix(): Plugin {
   }
 }
 
+// Server modules with plain helper exports leak into the client graph, which
+// pulls server-only passkey packages into the browser bundle. Importing
+// @better-auth/passkey evaluates @simplewebauthn/server -> @peculiar/x509 ->
+// tsyringe, which throws at module scope without reflect-metadata and aborts
+// hydration before click handlers attach.
+function serverOnlyClientStubs(): Plugin {
+  const stubPrefix = '\0kylrix-server-only-stub:'
+  const stubs: Record<string, string> = {
+    '@better-auth/passkey': `
+      const unavailable = () => {
+        throw new Error('Passkey server plugin is unavailable in the browser')
+      }
+      export const passkey = unavailable
+      export default { passkey: unavailable }
+    `,
+    '@simplewebauthn/server': `
+      const unavailable = () => {
+        throw new Error('WebAuthn server verification is unavailable in the browser')
+      }
+      export const generateAuthenticationOptions = unavailable
+      export const generateRegistrationOptions = unavailable
+      export const verifyAuthenticationResponse = unavailable
+      export const verifyRegistrationResponse = unavailable
+      export const supportedCOSEAlgorithmIdentifiers = []
+      export default {
+        generateAuthenticationOptions,
+        generateRegistrationOptions,
+        verifyAuthenticationResponse,
+        verifyRegistrationResponse,
+      }
+    `,
+  }
+  return {
+    name: 'kylrix:server-only-client-stubs',
+    enforce: 'pre',
+    resolveId(source) {
+      if (this.environment?.name !== 'client') return null
+      if (!(source in stubs)) return null
+      return `${stubPrefix}${source}`
+    },
+    load(id) {
+      if (!id.startsWith(stubPrefix)) return null
+      return stubs[id.slice(stubPrefix.length)] ?? null
+    },
+  }
+}
+
 // Dev runs on Node so `kylrix exec`-injected process.env is visible to server
 // functions. The Cloudflare adapter is applied for build/deploy, where secrets
 // come from Worker bindings instead of the process environment.
@@ -53,5 +100,6 @@ export default defineConfig(({ command }) => ({
     tanstackStart(),
     viteReact(),
     startDefineFix(),
+    serverOnlyClientStubs(),
   ],
 }))
