@@ -251,8 +251,8 @@ function mapStateRow(row: typeof tokenSecurityStates.$inferSelect): TokenSecurit
     restrictedAt: row.restrictedAt ?? null,
     revokedAt: row.revokedAt ?? null,
     scopesBeforeRestriction: parseStringArray(row.scopesBeforeRestriction) as PatScope[],
-    createdAt: row.createdAt ?? null,
-    updatedAt: row.updatedAt ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }
 }
 
@@ -471,7 +471,7 @@ const SAFE_READ_SCOPES = new Set<string>([
 function restrictedScopesForToken(token: TokenView): PatScope[] {
   if (token.category === 'collaborator_token' && token.grant) {
     const type = token.grant.resourceType === 'idea' ? 'note' : token.grant.resourceType === 'project' ? 'workspace' : token.grant.resourceType
-    const readScope = RESOURCE_SCOPES[type]
+    const readScope = (RESOURCE_SCOPES as Partial<Record<string, PatScope>>)[type]
     return readScope ? [readScope] : []
   }
   const safe = token.scopes.filter((scope) => SAFE_READ_SCOPES.has(scope))
@@ -564,12 +564,12 @@ function requestIp(request: Request): string | null {
 
 const SENSITIVE_PATH = /(?:^|\/)(?:export|pats|tokens|billing|checkout|security|unlock|keys)(?:\/|$)/i
 
-export async function recordTokenRequestSignal(auth: BearerAuth, request: Request): Promise<void> {
-  if (auth.kind !== 'pat' || !auth.tokenId || !auth.userId) return
+export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: Request): Promise<void> {
+  if (bearerAuth.kind !== 'pat' || !bearerAuth.tokenId || !bearerAuth.userId) return
   await ensureSecuritySchema()
   const now = new Date()
   const nowIso = now.toISOString()
-  const state = (await loadState(auth.tokenId)) ?? defaultState(auth.tokenId, auth.userId, nowIso)
+  const state = (await loadState(bearerAuth.tokenId)) ?? defaultState(bearerAuth.tokenId, bearerAuth.userId, nowIso)
   const path = (() => {
     try {
       return new URL(request.url).pathname
@@ -598,7 +598,7 @@ export async function recordTokenRequestSignal(auth: BearerAuth, request: Reques
   const recentRows = await db
     .select({ recentIps: tokenSecurityStates.recentIps })
     .from(tokenSecurityStates)
-    .where(eq(tokenSecurityStates.tokenId, auth.tokenId))
+    .where(eq(tokenSecurityStates.tokenId, bearerAuth.tokenId))
     .limit(1)
   const recent = parseRecentIps(recentRows.at(0)?.recentIps).filter(
     (entry) => now.getTime() - Date.parse(entry.at) <= 15 * 60_000,
@@ -629,11 +629,11 @@ export async function recordTokenRequestSignal(auth: BearerAuth, request: Reques
 
   const hasLeak = indicators.has('leak_suspected') || indicators.has('leak_reported')
   if (state.riskScore >= 70 && state.status !== 'restricted') {
-    const token = await getTokenViewById(auth.tokenId)
+    const token = await getTokenViewById(bearerAuth.tokenId)
     if (token) {
       await applyRestriction({
         token,
-        ownerId: auth.userId,
+        ownerId: bearerAuth.userId,
         state,
         reason: hasLeak
           ? 'Automatic leak response: token used from multiple networks'

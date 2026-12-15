@@ -8,12 +8,16 @@ export function LoginPanel({
   inline = false,
   onClose,
   onSuccess,
+  initialEmail,
+  isAddAccount = false,
 }: {
   inline?: boolean
   onClose?: () => void
   onSuccess?: () => void
+  initialEmail?: string
+  isAddAccount?: boolean
 }) {
-  const [step, setStep] = useState<AuthStep>('initial')
+  const [step, setStep] = useState<AuthStep>(initialEmail ? 'email' : 'initial')
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
@@ -30,7 +34,7 @@ export function LoginPanel({
             </button>
           )}
           <h3 className="m-0 truncate text-xl leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
-            Continue to Kylrix
+            {isAddAccount ? 'Add another account' : 'Continue to Kylrix'}
           </h3>
         </div>
         {!inline && (
@@ -46,7 +50,13 @@ export function LoginPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-[#161412] px-5 py-5">
-        <AuthForm step={step} onStepChange={setStep} onSuccess={onSuccess} />
+        <AuthForm
+          step={step}
+          onStepChange={setStep}
+          onSuccess={onSuccess}
+          initialEmail={initialEmail}
+          isAddAccount={isAddAccount}
+        />
       </div>
 
       <div className="shrink-0 border-t border-white/[0.06] bg-[#161412] px-5 py-3">

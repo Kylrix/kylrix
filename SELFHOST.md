@@ -62,7 +62,7 @@ Set the required variables in your environment:
 | `BETTER_AUTH_URL` | Yes in production | Public base URL, e.g. `https://app.example.com` |
 | `BLOCKBEE_API_KEY` | No | Enables crypto checkout |
 | `BLOCKBEE_WEBHOOK_SECRET` / public key configuration | No | Webhook verification |
-| `BACHS_SECRET_KEY` | No | Enables card checkout |
+| `BACHS_API` | No | Enables card checkout |
 | `BACHS_WEBHOOK_SECRET` | No | Card webhook verification |
 
 Billing is optional. With no provider configured, checkout is hidden and the free tier keeps working.
@@ -93,7 +93,7 @@ npx wrangler secret put BETTER_AUTH_SECRET
 npx wrangler secret put BETTER_AUTH_URL
 # optional payment providers
 npx wrangler secret put BLOCKBEE_API_KEY
-npx wrangler secret put BACHS_SECRET_KEY
+npx wrangler secret put BACHS_API
 npx wrangler secret put BACHS_WEBHOOK_SECRET
 
 pnpm deploy

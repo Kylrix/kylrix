@@ -1,4 +1,5 @@
 import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
@@ -9,6 +10,7 @@ import { NativeSidebarHost, NativeSidebarProvider } from '../components/sidebar/
 import { ContextMenuProvider } from '../components/context-menu/ContextMenuProvider'
 import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
+import { ensureAccountTransitionPurge } from '../lib/offline/store'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -171,6 +173,10 @@ function RootFrame({ children }: { children: React.ReactNode }) {
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    void ensureAccountTransitionPurge()
+  }, [])
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

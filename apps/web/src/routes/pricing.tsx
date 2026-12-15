@@ -198,7 +198,7 @@ function PricingPage() {
             <ul className="flex flex-col gap-2 text-xs leading-5 text-[var(--ob-text-muted)]">
               <li>
                 <span className="font-semibold text-[var(--ob-text-strong)]">Card:</span> Visa and
-                Mastercard, securely processed by Kelviq.
+                Mastercard, securely processed by Bachs.
               </li>
               <li>
                 <span className="font-semibold text-[var(--ob-text-strong)]">Crypto:</span> BTC, ETH,

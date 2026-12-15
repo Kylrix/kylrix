@@ -3,6 +3,10 @@ import { useRouter } from '@tanstack/react-router'
 import { Fingerprint, KeyRound, Mail, Send } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { performNativePasskeyAuthentication } from '../../lib/webauthn-utils'
+import {
+  clearAccountTransitionPending,
+  markAccountTransitionPending,
+} from '../../lib/multi-account'
 import { getAuthMethods } from '../../server/auth-methods'
 import { checkEmailAuthStatus } from '../../server/auth-status'
 import type { EmailAuthStatus } from '../../server/auth-status'
@@ -135,13 +139,17 @@ export function AuthForm({
   step,
   onStepChange,
   onSuccess,
+  initialEmail,
+  isAddAccount = false,
 }: {
   step: AuthStep
   onStepChange: (step: AuthStep) => void
   onSuccess?: () => void
+  initialEmail?: string
+  isAddAccount?: boolean
 }) {
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [otp, setOtp] = useState('')
@@ -169,6 +177,10 @@ export function AuthForm({
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (initialEmail) setEmail(initialEmail)
+  }, [initialEmail])
 
   useEffect(() => {
     setError(null)
@@ -232,24 +244,35 @@ export function AuthForm({
       await continueOAuthLogin()
       return
     }
+    if (isAddAccount) {
+      onSuccess?.()
+      return
+    }
+    window.dispatchEvent(new Event('kylrix:auth:login'))
     await router.invalidate()
     onSuccess?.()
-  }, [router, onSuccess])
+  }, [router, onSuccess, isAddAccount])
 
   const signInWithSocial = async (provider: 'google' | 'github' | 'agentid') => {
     setError(null)
     setLoadingMethod(provider)
     try {
       rememberMethod(provider)
+      markAccountTransitionPending()
+      const callbackPath = isAddAccount
+        ? `${window.location.pathname}${window.location.search}`
+        : '/app'
       const result = await authClient.signIn.social({
         provider,
-        callbackURL: `${window.location.origin}/app`,
+        callbackURL: `${window.location.origin}${callbackPath}`,
       })
       if (result.error) {
+        clearAccountTransitionPending()
         setError(result.error.message || 'Could not start that sign-in.')
         setLoadingMethod(null)
       }
     } catch (caught) {
+      clearAccountTransitionPending()
       setError(caught instanceof Error ? caught.message : 'Could not start that sign-in.')
       setLoadingMethod(null)
     }

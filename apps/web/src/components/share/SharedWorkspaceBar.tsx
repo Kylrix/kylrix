@@ -402,7 +402,7 @@ export function SharedWorkspaceBar({
             ) : (
               <button
                 type="button"
-                onClick={openLogin}
+                onClick={() => openLogin()}
                 className="inline-flex h-8 items-center justify-center rounded-lg bg-[#6366F1] px-2.5 text-[11px] font-black text-white transition-colors hover:bg-[#5254E8]"
               >
                 Join

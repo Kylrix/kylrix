@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { LogOut, Settings, Sparkles, UserRound } from 'lucide-react'
-import { authClient } from '../../lib/auth-client'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
+import { signOutAndReset } from '../../lib/multi-account'
 import type { SessionUser } from '../../server/session'
 
 export function AccountMenu({ user }: { user: SessionUser | null }) {
-  const router = useRouter()
   const { open: openLogin } = useLoginDrawer()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -31,7 +30,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
     return (
       <button
         type="button"
-        onClick={openLogin}
+        onClick={() => openLogin()}
         className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
       >
         Sign in
@@ -102,11 +101,9 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
           <button
             type="button"
             role="menuitem"
-            onClick={async () => {
+            onClick={() => {
               setOpen(false)
-              await authClient.signOut()
-              await router.invalidate()
-              await router.navigate({ to: '/' })
+              void signOutAndReset()
             }}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
           >

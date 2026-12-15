@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import {
   Check,
   Copy,
@@ -13,7 +13,8 @@ import {
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { IdentityAvatar } from '../common/IdentityAvatar'
-import { authClient } from '../../lib/auth-client'
+import { AccountSwitcher } from '../settings/AccountSwitcher'
+import { signOutAndReset } from '../../lib/multi-account'
 import { getBillingStatus } from '../../server/billing'
 import type { BillingStatus } from '../../server/billing'
 import { getMyProfileDetails } from '../../server/profiles'
@@ -37,7 +38,6 @@ function ProfilePanelContent({
   user: SessionUser | null
   onOpenWorkspaces: () => void
 }) {
-  const router = useRouter()
   const [profile, setProfile] = useState<{ displayName: string | null } | null>(null)
   const [billing, setBilling] = useState<BillingStatus | null>(null)
   const [originHost, setOriginHost] = useState('')
@@ -107,9 +107,7 @@ function ProfilePanelContent({
 
   const signOut = async () => {
     api.close()
-    await authClient.signOut()
-    await router.invalidate()
-    await router.navigate({ to: '/' })
+    await signOutAndReset()
   }
 
   const actionClass =
@@ -229,6 +227,26 @@ function ProfilePanelContent({
               <span>{copyState === 'copied-referral' ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
+        </div>
+
+        <div
+          className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4"
+          style={{
+            '--ob-canvas': '#0f0d0c',
+            '--ob-surface': '#1a1716',
+            '--ob-border': 'rgba(255,255,255,0.08)',
+            '--ob-border-strong': 'rgba(255,255,255,0.18)',
+            '--ob-text': '#F5F5F4',
+            '--ob-text-strong': '#FFFFFF',
+            '--ob-text-muted': 'rgba(255,255,255,0.55)',
+            '--ob-text-subtle': 'rgba(255,255,255,0.35)',
+          } as React.CSSProperties}
+        >
+          <span className="flex min-w-0 items-center gap-1.5 px-0.5 font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white/65">
+            <Users size={13} className="shrink-0" />
+            <span className="truncate">Accounts</span>
+          </span>
+          <AccountSwitcher compact />
         </div>
 
         <div className="flex w-full min-w-0 flex-col gap-3 pt-0.5">

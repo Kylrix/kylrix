@@ -122,7 +122,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <Em>{'Card Payments:'}</Em>
-          {' Card payments are processed by Kelviq, which acts as the merchant of record for those transactions. Approved refunds are returned to the original payment method.'}
+          {' Card payments are processed by Bachs, which acts as the merchant of record for those transactions. Approved refunds are returned to the original payment method.'}
         </p>
         <p>
           <Em>{'Crypto Payments:'}</Em>

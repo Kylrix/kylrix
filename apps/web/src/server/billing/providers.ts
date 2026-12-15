@@ -5,6 +5,7 @@ import type {
   CreateCheckoutInput,
 } from './types'
 import { getKelviqClient, isKelviqConfigured, resolveKelviqPlan } from './kelviq'
+import { BachsBillingAdapter } from './bachs'
 
 const CHECKOUT_TIMEOUT_MS = 25_000
 
@@ -188,6 +189,7 @@ class StubBillingAdapter implements BillingProviderAdapter {
 
 const BUILTIN_ADAPTERS: BillingProviderAdapter[] = [
   new BlockBeeBillingAdapter(),
+  new BachsBillingAdapter(),
   new KelviqBillingAdapter(),
   new StubBillingAdapter(),
 ]
@@ -210,7 +212,8 @@ export function getSupportedBillingCoins() {
   return blockbee instanceof BlockBeeBillingAdapter ? blockbee.getSupportedCoins() : []
 }
 
-export function resolveCryptoBillingAdapter(): BillingProviderAdapter {  const explicit = (process.env.BILLING_CRYPTO_PROVIDER ?? '').trim().toLowerCase()
+export function resolveCryptoBillingAdapter(): BillingProviderAdapter {
+  const explicit = (process.env.BILLING_CRYPTO_PROVIDER ?? '').trim().toLowerCase()
   if (explicit) {
     const adapter = getBillingAdapter(explicit)
     if (!adapter) throw new Error(`Unknown BILLING_CRYPTO_PROVIDER="${explicit}"`)
@@ -236,6 +239,8 @@ export function resolveCardBillingAdapter(): BillingProviderAdapter | null {
     }
     return adapter
   }
+  const bachs = getBillingAdapter('bachs')
+  if (bachs?.isConfigured()) return bachs
   const kelviq = getBillingAdapter('kelviq')
   if (kelviq?.isConfigured()) return kelviq
   return null
@@ -269,10 +274,16 @@ export function listEnabledPaymentMethods(): EnabledPaymentMethod[] {
   if (allowed.includes(PaymentMethod.CARD)) {
     const adapter = resolveCardBillingAdapter()
     if (adapter) {
+      const processor =
+        adapter.id === 'bachs'
+          ? 'Bachs'
+          : adapter.id === 'kelviq'
+            ? 'Kelviq'
+            : adapter.displayName
       methods.push({
         id: 'CARD',
         label: 'Card',
-        description: 'Visa and Mastercard, securely processed by Kelviq.',
+        description: `Visa and Mastercard, securely processed by ${processor}.`,
         adapterId: adapter.id,
       })
     }

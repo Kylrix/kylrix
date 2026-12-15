@@ -75,6 +75,8 @@ import {
 } from '../server/access'
 import type { CollaboratorObjectOption } from '../server/access'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
+import { AccountSwitcher } from '../components/settings/AccountSwitcher'
+import { signOutAndReset } from '../lib/multi-account'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -484,9 +486,7 @@ function SettingsPage() {
   }
 
   const signOut = async () => {
-    await authClient.signOut()
-    await router.invalidate()
-    await router.navigate({ to: '/' })
+    await signOutAndReset()
   }
 
   const referralLink =
@@ -505,7 +505,7 @@ function SettingsPage() {
     }
   }
 
-  const teamsFeatureFlag = billing?.features?.teams === true
+  const teamsFeatureFlag = billing?.features.teams === true
   const hasTeamsAccess =
     teamsFeatureFlag ||
     ['TEAMS', 'ORG', 'LIFETIME'].includes(String(billing?.tier ?? '').toUpperCase())
@@ -681,6 +681,19 @@ function SettingsPage() {
                   </p>
                 )}
               </SettingsCard>
+
+              {user && (
+                <SettingsCard>
+                  <SettingsHeading
+                    icon={UserPlus}
+                    title="Accounts on this device"
+                    description="Switch between saved accounts without signing out, or add another account to this device."
+                  />
+                  <div className="mt-4">
+                    <AccountSwitcher />
+                  </div>
+                </SettingsCard>
+              )}
 
               <SettingsCard>
                 <SettingsHeading

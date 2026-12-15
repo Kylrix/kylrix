@@ -11,7 +11,7 @@ export function SignInButton({
   return (
     <button
       type="button"
-      onClick={open}
+      onClick={() => open()}
       className={
         className ??
         'rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]'

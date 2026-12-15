@@ -8,6 +8,7 @@ import {
   subscribeShell,
 } from '../../lib/local-first/shell-store'
 import type { ShellState } from '../../lib/local-first/shell-store'
+import { rememberKnownAccount } from '../../lib/multi-account'
 
 const ShellContext = createContext<ShellState | null>(null)
 
@@ -28,6 +29,21 @@ export function ShellSessionProvider({
     () => initialRef.current,
   )
 
+  const currentUserId = state.user?.id ?? null
+  const currentUserEmail = state.user?.email ?? null
+  const currentUserName = state.user?.name ?? null
+  const currentUserImage = state.user?.image ?? null
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUserId) return
+    rememberKnownAccount({
+      id: currentUserId,
+      email: currentUserEmail,
+      name: currentUserName,
+      image: currentUserImage,
+    })
+  }, [currentUserId, currentUserEmail, currentUserName, currentUserImage])
+
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (!getShellState()) seedShell(initialRef.current)
@@ -45,11 +61,13 @@ export function ShellSessionProvider({
     window.addEventListener('online', onOnline)
     window.addEventListener('kylrix:auth:login', forceRefresh)
     window.addEventListener('kylrix:auth:logout', forceRefresh)
+    window.addEventListener('kylrix:auth:account-switched', forceRefresh)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('kylrix:auth:login', forceRefresh)
       window.removeEventListener('kylrix:auth:logout', forceRefresh)
+      window.removeEventListener('kylrix:auth:account-switched', forceRefresh)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])

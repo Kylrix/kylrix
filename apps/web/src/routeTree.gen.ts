@@ -99,7 +99,9 @@ import { Route as ApiInternalRuntimeFunctionsRouteImport } from './routes/api/in
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1McpRouteImport } from './routes/api/v1/mcp'
+import { Route as ApiWebhooksBachsRouteImport } from './routes/api/webhooks/bachs'
 import { Route as ApiWebhooksKelviqRouteImport } from './routes/api/webhooks/kelviq'
+import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
 import { Route as BillingKelviqNotifyRouteImport } from './routes/billing.kelviq.notify'
 import { Route as CodesIdSplatRouteImport } from './routes/codes.$id.$'
@@ -577,9 +579,19 @@ const ApiV1McpRoute = ApiV1McpRouteImport.update({
   path: '/api/v1/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksBachsRoute = ApiWebhooksBachsRouteImport.update({
+  id: '/api/webhooks/bachs',
+  path: '/api/webhooks/bachs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksKelviqRoute = ApiWebhooksKelviqRouteImport.update({
   id: '/api/webhooks/kelviq',
   path: '/api/webhooks/kelviq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingBachsNotifyRoute = BillingBachsNotifyRouteImport.update({
+  id: '/billing/bachs/notify',
+  path: '/billing/bachs/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingCouponIdRoute = BillingCouponIdRouteImport.update({
@@ -761,7 +773,9 @@ export interface FileRoutesByFullPath {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
+  '/api/webhooks/bachs': typeof ApiWebhooksBachsRoute
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
   '/codes/$id/$': typeof CodesIdSplatRoute
@@ -867,7 +881,9 @@ export interface FileRoutesByTo {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
+  '/api/webhooks/bachs': typeof ApiWebhooksBachsRoute
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
   '/codes/$id/$': typeof CodesIdSplatRoute
@@ -979,7 +995,9 @@ export interface FileRoutesById {
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/mcp': typeof ApiV1McpRouteWithChildren
+  '/api/webhooks/bachs': typeof ApiWebhooksBachsRoute
   '/api/webhooks/kelviq': typeof ApiWebhooksKelviqRoute
+  '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
   '/codes/$id/$': typeof CodesIdSplatRoute
@@ -1091,7 +1109,9 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
+    | '/api/webhooks/bachs'
     | '/api/webhooks/kelviq'
+    | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
     | '/codes/$id/$'
@@ -1197,7 +1217,9 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
+    | '/api/webhooks/bachs'
     | '/api/webhooks/kelviq'
+    | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
     | '/codes/$id/$'
@@ -1308,7 +1330,9 @@ export interface FileRouteTypes {
     | '/api/telegram/webhook'
     | '/api/v1/$'
     | '/api/v1/mcp'
+    | '/api/webhooks/bachs'
     | '/api/webhooks/kelviq'
+    | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
     | '/codes/$id/$'
@@ -1394,7 +1418,9 @@ export interface RootRouteChildren {
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiV1McpRoute: typeof ApiV1McpRouteWithChildren
+  ApiWebhooksBachsRoute: typeof ApiWebhooksBachsRoute
   ApiWebhooksKelviqRoute: typeof ApiWebhooksKelviqRoute
+  BillingBachsNotifyRoute: typeof BillingBachsNotifyRoute
   BillingCouponIdRoute: typeof BillingCouponIdRoute
   BillingKelviqNotifyRoute: typeof BillingKelviqNotifyRoute
   ApiV1OauthTokenRoute: typeof ApiV1OauthTokenRoute
@@ -2034,11 +2060,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1McpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/bachs': {
+      id: '/api/webhooks/bachs'
+      path: '/api/webhooks/bachs'
+      fullPath: '/api/webhooks/bachs'
+      preLoaderRoute: typeof ApiWebhooksBachsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/kelviq': {
       id: '/api/webhooks/kelviq'
       path: '/api/webhooks/kelviq'
       fullPath: '/api/webhooks/kelviq'
       preLoaderRoute: typeof ApiWebhooksKelviqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing/bachs/notify': {
+      id: '/billing/bachs/notify'
+      path: '/billing/bachs/notify'
+      fullPath: '/billing/bachs/notify'
+      preLoaderRoute: typeof BillingBachsNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing/coupon/$id': {
@@ -2538,7 +2578,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiV1McpRoute: ApiV1McpRouteWithChildren,
+  ApiWebhooksBachsRoute: ApiWebhooksBachsRoute,
   ApiWebhooksKelviqRoute: ApiWebhooksKelviqRoute,
+  BillingBachsNotifyRoute: BillingBachsNotifyRoute,
   BillingCouponIdRoute: BillingCouponIdRoute,
   BillingKelviqNotifyRoute: BillingKelviqNotifyRoute,
   ApiV1OauthTokenRoute: ApiV1OauthTokenRoute,

@@ -10,6 +10,7 @@ import {
   shouldVerifyBlockBeeWebhookSignature,
   verifyBlockBeeWebhookPostSignature,
 } from './blockbee-verify'
+import { verifyBachsWebhookSignature } from './bachs'
 import { validateEvent, WebhookVerificationError } from '@kelviq/node-sdk'
 import { and, desc, eq } from 'drizzle-orm'
 import { db, schema } from '../db/client'
@@ -571,4 +572,218 @@ export async function handleKelviqWebhook(request: Request): Promise<Response> {
     metadata: { type: event.type },
   })
   return Response.json({ received: true })
+}
+
+type BachsEvent = {
+  id?: string
+  type?: string
+  data?: Record<string, unknown>
+}
+
+export async function handleBachsWebhook(request: Request): Promise<Response> {
+  let rawBody = ''
+  try {
+    rawBody = await request.text()
+  } catch {
+    return new Response('Bad request body', { status: 400 })
+  }
+
+  const headers = Object.fromEntries(request.headers.entries())
+  if (!verifyBachsWebhookSignature(rawBody, request.headers)) {
+    console.error('[Bachs Webhook] Invalid signature rejected')
+    await logBillingWebhook({
+      provider: 'bachs',
+      payload: rawBody,
+      headers: { signature: request.headers.get('x-bachs-signature-v2') || request.headers.get('x-bachs-signature') || '' },
+      status: 'signature_failed',
+      errorMessage: 'Signature verification failed',
+    })
+    return new Response('Invalid signature', { status: 401 })
+  }
+
+  let event: BachsEvent
+  try {
+    const parsed: unknown = JSON.parse(rawBody)
+    if (!parsed || typeof parsed !== 'object') throw new Error('not an object')
+    event = parsed
+  } catch {
+    return new Response('Invalid JSON payload', { status: 400 })
+  }
+
+  const eventType = String(event.type || '').trim().toLowerCase()
+  const eventData = event.data && typeof event.data === 'object' ? event.data : {}
+  const isCheckoutCompleted = eventType === 'checkout.completed'
+  const isCollectionSucceeded = eventType === 'collection.succeeded'
+
+  if (!isCheckoutCompleted && !isCollectionSucceeded) {
+    await logBillingWebhook({
+      paymentId: String(event.id ?? '').trim() || null,
+      provider: 'bachs',
+      payload: rawBody,
+      headers,
+      status: 'success',
+      metadata: { type: event.type ?? null, ignored: true },
+    })
+    return Response.json({ received: true, ignored: true })
+  }
+
+  if (
+    isCheckoutCompleted &&
+    eventData.payment_status !== 'paid' &&
+    eventData.payment_status !== 'no_payment_required'
+  ) {
+    return Response.json({ received: true, pending: true })
+  }
+
+  const checkoutId = String(eventData.checkout_id || eventData.reference || '').trim()
+  if (!checkoutId) {
+    return new Response('Missing checkout_id', { status: 400 })
+  }
+
+  const pending = await getPendingCheckout(checkoutId)
+  if (!pending) {
+    console.error(
+      `[Bachs Webhook] No registered checkout intent for checkoutId=${checkoutId} — refusing fulfillment`,
+    )
+    return Response.json({ received: true, status: 'unknown_checkout' })
+  }
+
+  const meta = pending.meta
+  const targetUserId = meta.giftRecipientId || meta.payerUserId
+  if (!targetUserId) {
+    return Response.json({ received: true, status: 'no_user' })
+  }
+
+  const expectedAmountUsd = Number(meta.expectedAmountUsd) || 0
+  const pricing =
+    eventData.pricing && typeof eventData.pricing === 'object'
+      ? (eventData.pricing as Record<string, unknown>)
+      : {}
+  const rawCollected = eventData.amount ?? pricing.amount
+  const parsedCollected = Number.parseFloat(String(rawCollected ?? ''))
+  const collectedUsd = Number.isFinite(parsedCollected) && parsedCollected > 0
+    ? parsedCollected
+    : expectedAmountUsd
+  if (expectedAmountUsd > 0 && collectedUsd + 0.01 < expectedAmountUsd) {
+    console.warn(
+      `[Bachs Webhook] Collected ${collectedUsd} below expected ${expectedAmountUsd} for checkoutId=${checkoutId}`,
+    )
+    await logBillingWebhook({
+      paymentId: checkoutId,
+      provider: 'bachs',
+      payload: rawBody,
+      headers,
+      status: 'failed',
+      errorMessage: 'Underpaid checkout',
+    })
+    return Response.json({ received: true, status: 'underpaid' })
+  }
+
+  const lock = await acquireCheckoutIpnLock(checkoutId)
+  if (lock === 'skip') {
+    return Response.json({ received: true, fulfilled: true, alreadyProcessed: true })
+  }
+  if (lock === 'retry') {
+    return new Response('retry', { status: 503 })
+  }
+
+  try {
+    const sponsorMeta = parseSponsorshipMeta(meta.couponId ?? null)
+    if (meta.planId.toUpperCase().startsWith('SPONSOR_') || sponsorMeta.isSponsorship === true) {
+      const tier =
+        String(sponsorMeta.tier ?? meta.planId.replace(/^SPONSOR_/i, '').toLowerCase()) ||
+        'supporter'
+      await recordCompletedSponsorship({
+        userId:
+          meta.payerUserId && meta.payerUserId !== 'guest_sponsor' ? meta.payerUserId : null,
+        sponsorName: meta.giftRecipientName ?? null,
+        sponsorUrl: typeof sponsorMeta.sponsorUrl === 'string' ? sponsorMeta.sponsorUrl : null,
+        sponsorEmail: typeof sponsorMeta.sponsorEmail === 'string' ? sponsorMeta.sponsorEmail : null,
+        sponsorMessage: meta.giftMessage ?? null,
+        amount: collectedUsd,
+        provider: 'bachs',
+        tier,
+        txHash: checkoutId,
+        isPublic: sponsorMeta.isPublic !== false,
+        isAnonymous: sponsorMeta.isAnonymous === true,
+        metadata: {
+          bachsCheckoutId: checkoutId,
+          bachsEventId: event.id ?? null,
+          paidUsd: collectedUsd,
+        },
+      })
+
+      await markPendingCheckoutConsumed(checkoutId)
+      await logBillingWebhook({
+        paymentId: checkoutId,
+        provider: 'bachs',
+        payload: rawBody,
+        headers,
+        status: 'success',
+        metadata: { sponsorship: true, tier },
+      })
+      return Response.json({ received: true, fulfilled: true, sponsorship: true })
+    }
+
+    const result = await activatePaidSubscription({
+      paymentId: checkoutId,
+      payerUserId: meta.payerUserId,
+      planId: meta.planId,
+      months: meta.months,
+      amountUsd: collectedUsd,
+      provider: meta.providerAdapterId || 'bachs',
+      effectiveRatio: 1,
+      giftRecipientId: meta.giftRecipientId ?? null,
+      giftRecipientName: meta.giftRecipientName ?? null,
+      giftMessage: meta.giftMessage ?? null,
+      metadata: {
+        isGift: Boolean(meta.giftRecipientId && meta.giftRecipientId !== meta.payerUserId),
+        bachsEventId: event.id ?? null,
+        bachsCheckoutId: checkoutId,
+        bachsEventType: eventType,
+      },
+    })
+
+    if (!result.ok) {
+      await releaseCheckoutIpnLock(checkoutId)
+      return Response.json({ received: true, status: 'credit_too_small' })
+    }
+
+    if (meta.couponId) {
+      await consumeCouponForCheckout({
+        couponId: meta.couponId,
+        userId: result.targetUserId,
+        subscriptionId: result.subscriptionId,
+      }).catch((error: unknown) => {
+        console.error('[Bachs Webhook] Failed to consume coupon', error)
+      })
+    }
+
+    await logBillingWebhook({
+      paymentId: checkoutId,
+      provider: 'bachs',
+      payload: rawBody,
+      headers,
+      status: 'success',
+      metadata: {
+        isGift: result.isGift,
+        targetUserId: result.targetUserId,
+        subscriptionId: result.subscriptionId,
+      },
+    })
+
+    return Response.json({ received: true, fulfilled: true })
+  } catch (error) {
+    console.error('[Bachs Webhook] Error fulfilling subscription:', error)
+    await logBillingWebhook({
+      paymentId: checkoutId,
+      provider: 'bachs',
+      payload: rawBody,
+      headers,
+      status: 'failed',
+      errorMessage: error instanceof Error ? error.message : String(error),
+    })
+    await releaseCheckoutIpnLock(checkoutId)
+    return new Response('Internal error', { status: 500 })
+  }
 }

@@ -1,3 +1,8 @@
+import {
+  ACCOUNT_TRANSITION_MARKER_KEY,
+  PRESERVED_DEVICE_LOCAL_KEYS,
+} from '../account-storage-keys'
+
 export type LocalRecord = { id: string }
 
 const DB_NAME = 'kylrix-local'
@@ -20,6 +25,98 @@ const STORES: Record<string, string> = {
 let dbPromise: Promise<IDBDatabase | null> | null = null
 const changeChannel =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kylrix-local-change') : null
+
+function clearAccountScopedLocalStorage(): void {
+  if (typeof window === 'undefined') return
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+      const key = window.localStorage.key(i)
+      if (
+        key &&
+        !PRESERVED_DEVICE_LOCAL_KEYS.has(key) &&
+        key !== ACCOUNT_TRANSITION_MARKER_KEY
+      ) {
+        window.localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  try {
+    window.sessionStorage.clear()
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function deleteLocalDatabase(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.deleteDatabase(DB_NAME)
+      request.onsuccess = () => resolve()
+      request.onerror = () => resolve()
+      request.onblocked = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
+let transitionPurgePending = false
+if (typeof window !== 'undefined') {
+  try {
+    transitionPurgePending = Boolean(window.localStorage.getItem(ACCOUNT_TRANSITION_MARKER_KEY))
+  } catch {
+    transitionPurgePending = false
+  }
+  if (transitionPurgePending) clearAccountScopedLocalStorage()
+}
+
+async function runTransitionPurgeIfNeeded(): Promise<void> {
+  if (!transitionPurgePending || typeof window === 'undefined') return
+  transitionPurgePending = false
+  clearAccountScopedLocalStorage()
+  try {
+    window.localStorage.removeItem(ACCOUNT_TRANSITION_MARKER_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+  memoryCache.clear()
+  for (const records of storeMemories.values()) records.clear()
+  storeMemories.clear()
+  await deleteLocalDatabase()
+}
+
+export async function ensureAccountTransitionPurge(): Promise<void> {
+  if (typeof window === 'undefined') return
+  await runTransitionPurgeIfNeeded()
+}
+
+export async function purgeLocalAccountData(): Promise<void> {
+  if (typeof window === 'undefined') return
+  transitionPurgePending = false
+  clearAccountScopedLocalStorage()
+  try {
+    window.localStorage.removeItem(ACCOUNT_TRANSITION_MARKER_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+  memoryCache.clear()
+  for (const records of storeMemories.values()) records.clear()
+  storeMemories.clear()
+  const existing = dbPromise
+  dbPromise = null
+  if (existing) {
+    try {
+      const db = await existing
+      db?.close()
+    } catch {
+      /* ignore */
+    }
+  }
+  await deleteLocalDatabase()
+}
 
 export type LocalChangeDetail = {
   store: string
@@ -65,19 +162,22 @@ export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => v
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
   if (!dbPromise) {
-    dbPromise = new Promise((resolve) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
-        const db = request.result
-        for (const [name, keyPath] of Object.entries(STORES)) {
-          if (!db.objectStoreNames.contains(name)) {
-            db.createObjectStore(name, { keyPath })
+    dbPromise = (async () => {
+      await runTransitionPurgeIfNeeded()
+      return new Promise<IDBDatabase | null>((resolve) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION)
+        request.onupgradeneeded = () => {
+          const db = request.result
+          for (const [name, keyPath] of Object.entries(STORES)) {
+            if (!db.objectStoreNames.contains(name)) {
+              db.createObjectStore(name, { keyPath })
+            }
           }
         }
-      }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
-    })
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => resolve(null)
+      })
+    })()
   }
   return dbPromise
 }

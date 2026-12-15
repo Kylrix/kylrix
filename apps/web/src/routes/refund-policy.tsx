@@ -21,7 +21,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         {'Card payments are processed by '}
-        <Em>Kelviq</Em>
+        <Em>Bachs</Em>
         {', which acts as the merchant of record for those transactions. If you believe you were charged in error, or you are unsatisfied with a paid plan, contact us within 14 days of the charge at '}
         <a href="mailto:support@kylrix.space" className="text-[var(--ob-primary)] underline-offset-2 hover:underline">
           support@kylrix.space
