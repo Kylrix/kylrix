@@ -16,12 +16,10 @@ import { nudgeSync } from '../../lib/local-first/sync'
 function FormComposerContent({
   api,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (form: LocalForm) => void
 }) {
   const [title, setTitle] = useState('')
@@ -67,7 +65,7 @@ function FormComposerContent({
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
       title="New Form"
-      subtitle={signedIn ? 'Ask questions and collect answers' : 'Saves on this device'}
+      subtitle="Ask questions and collect answers"
       onBack={() => api.close()}
       headerActions={
         <>
@@ -137,12 +135,6 @@ function FormComposerContent({
           </span>
         </div>
 
-        {!signedIn && (
-          <p className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-xs text-white/45">
-            This form saves on this device first. Sign in whenever you want it to sync everywhere.
-          </p>
-        )}
-
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
             {error}
@@ -158,13 +150,11 @@ export function FormComposer({
   open,
   onClose,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (form: LocalForm) => void
 }) {
   useSidebarPanel(open, {
@@ -181,7 +171,6 @@ export function FormComposer({
           },
         }}
         workspaceId={workspaceId}
-        signedIn={signedIn}
         onLocalSaved={onLocalSaved}
       />
     ),

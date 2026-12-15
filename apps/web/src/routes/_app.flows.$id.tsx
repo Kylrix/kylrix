@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
-  CloudOff,
   Globe,
   GlobeLock,
   Pencil,
@@ -359,13 +358,9 @@ function FlowDetailPage() {
           <PageHeader title="Flow" description="Automations and triggers." />
           <EmptyState
             icon={<Workflow size={22} />}
-            title={offline ? 'You are offline' : 'Not saved on this device'}
-            description={
-              offline
-                ? 'This flow is not saved on this device. Open it again when you reconnect.'
-                : 'Sign in to open this flow, or create it again and it will save here first.'
-            }
-            action={offline ? undefined : <SignInButton />}
+            title="This flow is not available"
+            description="Sign in to open this flow, or create a new one."
+            action={<SignInButton />}
           />
         </>
       )
@@ -485,28 +480,6 @@ function FlowDetailPage() {
           <ArrowLeft size={13} /> All flows
         </Link>
       </div>
-
-      {offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Changes are saved on this device and sync when you reconnect.</span>
-        </div>
-      )}
-
-      {pendingFlow && !offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>
-            {pendingFlow.pendingDelete
-              ? signedIn
-                ? 'This flow will be deleted when you reconnect.'
-                : 'This flow will be deleted once you sign in.'
-              : signedIn
-                ? 'Saved on this device. It syncs when you reconnect.'
-                : 'Saved on this device. Sign in to sync it.'}
-          </span>
-        </div>
-      )}
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

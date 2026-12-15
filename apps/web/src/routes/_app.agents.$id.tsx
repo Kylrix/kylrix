@@ -5,7 +5,6 @@ import {
   Bot,
   Check,
   ChevronDown,
-  CloudOff,
   Copy,
   Globe,
   GlobeLock,
@@ -270,7 +269,6 @@ function HandoffPanel({
                   <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
                     {checkpoint.seqLabel} · {checkpoint.kind}
                     {checkpoint.harness ? ` · ${checkpoint.harness}` : ''}
-                    {checkpoint.pending ? ' · waiting to sync' : ''}
                   </p>
                   <MarkdownContent
                     content={
@@ -836,13 +834,9 @@ function AgentSessionPage() {
           <PageHeader title="Session" description="Conversation shared with your harness." />
           <EmptyState
             icon={<Bot size={22} />}
-            title={offline ? 'You are offline' : 'Not saved on this device'}
-            description={
-              offline
-                ? 'This session is not saved on this device. Open it again when you reconnect.'
-                : 'Sign in to open this session, or start a new one here and it will save first.'
-            }
-            action={offline ? undefined : <SignInButton />}
+            title="This session is not available"
+            description="Sign in to open this session, or start a new one here."
+            action={<SignInButton />}
           />
         </>
       )
@@ -935,24 +929,6 @@ function AgentSessionPage() {
         )}
       </div>
 
-      {offline && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. New messages and checkpoints are saved on this device.</span>
-        </div>
-      )}
-
-      {pendingSession && !offline && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>
-            {pendingSession.pendingDelete
-              ? 'This session will be deleted when you reconnect.'
-              : 'Saved on this device. It syncs when you reconnect.'}
-          </span>
-        </div>
-      )}
-
       <div className="flex-1 overflow-y-auto">
         {(displayHandoff || pendingCheckpoints.length > 0) && (
           <HandoffPanel
@@ -999,11 +975,7 @@ function AgentSessionPage() {
                     )}
                     <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">
                       <span>
-                        {'localOnly' in message && message.localOnly
-                          ? 'Waiting to sync'
-                          : message.createdAt
-                            ? formatTimeLabel(message.createdAt)
-                            : ''}
+                        {message.createdAt ? formatTimeLabel(message.createdAt) : ''}
                       </span>
                       {!localMode && !('localOnly' in message && message.localOnly) && (
                         <button

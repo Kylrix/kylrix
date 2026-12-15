@@ -5,6 +5,7 @@ import { GetStartedModal } from './GetStartedModal'
 import { HeroSection } from './HeroSection'
 import { LandingFooter } from './LandingFooter'
 import { Topbar } from '../shell/Topbar'
+import { IdentityAvatar } from '../common/IdentityAvatar'
 import { PricingSection } from './PricingSection'
 import { WorkflowExplorer } from './WorkflowExplorer'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
@@ -35,7 +36,22 @@ export function LandingShell({ user }: { user: SessionUser | null }) {
 
   return (
     <div className="landing-shell min-h-dvh bg-[#161412] pt-[88px] text-white">
-      <Topbar signedIn={Boolean(user)} />
+      <Topbar
+        signedIn={Boolean(user)}
+        avatar={
+          user ? (
+            <IdentityAvatar
+              src={user.image}
+              userId={user.id}
+              displayName={user.name}
+              username={user.username}
+              email={user.email}
+              fallback={(user.name || user.email || 'U').charAt(0).toUpperCase()}
+              size={38}
+            />
+          ) : undefined
+        }
+      />
       <HeroSection onGetStarted={() => enter('free')} />
       <ArchitectureShowcase />
       <WorkflowExplorer />

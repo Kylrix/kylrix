@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { Bell, Bot, Heart, Menu, Search, X } from 'lucide-react'
+import { Bell, Bot, Heart, Menu, Search, User, X } from 'lucide-react'
 import { LogoMark } from '../brand/Logo'
-import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 
 const MARKETING_NAV = [
   { label: 'Secrets', hash: 'vault' },
@@ -48,7 +47,6 @@ export function Topbar({
   onOpenAgent,
 }: TopbarProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
-  const { open: openLogin } = useLoginDrawer()
   const [menuOpen, setMenuOpen] = useState(false)
   const isApp = mode === 'app'
   const isLanding = !isApp && pathname === '/'
@@ -86,18 +84,6 @@ export function Topbar({
                 type="button"
                 aria-label="Kylrix"
                 onClick={onLogoClick}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
-              >
-                {logoInner}
-              </button>
-            ) : isLanding ? (
-              <button
-                type="button"
-                aria-label="Kylrix"
-                onClick={() => {
-                  closeMenu()
-                  if (!signedIn) openLogin()
-                }}
                 className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
               >
                 {logoInner}
@@ -203,29 +189,29 @@ export function Topbar({
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={openLogin}
-                  className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-10 touch-manipulation cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
                 >
                   Sync
-                </button>
+                </Link>
               )
             ) : signedIn ? (
               <Link
                 to="/app"
-                className="inline-flex items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
+                aria-label="Open workspace"
+                title="Open workspace"
+                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-[#161412] p-0 text-white transition-transform duration-200 hover:scale-105"
               >
-                Open workspace
+                {avatar ?? <User size={18} />}
               </Link>
             ) : (
-              <button
-                type="button"
-                onClick={openLogin}
-                className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
+              <Link
+                to="/login"
+                className="inline-flex min-h-10 touch-manipulation cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
               >
                 Sync
-              </button>
+              </Link>
             )}
           </div>
         </div>

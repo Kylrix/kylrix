@@ -3,7 +3,6 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Check,
-  CloudOff,
   FileSpreadsheet,
   Globe,
   GlobeLock,
@@ -248,13 +247,9 @@ function FormDetailPage() {
           <PageHeader title="Form" description="Questions and responses." />
           <EmptyState
             icon={<FileSpreadsheet size={22} />}
-            title={offline ? 'You are offline' : 'Not saved on this device'}
-            description={
-              offline
-                ? 'This form is not saved on this device. Open it again when you reconnect.'
-                : 'Sign in to view this form, or create it again and it will save here first.'
-            }
-            action={offline ? undefined : <SignInButton />}
+            title="This form is not available"
+            description="Sign in to view this form, or create a new one."
+            action={<SignInButton />}
           />
         </>
       )
@@ -549,28 +544,6 @@ function FormDetailPage() {
         <ArrowLeft size={13} />
         All forms
       </Link>
-
-      {offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Changes are saved on this device and sync when you reconnect.</span>
-        </div>
-      )}
-
-      {pendingForm && !offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>
-            {pendingForm.pendingDelete
-              ? signedIn
-                ? 'This form will be moved to trash when you reconnect.'
-                : 'This form will be moved to trash once you sign in.'
-              : signedIn
-                ? 'Saved on this device. It syncs when you reconnect.'
-                : 'Saved on this device. Sign in to sync it.'}
-          </span>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

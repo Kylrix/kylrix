@@ -15,7 +15,6 @@ import {
   Sparkles,
   Trash2,
   User,
-  WifiOff,
   X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -177,7 +176,6 @@ function WorkspaceCopilotPanelContent({
   const [loadingSessions, setLoadingSessions] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const [isOfflineMode, setIsOfflineMode] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const listRef = useRef<HTMLDivElement>(null)
@@ -195,17 +193,6 @@ function WorkspaceCopilotPanelContent({
   useEffect(() => {
     sessionsRef.current = sessions
   }, [sessions])
-
-  useEffect(() => {
-    const updateOnlineStatus = () => setIsOfflineMode(!navigator.onLine)
-    updateOnlineStatus()
-    window.addEventListener('online', updateOnlineStatus)
-    window.addEventListener('offline', updateOnlineStatus)
-    return () => {
-      window.removeEventListener('online', updateOnlineStatus)
-      window.removeEventListener('offline', updateOnlineStatus)
-    }
-  }, [])
 
   const effectiveScope: Scope =
     personalContext && scope === 'workspace' ? 'personal' : scope
@@ -914,12 +901,6 @@ function WorkspaceCopilotPanelContent({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        {isOfflineMode && (
-          <div className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/15 px-2 py-1 text-[11px] font-bold text-amber-300">
-            <WifiOff size={12} />
-            <span className="hidden sm:inline">Offline</span>
-          </div>
-        )}
         {view === 'chat' && (
           <>
             <button

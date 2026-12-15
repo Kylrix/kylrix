@@ -543,9 +543,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-white">Flow Status</h3>
-                <p className="text-[11px] text-white/40">
-                  {flow.localOnly ? 'Saved on this device' : 'Synced to your account'}
-                </p>
+                <p className="text-[11px] text-white/40">Sharing and visibility</p>
               </div>
               <button
                 type="button"

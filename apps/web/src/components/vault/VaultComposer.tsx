@@ -25,11 +25,9 @@ type DraftCustomField = { id: string; label: string; value: string }
 
 function VaultComposerContent({
   api,
-  offline,
   onSaved,
 }: {
   api: SidebarLayerApi
-  offline: boolean
   onSaved?: () => void
 }) {
   const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
@@ -163,7 +161,7 @@ function VaultComposerContent({
       icon={<Lock size={15} />}
       accent="#10B981"
       title="New Secret"
-      subtitle={offline ? 'Saves on this device' : 'Encrypted on this device before saving'}
+      subtitle="Encrypted on this device before saving"
       onClose={() => api.close()}
       headerActions={
         <button
@@ -407,12 +405,10 @@ function VaultComposerContent({
 export function VaultComposer({
   open,
   onClose,
-  offline,
   onSaved,
 }: {
   open: boolean
   onClose: () => void
-  offline: boolean
   onSaved?: () => void
 }) {
   useSidebarPanel(open, {
@@ -428,7 +424,6 @@ export function VaultComposer({
             onClose()
           },
         }}
-        offline={offline}
         onSaved={onSaved}
       />
     ),

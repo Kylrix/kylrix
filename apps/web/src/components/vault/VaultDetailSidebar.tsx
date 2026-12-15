@@ -750,7 +750,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       accent="#10B981"
       title={title}
       titleAccessory={<SyncStatusDot kind="vault" id={row.id} />}
-      subtitle={`${vaultTypeLabel(row)}${row.localOnly ? ' · on this device' : ''}`}
+      subtitle={vaultTypeLabel(row)}
       onClose={() => api.close()}
       headerActions={
         <>
@@ -795,9 +795,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/30">
-              {row.localOnly ? 'Waiting to sync' : 'Encrypted · synced'}
-            </span>
+            <span className="font-mono text-[10px] text-white/30">Encrypted</span>
             <div className="flex items-center gap-2">
               {shareCopied && (
                 <span className="flex items-center gap-1 text-[11px] font-bold text-[#10B981]">

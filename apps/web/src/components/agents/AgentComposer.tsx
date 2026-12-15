@@ -204,7 +204,6 @@ function AgentComposerContent({
                   </p>
                   <p className="truncate font-mono text-[10px] text-white/35">
                     {row.harness || 'kylrix'}
-                    {row.localOnly ? ' · on this device' : ''}
                   </p>
                 </div>
                 {row.isPinned && <Pin size={12} className="shrink-0 text-[#FBBF24]" />}

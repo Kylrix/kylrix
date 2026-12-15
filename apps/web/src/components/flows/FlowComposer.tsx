@@ -36,12 +36,10 @@ function cleanRows(rows: DraftStep[]): FlowStep[] {
 export function FlowComposer({
   open,
   onClose,
-  signedIn,
   onSaved,
 }: {
   open: boolean
   onClose: () => void
-  signedIn: boolean
   onSaved?: () => void
 }) {
   useSidebarPanel(open, {
@@ -49,12 +47,7 @@ export function FlowComposer({
     width: 480,
     onClose,
     render: (api) => (
-      <FlowComposerContent
-        api={api}
-        onClose={onClose}
-        signedIn={signedIn}
-        onSaved={onSaved}
-      />
+      <FlowComposerContent api={api} onClose={onClose} onSaved={onSaved} />
     ),
   })
   return null
@@ -63,12 +56,10 @@ export function FlowComposer({
 function FlowComposerContent({
   api,
   onClose,
-  signedIn,
   onSaved,
 }: {
   api: SidebarLayerApi
   onClose: () => void
-  signedIn: boolean
   onSaved?: () => void
 }) {
   const [name, setName] = useState('')
@@ -280,13 +271,6 @@ function FlowComposerContent({
           </div>
           {renderRows('steps', steps, 'What happens?')}
         </SidebarCard>
-
-        {!signedIn && (
-          <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs leading-5 text-white/45">
-            You are not signed in. This flow is saved on this device and follows you after you
-            sign in.
-          </p>
-        )}
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

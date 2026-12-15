@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, Clock, MapPin, Users, WifiOff } from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Users } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { EventComposer } from '../components/events/EventComposer'
@@ -193,32 +193,11 @@ function EventsPage() {
     <>
       <EntitySwitchHeader group="goals" active="events" title="Events" />
 
-      {offline ? (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing events saved on this device.</span>
-        </div>
-      ) : (
-        !signedIn && (
-          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-            <span>Events save on this device first. Nothing is lost when the network drops.</span>
-            <button
-              type="button"
-              onClick={openLogin}
-              className="font-semibold text-[var(--ob-primary)] hover:underline"
-            >
-              Sign in to sync
-            </button>
-          </div>
-        )
-      )}
-
       {scoped.length === 0 ? (
         <EmptyState
           icon={<CalendarDays size={22} />}
           title="No events yet"
-          description="Schedule your first event. It is kept on this device and syncs when you sign in."
+          description="Schedule your first event to get started."
           action={
             <button
               type="button"
@@ -328,16 +307,6 @@ function EventsPage() {
                       <span className="text-xs font-semibold">No attendees</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {event.localOnly && (
-                        <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                          {event.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                        </span>
-                      )}
-                      {event.cachedOnly && (offline || !signedIn) && (
-                        <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                          Saved copy
-                        </span>
-                      )}
                       {updated && (
                         <span className="shrink-0 text-[10px] font-semibold text-white/35">
                           {updated}
@@ -356,7 +325,6 @@ function EventsPage() {
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
-        signedIn={signedIn}
       />
     </>
   )

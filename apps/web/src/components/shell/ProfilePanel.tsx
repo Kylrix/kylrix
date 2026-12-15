@@ -66,7 +66,7 @@ function ProfilePanelContent({
     return (
       <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] p-4 text-white">
         <p className="px-4 py-10 text-center text-xs text-white/35">
-          You are browsing this device. Sign in from the Sync button to load your account.
+          Sign in from the Sync button to load your account.
         </p>
       </div>
     )

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ChevronRight, CloudOff, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
+import { ChevronRight, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FlowComposer } from '../components/flows/FlowComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -259,22 +259,11 @@ function FlowsPage() {
         }
       />
 
-      {offline && (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing flows saved on this device.</span>
-        </div>
-      )}
-
       {allFlows.length === 0 ? (
         <EmptyState
           icon={<Workflow size={22} />}
-          title={!signedIn && !offline ? 'No flows on this device yet' : 'No flows yet'}
-          description={
-            !signedIn && !offline
-              ? 'Flows you build are saved here first. Sign in later and they will follow you to every device.'
-              : 'Write down the triggers and steps once, then reuse them whenever the work comes back.'
-          }
+          title="No flows yet"
+          description="Write down the triggers and steps once, then reuse them whenever the work comes back."
           action={
             <button
               type="button"
@@ -359,16 +348,6 @@ function FlowsPage() {
                   {flow.installed && (
                     <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
                       Installed
-                    </span>
-                  )}
-                  {flow.localOnly && (
-                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50">
-                      {flow.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                    </span>
-                  )}
-                  {flow.cachedOnly && (offline || !signedIn) && (
-                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/50">
-                      Saved copy
                     </span>
                   )}
                 </div>
@@ -467,11 +446,7 @@ function FlowsPage() {
         </section>
       )}
 
-      <FlowComposer
-        open={creating}
-        onClose={closeCreate}
-        signedIn={signedIn && !offline}
-      />
+      <FlowComposer open={creating} onClose={closeCreate} />
     </>
   )
 }

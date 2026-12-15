@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Bot, CloudOff, Pin, Plus } from 'lucide-react'
+import { Bot, Pin, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { AgentComposer } from '../components/agents/AgentComposer'
@@ -110,13 +110,6 @@ function AgentSessionsPage() {
         }
       />
 
-      {offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing sessions saved on this device.</span>
-        </div>
-      )}
-
       {signedIn && (
         <div className="mb-4 inline-flex items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1">
           {(['workspace', 'personal', 'all'] as const).map((tab) => (
@@ -136,32 +129,26 @@ function AgentSessionsPage() {
         </div>
       )}
 
-      {!signedIn && !offline && allSessions.length === 0 ? (
+      {!signedIn && allSessions.length === 0 ? (
         <EmptyState
           icon={<Bot size={22} />}
-          title="No sessions on this device yet"
-          description="Start one here and it is saved first. Sign in and it follows you across harnesses."
+          title="No agent sessions yet"
+          description="Start one here, or connect Claude Code or Codex and it will appear automatically."
           action={<SignInButton />}
         />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={<Bot size={22} />}
           title={
-            offline
-              ? 'Sessions not saved on this device'
-              : scope === 'workspace'
-                ? 'No sessions in this workspace yet'
-                : scope === 'personal'
-                  ? 'No personal sessions yet'
-                  : 'No agent sessions yet'
+            scope === 'workspace'
+              ? 'No sessions in this workspace yet'
+              : scope === 'personal'
+                ? 'No personal sessions yet'
+                : 'No agent sessions yet'
           }
-          description={
-            offline
-              ? 'Open a session while online so it can open here next time.'
-              : 'Start one here, or connect Claude Code or Codex and it will appear automatically.'
-          }
+          description="Start one here, or connect Claude Code or Codex and it will appear automatically."
           action={
-            !offline && scope !== 'all' && allSessions.length > 0 ? (
+            scope !== 'all' && allSessions.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setChosenScope('all')}
@@ -194,16 +181,6 @@ function AgentSessionsPage() {
                     {session.harness ?? 'kylrix'} · {formatRelativeTime(session.updatedAt)}
                   </p>
                 </div>
-                {session.localOnly && (
-                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    {session.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                  </span>
-                )}
-                {session.cachedOnly && (offline || !signedIn) && (
-                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    Saved copy
-                  </span>
-                )}
                 {session.status && (
                   <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
                     {session.status}

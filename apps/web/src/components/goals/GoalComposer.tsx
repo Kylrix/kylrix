@@ -30,12 +30,10 @@ const PRIORITY_COLORS: Record<string, string> = {
 function GoalComposerContent({
   api,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (goal: Goal) => void
 }) {
   const sidebar = useNativeSidebar()
@@ -133,7 +131,7 @@ function GoalComposerContent({
       icon={<Target size={15} />}
       accent="#A855F7"
       title="Create Goal"
-      subtitle={signedIn ? 'Track something you want to finish' : 'Saves on this device'}
+      subtitle="Track something you want to finish"
       onBack={() => api.close()}
       headerActions={
         <>
@@ -305,12 +303,6 @@ function GoalComposerContent({
           </div>
         </div>
 
-        {!signedIn && (
-          <p className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-xs text-white/45">
-            This goal saves on this device first. Sign in whenever you want it to sync everywhere.
-          </p>
-        )}
-
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
             {error}
@@ -325,13 +317,11 @@ export function GoalComposer({
   open,
   onClose,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (goal: Goal) => void
 }) {
   useSidebarPanel(open, {
@@ -348,7 +338,6 @@ export function GoalComposer({
           },
         }}
         workspaceId={workspaceId}
-        signedIn={signedIn}
         onLocalSaved={onLocalSaved}
       />
     ),

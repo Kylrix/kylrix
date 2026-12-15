@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
-import { CloudOff, FileCode2, Lock, Plus } from 'lucide-react'
+import { FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -392,20 +392,18 @@ function VaultPage() {
         }
       />
 
-      {offline && (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing vault items saved on this device.</span>
-        </div>
-      )}
-
-      {offline && secrets.length === 0 && allSecrets.length === 0 ? (
+      {secrets.length === 0 && allSecrets.length === 0 ? (
         <EmptyState
           icon={<Lock size={22} />}
-          title="Vault not saved on this device"
-          description="Open your vault once while online so it can unlock here next time."
+          title={signedIn ? 'No vault items yet' : 'Sign in to see your vault'}
+          description={
+            signedIn
+              ? 'Add an item to get started.'
+              : 'Vault items are tied to your account and decrypted only on your devices.'
+          }
+          action={signedIn ? undefined : <SignInButton />}
         />
-      ) : !signedIn && !offline ? (
+      ) : !signedIn ? (
         <EmptyState
           icon={<Lock size={22} />}
           title="Sign in to see your vault"
@@ -416,7 +414,7 @@ function VaultPage() {
         <>
           {!unlocked && (
             <div className="mb-4">
-              <VaultUnlock reason="Unlock your vault to read your items on this device" />
+              <VaultUnlock reason="Unlock your vault to read your items" />
             </div>
           )}
           <button
@@ -430,7 +428,6 @@ function VaultPage() {
           <VaultComposer
             open={creating}
             onClose={() => setCreating(false)}
-            offline={offline}
             onSaved={() => setCreating(false)}
           />
 
@@ -568,16 +565,6 @@ function VaultPage() {
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-black px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
                               <FileCode2 className="h-2.5 w-2.5 text-[#6366F1]" />
                               Env
-                            </span>
-                          )}
-                          {item.localOnly && (
-                            <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                              {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
-                            </span>
-                          )}
-                          {item.cachedOnly && (offline || !signedIn) && (
-                            <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                              Saved copy
                             </span>
                           )}
                         </div>

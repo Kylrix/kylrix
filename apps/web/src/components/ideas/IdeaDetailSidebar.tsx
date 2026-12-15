@@ -231,7 +231,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         idea ? (
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white/35">
-              {saved ? (idea.localOnly ? 'Saved on this device' : 'Saved') : 'Unsaved changes'}
+              {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
               <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
@@ -259,12 +259,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         </SidebarCard>
       ) : (
         <div className="flex flex-col gap-3">
-          {idea.localOnly && (
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-[11px] text-white/45">
-              Saved on this device. It syncs automatically when you reconnect.
-            </div>
-          )}
-
           <div className="rounded-[22px] border-2 border-white/20 bg-black p-4">
             <input
               value={title}

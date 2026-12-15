@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
-import { Check, CloudOff, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
+import { Check, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { VaultUnlock } from '../components/vault/VaultUnlock'
@@ -269,11 +269,6 @@ function TotpCard({
               {issuerTitle}
             </div>
             <SyncStatusDot kind="totp" id={item.id} />
-            {item.localOnly && (
-              <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                {item.pendingKind === 'create' ? 'On this device' : 'Waiting to sync'}
-              </span>
-            )}
           </div>
           <div className="mt-0.5 truncate text-sm font-medium text-white/70">
             {accountLabel}
@@ -698,20 +693,18 @@ function TotpPage() {
         }
       />
 
-      {offline && (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Codes still generate on this device from saved authenticators.</span>
-        </div>
-      )}
-
-      {offline && allItems.length === 0 ? (
+      {allItems.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} />}
-          title="Authenticators not saved on this device"
-          description="Open your vault once while online so authenticators can unlock here next time."
+          title={signedIn ? 'No authenticators yet' : 'Sign in to see your authenticators'}
+          description={
+            signedIn
+              ? 'Add an authenticator to generate codes.'
+              : 'Auth codes belong to your account and are decrypted only on your devices.'
+          }
+          action={signedIn ? undefined : <SignInButton />}
         />
-      ) : !signedIn && !offline ? (
+      ) : !signedIn ? (
         <EmptyState
           icon={<ShieldCheck size={22} />}
           title="Sign in to see your authenticators"
@@ -722,7 +715,7 @@ function TotpPage() {
         <>
           {!unlocked && (
             <div className="mb-4">
-              <VaultUnlock reason="Unlock your vault to read your authenticators on this device" />
+              <VaultUnlock reason="Unlock your vault to read your authenticators" />
             </div>
           )}
           <button
@@ -736,7 +729,6 @@ function TotpPage() {
           <TotpComposer
             open={creating}
             onClose={() => setCreating(false)}
-            offline={offline}
             onSaved={() => setCreating(false)}
           />
           {scopedItems.length === 0 ? (

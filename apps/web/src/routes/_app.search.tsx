@@ -10,7 +10,6 @@ import {
   Workflow,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
-import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
 import { listLocalEvents } from '../lib/offline/event-store'
 import { listLocalFlows } from '../lib/offline/flow-store'
@@ -308,7 +307,7 @@ function SearchPage() {
     <>
       <PageHeader
         title={query ? `Results for “${query}”` : 'Search'}
-        description="Find ideas, goals, events, forms, flows, and sessions on this device or in your account."
+        description="Find ideas, goals, events, forms, flows, and sessions in your account."
       />
 
       <form onSubmit={submit} className="mb-5">
@@ -327,13 +326,6 @@ function SearchPage() {
           />
         </div>
       </form>
-
-      {!signedIn && (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <span>Searching items saved on this device.</span>
-          <SignInButton label="Sign in to search everything" />
-        </div>
-      )}
 
       {query.length < 2 ? (
         <EmptyState
@@ -370,11 +362,7 @@ function SearchPage() {
                     {meta.label}
                   </span>
                   <span className="text-[11px] text-[var(--ob-text-subtle)]">
-                    {hit.localOnly
-                      ? 'On this device'
-                      : hit.cachedOnly
-                        ? 'Saved copy'
-                        : formatRelativeTime(hit.updatedAt)}
+                    {formatRelativeTime(hit.updatedAt)}
                   </span>
                 </div>
               </>

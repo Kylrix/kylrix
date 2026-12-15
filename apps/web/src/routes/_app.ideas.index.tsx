@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
-import { FileText, KeyRound, Lock, Pin, Plus, Shield, WifiOff } from 'lucide-react'
+import { FileText, KeyRound, Lock, Pin, Plus, Shield } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
@@ -227,27 +227,6 @@ function IdeasPage() {
         }
       />
 
-      {offline ? (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing ideas saved on this device.</span>
-        </div>
-      ) : (
-        !signedIn && (
-          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-            <span>Ideas save on this device first. Nothing is lost when the network drops.</span>
-            <button
-              type="button"
-              onClick={openLogin}
-              className="font-semibold text-[var(--ob-primary)] hover:underline"
-            >
-              Sign in to sync
-            </button>
-          </div>
-        )
-      )}
-
       {tags.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           {tags.map((tag) => {
@@ -287,7 +266,7 @@ function IdeasPage() {
           description={
             selectedTag
               ? 'Try another tag or clear the filter.'
-              : 'Start typing now. Ideas are kept on this device and sync when you sign in.'
+              : 'Start typing now to capture your first idea.'
           }
           action={
             !selectedTag ? (
@@ -313,8 +292,6 @@ function IdeasPage() {
                   <IdeaCard
                     key={idea.id}
                     idea={idea}
-                    offline={offline}
-                    signedIn={signedIn}
                     shareBusy={shareBusyId === idea.id}
                     shareCopied={shareCopiedId === idea.id}
                     onOpen={() => openDetail('idea', idea.id)}
@@ -337,8 +314,6 @@ function IdeasPage() {
                 <IdeaCard
                   key={idea.id}
                   idea={idea}
-                  offline={offline}
-                  signedIn={signedIn}
                   shareBusy={shareBusyId === idea.id}
                   shareCopied={shareCopiedId === idea.id}
                   onOpen={() => openDetail('idea', idea.id)}
@@ -355,7 +330,6 @@ function IdeasPage() {
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
-        signedIn={signedIn}
       />
     </>
   )
@@ -364,8 +338,6 @@ function IdeasPage() {
 function IdeaCard({
   idea,
   deleting,
-  offline,
-  signedIn,
   shareBusy,
   shareCopied,
   onOpen,
@@ -374,8 +346,6 @@ function IdeaCard({
   onDelete,
 }: {
   idea: IdeaView
-  offline: boolean
-  signedIn: boolean
   shareBusy: boolean
   shareCopied: boolean
   onOpen: () => void
@@ -462,16 +432,6 @@ function IdeaCard({
         <div className="flex items-center justify-between gap-2">
           <ObjectCardMeta tags={idea.tags} />
           <div className="flex shrink-0 items-center gap-1.5 pt-2">
-            {idea.localOnly && (
-              <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                {idea.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-              </span>
-            )}
-            {idea.cachedOnly && (offline || !signedIn) && (
-              <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                Saved copy
-              </span>
-            )}
             {updated && (
               <span className="shrink-0 text-[10px] font-semibold text-white/35">{updated}</span>
             )}

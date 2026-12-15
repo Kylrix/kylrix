@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { ChevronRight, FileSpreadsheet, Plus, WifiOff } from 'lucide-react'
+import { ChevronRight, FileSpreadsheet, Plus } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { FormComposer } from '../components/forms/FormComposer'
@@ -207,32 +207,11 @@ function FormsPage() {
         }
       />
 
-      {offline ? (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing forms saved on this device.</span>
-        </div>
-      ) : (
-        !signedIn && (
-          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-            <span>Forms save on this device first. Nothing is lost when the network drops.</span>
-            <button
-              type="button"
-              onClick={openLogin}
-              className="font-semibold text-[var(--ob-primary)] hover:underline"
-            >
-              Sign in to sync
-            </button>
-          </div>
-        )
-      )}
-
       {scoped.length === 0 ? (
         <EmptyState
           icon={<FileSpreadsheet size={22} />}
           title="No forms yet"
-          description="Build your first form. It is kept on this device and syncs when you sign in."
+          description="Build your first form to start collecting responses."
           action={
             <button
               type="button"
@@ -317,20 +296,6 @@ function FormsPage() {
                     <span>
                       {form.fieldCount} {form.fieldCount === 1 ? 'field' : 'fields'}
                     </span>
-                    {form.localOnly && (
-                      <>
-                        <span>•</span>
-                        <span className="text-white/60">
-                          {form.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                        </span>
-                      </>
-                    )}
-                    {form.cachedOnly && (offline || !signedIn) && (
-                      <>
-                        <span>•</span>
-                        <span className="text-white/60">Saved copy</span>
-                      </>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -359,7 +324,6 @@ function FormsPage() {
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
-        signedIn={signedIn}
       />
     </>
   )

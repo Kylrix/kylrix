@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
-  CloudOff,
   Copy,
   Globe,
   GlobeLock,
@@ -531,18 +530,12 @@ function EventDetailContent() {
         <SharedPageShell signedIn={signedIn}>
           <SharedUnavailable
             icon={<CalendarDays size={22} />}
-            title={offline ? 'You are offline' : 'Not saved on this device'}
-            description={
-              offline
-                ? 'This event is not saved on this device. Open it again when you reconnect.'
-                : 'Sign in to open this event, or ask the owner for a public link.'
-            }
+            title="This event is not available"
+            description="Sign in to open this event, or ask the owner for a public link."
           />
-          {!offline && (
-            <div className="flex justify-center pb-12">
-              <SignInButton className="inline-flex rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white" />
-            </div>
-          )}
+          <div className="flex justify-center pb-12">
+            <SignInButton className="inline-flex rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white" />
+          </div>
         </SharedPageShell>
       )
     }
@@ -562,9 +555,6 @@ function EventDetailContent() {
           </Link>
           <div className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
-                Saved copy
-              </span>
               <span className="text-[11px] font-medium text-white">
                 {formatDateLabel(cachedEvent.startTime)} ·{' '}
                 {formatTimeLabel(cachedEvent.startTime, cachedEvent.isAllDay)}
@@ -622,7 +612,6 @@ function EventDetailContent() {
               className="mt-3 text-[15px] leading-7 text-white"
             />
             <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
-              {saved && <span className="text-xs text-emerald-400">Saved on this device</span>}
               <button
                 type="button"
                 onClick={() => void saveOffline()}
@@ -815,13 +804,6 @@ function EventDetailContent() {
           }}
         />
 
-        {pendingEvent && (
-          <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-white/[0.12] bg-[#161412] px-4 py-3 text-xs text-white">
-            <CloudOff size={13} className="shrink-0" />
-            <span>Saved on this device. It syncs automatically when you reconnect.</span>
-          </div>
-        )}
-
         {isPublic && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-white">
@@ -942,9 +924,7 @@ function EventDetailContent() {
             </span>
             <div className="flex items-center gap-2">
               {saved && (
-                <span className="text-xs text-emerald-400">
-                  {pendingEvent ? 'Saved on this device' : 'Saved'}
-                </span>
+                <span className="text-xs text-emerald-400">Saved</span>
               )}
               <button
                 type="button"

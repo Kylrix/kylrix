@@ -17,12 +17,10 @@ import { nudgeSync } from '../../lib/local-first/sync'
 function IdeaComposerContent({
   api,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (idea: Idea) => void
 }) {
   const sidebar = useNativeSidebar()
@@ -109,7 +107,7 @@ function IdeaComposerContent({
       icon={<FileText size={15} />}
       accent="#EC4899"
       title="New Idea"
-      subtitle={signedIn ? 'Saves to your workspace' : 'Saves on this device'}
+      subtitle="Write down a new idea"
       onBack={() => api.close()}
       headerActions={
         <>
@@ -225,12 +223,6 @@ function IdeaComposerContent({
           </div>
         </div>
 
-        {!signedIn && (
-          <p className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-xs text-white/45">
-            This idea saves on this device first. Sign in whenever you want it to sync everywhere.
-          </p>
-        )}
-
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
             {error}
@@ -245,13 +237,11 @@ export function IdeaComposer({
   open,
   onClose,
   workspaceId,
-  signedIn,
   onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  signedIn: boolean
   onLocalSaved?: (idea: Idea) => void
 }) {
   useSidebarPanel(open, {
@@ -268,7 +258,6 @@ export function IdeaComposer({
           },
         }}
         workspaceId={workspaceId}
-        signedIn={signedIn}
         onLocalSaved={onLocalSaved}
       />
     ),

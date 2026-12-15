@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
-  CloudOff,
   Globe,
   GlobeLock,
   Lock,
@@ -362,18 +361,12 @@ function IdeaPageContent() {
         <SharedPageShell signedIn={signedIn}>
           <SharedUnavailable
             icon={<Lock size={22} />}
-            title={offline ? 'This idea is not saved offline' : 'This idea is not available'}
-            description={
-              offline
-                ? 'You are offline and this idea is not saved on this device.'
-                : 'Sign in to open this idea, or ask the owner for a public link.'
-            }
+            title="This idea is not available"
+            description="Sign in to open this idea, or ask the owner for a public link."
           />
-          {!offline && (
-            <div className="flex justify-center pb-12">
-              <SignInButton className="inline-flex rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white" />
-            </div>
-          )}
+          <div className="flex justify-center pb-12">
+            <SignInButton className="inline-flex rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white" />
+          </div>
         </SharedPageShell>
       )
     }
@@ -411,10 +404,6 @@ function IdeaPageContent() {
           </Link>
           <div className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
-                Saved copy
-              </span>
-              {offline && <CloudOff size={13} className="text-white" />}
               {cachedIdea.isPinned && <Pin size={13} className="text-[#F59E0B]" />}
               <span className="ml-auto text-[11px] text-white">
                 {formatRelativeTime(cachedIdea.updatedAt)}
@@ -446,7 +435,6 @@ function IdeaPageContent() {
                   className="mt-5 text-[15px] leading-8 text-white"
                 />
                 <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
-                  {savedAt && <span className="text-xs text-emerald-400">Saved on this device</span>}
                   <button
                     type="button"
                     onClick={() => void saveOffline()}
@@ -611,13 +599,6 @@ function IdeaPageContent() {
           }}
         />
 
-        {pendingIdea && (
-          <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-white/[0.12] bg-[#161412] px-4 py-3 text-xs text-white">
-            <CloudOff size={13} className="shrink-0" />
-            <span>Saved on this device. It syncs automatically when you reconnect.</span>
-          </div>
-        )}
-
         {current.isPublic && !locked && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-white">
@@ -674,9 +655,7 @@ function IdeaPageContent() {
                   </span>
                   <div className="flex items-center gap-2">
                     {savedAt && !dirty && (
-                      <span className="text-xs text-emerald-400">
-                        {pendingIdea ? 'Saved on this device' : 'Saved'}
-                      </span>
+                      <span className="text-xs text-emerald-400">Saved</span>
                     )}
                     <button
                       type="button"

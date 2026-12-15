@@ -449,11 +449,6 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/45">
                 {session.harness || 'kylrix'}
               </span>
-              {session.localOnly && (
-                <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[10px] uppercase text-[#FBBF24]">
-                  On this device
-                </span>
-              )}
               <span className="ml-auto font-mono text-[10px] text-white/30">
                 {formatRelativeTime(session.updatedAt)}
               </span>
@@ -516,7 +511,6 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       <li key={row.id} className="rounded-lg border border-white/10 px-2.5 py-1.5">
                         <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">
                           {row.label}
-                          {row.pending ? ' · waiting to sync' : ''}
                         </p>
                         <MarkdownContent
                           content={row.title ? `**${row.title}:** ${row.summary}` : row.summary}

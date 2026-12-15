@@ -643,7 +643,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       accent="#10B981"
       title={title}
       titleAccessory={<SyncStatusDot kind="totp" id={row.id} />}
-      subtitle={`${subtitle}${row.localOnly ? ' · on this device' : ''}`}
+      subtitle={subtitle}
       onClose={() => api.close()}
       headerActions={
         <>
@@ -688,9 +688,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/30">
-              {row.localOnly ? 'Waiting to sync' : 'Encrypted · synced'}
-            </span>
+            <span className="font-mono text-[10px] text-white/30">Encrypted</span>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               {shareCopied && (
                 <span className="flex items-center gap-1 text-[11px] font-bold text-[#10B981]">

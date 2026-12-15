@@ -8,7 +8,6 @@ import {
   Bot,
   Check,
   ChevronRight,
-  CloudOff,
   Copy,
   CreditCard,
   Download,
@@ -531,16 +530,6 @@ function SettingsPage() {
         </p>
       </header>
 
-      {offline && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>
-            You are offline. Appearance still works; account, workspace, and security changes need a
-            connection.
-          </span>
-        </div>
-      )}
-
       <div className="grid w-full min-w-0 grid-cols-1 items-start gap-6 md:gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="sticky top-[104px] z-10 hidden self-start lg:block">
           <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] p-3 shadow-2xl">
@@ -658,8 +647,8 @@ function SettingsPage() {
                         Guest session
                       </h2>
                       <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
-                        You are browsing as a guest. Sign in to sync ideas, goals, and vault items
-                        across your devices.
+                        Sign in to keep your ideas, goals, and vault items tied to your account
+                        across devices.
                       </p>
                     </div>
                     <SignInButton className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white transition-opacity hover:opacity-90" />
@@ -2352,7 +2341,7 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
         </label>
         {!signedIn && (
           <span className="text-xs text-[var(--ob-text-subtle)]">
-            Export downloads everything saved on this device. Sign in to import or sync across
+            Export downloads your data. Sign in to import or sync across
             devices.
           </span>
         )}

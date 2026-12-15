@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, Plus, Target, WifiOff } from 'lucide-react'
+import { Check, Plus, Target } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
@@ -234,27 +234,6 @@ function GoalsPage() {
         }
       />
 
-      {offline ? (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>You are offline. Showing goals saved on this device.</span>
-        </div>
-      ) : (
-        !signedIn && (
-          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-            <WifiOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-            <span>Goals save on this device first. Nothing is lost when the network drops.</span>
-            <button
-              type="button"
-              onClick={openLogin}
-              className="font-semibold text-[var(--ob-primary)] hover:underline"
-            >
-              Sign in to sync
-            </button>
-          </div>
-        )
-      )}
-
       <div className="mb-5 flex flex-wrap gap-1.5">
         {FILTERS.map((option) => {
           const count =
@@ -287,7 +266,7 @@ function GoalsPage() {
           title={filter === 'all' ? 'No goals yet' : 'Nothing here yet'}
           description={
             filter === 'all'
-              ? 'Start with one goal. It is kept on this device and syncs when you sign in.'
+              ? 'Start with one goal and track your progress.'
               : 'Try another filter or add a goal in this state.'
           }
           action={
@@ -394,16 +373,6 @@ function GoalsPage() {
                         dueLabel={due || null}
                       />
                       <div className="flex shrink-0 items-center gap-1.5 pb-0.5">
-                        {goal.localOnly && (
-                          <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                            {goal.pendingAction === 'update' ? 'Waiting to sync' : 'On this device'}
-                          </span>
-                        )}
-                        {goal.cachedOnly && (offline || !signedIn) && (
-                          <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/45">
-                            Saved copy
-                          </span>
-                        )}
                         {updated && (
                           <span className="shrink-0 text-[10px] font-semibold text-white/35">
                             {updated}
@@ -423,7 +392,6 @@ function GoalsPage() {
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={active?.id ?? null}
-        signedIn={signedIn}
       />
     </>
   )

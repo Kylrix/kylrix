@@ -321,7 +321,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         event ? (
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white/35">
-              {saved ? (event.localOnly ? 'Saved on this device' : 'Saved') : 'Unsaved changes'}
+              {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
               <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
@@ -343,12 +343,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         <p className="py-12 text-center text-xs text-white/35">This event could not be found.</p>
       ) : (
         <div className="flex flex-col gap-4">
-          {event.localOnly && (
-            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-2 text-[11px] text-white/45">
-              Saved on this device. It syncs automatically when you reconnect.
-            </div>
-          )}
-
           <div className="flex flex-col gap-1">
             <SidebarLabel>Event Title</SidebarLabel>
             <input

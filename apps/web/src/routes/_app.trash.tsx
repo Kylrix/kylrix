@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CloudOff, RotateCcw, Trash2 } from 'lucide-react'
+import { RotateCcw, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatRelativeTime } from '../lib/format'
@@ -220,34 +220,16 @@ function TrashPage() {
         description="Items you removed stay here until you restore or delete them for good."
       />
 
-      {offline && (
-        <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-sm text-[var(--ob-text-muted)]">
-          <CloudOff size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>
-            You are offline. Showing deleted items saved on this device. You can restore them here;
-            items that were already synced need a connection to delete for good.
-          </span>
-        </div>
-      )}
-
       {source.length === 0 ? (
         <EmptyState
           icon={<Trash2 size={22} />}
-          title={
-            offline
-              ? 'Trash not saved on this device'
-              : signedIn
-                ? 'Trash is empty'
-                : 'Nothing waiting in trash on this device'
-          }
+          title={signedIn ? 'Trash is empty' : 'Nothing waiting in trash'}
           description={
-            offline
-              ? 'Open this page once while online so deleted items can show here next time.'
-              : signedIn
-                ? 'Nothing to restore. Items you delete will wait here.'
-                : 'Items you delete while signed out wait here. Sign in to sync them with your account.'
+            signedIn
+              ? 'Nothing to restore. Items you delete will wait here.'
+              : 'Items you delete will appear here.'
           }
-          action={!signedIn && !offline ? <SignInButton /> : undefined}
+          action={!signedIn ? <SignInButton /> : undefined}
         />
       ) : (
         <ul className="flex flex-col gap-2">
@@ -265,7 +247,6 @@ function TrashPage() {
                 </p>
                 <p className="text-[11px] text-[var(--ob-text-subtle)]">
                   {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
-                  {item.local ? ' · saved on this device' : ''}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">

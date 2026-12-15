@@ -20,11 +20,9 @@ import { useVaultSession } from './VaultSession'
 
 function TotpComposerContent({
   api,
-  offline,
   onSaved,
 }: {
   api: SidebarLayerApi
-  offline: boolean
   onSaved?: () => void
 }) {
   const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
@@ -146,7 +144,7 @@ function TotpComposerContent({
       icon={<ShieldCheck size={15} />}
       accent="#10B981"
       title="New Smart Code"
-      subtitle={offline ? 'Saves on this device' : 'Encrypted on this device before saving'}
+      subtitle="Encrypted on this device before saving"
       onClose={() => api.close()}
       headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
       footer={
@@ -294,12 +292,10 @@ function TotpComposerContent({
 export function TotpComposer({
   open,
   onClose,
-  offline,
   onSaved,
 }: {
   open: boolean
   onClose: () => void
-  offline: boolean
   onSaved?: () => void
 }) {
   useSidebarPanel(open, {
@@ -315,7 +311,6 @@ export function TotpComposer({
             onClose()
           },
         }}
-        offline={offline}
         onSaved={onSaved}
       />
     ),

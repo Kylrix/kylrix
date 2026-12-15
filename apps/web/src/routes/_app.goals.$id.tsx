@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Bell, BellOff, CloudOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
@@ -242,13 +242,9 @@ function GoalDetailPage() {
       return (
         <EmptyState
           icon={<Target size={22} />}
-          title={offline ? 'You are offline' : 'Not saved on this device'}
-          description={
-            offline
-              ? 'This goal is not saved on this device. Open it again when you reconnect.'
-              : 'Sign in to open this goal, or create it again and it will save here first.'
-          }
-          action={offline ? undefined : <SignInButton />}
+          title="This goal is not available"
+          description="Sign in to open this goal, or ask the owner for a public link."
+          action={<SignInButton />}
         />
       )
     }
@@ -263,9 +259,6 @@ function GoalDetailPage() {
         </Link>
         <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]">
-              Saved copy
-            </span>
             <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
               {STATUS_OPTIONS.find((option) => option.value === cachedGoal.status)?.label ??
                 cachedGoal.status}
@@ -328,7 +321,6 @@ function GoalDetailPage() {
             </label>
           </div>
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
-            {saved && <span className="text-xs text-[var(--ob-success)]">Saved on this device</span>}
             <button
               type="button"
               onClick={() => void saveOffline()}
@@ -535,13 +527,6 @@ function GoalDetailPage() {
         </div>
       </div>
 
-      {pendingGoal && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-xs text-[var(--ob-text-muted)]">
-          <CloudOff size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
-          <span>Saved on this device. It syncs automatically when you reconnect.</span>
-        </div>
-      )}
-
       <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
         <input
           value={title}
@@ -667,9 +652,7 @@ function GoalDetailPage() {
           </span>
           <div className="flex items-center gap-2">
             {saved && (
-              <span className="text-xs text-[var(--ob-success)]">
-                {pendingGoal ? 'Saved on this device' : 'Saved'}
-              </span>
+              <span className="text-xs text-[var(--ob-success)]">Saved</span>
             )}
             <button
               type="button"
