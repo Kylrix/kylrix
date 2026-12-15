@@ -11,7 +11,6 @@ type RateLimitCheck = {
 type RateLimiterNamespace = {
   getByName: (name: string) => {
     check: (checks: RateLimitCheck[], now: number) => Promise<RateLimitResult>
-    snapshot: (now: number) => Promise<Record<string, { count: number; elapsed: number }>>
   }
 }
 type QueueProducer = {
@@ -19,15 +18,6 @@ type QueueProducer = {
 }
 type WorkerEnv = {
   JOBS?: QueueProducer
-}
-type RateLimitDebug = {
-  namespace?: boolean
-  exportsKeys?: string[]
-  ip?: string
-  before?: Record<string, { count: number; elapsed: number }>
-  result?: RateLimitResult
-  after?: Record<string, { count: number; elapsed: number }>
-  error?: string
 }
 type ExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void
@@ -52,7 +42,7 @@ type LimiterName = 'RL_AUTH' | 'RL_AUTH_STRICT' | 'RL_MCP' | 'RL_API' | 'RL_PUBL
 type CacheStorageWithDefault = CacheStorage & { default?: Cache }
 
 const RATE_LIMITS: Record<LimiterName, { limit: number; windowMs: number }> = {
-  RL_AUTH_STRICT: { limit: 10, windowMs: 10_000 },
+  RL_AUTH_STRICT: { limit: 10, windowMs: 60_000 },
   RL_AUTH: { limit: 120, windowMs: 60_000 },
   RL_PUBLIC: { limit: 60, windowMs: 60_000 },
   RL_MCP: { limit: 300, windowMs: 60_000 },
@@ -143,14 +133,6 @@ function isPublicShareApiPath(path: string): boolean {
 export class StrictRateLimiter extends DurableObject {
   private windows = new Map<LimiterName, { start: number; count: number }>()
 
-  snapshot(now: number): Record<string, { count: number; elapsed: number }> {
-    const result: Record<string, { count: number; elapsed: number }> = {}
-    for (const [name, window] of this.windows) {
-      result[name] = { count: window.count, elapsed: now - window.start }
-    }
-    return result
-  }
-
   check(checks: RateLimitCheck[], now: number): RateLimitResult {
     for (const check of checks) {
       const window = this.windows.get(check.binding)
@@ -208,33 +190,17 @@ async function enforceRateLimits(
   method: string,
   path: string,
   ctx: ExecutionContext,
-  debug?: RateLimitDebug,
 ): Promise<Response | null> {
   const bindings = rateLimitChecks(method, path)
   if (bindings.length === 0) return null
   const namespace = ctx.exports?.StrictRateLimiter
-  if (debug) {
-    debug.namespace = Boolean(namespace)
-    debug.exportsKeys = ctx.exports ? Object.keys(ctx.exports) : []
-  }
   if (!namespace) {
     logEvent('error', 'rate_limit.unavailable', { path, method })
     return null
   }
   const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
-  const ip = clientIp(request)
-  const stub = namespace.getByName(ip)
-  const now = Date.now()
   try {
-    if (debug) {
-      debug.ip = ip
-      debug.before = await stub.snapshot(now)
-    }
-    const result = await stub.check(checks, now)
-    if (debug) {
-      debug.result = result
-      debug.after = await stub.snapshot(Date.now())
-    }
+    const result = await namespace.getByName(clientIp(request)).check(checks, Date.now())
     if (!result.allowed) {
       logEvent('warn', 'rate_limit.blocked', {
         binding: result.binding ?? 'unknown',
@@ -244,12 +210,10 @@ async function enforceRateLimits(
       return rateLimitResponse()
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (debug) debug.error = message
     logEvent('error', 'rate_limit.error', {
       path,
       method,
-      message,
+      message: error instanceof Error ? error.message : String(error),
     })
   }
   return null
@@ -293,11 +257,9 @@ async function handleFetch(
   const method = request.method
   const path = url.pathname
   const started = Date.now()
-  const debug = request.headers.get('x-kylrix-debug') === '1'
-  const rateDebug: RateLimitDebug | undefined = debug ? {} : undefined
 
   try {
-    const limited = await enforceRateLimits(request, method, path, ctx, rateDebug)
+    const limited = await enforceRateLimits(request, method, path, ctx)
     if (limited) return limited
 
     const cache = defaultCache()
@@ -307,16 +269,7 @@ async function handleFetch(
       if (cached) return cached
     }
 
-    let response = await serverEntry.fetch(request)
-    if (debug) {
-      const headers = new Headers(response.headers)
-      headers.set('x-kylrix-debug', JSON.stringify(rateDebug))
-      response = new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      })
-    }
+    const response = await serverEntry.fetch(request)
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()
