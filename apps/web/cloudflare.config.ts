@@ -18,27 +18,27 @@ export default defineConfig({
 		env: {
 			JOBS: bindings.queue({ name: "kylrix-jobs" }),
 			RL_AUTH: bindings.rateLimit({
-				namespace: "kylrix-auth",
+				namespace: "1001",
 				simple: { limit: 120, period: 60 },
 			}),
 			RL_AUTH_STRICT: bindings.rateLimit({
-				namespace: "kylrix-auth-strict",
+				namespace: "1002",
 				simple: { limit: 10, period: 10 },
 			}),
 			RL_MCP: bindings.rateLimit({
-				namespace: "kylrix-mcp",
+				namespace: "1003",
 				simple: { limit: 300, period: 60 },
 			}),
 			RL_API: bindings.rateLimit({
-				namespace: "kylrix-api",
+				namespace: "1004",
 				simple: { limit: 300, period: 60 },
 			}),
 			RL_PUBLIC: bindings.rateLimit({
-				namespace: "kylrix-public",
+				namespace: "1005",
 				simple: { limit: 60, period: 60 },
 			}),
 			RL_PAGE: bindings.rateLimit({
-				namespace: "kylrix-page",
+				namespace: "1006",
 				simple: { limit: 300, period: 60 },
 			}),
 		},
