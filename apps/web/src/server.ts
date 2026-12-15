@@ -10,9 +10,7 @@ const startHandler = createStartHandler(defaultStreamHandler)
 const CANONICAL_ORIGIN = 'https://kylrix.tech'
 
 function requestHostname(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
-  const host = forwarded || new URL(request.url).hostname
-  return host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
+  return new URL(request.url).hostname.toLowerCase().replace(/\.$/, '')
 }
 
 const fetch: RequestHandler<Register> = (request, opts) => {
