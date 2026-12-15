@@ -294,7 +294,7 @@ export function WorkspacesPanel({
     key: 'workspaces',
     width: 380,
     presentation: 'bottom',
-    mobileHeight: 74,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <WorkspacesPanelContent

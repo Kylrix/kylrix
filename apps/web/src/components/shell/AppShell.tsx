@@ -566,14 +566,14 @@ export function AppShell({
         </aside>
 
         {mobileOpen && (
-          <div className="fixed inset-0 top-[88px] z-40 md:hidden">
+          <div className="fixed inset-0 top-[88px] z-[1340] md:hidden">
             <button
               type="button"
               aria-label="Close menu"
               className="absolute inset-0 bg-black/50"
               onClick={() => setMobileOpen(false)}
             />
-            <div className="animate-slide-up absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-100px)] flex-col rounded-t-[28px] border-t border-white/[0.14] bg-[var(--ob-surface)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.75)]">
+            <div className="animate-slide-up absolute inset-x-0 bottom-0 flex max-h-[60dvh] flex-col rounded-t-[28px] border-t border-white/[0.14] bg-[var(--ob-surface)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.75)]">
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-1.5 pb-3">
                 <Logo size={26} to={user ? '/app' : '/'} />

@@ -211,7 +211,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       record.presentation = input.presentation ?? 'fullscreen'
       record.mobileHeight =
         input.mobileHeight ??
-        (record.presentation === 'top' ? 64 : record.presentation === 'bottom' ? 68 : 100)
+        (record.presentation === 'top' ? 64 : record.presentation === 'bottom' ? 60 : 100)
       record.render = input.render
       record.api = api
       record.onResult = input.onResult
@@ -504,12 +504,12 @@ export function NativeSidebarHost() {
   const active = displayLayers[displayLayers.length - 1]
   const presentation = active.presentation
   const width = active.width
-  const height = active.mobileHeight
   const isTop = presentation === 'top'
   const isBottom = presentation === 'bottom'
+  const height = isBottom ? Math.min(active.mobileHeight, 60) : active.mobileHeight
 
   const mobilePosition = isTop
-    ? 'inset-x-0 top-[88px] h-[var(--sb-h)] w-full rounded-b-[24px] border-b border-white/[0.16] shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
+    ? 'inset-x-0 top-0 h-[var(--sb-h)] w-full rounded-b-[24px] border-b border-white/[0.16] shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
     : isBottom
       ? 'inset-x-0 bottom-0 h-[var(--sb-h)] w-full rounded-t-[28px] border-t border-white/[0.08] shadow-[0_-24px_60px_rgba(0,0,0,0.85)]'
       : 'inset-0 h-dvh w-full'
@@ -524,9 +524,9 @@ export function NativeSidebarHost() {
         type="button"
         aria-label="Close sidebar"
         onClick={() => back()}
-        className={`fixed z-[1270] bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
-          isTop ? 'inset-x-0 bottom-0 top-[88px]' : 'inset-0'
-        } ${slideIn && hasOpenLayers ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`fixed inset-0 z-[1340] bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
+          slideIn && hasOpenLayers ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
       />
       <aside
         aria-label="Side panel"
@@ -537,7 +537,7 @@ export function NativeSidebarHost() {
             '--sb-h': `${height}dvh`,
           } as React.CSSProperties
         }
-        className={`ob-depth-rail fixed z-[1280] flex flex-col overflow-hidden bg-[var(--ob-panel)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${mobilePosition} md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:rounded-none md:border-t-0 md:border-b-0 md:border-l md:border-white/[0.14] md:shadow-none ${transform}`}
+        className={`ob-depth-rail fixed z-[1350] flex flex-col overflow-hidden bg-[var(--ob-panel)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${mobilePosition} md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:rounded-none md:border-t-0 md:border-b-0 md:border-l md:border-white/[0.14] md:shadow-none ${transform}`}
       >
         {displayLayers.map((layer, index) => {
           const isTopLayer = index === displayLayers.length - 1

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Bell, Bot, Heart, Menu, Search, User, X } from 'lucide-react'
 import { LogoMark } from '../brand/Logo'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 
 const MARKETING_NAV = [
   { label: 'Secrets', hash: 'vault' },
@@ -47,6 +48,7 @@ export function Topbar({
   onOpenAgent,
 }: TopbarProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
+  const { open: openLogin } = useLoginDrawer()
   const [menuOpen, setMenuOpen] = useState(false)
   const isApp = mode === 'app'
   const isLanding = !isApp && pathname === '/'
@@ -189,12 +191,17 @@ export function Topbar({
                   </button>
                 </>
               ) : (
-                <Link
-                  to="/login"
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu()
+                    openLogin()
+                  }}
+                  aria-haspopup="dialog"
                   className="inline-flex min-h-10 touch-manipulation cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
                 >
                   Sync
-                </Link>
+                </button>
               )
             ) : signedIn ? (
               <Link
@@ -206,12 +213,17 @@ export function Topbar({
                 {avatar ?? <User size={18} />}
               </Link>
             ) : (
-              <Link
-                to="/login"
+              <button
+                type="button"
+                onClick={() => {
+                  closeMenu()
+                  openLogin()
+                }}
+                aria-haspopup="dialog"
                 className="inline-flex min-h-10 touch-manipulation cursor-pointer items-center justify-center rounded-xl bg-[#6366F1] px-5 py-2 text-sm font-black text-white transition-colors hover:bg-[#5254E8]"
               >
                 Sync
-              </Link>
+              </button>
             )}
           </div>
         </div>

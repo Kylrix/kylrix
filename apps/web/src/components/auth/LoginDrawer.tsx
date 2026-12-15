@@ -57,7 +57,7 @@ export function LoginDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Sign in"
-        className="fixed inset-x-0 bottom-0 z-[1399] flex h-[92dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] bg-[var(--ob-panel)] shadow-[0_-24px_60px_rgba(0,0,0,0.85)] md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[480px] md:rounded-none md:border-t-0 md:border-l md:border-white/[0.06] md:shadow-[-12px_0_48px_rgba(0,0,0,0.55)] lg:w-[520px]"
+        className="fixed inset-x-0 bottom-0 z-[1399] flex h-[60dvh] max-h-[60dvh] flex-col overflow-hidden rounded-t-[24px] border-t border-white/[0.08] bg-[var(--ob-panel)] shadow-[0_-24px_60px_rgba(0,0,0,0.85)] md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:max-h-none md:w-[480px] md:rounded-none md:border-t-0 md:border-l md:border-white/[0.06] md:shadow-[-12px_0_48px_rgba(0,0,0,0.55)] lg:w-[520px]"
       >
         <LoginPanel onClose={close} onSuccess={handleSuccess} />
       </aside>

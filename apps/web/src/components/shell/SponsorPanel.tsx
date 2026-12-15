@@ -425,7 +425,7 @@ export function SponsorPanel({
     key: 'sponsor',
     width: 520,
     presentation: 'bottom',
-    mobileHeight: 82,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <SponsorPanelContent
