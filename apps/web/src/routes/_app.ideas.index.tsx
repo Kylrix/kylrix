@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
-import { FileText, KeyRound, Lock, Pin, Plus, Shield } from 'lucide-react'
+import { FileText, KeyRound, Lock, Pin, Plus, Shield, Tag, X } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { IdeaComposer } from '../components/ideas/IdeaComposer'
@@ -228,7 +228,8 @@ function IdeasPage() {
       />
 
       {tags.length > 0 && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="mb-5 flex w-full min-w-0 items-center gap-2 overflow-x-auto rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-2 shadow-md select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Tag size={14} className="ml-2 shrink-0 text-[var(--ob-primary)]" />
           {tags.map((tag) => {
             const isActive = selectedTag === tag
             return (
@@ -237,10 +238,10 @@ function IdeasPage() {
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setSelectedTag(isActive ? null : tag)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-bold transition-all ${
                   isActive
-                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                    : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                    ? 'border-2 border-white bg-[var(--ob-primary)] text-white shadow-[0_4px_12px_rgba(99,102,241,0.2)]'
+                    : 'border-white/25 bg-[var(--ob-canvas)] text-white hover:border-white/60 hover:bg-[var(--ob-hover)]'
                 }`}
               >
                 {tag}
@@ -251,8 +252,9 @@ function IdeasPage() {
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
-              className="text-xs font-medium text-[var(--ob-primary)] hover:underline"
+              className="ml-2 flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1.5 font-mono text-xs font-bold tracking-wider text-[var(--ob-primary)] hover:text-[#818CF8]"
             >
+              <X size={12} />
               Clear
             </button>
           )}
