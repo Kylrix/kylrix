@@ -11,6 +11,7 @@ type RateLimitCheck = {
 type RateLimiterNamespace = {
   getByName: (name: string) => {
     check: (checks: RateLimitCheck[], now: number) => Promise<RateLimitResult>
+    snapshot: (now: number) => Promise<Record<string, { count: number; elapsed: number }>>
   }
 }
 type QueueProducer = {
@@ -22,7 +23,10 @@ type WorkerEnv = {
 type RateLimitDebug = {
   namespace?: boolean
   exportsKeys?: string[]
+  ip?: string
+  before?: Record<string, { count: number; elapsed: number }>
   result?: RateLimitResult
+  after?: Record<string, { count: number; elapsed: number }>
   error?: string
 }
 type ExecutionContext = {
@@ -139,6 +143,14 @@ function isPublicShareApiPath(path: string): boolean {
 export class StrictRateLimiter extends DurableObject {
   private windows = new Map<LimiterName, { start: number; count: number }>()
 
+  snapshot(now: number): Record<string, { count: number; elapsed: number }> {
+    const result: Record<string, { count: number; elapsed: number }> = {}
+    for (const [name, window] of this.windows) {
+      result[name] = { count: window.count, elapsed: now - window.start }
+    }
+    return result
+  }
+
   check(checks: RateLimitCheck[], now: number): RateLimitResult {
     for (const check of checks) {
       const window = this.windows.get(check.binding)
@@ -210,9 +222,19 @@ async function enforceRateLimits(
     return null
   }
   const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
+  const ip = clientIp(request)
+  const stub = namespace.getByName(ip)
+  const now = Date.now()
   try {
-    const result = await namespace.getByName(clientIp(request)).check(checks, Date.now())
-    if (debug) debug.result = result
+    if (debug) {
+      debug.ip = ip
+      debug.before = await stub.snapshot(now)
+    }
+    const result = await stub.check(checks, now)
+    if (debug) {
+      debug.result = result
+      debug.after = await stub.snapshot(Date.now())
+    }
     if (!result.allowed) {
       logEvent('warn', 'rate_limit.blocked', {
         binding: result.binding ?? 'unknown',
