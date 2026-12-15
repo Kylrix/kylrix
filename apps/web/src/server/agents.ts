@@ -67,7 +67,7 @@ async function ownSession(userId: string, sessionId: string) {
   const rows = await db
     .select({ id: agenticSessions.id, chatHistory: agenticSessions.chatHistory })
     .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -171,8 +171,10 @@ export async function appendAgentMessage(
   sessionId: string,
   content: string,
   source = 'kylrix-web',
+  sessionOwnerId?: string,
 ): Promise<{ id: string; createdAt: string }> {
-  const session = await ownSession(userId, sessionId)
+  const ownerId = sessionOwnerId || userId
+  const session = await ownSession(ownerId, sessionId)
   if (!session) throw new Error('Session not found')
 
   const now = new Date().toISOString()
@@ -197,7 +199,7 @@ export async function appendAgentMessage(
   const titleRows = await db
     .select({ sessionTitle: agenticSessions.sessionTitle })
     .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
     .limit(1)
 
   await db
@@ -207,7 +209,7 @@ export async function appendAgentMessage(
       updatedAt: now,
       ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
     })
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
 
   return { id, createdAt: now }
 }

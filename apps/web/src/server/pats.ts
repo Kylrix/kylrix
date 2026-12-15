@@ -1,13 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { apikey, workspaceObjects } from './db/schema'
+import { apiKeys, tokenGrants, workspaceObjects } from './db/schema'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
 import {
-  AET_BEARER_REGEX,
   AET_MAX_ENVELOPE_CHARS,
   toBearerCredential,
   validateAetEnvelope,
@@ -25,6 +24,7 @@ export const PAT_CATEGORIES = [
   'workspace_pat',
   'punch_token',
   'agent_enclave_token',
+  'collaborator_token',
 ] as const
 
 export type PatCategory = (typeof PAT_CATEGORIES)[number]
@@ -36,30 +36,213 @@ const CATEGORY_PREFIX: Record<PatCategory, string> = {
   workspace_pat: 'kyl_wpat_',
   punch_token: 'kyl_punch_',
   agent_enclave_token: 'kyl_aet_',
+  collaborator_token: 'kyl_ct_',
 }
 
 export function isPatCategory(value: unknown): value is PatCategory {
   return typeof value === 'string' && (PAT_CATEGORIES as readonly string[]).includes(value)
 }
 
-function asPatCategory(value: string | null): PatCategory {
+function asPatCategory(value: unknown): PatCategory {
   return isPatCategory(value) ? value : 'user_pat'
 }
 
-function formatPatToken(category: PatCategory, prefix: string, secret: string): string {
-  return `${CATEGORY_PREFIX[category]}${prefix}_${secret}`
+function parseMeta(raw: unknown): Record<string, unknown> {
+  if (!raw) return {}
+  if (typeof raw === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {}
+    } catch {
+      return {}
+    }
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) return { ...(raw as Record<string, unknown>) }
+  return {}
 }
 
-function parseMeta(raw: string | null): Record<string, unknown> | null {
-  if (!raw) return null
+function safeParseJson(raw: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null
+    return JSON.parse(raw)
   } catch {
     return null
   }
+}
+
+export function normalizeScopes(raw: unknown): PatScope[] {
+  let value: unknown[] = []
+  if (Array.isArray(raw)) value = raw
+  else if (typeof raw === 'string') {
+    const parsed = safeParseJson(raw)
+    value = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'string'
+        ? parsed.split(',')
+        : raw.split(',')
+  }
+  if (
+    value.some((scope) => {
+      const v = String(scope).trim().toLowerCase()
+      return v === '*' || v === 'all' || v === 'full'
+    })
+  ) {
+    return [...PAT_SCOPES]
+  }
+  const seen = new Set<PatScope>()
+  for (const scope of value) {
+    if (typeof scope === 'string' && (PAT_SCOPES as readonly string[]).includes(scope)) {
+      seen.add(scope as PatScope)
+    }
+  }
+  return [...seen]
+}
+
+function scopesToPermissions(scopes: readonly PatScope[]): Record<string, string[]> {
+  const permissions: Record<string, string[]> = {}
+  for (const scope of scopes) {
+    const [resource, ...rest] = scope.split(':')
+    const field = rest.join(':')
+    if (!resource || !field) continue
+    const fields = permissions[resource] ?? []
+    if (!fields.includes(field)) fields.push(field)
+    permissions[resource] = fields
+  }
+  return permissions
+}
+
+function permissionsToScopes(raw: unknown): PatScope[] {
+  if (typeof raw === 'string') return permissionsToScopes(safeParseJson(raw))
+  if (Array.isArray(raw)) return normalizeScopes(raw)
+  if (raw && typeof raw === 'object') {
+    const scopes: string[] = []
+    for (const [resource, fields] of Object.entries(raw as Record<string, unknown>)) {
+      if (!Array.isArray(fields)) continue
+      for (const field of fields) {
+        if (typeof field === 'string') scopes.push(`${resource}:${field}`)
+      }
+    }
+    return normalizeScopes(scopes)
+  }
+  return []
+}
+
+function toIsoDate(value: unknown): string | null {
+  if (value == null) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const ms = Math.abs(value) < 1e12 ? value * 1000 : value
+    const parsed = new Date(ms)
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  }
+  if (typeof value === 'string' && value.trim()) {
+    if (/^-?\d+(?:\.\d+)?$/.test(value.trim())) return toIsoDate(Number(value))
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  }
+  return null
+}
+
+function base64url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function randomBytes(length: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(length))
+}
+
+export type TokenGrantView = {
+  id: string
+  tokenId: string
+  resourceType: string
+  resourceId: string
+  permission: 'viewer' | 'editor'
+  createdAt: string
+  expiresAt: string | null
+  revokedAt: string | null
+}
+
+export type TokenView = {
+  id: string
+  name: string
+  prefix: string
+  category: PatCategory
+  agentId: string | null
+  workspaceId: string | null
+  scopes: PatScope[]
+  status: 'active' | 'revoked'
+  expiresAt: string | null
+  lastUsedAt: string | null
+  createdAt: string | null
+  grant: TokenGrantView | null
+}
+
+export type CreatedToken = {
+  token: string
+  view: TokenView
+}
+
+export type TokenGrantBinding = {
+  resourceType: string
+  resourceId: string
+  permission: 'viewer' | 'editor'
+}
+
+let tokenSchemaReady: Promise<void> | null = null
+
+export function ensureTokenSchema(): Promise<void> {
+  tokenSchemaReady ??= (async () => {
+    await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
+      id TEXT PRIMARY KEY,
+      config_id TEXT NOT NULL DEFAULT 'default',
+      name TEXT,
+      start TEXT,
+      prefix TEXT,
+      key TEXT NOT NULL,
+      reference_id TEXT NOT NULL,
+      refill_interval INTEGER,
+      refill_amount INTEGER,
+      last_refill_at INTEGER,
+      enabled INTEGER DEFAULT 1,
+      rate_limit_enabled INTEGER DEFAULT 1,
+      rate_limit_time_window INTEGER,
+      rate_limit_max INTEGER,
+      request_count INTEGER DEFAULT 0,
+      remaining INTEGER,
+      last_request INTEGER,
+      expires_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      permissions TEXT,
+      metadata TEXT
+    )`)
+    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id)`)
+    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key)`)
+    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id)`)
+    await db.run(sql`CREATE TABLE IF NOT EXISTS token_grants (
+      id TEXT PRIMARY KEY,
+      token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
+      owner_id TEXT NOT NULL,
+      resource_type TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      permission TEXT NOT NULL DEFAULT 'viewer',
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      revoked_at TEXT
+    )`)
+    await db.run(sql`CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id)`)
+    await db.run(
+      sql`CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id)`,
+    )
+  })().catch((error) => {
+    tokenSchemaReady = null
+    throw error
+  })
+  return tokenSchemaReady
 }
 
 export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean }> = {
@@ -110,176 +293,133 @@ export function scopeCatalog() {
   }))
 }
 
-export type TokenView = {
-  id: string
-  name: string
-  prefix: string
-  category: PatCategory
-  agentId: string | null
-  scopes: PatScope[]
-  status: 'active' | 'revoked'
-  expiresAt: string | null
-  lastUsedAt: string | null
-  createdAt: string | null
-}
-
-export type CreatedToken = {
-  token: string
-  view: TokenView
-}
-
-const VERIFY_CACHE_TTL = 60_000
-
-const verifyCache = new Map<
-  string,
-  {
-    userId: string
-    scopes: PatScope[]
-    tokenId: string
-    category: PatCategory | null
-    agentId: string | null
-    workspaceId: string | null
-    ts: number
+function mapGrant(row: typeof tokenGrants.$inferSelect | undefined | null): TokenGrantView | null {
+  if (!row) return null
+  return {
+    id: row.id,
+    tokenId: row.tokenId,
+    resourceType: row.resourceType,
+    resourceId: row.resourceId,
+    permission: row.permission === 'editor' ? 'editor' : 'viewer',
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt ?? null,
+    revokedAt: row.revokedAt ?? null,
   }
->()
+}
+
+export function isGrantActive(grant: TokenGrantView | null | undefined): boolean {
+  if (!grant) return false
+  if (grant.revokedAt) return false
+  if (grant.expiresAt && Date.parse(grant.expiresAt) <= Date.now()) return false
+  return true
+}
+
+function toView(
+  row: {
+    id: string
+    name?: string | null
+    prefix?: string | null
+    start?: string | null
+    permissions?: unknown
+    metadata?: unknown
+    enabled?: boolean | null
+    expiresAt?: unknown
+    lastRequest?: unknown
+    createdAt?: unknown
+  },
+  grant?: TokenGrantView | null,
+): TokenView {
+  const meta = parseMeta(row.metadata)
+  return {
+    id: row.id,
+    name: row.name ?? '',
+    prefix: row.prefix ?? row.start ?? '',
+    category: asPatCategory(meta.category),
+    agentId: typeof meta.agentId === 'string' && meta.agentId ? meta.agentId : null,
+    workspaceId: typeof meta.workspaceId === 'string' && meta.workspaceId ? meta.workspaceId : null,
+    scopes: permissionsToScopes(row.permissions),
+    status: row.enabled === false ? 'revoked' : 'active',
+    expiresAt: toIsoDate(row.expiresAt),
+    lastUsedAt: toIsoDate(row.lastRequest),
+    createdAt: toIsoDate(row.createdAt),
+    grant: grant ?? null,
+  }
+}
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
 }
 
-export function normalizeScopes(raw: unknown): PatScope[] {
-  const value = Array.isArray(raw) ? raw : typeof raw === 'string' ? safeParseArray(raw) : []
-  if (
-    value.some((scope) => {
-      const v = String(scope).trim().toLowerCase()
-      return v === '*' || v === 'all' || v === 'full'
-    })
-  ) {
-    return [...PAT_SCOPES]
+export async function getTokenGrantByTokenId(tokenId: string): Promise<TokenGrantView | null> {
+  await ensureTokenSchema()
+  const rows = await db
+    .select()
+    .from(tokenGrants)
+    .where(eq(tokenGrants.tokenId, tokenId))
+    .limit(1)
+  return mapGrant(rows.at(0))
+}
+
+async function grantsByTokenIds(ids: string[]): Promise<Map<string, TokenGrantView>> {
+  if (ids.length === 0) return new Map()
+  const rows = await db.select().from(tokenGrants).where(inArray(tokenGrants.tokenId, ids))
+  const map = new Map<string, TokenGrantView>()
+  for (const row of rows) {
+    const grant = mapGrant(row)
+    if (grant) map.set(row.tokenId, grant)
   }
-  const seen = new Set<PatScope>()
-  for (const scope of value) {
-    if (typeof scope === 'string' && (PAT_SCOPES as readonly string[]).includes(scope)) {
-      seen.add(scope as PatScope)
-    }
-  }
-  return [...seen]
-}
-
-function safeParseArray(raw: string): unknown[] {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (Array.isArray(parsed)) return parsed
-    if (typeof parsed === 'string') return parsed.split(',')
-    return []
-  } catch {
-    return raw.split(',')
-  }
-}
-
-function parseStoredScopes(raw: string | null): PatScope[] {
-  return normalizeScopes(raw)
-}
-
-function base64url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function randomBytes(length: number): Uint8Array {
-  return crypto.getRandomValues(new Uint8Array(length))
-}
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
-}
-
-function toIsoDate(value: unknown): string | null {
-  if (value == null) return null
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const ms = Math.abs(value) < 1e12 ? value * 1000 : value
-    const parsed = new Date(ms)
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
-  }
-  if (typeof value === 'string' && value.trim()) {
-    if (/^-?\d+(?:\.\d+)?$/.test(value.trim())) return toIsoDate(Number(value))
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
-  }
-  return null
-}
-
-function toView(row: {
-  id: string
-  name: string | null
-  prefix: string | null
-  start: string | null
-  permissions: string | null
-  metadata: string | null
-  category: string | null
-  enabled: boolean | null
-  expiresAt: Date | null
-  lastUsedAt: Date | null
-  createdAt: Date
-}): TokenView {
-  const meta = parseMeta(row.metadata)
-  return {
-    id: row.id,
-    name: row.name ?? '',
-    prefix: row.prefix ?? row.start ?? '',
-    category: asPatCategory(row.category),
-    agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
-    scopes: parseStoredScopes(row.permissions),
-    status: row.enabled ? 'active' : 'revoked',
-    expiresAt: toIsoDate(row.expiresAt),
-    lastUsedAt: toIsoDate(row.lastUsedAt),
-    createdAt: toIsoDate(row.createdAt),
-  }
+  return map
 }
 
 export async function listTokensForUser(userId: string): Promise<TokenView[]> {
+  await ensureTokenSchema()
   const rows = await db
     .select()
-    .from(apikey)
-    .where(eq(apikey.userId, userId))
-    .orderBy(desc(apikey.createdAt))
+    .from(apiKeys)
+    .where(eq(apiKeys.referenceId, userId))
+    .orderBy(desc(apiKeys.createdAt))
     .limit(100)
-  return rows.map((row) => toView(row))
+  const grants = await grantsByTokenIds(rows.map((row) => row.id))
+  return rows.map((row) => toView(row, grants.get(row.id) ?? null))
 }
 
 export async function getOwnedToken(userId: string, tokenId: string): Promise<TokenView | null> {
+  await ensureTokenSchema()
   const rows = await db
     .select()
-    .from(apikey)
-    .where(and(eq(apikey.id, tokenId), eq(apikey.userId, userId)))
+    .from(apiKeys)
+    .where(and(eq(apiKeys.id, tokenId), eq(apiKeys.referenceId, userId)))
     .limit(1)
   const row = rows.at(0)
-  return row ? toView(row) : null
+  if (!row) return null
+  const grant = await getTokenGrantByTokenId(row.id)
+  return toView(row, grant)
 }
 
 const TOKEN_REFRESH_HINT = 'New scopes apply on the next request with this same token (no re-mint).'
-
-function invalidateVerifyCacheForToken(tokenId: string) {
-  for (const [hash, entry] of verifyCache) {
-    if (entry.tokenId === tokenId) verifyCache.delete(hash)
-  }
-}
 
 function tokenError(message: string, status: number) {
   const err = new Error(message) as Error & { status: number }
   err.status = status
   return err
+}
+
+function pluginError(error: unknown, fallback: string, status = 400) {
+  const record = error as { message?: unknown; statusCode?: unknown; status?: unknown; body?: { message?: unknown } } | null
+  const message =
+    typeof record?.body?.message === 'string'
+      ? record.body.message
+      : typeof record?.message === 'string' && record.message
+        ? record.message
+        : fallback
+  const code =
+    typeof record?.statusCode === 'number'
+      ? record.statusCode
+      : typeof record?.status === 'number'
+        ? record.status
+        : status
+  return tokenError(message, code)
 }
 
 export async function updateTokenScopesForUser(
@@ -288,34 +428,36 @@ export async function updateTokenScopesForUser(
   rawScopes: unknown,
   mode: 'grant' | 'replace' = 'replace',
 ): Promise<{ pat: TokenView; scopes: PatScope[]; hint: string }> {
-  const rows = await db
-    .select()
-    .from(apikey)
-    .where(eq(apikey.id, tokenId))
-    .limit(1)
+  await ensureTokenSchema()
+  const rows = await db.select().from(apiKeys).where(eq(apiKeys.id, tokenId)).limit(1)
   const row = rows.at(0)
   if (!row) throw tokenError('Token not found', 404)
-  if (row.userId !== userId) throw tokenError('Forbidden', 403)
+  if (row.referenceId !== userId) throw tokenError('Forbidden', 403)
   if (!row.enabled) throw tokenError('Token is revoked', 400)
+  const meta = parseMeta(row.metadata)
+  if (meta.category === 'collaborator_token' || (await getTokenGrantByTokenId(tokenId))) {
+    throw tokenError('Collaborator tokens keep the permissions of their object grant', 403)
+  }
 
   const incoming = normalizeScopes(rawScopes)
   if (incoming.length === 0) throw tokenError('Select at least one permission', 400)
 
-  const current = parseStoredScopes(row.permissions)
+  const current = permissionsToScopes(row.permissions)
   const next = mode === 'grant' ? normalizeScopes([...current, ...incoming]) : incoming
-  const now = new Date()
-
-  await db
-    .update(apikey)
-    .set({ permissions: JSON.stringify(next), updatedAt: now })
-    .where(eq(apikey.id, tokenId))
-  invalidateVerifyCacheForToken(tokenId)
-
-  const pat: TokenView = {
-    ...toView(row),
-    scopes: next,
+  try {
+    await auth.api.updateApiKey({
+      body: {
+        keyId: tokenId,
+        userId,
+        permissions: scopesToPermissions(next),
+      },
+    })
+  } catch (error) {
+    throw pluginError(error, 'Could not update token permissions')
   }
-  return { pat, scopes: next, hint: TOKEN_REFRESH_HINT }
+  const pat = await getOwnedToken(userId, tokenId)
+  if (!pat) throw tokenError('Token not found', 404)
+  return { pat, scopes: pat.scopes, hint: TOKEN_REFRESH_HINT }
 }
 
 export const listTokens = createServerFn({ method: 'GET' }).handler(
@@ -337,106 +479,163 @@ export type CreateTokenInput = {
   workspaceId?: unknown
 }
 
-export async function createTokenForUser(
+type PluginKeyResult = {
+  id: string
+  name?: string | null
+  prefix?: string | null
+  start?: string | null
+  key?: string
+  permissions?: unknown
+  metadata?: unknown
+  enabled?: boolean
+  expiresAt?: unknown
+  lastRequest?: unknown
+  createdAt?: unknown
+}
+
+export async function mintScopedTokenForUser(
   userId: string,
   input: CreateTokenInput,
+  grantBinding?: TokenGrantBinding | null,
 ): Promise<CreatedToken> {
-  const name = String(input.name ?? '').trim().slice(0, 128)
-  if (!name) throw new Error('Give the token a name')
+  await ensureTokenSchema()
+  const name = String(input.name ?? '').trim().slice(0, 160)
+  if (!name) throw tokenError('Give the token a name', 400)
   const category: PatCategory = isPatCategory(input.keyCategory) ? input.keyCategory : 'user_pat'
+  if (category === 'collaborator_token' && !grantBinding) {
+    throw tokenError('A collaborator token needs an object grant', 400)
+  }
+  if (category !== 'collaborator_token' && grantBinding) {
+    throw tokenError('Only collaborator tokens can carry an object grant', 400)
+  }
   const scopes = normalizeScopes(input.scopes)
-  if (scopes.length === 0) throw new Error('Select at least one permission')
+  if (scopes.length === 0) throw tokenError('Select at least one permission', 400)
 
   let aet: AetEnvelope | null = null
   if (category === 'agent_enclave_token') {
-    if (input.aetEnvelope == null) throw new Error('An agent key needs its unlock envelope')
+    if (input.aetEnvelope == null) throw tokenError('An agent key needs its unlock envelope', 400)
     const serialized = JSON.stringify(input.aetEnvelope)
-    if (serialized.length > AET_MAX_ENVELOPE_CHARS) throw new Error('Agent key envelope is too large')
+    if (serialized.length > AET_MAX_ENVELOPE_CHARS) {
+      throw tokenError('Agent key envelope is too large', 400)
+    }
     aet = validateAetEnvelope(input.aetEnvelope)
   } else if (input.aetEnvelope !== undefined) {
-    throw new Error('An unlock envelope is only valid for agent keys')
+    throw tokenError('An unlock envelope is only valid for agent keys', 400)
   }
 
   const agentId =
     typeof input.agentId === 'string' && input.agentId.trim() ? input.agentId.trim() : null
   const workspaceId =
-    typeof input.workspaceId === 'string' && input.workspaceId.trim() ? input.workspaceId.trim() : null
+    typeof input.workspaceId === 'string' && input.workspaceId.trim()
+      ? input.workspaceId.trim()
+      : null
 
   const expiresInDays = Number(input.expiresInDays) || 0
   const explicitExpiry = input.expiresAt != null ? new Date(String(input.expiresAt)) : null
   const now = new Date()
+  if (explicitExpiry && Number.isNaN(explicitExpiry.getTime())) {
+    throw tokenError('Expiry date is invalid', 400)
+  }
+  const expiresAt =
+    explicitExpiry ??
+    (expiresInDays > 0 ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null)
+  if (expiresAt && expiresAt.getTime() <= now.getTime()) {
+    throw tokenError('Expiry must be in the future', 400)
+  }
+  if (expiresAt) {
+    const days = (expiresAt.getTime() - now.getTime()) / 86_400_000
+    if (days > 3650) throw tokenError('Expiry is too far in the future', 400)
+  }
+  const expiresIn = expiresAt ? Math.max(1, Math.floor((expiresAt.getTime() - now.getTime()) / 1000)) : undefined
 
-  const id = `pat_${base64url(randomBytes(12))}`
-  const prefix =
+  const shortPrefix =
     category === 'agent_enclave_token'
       ? [...randomBytes(4)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
       : base64url(randomBytes(6)).slice(0, 8)
-  const secret = base64url(randomBytes(24))
-  const token = formatPatToken(category, prefix, secret)
-  const keyHash = await sha256Hex(token)
+  const prefix = `${CATEGORY_PREFIX[category]}${shortPrefix}_`
 
-  const expiresAt =
-    explicitExpiry && !Number.isNaN(explicitExpiry.getTime())
-      ? explicitExpiry
-      : expiresInDays > 0
-        ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000)
-        : null
+  const metadata: Record<string, unknown> = { category }
+  if (agentId) metadata.agentId = agentId
+  if (workspaceId) metadata.workspaceId = workspaceId
+  if (aet) metadata.aet = aet
 
-  const metaPayload: Record<string, unknown> = {}
-  if (agentId) metaPayload.agentId = agentId
-  if (aet) metaPayload.aet = aet
-  const metadata = Object.keys(metaPayload).length > 0 ? JSON.stringify(metaPayload) : null
+  let created: PluginKeyResult
+  try {
+    created = (await auth.api.createApiKey({
+      body: {
+        name,
+        prefix,
+        userId,
+        permissions: scopesToPermissions(scopes),
+        metadata,
+        rateLimitEnabled: true,
+        ...(expiresIn ? { expiresIn } : {}),
+      },
+    })) as PluginKeyResult
+  } catch (error) {
+    throw pluginError(error, 'Could not create token')
+  }
+  if (!created || typeof created.id !== 'string' || typeof created.key !== 'string') {
+    throw tokenError('Could not create token', 500)
+  }
 
-  await db.insert(apikey).values({
-    id,
-    name,
-    start: prefix,
-    prefix,
-    key: keyHash,
-    userId,
-    enabled: true,
-    expiresAt,
-    createdAt: now,
-    updatedAt: now,
-    permissions: JSON.stringify(scopes),
-    metadata,
-    category,
-    workspaceId,
-    isWorkspace: Boolean(workspaceId),
-  })
+  let grant: TokenGrantView | null = null
+  if (grantBinding) {
+    const grantId = crypto.randomUUID()
+    const grantRow = {
+      id: grantId,
+      tokenId: created.id,
+      ownerId: userId,
+      resourceType: grantBinding.resourceType,
+      resourceId: grantBinding.resourceId,
+      permission: grantBinding.permission,
+      createdBy: userId,
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt ? expiresAt.toISOString() : null,
+      revokedAt: null,
+    }
+    try {
+      await db.insert(tokenGrants).values(grantRow)
+    } catch (error) {
+      await auth.api
+        .updateApiKey({ body: { keyId: created.id, userId, enabled: false } })
+        .catch(() => undefined)
+      throw error
+    }
+    grant = mapGrant(grantRow)
+  }
 
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
       id: crypto.randomUUID(),
       workspaceId,
       entityKind: 'pat',
-      entityId: id,
+      entityId: created.id,
       userId,
       createdAt: now.toISOString(),
     })
   }
 
   return {
-    token,
-    view: {
-      id,
-      name,
-      prefix,
-      category,
-      agentId,
-      scopes,
-      status: 'active',
-      expiresAt: expiresAt ? expiresAt.toISOString() : null,
-      lastUsedAt: null,
-      createdAt: now.toISOString(),
-    },
+    token: created.key,
+    view: toView(created, grant),
   }
+}
+
+export async function createTokenForUser(
+  userId: string,
+  input: CreateTokenInput,
+): Promise<CreatedToken> {
+  if (input.keyCategory === 'collaborator_token') {
+    throw tokenError('Collaborator tokens are created for a specific shared object', 400)
+  }
+  return mintScopedTokenForUser(userId, input, null)
 }
 
 export const createToken = createServerFn({ method: 'POST' })
   .validator(
     (input: { name?: string; scopes?: unknown; expiresInDays?: number }) => ({
-      name: String(input.name ?? '').trim().slice(0, 128),
+      name: String(input.name ?? '').trim().slice(0, 160),
       scopes: normalizeScopes(input.scopes),
       expiresInDays: Number(input.expiresInDays) || 0,
     }),
@@ -448,10 +647,22 @@ export const createToken = createServerFn({ method: 'POST' })
   })
 
 export async function revokeTokenForUser(userId: string, id: string) {
+  await ensureTokenSchema()
+  const rows = await db
+    .select({ id: apiKeys.id })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.id, id), eq(apiKeys.referenceId, userId)))
+    .limit(1)
+  if (rows.length === 0) return { ok: true }
+  try {
+    await auth.api.updateApiKey({ body: { keyId: id, userId, enabled: false } })
+  } catch (error) {
+    throw pluginError(error, 'Could not revoke token')
+  }
   await db
-    .update(apikey)
-    .set({ enabled: false, updatedAt: new Date() })
-    .where(and(eq(apikey.id, id), eq(apikey.userId, userId)))
+    .update(tokenGrants)
+    .set({ revokedAt: new Date().toISOString() })
+    .where(and(eq(tokenGrants.tokenId, id), isNull(tokenGrants.revokedAt)))
   return { ok: true }
 }
 
@@ -471,103 +682,102 @@ export type BearerAuth = {
   agentId?: string | null
   workspaceId?: string | null
   kind?: 'pat' | 'oauth' | null
+  grant?: TokenGrantView | null
 }
 
-type ParsedToken = { prefix: string; token: string; category: PatCategory }
-
-function parseToken(raw: string): ParsedToken | null {
-  const bearer = toBearerCredential(raw)
-  if (!bearer) return null
-
-  if (bearer.startsWith(CATEGORY_PREFIX.agent_enclave_token)) {
-    const match = AET_BEARER_REGEX.exec(bearer)
-    if (!match) return null
-    return { prefix: match[1], token: bearer, category: 'agent_enclave_token' }
+export class TokenRateLimitError extends Error {
+  status: number
+  code: string
+  retryAfter: number | null
+  constructor(message: string, code = 'RATE_LIMITED', retryAfter: number | null = null) {
+    super(message)
+    this.status = 429
+    this.code = code
+    this.retryAfter = retryAfter
   }
-  if (bearer.includes('.')) return null
+}
 
-  let category: PatCategory = 'user_pat'
-  let rest: string
-  const prefixed = (Object.entries(CATEGORY_PREFIX) as [PatCategory, string][]).find(
-    ([kind, prefix]) => kind !== 'agent_enclave_token' && bearer.startsWith(prefix),
-  )
-  if (prefixed) {
-    category = prefixed[0]
-    rest = bearer.slice(prefixed[1].length)
-  } else if (bearer.startsWith('pat_')) {
-    rest = bearer.slice(4)
-  } else {
-    return null
-  }
+type PluginVerifyResult = {
+  valid?: boolean
+  error?: { message?: string; code?: string; details?: { tryAgainIn?: unknown } } | null
+  key?: PluginKeyResult | null
+}
 
-  const idx = rest.indexOf('_')
-  if (idx < 4) return null
-  if (rest.length <= idx + 8) return null
-  return { prefix: rest.slice(0, idx), token: bearer, category }
+function rateLimitRetryAfter(raw: unknown): number | null {
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value <= 0) return null
+  return Math.max(1, Math.ceil(value / 1000))
 }
 
 export async function verifyBearer(rawToken: string): Promise<BearerAuth | null> {
-  const parsed = parseToken(rawToken)
-  if (!parsed) return null
-  const hash = await sha256Hex(parsed.token)
+  await ensureTokenSchema()
+  const token = toBearerCredential(rawToken)
+  if (!token) return null
 
-  const cached = verifyCache.get(hash)
-  if (cached && Date.now() - cached.ts < VERIFY_CACHE_TTL) {
-    return {
-      userId: cached.userId,
-      scopes: cached.scopes,
-      tokenId: cached.tokenId,
-      category: cached.category,
-      agentId: cached.agentId,
-      workspaceId: cached.workspaceId,
-      kind: 'pat',
+  let result: PluginVerifyResult
+  try {
+    result = (await auth.api.verifyApiKey({ body: { key: token } })) as PluginVerifyResult
+  } catch (error) {
+    const record = error as {
+      statusCode?: unknown
+      status?: unknown
+      code?: unknown
+      message?: unknown
+      body?: {
+        code?: unknown
+        message?: unknown
+        tryAgainIn?: unknown
+        details?: { tryAgainIn?: unknown }
+      }
+    } | null
+    const code =
+      typeof record?.body?.code === 'string'
+        ? record.body.code
+        : typeof record?.code === 'string'
+          ? record.code
+          : ''
+    if (code === 'RATE_LIMITED' || code === 'USAGE_EXCEEDED') {
+      throw new TokenRateLimitError(
+        typeof record?.body?.message === 'string'
+          ? record.body.message
+          : 'Too many requests. Try again shortly.',
+        code,
+        rateLimitRetryAfter(record?.body?.tryAgainIn ?? record?.body?.details?.tryAgainIn),
+      )
     }
+    return null
+  }
+  if (!result.valid || !result.key) {
+    const code = result.error?.code ?? ''
+    if (code === 'RATE_LIMITED' || code === 'USAGE_EXCEEDED') {
+      throw new TokenRateLimitError(
+        result.error?.message || 'Too many requests. Try again shortly.',
+        code,
+        rateLimitRetryAfter(result.error?.details?.tryAgainIn),
+      )
+    }
+    return null
   }
 
-  const rows = await db
-    .select()
-    .from(apikey)
-    .where(
-      and(
-        or(eq(apikey.prefix, parsed.prefix), eq(apikey.start, parsed.prefix)),
-        eq(apikey.enabled, true),
-        eq(apikey.category, parsed.category),
-      ),
-    )
-    .limit(1)
-  const row = rows.at(0)
-  if (!row) return null
-  if (!constantTimeEqual(hash, row.key)) return null
-  if (row.expiresAt && row.expiresAt.getTime() < Date.now()) return null
-
-  if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 5 * 60 * 1000) {
-    void db
-      .update(apikey)
-      .set({ lastUsedAt: new Date() })
-      .where(eq(apikey.id, row.id))
-      .catch(() => null)
-  }
-
+  const row = result.key
   const meta = parseMeta(row.metadata)
-  const result: BearerAuth = {
-    userId: row.userId,
-    scopes: parseStoredScopes(row.permissions),
-    tokenId: row.id,
-    category: asPatCategory(row.category),
-    agentId: typeof meta?.agentId === 'string' && meta.agentId ? meta.agentId : null,
-    workspaceId: row.workspaceId ?? null,
-    kind: 'pat',
+  const category = asPatCategory(meta.category)
+  let grant: TokenGrantView | null = null
+  if (category === 'collaborator_token') {
+    grant = await getTokenGrantByTokenId(row.id)
+    if (!isGrantActive(grant)) return null
   }
-  verifyCache.set(hash, {
-    userId: result.userId,
-    scopes: result.scopes,
-    tokenId: result.tokenId,
-    category: result.category ?? null,
-    agentId: result.agentId ?? null,
-    workspaceId: result.workspaceId ?? null,
-    ts: Date.now(),
-  })
-  return result
+
+  return {
+    userId: row.referenceId ?? '',
+    scopes: permissionsToScopes(row.permissions),
+    tokenId: row.id,
+    category,
+    agentId: typeof meta.agentId === 'string' && meta.agentId ? meta.agentId : null,
+    workspaceId: typeof meta.workspaceId === 'string' && meta.workspaceId ? meta.workspaceId : null,
+    kind: 'pat',
+    grant,
+  }
 }
 
 export type EnclaveEnvelopeView = {
@@ -581,23 +791,25 @@ export async function getEnclaveEnvelopeForPat(
   userId: string,
   patId: string,
 ): Promise<EnclaveEnvelopeView> {
+  await ensureTokenSchema()
   const rows = await db
     .select()
-    .from(apikey)
-    .where(and(eq(apikey.id, patId), eq(apikey.userId, userId)))
+    .from(apiKeys)
+    .where(and(eq(apiKeys.id, patId), eq(apiKeys.referenceId, userId)))
     .limit(1)
   const row = rows.at(0)
   if (!row) throw tokenError('Token not found', 404)
-  if (asPatCategory(row.category) !== 'agent_enclave_token') {
+  const meta = parseMeta(row.metadata)
+  if (asPatCategory(meta.category) !== 'agent_enclave_token') {
     throw tokenError('This endpoint requires an agent key', 403)
   }
-  const envelope = parseMeta(row.metadata)?.aet
+  const envelope = meta.aet
   if (!envelope || typeof envelope !== 'object') {
     throw tokenError('Agent key envelope is missing', 404)
   }
   return {
     envelope,
-    scopes: parseStoredScopes(row.permissions),
+    scopes: permissionsToScopes(row.permissions),
     expiresAt: toIsoDate(row.expiresAt),
   }
 }

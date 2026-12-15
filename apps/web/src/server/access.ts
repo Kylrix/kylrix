@@ -1,0 +1,679 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, eq, or } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import {
+  agenticSessions,
+  collaborators,
+  events,
+  forms,
+  goals,
+  ideas,
+  totpSecrets,
+  vaultItems,
+  workflows,
+  workspaceMembers,
+  workspaces,
+} from './db/schema'
+import {
+  getOwnedToken,
+  isGrantActive,
+  listTokensForUser,
+  mintScopedTokenForUser,
+  revokeTokenForUser,
+} from './pats'
+import type { BearerAuth, CreatedToken, PatScope, TokenView } from './pats'
+
+export class AccessError extends Error {
+  status: number
+  code?: string
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export type CollaboratorPermission = 'viewer' | 'editor' | 'admin'
+export type ResourcePermission = 'viewer' | 'editor'
+
+const COLLAB_TYPE_ALIASES: Record<string, string> = {
+  idea: 'note',
+  task: 'goal',
+  secret: 'vault',
+  credential: 'vault',
+  project: 'workspace',
+  workflow: 'flow',
+  agentsession: 'agent_session',
+  session: 'agent_session',
+}
+
+export function canonicalCollaboratorType(raw: string): string {
+  const key = String(raw || '').trim().toLowerCase()
+  return COLLAB_TYPE_ALIASES[key] ?? key
+}
+
+export function normalizeCollaboratorPermission(value: unknown): CollaboratorPermission {
+  const v = String(value ?? '').trim().toLowerCase()
+  if (v === 'read' || v === 'viewer' || v === 'view' || v === 'readonly') return 'viewer'
+  if (v === 'admin' || v === 'manage' || v === 'owner') return 'admin'
+  return 'editor'
+}
+
+export function normalizeTokenPermission(value: unknown): ResourcePermission {
+  const v = String(value ?? 'viewer').trim().toLowerCase()
+  if (v === 'admin' || v === 'manage' || v === 'owner') {
+    throw new AccessError(400, 'Collaborator tokens support viewer or editor access')
+  }
+  if (v === 'editor' || v === 'write' || v === 'edit' || v === 'readwrite') return 'editor'
+  if (!v || v === 'viewer' || v === 'read' || v === 'view' || v === 'readonly') return 'viewer'
+  throw new AccessError(400, 'Access must be viewer or editor')
+}
+
+export type CollabResource = {
+  type: string
+  ownerId: string
+  title: string
+  canonicalId?: string
+}
+
+export async function loadCollabResource(
+  resourceType: string,
+  resourceId: string,
+): Promise<CollabResource | null> {
+  const type = canonicalCollaboratorType(resourceType)
+  if (!resourceId) return null
+  try {
+    switch (type) {
+      case 'note': {
+        const row = (
+          await db
+            .select({ ownerId: ideas.userId, title: ideas.title })
+            .from(ideas)
+            .where(eq(ideas.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'goal': {
+        const row = (
+          await db
+            .select({ ownerId: goals.userId, title: goals.title })
+            .from(goals)
+            .where(eq(goals.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'event': {
+        const row = (
+          await db
+            .select({ ownerId: events.creatorId, title: events.title })
+            .from(events)
+            .where(eq(events.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'form': {
+        const row = (
+          await db
+            .select({ ownerId: forms.userId, title: forms.title })
+            .from(forms)
+            .where(eq(forms.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'vault': {
+        const row = (
+          await db
+            .select({ ownerId: vaultItems.userId, title: vaultItems.title })
+            .from(vaultItems)
+            .where(eq(vaultItems.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'totp': {
+        const row = (
+          await db
+            .select({ ownerId: totpSecrets.userId, title: totpSecrets.account })
+            .from(totpSecrets)
+            .where(eq(totpSecrets.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+      }
+      case 'workspace': {
+        const row = (
+          await db
+            .select({
+              ownerId: workspaces.ownerId,
+              creatorId: workspaces.creatorId,
+              title: workspaces.name,
+            })
+            .from(workspaces)
+            .where(eq(workspaces.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row
+          ? { type, ownerId: row.ownerId ?? row.creatorId ?? '', title: row.title ?? '' }
+          : null
+      }
+      case 'flow': {
+        const row = (
+          await db
+            .select({
+              ownerId: workflows.ownerId,
+              title: workflows.name,
+              workflowId: workflows.workflowId,
+            })
+            .from(workflows)
+            .where(or(eq(workflows.workflowId, resourceId), eq(workflows.id, resourceId)))
+            .limit(1)
+        ).at(0)
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId ?? '',
+              title: row.title ?? '',
+              canonicalId: row.workflowId,
+            }
+          : null
+      }
+      case 'agent_session': {
+        const row = (
+          await db
+            .select({ ownerId: agenticSessions.userId, title: agenticSessions.sessionTitle })
+            .from(agenticSessions)
+            .where(eq(agenticSessions.id, resourceId))
+            .limit(1)
+        ).at(0)
+        return row ? { type, ownerId: row.ownerId, title: row.title ?? '' } : null
+      }
+      default:
+        return null
+    }
+  } catch {
+    return null
+  }
+}
+
+function collaboratorRowActive(row: typeof collaborators.$inferSelect): boolean {
+  if (row.expiresAt && Date.parse(row.expiresAt) <= Date.now()) return false
+  const status = String(row.status ?? '').trim().toLowerCase()
+  if (status === 'declined' || status === 'revoked' || status === 'removed') return false
+  if (status === 'pending' && !row.accepted) return false
+  return Boolean(row.accepted) || status === 'accepted' || status === 'active' || status === ''
+}
+
+export async function userResourcePermission(
+  userId: string,
+  resource: CollabResource,
+  resourceId: string,
+): Promise<CollaboratorPermission | null> {
+  if (!userId) return null
+  if (resource.ownerId === userId) return 'admin'
+  if (resource.type === 'workspace') {
+    const member = (
+      await db
+        .select({ role: workspaceMembers.role })
+        .from(workspaceMembers)
+        .where(
+          and(eq(workspaceMembers.workspaceId, resourceId), eq(workspaceMembers.userId, userId)),
+        )
+        .limit(1)
+    ).at(0)
+    if (member) {
+      return member.role === 'owner' || member.role === 'admin' ? 'admin' : 'editor'
+    }
+  }
+  const selfRow = (
+    await db
+      .select()
+      .from(collaborators)
+      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
+      .limit(1)
+  ).at(0)
+  if (!selfRow || !collaboratorRowActive(selfRow)) return null
+  return normalizeCollaboratorPermission(selfRow.permission)
+}
+
+export async function collaboratorAccess(
+  userId: string,
+  resource: CollabResource,
+  resourceId: string,
+): Promise<{ canManage: boolean; isMember: boolean; permission: CollaboratorPermission | null }> {
+  const permission = await userResourcePermission(userId, resource, resourceId)
+  return {
+    canManage: permission === 'admin',
+    isMember: Boolean(permission),
+    permission,
+  }
+}
+
+const PERMISSION_RANK: Record<CollaboratorPermission, number> = {
+  viewer: 1,
+  editor: 2,
+  admin: 3,
+}
+
+export type AccessDecision = {
+  permission: CollaboratorPermission | null
+  bound: boolean
+  allowed: boolean
+  canRead: boolean
+  canWrite: boolean
+  canManage: boolean
+  resource: CollabResource | null
+}
+
+function makeDecision(
+  permission: CollaboratorPermission | null,
+  bound: boolean,
+  resource: CollabResource | null,
+): AccessDecision {
+  const rank = permission ? PERMISSION_RANK[permission] : 0
+  return {
+    permission,
+    bound,
+    allowed: rank >= 1,
+    canRead: rank >= 1,
+    canWrite: rank >= 2,
+    canManage: rank >= 3,
+    resource,
+  }
+}
+
+export function isBoundCollaboratorToken(actor?: BearerAuth | null): boolean {
+  return Boolean(actor && (actor.category === 'collaborator_token' || actor.grant))
+}
+
+export async function resolveUserResourceAccess(
+  userId: string,
+  resourceType: string,
+  resourceId: string,
+  resource?: CollabResource | null,
+): Promise<AccessDecision> {
+  const type = canonicalCollaboratorType(resourceType)
+  const loaded = resource === undefined ? await loadCollabResource(type, resourceId) : resource
+  if (!loaded) return makeDecision(null, false, null)
+  const permission = await userResourcePermission(userId, loaded, resourceId)
+  return makeDecision(permission, false, loaded)
+}
+
+export async function resolveResourceAccess(
+  actor: BearerAuth | null | undefined,
+  resourceType: string,
+  resourceId: string,
+  resource?: CollabResource | null,
+): Promise<AccessDecision> {
+  if (!actor) return makeDecision(null, false, null)
+  const type = canonicalCollaboratorType(resourceType)
+  if (isBoundCollaboratorToken(actor)) {
+    const grant = actor.grant
+    if (!isGrantActive(grant)) return makeDecision(null, true, null)
+    if (
+      canonicalCollaboratorType(grant!.resourceType) !== type ||
+      grant!.resourceId !== resourceId
+    ) {
+      return makeDecision(null, true, null)
+    }
+    return makeDecision(grant!.permission, true, resource ?? null)
+  }
+  if (actor.category === 'collaborator_token') return makeDecision(null, true, null)
+  return resolveUserResourceAccess(actor.userId, type, resourceId, resource)
+}
+
+export async function assertResourceAccess(
+  actor: BearerAuth | null | undefined,
+  resourceType: string,
+  resourceId: string,
+  need: 'read' | 'write' | 'manage',
+  resource?: CollabResource | null,
+): Promise<AccessDecision> {
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
+  const ok =
+    need === 'read'
+      ? decision.canRead
+      : need === 'write'
+        ? decision.canWrite
+        : decision.canManage
+  if (!ok) {
+    if (decision.bound) {
+      throw new AccessError(
+        403,
+        decision.permission
+          ? 'This collaborator token does not have write access to its object'
+          : 'This collaborator token can only access its assigned object',
+        'forbidden',
+      )
+    }
+    throw new AccessError(404, 'Object not found', 'not_found')
+  }
+  return decision
+}
+
+const RESOURCE_SCOPE: Record<string, string> = {
+  note: 'notes',
+  goal: 'goals',
+  event: 'events',
+  form: 'forms',
+  vault: 'vault',
+  totp: 'vault',
+  workspace: 'workspaces',
+  flow: 'flows',
+  agent_session: 'agents',
+}
+
+function scopesForGrant(resourceType: string, permission: ResourcePermission): PatScope[] {
+  const resource = RESOURCE_SCOPE[canonicalCollaboratorType(resourceType)]
+  if (!resource) return []
+  const scopes: string[] = [`${resource}:read`]
+  if (permission === 'editor') scopes.push(`${resource}:write`)
+  return scopes as PatScope[]
+}
+
+export async function apiCreateCollaboratorToken(
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<CreatedToken> {
+  const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
+  const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
+  if (!resourceType || !resourceId) {
+    throw new AccessError(400, 'resourceType and resourceId are required')
+  }
+  if (!RESOURCE_SCOPE[resourceType]) {
+    throw new AccessError(400, 'Unsupported object type for a collaborator token')
+  }
+  const resource = await loadCollabResource(resourceType, resourceId)
+  if (!resource) throw new AccessError(404, 'Object not found')
+  const access = await resolveUserResourceAccess(userId, resourceType, resourceId, resource)
+  if (!access.canManage) {
+    throw new AccessError(
+      403,
+      'Only the owner or an admin collaborator can create collaborator tokens',
+    )
+  }
+  const permission = normalizeTokenPermission(body.permission)
+  const name =
+    String(body.name ?? '').trim().slice(0, 160) ||
+    `Collaborator key for ${resource.title || resourceId}`.slice(0, 160)
+  const scopes = scopesForGrant(resourceType, permission)
+  return mintScopedTokenForUser(
+    userId,
+    {
+      name,
+      keyCategory: 'collaborator_token',
+      scopes,
+      expiresInDays: body.expiresInDays,
+      expiresAt: body.expiresAt,
+    },
+    { resourceType, resourceId: resource.canonicalId ?? resourceId, permission },
+  )
+}
+
+export async function apiListCollaboratorTokens(
+  userId: string,
+  opts: { resourceType?: string | null; resourceId?: string | null } = {},
+) {
+  const resourceType = opts.resourceType ? canonicalCollaboratorType(opts.resourceType) : null
+  const resourceId = opts.resourceId?.trim() || null
+  const all = await listTokensForUser(userId)
+  const tokens = all.filter((token) => {
+    if (token.category !== 'collaborator_token' || !token.grant) return false
+    if (resourceType && canonicalCollaboratorType(token.grant.resourceType) !== resourceType) {
+      return false
+    }
+    if (resourceId && token.grant.resourceId !== resourceId) return false
+    return true
+  })
+  return { tokens, items: tokens, count: tokens.length }
+}
+
+export async function apiGetCollaboratorToken(
+  userId: string,
+  tokenId: string,
+): Promise<TokenView> {
+  const token = await getOwnedToken(userId, tokenId)
+  if (!token || token.category !== 'collaborator_token' || !token.grant) {
+    throw new AccessError(404, 'Collaborator token not found')
+  }
+  return token
+}
+
+export async function apiRevokeCollaboratorToken(userId: string, tokenId: string) {
+  const token = await getOwnedToken(userId, tokenId)
+  if (!token || token.category !== 'collaborator_token' || !token.grant) {
+    throw new AccessError(404, 'Collaborator token not found')
+  }
+  return revokeTokenForUser(userId, tokenId)
+}
+
+type RouteTarget = { resourceType: string; resourceId: string; operation: 'read' | 'write' }
+
+const DIRECT_TYPES: Record<string, string> = {
+  ideas: 'note',
+  notes: 'note',
+  goals: 'goal',
+  events: 'event',
+  forms: 'form',
+  totp: 'totp',
+}
+
+function mapRequestTarget(
+  method: string,
+  segments: string[],
+): RouteTarget | null {
+  const [resource, id, sub, leaf] = segments
+  const isRead = method === 'GET'
+  if (!resource || !id) return null
+  if (DIRECT_TYPES[resource]) {
+    if (sub) {
+      if (resource === 'forms' && sub === 'responses' && !leaf && method === 'GET') {
+        return { resourceType: 'form', resourceId: id, operation: 'read' }
+      }
+      return null
+    }
+    if (!['GET', 'PATCH', 'DELETE'].includes(method)) return null
+    return { resourceType: DIRECT_TYPES[resource], resourceId: id, operation: isRead ? 'read' : 'write' }
+  }
+  if (resource === 'vault') {
+    if (sub || ['unlock', 'mek', 'keychain', 'public'].includes(id)) return null
+    if (!['GET', 'PATCH', 'PUT', 'DELETE'].includes(method)) return null
+    return { resourceType: 'vault', resourceId: id, operation: isRead ? 'read' : 'write' }
+  }
+  if (resource === 'flows') {
+    if (sub) return null
+    if (!['GET', 'PATCH', 'DELETE'].includes(method)) return null
+    return { resourceType: 'flow', resourceId: id, operation: isRead ? 'read' : 'write' }
+  }
+  if (resource === 'workspaces' || resource === 'projects') {
+    if (sub) return null
+    if (!['GET', 'PATCH'].includes(method)) return null
+    return { resourceType: 'workspace', resourceId: id, operation: isRead ? 'read' : 'write' }
+  }
+  if (resource === 'agents') {
+    if (id !== 'sessions' || !sub) return null
+    if (!leaf) {
+      if (!['GET', 'PATCH', 'DELETE'].includes(method)) return null
+      return {
+        resourceType: 'agent_session',
+        resourceId: sub,
+        operation: isRead ? 'read' : 'write',
+      }
+    }
+    if (leaf === 'messages') {
+      if (method === 'GET') {
+        return { resourceType: 'agent_session', resourceId: sub, operation: 'read' }
+      }
+      if (method === 'POST') {
+        return { resourceType: 'agent_session', resourceId: sub, operation: 'write' }
+      }
+    }
+    return null
+  }
+  return null
+}
+
+async function flowMatchesGrant(grantResourceId: string, requestedId: string): Promise<boolean> {
+  if (grantResourceId === requestedId) return true
+  try {
+    const row = (
+      await db
+        .select({ id: workflows.id, workflowId: workflows.workflowId })
+        .from(workflows)
+        .where(or(eq(workflows.id, requestedId), eq(workflows.workflowId, requestedId)))
+        .limit(1)
+    ).at(0)
+    return Boolean(row && (row.id === grantResourceId || row.workflowId === grantResourceId))
+  } catch {
+    return false
+  }
+}
+
+export async function assertBoundTokenRequest(
+  actor: BearerAuth,
+  method: string,
+  segments: string[],
+): Promise<void> {
+  if (!isBoundCollaboratorToken(actor)) return
+  const grant = actor.grant
+  if (!isGrantActive(grant)) {
+    throw new AccessError(403, 'This collaborator token no longer has an active object grant')
+  }
+  if (segments[0] === 'token') {
+    if (!segments[1] && (method === 'GET' || method === 'DELETE')) return
+    throw new AccessError(403, 'Collaborator tokens cannot manage token settings')
+  }
+  const target = mapRequestTarget(method, segments)
+  if (!target) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  if (canonicalCollaboratorType(grant!.resourceType) !== target.resourceType) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  if (target.resourceType === 'flow') {
+    if (!(await flowMatchesGrant(grant!.resourceId, target.resourceId))) {
+      throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    }
+  } else if (grant!.resourceId !== target.resourceId) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  if (target.operation === 'write' && grant!.permission !== 'editor') {
+    throw new AccessError(403, 'This collaborator token has read-only access')
+  }
+}
+
+type McpToolTarget = { resourceType: string; idArg: string; operation: 'read' | 'write' }
+
+const MCP_TOOL_TARGETS: Record<string, McpToolTarget> = {
+  get_idea: { resourceType: 'note', idArg: 'id', operation: 'read' },
+  update_idea: { resourceType: 'note', idArg: 'id', operation: 'write' },
+  delete_idea: { resourceType: 'note', idArg: 'id', operation: 'write' },
+  get_goal: { resourceType: 'goal', idArg: 'id', operation: 'read' },
+  update_goal: { resourceType: 'goal', idArg: 'id', operation: 'write' },
+  delete_goal: { resourceType: 'goal', idArg: 'id', operation: 'write' },
+  get_event: { resourceType: 'event', idArg: 'id', operation: 'read' },
+  update_event: { resourceType: 'event', idArg: 'id', operation: 'write' },
+  delete_event: { resourceType: 'event', idArg: 'id', operation: 'write' },
+  get_form: { resourceType: 'form', idArg: 'id', operation: 'read' },
+  update_form: { resourceType: 'form', idArg: 'id', operation: 'write' },
+  list_form_responses: { resourceType: 'form', idArg: 'formId', operation: 'read' },
+  get_flow: { resourceType: 'flow', idArg: 'id', operation: 'read' },
+  update_flow: { resourceType: 'flow', idArg: 'id', operation: 'write' },
+  delete_flow: { resourceType: 'flow', idArg: 'id', operation: 'write' },
+  get_agent_session: { resourceType: 'agent_session', idArg: 'sessionId', operation: 'read' },
+  update_agent_session: { resourceType: 'agent_session', idArg: 'id', operation: 'write' },
+  delete_agent_session: { resourceType: 'agent_session', idArg: 'id', operation: 'write' },
+  list_agent_session_messages: {
+    resourceType: 'agent_session',
+    idArg: 'sessionId',
+    operation: 'read',
+  },
+  post_agent_session_message: {
+    resourceType: 'agent_session',
+    idArg: 'sessionId',
+    operation: 'write',
+  },
+  get_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'read' },
+  update_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'write' },
+  delete_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'write' },
+  get_workspace: { resourceType: 'workspace', idArg: 'id', operation: 'read' },
+  update_workspace: { resourceType: 'workspace', idArg: 'id', operation: 'write' },
+}
+
+export async function assertBoundMcpTool(
+  actor: BearerAuth,
+  toolName: string,
+  args: Record<string, unknown>,
+): Promise<void> {
+  if (!isBoundCollaboratorToken(actor)) return
+  const grant = actor.grant
+  if (!isGrantActive(grant)) {
+    throw new AccessError(403, 'This collaborator token no longer has an active object grant')
+  }
+  const target = MCP_TOOL_TARGETS[toolName]
+  if (!target) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  const resourceId = String(args[target.idArg] ?? '').trim()
+  if (canonicalCollaboratorType(grant!.resourceType) !== target.resourceType) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  if (target.resourceType === 'flow') {
+    if (!(await flowMatchesGrant(grant!.resourceId, resourceId))) {
+      throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    }
+  } else if (grant!.resourceId !== resourceId) {
+    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  }
+  if (target.operation === 'write' && grant!.permission !== 'editor') {
+    throw new AccessError(403, 'This collaborator token has read-only access')
+  }
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+export const listCollaboratorTokens = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<TokenView[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    return (await apiListCollaboratorTokens(userId)).tokens
+  },
+)
+
+export const createCollaboratorToken = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      name?: string
+      resourceType?: string
+      resourceId?: string
+      permission?: string
+      expiresInDays?: number
+    }) => ({
+      name: String(input.name ?? '').trim().slice(0, 160),
+      resourceType: String(input.resourceType ?? ''),
+      resourceId: String(input.resourceId ?? '').trim().slice(0, 200),
+      permission: String(input.permission ?? 'viewer'),
+      expiresInDays: Number(input.expiresInDays) || 0,
+    }),
+  )
+  .handler(async ({ data }): Promise<CreatedToken> => {
+    const userId = await currentUserId()
+    if (!userId) throw new AccessError(401, 'Sign in to create a collaborator token')
+    return apiCreateCollaboratorToken(userId, data)
+  })
+
+export const revokeCollaboratorToken = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new AccessError(401, 'Sign in to revoke collaborator tokens')
+    return apiRevokeCollaboratorToken(userId, data.id)
+  })

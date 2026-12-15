@@ -19,7 +19,8 @@ import { db } from './db/client'
 import { discordConnections, oauthConsent } from './db/schema'
 import { runAgentTask } from './agent-runner'
 import { peekPairingStatus, requestPairing } from './pairing'
-import { verifyBearer } from './pats'
+import { isBoundCollaboratorToken } from './access'
+import { TokenRateLimitError, verifyBearer } from './pats'
 
 const BRAND = 'Kylrix'
 
@@ -2355,6 +2356,15 @@ async function handleCommand(
       }
       try {
         const verified = await verifyBearer(token)
+        if (verified && isBoundCollaboratorToken(verified)) {
+          return {
+            type: 4,
+            data: {
+              content:
+                '❌ Collaborator tokens only access one object and cannot link a Discord account. Use a full personal token instead.',
+            },
+          }
+        }
         if (!verified?.userId) {
           return {
             type: 4,
@@ -2391,6 +2401,14 @@ async function handleCommand(
           },
         }
       } catch (error) {
+        if (error instanceof TokenRateLimitError) {
+          return {
+            type: 4,
+            data: {
+              content: `❌ Too many requests. Try again${error.retryAfter ? ` in ${error.retryAfter}s` : ' shortly'}.`,
+            },
+          }
+        }
         return { type: 4, data: { content: `❌ Account link failed: ${errorText(error, 'Error')}` } }
       }
     }

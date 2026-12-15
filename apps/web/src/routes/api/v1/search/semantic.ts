@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { scopeOk } from '../../../../server/api-v1'
-import type { BearerAuth } from '../../../../server/pats'
-import { PAT_SCOPES, verifyBearer } from '../../../../server/pats'
-import { verifyOAuthAccessToken } from '../../../../server/oauth-verify'
+import { authenticateBearerRequest } from '../../../../server/bearer-auth'
+import { isBoundCollaboratorToken } from '../../../../server/access'
+import { TokenRateLimitError } from '../../../../server/pats'
 import { searchSemantic, upsertVectors, generateEmbedding } from '../../../../server/vectorize'
 
 const corsHeaders = {
@@ -11,14 +11,21 @@ const corsHeaders = {
   'access-control-allow-methods': 'GET, POST, OPTIONS',
 }
 
-function json(body: unknown, status = 200): Response {
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'content-type': 'application/json' },
+    headers: { ...corsHeaders, 'content-type': 'application/json', ...headers },
   })
 }
 
 function errorResponse(error: unknown): Response {
+  if (error instanceof TokenRateLimitError) {
+    return json(
+      { ok: false, error: error.message, code: error.code },
+      error.status,
+      error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
+    )
+  }
   const message = error instanceof Error ? error.message : 'Semantic search failed'
   const status =
     typeof (error as { status?: unknown } | null)?.status === 'number'
@@ -27,29 +34,17 @@ function errorResponse(error: unknown): Response {
   return json({ ok: false, error: message }, status)
 }
 
-async function authenticate(request: Request): Promise<BearerAuth | null> {
-  const header = request.headers.get('authorization') ?? ''
-  const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
-  const key = bearer || request.headers.get('x-api-key') || ''
-  if (!key) return null
-  const pat = await verifyBearer(key)
-  if (pat) return pat
-  const oauth = await verifyOAuthAccessToken(key).catch(() => null)
-  if (!oauth) return null
-  const scopes = oauth.scopes.filter((scope): scope is BearerAuth['scopes'][number] =>
-    (PAT_SCOPES as readonly string[]).includes(scope),
-  )
-  return { userId: oauth.userId, scopes, tokenId: `oauth:${oauth.clientId}` }
-}
-
 export const Route = createFileRoute('/api/v1/search/semantic')({
   server: {
     handlers: {
       OPTIONS: () => new Response(null, { status: 204, headers: corsHeaders }),
       GET: async ({ request }) => {
         try {
-          const auth = await authenticate(request)
+          const auth = await authenticateBearerRequest(request)
           if (!auth) return json({ ok: false, error: 'Missing or invalid token' }, 401)
+          if (isBoundCollaboratorToken(auth)) {
+            return json({ ok: false, error: 'Collaborator tokens cannot use semantic search' }, 403)
+          }
           if (!scopeOk(auth.scopes, 'notes', 'read')) {
             throw Object.assign(new Error('This token lacks the notes:read permission'), {
               status: 403,
@@ -78,8 +73,11 @@ export const Route = createFileRoute('/api/v1/search/semantic')({
       },
       POST: async ({ request }) => {
         try {
-          const auth = await authenticate(request)
+          const auth = await authenticateBearerRequest(request)
           if (!auth) return json({ ok: false, error: 'Missing or invalid token' }, 401)
+          if (isBoundCollaboratorToken(auth)) {
+            return json({ ok: false, error: 'Collaborator tokens cannot use semantic search' }, 403)
+          }
           if (!scopeOk(auth.scopes, 'notes', 'write')) {
             throw Object.assign(new Error('This token lacks the notes:write permission'), {
               status: 403,

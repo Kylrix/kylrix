@@ -68,6 +68,11 @@ import {
 } from '../server/security'
 import type { TokenView } from '../server/pats'
 import { createToken, listTokens, revokeToken } from '../server/pats'
+import {
+  createCollaboratorToken,
+  listCollaboratorTokens,
+  revokeCollaboratorToken,
+} from '../server/access'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
   addWorkspaceMember,
@@ -1095,6 +1100,24 @@ function SettingsPage() {
                   </Link>
                 </div>
               </SettingsCard>
+
+              <SettingsCard>
+                <SettingsHeading
+                  icon={KeyRound}
+                  title="Item Keys"
+                  description="Give an agent access to one specific item only. Choose what it can see and whether it can make changes. Each key is shown once."
+                />
+                {user ? (
+                  <CollaboratorTokens
+                    initialTokens={tokens.filter((token) => token.category === 'collaborator_token')}
+                  />
+                ) : (
+                  <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
+                    <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{' '}
+                    to manage item keys.
+                  </p>
+                )}
+              </SettingsCard>
             </div>
           )}
 
@@ -1300,9 +1323,11 @@ const DEFAULT_SCOPES = [
 
 function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
-  const [tokens, setTokens] = useState(initialTokens)
+  const regularTokens = (list: TokenView[]) =>
+    list.filter((token) => token.category !== 'collaborator_token')
+  const [tokens, setTokens] = useState(() => regularTokens(initialTokens))
   useEffect(() => {
-    setTokens(initialTokens)
+    setTokens(regularTokens(initialTokens))
   }, [initialTokens])
   const [name, setName] = useState('')
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES)
@@ -1332,7 +1357,7 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
       setName('')
       setScopes(DEFAULT_SCOPES)
       setExpiry('0')
-      setTokens(await listTokens())
+      setTokens(regularTokens(await listTokens()))
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create the token')
@@ -1346,7 +1371,7 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
     setError(null)
     try {
       await revokeToken({ data: { id } })
-      setTokens(await listTokens())
+      setTokens(regularTokens(await listTokens()))
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not revoke the token')
@@ -1481,6 +1506,240 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
             className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? 'Working…' : 'Create token'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+const ITEM_KEY_TYPES = [
+  { value: 'note', label: 'Idea or note' },
+  { value: 'goal', label: 'Goal' },
+  { value: 'event', label: 'Event' },
+  { value: 'form', label: 'Form' },
+  { value: 'flow', label: 'Flow' },
+  { value: 'vault', label: 'Vault item' },
+  { value: 'totp', label: 'Auth code' },
+  { value: 'workspace', label: 'Workspace' },
+  { value: 'agent_session', label: 'Agent session' },
+]
+
+function itemTypeLabel(value: string): string {
+  return ITEM_KEY_TYPES.find((entry) => entry.value === value)?.label ?? value.replace(/_/g, ' ')
+}
+
+function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
+  const router = useRouter()
+  const [tokens, setTokens] = useState(initialTokens)
+  useEffect(() => {
+    setTokens(initialTokens)
+  }, [initialTokens])
+  const [name, setName] = useState('')
+  const [resourceType, setResourceType] = useState('note')
+  const [resourceId, setResourceId] = useState('')
+  const [permission, setPermission] = useState('viewer')
+  const [expiry, setExpiry] = useState('0')
+  const [created, setCreated] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = async () => {
+    setTokens(await listCollaboratorTokens())
+    await router.invalidate()
+  }
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !resourceId.trim()) return
+    setBusy(true)
+    setError(null)
+    setCopied(false)
+    try {
+      const result = await createCollaboratorToken({
+        data: {
+          name,
+          resourceType,
+          resourceId: resourceId.trim(),
+          permission,
+          expiresInDays: Number(expiry),
+        },
+      })
+      setCreated(result.token)
+      setName('')
+      setResourceId('')
+      setPermission('viewer')
+      setExpiry('0')
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create the item key')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const revoke = async (id: string) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await revokeCollaboratorToken({ data: { id } })
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not revoke the item key')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const copy = async () => {
+    if (!created) return
+    try {
+      await navigator.clipboard.writeText(created)
+      setCopied(true)
+    } catch {
+      // clipboard may be unavailable
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-col gap-4">
+      {tokens.length > 0 && (
+        <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+          {tokens.map((token) => (
+            <li key={token.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <KeyRound size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
+                  {token.name}
+                  <span className="ml-2 font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                    {token.prefix}…
+                  </span>
+                </p>
+                <p className="truncate text-[11px] text-[var(--ob-text-subtle)]">
+                  {token.grant
+                    ? `${itemTypeLabel(token.grant.resourceType)} · ${token.grant.permission === 'editor' ? 'view and edit' : 'view only'} · ${token.grant.resourceId}`
+                    : `${token.scopes.length} permissions`}
+                  {token.lastUsedAt ? ' · used recently' : ' · never used'}
+                  {token.status === 'revoked' ? ' · revoked' : ''}
+                </p>
+              </div>
+              {token.status === 'active' && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void revoke(token.id)}
+                  className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                >
+                  Revoke
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {created && (
+        <div className="rounded-xl border border-[var(--ob-primary)]/40 bg-[var(--ob-chip)] p-3">
+          <p className="text-xs font-medium text-[var(--ob-text-strong)]">
+            Copy this key now. It will not be shown again.
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--ob-surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ob-text)]">
+              {created}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="shrink-0 rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)]"
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreated(null)}
+            className="mt-2 text-[11px] font-medium text-[var(--ob-text-muted)] hover:underline"
+          >
+            I saved it
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-40 flex-1 flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Key name</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Reviewer for launch note"
+              maxLength={128}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Item type</span>
+            <select
+              value={resourceType}
+              onChange={(event) => setResourceType(event.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            >
+              {ITEM_KEY_TYPES.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Access</span>
+            <select
+              value={permission}
+              onChange={(event) => setPermission(event.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            >
+              <option value="viewer">View only</option>
+              <option value="editor">View and edit</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Expires</span>
+            <select
+              value={expiry}
+              onChange={(event) => setExpiry(event.target.value)}
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            >
+              <option value="0">Never</option>
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+              <option value="365">1 year</option>
+            </select>
+          </label>
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-[var(--ob-text-muted)]">
+            Item ID
+            <span className="ml-1 font-normal text-[var(--ob-text-subtle)]">
+              (the last part of the item&apos;s link)
+            </span>
+          </span>
+          <input
+            value={resourceId}
+            onChange={(event) => setResourceId(event.target.value)}
+            placeholder="Paste the item id"
+            maxLength={200}
+            className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+          />
+        </label>
+        {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+        <div>
+          <button
+            type="submit"
+            disabled={busy || !resourceId.trim()}
+            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            {busy ? 'Working…' : 'Create item key'}
           </button>
         </div>
       </form>

@@ -136,6 +136,35 @@ async function loadFlowRow(id: string, userId: string) {
   return rows.at(0) ?? null
 }
 
+async function loadAnyFlowRow(id: string) {
+  const rows = await db
+    .select()
+    .from(workflows)
+    .where(or(eq(workflows.id, id), eq(workflows.workflowId, id)))
+    .limit(1)
+  return rows.at(0) ?? null
+}
+
+function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolean): FlowDetail {
+  return {
+    id: row.id,
+    workflowId: row.workflowId,
+    name: row.name,
+    description: row.description ?? '',
+    kind: row.flowKind ?? 'automation',
+    isPublic: Boolean(row.isPublic),
+    reviewStatus: row.reviewStatus,
+    stepCount: listLength(row.steps),
+    triggerCount: listLength(row.triggers),
+    installCount: row.installCount ?? 0,
+    version: row.version ?? 1,
+    updatedAt: row.updatedAt,
+    steps: parseSteps(row.steps),
+    triggers: parseSteps(row.triggers),
+    isOwner,
+  }
+}
+
 export const getFlow = createServerFn({ method: 'GET' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }): Promise<FlowDetail | null> => {
@@ -146,24 +175,17 @@ export const getFlow = createServerFn({ method: 'GET' })
 
 export async function getFlowForUser(userId: string, id: string): Promise<FlowDetail | null> {
   const row = await loadFlowRow(id, userId)
-    if (!row) return null
-    return {
-      id: row.id,
-      workflowId: row.workflowId,
-      name: row.name,
-      description: row.description ?? '',
-      kind: row.flowKind ?? 'automation',
-      isPublic: Boolean(row.isPublic),
-      reviewStatus: row.reviewStatus,
-      stepCount: listLength(row.steps),
-      triggerCount: listLength(row.triggers),
-      installCount: row.installCount ?? 0,
-      version: row.version ?? 1,
-      updatedAt: row.updatedAt,
-      steps: parseSteps(row.steps),
-      triggers: parseSteps(row.triggers),
-      isOwner: true,
-    }
+  if (!row) return null
+  return toFlowDetail(row, true)
+}
+
+export async function getFlowById(
+  id: string,
+  viewerId?: string | null,
+): Promise<FlowDetail | null> {
+  const row = await loadAnyFlowRow(id)
+  if (!row) return null
+  return toFlowDetail(row, Boolean(viewerId && row.ownerId === viewerId))
 }
 
 export const getPublicFlow = createServerFn({ method: 'GET' })
@@ -283,6 +305,18 @@ export type FlowPatch = {
 export async function updateFlowForUser(userId: string, id: string, patch: FlowPatch) {
   const row = await loadFlowRow(id, userId)
   if (!row) throw new Error('Flow not found')
+  await applyFlowPatch(row.id, patch)
+  return row.id
+}
+
+export async function updateFlowById(id: string, patch: FlowPatch) {
+  const row = await loadAnyFlowRow(id)
+  if (!row) throw new Error('Flow not found')
+  await applyFlowPatch(row.id, patch)
+  return row.id
+}
+
+async function applyFlowPatch(rowId: string, patch: FlowPatch) {
   const set: Partial<typeof workflows.$inferInsert> = { updatedAt: new Date().toISOString() }
   if (patch.name !== undefined) set.name = patch.name.trim().slice(0, 200) || 'Untitled flow'
   if (patch.description !== undefined) {
@@ -292,8 +326,7 @@ export async function updateFlowForUser(userId: string, id: string, patch: FlowP
   if (patch.triggers !== undefined) {
     set.triggers = JSON.stringify(normalizeInputSteps(patch.triggers))
   }
-  await db.update(workflows).set(set).where(eq(workflows.id, row.id))
-  return row.id
+  await db.update(workflows).set(set).where(eq(workflows.id, rowId))
 }
 
 export const updateFlow = createServerFn({ method: 'POST' })

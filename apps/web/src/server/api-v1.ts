@@ -47,8 +47,23 @@ import {
 import type { CheckpointState } from './agent-checkpoints'
 import { auth } from './auth'
 import { sendChatMessageCore } from './chats'
-import { getFlowForUser, listFlowsForUser, updateFlowForUser } from './flows'
+import {
+  getFlowById,
+  getFlowForUser,
+  listFlowsForUser,
+  updateFlowById,
+  updateFlowForUser,
+} from './flows'
 import { parseFields } from './forms'
+import {
+  type AccessDecision,
+  canonicalCollaboratorType,
+  collaboratorAccess,
+  isBoundCollaboratorToken,
+  loadCollabResource,
+  normalizeCollaboratorPermission,
+  resolveResourceAccess,
+} from './access'
 import { createTokenForUser, PAT_SCOPES } from './pats'
 import type { BearerAuth } from './pats'
 import { syncEventReminder, syncGoalReminder } from './reminders'
@@ -132,6 +147,79 @@ function scopeOk(scopes: readonly string[], resource: string, field: ScopeField)
 }
 
 export { scopeOk }
+
+type ObjectAccessKind =
+  | 'note'
+  | 'goal'
+  | 'event'
+  | 'form'
+  | 'vault'
+  | 'totp'
+  | 'workspace'
+  | 'flow'
+  | 'agent_session'
+
+async function ensureObjectRead(
+  actor: BearerAuth | null | undefined,
+  resourceType: ObjectAccessKind,
+  resourceId: string,
+  resource: { type: string; ownerId: string; title: string; canonicalId?: string },
+  notFound: string,
+): Promise<AccessDecision> {
+  if (!actor) {
+    return {
+      permission: null,
+      bound: false,
+      allowed: true,
+      canRead: true,
+      canWrite: false,
+      canManage: false,
+      resource: null,
+    }
+  }
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
+  if (decision.canRead) return decision
+  if (decision.bound || isBoundCollaboratorToken(actor)) {
+    throw new ApiError(
+      403,
+      decision.permission
+        ? 'This collaborator token does not have access to this object'
+        : 'This collaborator token can only access its assigned object',
+    )
+  }
+  throw new ApiError(404, notFound)
+}
+
+async function ensureObjectWrite(
+  actor: BearerAuth | null | undefined,
+  resourceType: ObjectAccessKind,
+  resourceId: string,
+  resource: { type: string; ownerId: string; title: string; canonicalId?: string },
+  forbidden: string,
+): Promise<AccessDecision> {
+  if (!actor) {
+    return {
+      permission: null,
+      bound: false,
+      allowed: true,
+      canRead: true,
+      canWrite: true,
+      canManage: false,
+      resource: null,
+    }
+  }
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
+  if (decision.canWrite) return decision
+  if (decision.bound || isBoundCollaboratorToken(actor)) {
+    throw new ApiError(
+      403,
+      decision.permission
+        ? 'This collaborator token has read-only access'
+        : 'This collaborator token can only access its assigned object',
+    )
+  }
+  throw new ApiError(403, forbidden)
+}
 
 export async function apiProfile(
   userId: string,
@@ -568,162 +656,6 @@ function collaboratorStatus(row: typeof collaborators.$inferSelect): string {
   return row.accepted ? 'accepted' : 'pending'
 }
 
-const COLLAB_TYPE_ALIASES: Record<string, string> = {
-  idea: 'note',
-  task: 'goal',
-  secret: 'vault',
-  credential: 'vault',
-  project: 'workspace',
-  workflow: 'flow',
-  agentsession: 'agent_session',
-  session: 'agent_session',
-}
-
-function canonicalCollaboratorType(raw: string): string {
-  const key = String(raw || '').trim().toLowerCase()
-  return COLLAB_TYPE_ALIASES[key] ?? key
-}
-
-function normalizeCollaboratorPermission(value: unknown): 'viewer' | 'editor' | 'admin' {
-  const v = String(value ?? '').trim().toLowerCase()
-  if (v === 'read' || v === 'viewer' || v === 'view' || v === 'readonly') return 'viewer'
-  if (v === 'admin' || v === 'manage' || v === 'owner') return 'admin'
-  return 'editor'
-}
-
-type CollabResource = { type: string; ownerId: string; title: string }
-
-async function loadCollabResource(
-  resourceType: string,
-  resourceId: string,
-): Promise<CollabResource | null> {
-  const type = canonicalCollaboratorType(resourceType)
-  if (!resourceId) return null
-  try {
-    switch (type) {
-      case 'note': {
-        const row = (
-          await db
-            .select({ ownerId: ideas.userId, title: ideas.title })
-            .from(ideas)
-            .where(eq(ideas.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'goal': {
-        const row = (
-          await db
-            .select({ ownerId: goals.userId, title: goals.title })
-            .from(goals)
-            .where(eq(goals.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'event': {
-        const row = (
-          await db
-            .select({ ownerId: events.creatorId, title: events.title })
-            .from(events)
-            .where(eq(events.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'form': {
-        const row = (
-          await db
-            .select({ ownerId: forms.userId, title: forms.title })
-            .from(forms)
-            .where(eq(forms.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'vault': {
-        const row = (
-          await db
-            .select({ ownerId: vaultItems.userId, title: vaultItems.title })
-            .from(vaultItems)
-            .where(eq(vaultItems.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'totp': {
-        const row = (
-          await db
-            .select({ ownerId: totpSecrets.userId, title: totpSecrets.account })
-            .from(totpSecrets)
-            .where(eq(totpSecrets.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
-      }
-      case 'workspace': {
-        const row = (
-          await db
-            .select({ ownerId: workspaces.ownerId, creatorId: workspaces.creatorId, title: workspaces.name })
-            .from(workspaces)
-            .where(eq(workspaces.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId ?? row.creatorId, title: row.title } : null
-      }
-      case 'flow': {
-        const row = (
-          await db
-            .select({ ownerId: workflows.ownerId, title: workflows.name })
-            .from(workflows)
-            .where(eq(workflows.workflowId, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId ?? '', title: row.title } : null
-      }
-      case 'agent_session': {
-        const row = (
-          await db
-            .select({ ownerId: agenticSessions.userId, title: agenticSessions.sessionTitle })
-            .from(agenticSessions)
-            .where(eq(agenticSessions.id, resourceId))
-            .limit(1)
-        ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title ?? '' } : null
-      }
-      default:
-        return null
-    }
-  } catch {
-    return null
-  }
-}
-
-async function collaboratorAccess(userId: string, resource: CollabResource, resourceId: string) {
-  if (resource.ownerId === userId) return { canManage: true, isMember: true }
-  if (resource.type === 'workspace') {
-    const member = (
-      await db
-        .select({ role: workspaceMembers.role })
-        .from(workspaceMembers)
-        .where(and(eq(workspaceMembers.workspaceId, resourceId), eq(workspaceMembers.userId, userId)))
-        .limit(1)
-    ).at(0)
-    if (member && (member.role === 'owner' || member.role === 'admin')) {
-      return { canManage: true, isMember: true }
-    }
-  }
-  const selfRow = (
-    await db
-      .select()
-      .from(collaborators)
-      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
-      .limit(1)
-  ).at(0)
-  const canManage = selfRow ? normalizeCollaboratorPermission(selfRow.permission) === 'admin' : false
-  return { canManage, isMember: Boolean(selfRow) }
-}
-
 async function collaboratorTitles(rows: (typeof collaborators.$inferSelect)[]) {
   const idsByType = new Map<string, Set<string>>()
   for (const row of rows) {
@@ -1125,15 +1057,33 @@ export async function apiCreateIdea(
   return { id, title: resolvedTitle, content, tags, workspaceId, createdAt: now, updatedAt: now }
 }
 
-export async function apiGetIdea(userId: string, id: string) {
-  const scope = await ideaScope(userId)
-  const rows = await db
-    .select()
-    .from(ideas)
-    .where(and(eq(ideas.id, id), scope, eq(ideas.isTrashed, false)))
-    .limit(1)
-  const row = rows.at(0)
-  if (!row) throw new ApiError(404, 'Idea not found')
+export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth | null) {
+  let row: typeof ideas.$inferSelect | undefined
+  if (actor) {
+    const rows = await db
+      .select()
+      .from(ideas)
+      .where(and(eq(ideas.id, id), eq(ideas.isTrashed, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Idea not found')
+    await ensureObjectRead(
+      actor,
+      'note',
+      row.id,
+      { type: 'note', ownerId: row.userId, title: row.title },
+      'Idea not found',
+    )
+  } else {
+    const scope = await ideaScope(userId)
+    const rows = await db
+      .select()
+      .from(ideas)
+      .where(and(eq(ideas.id, id), scope, eq(ideas.isTrashed, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Idea not found')
+  }
   return {
     id: row.id,
     title: row.title,
@@ -1150,10 +1100,20 @@ export async function apiGetIdea(userId: string, id: string) {
   }
 }
 
-async function loadWritableIdea(userId: string, id: string) {
+async function loadWritableIdea(userId: string, id: string, actor?: BearerAuth | null) {
   const rows = await db.select().from(ideas).where(eq(ideas.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Idea not found')
+  if (actor) {
+    await ensureObjectWrite(
+      actor,
+      'note',
+      row.id,
+      { type: 'note', ownerId: row.userId, title: row.title },
+      'You do not have access to that idea',
+    )
+    return row
+  }
   if (row.userId !== userId) {
     if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
       throw new ApiError(403, 'You do not have access to that idea')
@@ -1167,8 +1127,9 @@ export async function apiUpdateIdea(
   id: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const row = await loadWritableIdea(userId, id)
+  const row = await loadWritableIdea(userId, id, actor)
   const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
   if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
   if (body.content !== undefined) patch.content = str(body.content)
@@ -1180,7 +1141,7 @@ export async function apiUpdateIdea(
     patch.tags = JSON.stringify(tags)
   }
   await db.update(ideas).set(patch).where(eq(ideas.id, id))
-  emitFlowWrite(surface, userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
+  emitFlowWrite(surface, row.userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, updatedAt: patch.updatedAt }
 }
 
@@ -1188,13 +1149,14 @@ export async function apiDeleteIdea(
   userId: string,
   id: string,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const row = await loadWritableIdea(userId, id)
+  const row = await loadWritableIdea(userId, id, actor)
   await db
     .update(ideas)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(ideas.id, id))
-  emitFlowWrite(surface, userId, 'note', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
+  emitFlowWrite(surface, row.userId, 'note', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
   return { id, trashed: true, success: true }
 }
 
@@ -1286,15 +1248,33 @@ export async function apiCreateGoal(
   return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
 }
 
-export async function apiGetGoal(userId: string, id: string) {
-  const scope = await goalScope(userId)
-  const rows = await db
-    .select()
-    .from(goals)
-    .where(and(eq(goals.id, id), scope, eq(goals.isTrashed, false)))
-    .limit(1)
-  const row = rows.at(0)
-  if (!row) throw new ApiError(404, 'Goal not found')
+export async function apiGetGoal(userId: string, id: string, actor?: BearerAuth | null) {
+  let row: typeof goals.$inferSelect | undefined
+  if (actor) {
+    const rows = await db
+      .select()
+      .from(goals)
+      .where(and(eq(goals.id, id), eq(goals.isTrashed, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Goal not found')
+    await ensureObjectRead(
+      actor,
+      'goal',
+      row.id,
+      { type: 'goal', ownerId: row.userId, title: row.title },
+      'Goal not found',
+    )
+  } else {
+    const scope = await goalScope(userId)
+    const rows = await db
+      .select()
+      .from(goals)
+      .where(and(eq(goals.id, id), scope, eq(goals.isTrashed, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Goal not found')
+  }
   return {
     id: row.id,
     title: row.title,
@@ -1310,10 +1290,20 @@ export async function apiGetGoal(userId: string, id: string) {
   }
 }
 
-async function loadWritableGoal(userId: string, id: string) {
+async function loadWritableGoal(userId: string, id: string, actor?: BearerAuth | null) {
   const rows = await db.select().from(goals).where(eq(goals.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Goal not found')
+  if (actor) {
+    await ensureObjectWrite(
+      actor,
+      'goal',
+      row.id,
+      { type: 'goal', ownerId: row.userId, title: row.title },
+      'You do not have access to that goal',
+    )
+    return row
+  }
   if (row.userId !== userId) {
     if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
       throw new ApiError(403, 'You do not have access to that goal')
@@ -1327,8 +1317,9 @@ export async function apiUpdateGoal(
   id: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const row = await loadWritableGoal(userId, id)
+  const row = await loadWritableGoal(userId, id, actor)
   const now = new Date().toISOString()
   const patch: Record<string, unknown> = { updatedAt: now }
   if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
@@ -1348,8 +1339,8 @@ export async function apiUpdateGoal(
     patch.tags = JSON.stringify(tags)
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
-  await syncGoalReminder(userId, id)
-  emitFlowWrite(surface, userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
+  await syncGoalReminder(row.userId, id)
+  emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, title: row.title, updatedAt: now }
 }
 
@@ -1357,14 +1348,15 @@ export async function apiDeleteGoal(
   userId: string,
   id: string,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const row = await loadWritableGoal(userId, id)
+  const row = await loadWritableGoal(userId, id, actor)
   await db
     .update(goals)
     .set({ isTrashed: true, updatedAt: new Date().toISOString() })
     .where(eq(goals.id, id))
-  await syncGoalReminder(userId, id)
-  emitFlowWrite(surface, userId, 'goal', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
+  await syncGoalReminder(row.userId, id)
+  emitFlowWrite(surface, row.userId, 'goal', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
   return { id, trashed: true, success: true }
 }
 
@@ -1455,29 +1447,57 @@ export async function apiCreateEvent(
   return { id, title, startTime, workspaceId, createdAt: now, updatedAt: now }
 }
 
-async function loadEventForWrite(userId: string, id: string) {
+async function loadEventForWrite(userId: string, id: string, actor?: BearerAuth | null) {
   const rows = await db.select().from(events).where(eq(events.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Event not found')
+  if (actor) {
+    await ensureObjectWrite(
+      actor,
+      'event',
+      row.id,
+      { type: 'event', ownerId: row.creatorId, title: row.title },
+      'You do not have access to this event',
+    )
+    return row
+  }
   const owns = row.creatorId === userId
   const canEdit = row.workspaceId ? await canWriteToWorkspace(userId, row.workspaceId) : false
   if (!owns && !canEdit) throw new ApiError(403, 'You do not have access to this event')
   return row
 }
 
-export async function apiGetEvent(userId: string, id: string) {
-  const wsIds = await myWorkspaceIds(userId)
-  const scope =
-    wsIds.length > 0
-      ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-      : eq(events.creatorId, userId)
-  const rows = await db
-    .select()
-    .from(events)
-    .where(and(eq(events.id, id), scope, eq(events.isTrash, false), eq(events.isDeleted, false)))
-    .limit(1)
-  const row = rows.at(0)
-  if (!row) throw new ApiError(404, 'Event not found')
+export async function apiGetEvent(userId: string, id: string, actor?: BearerAuth | null) {
+  let row: typeof events.$inferSelect | undefined
+  if (actor) {
+    const rows = await db
+      .select()
+      .from(events)
+      .where(and(eq(events.id, id), eq(events.isTrash, false), eq(events.isDeleted, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Event not found')
+    await ensureObjectRead(
+      actor,
+      'event',
+      row.id,
+      { type: 'event', ownerId: row.creatorId, title: row.title },
+      'Event not found',
+    )
+  } else {
+    const wsIds = await myWorkspaceIds(userId)
+    const scope =
+      wsIds.length > 0
+        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
+        : eq(events.creatorId, userId)
+    const rows = await db
+      .select()
+      .from(events)
+      .where(and(eq(events.id, id), scope, eq(events.isTrash, false), eq(events.isDeleted, false)))
+      .limit(1)
+    row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Event not found')
+  }
   return {
     id: row.id,
     title: row.title,
@@ -1499,8 +1519,9 @@ export async function apiUpdateEvent(
   id: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const existing = await loadEventForWrite(userId, id)
+  const existing = await loadEventForWrite(userId, id, actor)
   const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
 
   if (body.title !== undefined) {
@@ -1529,9 +1550,9 @@ export async function apiUpdateEvent(
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
-  await syncEventReminder(userId, existing.id)
-  const updated = await apiGetEvent(userId, existing.id)
-  emitFlowWrite(surface, userId, 'event', 'updated', existing.id, updated, existing.workspaceId)
+  await syncEventReminder(existing.creatorId, existing.id)
+  const updated = await apiGetEvent(userId, existing.id, actor)
+  emitFlowWrite(surface, existing.creatorId, 'event', 'updated', existing.id, updated, existing.workspaceId)
   return updated
 }
 
@@ -1539,16 +1560,17 @@ export async function apiDeleteEvent(
   userId: string,
   id: string,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const existing = await loadEventForWrite(userId, id)
+  const existing = await loadEventForWrite(userId, id, actor)
   await db
     .update(events)
     .set({ isTrash: true, isDeleted: true, updatedAt: new Date().toISOString() })
     .where(eq(events.id, existing.id))
-  await syncEventReminder(userId, existing.id)
+  await syncEventReminder(existing.creatorId, existing.id)
   emitFlowWrite(
     surface,
-    userId,
+    existing.creatorId,
     'event',
     'deleted',
     existing.id,
@@ -1915,32 +1937,52 @@ export async function apiCreateAgentSession(userId: string, body: Record<string,
   return { id, title, createdAt: now }
 }
 
-export async function apiGetAgentSession(userId: string, id: string) {
-  const rows = await db
-    .select()
-    .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
-    .limit(1)
+async function loadAgentSessionForAction(
+  userId: string,
+  id: string,
+  actor: BearerAuth | null | undefined,
+  mode: 'read' | 'write',
+): Promise<typeof agenticSessions.$inferSelect> {
+  const rows = actor
+    ? await db.select().from(agenticSessions).where(eq(agenticSessions.id, id)).limit(1)
+    : await db
+        .select()
+        .from(agenticSessions)
+        .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+        .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Session not found')
-  return {
-    id: row.id,
-    title: row.sessionTitle ?? '',
-    harness: row.harness,
-    status: row.status,
-    isPinned: Boolean(row.isPinned),
-    workspaceId: row.workspaceId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+  if (actor) {
+    const resource = {
+      type: 'agent_session',
+      ownerId: row.userId,
+      title: row.sessionTitle ?? '',
+    }
+    if (mode === 'write') {
+      await ensureObjectWrite(actor, 'agent_session', row.id, resource, 'You do not have access to this session')
+    } else {
+      await ensureObjectRead(actor, 'agent_session', row.id, resource, 'Session not found')
+    }
   }
+  return row
+}
+
+export async function apiGetAgentSession(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const row = await loadAgentSessionForAction(userId, id, actor, 'read')
+  return agentSessionView(row)
 }
 
 export async function apiUpdateAgentSession(
   userId: string,
   id: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
-  const existing = await apiGetAgentSession(userId, id)
+  const existing = await loadAgentSessionForAction(userId, id, actor, 'write')
   const patch: Partial<typeof agenticSessions.$inferInsert> = {
     updatedAt: new Date().toISOString(),
   }
@@ -1950,30 +1992,33 @@ export async function apiUpdateAgentSession(
   await db
     .update(agenticSessions)
     .set(patch)
-    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
-  return apiGetAgentSession(userId, id)
+    .where(actor ? eq(agenticSessions.id, existing.id) : and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+  return apiGetAgentSession(userId, id, actor)
 }
 
-export async function apiDeleteAgentSession(userId: string, id: string) {
-  await apiGetAgentSession(userId, id)
-  await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, id))
+export async function apiDeleteAgentSession(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const existing = await loadAgentSessionForAction(userId, id, actor, 'write')
+  await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, existing.id))
   await db
     .delete(agenticSessions)
-    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+    .where(actor ? eq(agenticSessions.id, existing.id) : and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
   return { id, deleted: true, success: true }
 }
 
-export async function apiListAgentMessages(userId: string, sessionId: string) {
-  const sessions = await db
-    .select({ id: agenticSessions.id })
-    .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
-    .limit(1)
-  if (sessions.length === 0) throw new ApiError(404, 'Session not found')
+export async function apiListAgentMessages(
+  userId: string,
+  sessionId: string,
+  actor?: BearerAuth | null,
+) {
+  const session = await loadAgentSessionForAction(userId, sessionId, actor, 'read')
   const rows = await db
     .select()
     .from(agenticSessionMessages)
-    .where(eq(agenticSessionMessages.sessionId, sessionId))
+    .where(eq(agenticSessionMessages.sessionId, session.id))
     .orderBy(agenticSessionMessages.createdAt)
     .limit(500)
   return rows.map((row) => ({
@@ -1990,11 +2035,13 @@ export async function apiPostAgentMessage(
   userId: string,
   sessionId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
   const content = str(body.content)
   if (!content.trim()) throw new ApiError(400, 'Write a message first')
+  const session = await loadAgentSessionForAction(userId, sessionId, actor, 'write')
   try {
-    return await appendAgentMessage(userId, sessionId, content, 'api')
+    return await appendAgentMessage(userId, session.id, content, 'api', session.userId)
   } catch {
     throw new ApiError(404, 'Session not found')
   }
@@ -2363,7 +2410,26 @@ function normalizeFormFields(raw: unknown): ApiFormField[] {
   return output
 }
 
-async function loadFormForUser(userId: string, id: string) {
+async function loadFormForUser(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+  requireWrite = false,
+) {
+  if (actor) {
+    const rows = await db
+      .select()
+      .from(forms)
+      .where(and(eq(forms.id, id), eq(forms.isTrash, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Form not found')
+    const resource = { type: 'form', ownerId: row.userId, title: row.title }
+    const decision = requireWrite
+      ? await ensureObjectWrite(actor, 'form', row.id, resource, 'You do not have access to this form')
+      : await ensureObjectRead(actor, 'form', row.id, resource, 'Form not found')
+    return { row, canEdit: decision.canWrite }
+  }
   const scope = await formScope(userId)
   const rows = await db
     .select()
@@ -2377,8 +2443,8 @@ async function loadFormForUser(userId: string, id: string) {
   return { row, canEdit }
 }
 
-export async function apiGetForm(userId: string, id: string) {
-  const { row } = await loadFormForUser(userId, id)
+export async function apiGetForm(userId: string, id: string, actor?: BearerAuth | null) {
+  const { row } = await loadFormForUser(userId, id, actor)
   const fields = parseFields(row.fields, row.schemaJson)
   const [{ total }] = await db
     .select({ total: count() })
@@ -2460,8 +2526,9 @@ export async function apiUpdateForm(
   id: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const { row, canEdit } = await loadFormForUser(userId, id)
+  const { row, canEdit } = await loadFormForUser(userId, id, actor, true)
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
 
   const patch: Partial<typeof forms.$inferInsert> = { updatedAt: new Date().toISOString() }
@@ -2499,8 +2566,8 @@ export async function apiUpdateForm(
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
-  const updated = await apiGetForm(userId, row.id)
-  emitFlowWrite(surface, userId, 'form', 'updated', row.id, updated, row.workspaceId)
+  const updated = await apiGetForm(userId, row.id, actor)
+  emitFlowWrite(surface, row.userId, 'form', 'updated', row.id, updated, row.workspaceId)
   return updated
 }
 
@@ -2508,8 +2575,9 @@ export async function apiDeleteForm(
   userId: string,
   id: string,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
-  const { row, canEdit } = await loadFormForUser(userId, id)
+  const { row, canEdit } = await loadFormForUser(userId, id, actor, true)
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
   await db
     .update(forms)
@@ -2517,7 +2585,7 @@ export async function apiDeleteForm(
     .where(eq(forms.id, row.id))
   emitFlowWrite(
     surface,
-    userId,
+    row.userId,
     'form',
     'deleted',
     row.id,
@@ -2527,8 +2595,12 @@ export async function apiDeleteForm(
   return { id: row.id, trashed: true, success: true }
 }
 
-export async function apiListFormResponses(userId: string, formId: string) {
-  await loadFormForUser(userId, formId)
+export async function apiListFormResponses(
+  userId: string,
+  formId: string,
+  actor?: BearerAuth | null,
+) {
+  await loadFormForUser(userId, formId, actor)
   const rows = await db
     .select()
     .from(formResponses)
@@ -2965,7 +3037,53 @@ export async function apiListFlows(userId: string, opts: { limit?: number } = {}
   }))
 }
 
-export async function apiGetFlow(userId: string, id: string) {
+async function loadFlowActionRow(
+  userId: string,
+  id: string,
+  actor: BearerAuth | null | undefined,
+  mode: 'read' | 'write',
+): Promise<typeof workflows.$inferSelect> {
+  const rows = actor
+    ? await db
+        .select()
+        .from(workflows)
+        .where(or(eq(workflows.id, id), eq(workflows.workflowId, id)))
+        .limit(1)
+    : await db
+        .select()
+        .from(workflows)
+        .where(
+          and(
+            or(eq(workflows.id, id), eq(workflows.workflowId, id)),
+            eq(workflows.ownerId, userId),
+          ),
+        )
+        .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Flow not found')
+  if (actor) {
+    const resource = {
+      type: 'flow',
+      ownerId: row.ownerId,
+      title: row.name,
+      canonicalId: row.workflowId,
+    }
+    if (mode === 'write') {
+      await ensureObjectWrite(actor, 'flow', row.workflowId, resource, 'You do not have access to this flow')
+    } else {
+      await ensureObjectRead(actor, 'flow', row.workflowId, resource, 'Flow not found')
+    }
+  }
+  return row
+}
+
+export async function apiGetFlow(userId: string, id: string, actor?: BearerAuth | null) {
+  if (actor) {
+    const row = await loadFlowActionRow(userId, id, actor, 'read')
+    const flow = await getFlowById(row.id, userId)
+    if (!flow) throw new ApiError(404, 'Flow not found')
+    return { ...flow, title: flow.name, status: flow.reviewStatus ?? 'draft' }
+  }
   const flow = await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
   return { ...flow, title: flow.name, status: flow.reviewStatus ?? 'draft' }
@@ -2999,9 +3117,13 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
   return apiGetFlow(userId, id)
 }
 
-export async function apiUpdateFlow(userId: string, id: string, body: Record<string, unknown>) {
-  const existing = await getFlowForUser(userId, id)
-  if (!existing) throw new ApiError(404, 'Flow not found')
+export async function apiUpdateFlow(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  const existingRow = await loadFlowActionRow(userId, id, actor, 'write')
   const patch: {
     name?: string
     description?: string
@@ -3015,11 +3137,15 @@ export async function apiUpdateFlow(userId: string, id: string, body: Record<str
   if (body.steps !== undefined) patch.steps = normalizeFlowSteps(body.steps)
   if (body.triggers !== undefined) patch.triggers = normalizeFlowSteps(body.triggers)
   try {
-    await updateFlowForUser(userId, id, patch)
+    if (actor) {
+      await updateFlowById(existingRow.id, patch)
+    } else {
+      await updateFlowForUser(userId, id, patch)
+    }
   } catch (error) {
     throw new ApiError(404, error instanceof Error ? error.message : 'Flow not found')
   }
-  return apiGetFlow(userId, id)
+  return apiGetFlow(userId, id, actor)
 }
 
 export async function apiPublishFlow(
@@ -3037,7 +3163,16 @@ export async function apiPublishFlow(
   return apiGetFlow(userId, id)
 }
 
-export async function apiDeleteFlow(userId: string, id: string) {
+export async function apiDeleteFlow(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  if (actor) {
+    const row = await loadFlowActionRow(userId, id, actor, 'write')
+    await db.delete(workflows).where(eq(workflows.id, row.id))
+    return { id: row.id, deleted: true, success: true }
+  }
   const flow = await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
   await db.delete(workflows).where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
@@ -3083,6 +3218,10 @@ function actorIsAgent(actor?: BearerAuth | null): boolean {
       actor?.category === 'agent_provisioning_key' ||
       actor?.category === 'agent_enclave_token',
   )
+}
+
+function actorBlockedFromIdentityMek(actor?: BearerAuth | null): boolean {
+  return actorIsAgent(actor) || isBoundCollaboratorToken(actor)
 }
 
 function actorIsOauth(actor?: BearerAuth | null): boolean {
@@ -3165,7 +3304,10 @@ async function resolveManagedMekForActor(
   opts?: { allowProvision?: boolean },
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!userId) return null
-  if (actor && (actorIsAgent(actor) || actorIsOauth(actor) || actorIsWorkspaceJailed(actor))) {
+  if (
+    actor &&
+    (actorBlockedFromIdentityMek(actor) || actorIsOauth(actor) || actorIsWorkspaceJailed(actor))
+  ) {
     return null
   }
   try {
@@ -3183,7 +3325,7 @@ async function resolveOwnerEscrowMek(
   ownerId: string | null | undefined,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!ownerId) return null
-  if (actor && (actorIsAgent(actor) || actorIsOauth(actor))) return null
+  if (actor && (actorBlockedFromIdentityMek(actor) || actorIsOauth(actor))) return null
   try {
     const resolved = await resolveManagedMek(ownerId)
     return resolved ? mekBytesFromBuffer(resolved.mek) : null
@@ -3341,13 +3483,24 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
 }
 
 export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOptions) {
-  const rows = await db
-    .select()
-    .from(totpSecrets)
-    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
-    .limit(1)
+  const rows = opts?.actor
+    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    : await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
+  if (opts?.actor) {
+    await ensureObjectRead(
+      opts.actor,
+      'totp',
+      row.id,
+      { type: 'totp', ownerId: row.userId, title: row.account },
+      'Authenticator not found',
+    )
+  }
   const mek = opts?.sealed
     ? null
     : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
@@ -3495,13 +3648,24 @@ export async function apiUpdateTotp(
   body: Record<string, unknown>,
   opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
-  const rows = await db
-    .select()
-    .from(totpSecrets)
-    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
-    .limit(1)
+  const rows = opts?.actor
+    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    : await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
+  if (opts?.actor) {
+    await ensureObjectWrite(
+      opts.actor,
+      'totp',
+      row.id,
+      { type: 'totp', ownerId: row.userId, title: row.account },
+      'You do not have access to this authenticator',
+    )
+  }
 
   const patch: Partial<typeof totpSecrets.$inferInsert> = {}
   const label = str(body.name, 200) || str(body.account, 200) || str(body.accountName, 200)
@@ -3589,19 +3753,41 @@ export async function apiUpdateTotp(
     await db
       .update(totpSecrets)
       .set(patch)
-      .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+      .where(
+        opts?.actor
+          ? eq(totpSecrets.id, row.id)
+          : and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)),
+      )
   }
-  return apiGetTotp(userId, id, { mek, actor: opts?.actor })
+  return apiGetTotp(userId, row.id, { mek, actor: opts?.actor })
 }
 
-export async function apiDeleteTotp(userId: string, id: string) {
-  const rows = await db
-    .select({ id: totpSecrets.id })
-    .from(totpSecrets)
-    .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
-    .limit(1)
-  if (rows.length === 0) throw new ApiError(404, 'Authenticator not found')
-  await db.delete(totpSecrets).where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+export async function apiDeleteTotp(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const rows = actor
+    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    : await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Authenticator not found')
+  if (actor) {
+    await ensureObjectWrite(
+      actor,
+      'totp',
+      row.id,
+      { type: 'totp', ownerId: row.userId, title: row.account },
+      'You do not have access to this authenticator',
+    )
+  }
+  await db
+    .delete(totpSecrets)
+    .where(actor ? eq(totpSecrets.id, row.id) : and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
   return { id, deleted: true, success: true }
 }
 
@@ -3876,7 +4062,12 @@ async function vaultScope(userId: string) {
     : eq(vaultItems.userId, userId)
 }
 
-async function loadVaultItem(userId: string, id: string) {
+async function loadVaultItem(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+  requireWrite = false,
+) {
   const rows = await db
     .select()
     .from(vaultItems)
@@ -3884,6 +4075,15 @@ async function loadVaultItem(userId: string, id: string) {
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Vault item not found')
+  if (actor) {
+    const resource = { type: 'vault', ownerId: row.userId, title: row.title }
+    if (requireWrite) {
+      await ensureObjectWrite(actor, 'vault', row.id, resource, 'You cannot edit this workspace item')
+    } else {
+      await ensureObjectRead(actor, 'vault', row.id, resource, 'Vault item not found')
+    }
+    return row
+  }
   if (row.userId !== userId) {
     const allowed = row.workspaceId ? (await myWorkspaceIds(userId)).includes(row.workspaceId) : false
     if (!allowed) throw new ApiError(404, 'Vault item not found')
@@ -3935,7 +4135,7 @@ export async function apiGetVaultItem(
   id: string,
   opts?: VaultReadOptions,
 ) {
-  const row = await loadVaultItem(userId, id)
+  const row = await loadVaultItem(userId, id, opts?.actor)
   const mek = opts?.sealed
     ? null
     : (opts?.mek ??
@@ -4182,13 +4382,13 @@ export async function apiUpdateVaultItem(
   body: Record<string, unknown>,
   opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
-  const row = await loadVaultItem(userId, id)
-  if (row.userId !== userId && row.workspaceId) {
+  const row = await loadVaultItem(userId, id, opts?.actor, true)
+  if (!opts?.actor && row.userId !== userId && row.workspaceId) {
     const writable = await canWriteToWorkspace(userId, row.workspaceId)
     if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
   }
   let resolvedMek = opts?.mek ?? resolveMek(body.mek)
-  const isOwner = row.userId === userId
+  const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
 
   const existingMeta = parseJsonMeta(row.metadata)
   const meta: Record<string, unknown> = {
@@ -4302,12 +4502,16 @@ export async function apiUpdateVaultItem(
   if (meta.itemType) patch.type = String(meta.itemType)
 
   await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
-  return apiGetVaultItem(userId, id, { mek: resolvedMek, actor: opts?.actor })
+  return apiGetVaultItem(userId, row.id, { mek: resolvedMek, actor: opts?.actor })
 }
 
-export async function apiDeleteVaultItem(userId: string, id: string) {
-  const row = await loadVaultItem(userId, id)
-  if (row.userId !== userId && row.workspaceId) {
+export async function apiDeleteVaultItem(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const row = await loadVaultItem(userId, id, actor, true)
+  if (!actor && row.userId !== userId && row.workspaceId) {
     const writable = await canWriteToWorkspace(userId, row.workspaceId)
     if (!writable) throw new ApiError(403, 'You cannot delete this workspace item')
   }
@@ -4393,11 +4597,26 @@ export async function apiUnlockVault(userId: string, masterPassword?: string | n
   }
 }
 
-export async function apiGetWorkspace(userId: string, id: string) {
+export async function apiGetWorkspace(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
   const rows = await db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1)
   const row = rows.at(0)
-  const memberIds = await myWorkspaceIds(userId)
-  if (!row || !memberIds.includes(id)) throw new ApiError(404, 'Workspace not found')
+  if (!row) throw new ApiError(404, 'Workspace not found')
+  if (actor) {
+    await ensureObjectRead(
+      actor,
+      'workspace',
+      row.id,
+      { type: 'workspace', ownerId: row.ownerId ?? row.creatorId, title: row.name },
+      'Workspace not found',
+    )
+  } else {
+    const memberIds = await myWorkspaceIds(userId)
+    if (!memberIds.includes(id)) throw new ApiError(404, 'Workspace not found')
+  }
   return {
     id: row.id,
     name: row.name,
@@ -4413,8 +4632,24 @@ export async function apiGetWorkspace(userId: string, id: string) {
   }
 }
 
-export async function apiUpdateWorkspace(userId: string, id: string, body: Record<string, unknown>) {
-  if (!(await canManageWorkspace(userId, id))) {
+export async function apiUpdateWorkspace(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  if (actor) {
+    const rows = await db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1)
+    const row = rows.at(0)
+    if (!row) throw new ApiError(404, 'Workspace not found')
+    await ensureObjectWrite(
+      actor,
+      'workspace',
+      row.id,
+      { type: 'workspace', ownerId: row.ownerId ?? row.creatorId, title: row.name },
+      'You do not have access to this workspace',
+    )
+  } else if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can update this workspace')
   }
   const patch: Partial<typeof workspaces.$inferInsert> = { updatedAt: new Date().toISOString() }
@@ -4434,7 +4669,7 @@ export async function apiUpdateWorkspace(userId: string, id: string, body: Recor
     patch.isPublic = visibility === 'public'
   }
   await db.update(workspaces).set(patch).where(eq(workspaces.id, id))
-  return apiGetWorkspace(userId, id)
+  return apiGetWorkspace(userId, id, actor)
 }
 
 export async function apiDeleteWorkspace(userId: string, id: string) {

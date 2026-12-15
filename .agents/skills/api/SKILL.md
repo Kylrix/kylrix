@@ -30,3 +30,12 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 - Agent keys are **unlimited on all plans** (agent keys = PATs = workspace keys; one mint path in `lib/services/pats.ts`). Never reintroduce per-tier key-count limits or a global active-token ceiling.
 - Free AI compute is 0; BYOK keys skip the balance check, but external agent tool calls still consume the API/MCP quota above.
 - `notifyUser` drops inbox/email fallbacks after 5 messages per rolling 30 days on every plan; Telegram is never capped.
+
+## Collaborator tokens (object-scoped agent keys, TanStack app)
+
+- PATs/agent/workspace/collaborator keys all live in Better Auth's `@better-auth/api-key` plugin (`api_keys` table, model `apikey`). Domain fields (`category`, `agentId`, `workspaceId`, AET envelope) are stored in plugin `metadata`; scopes map to plugin `permissions` as `{ resource: ['read', 'write'] }`.
+- `apps/web/src/server/pats.ts` is the thin adapter: `mintScopedTokenForUser`, `verifyBearer`, plugin rate-limit errors mapped to `TokenRateLimitError` (429 + `retry-after` seconds; plugin `tryAgainIn` is milliseconds). Never cache `verifyBearer`; the plugin increments usage atomically.
+- Collaborator tokens (`kyl_ct_` prefix, category `collaborator_token`) are object-scoped principals: `token_grants` stores `resource_type`, `resource_id`, `permission` (`viewer` | `editor`), `expires_at`, `revoked_at`. Inactive/revoked grants fail verification. Flow grants store the canonical `workflows.workflow_id`, and guards accept either row id or workflow id.
+- One access oracle: `server/access.ts` (`resolveResourceAccess` / `resolveUserResourceAccess`). Bound tokens never inherit owner, workspace membership, public access, AET/enclave, or owner escrow/managed MEK. Views derive from grant; editor adds `:write` scopes. Minting requires human `admin` on the object.
+- REST: `GET|POST /api/v1/collaborators/tokens`, `GET|DELETE /api/v1/collaborators/tokens/:id`; MCP tools `list_collaborator_tokens`, `create_collaborator_token`, `revoke_collaborator_token`. Bound-token requests are allowlisted in `assertBoundTokenRequest` / `assertBoundMcpTool` to exact object read/write routes only (plus `GET|DELETE /token`); semantic search and Discord link reject bound tokens.
+- Settings UI: `Settings > Agent Keys` → `Item Keys` creates/lists/revokes collaborator tokens (name, item type, item id, view/edit, expiry) and shows the one-time key once with grant details.

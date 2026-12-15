@@ -76,6 +76,12 @@ import {
   resolveMek,
   scopeOk,
 } from './api-v1'
+import {
+  apiCreateCollaboratorToken,
+  apiListCollaboratorTokens,
+  apiRevokeCollaboratorToken,
+  assertBoundMcpTool,
+} from './access'
 import { exportAccountDataForUser } from './data-transfer'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
@@ -224,7 +230,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateIdea(auth.userId, String(args.id), args, 'mcp'),
+    run: (auth, args) => apiUpdateIdea(auth.userId, String(args.id), args, 'mcp', auth),
   },
   {
     name: 'delete_idea',
@@ -232,7 +238,7 @@ const TOOLS: ToolDef[] = [
     resource: 'notes',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Idea id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id), 'mcp'),
+    run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id), 'mcp', auth),
   },
   {
     name: 'list_goals',
@@ -290,7 +296,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateGoal(auth.userId, String(args.id), args, 'mcp'),
+    run: (auth, args) => apiUpdateGoal(auth.userId, String(args.id), args, 'mcp', auth),
   },
   {
     name: 'delete_goal',
@@ -298,7 +304,7 @@ const TOOLS: ToolDef[] = [
     resource: 'goals',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Goal id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteGoal(auth.userId, String(args.id), 'mcp'),
+    run: (auth, args) => apiDeleteGoal(auth.userId, String(args.id), 'mcp', auth),
   },
   {
     name: 'list_events',
@@ -395,7 +401,7 @@ const TOOLS: ToolDef[] = [
       properties: { formId: stringProp('Form id') },
       required: ['formId'],
     },
-    run: (auth, args) => apiListFormResponses(auth.userId, String(args.formId)),
+    run: (auth, args) => apiListFormResponses(auth.userId, String(args.formId), auth),
   },
   {
     name: 'list_flows',
@@ -434,7 +440,7 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Flow id or workflow id') },
       required: ['id'],
     },
-    run: (auth, args) => apiGetFlow(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetFlow(auth.userId, String(args.id), auth),
   },
   {
     name: 'update_flow',
@@ -452,7 +458,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateFlow(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateFlow(auth.userId, String(args.id), args, auth),
   },
   {
     name: 'delete_flow',
@@ -464,7 +470,7 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Flow id or workflow id') },
       required: ['id'],
     },
-    run: (auth, args) => apiDeleteFlow(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteFlow(auth.userId, String(args.id), auth),
   },
   {
     name: 'list_flow_plugins',
@@ -801,7 +807,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateForm(auth.userId, String(args.id), args, 'mcp'),
+    run: (auth, args) => apiUpdateForm(auth.userId, String(args.id), args, 'mcp', auth),
   },
   {
     name: 'delete_form',
@@ -813,7 +819,7 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Form id') },
       required: ['id'],
     },
-    run: (auth, args) => apiDeleteForm(auth.userId, String(args.id), 'mcp'),
+    run: (auth, args) => apiDeleteForm(auth.userId, String(args.id), 'mcp', auth),
   },
   {
     name: 'list_trash',
@@ -1010,7 +1016,7 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Vault item id') },
       required: ['id'],
     },
-    run: (auth, args) => apiDeleteVaultItem(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteVaultItem(auth.userId, String(args.id), auth),
   },
   {
     name: 'list_agent_sessions',
@@ -1059,7 +1065,7 @@ const TOOLS: ToolDef[] = [
       properties: { sessionId: stringProp('Session id') },
       required: ['sessionId'],
     },
-    run: (auth, args) => apiGetAgentSession(auth.userId, String(args.sessionId)),
+    run: (auth, args) => apiGetAgentSession(auth.userId, String(args.sessionId), auth),
   },
   {
     name: 'list_agent_session_messages',
@@ -1071,7 +1077,7 @@ const TOOLS: ToolDef[] = [
       properties: { sessionId: stringProp('Session id') },
       required: ['sessionId'],
     },
-    run: (auth, args) => apiListAgentMessages(auth.userId, String(args.sessionId)),
+    run: (auth, args) => apiListAgentMessages(auth.userId, String(args.sessionId), auth),
   },
   {
     name: 'post_agent_session_message',
@@ -1087,7 +1093,7 @@ const TOOLS: ToolDef[] = [
       required: ['sessionId', 'content'],
     },
     run: (auth, args) =>
-      apiPostAgentMessage(auth.userId, String(args.sessionId), { content: args.content }),
+      apiPostAgentMessage(auth.userId, String(args.sessionId), { content: args.content }, auth),
   },
   {
     name: 'resume_agent_session',
@@ -1178,6 +1184,54 @@ const TOOLS: ToolDef[] = [
       required: ['sessionId'],
     },
     run: (auth, args) => apiGetAgentBrief(auth.userId, String(args.sessionId)),
+  },
+  {
+    name: 'list_collaborator_tokens',
+    description: 'List collaborator tokens that grant an agent access to a single object.',
+    resource: 'collaborators',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceType: stringProp('Optional object type filter'),
+        resourceId: stringProp('Optional object id filter'),
+      },
+    },
+    run: (auth, args) =>
+      apiListCollaboratorTokens(auth.userId, {
+        resourceType: typeof args.resourceType === 'string' ? args.resourceType : null,
+        resourceId: typeof args.resourceId === 'string' ? args.resourceId : null,
+      }),
+  },
+  {
+    name: 'create_collaborator_token',
+    description: 'Create a token that grants an agent read or edit access to one object.',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Token label'),
+        resourceType: stringProp('note | goal | event | form | vault | totp | flow | workspace | agent_session'),
+        resourceId: stringProp('Object id'),
+        permission: { type: 'string', enum: ['viewer', 'editor'] },
+        expiresInDays: numberProp('Days until expiry (0 for never)'),
+      },
+      required: ['resourceType', 'resourceId'],
+    },
+    run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args),
+  },
+  {
+    name: 'revoke_collaborator_token',
+    description: 'Revoke a collaborator token.',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Collaborator token id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiRevokeCollaboratorToken(auth.userId, String(args.id)),
   },
   {
     name: 'list_collaborators',
@@ -1380,7 +1434,7 @@ const TOOLS: ToolDef[] = [
     resource: 'notes',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Idea id') }, required: ['id'] },
-    run: (auth, args) => apiGetIdea(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetIdea(auth.userId, String(args.id), auth),
   },
   {
     name: 'get_goal',
@@ -1388,7 +1442,7 @@ const TOOLS: ToolDef[] = [
     resource: 'goals',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Goal id') }, required: ['id'] },
-    run: (auth, args) => apiGetGoal(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetGoal(auth.userId, String(args.id), auth),
   },
   {
     name: 'get_event',
@@ -1396,7 +1450,7 @@ const TOOLS: ToolDef[] = [
     resource: 'events',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Event id') }, required: ['id'] },
-    run: (auth, args) => apiGetEvent(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetEvent(auth.userId, String(args.id), auth),
   },
   {
     name: 'update_event',
@@ -1415,7 +1469,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateEvent(auth.userId, String(args.id), args, 'mcp'),
+    run: (auth, args) => apiUpdateEvent(auth.userId, String(args.id), args, 'mcp', auth),
   },
   {
     name: 'delete_event',
@@ -1423,7 +1477,7 @@ const TOOLS: ToolDef[] = [
     resource: 'events',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Event id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteEvent(auth.userId, String(args.id), 'mcp'),
+    run: (auth, args) => apiDeleteEvent(auth.userId, String(args.id), 'mcp', auth),
   },
   {
     name: 'get_form',
@@ -1431,7 +1485,7 @@ const TOOLS: ToolDef[] = [
     resource: 'forms',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Form id') }, required: ['id'] },
-    run: (auth, args) => apiGetForm(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetForm(auth.userId, String(args.id), auth),
   },
   {
     name: 'update_agent_session',
@@ -1448,7 +1502,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateAgentSession(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateAgentSession(auth.userId, String(args.id), args, auth),
   },
   {
     name: 'delete_agent_session',
@@ -1456,7 +1510,7 @@ const TOOLS: ToolDef[] = [
     resource: 'agents',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Session id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteAgentSession(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteAgentSession(auth.userId, String(args.id), auth),
   },
   {
     name: 'get_workspace',
@@ -1464,7 +1518,7 @@ const TOOLS: ToolDef[] = [
     resource: 'workspaces',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Workspace id') }, required: ['id'] },
-    run: (auth, args) => apiGetWorkspace(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetWorkspace(auth.userId, String(args.id), auth),
   },
   {
     name: 'update_workspace',
@@ -1480,7 +1534,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiUpdateWorkspace(auth.userId, String(args.id), args),
+    run: (auth, args) => apiUpdateWorkspace(auth.userId, String(args.id), args, auth),
   },
   {
     name: 'delete_workspace',
@@ -1779,6 +1833,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       )
     }
     try {
+      await assertBoundMcpTool(auth, name, args)
       const output = await tool.run(auth, args)
       return new Response(
         JSON.stringify(

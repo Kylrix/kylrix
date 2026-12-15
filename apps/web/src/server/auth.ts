@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
@@ -207,6 +208,7 @@ function createAuth() {
         oauthAccessToken: schema.oauthAccessToken,
         oauthConsent: schema.oauthConsent,
         oauthClientAssertion: schema.oauthClientAssertion,
+        apikey: schema.apiKeys,
       },
     }),
     plugins: [
@@ -246,6 +248,32 @@ function createAuth() {
         },
       }),
       bearer(),
+      apiKey({
+        enableMetadata: true,
+        maximumNameLength: 160,
+        maximumPrefixLength: 40,
+        defaultPrefix: 'kyl_pat_',
+        defaultKeyLength: 32,
+        startingCharactersConfig: { shouldStore: true, charactersLength: 20 },
+        keyExpiration: {
+          defaultExpiresIn: null,
+          disableCustomExpiresTime: false,
+          minExpiresIn: 0,
+          maxExpiresIn: 3650,
+        },
+        rateLimit: {
+          enabled: true,
+          timeWindow: 60_000,
+          maxRequests: 600,
+        },
+        customKeyGenerator: ({ prefix }) => {
+          const bytes = crypto.getRandomValues(new Uint8Array(24))
+          let binary = ''
+          for (const byte of bytes) binary += String.fromCharCode(byte)
+          const secret = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+          return `${prefix || 'kyl_pat_'}${secret}`
+        },
+      }),
       ...(process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET
         ? [
             genericOAuth({

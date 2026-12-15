@@ -102,7 +102,7 @@ import {
 } from '../../../server/api-v1'
 import type { BearerAuth } from '../../../server/pats'
 import {
-  PAT_SCOPES,
+  TokenRateLimitError,
   createTokenForUser,
   getEnclaveEnvelopeForPat,
   getOwnedToken,
@@ -110,8 +110,14 @@ import {
   revokeTokenForUser,
   scopeCatalog,
   updateTokenScopesForUser,
-  verifyBearer,
 } from '../../../server/pats'
+import {
+  apiCreateCollaboratorToken,
+  apiGetCollaboratorToken,
+  apiListCollaboratorTokens,
+  apiRevokeCollaboratorToken,
+  assertBoundTokenRequest,
+} from '../../../server/access'
 import {
   apiCreateAgentKey,
   apiInitAgentIdentity,
@@ -125,7 +131,7 @@ import {
 import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bindings'
 import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
 import { runServerFlow } from '../../../server/flow-runtime'
-import { verifyOAuthAccessToken } from '../../../server/oauth-verify'
+import { authenticateBearerRequest } from '../../../server/bearer-auth'
 import {
   decidePairing,
   exchangePairingDeviceCode,
@@ -155,6 +161,7 @@ function json(
       'content-type': 'application/json',
       'access-control-allow-origin': '*',
       'access-control-allow-headers': 'authorization, content-type, x-api-key',
+      'access-control-expose-headers': 'retry-after',
       'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
       ...headers,
     },
@@ -162,6 +169,13 @@ function json(
 }
 
 function errorResponse(error: unknown): Response {
+  if (error instanceof TokenRateLimitError) {
+    return json(
+      { error: error.message, code: error.code },
+      error.status,
+      error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
+    )
+  }
   if (error instanceof ApiError) {
     return json(
       { error: error.message, ...(error.code ? { code: error.code } : {}) },
@@ -205,25 +219,7 @@ function publicShareRetryAfter(request: Request): number | null {
   return null
 }
 
-async function authenticate(request: Request): Promise<BearerAuth | null> {
-  const header = request.headers.get('authorization') ?? ''
-  const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
-  const key = bearer || request.headers.get('x-api-key') || ''
-  if (!key) return null
-  const pat = await verifyBearer(key)
-  if (pat) return pat
-  const oauth = await verifyOAuthAccessToken(key).catch(() => null)
-  if (!oauth) return null
-  const scopes = oauth.scopes.filter((scope): scope is BearerAuth['scopes'][number] =>
-    (PAT_SCOPES as readonly string[]).includes(scope),
-  )
-  return {
-    userId: oauth.userId,
-    scopes,
-    tokenId: `oauth:${oauth.clientId}`,
-    kind: 'oauth',
-  }
-}
+const authenticate = authenticateBearerRequest
 
 function requireScope(auth: BearerAuth, resource: string, field: 'read' | 'write') {
   if (!scopeOk(auth.scopes, resource, field)) {
@@ -481,12 +477,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
   }
 
-  const auth = await authenticate(request)
+  let auth: BearerAuth | null
+  try {
+    auth = await authenticate(request)
+  } catch (error) {
+    return errorResponse(error)
+  }
   if (!auth) return json({ error: 'Missing or invalid token' }, 401)
 
   const [resource, id] = segments
 
   try {
+    await assertBoundTokenRequest(auth, method, segments)
+
     if (resource === 'me' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
       return json(await apiProfile(auth.userId, auth))
@@ -585,6 +588,35 @@ async function handle(request: Request, method: string, splat: string): Promise<
       return json(await apiSyncHandshake(auth.userId, auth.tokenId))
     }
 
+    if (resource === 'collaborators' && id === 'tokens' && !segments[3]) {
+      const tokenId = segments[2]
+      if (!tokenId) {
+        if (method === 'GET') {
+          requireScope(auth, 'collaborators', 'read')
+          const url = new URL(request.url)
+          return json(
+            await apiListCollaboratorTokens(auth.userId, {
+              resourceType: url.searchParams.get('resourceType'),
+              resourceId: url.searchParams.get('resourceId'),
+            }),
+          )
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'collaborators', 'write')
+          return json(await apiCreateCollaboratorToken(auth.userId, await bodyOf(request)), 201)
+        }
+      } else {
+        if (method === 'GET') {
+          requireScope(auth, 'collaborators', 'read')
+          return json(await apiGetCollaboratorToken(auth.userId, tokenId))
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'collaborators', 'write')
+          return json(await apiRevokeCollaboratorToken(auth.userId, tokenId))
+        }
+      }
+    }
+
     if (resource === 'collaborators' && !id) {
       const url = new URL(request.url)
       const resourceType = url.searchParams.get('resourceType')
@@ -647,11 +679,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && !segments[2]) {
         if (method === 'GET') {
           requireScope(auth, 'workspaces', 'read')
-          return json(await apiGetWorkspace(auth.userId, id))
+          return json(await apiGetWorkspace(auth.userId, id, auth))
         }
         if (method === 'PATCH') {
           requireScope(auth, 'workspaces', 'write')
-          return json(await apiUpdateWorkspace(auth.userId, id, await bodyOf(request)))
+          return json(await apiUpdateWorkspace(auth.userId, id, await bodyOf(request), auth))
         }
         if (method === 'DELETE') {
           requireScope(auth, 'workspaces', 'write')
@@ -737,15 +769,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'GET') {
         requireScope(auth, 'notes', 'read')
-        return json(await apiGetIdea(auth.userId, id))
+        return json(await apiGetIdea(auth.userId, id, auth))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'notes', 'write')
-        return json(await apiUpdateIdea(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateIdea(auth.userId, id, await bodyOf(request), 'api', auth))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'notes', 'write')
-        return json(await apiDeleteIdea(auth.userId, id))
+        return json(await apiDeleteIdea(auth.userId, id, 'api', auth))
       }
     }
 
@@ -768,15 +800,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'GET') {
         requireScope(auth, 'goals', 'read')
-        return json(await apiGetGoal(auth.userId, id))
+        return json(await apiGetGoal(auth.userId, id, auth))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'goals', 'write')
-        return json(await apiUpdateGoal(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateGoal(auth.userId, id, await bodyOf(request), 'api', auth))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'goals', 'write')
-        return json(await apiDeleteGoal(auth.userId, id))
+        return json(await apiDeleteGoal(auth.userId, id, 'api', auth))
       }
     }
 
@@ -852,19 +884,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'responses' && method === 'GET') {
         requireScope(auth, 'forms', 'read')
-        return json(await apiListFormResponses(auth.userId, id))
+        return json(await apiListFormResponses(auth.userId, id, auth))
       }
       if (id && method === 'GET') {
         requireScope(auth, 'forms', 'read')
-        return json(await apiGetForm(auth.userId, id))
+        return json(await apiGetForm(auth.userId, id, auth))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'forms', 'write')
-        return json(await apiUpdateForm(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateForm(auth.userId, id, await bodyOf(request), 'api', auth))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'forms', 'write')
-        return json(await apiDeleteForm(auth.userId, id))
+        return json(await apiDeleteForm(auth.userId, id, 'api', auth))
       }
     }
 
@@ -919,25 +951,25 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (sub === 'sessions' && agentId && !leaf) {
         if (method === 'GET') {
           requireScope(auth, 'agents', 'read')
-          return json(await apiGetAgentSession(auth.userId, agentId))
+          return json(await apiGetAgentSession(auth.userId, agentId, auth))
         }
         if (method === 'PATCH') {
           requireScope(auth, 'agents', 'write')
-          return json(await apiUpdateAgentSession(auth.userId, agentId, await bodyOf(request)))
+          return json(await apiUpdateAgentSession(auth.userId, agentId, await bodyOf(request), auth))
         }
         if (method === 'DELETE') {
           requireScope(auth, 'agents', 'write')
-          return json(await apiDeleteAgentSession(auth.userId, agentId))
+          return json(await apiDeleteAgentSession(auth.userId, agentId, auth))
         }
       }
       if (sub === 'sessions' && agentId && leaf === 'messages') {
         if (method === 'GET') {
           requireScope(auth, 'agents', 'read')
-          return json(await apiListAgentMessages(auth.userId, agentId))
+          return json(await apiListAgentMessages(auth.userId, agentId, auth))
         }
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
-          return json(await apiPostAgentMessage(auth.userId, agentId, await bodyOf(request)), 201)
+          return json(await apiPostAgentMessage(auth.userId, agentId, await bodyOf(request), auth), 201)
         }
       }
       if (sub === 'harness' && !agentId && method === 'POST') {
@@ -1111,15 +1143,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'GET') {
         requireScope(auth, 'flows', 'read')
-        return json(await apiGetFlow(auth.userId, id))
+        return json(await apiGetFlow(auth.userId, id, auth))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'flows', 'write')
-        return json(await apiUpdateFlow(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateFlow(auth.userId, id, await bodyOf(request), auth))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'flows', 'write')
-        return json(await apiDeleteFlow(auth.userId, id))
+        return json(await apiDeleteFlow(auth.userId, id, auth))
       }
     }
 
@@ -1141,15 +1173,15 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'GET') {
         requireScope(auth, 'events', 'read')
-        return json(await apiGetEvent(auth.userId, id))
+        return json(await apiGetEvent(auth.userId, id, auth))
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'events', 'write')
-        return json(await apiUpdateEvent(auth.userId, id, await bodyOf(request)))
+        return json(await apiUpdateEvent(auth.userId, id, await bodyOf(request), 'api', auth))
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'events', 'write')
-        return json(await apiDeleteEvent(auth.userId, id))
+        return json(await apiDeleteEvent(auth.userId, id, 'api', auth))
       }
     }
 
@@ -1229,7 +1261,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
         if (method === 'DELETE') {
           requireScope(auth, 'vault', 'write')
-          return json(await apiDeleteVaultItem(auth.userId, id))
+          return json(await apiDeleteVaultItem(auth.userId, id, auth))
         }
       }
     }
@@ -1272,7 +1304,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiDeleteTotp(auth.userId, id))
+        return json(await apiDeleteTotp(auth.userId, id, auth))
       }
     }
 
@@ -1334,6 +1366,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
             userId: auth.userId,
             patId: auth.tokenId,
             scopes: auth.scopes,
+            category: auth.category ?? null,
+            grant: auth.grant ?? null,
             catalog: scopeCatalog(),
             note: 'This token has no owned row; use a kyl_pat_ token for self-service.',
           }
@@ -1343,6 +1377,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
           userId: auth.userId,
           patId: auth.tokenId,
           scopes: auth.scopes,
+          category: auth.category ?? null,
+          grant: auth.grant ?? null,
           pat,
           catalog: scopeCatalog(),
         }

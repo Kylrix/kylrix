@@ -1132,3 +1132,59 @@ export const userConvenienceSessions = sqliteTable('user_convenience_sessions', 
   createdAt: text('created_at').notNull(),
   lastUsedAt: text('last_used_at'),
 })
+
+export const apiKeys = sqliteTable(
+  'api_keys',
+  {
+    id: text('id').primaryKey(),
+    configId: text('config_id').notNull().default('default'),
+    name: text('name'),
+    start: text('start'),
+    prefix: text('prefix'),
+    key: text('key').notNull(),
+    referenceId: text('reference_id').notNull(),
+    refillInterval: integer('refill_interval'),
+    refillAmount: integer('refill_amount'),
+    lastRefillAt: flexibleTimestamp('last_refill_at'),
+    enabled: integer('enabled', { mode: 'boolean' }).default(true),
+    rateLimitEnabled: integer('rate_limit_enabled', { mode: 'boolean' }).default(true),
+    rateLimitTimeWindow: integer('rate_limit_time_window'),
+    rateLimitMax: integer('rate_limit_max'),
+    requestCount: integer('request_count').default(0),
+    remaining: integer('remaining'),
+    lastRequest: flexibleTimestamp('last_request'),
+    expiresAt: flexibleTimestamp('expires_at'),
+    createdAt: flexibleTimestamp('created_at').notNull(),
+    updatedAt: flexibleTimestamp('updated_at').notNull(),
+    permissions: text('permissions'),
+    metadata: text('metadata'),
+  },
+  (table) => [
+    index('api_keys_reference_idx').on(table.referenceId),
+    index('api_keys_key_idx').on(table.key),
+    index('api_keys_config_idx').on(table.configId),
+  ],
+)
+
+export const tokenGrants = sqliteTable(
+  'token_grants',
+  {
+    id: text('id').primaryKey(),
+    tokenId: text('token_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id').notNull(),
+    resourceType: text('resource_type').notNull(),
+    resourceId: text('resource_id').notNull(),
+    permission: text('permission').notNull().default('viewer'),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at'),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('token_grants_token_idx').on(table.tokenId),
+    index('token_grants_owner_idx').on(table.ownerId),
+    index('token_grants_resource_idx').on(table.resourceType, table.resourceId),
+  ],
+)

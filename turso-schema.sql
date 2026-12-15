@@ -1540,3 +1540,51 @@ CREATE TABLE IF NOT EXISTS managed_key_seals (
   rotated_at TEXT,
   last_used_at TEXT
 );
+
+-- Better Auth API key plugin storage for personal, agent, workspace and
+-- collaborator tokens. Domain fields (category, workspace, agent, envelope)
+-- live in the plugin metadata JSON.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  config_id TEXT NOT NULL DEFAULT 'default',
+  name TEXT,
+  start TEXT,
+  prefix TEXT,
+  key TEXT NOT NULL,
+  reference_id TEXT NOT NULL,
+  refill_interval INTEGER,
+  refill_amount INTEGER,
+  last_refill_at INTEGER,
+  enabled INTEGER DEFAULT 1,
+  rate_limit_enabled INTEGER DEFAULT 1,
+  rate_limit_time_window INTEGER,
+  rate_limit_max INTEGER,
+  request_count INTEGER DEFAULT 0,
+  remaining INTEGER,
+  last_request INTEGER,
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  permissions TEXT,
+  metadata TEXT
+);
+CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id);
+CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key);
+CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id);
+
+-- Object-scoped collaborator token grants. A token bound by a grant may only
+-- touch the exact listed resource with the granted permission.
+CREATE TABLE IF NOT EXISTS token_grants (
+  id TEXT PRIMARY KEY,
+  token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
+  owner_id TEXT NOT NULL,
+  resource_type TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  permission TEXT NOT NULL DEFAULT 'viewer',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id);
+CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id);
