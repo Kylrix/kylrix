@@ -1,9 +1,30 @@
 import * as readline from 'node:readline';
-import { getClient } from '../client';
+import { resolveEnvironment } from '../config';
+import { McpHttpClient, McpHttpError } from './http';
 import { MCP_TOOL_ENTRIES } from '@/lib/mcp/tool-catalog';
 
+const LOCAL_TOOLS = MCP_TOOL_ENTRIES.map((t) => ({
+  name: t.name,
+  description: t.description,
+  inputSchema: t.inputSchema,
+}));
+
+function localInitializeResult() {
+  return {
+    protocolVersion: '2024-11-05',
+    capabilities: {
+      tools: { listChanged: false },
+    },
+    serverInfo: {
+      name: 'kylrix',
+      version: '1.0.0',
+    },
+  };
+}
+
 export async function runStdioMcpServer(opts: { url?: string; token?: string; workspace?: string }) {
-  const client = getClient(opts);
+  const env = resolveEnvironment(opts);
+  const mcp = new McpHttpClient({ apiUrl: env.apiUrl, token: env.token });
 
   // Stdio transport: read from stdin, write to stdout
   const rl = readline.createInterface({
@@ -25,7 +46,10 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
   };
 
   // Log diagnostics to stderr (never stdout to avoid corrupting JSON-RPC)
-  console.error('[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server...');
+  console.error(`[kylrix-mcp] Starting Kylrix MCP stdio bridge -> ${mcp.getEndpoint()}`);
+  if (!env.token) {
+    console.error('[kylrix-mcp] No stored login found. Run `kylrix login` to authenticate this MCP bridge.');
+  }
 
   rl.on('line', async (line) => {
     const trimmed = line.trim();
@@ -43,8 +67,8 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
 
     // Notifications (no id)
     if (id === undefined || id === null) {
-      if (method === 'notifications/initialized') {
-        console.error('[kylrix-mcp] Initialized notification received.');
+      if (method === 'notifications/initialized' || method === 'initialized') {
+        if (env.token) await mcp.notifyInitialized();
       }
       return;
     }
@@ -52,84 +76,101 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
     try {
       switch (method) {
         case 'initialize': {
-          sendResponse({
-            jsonrpc: '2.0',
-            id,
-            result: {
-              protocolVersion: '2024-11-05',
-              capabilities: {
-                tools: { listChanged: false },
-              },
-              serverInfo: {
-                name: 'kylrix',
-                version: '1.0.0',
-              },
-            },
-          });
+          if (env.token) {
+            try {
+              const result = await mcp.initialize();
+              sendResponse({ jsonrpc: '2.0', id, result });
+              return;
+            } catch (err: any) {
+              console.error(`[kylrix-mcp] Hosted initialize failed, using local handshake: ${err?.message || err}`);
+              if (err instanceof McpHttpError && err.status === 401) {
+                sendResponse({
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32001,
+                    message: 'Kylrix login is invalid or expired. Run `kylrix login`.',
+                  },
+                });
+                return;
+              }
+            }
+          }
+          sendResponse({ jsonrpc: '2.0', id, result: localInitializeResult() });
           break;
         }
 
         case 'ping': {
-          sendResponse({
-            jsonrpc: '2.0',
-            id,
-            result: {},
-          });
+          if (env.token) {
+            try {
+              const result = await mcp.request('ping', {});
+              sendResponse({ jsonrpc: '2.0', id, result: result ?? {} });
+              return;
+            } catch {}
+          }
+          sendResponse({ jsonrpc: '2.0', id, result: {} });
           break;
         }
 
         case 'tools/list': {
-          const tools = MCP_TOOL_ENTRIES.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          }));
-
-          sendResponse({
-            jsonrpc: '2.0',
-            id,
-            result: { tools },
-          });
+          if (env.token) {
+            try {
+              const tools = await mcp.listTools();
+              sendResponse({ jsonrpc: '2.0', id, result: { tools } });
+              return;
+            } catch (err: any) {
+              console.error(`[kylrix-mcp] Remote tools/list failed, using bundled catalog: ${err?.message || err}`);
+            }
+          }
+          sendResponse({ jsonrpc: '2.0', id, result: { tools: LOCAL_TOOLS } });
           break;
         }
 
         case 'tools/call': {
           const toolName = params?.name;
           const toolArgs = params?.arguments || {};
-
           if (!toolName) {
             sendError(id, -32602, 'Invalid params: tool name required');
             return;
           }
-
-          try {
-            const rawResult = await client.mcp.callTool(toolName, toolArgs);
-            const resultData = (rawResult as any)?.result || rawResult;
-
+          if (!env.token) {
             sendResponse({
               jsonrpc: '2.0',
               id,
               result: {
-                content: [
-                  {
-                    type: 'text',
-                    text: typeof resultData === 'string' ? resultData : JSON.stringify(resultData, null, 2),
-                  },
-                ],
+                content: [{ type: 'text', text: 'Not authenticated. Run `kylrix login` to authenticate MCP.' }],
+                isError: true,
+              },
+            });
+            return;
+          }
+          try {
+            const result = await mcp.callTool(toolName, toolArgs);
+            sendResponse({
+              jsonrpc: '2.0',
+              id,
+              result: result && typeof result === 'object' ? result : {
+                content: [{ type: 'text', text: String(result ?? '') }],
                 isError: false,
               },
             });
           } catch (toolErr: any) {
+            if (toolErr instanceof McpHttpError && toolErr.status === 401) {
+              sendResponse({
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32001,
+                  message: 'Kylrix login is invalid or expired. Run `kylrix login`.',
+                },
+              });
+              return;
+            }
             sendResponse({
               jsonrpc: '2.0',
               id,
               result: {
-                content: [
-                  {
-                    type: 'text',
-                    text: toolErr?.message || String(toolErr),
-                  },
-                ],
+                content: [{ type: 'text', text: toolErr?.message || String(toolErr) }],
                 isError: true,
               },
             });
@@ -137,18 +178,42 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
           break;
         }
 
+        case 'resources/list':
+        case 'prompts/list': {
+          if (env.token) {
+            const result = await mcp.request(method, params || {});
+            sendResponse({ jsonrpc: '2.0', id, result });
+          } else {
+            sendResponse({
+              jsonrpc: '2.0',
+              id,
+              result: method === 'resources/list' ? { resources: [] } : { prompts: [] },
+            });
+          }
+          break;
+        }
+
         default: {
-          sendError(id, -32601, `Method not found: ${method}`);
+          if (env.token) {
+            const result = await mcp.request(method, params || {});
+            sendResponse({ jsonrpc: '2.0', id, result });
+          } else {
+            sendError(id, -32601, `Method not found: ${method}`);
+          }
           break;
         }
       }
     } catch (err: any) {
-      sendError(id, -32603, `Internal error: ${err.message}`);
+      if (err instanceof McpHttpError && err.code) {
+        sendError(id, err.code, err.message, err.data);
+      } else {
+        sendError(id, -32603, `Internal error: ${err?.message || String(err)}`);
+      }
     }
   });
 
   process.on('SIGINT', () => {
-    console.error('[kylrix-mcp] Shutting down stdio server...');
+    console.error('[kylrix-mcp] Shutting down stdio bridge...');
     process.exit(0);
   });
 }

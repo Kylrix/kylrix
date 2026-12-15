@@ -9,7 +9,6 @@ export default defineConfig({
   splitting: false,
   sourcemap: true,
   external: ['vscode'],
-  noExternal: [/@kylrix\/.*/, /picocolors/],
   outExtension() {
     return {
       js: '.cjs',

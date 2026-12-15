@@ -129,6 +129,7 @@ import { exportDataCommand } from './commands/export';
 import { updateCommand } from './commands/update';
 import { syncCommand, verifySyncCommand } from './commands/sync';
 import { runStdioMcpServer } from './mcp/stdio';
+import { mcpCallCommand, mcpInfoCommand, mcpToolsCommand } from './commands/mcp';
 import { CURRENT_VERSION, scheduleBackgroundUpdateCheck } from './updater';
 
 // Run non-blocking background update check
@@ -138,7 +139,7 @@ const program = new Command();
 
 program
   .name('kylrix')
-  .description('Official CLI, Model Context Protocol (MCP) bridge, and sovereign client for Kylrix')
+  .description('Official CLI and first-class Model Context Protocol (MCP) client/bridge for Kylrix')
   .version(CURRENT_VERSION);
 
 // Global flags
@@ -164,7 +165,7 @@ program.hook('preAction', (_thisCommand, actionCommand) => {
 // ── 1. Authentication ──
 program
   .command('login')
-  .description('1-Click Web Login / Device Pairing (opens browser and pairs automatically)')
+  .description('Authenticate to Kylrix MCP (1-click browser pairing or token validation via MCP)')
   .option('-u, --url <url>', 'Custom backend base URL (e.g. http://localhost:3005 or https://my-selfhost.example.com)')
   .option('-t, --token <token>', 'Personal Access Token (PAT) or Agent Key')
   .option('-w, --workspace <id>', 'Target workspace ID to bind immediately')
@@ -174,14 +175,14 @@ program
 
 program
   .command('pair')
-  .description('Authenticate using RFC 8628 browser device pairing code')
+  .description('Authenticate to Kylrix MCP using RFC 8628 browser device pairing code')
   .option('-u, --url <url>', 'Custom backend base URL')
   .action((cmdOpts) => pairCommand({ ...program.opts(), ...cmdOpts }));
 
 program
   .command('whoami')
   .alias('me')
-  .description('Display currently authenticated identity, scopes, and session status')
+  .description('Display MCP-authenticated identity, scopes, endpoint, and session status')
   .option('--refresh', 'Force a fresh profile fetch instead of using the cached profile')
   .action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
 
@@ -1097,11 +1098,29 @@ program
   .option('--force', 'Force re-installation even if already on latest version')
   .action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
 
-// ── 20. MCP Stdio Server Bridge ──
-program
+// ── 20. First-Class MCP Client & Stdio Server Bridge ──
+const mcpCmd = program
   .command('mcp')
-  .description('Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)')
+  .description('Kylrix MCP: start the stdio bridge (default) or inspect tools/info via the hosted MCP server')
   .action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
+
+mcpCmd
+  .command('info')
+  .description('Show the hosted MCP endpoint, fallback endpoint, auth status, and ready-to-use configs')
+  .action((cmdOpts) => mcpInfoCommand({ ...program.opts(), ...cmdOpts }));
+
+mcpCmd
+  .command('tools')
+  .description('List tools exposed by the hosted Kylrix MCP server')
+  .action((cmdOpts) => mcpToolsCommand({ ...program.opts(), ...cmdOpts }));
+
+mcpCmd
+  .command('call <tool> [args]')
+  .description('Call a tool on the hosted Kylrix MCP server with a JSON arguments object')
+  .option('-a, --args <json>', 'JSON arguments object, e.g. \'{"limit":5}\'')
+  .action((tool, args, cmdOpts) =>
+    mcpCallCommand(tool, args, { ...program.opts(), ...cmdOpts }),
+  );
 
 async function main() {
   await program.parseAsync(process.argv);

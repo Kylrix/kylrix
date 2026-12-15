@@ -1,6 +1,7 @@
 import { KylrixClient } from '@/sdk/api/client';
 import { toBearerCredential } from '@/lib/security/zero-knowledge';
 import { resolveEnvironment } from './config';
+import { createFallbackFetch } from './http';
 
 export function hasAuth(cliOptions: { url?: string; token?: string; workspace?: string } = {}): boolean {
   const env = resolveEnvironment(cliOptions);
@@ -14,6 +15,10 @@ export function getClient(cliOptions: { url?: string; token?: string; workspace?
     // Single choke point: an agent key's unlock part never goes on the wire.
     token: env.token ? toBearerCredential(env.token) : env.token,
     workspaceId: env.workspaceId,
+    fetch: createFallbackFetch(env.apiUrl),
+    headers: {
+      'User-Agent': 'kylrix-cli',
+    },
   });
 }
 

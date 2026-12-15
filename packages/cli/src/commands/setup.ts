@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import pc from 'picocolors';
-import { normalizeBaseUrl, resolveEnvironment } from '../config';
+import { getFallbackApiUrl, isDefaultCloudApiUrl, normalizeBaseUrl, resolveEnvironment } from '../config';
 import { loginCommand } from './auth';
 import { detectCodingTools } from './connect';
 import { printError, printInfo, printJson, printSuccess, printWarning } from '../formatter';
@@ -178,7 +178,7 @@ const AGENT_DOMAINS: Array<[string, string]> = [
   ['forms', '`list_forms`; responses and live preview'],
   ['flows', '`list_flows`; run and manage automations'],
   ['chats / inbox', '`list_chats`, `send_chat_message`; the `general` channel is implicit'],
-  ['workspaces', '`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins'],
+  ['workspaces', '`list_workspaces`, `get_workspace`; pass `workspaceId` to workspace-scoped tools; collaborators and joins'],
   ['tags & trash', '`list_tags`, `list_trash`'],
   ['vault', 'vault item metadata and CRUD; secrets stay encrypted'],
   ['platform', 'agents, scheduler, export/import, search, self-hosting'],
@@ -197,8 +197,8 @@ const AGENT_SKILL_ROUTES: Array<[string, string]> = [
   ['Human/agent contribution rules', 'invariants, guardrails'],
 ];
 
-function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
-  return [
+function buildInstructionBlock(apiBase: string, mcpUrl: string, fallbackMcpUrl?: string): string {
+  const lines = [
     BLOCK_BEGIN,
     '## Kylrix — the human workspace you operate',
     '',
@@ -206,20 +206,20 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     'Agents use it to capture plans, track work, talk to the human, and read/write shared project context.',
     'Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.',
     '',
-    '### Connect',
-    '- MCP — already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.',
-    `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
-    '- CLI (local-first cache): `kylrix <domain> <command>`',
-    `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
+    '### Connect — MCP is the primary interface',
+    `- Hosted MCP (Streamable HTTP): ${mcpUrl}`,
+    ...(fallbackMcpUrl ? [`- Cloudflare fallback endpoint: ${fallbackMcpUrl}`] : []),
+    '- Local stdio bridge: `kylrix mcp` (configured by `kylrix setup agent`). It reads the signed-in token from the CLI store; no token is written into MCP config files.',
+    `- Auth: run \`kylrix login\` (MCP login / browser pairing); direct HTTP clients use the same PAT as \`Authorization: Bearer <token>\` or OAuth discovery.`,
+    `- Local CLI is for auth, setup, sync, and diagnostics only: \`kylrix login\`, \`kylrix mcp info\`, \`kylrix mcp tools\`, \`kylrix --help\`.`,
     `- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers`,
-    '- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`',
     '',
     '### Getting started out of the box',
-    '1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.',
+    '1. `kylrix login` signs in; `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.',
     '2. Restart the IDE/agent so it reloads the MCP server.',
-    '3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.',
-    '4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> …`; only then REST.',
-    '5. Writes are local-first. Run `kylrix sync` before finishing work done offline.',
+    '3. Call MCP `list_workspaces` to choose a workspace; pass `workspaceId` to workspace-scoped tools, or omit it for personal items.',
+    '4. Use MCP tools directly for all reads and writes. Do not drive the CLI/REST flow for normal workspace operations; list tools/resources before acting and never guess IDs.',
+    '5. Use `kylrix sync --verify` only when diagnosing connectivity or syncing local-first edits.',
     '',
     '### Domains and tools',
     ...AGENT_DOMAINS.map(([domain, detail]) => `- ${domain}: ${detail}`),
@@ -228,14 +228,16 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     `- Docs hub: ${apiBase}/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.`,
     '- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:',
     ...AGENT_SKILL_ROUTES.map(([goal, skills]) => `  - ${goal}: ${skills}`),
-    '- From another repository, the installed `kylrix-mcp` skill is enough for API usage.',
+    '- From another repository, the installed `kylrix-mcp` skill is enough for MCP usage.',
     '',
     '### Rules',
-    '- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.',
+    '- MCP first: discover tools with `tools/list` and use MCP tools for workspace operations.',
+    '- Never invent endpoints, IDs, or field names; list before you act.',
     '- Ask before destructive deletes, bulk updates, or making something public.',
     '- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.',
     BLOCK_END,
-  ].join('\n');
+  ];
+  return lines.join('\n');
 }
 
 export function upsertKylrixBlock(filePath: string, block: string): SetupResult['status'] {
@@ -256,9 +258,10 @@ export function upsertKylrixBlock(filePath: string, block: string): SetupResult[
   return existed ? 'updated' : 'created';
 }
 
-function skillMarkdown(apiBase: string, mcpUrl: string): string {
+function skillMarkdown(apiBase: string, mcpUrl: string, fallbackMcpUrl?: string): string {
   const domains = AGENT_DOMAINS.map(([domain, detail]) => `- **${domain}** — ${detail}`).join('\n');
   const routes = AGENT_SKILL_ROUTES.map(([goal, skills]) => `- ${goal}: \`${skills.replace(/, /g, '`, `')}\``).join('\n');
+  const fallbackLine = fallbackMcpUrl ? `- Cloudflare fallback endpoint: ${fallbackMcpUrl}\n` : '';
 
   return `---
 name: kylrix-mcp
@@ -275,20 +278,20 @@ Everything you create is owned by the signed-in human account. Inside a workspac
 to that workspace (\`isWorkspace\` + \`projectId\` + the \`project_objects\` join), so it appears exactly
 where the human expects.
 
-## Connect
+## Connect — MCP is the primary interface
 
-- Transport: local stdio bridge (\`kylrix mcp\`), written by \`kylrix setup agent\`. It reads credentials from the managed keychain.
+- Local stdio bridge: \`kylrix mcp\`, written by \`kylrix setup agent\`. It reads credentials from the CLI login store.
 - Hosted endpoint: ${mcpUrl} (Streamable HTTP)
-- CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
-- REST fallback: ${apiBase}/api/v1
+${fallbackLine}- Auth: \`kylrix login\` (authenticates the MCP session); direct HTTP clients use \`Authorization: Bearer <PAT>\` or OAuth discovery.
 - Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers
+- CLI is only for auth, setup, sync, and diagnostics; use MCP tools for workspace reads/writes.
 
 ## Start of session
 
-1. \`kylrix sync --verify\` — confirms auth and connectivity.
-2. \`kylrix workspaces list\` — see available workspaces.
-3. \`kylrix ws switch <name>\` — enter the workspace the work belongs to.
-4. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+1. Confirm MCP tools are available with \`tools/list\`; call \`get_my_profile\` to confirm identity.
+2. Call \`list_workspaces\` to see available workspaces.
+3. Pass \`workspaceId\` to workspace-scoped tools for the workspace the work belongs to; omit it for personal items.
+4. Use the MCP tools for all reads and writes. List before acting; do not guess IDs.
 
 ## Domains
 
@@ -299,7 +302,7 @@ ${domains}
 - "Save this idea" → \`create_idea\` with a clear title, the body, and relevant tags.
 - "What am I working on?" → \`list_goals\` (filter active statuses) then \`list_events\` for what is due.
 - "Tell the team" → \`list_chats\` to find the conversation, then \`send_chat_message\`.
-- "Put this in workspace X" → \`list_workspaces\`, switch context, then create inside that workspace.
+- "Put this in workspace X" → \`list_workspaces\`, then create inside it with \`workspaceId\`.
 - "Find what we decided about X" → \`list_ideas\` / \`list_goals\` first, then open the matching row.
 
 ## Docs and skills
@@ -311,10 +314,10 @@ ${routes}
 
 ## Rules
 
-- Prefer MCP tools over guessing REST endpoints or payload shapes.
-- If a capability is not exposed as an MCP tool, run \`kylrix <domain> …\`, then use REST.
+- Use MCP tools directly; do not fall back to the CLI or REST for normal workspace operations.
+- List tools or resources before acting; never invent IDs or field names.
 - Ask before destructive deletes, bulk overwrites, or public sharing.
-- Writes are local-first. Run \`kylrix sync\` if you worked offline before reporting success.
+- If you edited offline-local data, run \`kylrix sync\` before reporting success.
 `;
 }
 
@@ -323,8 +326,9 @@ function writeSkill(
   vendor: SetupVendor | undefined,
   apiBase: string,
   mcpUrl: string,
+  fallbackMcpUrl?: string,
 ): string[] {
-  const content = skillMarkdown(apiBase, mcpUrl);
+  const content = skillMarkdown(apiBase, mcpUrl, fallbackMcpUrl);
   const dirs = [path.join(targetDir, '.agents', 'skills', 'kylrix-mcp')];
   if (vendor === 'claude') dirs.push(path.join(targetDir, '.claude', 'skills', 'kylrix-mcp'));
 
@@ -374,7 +378,31 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
 
   const apiBase = normalizeBaseUrl(env.apiUrl);
+  const fallbackBase = getFallbackApiUrl();
   const mcpUrl = `${apiBase}/api/v1/mcp`;
+  const fallbackMcpUrl =
+    isDefaultCloudApiUrl(apiBase) && fallbackBase !== apiBase
+      ? `${fallbackBase}/api/v1/mcp`
+      : undefined;
+  const stdioConfig = { command: 'kylrix', args: ['mcp'] };
+  const httpConfig = { type: 'http', url: mcpUrl };
+  const mcpSetup = {
+    name: 'kylrix',
+    transport: 'streamable-http',
+    endpoint: mcpUrl,
+    aliases: [`${apiBase}/mcp`, `${apiBase}/api/mcp`],
+    fallbackEndpoint: fallbackMcpUrl,
+    auth: {
+      type: 'bearer-or-oauth',
+      loginCommand: 'kylrix login',
+      tokenSource: 'stored by `kylrix login`; never written into generated MCP configs',
+      stdioBridge: 'kylrix mcp',
+    },
+    configs: {
+      http: httpConfig,
+      stdio: stdioConfig,
+    },
+  };
 
   const vendors: SetupVendor[] =
     requested === 'all'
@@ -403,13 +431,13 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   let blockStatus: SetupResult['status'] | null = null;
   if (opts.block !== false) {
-    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl));
+    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl, fallbackMcpUrl));
   }
 
   const skillFiles =
     opts.skill === false
       ? []
-      : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : undefined, apiBase, mcpUrl);
+      : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : undefined, apiBase, mcpUrl, fallbackMcpUrl);
 
   ensureGeneratedConfigsIgnored(targetDir);
 
@@ -417,6 +445,8 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
     printJson({
       status: failures.length ? 'partial' : 'ok',
       endpoint: mcpUrl,
+      fallbackEndpoint: fallbackMcpUrl,
+      mcp: mcpSetup,
       vendors,
       configs: results,
       failures,
@@ -438,9 +468,14 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
 
   console.log();
-  printSuccess('Kylrix agent setup complete');
-  console.log(`  ${pc.dim('Endpoint:')}     ${pc.cyan(mcpUrl)}`);
-  console.log(`  ${pc.dim('Credentials:')}  ${pc.green('managed by the kylrix CLI keychain')}`);
+  printSuccess('Kylrix agent setup complete (MCP-first)');
+  console.log(`  ${pc.dim('MCP endpoint:')} ${pc.cyan(mcpUrl)}`);
+  if (fallbackMcpUrl) {
+    console.log(`  ${pc.dim('MCP fallback:')} ${pc.cyan(fallbackMcpUrl)} ${pc.dim('(Cloudflare Workers)')}`);
+  }
+  console.log(`  ${pc.dim('Transport:')}    ${pc.green('Streamable HTTP')} ${pc.dim('(aliases: /mcp, /api/mcp)')}`);
+  console.log(`  ${pc.dim('Auth:')}         ${pc.green('kylrix login')} ${pc.dim('(Bearer token or OAuth; never stored in MCP config files)')}`);
+  console.log(`  ${pc.dim('Stdio bridge:')} ${pc.cyan('kylrix mcp')}`);
 
   if (results.length) {
     console.log(`  ${pc.dim('MCP configs:')}`);
@@ -449,7 +484,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
     }
   } else {
     printWarning('No supported coding tool detected. The instruction block and skill were still installed.');
-    console.log(`  ${pc.dim('Manual MCP config:')}`);
+    console.log(`  ${pc.dim('Manual stdio MCP config:')}`);
     console.log(
       pc.dim(
         `    {"mcpServers":{"kylrix":{"command":"kylrix","args":["mcp"]}}}`,
@@ -475,11 +510,17 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   console.log('  A local-first workspace for ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.');
   console.log('  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.');
   console.log();
+  console.log(pc.bold('MCP setup'));
+  console.log(`  ${pc.dim('Hosted HTTP config:')} ${pc.dim(JSON.stringify({ mcpServers: { kylrix: httpConfig } }))}`);
+  console.log(`  ${pc.dim('Local stdio config:')} ${pc.dim(JSON.stringify({ mcpServers: { kylrix: stdioConfig } }))}`);
+  console.log(`  ${pc.dim('Inspect MCP:')}        ${pc.cyan('kylrix mcp info')} · ${pc.cyan('kylrix mcp tools')}`);
+  console.log(`  ${pc.dim('Direct endpoint auth:')} ${pc.dim('Authorization: Bearer <PAT> (or OAuth discovery from the 401 challenge)')}`);
+  console.log();
   console.log(pc.bold('Use it right away'));
   console.log('  1. Restart the IDE/agent so it loads the kylrix MCP server');
-  console.log(`  2. ${pc.cyan('kylrix sync --verify'.padEnd(26))} confirm auth + connectivity`);
-  console.log(`  3. ${pc.cyan('kylrix workspaces list'.padEnd(26))} see workspaces, then ${pc.cyan('kylrix ws switch <name>')}`);
-  console.log('  4. Ask the agent to save ideas, plan goals, or post updates through MCP.');
+  console.log(`  2. ${pc.cyan('kylrix mcp info'.padEnd(26))} inspect MCP endpoint, auth, and config`);
+  console.log(`  3. Call MCP tools: ${pc.cyan('get_my_profile')}, ${pc.cyan('list_workspaces')}; pass ${pc.cyan('workspaceId')} when scoped`);
+  console.log('  4. Ask the agent to save ideas, plan goals, or post updates through MCP tools.');
   console.log(`     ${pc.dim('Credential rotation:')} ${pc.cyan('kylrix login')} · ${apiBase}/settings?tab=developers`);
   console.log();
   console.log(pc.bold('Domains'));
@@ -497,9 +538,9 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
   }
   console.log();
   console.log(pc.bold('Rules'));
-  console.log('  Prefer MCP · fall back to the CLI, then REST · never print or commit credentials');
+  console.log('  MCP is the primary interface · use MCP tools directly · never print or commit credentials');
   console.log('  Ask before destructive deletes or making something public');
   console.log();
-  printInfo('MCP configs launch the local CLI bridge; no tokens are written to disk. Generated files were added to .gitignore.');
+  printInfo('MCP configs launch the local CLI bridge, which authenticates against the hosted MCP; no tokens are written to disk. Generated files were added to .gitignore.');
   console.log();
 }

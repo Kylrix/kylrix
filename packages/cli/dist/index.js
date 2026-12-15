@@ -868,6 +868,7 @@ var init_client = __esm({
 var config_exports = {};
 __export(config_exports, {
   DEFAULT_API_URL: () => DEFAULT_API_URL,
+  DEFAULT_FALLBACK_API_URL: () => DEFAULT_FALLBACK_API_URL,
   DEFAULT_OFFLINE_ACCOUNT: () => DEFAULT_OFFLINE_ACCOUNT,
   clearConfig: () => clearConfig,
   clearServerAccounts: () => clearServerAccounts,
@@ -875,9 +876,11 @@ __export(config_exports, {
   getBaseUriPartitionKey: () => getBaseUriPartitionKey,
   getConfigDir: () => getConfigDir,
   getConfigFileLocation: () => getConfigFileLocation,
+  getFallbackApiUrl: () => getFallbackApiUrl,
   getSiloDbPath: () => getSiloDbPath,
   getSiloDir: () => getSiloDir,
   getSiloFallbackPath: () => getSiloFallbackPath,
+  isDefaultCloudApiUrl: () => isDefaultCloudApiUrl,
   listAccounts: () => listAccounts,
   listServers: () => listServers,
   loadConfig: () => loadConfig,
@@ -893,6 +896,14 @@ __export(config_exports, {
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+function getFallbackApiUrl() {
+  const override = process.env.KYLRIX_FALLBACK_API_URL?.trim();
+  return normalizeBaseUrl(override || DEFAULT_FALLBACK_API_URL);
+}
+function isDefaultCloudApiUrl(rawUrl) {
+  const normalized = normalizeBaseUrl(rawUrl);
+  return normalized === DEFAULT_API_URL || normalized === "https://www.kylrix.space" || normalized === DEFAULT_FALLBACK_API_URL || normalized === getFallbackApiUrl();
+}
 function getConfigDir() {
   const override = process.env.KYLRIX_HOME?.trim();
   if (override) return path.resolve(override);
@@ -914,7 +925,7 @@ function normalizeBaseUrl(rawUrl) {
 }
 function getBaseUriPartitionKey(rawUrl) {
   const normalized = normalizeBaseUrl(rawUrl);
-  if (normalized === DEFAULT_API_URL || normalized === "https://kylrix.space") {
+  if (isDefaultCloudApiUrl(normalized)) {
     return "default";
   }
   try {
@@ -1367,13 +1378,123 @@ function resolveEnvironment(cliOptions = {}) {
     siloFallbackPath
   };
 }
-var DEFAULT_API_URL, DEFAULT_OFFLINE_ACCOUNT;
+var DEFAULT_API_URL, DEFAULT_FALLBACK_API_URL, DEFAULT_OFFLINE_ACCOUNT;
 var init_config = __esm({
   "src/config.ts"() {
     "use strict";
     init_zero_knowledge();
     DEFAULT_API_URL = "https://kylrix.space";
+    DEFAULT_FALLBACK_API_URL = "https://app.kylrix.workers.dev";
     DEFAULT_OFFLINE_ACCOUNT = "default";
+  }
+});
+
+// src/http.ts
+function edgeBaseUrl(apiUrl) {
+  return normalizeBaseUrl(apiUrl);
+}
+function isRetryableStatus(status) {
+  return status >= 500;
+}
+function rewriteOrigin(url2, baseUrl) {
+  const target = new URL(url2);
+  const base = new URL(baseUrl);
+  target.protocol = base.protocol;
+  target.host = base.host;
+  return target.toString();
+}
+function createFallbackFetch(apiUrl, baseFetch = globalThis.fetch) {
+  const primary = edgeBaseUrl(apiUrl);
+  const fallback = getFallbackApiUrl();
+  const canFallback = isDefaultCloudApiUrl(primary) && !process.env.KYLRIX_DISABLE_FALLBACK?.trim() && fallback !== primary;
+  if (!canFallback) return baseFetch;
+  const primaryOrigin = new URL(primary).origin;
+  let preferFallback = false;
+  const wrapped = async (input2, init) => {
+    const rawUrl = typeof input2 === "string" ? input2 : input2 instanceof URL ? input2.toString() : input2.url;
+    let target;
+    try {
+      target = new URL(rawUrl);
+    } catch {
+      return baseFetch(input2, init);
+    }
+    if (target.origin !== primaryOrigin) {
+      return baseFetch(input2, init);
+    }
+    if (preferFallback) {
+      try {
+        const res = await baseFetch(rewriteOrigin(rawUrl, fallback), init);
+        if (!isRetryableStatus(res.status)) return res;
+        await res.body?.cancel().catch(() => {
+        });
+        preferFallback = false;
+      } catch {
+        preferFallback = false;
+      }
+    }
+    let primaryResponse;
+    try {
+      primaryResponse = await baseFetch(rawUrl, init);
+      if (!isRetryableStatus(primaryResponse.status)) return primaryResponse;
+    } catch (primaryError) {
+      try {
+        const res = await baseFetch(rewriteOrigin(rawUrl, fallback), init);
+        preferFallback = true;
+        return res;
+      } catch {
+        throw primaryError;
+      }
+    }
+    try {
+      const fallbackRes = await baseFetch(rewriteOrigin(rawUrl, fallback), init);
+      if (isRetryableStatus(fallbackRes.status)) {
+        await fallbackRes.body?.cancel().catch(() => {
+        });
+        return primaryResponse;
+      }
+      preferFallback = true;
+      return fallbackRes;
+    } catch {
+      return primaryResponse;
+    }
+  };
+  return wrapped;
+}
+async function probeApiUrl(apiUrl, timeoutMs = PROBE_TIMEOUT_MS) {
+  const base = normalizeBaseUrl(apiUrl);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${base}/api/health`, {
+      method: "GET",
+      headers: { Accept: "application/json", "User-Agent": "kylrix-cli" },
+      signal: controller.signal
+    });
+    await res.body?.cancel().catch(() => {
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function resolveReachableApiUrl(apiUrl, opts = {}) {
+  const primary = edgeBaseUrl(apiUrl || "");
+  const fallback = getFallbackApiUrl();
+  const eligible = isDefaultCloudApiUrl(primary) && !process.env.KYLRIX_DISABLE_FALLBACK?.trim() && fallback !== primary;
+  if (!eligible) return primary;
+  const probe = opts.probe || probeApiUrl;
+  if (await probe(primary)) return primary;
+  if (await probe(fallback)) return fallback;
+  return primary;
+}
+var PROBE_TIMEOUT_MS;
+var init_http = __esm({
+  "src/http.ts"() {
+    "use strict";
+    init_config();
+    PROBE_TIMEOUT_MS = 3500;
   }
 });
 
@@ -1388,7 +1509,11 @@ function getClient(cliOptions = {}) {
     baseUrl: env.apiUrl,
     // Single choke point: an agent key's unlock part never goes on the wire.
     token: env.token ? toBearerCredential(env.token) : env.token,
-    workspaceId: env.workspaceId
+    workspaceId: env.workspaceId,
+    fetch: createFallbackFetch(env.apiUrl),
+    headers: {
+      "User-Agent": "kylrix-cli"
+    }
   });
 }
 function requireAuthClient(cliOptions = {}) {
@@ -1407,6 +1532,7 @@ var init_client2 = __esm({
     init_client();
     init_zero_knowledge();
     init_config();
+    init_http();
   }
 });
 
@@ -3956,8 +4082,175 @@ init_client2();
 init_config();
 init_formatter();
 init_sync_resolver();
+init_http();
 import { exec } from "child_process";
 import pc3 from "picocolors";
+
+// src/mcp/http.ts
+init_zero_knowledge();
+init_config();
+init_http();
+var MCP_HTTP_ENDPOINT_PATH = "/api/v1/mcp";
+var MCP_PROTOCOL_VERSION = "2024-11-05";
+var McpHttpError = class extends Error {
+  status;
+  code;
+  data;
+  constructor(message, opts = {}) {
+    super(message);
+    this.name = "McpHttpError";
+    this.status = opts.status;
+    this.code = opts.code;
+    this.data = opts.data;
+  }
+};
+function parseEventStreamResponse(text, requestId) {
+  const dataLines = [];
+  let fallback = null;
+  const flush = () => {
+    if (!dataLines.length) return null;
+    const raw = dataLines.join("\n").trim();
+    dataLines.length = 0;
+    if (!raw || raw === "[DONE]") return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (requestId !== void 0 && parsed.id === requestId) return parsed;
+      if (!fallback) fallback = parsed;
+    } catch {
+    }
+    return null;
+  };
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) {
+      const matched2 = flush();
+      if (matched2) return matched2;
+      continue;
+    }
+    if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+  const matched = flush();
+  if (matched) return matched;
+  return fallback;
+}
+function parseMcpResponseBody(text, contentType, requestId) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (contentType?.includes("text/event-stream") || trimmed.startsWith("event:") || trimmed.startsWith("data:")) {
+    return parseEventStreamResponse(trimmed, requestId);
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    throw new McpHttpError("MCP server returned a non-JSON response");
+  }
+}
+function mcpEndpointFor(apiUrl) {
+  const base = normalizeBaseUrl(apiUrl);
+  return `${base}${MCP_HTTP_ENDPOINT_PATH}`;
+}
+var McpHttpClient = class {
+  endpoint;
+  token;
+  fetchImpl;
+  nextId = 1;
+  constructor(options) {
+    const base = normalizeBaseUrl(options.apiUrl);
+    this.endpoint = `${base}${options.endpointPath || MCP_HTTP_ENDPOINT_PATH}`;
+    this.token = options.token;
+    this.fetchImpl = options.fetch || createFallbackFetch(base);
+  }
+  getEndpoint() {
+    return this.endpoint;
+  }
+  async request(method, params = {}, opts = {}) {
+    const id = opts.notification ? void 0 : this.nextId++;
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "User-Agent": "kylrix-cli-mcp"
+    };
+    if (this.token) {
+      headers.Authorization = `Bearer ${toBearerCredential(this.token)}`;
+    }
+    const body = {
+      jsonrpc: "2.0",
+      method,
+      params
+    };
+    if (id !== void 0) body.id = id;
+    const res = await this.fetchImpl(this.endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: opts.signal
+    });
+    if (res.status === 202 || res.status === 204) return null;
+    const text = await res.text().catch(() => "");
+    let payload = null;
+    try {
+      payload = parseMcpResponseBody(text, res.headers.get("content-type"), id);
+    } catch (err) {
+      if (!res.ok) {
+        throw new McpHttpError(`MCP request failed with HTTP ${res.status}`, { status: res.status });
+      }
+      throw err;
+    }
+    if (!res.ok || payload?.error) {
+      throw new McpHttpError(
+        payload?.error?.message || `MCP request failed with HTTP ${res.status}`,
+        {
+          status: res.status,
+          code: payload?.error?.code,
+          data: payload?.error?.data
+        }
+      );
+    }
+    return payload?.result ?? null;
+  }
+  async initialize() {
+    return this.request("initialize", {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: {
+        name: "kylrix-cli",
+        version: "1.0.0"
+      }
+    });
+  }
+  async notifyInitialized() {
+    await this.request("notifications/initialized", {}, { notification: true }).catch(() => {
+    });
+  }
+  async listTools() {
+    const result = await this.request("tools/list", {});
+    return Array.isArray(result?.tools) ? result.tools : [];
+  }
+  async callTool(name, args = {}) {
+    return this.request("tools/call", { name, arguments: args });
+  }
+};
+function mcpTextContent(result) {
+  if (!result) return "";
+  if (typeof result === "string") return result;
+  if (Array.isArray(result.content)) {
+    return result.content.map((part) => part?.type === "text" ? String(part.text ?? "") : "").filter(Boolean).join("\n");
+  }
+  if (typeof result.text === "string") return result.text;
+  return JSON.stringify(result);
+}
+function parseMcpResultPayload(result) {
+  const text = mcpTextContent(result);
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+// src/commands/auth.ts
 var PROFILE_CACHE_TTL_MS = 12 * 60 * 60 * 1e3;
 function cachedProfileAge(iso) {
   if (!iso) return null;
@@ -3985,6 +4278,30 @@ function resolveIdentity(profile, env) {
     scopes: profile.scopes?.length ? profile.scopes : env.scopes
   };
 }
+async function fetchMcpProfileAndToken(apiUrl, token) {
+  const mcp = new McpHttpClient({ apiUrl, token });
+  await mcp.initialize();
+  const profileResult = await mcp.callTool("get_my_profile", {});
+  if (profileResult?.isError) {
+    throw new Error(mcpTextContent(profileResult) || "MCP profile lookup failed");
+  }
+  const profile = parseMcpResultPayload(profileResult);
+  if (!profile || typeof profile !== "object") {
+    throw new Error("MCP profile lookup returned an invalid payload");
+  }
+  let tokenInfo = {};
+  try {
+    const tokenResult = await mcp.callTool("get_token_info", {});
+    if (tokenResult && !tokenResult.isError) {
+      tokenInfo = parseMcpResultPayload(tokenResult) || {};
+    }
+  } catch {
+  }
+  return { profile, tokenInfo, endpoint: mcp.getEndpoint() };
+}
+function logMcpConnection(apiUrl) {
+  printInfo(`MCP:       ${pc3.cyan(mcpEndpointFor(apiUrl))} ${pc3.dim("(Streamable HTTP + local stdio bridge)")}`);
+}
 function tryOpenBrowser(url2) {
   const start = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
   exec(`${start} "${url2}"`, () => {
@@ -3996,7 +4313,22 @@ async function loginCommand(opts) {
   if (effectiveToken) {
     const client = getClient({ url: env.apiUrl, token: effectiveToken });
     try {
-      const profile = await client.auth.me();
+      let profile;
+      let tokenInfo = {};
+      try {
+        const viaMcp = await fetchMcpProfileAndToken(env.apiUrl, effectiveToken);
+        profile = viaMcp.profile;
+        tokenInfo = viaMcp.tokenInfo;
+      } catch (mcpErr) {
+        if (mcpErr instanceof McpHttpError && mcpErr.status === 401) {
+          throw mcpErr;
+        }
+        profile = await client.auth.me();
+        try {
+          tokenInfo = await client.auth.tokenInfo();
+        } catch {
+        }
+      }
       let contextLevel = "Account Context (Full Workspace Access)";
       let isJailedWorkspace = false;
       let detectedWorkspaceId = opts.workspace;
@@ -4013,16 +4345,12 @@ async function loginCommand(opts) {
       } else if (effectiveToken.startsWith("kyl_pat_")) {
         contextLevel = "Personal Account PAT";
       }
-      try {
-        const tokenInfo = await client.auth.tokenInfo();
-        if (tokenInfo.workspaceId) {
-          detectedWorkspaceId = tokenInfo.workspaceId;
-        }
-        if (tokenInfo.category === "workspace_pat") {
-          contextLevel = "Workspace Jailed PAT";
-          isJailedWorkspace = true;
-        }
-      } catch {
+      if (tokenInfo.workspaceId) {
+        detectedWorkspaceId = tokenInfo.workspaceId;
+      }
+      if (tokenInfo.category === "workspace_pat") {
+        contextLevel = "Workspace Jailed PAT";
+        isJailedWorkspace = true;
       }
       const storableToken = toBearerCredential(effectiveToken);
       const droppedUnlockPart = storableToken !== effectiveToken;
@@ -4052,12 +4380,17 @@ async function loginCommand(opts) {
         printInfo(`Workspace: ${pc3.dim("Personal Virtual Workspace (account level)")}`);
       }
       printInfo(`Server:    ${pc3.cyan(env.apiUrl)}`);
+      logMcpConnection(env.apiUrl);
       printInfo(`Partition: ${pc3.yellow(env.partitionKey)}`);
       printInfo(`Data Silo: ${pc3.dim(env.siloDir)}`);
       await handlePostLoginAutoSync(env.apiUrl, profile.id, effectiveToken);
       return;
     } catch (err) {
-      printError("Invalid token provided", err);
+      if (err instanceof McpHttpError && err.status === 401) {
+        printError("Invalid or expired token provided", err);
+      } else {
+        printError("Invalid token provided", err);
+      }
       process.exit(1);
     }
   }
@@ -4065,7 +4398,9 @@ async function loginCommand(opts) {
 }
 async function pairCommand(opts) {
   const env = resolveEnvironment({ url: opts.url });
-  const client = getClient({ url: env.apiUrl });
+  const canonicalApiUrl = env.apiUrl;
+  const activeApiUrl = await resolveReachableApiUrl(canonicalApiUrl);
+  const client = getClient({ url: activeApiUrl });
   try {
     const session = await client.pairing.requestPairing({
       clientName: "Kylrix CLI",
@@ -4076,13 +4411,13 @@ async function pairCommand(opts) {
       printJson(session);
       return;
     }
-    const baseWebUrl = env.apiUrl.replace(/\/api\/v1$/, "");
+    const baseWebUrl = activeApiUrl.replace(/\/api\/v1$/, "");
     const directLoginUrl = session.verificationUriComplete || `${baseWebUrl}/pair?code=${encodeURIComponent(session.userCode)}`;
     console.log();
     console.log(pc3.cyan("\u256D\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256E"));
     console.log(pc3.cyan("\u2502") + pc3.bold("  Kylrix 1-Click Web Authorization                      ") + pc3.cyan("\u2502"));
     console.log(pc3.cyan("\u251C\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2524"));
-    console.log(pc3.cyan("\u2502") + "  Target Server: " + pc3.yellow(env.apiUrl.slice(0, 40).padEnd(40)) + pc3.cyan("\u2502"));
+    console.log(pc3.cyan("\u2502") + "  Target Server: " + pc3.yellow(activeApiUrl.slice(0, 40).padEnd(40)) + pc3.cyan("\u2502"));
     console.log(pc3.cyan("\u2502") + "  Partition:     " + pc3.dim(env.partitionKey.slice(0, 40).padEnd(40)) + pc3.cyan("\u2502"));
     console.log(pc3.cyan("\u2502") + "                                                         " + pc3.cyan("\u2502"));
     console.log(pc3.cyan("\u2502") + "  1. Open browser URL:                                  " + pc3.cyan("\u2502"));
@@ -4115,41 +4450,51 @@ async function pairCommand(opts) {
     if (process.stdout.isTTY) {
       process.stdout.write("\r" + " ".repeat(50) + "\r");
     }
-    let profileEmail;
-    let profileName;
-    let profileUsername;
-    let profileTier;
-    let profileScopes;
+    let profile = {};
+    let tokenInfo = {};
     try {
-      const authClient = getClient({ url: env.apiUrl, token: result.token });
-      const profile = await authClient.auth.me();
-      profileEmail = profile.email;
-      profileName = profile.name;
-      profileUsername = profile.username;
-      profileTier = profile.tier;
-      profileScopes = profile.scopes;
+      const viaMcp = await fetchMcpProfileAndToken(activeApiUrl, result.token);
+      profile = viaMcp.profile || {};
+      tokenInfo = viaMcp.tokenInfo || {};
     } catch {
+      try {
+        const authClient = getClient({ url: activeApiUrl, token: result.token });
+        profile = await authClient.auth.me();
+        try {
+          tokenInfo = await authClient.auth.tokenInfo();
+        } catch {
+        }
+      } catch {
+      }
     }
+    const profileEmail = profile.email;
+    const profileName = profile.name;
+    const profileUsername = profile.username;
+    const profileTier = profile.tier;
+    const profileScopes = profile.scopes;
+    const userId = profile.id || result.userId;
     saveConfig(
       {
-        apiUrl: env.apiUrl,
+        apiUrl: canonicalApiUrl,
         token: result.token,
-        userId: result.userId,
+        userId,
         email: profileEmail,
         name: profileName,
         username: profileUsername,
         tier: profileTier,
         scopes: profileScopes,
-        profileCachedAt: (/* @__PURE__ */ new Date()).toISOString()
+        profileCachedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        workspaceId: tokenInfo.workspaceId
       },
-      env.apiUrl
+      canonicalApiUrl
     );
-    const updatedEnv = resolveEnvironment({ url: env.apiUrl });
-    printSuccess(`Logged in successfully as user ${pc3.bold(profileEmail || profileName || result.userId)}`);
-    printInfo(`Server:    ${pc3.cyan(env.apiUrl)}`);
+    const updatedEnv = resolveEnvironment({ url: canonicalApiUrl });
+    printSuccess(`Logged in successfully as user ${pc3.bold(profileEmail || profileName || userId)}`);
+    printInfo(`Server:    ${pc3.cyan(canonicalApiUrl)}`);
+    logMcpConnection(canonicalApiUrl);
     printInfo(`Partition: ${pc3.yellow(env.partitionKey)}`);
     printInfo(`Data Silo: ${pc3.dim(updatedEnv.siloDir)}`);
-    await handlePostLoginAutoSync(env.apiUrl, result.userId, result.token);
+    await handlePostLoginAutoSync(canonicalApiUrl, userId, result.token);
   } catch (err) {
     if (process.stdout.isTTY) {
       process.stdout.write("\r" + " ".repeat(50) + "\r");
@@ -4164,10 +4509,17 @@ async function whoamiCommand(opts) {
     const env = resolveEnvironment(opts);
     if (!env.token) {
       if (opts.json) {
-        printJson({ authenticated: false, message: "Not authenticated", server: env.apiUrl, partition: env.partitionKey });
+        printJson({
+          authenticated: false,
+          message: "Not authenticated",
+          server: env.apiUrl,
+          mcpEndpoint: mcpEndpointFor(env.apiUrl),
+          partition: env.partitionKey
+        });
       } else {
         printInfo(`Not currently logged in on ${pc3.cyan(env.apiUrl)}.`);
         printInfo(`Run \`kylrix login\` or \`kylrix login --url ${env.apiUrl}\` to authenticate.`);
+        printInfo(`MCP:       ${pc3.cyan(mcpEndpointFor(env.apiUrl))}`);
         printInfo(`Local-first SQLite silo: ${pc3.dim(env.siloDbPath)}`);
       }
       return;
@@ -4192,7 +4544,12 @@ async function whoamiCommand(opts) {
       servedFromCache = true;
     } else {
       try {
-        profile = await client.auth.me();
+        try {
+          const viaMcp = await fetchMcpProfileAndToken(env.apiUrl, env.token);
+          profile = viaMcp.profile;
+        } catch {
+          profile = await client.auth.me();
+        }
         if (!opts.token) {
           cachedAt = (/* @__PURE__ */ new Date()).toISOString();
           saveConfig(
@@ -4236,6 +4593,7 @@ async function whoamiCommand(opts) {
         tier: identity.tier,
         scopes: identity.scopes,
         apiUrl: env.apiUrl,
+        mcpEndpoint: mcpEndpointFor(env.apiUrl),
         partitionKey: env.partitionKey,
         siloDir: env.siloDir,
         siloDbPath: env.siloDbPath,
@@ -4265,6 +4623,7 @@ async function whoamiCommand(opts) {
       console.log(`  ${pc3.dim("Workspace:")}    ${pc3.dim("Personal Virtual Workspace (all account items)")}`);
     }
     console.log(`  ${pc3.dim("API URL:")}      ${pc3.cyan(env.apiUrl)}`);
+    console.log(`  ${pc3.dim("MCP:")}          ${pc3.cyan(mcpEndpointFor(env.apiUrl))} ${pc3.dim("(Streamable HTTP / stdio bridge)")}`);
     console.log(`  ${pc3.dim("Partition:")}    ${pc3.yellow(env.partitionKey)}`);
     console.log(`  ${pc3.dim("Data Silo:")}    ${pc3.dim(env.siloDir)}`);
     console.log(`  ${pc3.dim("Scopes:")}       ${identity.scopes?.join(", ") || "all"}`);
@@ -5562,7 +5921,7 @@ var AGENT_DOMAINS = [
   ["forms", "`list_forms`; responses and live preview"],
   ["flows", "`list_flows`; run and manage automations"],
   ["chats / inbox", "`list_chats`, `send_chat_message`; the `general` channel is implicit"],
-  ["workspaces", "`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins"],
+  ["workspaces", "`list_workspaces`, `get_workspace`; pass `workspaceId` to workspace-scoped tools; collaborators and joins"],
   ["tags & trash", "`list_tags`, `list_trash`"],
   ["vault", "vault item metadata and CRUD; secrets stay encrypted"],
   ["platform", "agents, scheduler, export/import, search, self-hosting"]
@@ -5579,8 +5938,8 @@ var AGENT_SKILL_ROUTES = [
   ["Self-hosting and deployment", "selfhost, vercel, ota"],
   ["Human/agent contribution rules", "invariants, guardrails"]
 ];
-function buildInstructionBlock(apiBase, mcpUrl) {
-  return [
+function buildInstructionBlock(apiBase, mcpUrl, fallbackMcpUrl) {
+  const lines = [
     BLOCK_BEGIN,
     "## Kylrix \u2014 the human workspace you operate",
     "",
@@ -5588,20 +5947,20 @@ function buildInstructionBlock(apiBase, mcpUrl) {
     "Agents use it to capture plans, track work, talk to the human, and read/write shared project context.",
     "Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.",
     "",
-    "### Connect",
-    "- MCP \u2014 already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.",
-    `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
-    "- CLI (local-first cache): `kylrix <domain> <command>`",
-    `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
+    "### Connect \u2014 MCP is the primary interface",
+    `- Hosted MCP (Streamable HTTP): ${mcpUrl}`,
+    ...fallbackMcpUrl ? [`- Cloudflare fallback endpoint: ${fallbackMcpUrl}`] : [],
+    "- Local stdio bridge: `kylrix mcp` (configured by `kylrix setup agent`). It reads the signed-in token from the CLI store; no token is written into MCP config files.",
+    `- Auth: run \`kylrix login\` (MCP login / browser pairing); direct HTTP clients use the same PAT as \`Authorization: Bearer <token>\` or OAuth discovery.`,
+    `- Local CLI is for auth, setup, sync, and diagnostics only: \`kylrix login\`, \`kylrix mcp info\`, \`kylrix mcp tools\`, \`kylrix --help\`.`,
     `- Sign in or rotate credentials: \`kylrix login\` \xB7 ${apiBase}/settings?tab=developers`,
-    "- Health check: `kylrix sync --verify` \xB7 `kylrix workspaces list` \xB7 `kylrix --help`",
     "",
     "### Getting started out of the box",
-    "1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.",
+    "1. `kylrix login` signs in; `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.",
     "2. Restart the IDE/agent so it reloads the MCP server.",
-    "3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.",
-    "4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> \u2026`; only then REST.",
-    "5. Writes are local-first. Run `kylrix sync` before finishing work done offline.",
+    "3. Call MCP `list_workspaces` to choose a workspace; pass `workspaceId` to workspace-scoped tools, or omit it for personal items.",
+    "4. Use MCP tools directly for all reads and writes. Do not drive the CLI/REST flow for normal workspace operations; list tools/resources before acting and never guess IDs.",
+    "5. Use `kylrix sync --verify` only when diagnosing connectivity or syncing local-first edits.",
     "",
     "### Domains and tools",
     ...AGENT_DOMAINS.map(([domain2, detail]) => `- ${domain2}: ${detail}`),
@@ -5610,14 +5969,16 @@ function buildInstructionBlock(apiBase, mcpUrl) {
     `- Docs hub: ${apiBase}/docs \xB7 api \xB7 mcp \xB7 agents \xB7 oauth2 \xB7 markdown. Repo docs/ and SELFHOST.md have the long form.`,
     "- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:",
     ...AGENT_SKILL_ROUTES.map(([goal, skills]) => `  - ${goal}: ${skills}`),
-    "- From another repository, the installed `kylrix-mcp` skill is enough for API usage.",
+    "- From another repository, the installed `kylrix-mcp` skill is enough for MCP usage.",
     "",
     "### Rules",
-    "- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.",
+    "- MCP first: discover tools with `tools/list` and use MCP tools for workspace operations.",
+    "- Never invent endpoints, IDs, or field names; list before you act.",
     "- Ask before destructive deletes, bulk updates, or making something public.",
     "- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.",
     BLOCK_END
-  ].join("\n");
+  ];
+  return lines.join("\n");
 }
 function upsertKylrixBlock(filePath, block) {
   const existed = fs7.existsSync(filePath);
@@ -5638,9 +5999,11 @@ ${block}
   fs7.writeFileSync(filePath, next, "utf-8");
   return existed ? "updated" : "created";
 }
-function skillMarkdown(apiBase, mcpUrl) {
+function skillMarkdown(apiBase, mcpUrl, fallbackMcpUrl) {
   const domains = AGENT_DOMAINS.map(([domain2, detail]) => `- **${domain2}** \u2014 ${detail}`).join("\n");
   const routes = AGENT_SKILL_ROUTES.map(([goal, skills]) => `- ${goal}: \`${skills.replace(/, /g, "`, `")}\``).join("\n");
+  const fallbackLine = fallbackMcpUrl ? `- Cloudflare fallback endpoint: ${fallbackMcpUrl}
+` : "";
   return `---
 name: kylrix-mcp
 description: Operate the human's Kylrix workspace through MCP \u2014 ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault. Use when the user asks to save ideas, plan or track work, post updates, search their workspace, or share project context.
@@ -5656,20 +6019,20 @@ Everything you create is owned by the signed-in human account. Inside a workspac
 to that workspace (\`isWorkspace\` + \`projectId\` + the \`project_objects\` join), so it appears exactly
 where the human expects.
 
-## Connect
+## Connect \u2014 MCP is the primary interface
 
-- Transport: local stdio bridge (\`kylrix mcp\`), written by \`kylrix setup agent\`. It reads credentials from the managed keychain.
+- Local stdio bridge: \`kylrix mcp\`, written by \`kylrix setup agent\`. It reads credentials from the CLI login store.
 - Hosted endpoint: ${mcpUrl} (Streamable HTTP)
-- CLI: \`kylrix <domain> <command>\` (same auth, local-first cache, then sync)
-- REST fallback: ${apiBase}/api/v1
+${fallbackLine}- Auth: \`kylrix login\` (authenticates the MCP session); direct HTTP clients use \`Authorization: Bearer <PAT>\` or OAuth discovery.
 - Sign in or rotate credentials: \`kylrix login\` \xB7 ${apiBase}/settings?tab=developers
+- CLI is only for auth, setup, sync, and diagnostics; use MCP tools for workspace reads/writes.
 
 ## Start of session
 
-1. \`kylrix sync --verify\` \u2014 confirms auth and connectivity.
-2. \`kylrix workspaces list\` \u2014 see available workspaces.
-3. \`kylrix ws switch <name>\` \u2014 enter the workspace the work belongs to.
-4. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+1. Confirm MCP tools are available with \`tools/list\`; call \`get_my_profile\` to confirm identity.
+2. Call \`list_workspaces\` to see available workspaces.
+3. Pass \`workspaceId\` to workspace-scoped tools for the workspace the work belongs to; omit it for personal items.
+4. Use the MCP tools for all reads and writes. List before acting; do not guess IDs.
 
 ## Domains
 
@@ -5680,7 +6043,7 @@ ${domains}
 - "Save this idea" \u2192 \`create_idea\` with a clear title, the body, and relevant tags.
 - "What am I working on?" \u2192 \`list_goals\` (filter active statuses) then \`list_events\` for what is due.
 - "Tell the team" \u2192 \`list_chats\` to find the conversation, then \`send_chat_message\`.
-- "Put this in workspace X" \u2192 \`list_workspaces\`, switch context, then create inside that workspace.
+- "Put this in workspace X" \u2192 \`list_workspaces\`, then create inside it with \`workspaceId\`.
 - "Find what we decided about X" \u2192 \`list_ideas\` / \`list_goals\` first, then open the matching row.
 
 ## Docs and skills
@@ -5692,14 +6055,14 @@ ${routes}
 
 ## Rules
 
-- Prefer MCP tools over guessing REST endpoints or payload shapes.
-- If a capability is not exposed as an MCP tool, run \`kylrix <domain> \u2026\`, then use REST.
+- Use MCP tools directly; do not fall back to the CLI or REST for normal workspace operations.
+- List tools or resources before acting; never invent IDs or field names.
 - Ask before destructive deletes, bulk overwrites, or public sharing.
-- Writes are local-first. Run \`kylrix sync\` if you worked offline before reporting success.
+- If you edited offline-local data, run \`kylrix sync\` before reporting success.
 `;
 }
-function writeSkill(targetDir, vendor, apiBase, mcpUrl) {
-  const content = skillMarkdown(apiBase, mcpUrl);
+function writeSkill(targetDir, vendor, apiBase, mcpUrl, fallbackMcpUrl) {
+  const content = skillMarkdown(apiBase, mcpUrl, fallbackMcpUrl);
   const dirs = [path7.join(targetDir, ".agents", "skills", "kylrix-mcp")];
   if (vendor === "claude") dirs.push(path7.join(targetDir, ".claude", "skills", "kylrix-mcp"));
   const written = [];
@@ -5743,7 +6106,28 @@ async function setupAgentCommand(tool, opts) {
     }
   }
   const apiBase = normalizeBaseUrl(env.apiUrl);
+  const fallbackBase = getFallbackApiUrl();
   const mcpUrl = `${apiBase}/api/v1/mcp`;
+  const fallbackMcpUrl = isDefaultCloudApiUrl(apiBase) && fallbackBase !== apiBase ? `${fallbackBase}/api/v1/mcp` : void 0;
+  const stdioConfig = { command: "kylrix", args: ["mcp"] };
+  const httpConfig = { type: "http", url: mcpUrl };
+  const mcpSetup = {
+    name: "kylrix",
+    transport: "streamable-http",
+    endpoint: mcpUrl,
+    aliases: [`${apiBase}/mcp`, `${apiBase}/api/mcp`],
+    fallbackEndpoint: fallbackMcpUrl,
+    auth: {
+      type: "bearer-or-oauth",
+      loginCommand: "kylrix login",
+      tokenSource: "stored by `kylrix login`; never written into generated MCP configs",
+      stdioBridge: "kylrix mcp"
+    },
+    configs: {
+      http: httpConfig,
+      stdio: stdioConfig
+    }
+  };
   const vendors = requested === "all" ? [...SETUP_VENDORS] : requested && requested !== "auto" ? [requested] : detectVendors(targetDir);
   const instructionFile = resolveInstructionFile(
     targetDir,
@@ -5760,14 +6144,16 @@ async function setupAgentCommand(tool, opts) {
   }
   let blockStatus = null;
   if (opts.block !== false) {
-    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl));
+    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl, fallbackMcpUrl));
   }
-  const skillFiles = opts.skill === false ? [] : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : void 0, apiBase, mcpUrl);
+  const skillFiles = opts.skill === false ? [] : writeSkill(targetDir, vendors.length === 1 ? vendors[0] : void 0, apiBase, mcpUrl, fallbackMcpUrl);
   ensureGeneratedConfigsIgnored(targetDir);
   if (opts.json) {
     printJson({
       status: failures.length ? "partial" : "ok",
       endpoint: mcpUrl,
+      fallbackEndpoint: fallbackMcpUrl,
+      mcp: mcpSetup,
       vendors,
       configs: results,
       failures,
@@ -5788,9 +6174,14 @@ async function setupAgentCommand(tool, opts) {
     return;
   }
   console.log();
-  printSuccess("Kylrix agent setup complete");
-  console.log(`  ${pc9.dim("Endpoint:")}     ${pc9.cyan(mcpUrl)}`);
-  console.log(`  ${pc9.dim("Credentials:")}  ${pc9.green("managed by the kylrix CLI keychain")}`);
+  printSuccess("Kylrix agent setup complete (MCP-first)");
+  console.log(`  ${pc9.dim("MCP endpoint:")} ${pc9.cyan(mcpUrl)}`);
+  if (fallbackMcpUrl) {
+    console.log(`  ${pc9.dim("MCP fallback:")} ${pc9.cyan(fallbackMcpUrl)} ${pc9.dim("(Cloudflare Workers)")}`);
+  }
+  console.log(`  ${pc9.dim("Transport:")}    ${pc9.green("Streamable HTTP")} ${pc9.dim("(aliases: /mcp, /api/mcp)")}`);
+  console.log(`  ${pc9.dim("Auth:")}         ${pc9.green("kylrix login")} ${pc9.dim("(Bearer token or OAuth; never stored in MCP config files)")}`);
+  console.log(`  ${pc9.dim("Stdio bridge:")} ${pc9.cyan("kylrix mcp")}`);
   if (results.length) {
     console.log(`  ${pc9.dim("MCP configs:")}`);
     for (const result of results) {
@@ -5798,7 +6189,7 @@ async function setupAgentCommand(tool, opts) {
     }
   } else {
     printWarning("No supported coding tool detected. The instruction block and skill were still installed.");
-    console.log(`  ${pc9.dim("Manual MCP config:")}`);
+    console.log(`  ${pc9.dim("Manual stdio MCP config:")}`);
     console.log(
       pc9.dim(
         `    {"mcpServers":{"kylrix":{"command":"kylrix","args":["mcp"]}}}`
@@ -5821,11 +6212,17 @@ async function setupAgentCommand(tool, opts) {
   console.log("  A local-first workspace for ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.");
   console.log("  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.");
   console.log();
+  console.log(pc9.bold("MCP setup"));
+  console.log(`  ${pc9.dim("Hosted HTTP config:")} ${pc9.dim(JSON.stringify({ mcpServers: { kylrix: httpConfig } }))}`);
+  console.log(`  ${pc9.dim("Local stdio config:")} ${pc9.dim(JSON.stringify({ mcpServers: { kylrix: stdioConfig } }))}`);
+  console.log(`  ${pc9.dim("Inspect MCP:")}        ${pc9.cyan("kylrix mcp info")} \xB7 ${pc9.cyan("kylrix mcp tools")}`);
+  console.log(`  ${pc9.dim("Direct endpoint auth:")} ${pc9.dim("Authorization: Bearer <PAT> (or OAuth discovery from the 401 challenge)")}`);
+  console.log();
   console.log(pc9.bold("Use it right away"));
   console.log("  1. Restart the IDE/agent so it loads the kylrix MCP server");
-  console.log(`  2. ${pc9.cyan("kylrix sync --verify".padEnd(26))} confirm auth + connectivity`);
-  console.log(`  3. ${pc9.cyan("kylrix workspaces list".padEnd(26))} see workspaces, then ${pc9.cyan("kylrix ws switch <name>")}`);
-  console.log("  4. Ask the agent to save ideas, plan goals, or post updates through MCP.");
+  console.log(`  2. ${pc9.cyan("kylrix mcp info".padEnd(26))} inspect MCP endpoint, auth, and config`);
+  console.log(`  3. Call MCP tools: ${pc9.cyan("get_my_profile")}, ${pc9.cyan("list_workspaces")}; pass ${pc9.cyan("workspaceId")} when scoped`);
+  console.log("  4. Ask the agent to save ideas, plan goals, or post updates through MCP tools.");
   console.log(`     ${pc9.dim("Credential rotation:")} ${pc9.cyan("kylrix login")} \xB7 ${apiBase}/settings?tab=developers`);
   console.log();
   console.log(pc9.bold("Domains"));
@@ -5843,10 +6240,10 @@ async function setupAgentCommand(tool, opts) {
   }
   console.log();
   console.log(pc9.bold("Rules"));
-  console.log("  Prefer MCP \xB7 fall back to the CLI, then REST \xB7 never print or commit credentials");
+  console.log("  MCP is the primary interface \xB7 use MCP tools directly \xB7 never print or commit credentials");
   console.log("  Ask before destructive deletes or making something public");
   console.log();
-  printInfo("MCP configs launch the local CLI bridge; no tokens are written to disk. Generated files were added to .gitignore.");
+  printInfo("MCP configs launch the local CLI bridge, which authenticates against the hosted MCP; no tokens are written to disk. Generated files were added to .gitignore.");
   console.log();
 }
 
@@ -10002,7 +10399,7 @@ import * as os6 from "os";
 import { spawn as spawn4 } from "child_process";
 import pc29 from "picocolors";
 var PACKAGE_NAME = "@kylrix/cli";
-var CURRENT_VERSION = "1.0.43";
+var CURRENT_VERSION = "1.0.47";
 var CACHE_DIR = path13.join(os6.homedir(), ".kylrix");
 var CACHE_FILE = path13.join(CACHE_DIR, "update-cache.json");
 function compareSemver(v1, v22) {
@@ -10286,7 +10683,7 @@ async function syncCommand(opts) {
 }
 
 // src/mcp/stdio.ts
-init_client2();
+init_config();
 import * as readline from "readline";
 
 // ../../sdk/contracts/common.ts
@@ -32052,8 +32449,26 @@ var MCP_TOOL_ENTRIES = [
 var MCP_TOOLS = MCP_TOOL_ENTRIES.map(defineMcpTool);
 
 // src/mcp/stdio.ts
+var LOCAL_TOOLS = MCP_TOOL_ENTRIES.map((t) => ({
+  name: t.name,
+  description: t.description,
+  inputSchema: t.inputSchema
+}));
+function localInitializeResult() {
+  return {
+    protocolVersion: "2024-11-05",
+    capabilities: {
+      tools: { listChanged: false }
+    },
+    serverInfo: {
+      name: "kylrix",
+      version: "1.0.0"
+    }
+  };
+}
 async function runStdioMcpServer(opts) {
-  const client = getClient(opts);
+  const env = resolveEnvironment(opts);
+  const mcp = new McpHttpClient({ apiUrl: env.apiUrl, token: env.token });
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -32069,7 +32484,10 @@ async function runStdioMcpServer(opts) {
       error: { code, message, data }
     });
   };
-  console.error("[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server...");
+  console.error(`[kylrix-mcp] Starting Kylrix MCP stdio bridge -> ${mcp.getEndpoint()}`);
+  if (!env.token) {
+    console.error("[kylrix-mcp] No stored login found. Run `kylrix login` to authenticate this MCP bridge.");
+  }
   rl.on("line", async (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
@@ -32082,49 +32500,60 @@ async function runStdioMcpServer(opts) {
     }
     const { id, method, params } = req;
     if (id === void 0 || id === null) {
-      if (method === "notifications/initialized") {
-        console.error("[kylrix-mcp] Initialized notification received.");
+      if (method === "notifications/initialized" || method === "initialized") {
+        if (env.token) await mcp.notifyInitialized();
       }
       return;
     }
     try {
       switch (method) {
         case "initialize": {
-          sendResponse({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              protocolVersion: "2024-11-05",
-              capabilities: {
-                tools: { listChanged: false }
-              },
-              serverInfo: {
-                name: "kylrix",
-                version: "1.0.0"
+          if (env.token) {
+            try {
+              const result = await mcp.initialize();
+              sendResponse({ jsonrpc: "2.0", id, result });
+              return;
+            } catch (err) {
+              console.error(`[kylrix-mcp] Hosted initialize failed, using local handshake: ${err?.message || err}`);
+              if (err instanceof McpHttpError && err.status === 401) {
+                sendResponse({
+                  jsonrpc: "2.0",
+                  id,
+                  error: {
+                    code: -32001,
+                    message: "Kylrix login is invalid or expired. Run `kylrix login`."
+                  }
+                });
+                return;
               }
             }
-          });
+          }
+          sendResponse({ jsonrpc: "2.0", id, result: localInitializeResult() });
           break;
         }
         case "ping": {
-          sendResponse({
-            jsonrpc: "2.0",
-            id,
-            result: {}
-          });
+          if (env.token) {
+            try {
+              const result = await mcp.request("ping", {});
+              sendResponse({ jsonrpc: "2.0", id, result: result ?? {} });
+              return;
+            } catch {
+            }
+          }
+          sendResponse({ jsonrpc: "2.0", id, result: {} });
           break;
         }
         case "tools/list": {
-          const tools = MCP_TOOL_ENTRIES.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema
-          }));
-          sendResponse({
-            jsonrpc: "2.0",
-            id,
-            result: { tools }
-          });
+          if (env.token) {
+            try {
+              const tools = await mcp.listTools();
+              sendResponse({ jsonrpc: "2.0", id, result: { tools } });
+              return;
+            } catch (err) {
+              console.error(`[kylrix-mcp] Remote tools/list failed, using bundled catalog: ${err?.message || err}`);
+            }
+          }
+          sendResponse({ jsonrpc: "2.0", id, result: { tools: LOCAL_TOOLS } });
           break;
         }
         case "tools/call": {
@@ -32134,52 +32563,281 @@ async function runStdioMcpServer(opts) {
             sendError(id, -32602, "Invalid params: tool name required");
             return;
           }
-          try {
-            const rawResult = await client.mcp.callTool(toolName, toolArgs);
-            const resultData = rawResult?.result || rawResult;
+          if (!env.token) {
             sendResponse({
               jsonrpc: "2.0",
               id,
               result: {
-                content: [
-                  {
-                    type: "text",
-                    text: typeof resultData === "string" ? resultData : JSON.stringify(resultData, null, 2)
-                  }
-                ],
+                content: [{ type: "text", text: "Not authenticated. Run `kylrix login` to authenticate MCP." }],
+                isError: true
+              }
+            });
+            return;
+          }
+          try {
+            const result = await mcp.callTool(toolName, toolArgs);
+            sendResponse({
+              jsonrpc: "2.0",
+              id,
+              result: result && typeof result === "object" ? result : {
+                content: [{ type: "text", text: String(result ?? "") }],
                 isError: false
               }
             });
           } catch (toolErr) {
+            if (toolErr instanceof McpHttpError && toolErr.status === 401) {
+              sendResponse({
+                jsonrpc: "2.0",
+                id,
+                error: {
+                  code: -32001,
+                  message: "Kylrix login is invalid or expired. Run `kylrix login`."
+                }
+              });
+              return;
+            }
             sendResponse({
               jsonrpc: "2.0",
               id,
               result: {
-                content: [
-                  {
-                    type: "text",
-                    text: toolErr?.message || String(toolErr)
-                  }
-                ],
+                content: [{ type: "text", text: toolErr?.message || String(toolErr) }],
                 isError: true
               }
             });
           }
           break;
         }
+        case "resources/list":
+        case "prompts/list": {
+          if (env.token) {
+            const result = await mcp.request(method, params || {});
+            sendResponse({ jsonrpc: "2.0", id, result });
+          } else {
+            sendResponse({
+              jsonrpc: "2.0",
+              id,
+              result: method === "resources/list" ? { resources: [] } : { prompts: [] }
+            });
+          }
+          break;
+        }
         default: {
-          sendError(id, -32601, `Method not found: ${method}`);
+          if (env.token) {
+            const result = await mcp.request(method, params || {});
+            sendResponse({ jsonrpc: "2.0", id, result });
+          } else {
+            sendError(id, -32601, `Method not found: ${method}`);
+          }
           break;
         }
       }
     } catch (err) {
-      sendError(id, -32603, `Internal error: ${err.message}`);
+      if (err instanceof McpHttpError && err.code) {
+        sendError(id, err.code, err.message, err.data);
+      } else {
+        sendError(id, -32603, `Internal error: ${err?.message || String(err)}`);
+      }
     }
   });
   process.on("SIGINT", () => {
-    console.error("[kylrix-mcp] Shutting down stdio server...");
+    console.error("[kylrix-mcp] Shutting down stdio bridge...");
     process.exit(0);
   });
+}
+
+// src/commands/mcp.ts
+init_config();
+init_formatter();
+import pc32 from "picocolors";
+function mcpEndpoints(apiUrl) {
+  const endpoint = mcpEndpointFor(apiUrl);
+  const fallbackBase = getFallbackApiUrl();
+  const fallbackEndpoint = isDefaultCloudApiUrl(apiUrl) && fallbackBase !== apiUrl ? mcpEndpointFor(fallbackBase) : void 0;
+  return { endpoint, fallbackEndpoint };
+}
+async function mcpInfoCommand(opts) {
+  const env = resolveEnvironment(opts);
+  const { endpoint, fallbackEndpoint } = mcpEndpoints(env.apiUrl);
+  let serverInfo = null;
+  let authenticated = false;
+  let connectionError = null;
+  if (env.token) {
+    try {
+      const mcp = new McpHttpClient({ apiUrl: env.apiUrl, token: env.token });
+      serverInfo = await mcp.initialize();
+      authenticated = Boolean(serverInfo);
+    } catch (err) {
+      connectionError = err?.message || String(err);
+    }
+  }
+  const result = {
+    name: "kylrix",
+    endpoint,
+    fallbackEndpoint,
+    aliases: [`${env.apiUrl}/mcp`, `${env.apiUrl}/api/mcp`],
+    transport: "streamable-http",
+    batch: false,
+    auth: {
+      authenticated,
+      type: "bearer-or-oauth",
+      loginCommand: "kylrix login",
+      header: "Authorization: Bearer <token>",
+      stdioBridge: "kylrix mcp",
+      credentialsStoredLocally: true
+    },
+    serverInfo,
+    connectionError,
+    configs: {
+      http: { type: "http", url: endpoint },
+      stdio: { command: "kylrix", args: ["mcp"] }
+    },
+    server: env.apiUrl,
+    workspaceId: env.workspaceId
+  };
+  if (opts.json) {
+    printJson(result);
+    return;
+  }
+  console.log();
+  console.log(pc32.bold("Kylrix MCP"));
+  console.log(`  ${pc32.dim("Endpoint:")}     ${pc32.cyan(endpoint)}`);
+  if (fallbackEndpoint) {
+    console.log(`  ${pc32.dim("Fallback:")}     ${pc32.cyan(fallbackEndpoint)} ${pc32.dim("(Cloudflare Workers)")}`);
+  }
+  console.log(`  ${pc32.dim("Transport:")}    ${pc32.green("Streamable HTTP")} ${pc32.dim("(aliases: /mcp, /api/mcp)")}`);
+  console.log(`  ${pc32.dim("Stdio bridge:")} ${pc32.cyan("kylrix mcp")}`);
+  if (authenticated) {
+    console.log(`  ${pc32.dim("Auth:")}         ${pc32.green("authenticated")}`);
+    const name = serverInfo?.serverInfo?.name;
+    const version2 = serverInfo?.serverInfo?.version;
+    const protocol = serverInfo?.protocolVersion;
+    if (name || version2 || protocol) {
+      console.log(
+        `  ${pc32.dim("Server:")}       ${name || "kylrix"}${version2 ? ` v${version2}` : ""}${protocol ? pc32.dim(` \xB7 protocol ${protocol}`) : ""}`
+      );
+    }
+  } else if (env.token && connectionError) {
+    console.log(`  ${pc32.dim("Auth:")}         ${pc32.yellow("token present, MCP handshake failed")}`);
+    console.log(`  ${pc32.dim("Error:")}        ${pc32.dim(connectionError)}`);
+  } else {
+    console.log(`  ${pc32.dim("Auth:")}         ${pc32.yellow("not signed in")} ${pc32.dim("\xB7 run `kylrix login`")}`);
+  }
+  console.log();
+  console.log(pc32.bold("MCP configs"));
+  console.log(
+    `  ${pc32.dim("HTTP:")} ${JSON.stringify({ mcpServers: { kylrix: { type: "http", url: endpoint } } })}`
+  );
+  console.log(
+    `  ${pc32.dim("Stdio:")} ${JSON.stringify({ mcpServers: { kylrix: { command: "kylrix", args: ["mcp"] } } })}`
+  );
+  console.log();
+  console.log(pc32.dim('  Tools: `kylrix mcp tools` \xB7 Call: `kylrix mcp call <tool> --args \'{"key":"value"}\'`'));
+  console.log();
+}
+async function mcpToolsCommand(opts) {
+  const env = resolveEnvironment(opts);
+  if (!env.token) {
+    if (opts.json) {
+      printJson({ error: "not_authenticated", message: "Run `kylrix login` first." });
+    } else {
+      printError("Not authenticated. Run `kylrix login` first.");
+    }
+    process.exitCode = 1;
+    return;
+  }
+  const mcp = new McpHttpClient({ apiUrl: env.apiUrl, token: env.token });
+  try {
+    await mcp.initialize();
+    const tools = await mcp.listTools();
+    if (opts.json) {
+      printJson({ endpoint: mcp.getEndpoint(), tools });
+      return;
+    }
+    console.log();
+    console.log(pc32.bold(`Kylrix MCP tools (${tools.length})`));
+    console.log(`  ${pc32.dim("Endpoint:")} ${pc32.cyan(mcp.getEndpoint())}`);
+    console.log();
+    for (const tool of tools) {
+      const name = String(tool?.name || "");
+      const description = String(tool?.description || "");
+      console.log(`  ${pc32.cyan(name.padEnd(32))} ${pc32.dim(description.slice(0, 100))}`);
+    }
+    console.log();
+  } catch (err) {
+    if (opts.json) {
+      printJson({ error: "mcp_error", message: err?.message || String(err), status: err?.status });
+    } else if (err instanceof McpHttpError && err.status === 401) {
+      printError("Kylrix login is invalid or expired. Run `kylrix login`.");
+    } else {
+      printError("Failed to list MCP tools", err);
+    }
+    process.exitCode = 1;
+  }
+}
+async function mcpCallCommand(toolName, argsJson, opts) {
+  const env = resolveEnvironment(opts);
+  if (!env.token) {
+    if (opts.json) {
+      printJson({ error: "not_authenticated", message: "Run `kylrix login` first." });
+    } else {
+      printError("Not authenticated. Run `kylrix login` first.");
+    }
+    process.exitCode = 1;
+    return;
+  }
+  let args = {};
+  const rawArgs = opts.args ?? argsJson;
+  if (rawArgs) {
+    try {
+      const parsed = JSON.parse(rawArgs);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("arguments must be a JSON object");
+      }
+      args = parsed;
+    } catch (err) {
+      if (opts.json) {
+        printJson({ error: "invalid_arguments", message: err?.message || String(err) });
+      } else {
+        printError("Invalid --args JSON", err);
+      }
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const mcp = new McpHttpClient({ apiUrl: env.apiUrl, token: env.token });
+  try {
+    const result = await mcp.callTool(toolName, args);
+    const text = mcpTextContent(result);
+    if (result?.isError) {
+      if (opts.json) {
+        printJson({ error: "tool_error", tool: toolName, result });
+      } else {
+        printError(`MCP tool ${toolName} failed`, new Error(text || "Tool execution failed"));
+      }
+      process.exitCode = 1;
+      return;
+    }
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const payload = parseMcpResultPayload(result);
+    if (typeof payload === "string") {
+      console.log(payload);
+    } else {
+      printSuccess(`MCP tool ${pc32.bold(toolName)} completed`);
+      printJson(payload ?? {});
+    }
+  } catch (err) {
+    if (opts.json) {
+      printJson({ error: "mcp_error", tool: toolName, message: err?.message || String(err), status: err?.status });
+    } else if (err instanceof McpHttpError && err.status === 401) {
+      printError("Kylrix login is invalid or expired. Run `kylrix login`.");
+    } else {
+      printError(`MCP tool ${toolName} failed`, err);
+    }
+    process.exitCode = 1;
+  }
 }
 
 // src/index.ts
@@ -32192,7 +32850,7 @@ process.emit = function(name, data, ...args) {
 };
 scheduleBackgroundUpdateCheck();
 var program = new Command();
-program.name("kylrix").description("Official CLI, Model Context Protocol (MCP) bridge, and sovereign client for Kylrix").version(CURRENT_VERSION);
+program.name("kylrix").description("Official CLI and first-class Model Context Protocol (MCP) client/bridge for Kylrix").version(CURRENT_VERSION);
 program.option("-u, --url <url>", "Kylrix API base URL (default: https://kylrix.space)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Active workspace ID filter").option("--no-auto-update", "Disable silent automatic updates").option("--json", "Output raw JSON for machine parsing");
 program.hook("preAction", (_thisCommand, actionCommand) => {
   if (actionCommand.name() === "mcp" || program.opts().json) return;
@@ -32200,17 +32858,17 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
     const { loadConfig: loadConfig2 } = (init_config(), __toCommonJS(config_exports));
     const config2 = loadConfig2();
     if (config2.pendingWarning) {
-      const pc32 = __require("picocolors");
-      console.warn(pc32.yellow(`
+      const pc33 = __require("picocolors");
+      console.warn(pc33.yellow(`
 \u26A0 Warning: ${config2.pendingWarning}
 `));
     }
   } catch {
   }
 });
-program.command("login").description("1-Click Web Login / Device Pairing (opens browser and pairs automatically)").option("-u, --url <url>", "Custom backend base URL (e.g. http://localhost:3005 or https://my-selfhost.example.com)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Target workspace ID to bind immediately").option("--workspace-key <key>", "Login directly using a workspace key / PAT").option("--agent-key <key>", "Login using an Agent Provisioning Key (kyl_apk_...)").action((cmdOpts) => loginCommand({ ...program.opts(), ...cmdOpts }));
-program.command("pair").description("Authenticate using RFC 8628 browser device pairing code").option("-u, --url <url>", "Custom backend base URL").action((cmdOpts) => pairCommand({ ...program.opts(), ...cmdOpts }));
-program.command("whoami").alias("me").description("Display currently authenticated identity, scopes, and session status").option("--refresh", "Force a fresh profile fetch instead of using the cached profile").action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
+program.command("login").description("Authenticate to Kylrix MCP (1-click browser pairing or token validation via MCP)").option("-u, --url <url>", "Custom backend base URL (e.g. http://localhost:3005 or https://my-selfhost.example.com)").option("-t, --token <token>", "Personal Access Token (PAT) or Agent Key").option("-w, --workspace <id>", "Target workspace ID to bind immediately").option("--workspace-key <key>", "Login directly using a workspace key / PAT").option("--agent-key <key>", "Login using an Agent Provisioning Key (kyl_apk_...)").action((cmdOpts) => loginCommand({ ...program.opts(), ...cmdOpts }));
+program.command("pair").description("Authenticate to Kylrix MCP using RFC 8628 browser device pairing code").option("-u, --url <url>", "Custom backend base URL").action((cmdOpts) => pairCommand({ ...program.opts(), ...cmdOpts }));
+program.command("whoami").alias("me").description("Display MCP-authenticated identity, scopes, endpoint, and session status").option("--refresh", "Force a fresh profile fetch instead of using the cached profile").action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
 program.command("logout").description("Log out and remove stored local authentication credentials").option("--all", "Log out all accounts on the current server base URI").option("--purge", "Purge all server base URIs, account profiles, and local sessions").option("-u, --url <url>", "Target server base URL").action(async (cmdOpts) => await logoutCommand({ ...program.opts(), ...cmdOpts }));
 var accounts = program.command("accounts").alias("account").description("Manage multi-account profiles and switch active identities under base URI silos");
 accounts.command("list").alias("ls").description("List all accounts under the current base URI partition").option("--all", "List accounts across all configured server base URIs").action((cmdOpts) => listAccountsCommand({ ...program.opts(), ...cmdOpts }));
@@ -32415,7 +33073,12 @@ program.command("sync").description("Synchronize sovereign local-first ideas and
   (cmdOpts) => cmdOpts.verify ? verifySyncCommand({ ...program.opts(), ...cmdOpts }) : syncCommand({ ...program.opts(), ...cmdOpts })
 );
 program.command("update").alias("upgrade").description("Check for updates and automatically upgrade the CLI to the latest version").option("--force", "Force re-installation even if already on latest version").action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
-program.command("mcp").description("Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)").action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
+var mcpCmd = program.command("mcp").description("Kylrix MCP: start the stdio bridge (default) or inspect tools/info via the hosted MCP server").action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
+mcpCmd.command("info").description("Show the hosted MCP endpoint, fallback endpoint, auth status, and ready-to-use configs").action((cmdOpts) => mcpInfoCommand({ ...program.opts(), ...cmdOpts }));
+mcpCmd.command("tools").description("List tools exposed by the hosted Kylrix MCP server").action((cmdOpts) => mcpToolsCommand({ ...program.opts(), ...cmdOpts }));
+mcpCmd.command("call <tool> [args]").description("Call a tool on the hosted Kylrix MCP server with a JSON arguments object").option("-a, --args <json>", `JSON arguments object, e.g. '{"limit":5}'`).action(
+  (tool, args, cmdOpts) => mcpCallCommand(tool, args, { ...program.opts(), ...cmdOpts })
+);
 async function main() {
   await program.parseAsync(process.argv);
 }

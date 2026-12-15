@@ -1,30 +1,29 @@
 # Kylrix VS Code Extension
 
-Official VS Code Extension for **Kylrix** — Sovereign AI Vault, Ideas, 2FA Authenticator, and Cross-Tool Context Assistant.
+A thin VS Code shell around **`@kylrix/cli`**. The CLI is the single source of truth — this extension mirrors its commands and MCP setup instead of duplicating API, storage, or crypto logic.
 
-## Features
+## How it works
 
-- **Rich Activity Bar Sidebar**:
-  - **Identity & Session**: Real-time account status, active workspace indicator, vault security state, and one-click cloud sync.
-  - **Ideas**: Sovereign local-first markdown idea capture, article previews, categories, and instant cloud sync.
-  - **Goals & Progress**: Goal tracking with visual progress bars (`[████░░░░] 50%`) and status badges.
-  - **Vault & Secrets**: Encrypted credentials, `.env` file injection (`Pull .env` / `Push .env`), and vault locking.
-  - **2FA Authenticator**: Sovereign 2FA TOTP code generator with instant clipboard copy.
-  - **Events, Forms & Flows**: Integrated calendar events, interactive form definitions, and workflow automations.
-  - **Chats & Threads**: Real-time hangout conversations and discussion comment threads.
-  - **Agents & Context**: AI execution session logs and cross-tool directory context synthesis.
-  - **Trash & Tags**: Sovereign tag management and soft-deleted items recovery/purge.
+- Resolves the `kylrix` binary from `kylrix.cliPath`, then `PATH`, then extension global storage.
+- If the CLI is missing and `kylrix.autoInstallCli` is enabled (default), installs `@kylrix/cli@latest` into extension storage using `pnpm` or `npm`.
+- Login, agent setup, MCP inspection, sync, and arbitrary CLI commands are executed through the CLI itself.
+- No direct API calls, no shared database code, no token storage in the extension.
 
-- **Full Command Palette Integration**:
-  - Access all Kylrix commands directly via `Ctrl+Shift+P` / `Cmd+Shift+P` -> `Kylrix: ...`.
-- **Modern sign-in options**:
-  - Use **Login with API Key** for the same PAT/agent-key flow as `@kylrix/cli`.
-  - Use **Login with Browser** for browser approval and device pairing; the returned session is saved to the shared CLI config.
+## Commands
 
-- **Shared Backend & Sovereign Storage**:
-  - Automatically reuses local SQLite database (`~/.kylrix/silos/...`), account sessions, and encryption state shared with `@kylrix/cli`.
-  - Works 100% standalone whether the CLI binary is installed or not.
+- **Kylrix: Login** — `kylrix login` (browser pairing / MCP auth) in a terminal.
+- **Kylrix: Setup Agent (MCP)** — `kylrix setup agent [tool]` writes MCP configs and instructions.
+- **Kylrix: MCP Info** — `kylrix mcp info --json`.
+- **Kylrix: List MCP Tools** — `kylrix mcp tools --json`.
+- **Kylrix: Who Am I** — `kylrix whoami --json`.
+- **Kylrix: Sync** — `kylrix sync`.
+- **Kylrix: Run CLI Command...** — run any CLI command with arguments.
+- **Kylrix: Install / Update CLI** — force-install `@kylrix/cli@latest` into extension storage.
+- **Kylrix: Refresh Status** — reload the sidebar and status bar.
 
-The extension bundle is emitted as CommonJS (`dist/extension.cjs`) even though the package uses
-ES modules elsewhere. This is required by the VS Code extension host and avoids loading the
-CommonJS bundle as an ES module.
+## Settings
+
+- `kylrix.cliPath` — optional explicit path to a `kylrix` binary.
+- `kylrix.autoInstallCli` — install `@kylrix/cli` into extension storage when missing (default: `true`).
+
+The extension bundle is emitted as CommonJS (`dist/extension.cjs`) as required by the VS Code extension host.

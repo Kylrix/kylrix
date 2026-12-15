@@ -11,6 +11,14 @@ import {
 } from '../config';
 import { printError, printInfo, printJson, printSuccess } from '../formatter';
 import { handlePostLoginAutoSync } from '../local/sync-resolver';
+import { resolveReachableApiUrl } from '../http';
+import {
+  McpHttpClient,
+  McpHttpError,
+  mcpEndpointFor,
+  mcpTextContent,
+  parseMcpResultPayload,
+} from '../mcp/http';
 
 const PROFILE_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -43,6 +51,31 @@ function resolveIdentity(profile: any, env: ReturnType<typeof resolveEnvironment
   };
 }
 
+async function fetchMcpProfileAndToken(apiUrl: string, token: string) {
+  const mcp = new McpHttpClient({ apiUrl, token });
+  await mcp.initialize();
+  const profileResult = await mcp.callTool('get_my_profile', {});
+  if (profileResult?.isError) {
+    throw new Error(mcpTextContent(profileResult) || 'MCP profile lookup failed');
+  }
+  const profile = parseMcpResultPayload<any>(profileResult);
+  if (!profile || typeof profile !== 'object') {
+    throw new Error('MCP profile lookup returned an invalid payload');
+  }
+  let tokenInfo: any = {};
+  try {
+    const tokenResult = await mcp.callTool('get_token_info', {});
+    if (tokenResult && !tokenResult.isError) {
+      tokenInfo = parseMcpResultPayload<any>(tokenResult) || {};
+    }
+  } catch {}
+  return { profile, tokenInfo, endpoint: mcp.getEndpoint() };
+}
+
+function logMcpConnection(apiUrl: string) {
+  printInfo(`MCP:       ${pc.cyan(mcpEndpointFor(apiUrl))} ${pc.dim('(Streamable HTTP + local stdio bridge)')}`);
+}
+
 function tryOpenBrowser(url: string) {
   const start =
     process.platform === 'darwin'
@@ -66,7 +99,23 @@ export async function loginCommand(opts: {
   if (effectiveToken) {
     const client = getClient({ url: env.apiUrl, token: effectiveToken });
     try {
-      const profile = await client.auth.me();
+      let profile: any;
+      let tokenInfo: any = {};
+      try {
+        const viaMcp = await fetchMcpProfileAndToken(env.apiUrl, effectiveToken);
+        profile = viaMcp.profile;
+        tokenInfo = viaMcp.tokenInfo;
+      } catch (mcpErr: any) {
+        if (mcpErr instanceof McpHttpError && mcpErr.status === 401) {
+          throw mcpErr;
+        }
+        // Older self-hosted instances may not expose /api/v1/mcp yet; keep REST auth working.
+        profile = await client.auth.me();
+        try {
+          tokenInfo = await client.auth.tokenInfo();
+        } catch {}
+      }
+
       let contextLevel = 'Account Context (Full Workspace Access)';
       let isJailedWorkspace = false;
       let detectedWorkspaceId = opts.workspace;
@@ -85,17 +134,13 @@ export async function loginCommand(opts: {
         contextLevel = 'Personal Account PAT';
       }
 
-      // Check token info if available
-      try {
-        const tokenInfo = await client.auth.tokenInfo();
-        if (tokenInfo.workspaceId) {
-          detectedWorkspaceId = tokenInfo.workspaceId;
-        }
-        if (tokenInfo.category === 'workspace_pat') {
-          contextLevel = 'Workspace Jailed PAT';
-          isJailedWorkspace = true;
-        }
-      } catch {}
+      if (tokenInfo.workspaceId) {
+        detectedWorkspaceId = tokenInfo.workspaceId;
+      }
+      if (tokenInfo.category === 'workspace_pat') {
+        contextLevel = 'Workspace Jailed PAT';
+        isJailedWorkspace = true;
+      }
 
       // Never persist the unlock part of an agent key; only the bearer is saved.
       const storableToken = toBearerCredential(effectiveToken);
@@ -126,12 +171,17 @@ export async function loginCommand(opts: {
         printInfo(`Workspace: ${pc.dim('Personal Virtual Workspace (account level)')}`);
       }
       printInfo(`Server:    ${pc.cyan(env.apiUrl)}`);
+      logMcpConnection(env.apiUrl);
       printInfo(`Partition: ${pc.yellow(env.partitionKey)}`);
       printInfo(`Data Silo: ${pc.dim(env.siloDir)}`);
       await handlePostLoginAutoSync(env.apiUrl, profile.id, effectiveToken);
       return;
     } catch (err: any) {
-      printError('Invalid token provided', err);
+      if (err instanceof McpHttpError && err.status === 401) {
+        printError('Invalid or expired token provided', err);
+      } else {
+        printError('Invalid token provided', err);
+      }
       process.exit(1);
     }
   }
@@ -142,7 +192,9 @@ export async function loginCommand(opts: {
 
 export async function pairCommand(opts: { url?: string; json?: boolean }) {
   const env = resolveEnvironment({ url: opts.url });
-  const client = getClient({ url: env.apiUrl });
+  const canonicalApiUrl = env.apiUrl;
+  const activeApiUrl = await resolveReachableApiUrl(canonicalApiUrl);
+  const client = getClient({ url: activeApiUrl });
 
   try {
     const session = await client.pairing.requestPairing({
@@ -156,14 +208,14 @@ export async function pairCommand(opts: { url?: string; json?: boolean }) {
       return;
     }
 
-    const baseWebUrl = env.apiUrl.replace(/\/api\/v1$/, '');
+    const baseWebUrl = activeApiUrl.replace(/\/api\/v1$/, '');
     const directLoginUrl = session.verificationUriComplete || `${baseWebUrl}/pair?code=${encodeURIComponent(session.userCode)}`;
 
     console.log();
     console.log(pc.cyan('╭────────────────────────────────────────────────────────╮'));
     console.log(pc.cyan('│') + pc.bold('  Kylrix 1-Click Web Authorization                      ') + pc.cyan('│'));
     console.log(pc.cyan('├────────────────────────────────────────────────────────┤'));
-    console.log(pc.cyan('│') + '  Target Server: ' + pc.yellow(env.apiUrl.slice(0, 40).padEnd(40)) + pc.cyan('│'));
+    console.log(pc.cyan('│') + '  Target Server: ' + pc.yellow(activeApiUrl.slice(0, 40).padEnd(40)) + pc.cyan('│'));
     console.log(pc.cyan('│') + '  Partition:     ' + pc.dim(env.partitionKey.slice(0, 40).padEnd(40)) + pc.cyan('│'));
     console.log(pc.cyan('│') + '                                                         ' + pc.cyan('│'));
     console.log(pc.cyan('│') + '  1. Open browser URL:                                  ' + pc.cyan('│'));
@@ -202,46 +254,55 @@ export async function pairCommand(opts: { url?: string; json?: boolean }) {
       process.stdout.write('\r' + ' '.repeat(50) + '\r');
     }
 
-    // Try fetching full profile with newly minted token
-    let profileEmail: string | undefined;
-    let profileName: string | undefined;
-    let profileUsername: string | undefined;
-    let profileTier: string | undefined;
-    let profileScopes: string[] | undefined;
+    // Authenticate the newly minted token against MCP first, then cache its profile.
+    let profile: any = {};
+    let tokenInfo: any = {};
     try {
-      const authClient = getClient({ url: env.apiUrl, token: result.token });
-      const profile = await authClient.auth.me();
-      profileEmail = profile.email;
-      profileName = profile.name;
-      profileUsername = profile.username;
-      profileTier = profile.tier;
-      profileScopes = profile.scopes;
-    } catch {}
+      const viaMcp = await fetchMcpProfileAndToken(activeApiUrl, result.token);
+      profile = viaMcp.profile || {};
+      tokenInfo = viaMcp.tokenInfo || {};
+    } catch {
+      try {
+        const authClient = getClient({ url: activeApiUrl, token: result.token });
+        profile = await authClient.auth.me();
+        try {
+          tokenInfo = await authClient.auth.tokenInfo();
+        } catch {}
+      } catch {}
+    }
+    const profileEmail: string | undefined = profile.email;
+    const profileName: string | undefined = profile.name;
+    const profileUsername: string | undefined = profile.username;
+    const profileTier: string | undefined = profile.tier;
+    const profileScopes: string[] | undefined = profile.scopes;
+    const userId = profile.id || result.userId;
 
     saveConfig(
       {
-        apiUrl: env.apiUrl,
+        apiUrl: canonicalApiUrl,
         token: result.token,
-        userId: result.userId,
+        userId,
         email: profileEmail,
         name: profileName,
         username: profileUsername,
         tier: profileTier,
         scopes: profileScopes,
         profileCachedAt: new Date().toISOString(),
+        workspaceId: tokenInfo.workspaceId,
       },
-      env.apiUrl
+      canonicalApiUrl
     );
 
-    const updatedEnv = resolveEnvironment({ url: env.apiUrl });
+    const updatedEnv = resolveEnvironment({ url: canonicalApiUrl });
 
-    printSuccess(`Logged in successfully as user ${pc.bold(profileEmail || profileName || result.userId)}`);
-    printInfo(`Server:    ${pc.cyan(env.apiUrl)}`);
+    printSuccess(`Logged in successfully as user ${pc.bold(profileEmail || profileName || userId)}`);
+    printInfo(`Server:    ${pc.cyan(canonicalApiUrl)}`);
+    logMcpConnection(canonicalApiUrl);
     printInfo(`Partition: ${pc.yellow(env.partitionKey)}`);
     printInfo(`Data Silo: ${pc.dim(updatedEnv.siloDir)}`);
 
     // Automatic sync of existing offline container data if eligible
-    await handlePostLoginAutoSync(env.apiUrl, result.userId, result.token);
+    await handlePostLoginAutoSync(canonicalApiUrl, userId, result.token);
   } catch (err: any) {
     if (process.stdout.isTTY) {
       process.stdout.write('\r' + ' '.repeat(50) + '\r');
@@ -263,10 +324,17 @@ export async function whoamiCommand(opts: {
 
     if (!env.token) {
       if (opts.json) {
-        printJson({ authenticated: false, message: 'Not authenticated', server: env.apiUrl, partition: env.partitionKey });
+        printJson({
+          authenticated: false,
+          message: 'Not authenticated',
+          server: env.apiUrl,
+          mcpEndpoint: mcpEndpointFor(env.apiUrl),
+          partition: env.partitionKey,
+        });
       } else {
         printInfo(`Not currently logged in on ${pc.cyan(env.apiUrl)}.`);
         printInfo(`Run \`kylrix login\` or \`kylrix login --url ${env.apiUrl}\` to authenticate.`);
+        printInfo(`MCP:       ${pc.cyan(mcpEndpointFor(env.apiUrl))}`);
         printInfo(`Local-first SQLite silo: ${pc.dim(env.siloDbPath)}`);
       }
       return;
@@ -296,7 +364,12 @@ export async function whoamiCommand(opts: {
       servedFromCache = true;
     } else {
       try {
-        profile = await client.auth.me();
+        try {
+          const viaMcp = await fetchMcpProfileAndToken(env.apiUrl, env.token);
+          profile = viaMcp.profile;
+        } catch {
+          profile = await client.auth.me();
+        }
         if (!opts.token) {
           cachedAt = new Date().toISOString();
           saveConfig(
@@ -342,6 +415,7 @@ export async function whoamiCommand(opts: {
         tier: identity.tier,
         scopes: identity.scopes,
         apiUrl: env.apiUrl,
+        mcpEndpoint: mcpEndpointFor(env.apiUrl),
         partitionKey: env.partitionKey,
         siloDir: env.siloDir,
         siloDbPath: env.siloDbPath,
@@ -374,6 +448,7 @@ export async function whoamiCommand(opts: {
       console.log(`  ${pc.dim('Workspace:')}    ${pc.dim('Personal Virtual Workspace (all account items)')}`);
     }
     console.log(`  ${pc.dim('API URL:')}      ${pc.cyan(env.apiUrl)}`);
+    console.log(`  ${pc.dim('MCP:')}          ${pc.cyan(mcpEndpointFor(env.apiUrl))} ${pc.dim('(Streamable HTTP / stdio bridge)')}`);
     console.log(`  ${pc.dim('Partition:')}    ${pc.yellow(env.partitionKey)}`);
     console.log(`  ${pc.dim('Data Silo:')}    ${pc.dim(env.siloDir)}`);
     console.log(`  ${pc.dim('Scopes:')}       ${identity.scopes?.join(', ') || 'all'}`);

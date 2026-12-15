@@ -4,6 +4,22 @@ import * as os from 'node:os';
 import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-knowledge';
 
 export const DEFAULT_API_URL = 'https://kylrix.space';
+export const DEFAULT_FALLBACK_API_URL = 'https://app.kylrix.workers.dev';
+
+export function getFallbackApiUrl(): string {
+  const override = process.env.KYLRIX_FALLBACK_API_URL?.trim();
+  return normalizeBaseUrl(override || DEFAULT_FALLBACK_API_URL);
+}
+
+export function isDefaultCloudApiUrl(rawUrl?: string): boolean {
+  const normalized = normalizeBaseUrl(rawUrl);
+  return (
+    normalized === DEFAULT_API_URL ||
+    normalized === 'https://www.kylrix.space' ||
+    normalized === DEFAULT_FALLBACK_API_URL ||
+    normalized === getFallbackApiUrl()
+  );
+}
 
 export interface CliAccountRecord {
   userId: string;
@@ -81,7 +97,7 @@ export function normalizeBaseUrl(rawUrl?: string): string {
  */
 export function getBaseUriPartitionKey(rawUrl?: string): string {
   const normalized = normalizeBaseUrl(rawUrl);
-  if (normalized === DEFAULT_API_URL || normalized === 'https://kylrix.space') {
+  if (isDefaultCloudApiUrl(normalized)) {
     return 'default';
   }
   try {
