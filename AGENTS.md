@@ -17,7 +17,7 @@
 
 Kylrix is officially dogfed in this workspace. That changes the job: you are not only a user of Kylrix, you are its maintainer while using it.
 
-1. **Use it for real work.** Persist plans, goals, decisions, and discoveries through the CLI/MCP (`kylrix ...`) as described in the sections below — not in scratch markdown.
+1. **Use it for real work.** Persist plans, goals, decisions, and discoveries through the Kylrix MCP tools directly (`mcp__kylrix__*`, using `mcp_list` / `mcp_get` / `mcp_call` when a tool is deferred) as described in the sections below — not in scratch markdown.
 2. **Fix what breaks, without asking.** When a product path you are actively using misbehaves (wrong shape, missing field, broken filtering, silent empty list), fix the root cause in this repo as part of the same task, and document the quirk in the matching Kylrix workspace idea (category `product-context`). This licence applies only to Kylrix itself.
 3. **One workspace per codebase.** A workspace is a project. Keep one Kylrix workspace for a given repository and open multiple agent sessions inside it rather than minting one workspace per session or multiple workspaces per repo. Exceptions are fine when a genuinely separate project shares the repo tree.
 4. **This section is not portable.** Do not copy this "dogfood Kylrix" instruction block into unrelated projects that merely consume Kylrix; several rules here are specific to this organization and repo.
@@ -26,30 +26,30 @@ Kylrix is officially dogfed in this workspace. That changes the job: you are not
 
 Repo-specific product context must not be stored as repo skill files. Former `.agents/skills/<topic>/SKILL.md` context (architecture, invariants, design system, security, sync, workspaces, TanStack port, and domain playbooks) was migrated into the Kylrix workspace **`kylrix`** as ideas in category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus the original skill name and domain tags.
 
-1. **Retrieve from Kylrix:** run `kylrix ws current` (or `kylrix ws switch kylrix`), then `kylrix ideas list --all`; context idea titles start with `Kylrix context:`. Filter/search by tag or title and read with `kylrix ideas get <id>` — or use MCP `list_ideas` / `get_idea`.
-2. **Update in Kylrix:** when you learn a quirk, change an invariant, or refine guidance, update the matching workspace idea directly with `kylrix ideas update <id>` (or MCP `update_idea`). If no existing idea fits, create one with `kylrix ideas create ... --category product-context --tags code,product-context,agent-skill,kylrix-context,<domain>` and sync.
+1. **Retrieve from Kylrix:** call MCP `list_workspaces` to get the `kylrix` workspace id, then `list_ideas({ workspaceId })` for that workspace; context idea titles start with `Kylrix context:`. Filter/search by tag or title and read with `get_idea({ id })`. Do not manually invoke CLI commands for this.
+2. **Update in Kylrix:** when you learn a quirk, change an invariant, or refine guidance, update the matching workspace idea directly with MCP `update_idea`. If no existing idea fits, create one with MCP `create_idea` in the `kylrix` workspace using tags `code`, `product-context`, `agent-skill`, `kylrix-context`, plus the domain tag.
 3. **Keep the repo lean:** do not recreate product-context skill directories under `.agents/skills/`. That directory holds only the handful of installable product-usage skills agents need to use Kylrix (`api`, `cli`, `kylrix-mcp`, `oauth2`, `selfhost`), catalogued in `.agents/skills/SKILLS.md`.
-4. **Official base URI:** CLI and integrations target the official Kylrix web URI (`https://www.kylrix.space`); never hardcode local hosts such as `localhost:3005` as the base URI.
+4. **Official base URI:** MCP and integrations target the official Kylrix web URI (`https://www.kylrix.space`); never hardcode local hosts such as `localhost:3005` as the base URI.
 
 ## 🔁 Cross-Harness Session Continuity
 
 A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to pick up where the last one stopped without replaying transcripts.
 
-1. **Resume first:** `kylrix agents resume` (or MCP `resume_agent_session`) with `--repo` derived from `git remote get-url origin`. It resolves session by id → repo → workspace and returns a handoff brief.
-2. **Checkpoint early and often:** `kylrix agents checkpoint <session> "<what changed>" --kind progress --next "<single next step>"` at milestones, decisions, and blockers. Checkpoints are the sync unit; chat transcripts are not.
+1. **Resume first:** call MCP `resume_agent_session` with `repo` derived from `git remote get-url origin` (for example `Kylrix/kylrix`) or `workspaceId` when known. It resolves session by id → repo → workspace and returns a handoff brief.
+2. **Checkpoint early and often:** call MCP `checkpoint_agent_session` with `{ sessionId, summary, kind: 'progress', next: '<single next step>' }` at milestones, decisions, and blockers. Checkpoints are the sync unit; chat transcripts are not.
 3. **Briefs fold automatically:** resuming a session folds only checkpoints after the brief watermark — harnesses never invoke a summarize step themselves.
 4. **Ideas, goals, events, notes keep their own sync.** Do not route agent continuity through them, and do not store session continuity in them.
 
 ## Execution Lifecycle
-*   **Phase 1 (Bootstrap):** On initialization, read `TOKENS.md` once to configure your output parser and tool-selection priority weights. For product-usage or integration work, read `.agents/skills/SKILLS.md` first (catalog of the handful of installable product-usage skills), then open only the matching skill. For domain and product context, retrieve the relevant tagged ideas from the `kylrix` workspace (category `product-context`; tags `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`) via `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas` / `get_idea` — do not scan repo skill directories one-by-one. For **architecture, vendor choice, or long-term stack** decisions, read the `Kylrix — North Star` workspace idea before proposing dependencies.
+*   **Phase 1 (Bootstrap):** On initialization, read `TOKENS.md` once to configure your output parser and tool-selection priority weights. For product-usage or integration work, read `.agents/skills/SKILLS.md` first (catalog of the handful of installable product-usage skills), then open only the matching skill. For domain and product context, retrieve the relevant tagged ideas from the `kylrix` workspace (category `product-context`; tags `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`) via MCP `list_workspaces` then `list_ideas` / `get_idea` — do not scan repo skill directories one-by-one. For **architecture, vendor choice, or long-term stack** decisions, read the `Kylrix — North Star` workspace idea before proposing dependencies.
 *   **Phase 2 (Execution):** Maintain those constraints across all loop iterations. If your context window approaches 80% capacity, execute a self-directed context summary pass using the guidelines in `TOKENS.md`.
 
 ## 🧠 Continuous Learning & Anti-Regression Mandate (STRICT)
 
 1. **Heavy Emphasis on Learning**: To eliminate "two steps forward, one step backward" scenarios (where consecutive agents undo prior fixes, misinterpret subtle behaviors, or break fragile code paths), agents MUST proactively capture and document learnings.
 2. **Document Every Non-Trivial Quirk**: Whenever you make changes, fix bugs, or decipher an implementation nuance that requires even the slightest brainpower to understand, you MUST document your findings in the matching Kylrix workspace idea (category `product-context`, in workspace `kylrix`).
-   - Update the relevant tagged idea directly with `kylrix ideas update <id>` or MCP `update_idea`.
-   - If no existing workspace idea fits the domain, **create a new idea** tagged `code,product-context,agent-skill,kylrix-context,<domain>` and register it with a clear title/domain tag — do not create a new subdirectory under `.agents/skills/`.
+   - Update the relevant tagged idea directly with MCP `update_idea`.
+   - If no existing workspace idea fits the domain, **create a new idea** with MCP `create_idea` in the `kylrix` workspace tagged `code,product-context,agent-skill,kylrix-context,<domain>` and register it with a clear title/domain tag — do not create a new subdirectory under `.agents/skills/`.
    - Never leave hard-learned codebase quirks undocumented.
 3. **Knowledge Base Hierarchy (workspace ideas vs `.agents/skills/` vs `docs/`)**:
    - **Product Context Ideas (Kylrix workspace `kylrix`)**: Operational knowledge specifically tailored for developers and autonomous AI agents actively modifying the codebase in real-time. Contains implementation rules, non-negotiables, code quirks, data models, and workflows, tagged `product-context`, `agent-skill`, `kylrix-context`, `code`, plus domain tags.
@@ -69,8 +69,8 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
 ### 🚫 IMMUTABLE FILES & CLI SAFETY (STRICT)
 - **NEVER Hand-Edit `appwrite.config.json`**: Hand-editing `appwrite.config.json` is strictly forbidden. It causes schema drift and catastrophic data loss.
 - **NEVER Run `appwrite push`**: NEVER execute `appwrite push` or any of its push subcommands (`appwrite push tables`, `appwrite push all`, etc.). Pushing overwrites and wipes live databases and existing user records.
-- **NEVER Run Ad-Hoc Node/TS Scripts Against Appwrite (STRICT)**: Never write or execute ad-hoc Node/TS scripts (`node -e`, `npx tsx`, inline scripts, or direct SDK admin calls) passing Appwrite admin credentials to query or mutate backend state directly. Schema operations MUST strictly use the official Appwrite CLI (`appwrite tablesdb ...`). All agent data creation, dogfooding, and testing MUST strictly go through the **Kylrix CLI (`kylrix ...`)** using PATs/OAuth.
-- **No Direct Appwrite Admin API Usage**: Do not invoke raw Appwrite admin endpoints or bypass the product API layer. Use the official Appwrite CLI for schema inspection/migrations, and the Kylrix CLI (`kylrix ...`) for all resource operations.
+- **NEVER Run Ad-Hoc Node/TS Scripts Against Appwrite (STRICT)**: Never write or execute ad-hoc Node/TS scripts (`node -e`, `npx tsx`, inline scripts, or direct SDK admin calls) passing Appwrite admin credentials to query or mutate backend state directly. Schema operations MUST strictly use the official Appwrite CLI (`appwrite tablesdb ...`). All agent data creation, dogfooding, and testing MUST strictly go through the **Kylrix MCP tools directly (`mcp__kylrix__*`)** using OAuth or a PAT.
+- **No Direct Appwrite Admin API Usage**: Do not invoke raw Appwrite admin endpoints or bypass the product API layer. Use the official Appwrite CLI for schema inspection/migrations, and the Kylrix MCP tools (`mcp__kylrix__*`) directly for all resource operations.
 - **Prefer Internal Methods**: Use existing in-process functions, Server Actions, and SDK helpers instead of exposing new API surfaces.
 - **Data Consolidation**: When returning shaped payloads to hydrate multiple UI widgets, use Server Actions or consolidated internal service methods.
 
@@ -114,8 +114,8 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
   - `DELETE http://localhost:3005/api/dev/logs`: Resets/clears the in-memory buffer before verifying a fix.
 - **Autonomous Error Tailing**: Agents are encouraged to query this endpoint to inspect runtime exceptions, verify fixes in real-time, and diagnose server/client errors without asking the user for terminal logs.
 - **Ecosystem Self-Hosting (Dogfooding)**: From henceforth, Kylrix itself is the platform and workspace environment used to organize, plan, track, and build this ecosystem. Agents must operate within a dedicated agentic workspace (`isAgentic: true`) to record task goals, ideas, and conversation sessions.
-- **Agent Knowledge & Workspace Persistence**: As the agent works, occasionally save lessons, architectural decisions, and ideas to the Kylrix workspace via the CLI (`kylrix ideas create`, `kylrix goals create`, `kylrix env push`). Ensure all persisted items are properly tagged (standard tag: `'code'`). Workspace access credentials reside in the system data directory at `~/.kylrix/credentials/workspace.key` (or configured in `~/.kylrix/`). First run `kylrix workspaces list` and reuse the maintainer's existing Kylrix workspace — never create duplicates. If the CLI is not installed or no maintainer is logged in, politely ask them to install/log in; this keeps contributor progress and decision rationale traceable.
-- **Kylrix CLI Mandate (STRICT)**: Agents are special dogfooding users of the product. All agent task planning, object CRUD, notes, goals, environment variables, and communication MUST go through the **Kylrix CLI (`kylrix ...`)** instead of running curl against the REST API. Utilizing the CLI exercises authentic user paths, leverages local SQLite caching, and eliminates brittle HTTP scripting.
+- **Agent Knowledge & Workspace Persistence**: As the agent works, occasionally save lessons, architectural decisions, and ideas to the Kylrix workspace via MCP (`create_idea`, `create_goal`, `create_vault_item`). Ensure all persisted items are properly tagged (standard tag: `'code'`). First call MCP `list_workspaces` and reuse the maintainer's existing Kylrix workspace — never create duplicates. If MCP is not configured or authenticated, politely ask the user to connect the Kylrix MCP server (`https://www.kylrix.space/mcp`); this keeps contributor progress and decision rationale traceable.
+- **Kylrix MCP Mandate (STRICT)**: Agents are special dogfooding users of the product. All agent task planning, object CRUD, notes, goals, vault items, session continuity, and communication MUST go through the **Kylrix MCP tools directly (`mcp__kylrix__*`)** instead of running curl against the REST API or manually invoking CLI commands. MCP direct access exercises the authentic server paths while eliminating brittle HTTP scripting. Use `mcp_list` / `mcp_get` / `mcp_call` when the harness defers MCP tool schemas.
 - **Account Sovereignty & User ID Invariant (STRICT)**: All objects created by agents, CLI, or MCP belong to the human user's account (`userId`). Agents are purely behavioral abstractions operating inside workspaces, NOT separate Appwrite user accounts. The API/MCP layer strictly inspects, overrides, and stamps the human user's `userId` on every entity row. Any client-supplied `userId` is strictly overwritten with the authenticated human account `userId` to mathematically prevent orphaned/ghost items.
 - **Workspace Stamping & Join Linking Invariant (STRICT)**: When an entity (note, goal, form, event, credential, totp, agent_session) is created within a workspace or by a workspace-jailed actor, the API/MCP layer MUST:
   1. Stamp `isWorkspace: true` and `projectId: <workspaceId>` directly on the entity row.
@@ -152,20 +152,19 @@ Agents use it to capture plans, track work, talk to the human, and read/write sh
 Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.
 
 ### Connect
-- MCP — already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.
-- Direct endpoint (Streamable HTTP): https://www.kylrix.space/api/v1/mcp
-- CLI (local-first cache): `kylrix <domain> <command>`
-- REST fallback (only if a capability is missing): https://www.kylrix.space/api/v1
-- Official base URI: CLI and integrations target `https://www.kylrix.space`; never hardcode local hosts such as `localhost:3005`.
-- Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
-- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`
+- MCP — primary interface. Use the Kylrix MCP tools directly (`mcp__kylrix__*`; discover/invoke deferred tools with `mcp_list`, `mcp_get`, `mcp_call`). Authenticate via OAuth or a PAT bearer token in the harness; no token lives in committed config files.
+- Direct endpoint (Streamable HTTP): https://www.kylrix.space/mcp (also https://www.kylrix.space/api/v1/mcp)
+- Do not manually shell out to the Kylrix CLI for workspace reads or writes; CLI remains only a human-facing product interface.
+- Official base URI: MCP and integrations target `https://www.kylrix.space`; never hardcode local hosts such as `localhost:3005`.
+- Authenticate or rotate credentials: https://www.kylrix.space/settings?tab=developers
+- Health check: MCP `whoami` and `list_workspaces`
 
 ### Getting started out of the box
-1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.
-2. Restart the IDE/agent so it reloads the MCP server.
-3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.
-4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> …`; only then REST.
-5. Writes are local-first. Run `kylrix sync` before finishing work done offline.
+1. Configure the Kylrix MCP server directly in the harness at `https://www.kylrix.space/mcp` (Streamable HTTP; OAuth or PAT bearer).
+2. Restart/reload the IDE or agent so it loads the MCP tool surface.
+3. Call MCP `list_workspaces`, then use the right workspace id (for this repository, `kylrix`) with workspace-scoped tools.
+4. Use MCP tools directly for all reads/writes. Never manually invoke the CLI for object operations, and never run curl against the REST API.
+5. Verify changes with MCP reads when needed; MCP writes apply directly on the server.
 
 ### Domains and tools
 - ideas / notes: `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea`
@@ -174,19 +173,20 @@ Everything you create belongs to the signed-in human account; inside a workspace
 - forms: `list_forms`; responses and live preview
 - flows: `list_flows`; run and manage automations
 - chats / inbox: `list_chats`, `send_chat_message`; the `general` channel is implicit
-- workspaces: `list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins
+- workspaces: `list_workspaces`; pass `workspaceId` to workspace-scoped tools; collaborators and joins
 - tags & trash: `list_tags`, `list_trash`
 - vault: vault item metadata and CRUD; secrets stay encrypted
 - platform: agents, scheduler, export/import, search, self-hosting
 
 ### Where to learn more
 - Docs hub: https://www.kylrix.space/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.
-- Product and architecture context (vision, invariants, guardrails, design system, security, sync, workspaces, TanStack port, domain playbooks) lives in the Kylrix workspace `kylrix` as ideas in category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`. Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea directly with `kylrix ideas update <id>` / MCP `update_idea`. Do not add product-context skills back to the repo.
+- Product and architecture context (vision, invariants, guardrails, design system, security, sync, workspaces, TanStack port, domain playbooks) lives in the Kylrix workspace `kylrix` as ideas in category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`. Find them with MCP `list_workspaces` then `list_ideas({ workspaceId })`; update the matching idea directly with MCP `update_idea`. Do not add product-context skills back to the repo.
 - Installable product-usage skills (inside the repo's `.agents/skills/`, catalog `.agents/skills/SKILLS.md`): `kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`.
 - From another repository, the installed `kylrix-mcp` skill is enough for API usage.
 
 ### Rules
-- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.
+- Use MCP directly (`mcp__kylrix__*`). Never invent endpoints, IDs, or field names; list before you act.
+- Never manually invoke the Kylrix CLI for workspace reads/writes; if MCP lacks a needed capability or is unauthenticated, tell the user instead of falling back to curl or CLI.
 - Ask before destructive deletes, bulk updates, or making something public.
-- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.
+- MCP config files hold no secrets; keep local/private MCP configs out of version control.
 <!-- kylrix:end -->
