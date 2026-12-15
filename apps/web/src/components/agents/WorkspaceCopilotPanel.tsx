@@ -125,6 +125,8 @@ export function WorkspaceCopilotPanel({
   useSidebarPanel(open, {
     key: 'agent',
     width: 520,
+    presentation: 'bottom',
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <WorkspaceCopilotPanelContent

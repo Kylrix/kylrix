@@ -433,7 +433,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         ? createPortal(
             <>
               <div
-                className="fixed inset-0 z-[10090] cursor-default bg-[var(--ob-scrim-soft)] transition-opacity duration-200 ease-in-out"
+                className="fixed inset-0 z-[10090] cursor-default bg-black/60 backdrop-blur-[2px] transition-opacity duration-200 ease-in-out"
                 onClick={closeMenu}
                 onContextMenu={(event) => {
                   event.preventDefault()
@@ -442,11 +442,13 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
               />
               <div
                 data-kylrix-context-menu="true"
-                className="animate-slide-up fixed bottom-0 left-0 right-0 z-[10100] mx-auto flex max-h-[60dvh] max-w-lg flex-col gap-2 overflow-y-auto rounded-t-[24px] border-t border-white/10 bg-[#161412] p-3.5 text-white shadow-[0_-24px_48px_rgba(0,0,0,0.8)]"
+                className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] flex max-h-[60dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] bg-[#161412] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_-24px_60px_rgba(0,0,0,0.85)]"
                 onClick={(event) => event.stopPropagation()}
                 onContextMenu={(event) => event.preventDefault()}
               >
-                <div className="mx-auto mb-0.5 h-1 w-9 shrink-0 rounded-full bg-[#34322F]" />
+                <div className="flex shrink-0 justify-center px-4 pb-0.5 pt-3">
+                  <div className="h-1 w-10 rounded-full bg-white/20" />
+                </div>
                 <ContextMenuPanel
                   key={state.id}
                   onCloseAction={closeMenu}

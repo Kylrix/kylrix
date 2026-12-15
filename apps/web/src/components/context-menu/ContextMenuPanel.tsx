@@ -53,7 +53,7 @@ export function ContextMenuPanel({
   return (
     <div
       data-kylrix-context-menu="true"
-      className="flex h-full min-h-0 w-full flex-col gap-2.5 overflow-y-auto bg-[#161412] p-3.5 text-white sm:p-4"
+      className="flex min-h-0 w-full flex-1 flex-col gap-2.5 overflow-y-auto bg-[#161412] p-3.5 text-white sm:p-4"
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
