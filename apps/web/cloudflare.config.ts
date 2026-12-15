@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { defineConfig } from "cf/config";
 
 /**
  * Secret-like files were detected but not read or migrated: .env.local, dist/server/.dev.vars. Only `secrets.required` entries are migrated.
@@ -12,19 +12,7 @@ export default defineConfig({
 		compatibilityFlags: [
 			"nodejs_compat",
 		],
-		entrypoint: "./src/server.ts",
+		entrypoint: "@tanstack/react-start/server-entry",
 		domains: ["kylrix.tech", "kylrix.space", "www.kylrix.space"],
-		assets: {
-			runWorkerFirst: [
-				"/favicon.ico",
-				"/apple-touch-icon.png",
-				"/logo.svg",
-				"/brand/*",
-				"/assets/*",
-			],
-		},
-		env: {
-			ASSETS: bindings.assets(),
-		},
 	},
 });

@@ -72,6 +72,13 @@ jobs:
             fs.writeFileSync(file, JSON.stringify(secrets));
           ' "$RUNNER_TEMP/worker-secrets.json"
 
+      - name: Sync kylrix.space redirect rule
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          REDIRECT_ZONE: kylrix.space
+          REDIRECT_TARGET: ${{ vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
+        run: pnpm --filter @kylrix/web run sync-redirects
+
       - name: Deploy to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
