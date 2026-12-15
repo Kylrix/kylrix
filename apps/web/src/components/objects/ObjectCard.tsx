@@ -48,8 +48,8 @@ export function ObjectCard({
     ? `flex flex-col gap-3 p-5 ${uniform ? 'h-full min-h-0 flex-1' : ''}`
     : `flex flex-col gap-2 py-3.5 pl-4 pr-3.5 ${uniform ? 'h-full min-h-0 flex-1' : ''}`
   const titleBase = isIdea
-    ? 'line-clamp-2 font-black text-white text-[0.95rem] sm:text-[1rem] leading-[1.25]'
-    : 'line-clamp-2 text-[0.9375rem] font-semibold tracking-[-0.01em] text-white'
+    ? 'line-clamp-2 font-display font-black text-white text-[0.95rem] sm:text-[1rem] leading-[1.25]'
+    : 'line-clamp-2 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white'
   const subtitleBase = isIdea
     ? `break-words text-[0.8125rem] font-medium leading-relaxed text-white sm:text-sm ${
         uniform ? 'line-clamp-2' : 'line-clamp-3'

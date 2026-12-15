@@ -126,7 +126,7 @@ function WorkspacesPanelContent({
               P
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold text-white">Personal</span>
+              <span className="font-display block truncate text-sm font-bold text-white">Personal</span>
               <span className="block truncate text-[11px] font-semibold text-white/45">
                 Default agent workspace
               </span>
@@ -183,7 +183,7 @@ function WorkspacesPanelContent({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-white">
+                  <span className="font-display block truncate text-sm font-bold text-white">
                     {workspace.name}
                   </span>
                   <span className="block truncate text-[11px] font-semibold text-white/45">

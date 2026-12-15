@@ -364,12 +364,12 @@ function IdeaCard({
   const titleNode = locked ? (
     <>
       <Lock size={14} className="shrink-0 text-[#10B981]" />
-      <span className="text-[0.88rem] font-bold tracking-tight text-[#10B981]">Locked Idea</span>
+      <span className="font-display text-[0.88rem] font-bold tracking-tight text-[#10B981]">Locked Idea</span>
     </>
   ) : encrypted ? (
     <>
       <Shield size={14} className="shrink-0 text-[#818CF8]" />
-      <span className="text-[0.88rem] font-bold tracking-tight text-[#818CF8]">Encrypted Idea</span>
+      <span className="font-display text-[0.88rem] font-bold tracking-tight text-[#818CF8]">Encrypted Idea</span>
     </>
   ) : (
     idea.title || 'Untitled'

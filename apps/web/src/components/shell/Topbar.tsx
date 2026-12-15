@@ -70,7 +70,7 @@ export function Topbar({
   const logoInner = (
     <>
       <LogoMark size={32} />
-      <span className="hidden text-[21px] font-black leading-none tracking-[-0.04em] text-white sm:block">
+      <span className="font-display hidden text-[21px] font-black leading-none tracking-[-0.04em] text-white sm:block">
         {logoLabel}
       </span>
     </>

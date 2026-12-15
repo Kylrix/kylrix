@@ -199,7 +199,7 @@ function AgentComposerContent({
                   <Bot size={15} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-black text-white">
+                  <p className="font-display truncate text-sm font-black text-white">
                     {row.title || 'Untitled session'}
                   </p>
                   <p className="truncate font-mono text-[10px] text-white/35">

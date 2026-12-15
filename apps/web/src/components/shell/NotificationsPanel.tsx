@@ -339,7 +339,7 @@ function NotificationsPanelContent({
                 <span className="flex min-w-0 flex-1 flex-col gap-[3px] pr-2">
                   <span className="flex items-center justify-between gap-2">
                     <span
-                      className={`min-w-0 flex-1 truncate text-[0.88rem] leading-[1.25] text-white ${
+                      className={`font-display min-w-0 flex-1 truncate text-[0.88rem] leading-[1.25] text-white ${
                         row.isRead ? 'font-bold' : 'font-black'
                       }`}
                     >
@@ -385,7 +385,7 @@ function NotificationsPanelContent({
             <div className="mb-3 grid h-12 w-12 place-items-center rounded-[16px] bg-white/[0.06] text-white">
               <Bell size={22} strokeWidth={2} />
             </div>
-            <p className="m-0 mb-1 text-[0.92rem] font-extrabold text-white">No Notifications</p>
+            <p className="font-display m-0 mb-1 text-[0.92rem] font-extrabold text-white">No Notifications</p>
             <p className="m-0 max-w-[240px] text-[0.78rem] leading-[1.35] text-white/65">
               All caught up across ecosystem activity.
             </p>

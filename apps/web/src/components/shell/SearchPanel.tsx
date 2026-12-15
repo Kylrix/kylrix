@@ -447,7 +447,7 @@ function SearchPanelContent({
                 >
                   <Keyboard size={18} className="shrink-0 text-white" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-[0.86rem] font-extrabold leading-tight text-white">
+                    <span className="font-display text-[0.86rem] font-extrabold leading-tight text-white">
                       View all shortcuts
                     </span>
                     <span className="text-[0.72rem] font-medium leading-[1.3] text-white/65">
@@ -495,7 +495,7 @@ function SearchPanelContent({
                 >
                   <GitFork size={18} strokeWidth={2} className="shrink-0 text-[#6366F1]" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-[0.86rem] font-extrabold leading-tight text-white">
+                    <span className="font-display text-[0.86rem] font-extrabold leading-tight text-white">
                       Workflows
                     </span>
                     <span className="text-[0.72rem] font-medium leading-[1.3] text-white/65">
@@ -563,7 +563,7 @@ function SearchPanelContent({
                                   <Icon size={17} strokeWidth={2} style={{ color: meta.accent }} />
                                 </span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                  <span className="truncate text-[0.84rem] font-extrabold leading-tight text-white">
+                                  <span className="font-display truncate text-[0.84rem] font-extrabold leading-tight text-white">
                                     {hit.title}
                                   </span>
                                   <span className="truncate text-[0.72rem] font-medium leading-tight text-white/50">
@@ -590,7 +590,7 @@ function SearchPanelContent({
                     <Search size={17} className="text-white/50" />
                   </span>
                   <div className="min-w-0">
-                    <p className="m-0 text-[0.84rem] font-extrabold leading-tight text-white">
+                    <p className="font-display m-0 text-[0.84rem] font-extrabold leading-tight text-white">
                       No matches yet
                     </p>
                     <p className="m-0 mt-0.5 text-[0.72rem] font-medium leading-[1.3] text-white/45">
@@ -621,7 +621,7 @@ function SearchPanelContent({
                           <Icon size={17} strokeWidth={2} style={{ color: target.color }} />
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-[0.86rem] font-extrabold leading-tight text-white">
+                          <span className="font-display truncate text-[0.86rem] font-extrabold leading-tight text-white">
                             {target.title}
                           </span>
                           <span className="truncate text-[0.72rem] font-medium leading-[1.3] text-white/50">

@@ -300,7 +300,7 @@ function FlowsPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <p className="min-w-0 truncate text-sm font-bold text-white">
+                        <p className="font-display min-w-0 truncate text-sm font-bold text-white">
                           {flow.name || 'Untitled flow'}
                         </p>
                         <SyncStatusDot kind="flow" id={flow.id} />
@@ -387,7 +387,7 @@ function FlowsPage() {
                         <Zap size={15} />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-white">
+                        <p className="font-display truncate text-sm font-bold text-white">
                           {flow.name || 'Untitled flow'}
                         </p>
                         <span className="block truncate text-[11px] text-white/50">

@@ -125,7 +125,7 @@ function EcosystemPanelContent({
     >
       <div className="min-w-0 flex-1 overflow-hidden pr-1">
         <p
-          className="truncate text-[0.85rem] font-extrabold"
+          className="font-display truncate text-[0.85rem] font-extrabold"
           style={{ color: isActive ? accent : '#FFFFFF' }}
         >
           {title}

@@ -786,7 +786,7 @@ function WorkspaceCopilotPanelContent({
           ) : (
             <div className="flex min-w-0 items-center gap-1.5">
               {pinned && <Pin size={11} className="shrink-0 text-[#F472B6]" />}
-              <span className="truncate text-[13px] font-bold text-white">
+              <span className="font-display truncate text-[13px] font-bold text-white">
                 {session.title || 'Untitled session'}
               </span>
               {meta && (
@@ -993,7 +993,7 @@ function WorkspaceCopilotPanelContent({
               <MessageSquare size={18} className="text-[#818CF8]" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-bold text-white">No sessions here yet</p>
+              <p className="font-display text-sm font-bold text-white">No sessions here yet</p>
               <p className="mx-auto max-w-[280px] text-[11px] leading-relaxed text-white/45">
                 {effectiveScope === 'workspace'
                   ? 'Start a session for this workspace. Anything you write is available to your external agents too.'
@@ -1052,7 +1052,7 @@ function WorkspaceCopilotPanelContent({
             <Sparkles size={20} className="text-[#818CF8]" />
           </div>
           <div className="max-w-[300px] space-y-1.5 text-center">
-            <p className="text-sm font-bold text-white">This session is empty</p>
+            <p className="font-display text-sm font-bold text-white">This session is empty</p>
             <p className="text-[11px] leading-relaxed text-white/45">
               Write what you want here — from your phone, desktop, or through Claude Code and Codex.
               They read this thread and can reply right inside it.

@@ -331,7 +331,7 @@ function GoalsPage() {
                   title={goal.title || 'Untitled goal'}
                   titleClassName={
                     goal.status === 'done'
-                      ? 'line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-semibold tracking-[-0.01em] text-white/50 line-through'
+                      ? 'line-clamp-2 min-w-0 flex-1 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white/50 line-through'
                       : undefined
                   }
                   syncKind="goal"
