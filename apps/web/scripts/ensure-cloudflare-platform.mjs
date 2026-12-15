@@ -115,7 +115,7 @@ function rateLimitRule({ tier, ref, description, expression, requests, period, m
     action: 'block',
     enabled: true,
     ratelimit: {
-      characteristics: ['ip.src'],
+      characteristics: ['cf.colo.id', 'ip.src'],
       period,
       requests_per_period: requests,
       mitigation_timeout: mitigation,
