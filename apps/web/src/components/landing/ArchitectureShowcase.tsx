@@ -177,7 +177,7 @@ export function ArchitectureShowcase() {
                 Share links keep keys in the URL fragment (never sent to server):
               </span>
               <code className="break-all font-mono text-white sm:truncate">
-                kylrix.space/s/9a4f#{cipherPreview.fragmentKey}
+                kylrix.tech/s/9a4f#{cipherPreview.fragmentKey}
               </code>
             </div>
           </div>
@@ -297,7 +297,7 @@ export function ArchitectureShowcase() {
                   03. Full Data Sovereignty
                 </p>
                 <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-2xl">
-                  Run on kylrix.space or boot one container on your own metal.
+                  Run on kylrix.tech or boot one container on your own metal.
                 </h3>
                 <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
                   No sprawling microservice fleet—no Redis, MariaDB, or vendor lock-in. Deploy one

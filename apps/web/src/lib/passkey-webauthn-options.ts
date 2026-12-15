@@ -151,6 +151,9 @@ export function resolvePasskeyRpId(hostname: string): string {
   const normalized = hostname.trim().toLowerCase().replace(/\.$/, '')
   if (!normalized) return 'localhost'
   if (normalized === 'localhost' || normalized === '127.0.0.1') return normalized
+  if (normalized === 'kylrix.tech' || normalized.endsWith('.kylrix.tech')) {
+    return 'kylrix.tech'
+  }
   if (normalized === 'kylrix.space' || normalized.endsWith('.kylrix.space')) {
     return 'kylrix.space'
   }
@@ -171,6 +174,9 @@ export function passkeyMatchesHostname(
   const host = hostname.trim().toLowerCase().replace(/\.$/, '')
   if (!host) return false
   if (isLocalPasskeyHostname(host)) return rp === 'localhost' || rp === '127.0.0.1'
+  if (rp === 'kylrix.tech' && (host === 'kylrix.tech' || host.endsWith('.kylrix.tech'))) {
+    return true
+  }
   if (rp === 'kylrix.space' && (host === 'kylrix.space' || host.endsWith('.kylrix.space'))) {
     return true
   }

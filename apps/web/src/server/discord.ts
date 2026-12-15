@@ -512,7 +512,7 @@ export async function unlinkDiscordUserAccount(callerId: string): Promise<void> 
 // ── Helpers ──
 
 function appOrigin(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? 'https://kylrix.space'
+  return process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? 'https://kylrix.tech'
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -2915,7 +2915,7 @@ export async function handleDiscordPost(request: Request): Promise<Response> {
               { name: 'Workspace', value: payload.workspaceTitle || 'Default Workspace', inline: true },
               { name: 'Timestamp', value: new Date().toISOString(), inline: true },
             ],
-            footer: { text: `${BRAND} Autonomous Agent System • kylrix.space` },
+            footer: { text: `${BRAND} Autonomous Agent System • kylrix.tech` },
           },
         ]
       }

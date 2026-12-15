@@ -39,7 +39,7 @@ const SECTIONS: LegalSection[] = [
           {' This applies equally to:'}
         </p>
         <ul className="flex list-disc flex-col gap-1.5 pl-5">
-          <li>{'Our hosted cloud platform at kylrix.space and related domains'}</li>
+          <li>{'Our hosted cloud platform at kylrix.tech and related domains'}</li>
           <li>
             {'Any self-hosted, forked, modified, or repackaged copy of the software you run on your own hardware or cloud account'}
           </li>

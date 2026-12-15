@@ -13,6 +13,6 @@ export default defineConfig({
 			"nodejs_compat",
 		],
 		entrypoint: "@tanstack/react-start/server-entry",
-		domains: ["kylrix.space", "www.kylrix.space"],
+		domains: ["kylrix.tech", "kylrix.space", "www.kylrix.space"],
 	},
 });

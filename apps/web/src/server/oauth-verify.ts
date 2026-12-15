@@ -56,7 +56,7 @@ export async function verifyOAuthAccessToken(token: string): Promise<VerifiedOAu
       process.env.NODE_ENV === 'production'
         ? process.env.BETTER_AUTH_URL ||
           process.env.NEXT_PUBLIC_APP_URL ||
-          'https://www.kylrix.space'
+          'https://kylrix.tech'
         : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
     const issuers = Array.from(
       new Set([configuredIssuer, configuredIssuer.replace(/\/+$/, '')].filter(Boolean)),

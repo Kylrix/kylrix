@@ -522,7 +522,7 @@ async function latestDigest(scope: FlowRunScope): Promise<Record<string, unknown
   ])
   const idea = ideaRows.find((row) => !row.isTrashed) ?? null
   const goal = goalRows.find((row) => !row.isTrashed) ?? null
-  const base = (process.env.PUBLIC_APP_URL || 'https://www.kylrix.space').replace(/\/+$/, '')
+  const base = (process.env.PUBLIC_APP_URL || 'https://kylrix.tech').replace(/\/+$/, '')
   const lines = [
     idea?.title ? `Latest idea: ${idea.title}` : 'No ideas saved yet.',
     goal?.title ? `Latest goal: ${goal.title}${goal.status ? ` (${goal.status})` : ''}` : 'No goals saved yet.',

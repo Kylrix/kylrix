@@ -720,7 +720,7 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
           buildAdminEmailHtml({
             recipientName: recipient.name || recipient.email.split('@')[0],
             body,
-            ctaUrl: data.ctaUrl || 'https://www.kylrix.space',
+            ctaUrl: data.ctaUrl || 'https://kylrix.tech',
           })
         const result = await sendMailerooEmail({ to: recipient.email, subject, html })
         results.push({

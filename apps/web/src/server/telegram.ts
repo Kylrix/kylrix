@@ -371,7 +371,7 @@ async function renderWorkspacesMenu(userId: string, chatId?: string | number) {
       },
     ])
     inlineKeyboard.push([
-      { text: '🌐 Web App', url: 'https://kylrix.space/app' },
+      { text: '🌐 Web App', url: 'https://kylrix.tech/app' },
       { text: '🔄 Refresh', callback_data: 'menu_workspaces' },
     ])
     inlineKeyboard.push([{ text: '🏠 Main Menu', callback_data: 'menu_main' }])
@@ -403,7 +403,7 @@ async function renderSettingsMenu(userId: string, chatId: string | number) {
       text,
       replyMarkup: {
         inline_keyboard: [
-          [{ text: '🌐 Open Web Dashboard', url: 'https://kylrix.space/app' }],
+          [{ text: '🌐 Open Web Dashboard', url: 'https://kylrix.tech/app' }],
           [{ text: '🏠 Main Menu', callback_data: 'menu_main' }],
         ],
       } as ReplyMarkup,

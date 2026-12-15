@@ -1,6 +1,6 @@
 name: Deploy TanStack app to Cloudflare
 
-# Deploys this branch's app to https://www.kylrix.space and https://kylrix.space.
+# Deploys this branch's app to https://kylrix.tech (and keeps kylrix.space redirecting to it).
 # Gated on the repository (or environment) variable SUCCESSFUL_BUILD == 'true'.
 # Only set SUCCESSFUL_BUILD=true after the user explicitly asks for verification
 # and both `pnpm lint` and `pnpm build` pass with zero errors.
@@ -49,7 +49,7 @@ jobs:
       - name: Prepare worker secrets file
         env:
           WORKER_SECRETS_JSON: ${{ secrets.CLOUDFLARE_WORKER_SECRETS }}
-          APP_ORIGIN: ${{ vars.KYLRIX_APP_URL || 'https://www.kylrix.space' }}
+          APP_ORIGIN: ${{ vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
         run: |
           set -euo pipefail
           if [ -z "${WORKER_SECRETS_JSON:-}" ]; then
@@ -65,7 +65,7 @@ jobs:
             if (!secrets || typeof secrets !== "object" || Array.isArray(secrets)) {
               throw new Error("CLOUDFLARE_WORKER_SECRETS must be a JSON object");
             }
-            const origin = (process.env.APP_ORIGIN || "https://www.kylrix.space").replace(/\/+$/, "");
+            const origin = (process.env.APP_ORIGIN || "https://kylrix.tech").replace(/\/+$/, "");
             for (const key of ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URI", "NEXT_PUBLIC_ORIGIN"]) {
               secrets[key] = origin;
             }

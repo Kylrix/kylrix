@@ -28,7 +28,7 @@ const isProduction = !isBrowser && process.env.NODE_ENV === 'production'
 export const authBaseURL = isBrowser
   ? ''
   : isProduction
-    ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://www.kylrix.space'
+    ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.tech'
     : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
 
 const baseURL = authBaseURL
@@ -137,6 +137,7 @@ function createAuth() {
   const trustedOrigins = Array.from(
     new Set([
       baseURL,
+      'https://kylrix.tech',
       'https://kylrix.space',
       'https://www.kylrix.space',
       'http://localhost:3005',
@@ -148,6 +149,7 @@ function createAuth() {
     new Set(
       [
         baseURL,
+        'https://kylrix.tech',
         'https://kylrix.space',
         'https://www.kylrix.space',
         ...(!isProduction ? ['http://localhost:3005', 'http://127.0.0.1:3005'] : []),
@@ -183,9 +185,11 @@ function createAuth() {
           }
         })
         .filter(Boolean),
-      ...(passkeyRpID === 'kylrix.space'
-        ? ['https://kylrix.space', 'https://www.kylrix.space']
-        : []),
+      ...(passkeyRpID === 'kylrix.tech'
+        ? ['https://kylrix.tech']
+        : passkeyRpID === 'kylrix.space'
+          ? ['https://kylrix.space', 'https://www.kylrix.space']
+          : []),
     ]),
   )
   return betterAuth({

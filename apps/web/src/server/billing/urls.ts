@@ -1,4 +1,4 @@
-const CANONICAL_ORIGIN = 'https://kylrix.space'
+const CANONICAL_ORIGIN = 'https://kylrix.tech'
 
 function trimSlash(value: string): string {
   return value.trim().replace(/\/+$/, '')
