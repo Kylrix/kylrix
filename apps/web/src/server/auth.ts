@@ -131,6 +131,8 @@ function createAuth() {
   const trustedOrigins = Array.from(
     new Set([
       baseURL,
+      'https://kylrix.space',
+      'https://www.kylrix.space',
       'http://localhost:3005',
       'http://127.0.0.1:3005',
       process.env.NEXT_PUBLIC_APP_URI || '',
