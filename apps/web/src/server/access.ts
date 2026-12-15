@@ -159,7 +159,7 @@ export async function loadCollabResource(
             .limit(1)
         ).at(0)
         return row
-          ? { type, ownerId: row.ownerId ?? row.creatorId ?? '', title: row.title ?? '' }
+          ? { type, ownerId: row.ownerId ?? row.creatorId, title: row.title }
           : null
       }
       case 'flow': {
@@ -178,7 +178,7 @@ export async function loadCollabResource(
           ? {
               type,
               ownerId: row.ownerId ?? '',
-              title: row.title ?? '',
+              title: row.title,
               canonicalId: row.workflowId,
             }
           : null
@@ -615,10 +615,10 @@ export async function assertBoundMcpTool(
   if (!isGrantActive(grant)) {
     throw new AccessError(403, 'This collaborator token no longer has an active object grant')
   }
-  const target = MCP_TOOL_TARGETS[toolName]
-  if (!target) {
+  if (!Object.hasOwn(MCP_TOOL_TARGETS, toolName)) {
     throw new AccessError(403, 'This collaborator token can only access its assigned object')
   }
+  const target = MCP_TOOL_TARGETS[toolName]
   const resourceId = String(args[target.idArg] ?? '').trim()
   if (canonicalCollaboratorType(grant!.resourceType) !== target.resourceType) {
     throw new AccessError(403, 'This collaborator token can only access its assigned object')

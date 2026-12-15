@@ -55,8 +55,8 @@ import {
   updateFlowForUser,
 } from './flows'
 import { parseFields } from './forms'
+import type { AccessDecision } from './access'
 import {
-  type AccessDecision,
   canonicalCollaboratorType,
   collaboratorAccess,
   isBoundCollaboratorToken,

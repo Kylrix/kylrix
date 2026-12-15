@@ -270,8 +270,8 @@ function createAuth() {
           const bytes = crypto.getRandomValues(new Uint8Array(24))
           let binary = ''
           for (const byte of bytes) binary += String.fromCharCode(byte)
-          const secret = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-          return `${prefix || 'kyl_pat_'}${secret}`
+          const encoded = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+          return `${prefix || 'kyl_pat_'}${encoded}`
         },
       }),
       ...(process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET

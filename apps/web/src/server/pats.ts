@@ -561,7 +561,7 @@ export async function mintScopedTokenForUser(
 
   let created: PluginKeyResult
   try {
-    created = (await auth.api.createApiKey({
+    created = await auth.api.createApiKey({
       body: {
         name,
         prefix,
@@ -571,11 +571,11 @@ export async function mintScopedTokenForUser(
         rateLimitEnabled: true,
         ...(expiresIn ? { expiresIn } : {}),
       },
-    })) as PluginKeyResult
+    })
   } catch (error) {
     throw pluginError(error, 'Could not create token')
   }
-  if (!created || typeof created.id !== 'string' || typeof created.key !== 'string') {
+  if (typeof created.id !== 'string' || typeof created.key !== 'string') {
     throw tokenError('Could not create token', 500)
   }
 
