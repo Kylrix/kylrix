@@ -2,6 +2,12 @@ import serverEntry from '@tanstack/react-start/server-entry'
 import { runDueScheduledJobs } from './server/scheduler'
 
 type RateLimitResult = { success: boolean }
+type RateLimitDiagnostic = {
+  binding: LimiterName
+  present: boolean
+  success?: unknown
+  error?: string
+}
 type RateLimiter = {
   limit: (options: { key: string }) => Promise<RateLimitResult>
 }
@@ -165,21 +171,28 @@ async function enforceRateLimits(
   env: WorkerEnv,
   method: string,
   path: string,
+  diagnostics?: RateLimitDiagnostic[],
 ): Promise<Response | null> {
   const checks = rateLimitChecks(method, path, clientIp(request))
   for (const check of checks) {
     const limiter = env[check.binding]
-    if (!limiter) continue
+    if (!limiter) {
+      diagnostics?.push({ binding: check.binding, present: false })
+      continue
+    }
     try {
       const result = await limiter.limit({ key: check.key })
+      diagnostics?.push({ binding: check.binding, present: true, success: result.success })
       if (!result.success) {
         logEvent('warn', 'rate_limit.blocked', { binding: check.binding, path, method })
         return rateLimitResponse()
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      diagnostics?.push({ binding: check.binding, present: true, error: message })
       logEvent('error', 'rate_limit.error', {
         binding: check.binding,
-        message: error instanceof Error ? error.message : String(error),
+        message,
       })
     }
   }
@@ -224,9 +237,11 @@ async function handleFetch(
   const method = request.method
   const path = url.pathname
   const started = Date.now()
+  const debug = request.headers.get('x-kylrix-debug') === '1'
+  const diagnostics: RateLimitDiagnostic[] | undefined = debug ? [] : undefined
 
   try {
-    const limited = await enforceRateLimits(request, env, method, path)
+    const limited = await enforceRateLimits(request, env, method, path, diagnostics)
     if (limited) return limited
 
     const cache = defaultCache()
@@ -236,7 +251,20 @@ async function handleFetch(
       if (cached) return cached
     }
 
-    const response = await serverEntry.fetch(request)
+    let response = await serverEntry.fetch(request)
+    if (debug) {
+      const headers = new Headers(response.headers)
+      headers.set('x-kylrix-edge', 'active')
+      headers.set(
+        'x-kylrix-debug',
+        JSON.stringify({ ip: clientIp(request), diagnostics }),
+      )
+      response = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      })
+    }
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()
