@@ -18,9 +18,18 @@
 Kylrix is officially dogfed in this workspace. That changes the job: you are not only a user of Kylrix, you are its maintainer while using it.
 
 1. **Use it for real work.** Persist plans, goals, decisions, and discoveries through the CLI/MCP (`kylrix ...`) as described in the sections below — not in scratch markdown.
-2. **Fix what breaks, without asking.** When a product path you are actively using misbehaves (wrong shape, missing field, broken filtering, silent empty list), fix the root cause in this repo as part of the same task, and document the quirk in the matching `.agents/skills/<topic>/SKILL.md`. This licence applies only to Kylrix itself.
+2. **Fix what breaks, without asking.** When a product path you are actively using misbehaves (wrong shape, missing field, broken filtering, silent empty list), fix the root cause in this repo as part of the same task, and document the quirk in the matching Kylrix workspace idea (category `product-context`). This licence applies only to Kylrix itself.
 3. **One workspace per codebase.** A workspace is a project. Keep one Kylrix workspace for a given repository and open multiple agent sessions inside it rather than minting one workspace per session or multiple workspaces per repo. Exceptions are fine when a genuinely separate project shares the repo tree.
 4. **This section is not portable.** Do not copy this "dogfood Kylrix" instruction block into unrelated projects that merely consume Kylrix; several rules here are specific to this organization and repo.
+
+## 🗂️ Product & Agent Context Lives in the Kylrix Workspace (STRICT)
+
+Repo-specific product context must not be stored as repo skill files. Former `.agents/skills/<topic>/SKILL.md` context (architecture, invariants, design system, security, sync, workspaces, TanStack port, and domain playbooks) was migrated into the Kylrix workspace **`kylrix`** as ideas in category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus the original skill name and domain tags.
+
+1. **Retrieve from Kylrix:** run `kylrix ws current` (or `kylrix ws switch kylrix`), then `kylrix ideas list --all`; context idea titles start with `Kylrix context:`. Filter/search by tag or title and read with `kylrix ideas get <id>` — or use MCP `list_ideas` / `get_idea`.
+2. **Update in Kylrix:** when you learn a quirk, change an invariant, or refine guidance, update the matching workspace idea directly with `kylrix ideas update <id>` (or MCP `update_idea`). If no existing idea fits, create one with `kylrix ideas create ... --category product-context --tags code,product-context,agent-skill,kylrix-context,<domain>` and sync.
+3. **Keep the repo lean:** do not recreate product-context skill directories under `.agents/skills/`. That directory holds only the handful of installable product-usage skills agents need to use Kylrix (`api`, `cli`, `kylrix-mcp`, `oauth2`, `selfhost`), catalogued in `.agents/skills/SKILLS.md`.
+4. **Official base URI:** CLI and integrations target the official Kylrix web URI (`https://www.kylrix.space`); never hardcode local hosts such as `localhost:3005` as the base URI.
 
 ## 🔁 Cross-Harness Session Continuity
 
@@ -32,17 +41,19 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
 4. **Ideas, goals, events, notes keep their own sync.** Do not route agent continuity through them, and do not store session continuity in them.
 
 ## Execution Lifecycle
-*   **Phase 1 (Bootstrap):** On initialization, read `TOKENS.md` once to configure your output parser and tool-selection priority weights. For domain work, read `.agents/skills/SKILLS.md` first (catalog of every skill), then open only the matching skill — do not scan skills one-by-one. For **architecture, vendor choice, or long-term stack** decisions, read `.agents/skills/kylrix/SKILL.md` before proposing dependencies.
+*   **Phase 1 (Bootstrap):** On initialization, read `TOKENS.md` once to configure your output parser and tool-selection priority weights. For product-usage or integration work, read `.agents/skills/SKILLS.md` first (catalog of the handful of installable product-usage skills), then open only the matching skill. For domain and product context, retrieve the relevant tagged ideas from the `kylrix` workspace (category `product-context`; tags `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`) via `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas` / `get_idea` — do not scan repo skill directories one-by-one. For **architecture, vendor choice, or long-term stack** decisions, read the `Kylrix — North Star` workspace idea before proposing dependencies.
 *   **Phase 2 (Execution):** Maintain those constraints across all loop iterations. If your context window approaches 80% capacity, execute a self-directed context summary pass using the guidelines in `TOKENS.md`.
 
 ## 🧠 Continuous Learning & Anti-Regression Mandate (STRICT)
 
 1. **Heavy Emphasis on Learning**: To eliminate "two steps forward, one step backward" scenarios (where consecutive agents undo prior fixes, misinterpret subtle behaviors, or break fragile code paths), agents MUST proactively capture and document learnings.
-2. **Document Every Non-Trivial Quirk**: Whenever you make changes, fix bugs, or decipher an implementation nuance that requires even the slightest brainpower to understand, you MUST document your findings in the `.agents/skills/<topic>/SKILL.md` subdirectories.
-   - If no existing skill subdirectory fits the domain, **create a new subdirectory** under `.agents/skills/<topic>/SKILL.md` and register it in `.agents/skills/SKILLS.md`.
+2. **Document Every Non-Trivial Quirk**: Whenever you make changes, fix bugs, or decipher an implementation nuance that requires even the slightest brainpower to understand, you MUST document your findings in the matching Kylrix workspace idea (category `product-context`, in workspace `kylrix`).
+   - Update the relevant tagged idea directly with `kylrix ideas update <id>` or MCP `update_idea`.
+   - If no existing workspace idea fits the domain, **create a new idea** tagged `code,product-context,agent-skill,kylrix-context,<domain>` and register it with a clear title/domain tag — do not create a new subdirectory under `.agents/skills/`.
    - Never leave hard-learned codebase quirks undocumented.
-3. **Knowledge Base Hierarchy (`.agents/skills/` vs `docs/`)**:
-   - **Agent Skills (`.agents/skills/`)**: Operational knowledge specifically tailored for developers and autonomous AI agents actively modifying the codebase in real-time. Contains implementation rules, non-negotiables, code quirks, data models, and skill-based workflows.
+3. **Knowledge Base Hierarchy (workspace ideas vs `.agents/skills/` vs `docs/`)**:
+   - **Product Context Ideas (Kylrix workspace `kylrix`)**: Operational knowledge specifically tailored for developers and autonomous AI agents actively modifying the codebase in real-time. Contains implementation rules, non-negotiables, code quirks, data models, and workflows, tagged `product-context`, `agent-skill`, `kylrix-context`, `code`, plus domain tags.
+   - **Installable Product Skills (`.agents/skills/`)**: Only the handful of skills other agents install to use Kylrix (`api`, `cli`, `kylrix-mcp`, `oauth2`, `selfhost`), catalogued in `.agents/skills/SKILLS.md`. Not a home for repo product context.
    - **System Documentation (`docs/`)**: Comprehensive public and internal reference documentation intended for human developers, integrators, and AI agents. Answers every possible question regarding system architecture, feature behavior, data flows, edge cases, and rationale.
 
 ## 🔒 Invariants & Real-World Reality Principle (STRICT)
@@ -74,7 +85,7 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
 ### ⚡ Development Standards
 - **Canonical App**: Only implement against **`kylrix/`**. Legacy trees at repo root are for reference only.
 - **Tailwind CSS**: Use Tailwind CSS and Vanilla CSS for maximum flexibility and modern looks according to openbricks design language. MUI and its co-dependencies are deprecated and must be removed.
-- **Opaque Surfaces**: No gradients or translucent backgrounds on product chrome. Canonical UI rules: `.agents/skills/openbricks/SKILL.md`.
+- **Opaque Surfaces**: No gradients or translucent backgrounds on product chrome. Canonical UI rules live in Kylrix workspace ideas tagged `openbricks` / `product-context`.
 - **PNPM Only**: Always use `pnpm` for package management. NEVER use `npm` or `yarn`.
 - **Global Unmount Policy**: Strictly use conditional rendering (`{isOpen && <Component />}`) for all overlays (drawers, modals, sidebars) instead of relying on visibility props. This physically removes the component and its invisible backdrops from the DOM when closed, mathematically preventing interaction blocking.
 - **Interactivity Standards**: Use `keepMounted: false` and `disablePortal: true` for all OpenBricks drawers/modals to ensure they stay contained and cleanup correctly.
@@ -145,6 +156,7 @@ Everything you create belongs to the signed-in human account; inside a workspace
 - Direct endpoint (Streamable HTTP): https://www.kylrix.space/api/v1/mcp
 - CLI (local-first cache): `kylrix <domain> <command>`
 - REST fallback (only if a capability is missing): https://www.kylrix.space/api/v1
+- Official base URI: CLI and integrations target `https://www.kylrix.space`; never hardcode local hosts such as `localhost:3005`.
 - Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
 - Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`
 
@@ -169,17 +181,8 @@ Everything you create belongs to the signed-in human account; inside a workspace
 
 ### Where to learn more
 - Docs hub: https://www.kylrix.space/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.
-- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:
-  - Product vision, architecture, vendor/stack decisions: kylrix, why, invariants, guardrails, system.ops
-  - Designing UI: openbricks
-  - API, MCP, CLI, OAuth, editor extensions: api, mcp, cli, oauth2, vscode
-  - Workspaces, notes, sharing, discussions: workspace, note, threads, collaboration, share
-  - Offline sync, data, storage, import/export: sync, storage, data-transfer, turso-first-auth
-  - Security, vault, passkeys, accounts: security, passkeys, multi-account, agentid
-  - Automations, forms, inbox, notifications, schedules: flows, forms, inbox, notifications, scheduler
-  - Agents and runtime sessions: agents, agentic.runtime
-  - Self-hosting and deployment: selfhost, vercel, ota
-  - Human/agent contribution rules: invariants, guardrails
+- Product and architecture context (vision, invariants, guardrails, design system, security, sync, workspaces, TanStack port, domain playbooks) lives in the Kylrix workspace `kylrix` as ideas in category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus domain tags such as `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`. Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea directly with `kylrix ideas update <id>` / MCP `update_idea`. Do not add product-context skills back to the repo.
+- Installable product-usage skills (inside the repo's `.agents/skills/`, catalog `.agents/skills/SKILLS.md`): `kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`.
 - From another repository, the installed `kylrix-mcp` skill is enough for API usage.
 
 ### Rules

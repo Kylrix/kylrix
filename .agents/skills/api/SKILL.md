@@ -9,8 +9,9 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 - All programmatic requests authenticate via Personal Access Tokens (PATs) using Bearer auth: \`Authorization: Bearer kyl_pat_...\`.
 - Scopes are enforced per endpoint (\`notes:read\`, \`notes:write\`, \`goals:read\`, \`workspaces:read\`, \`vault:read\`, etc.).
 
-## 2. Dogfooding & Local API Base
-- When autonomous agents or internal integrations dogfood the platform, they MUST target the local instance at \`http://localhost:3005/api/v1\`.
+## 2. Official API Base URI
+- The official deployment base URI is \`https://www.kylrix.space/api/v1\`. The CLI is configured to the official web URI by default; switch servers with \`kylrix server switch <url>\`.
+- Do not hardcode local hosts (such as \`localhost:3005\`) or require a local server for normal integrations. Use a local instance only when explicitly testing one.
 - Entities created via API inherit the authenticated human user account (\`userId\`).
 
 ## 3. Endpoints & Resource Coverage

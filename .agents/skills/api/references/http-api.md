@@ -1,6 +1,6 @@
 # HTTP API reference
 
-Install: `npx skills add kylrix/kylrix --skill mcp --skill api --skill agents` · Wire-in: [docs/integrations.md](../../docs/integrations.md)
+Install: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli` · Wire-in: [docs/integrations.md](../../docs/integrations.md)
 
 Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.space/api/v1/mcp` · Self-host: see `SELFHOST.md`
 

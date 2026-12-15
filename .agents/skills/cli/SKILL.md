@@ -8,7 +8,7 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 - On any CLI change bump the patch in **both** `packages/cli/package.json` and `packages/cli/src/updater/index.ts`, rebuild, commit `dist/`, and push. Never run `npm/pnpm publish` (human WebAuthn 2FA).
 - Always bump before asking the human to publish: npm permanently owns every version, so if `npm view @kylrix/cli version` already matches the local version, increment the patch first instead of republishing (npm rejects duplicates).
 - Dogfood the freshly built binary directly: `node packages/cli/dist/index.js ...` against the human account. The agent's home workspace is **kylrix** (`ws switch kylrix`).
-- Writes go to `https://kylrix.space` (deployed); local code changes to routes/dispatch are not live until deployed. "Not found" from a brand-new route on the remote API usually means the route is not deployed yet, not a CLI bug.
+- Writes go to `https://www.kylrix.space` (official deployment); local code changes to routes/dispatch are not live until deployed. "Not found" from a brand-new route on the remote API usually means the route is not deployed yet, not a CLI bug. The CLI base URI must target the official web URI, never a hardcoded localhost port.
 
 ## Project envs: vault-backed `.env`, name-only files, SECRETS_ID
 
@@ -18,7 +18,7 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 - Repo identity is derived from `git rev-parse --show-toplevel` + `remote.origin.url`, normalized to `host/owner/repo` (ssh/scp/https/.git all collapse). `upstream` and `package.json#repository` are stored as aliases so forks and renamed remotes still match. The title remains a display label only; never key sync on it alone.
 - `env push` diffs before writing: missing local keys are added first, changed values overwritten, unchanged keys left alone, and remote-only keys are **kept** unless `--prune` is explicit. The summary prints `+added ~updated =unchanged !remote-only`. `--new` is the only way to force a duplicate when the repo already has a bundle, and it prints a warning first.
 - `env pull` with no argument prefers the bundle tracking this checkout's repo (falling back to the old all-bundles merge), and writes the repo identity comments into the pulled file so a later push works even without git metadata. `env run` with no `SECRETS_ID` also resolves the repo's bundle. `env list` prints the repo column.
-- Unmanaged shared secrets fail closed: if the bundle is sealed under another user's personal key, `push` refuses to diff it rather than overwriting ciphertext. Managed owners transparently serve readers/editors through server-side escrow (see `security` / `collaboration` skills).
+- Unmanaged shared secrets fail closed: if the bundle is sealed under another user's personal key, `push` refuses to diff it rather than overwriting ciphertext. Managed owners transparently serve readers/editors through server-side escrow (see Kylrix workspace ideas tagged `security` / `collaboration`).
 - `vault status` calls `GET /vault/keychain/status` (booleans only) and prints whether reads/writes use the managed keychain (no unlock) or a personal keychain (unlock required). Managed is authoritative in personal and workspace contexts; only agent-bound workspaces use the agent key.
 - `env run` / `exec` spawn the child **without a POSIX shell** (`shell` only on Windows for `.cmd` shims). Never re-add `shell: true` on Linux/macOS: it reopens argument quoting bugs (`syntax error near unexpected token`) and the DEP0190 warning.
 
@@ -48,7 +48,7 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 ## Useful surfaces
 
 - `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
-- `setup agent|--agent` is the onboarding entrypoint: it writes vendor MCP configs, a managed instruction block, and `.agents/skills/kylrix-mcp/SKILL.md`, then prints a full guide (what Kylrix is, quickstart, domains, docs, and which repo skills to install per task). `--no-skill`/`--no-block`/`--json` still apply; `--agent` is the shorthand form.
+- `setup agent|--agent` is the onboarding entrypoint: it writes vendor MCP configs, a managed instruction block, and `.agents/skills/kylrix-mcp/SKILL.md`, then prints a full guide (what Kylrix is, quickstart, domains, docs, and which installable product skills to install per task). `--no-skill`/`--no-block`/`--json` still apply; `--agent` is the shorthand form.
 
 ## `kylrix selfhost`
 
