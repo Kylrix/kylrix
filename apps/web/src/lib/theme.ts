@@ -43,9 +43,9 @@ export function applyTheme(
 }
 
 export function readThemeChoice(): ThemeChoice {
-  if (typeof window === 'undefined') return 'system'
+  if (typeof window === 'undefined') return 'dark'
   const stored = localStorage.getItem(THEME_STORAGE_KEY)
-  return stored === 'light' || stored === 'dark' ? stored : 'system'
+  return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark'
 }
 
 export function subscribeTheme(listener: () => void) {
