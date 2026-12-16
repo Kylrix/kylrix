@@ -9,6 +9,7 @@ import { listNotifications } from '../server/notifications'
 import type { Notification } from '../server/notifications'
 import { getCurrentSession } from '../server/session'
 import { listWorkspaces } from '../server/workspaces'
+import { syncPreferencesFromServer } from '../lib/preference-sync'
 
 export const Route = createFileRoute('/_app')({
   ssr: false,
@@ -33,6 +34,7 @@ export const Route = createFileRoute('/_app')({
         }
       }
       const snapshot = getShellState()
+      if (snapshot?.user?.id) void syncPreferencesFromServer(snapshot.user.id)
       void refreshShell({ throttleMs: 15_000 })
       return snapshot ?? { user: null, workspaces: [], notifications: [] }
     }

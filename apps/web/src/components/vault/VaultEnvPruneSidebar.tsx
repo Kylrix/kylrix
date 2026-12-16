@@ -202,17 +202,15 @@ export function VaultEnvPruneSidebar({
   }
 
   const titleText = fields.name || title || row.name || 'Env variables'
-  const envCollection = fields ? collectEnvPairs(fields, fields.name || row.name) : null
-  const pairs = envCollection?.pairs ?? []
+  const envCollection = collectEnvPairs(fields, fields.name || row.name)
+  const pairs = envCollection.pairs
   const mouldKeys = parseEnvSampleKeys(mould)
   const preview =
-    envCollection && mouldKeys.length > 0 && envCollection.pairs.length > 0
-      ? pruneEnvPairs(envCollection.pairs, mouldKeys)
-      : null
+    mouldKeys.length > 0 && pairs.length > 0 ? pruneEnvPairs(pairs, mouldKeys) : null
   const canPrune = Boolean(preview && preview.removed.length > 0 && !busy)
 
   const applyPrune = async () => {
-    if (!row || !mek || !fields || !envCollection || !preview || busy) return
+    if (!preview || busy) return
     if (!mouldKeys.length) {
       setError('Paste your mould first: the variables that should remain')
       return
@@ -378,7 +376,7 @@ export function VaultEnvPruneSidebar({
           </p>
         </label>
 
-        {envCollection && envCollection.pairs.length === 0 && (
+        {envCollection.pairs.length === 0 && (
           <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/50">
             No environment variables were found in this secret.
           </p>

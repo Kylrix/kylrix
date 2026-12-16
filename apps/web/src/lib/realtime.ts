@@ -57,6 +57,13 @@ const KIND_ALIASES: Record<string, string> = {
   projects: 'workspace',
   tag: 'tag',
   tags: 'tag',
+  preferences: 'preferences',
+  preference: 'preferences',
+  user_preferences: 'preferences',
+  user_preference: 'preferences',
+  user_prefs: 'preferences',
+  user_settings: 'preferences',
+  settings: 'preferences',
 }
 
 export function normalizeRealtimeKind(value: unknown): string | null {
@@ -183,6 +190,13 @@ export function connectRealtime(userId: string | null): () => void {
       socket = next
       next.onopen = () => {
         attempts = 0
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('kylrix:realtime:connected', {
+              detail: { userId, roomId: `user-${userId}` },
+            }),
+          )
+        }
       }
       next.onmessage = (event) => {
         if (typeof event.data !== 'string') return

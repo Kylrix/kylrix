@@ -799,7 +799,7 @@ function SettingsPage() {
                 <SettingsHeading
                   icon={Monitor}
                   title="Appearance"
-                  description="Follow your device, or pin a theme for this browser."
+                  description="Follow your device, or pin a theme. Changes sync automatically to your other signed-in devices."
                 />
                 <div className="mt-4 flex flex-wrap gap-2">
                   {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {

@@ -26,6 +26,12 @@ import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
 import { initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
 import { connectRealtime } from '../../lib/realtime'
+import type { RemoteRealtimeDetail } from '../../lib/realtime'
+import {
+  applyRemotePreferences,
+  subscribeToLocalPreferenceChanges,
+  syncPreferencesFromServer,
+} from '../../lib/preference-sync'
 import type { Notification } from '../../server/notifications'
 import type { SessionUser } from '../../server/session'
 
@@ -420,13 +426,43 @@ export function AppShell({
   }, [user?.id])
 
   useEffect(() => {
+    if (!user?.id) return
+    const userId = user.id
+    let cancelled = false
+    const announce = () => {
+      if (cancelled) return
+      void syncPreferencesFromServer(userId)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') announce()
+    }
+    const unsubscribe = subscribeToLocalPreferenceChanges(userId)
+    window.addEventListener('online', announce)
+    window.addEventListener('focus', announce)
+    window.addEventListener('kylrix:realtime:connected', announce)
+    document.addEventListener('visibilitychange', onVisible)
+    announce()
+    return () => {
+      cancelled = true
+      unsubscribe()
+      window.removeEventListener('online', announce)
+      window.removeEventListener('focus', announce)
+      window.removeEventListener('kylrix:realtime:connected', announce)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [user?.id])
+
+  useEffect(() => {
     let timer: number | null = null
     const onRemote = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{ kind?: string; action?: string; id?: string | null } | null>
-      ).detail
-      const kind = detail?.kind
+      const detail = (event as CustomEvent<RemoteRealtimeDetail | null>).detail
+      if (!detail) return
+      const kind = detail.kind
       if (!kind) return
+      if (kind === 'preferences') {
+        if (user?.id && detail.payload) applyRemotePreferences(user.id, detail.payload)
+        return
+      }
       if (kind === 'vault') {
         window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
         return
@@ -448,7 +484,7 @@ export function AppShell({
       if (timer !== null) window.clearTimeout(timer)
       window.removeEventListener('kylrix-remote-change', onRemote)
     }
-  }, [router])
+  }, [router, user?.id])
 
   useEffect(() => {
     if (!online || !user) return

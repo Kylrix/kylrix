@@ -1,3 +1,6 @@
+import { PREFERENCES_CHANGE_EVENT } from './preferences'
+import type { PreferencesChangeDetail } from './preferences'
+
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export const THEME_STORAGE_KEY = 'kylrix_theme_pref'
@@ -17,15 +20,26 @@ function syncThemeColor(resolved: 'light' | 'dark') {
   if (meta) meta.setAttribute('content', THEME_COLORS[resolved])
 }
 
-export function applyTheme(choice: ThemeChoice, options: { persist?: boolean } = {}) {
+export function applyTheme(
+  choice: ThemeChoice,
+  options: { persist?: boolean; broadcast?: boolean } = {},
+) {
   if (typeof window === 'undefined') return
   const resolved = resolveTheme(choice)
   const root = document.documentElement
   root.setAttribute('data-theme', resolved)
   root.style.colorScheme = resolved
   syncThemeColor(resolved)
-  if (options.persist !== false) localStorage.setItem(THEME_STORAGE_KEY, choice)
+  const persist = options.persist !== false
+  if (persist) localStorage.setItem(THEME_STORAGE_KEY, choice)
   listeners.forEach((listener) => listener())
+  if (persist && options.broadcast !== false) {
+    window.dispatchEvent(
+      new CustomEvent<PreferencesChangeDetail>(PREFERENCES_CHANGE_EVENT, {
+        detail: { preferences: { theme: choice }, at: Date.now() },
+      }),
+    )
+  }
 }
 
 export function readThemeChoice(): ThemeChoice {

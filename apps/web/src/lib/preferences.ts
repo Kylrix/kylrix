@@ -1,0 +1,125 @@
+import type { ThemeChoice } from './theme'
+
+export const PREFERENCES_CHANGE_EVENT = 'kylrix:preferences-change'
+export const PREFERENCES_SYNC_EVENT = 'kylrix:preferences-synced'
+export const SYNCED_USER_PREFS_KEY = 'userPrefs'
+export const SYNCED_USER_PREFS_REVISION_KEY = '_userPrefsRevision'
+export const MAX_SYNCED_PREFERENCES_BYTES = 16_384
+
+const KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/
+const MAX_DEPTH = 6
+const MAX_ENTRIES = 100
+const MAX_STRING_LENGTH = 4_000
+
+export type SyncedPreferences = Record<string, unknown> & {
+  theme?: ThemeChoice
+}
+
+export type PreferencesChangeDetail = {
+  preferences: SyncedPreferences
+  at: number
+}
+
+export type PreferencesSnapshot = {
+  preferences: SyncedPreferences
+  updatedAt: string | null
+  revision: number | null
+}
+
+export type PreferencesSyncEventDetail = {
+  preferences: SyncedPreferences
+  updatedAt: string | null
+  revision: number | null
+  source: 'server' | 'realtime'
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+export function isThemePreference(value: unknown): value is ThemeChoice {
+  return value === 'system' || value === 'light' || value === 'dark'
+}
+
+function sanitizeJsonValue(value: unknown, depth: number): unknown {
+  if (depth > MAX_DEPTH) return undefined
+  if (value === null) return null
+  if (typeof value === 'string') return value.slice(0, MAX_STRING_LENGTH)
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+  if (typeof value === 'boolean') return value
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, MAX_ENTRIES)
+      .map((entry) => sanitizeJsonValue(entry, depth + 1))
+      .filter((entry) => entry !== undefined)
+  }
+  if (asRecord(value)) {
+    const result: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value).slice(0, MAX_ENTRIES)) {
+      if (!KEY_RE.test(key)) continue
+      const clean = sanitizeJsonValue(entry, depth + 1)
+      if (clean !== undefined) result[key] = clean
+    }
+    return result
+  }
+  return undefined
+}
+
+export function normalizeSyncedPreferences(raw: unknown): SyncedPreferences {
+  const record = asRecord(raw)
+  if (!record) return {}
+  const result: SyncedPreferences = {}
+  for (const [key, value] of Object.entries(record).slice(0, MAX_ENTRIES)) {
+    if (!KEY_RE.test(key)) continue
+    const clean = sanitizeJsonValue(value, 0)
+    if (clean !== undefined) result[key] = clean
+  }
+  if ('theme' in result && !isThemePreference(result.theme)) delete result.theme
+  if (JSON.stringify(result).length > MAX_SYNCED_PREFERENCES_BYTES) return {}
+  return result
+}
+
+function mergeObjects(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+  depth: number,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(patch)) {
+    const current = next[key]
+    if (depth < MAX_DEPTH && asRecord(current) && asRecord(value)) {
+      next[key] = mergeObjects(
+        current as Record<string, unknown>,
+        value as Record<string, unknown>,
+        depth + 1,
+      )
+    } else {
+      next[key] = value
+    }
+  }
+  return next
+}
+
+export function mergeSyncedPreferences(base: unknown, patch: unknown): SyncedPreferences {
+  const merged = mergeObjects(
+    normalizeSyncedPreferences(base),
+    normalizeSyncedPreferences(patch),
+    0,
+  )
+  return normalizeSyncedPreferences(merged)
+}
+
+export function preferencesFromRealtimePayload(payload: unknown): SyncedPreferences | null {
+  const record = asRecord(payload)
+  if (!record) return null
+  if ('preferences' in record) return normalizeSyncedPreferences(record.preferences)
+  return normalizeSyncedPreferences(record)
+}
+
+export function revisionFromPayload(payload: unknown): number | null {
+  const record = asRecord(payload)
+  if (!record) return null
+  const value = record.revision
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
