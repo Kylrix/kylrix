@@ -148,9 +148,9 @@ function WorkspaceCopilotPanelContent({
   open: boolean
   signedIn: boolean
 }) {
-  const { active } = useWorkspace()
+  const { active, defaultWorkspaceName } = useWorkspace()
   const workspaceId = active?.id ?? null
-  const workspaceTitle = active?.name ?? 'Personal'
+  const workspaceTitle = active?.name ?? defaultWorkspaceName
   const personalContext = !workspaceId
 
   const [scope, setScope] = useState<Scope>(() => (workspaceId ? 'workspace' : 'personal'))

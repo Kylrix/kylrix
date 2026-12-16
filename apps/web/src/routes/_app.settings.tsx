@@ -365,7 +365,7 @@ function SettingsPage() {
   const shell = useShellSession()
   const user = shell.user
   const { tab } = Route.useSearch()
-  const { workspaces, active } = useWorkspace()
+  const { workspaces, active, defaultWorkspaceName } = useWorkspace()
   const router = useRouter()
   const [theme, setTheme] = useThemeChoice()
   const activeTab: SettingsTab = tab ?? 'general'
@@ -916,7 +916,7 @@ function SettingsPage() {
                     description={
                       active
                         ? `You are in ${active.name}. Switch workspaces from the sidebar.`
-                        : 'You are in your personal space. Switch workspaces from the sidebar.'
+                        : `You are in ${defaultWorkspaceName}. Switch workspaces from the sidebar.`
                     }
                   />
                   {workspaces.length > 0 && (

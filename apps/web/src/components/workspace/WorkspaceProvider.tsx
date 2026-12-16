@@ -1,11 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Workspace } from '../../server/workspaces'
+import type { SessionUser } from '../../server/session'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
+
+export function defaultWorkspaceLabel(
+  user: Pick<SessionUser, 'name' | 'username'> | null | undefined,
+): string {
+  const username = user?.username?.replace(/^@+/, '').trim()
+  const name = user?.name?.trim()
+  const handle = username || name
+  return handle ? `${handle}'s workspace` : 'My workspace'
+}
 
 type WorkspaceContextValue = {
   workspaces: Workspace[]
   active: Workspace | null
+  defaultWorkspaceName: string
   setActive: (id: string | null) => void
 }
 
@@ -16,6 +27,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 // still read from.
 let externalWorkspaces: Workspace[] = []
 let externalActiveId: string | null = null
+let externalDefaultWorkspaceName = 'My workspace'
 let externalSetActive: ((id: string | null) => void) | null = null
 const externalListeners = new Set<() => void>()
 
@@ -31,7 +43,7 @@ function subscribeExternal(listener: () => void) {
 }
 
 function getExternalSnapshot() {
-  return `${externalActiveId ?? ''}::${externalWorkspaces.map((w) => w.id).join(',')}`
+  return `${externalActiveId ?? ''}::${externalDefaultWorkspaceName}::${externalWorkspaces.map((w) => w.id).join(',')}`
 }
 
 function setActiveEverywhere(id: string | null) {
@@ -44,9 +56,11 @@ function setActiveEverywhere(id: string | null) {
 
 export function WorkspaceProvider({
   workspaces,
+  user,
   children,
 }: {
   workspaces: Workspace[]
+  user?: SessionUser | null
   children: React.ReactNode
 }) {
   const [activeId, setActiveId] = useState<string | null>(() => {
@@ -57,14 +71,17 @@ export function WorkspaceProvider({
       return null
     }
   })
+  const defaultWorkspaceName = defaultWorkspaceLabel(user)
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (!stored) return
+    if (workspaces.length === 0) return
     if (workspaces.some((workspace) => workspace.id === stored)) {
       setActiveId(stored)
     } else {
       localStorage.removeItem(STORAGE_KEY)
+      setActiveId(null)
     }
   }, [workspaces])
 
@@ -73,8 +90,9 @@ export function WorkspaceProvider({
   useEffect(() => {
     externalWorkspaces = workspaces
     externalActiveId = active?.id ?? activeId
+    externalDefaultWorkspaceName = defaultWorkspaceName
     emitExternal()
-  }, [workspaces, active, activeId])
+  }, [workspaces, active, activeId, defaultWorkspaceName])
 
   const setActive = useCallback((id: string | null) => {
     if (id) localStorage.setItem(STORAGE_KEY, id)
@@ -92,7 +110,7 @@ export function WorkspaceProvider({
   }, [setActive])
 
   return (
-    <WorkspaceContext.Provider value={{ workspaces, active, setActive }}>
+    <WorkspaceContext.Provider value={{ workspaces, active, defaultWorkspaceName, setActive }}>
       {children}
     </WorkspaceContext.Provider>
   )
@@ -105,6 +123,7 @@ export function useWorkspace(): WorkspaceContextValue {
   return {
     workspaces: externalWorkspaces,
     active: externalWorkspaces.find((workspace) => workspace.id === externalActiveId) ?? null,
+    defaultWorkspaceName: externalDefaultWorkspaceName,
     setActive: setActiveEverywhere,
   }
 }

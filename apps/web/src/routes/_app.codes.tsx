@@ -366,7 +366,7 @@ function TotpCard({
 function TotpPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
-  const { active } = useWorkspace()
+  const { active, defaultWorkspaceName } = useWorkspace()
   const sidebar = useNativeSidebar()
   const openDetail = (id: string) => {
     sidebar.open({
@@ -735,7 +735,7 @@ function TotpPage() {
               }
               description={
                 allItems.length > 0
-                  ? 'Switch back to Personal or another workspace to see your other auth codes.'
+                  ? `Switch back to ${defaultWorkspaceName} or another workspace to see your other auth codes.`
                   : 'Authenticator entries you add will appear here with live codes.'
               }
             />

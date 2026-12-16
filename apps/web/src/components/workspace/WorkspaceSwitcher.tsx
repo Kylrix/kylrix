@@ -10,8 +10,8 @@ export function WorkspaceSwitcher({
   open?: boolean
   onOpen: () => void
 }) {
-  const { active } = useWorkspace()
-  const label = active?.name ?? 'Personal'
+  const { active, defaultWorkspaceName } = useWorkspace()
+  const label = active?.name ?? defaultWorkspaceName
   const accent = active?.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
   const subtitle = active?.isAgentic ? 'Agent workspace' : !active ? 'Default workspace' : 'Workspace'
 

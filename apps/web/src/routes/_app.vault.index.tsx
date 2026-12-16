@@ -81,7 +81,7 @@ type VaultView = VaultSecretRow & {
 function VaultPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
-  const { active } = useWorkspace()
+  const { active, defaultWorkspaceName } = useWorkspace()
   const { openDetail } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
@@ -434,7 +434,7 @@ function VaultPage() {
                 title={allSecrets.length > 0 ? 'No items in this workspace' : 'No items yet'}
                 description={
                   allSecrets.length > 0
-                    ? 'Switch back to Personal or another workspace to see your other vault items.'
+                    ? `Switch back to ${defaultWorkspaceName} or another workspace to see your other vault items.`
                     : 'Vault items you save in a Kylrix app will appear here, grouped by type.'
                 }
               />

@@ -23,7 +23,7 @@ function WorkspacesPanelContent({
   signedIn: boolean
   onOpenLogin: () => void
 }) {
-  const { workspaces, active, setActive } = useWorkspace()
+  const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -123,12 +123,14 @@ function WorkspacesPanelContent({
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
               style={{ backgroundColor: 'color-mix(in srgb, var(--ob-tone-amber) 15%, transparent)', color: 'var(--ob-tone-amber)' }}
             >
-              P
+              {defaultWorkspaceName.charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="font-display block truncate text-sm font-bold text-white">Personal</span>
+              <span className="font-display block truncate text-sm font-bold text-white">
+                {defaultWorkspaceName}
+              </span>
               <span className="block truncate text-[11px] font-semibold text-white/45">
-                Default agent workspace
+                Default workspace
               </span>
             </span>
             {!active && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
@@ -137,7 +139,7 @@ function WorkspacesPanelContent({
             <button
               type="button"
               disabled
-              title="Personal workspace cannot be shared"
+              title={`${defaultWorkspaceName} cannot be shared`}
               className="flex cursor-not-allowed items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/25"
             >
               <Share2 size={12} />

@@ -52,7 +52,7 @@ function AppLayoutContent() {
   const { user, workspaces, notifications } = useShellSession()
 
   return (
-    <WorkspaceProvider workspaces={workspaces}>
+    <WorkspaceProvider workspaces={workspaces} user={user}>
       <AppShell user={user} notifications={notifications} />
     </WorkspaceProvider>
   )

@@ -22,7 +22,7 @@ function EcosystemPanelContent({
   signedIn: boolean
   onOpenLogin: () => void
 }) {
-  const { workspaces, active, setActive } = useWorkspace()
+  const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -143,14 +143,14 @@ function EcosystemPanelContent({
           disabled={!canShare}
           title={
             !canShare
-              ? 'Personal workspace cannot be shared'
+              ? `${defaultWorkspaceName} cannot be shared`
               : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
           }
           aria-label={
             !canShare
-              ? 'Personal workspace cannot be shared'
+              ? `${defaultWorkspaceName} cannot be shared`
               : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
@@ -289,8 +289,8 @@ function EcosystemPanelContent({
 
             {renderRow({
               key: 'personal',
-              title: 'Personal',
-              subtitle: 'Default agent workspace',
+              title: defaultWorkspaceName,
+              subtitle: 'Default workspace',
               isActive: !active,
               accent: '#6366F1',
               workspace: null,
