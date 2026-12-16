@@ -648,7 +648,7 @@ function TotpPage() {
                 TOTP_FIELDS,
                 activeMek,
               )
-              seed = fresh?.secretKey
+              seed = fresh.secretKey
             }
             if (!seed) throw new Error('Could not unlock this code')
             const tempUrl = buildTotpTempShareUrl({

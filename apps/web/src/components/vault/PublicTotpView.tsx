@@ -104,7 +104,6 @@ export function PublicTotpView({
       cancelled = true
       window.removeEventListener('hashchange', onHashChange)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secret, legacyKey, isTemp])
 
   useEffect(() => {

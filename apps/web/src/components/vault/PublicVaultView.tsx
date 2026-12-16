@@ -233,7 +233,6 @@ export function PublicVaultView({
       cancelled = true
       window.removeEventListener('hashchange', onHashChange)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secret, legacyKey])
 
   const fields = useMemo(() => {

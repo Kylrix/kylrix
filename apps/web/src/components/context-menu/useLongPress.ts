@@ -78,7 +78,7 @@ export function useLongPress(onLongPress?: () => void) {
   const longPressHandlers = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType === 'mouse') return
-      if (event.button !== undefined && event.button !== 0) return
+      if (event.button !== 0) return
       start('pointer', event.clientX, event.clientY)
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {

@@ -383,7 +383,7 @@ function buildTokenMcpClients(
     clients.push({
       id: token.id,
       kind: 'token',
-      name: token.name?.trim() || 'Agent key',
+      name: token.name.trim() || 'Agent key',
       detail: token.prefix || null,
       category: token.category,
       lastClient: activity?.lastClient ?? null,

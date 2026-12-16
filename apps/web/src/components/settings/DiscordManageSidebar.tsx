@@ -136,7 +136,6 @@ function DiscordManageContent({
       cancelled = true
     }
     // Render local cache first, then refresh in the background once per mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const disconnect = async (connection: DiscordConnection) => {
@@ -151,7 +150,7 @@ function DiscordManageContent({
       }
       const current = statusRef.current
       if (current) {
-        const remaining = (current.connections ?? []).filter(
+        const remaining = current.connections.filter(
           (item) => item.id !== connection.id,
         )
         const latest = remaining.at(0) ?? null
@@ -259,7 +258,7 @@ function DiscordManageContent({
                 <div className="mt-2 flex flex-col gap-2">
                   {connections.map((connection) => {
                     const name = connectionLabel(connection)
-                    const initial = name.trim()[0]?.toUpperCase() ?? 'D'
+                    const initial = name.trim().charAt(0).toUpperCase() || 'D'
                     const connectedLabel = formatRelativeTime(
                       connection.createdAt ?? connection.updatedAt,
                     )

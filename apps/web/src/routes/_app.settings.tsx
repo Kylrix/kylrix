@@ -2013,7 +2013,7 @@ function DiscordConnectionCard() {
     }
   }, [])
 
-  const connectionCount = status?.connectionCount ?? status?.connections?.length ?? 0
+  const connectionCount = status?.connectionCount ?? status?.connections.length ?? 0
   const connected = Boolean(status?.connected || connectionCount > 0)
 
   return (

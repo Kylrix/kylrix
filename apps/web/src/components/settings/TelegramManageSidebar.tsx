@@ -293,7 +293,6 @@ function TelegramManageContent({
       cancelled = true
     }
     // Render local cache first, then refresh in the background once per mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -316,15 +315,15 @@ function TelegramManageContent({
   }, [createdAt, pairCode, status?.isVerified])
 
   useEffect(() => {
-    if (!pairCode || !status?.signedIn || status?.isVerified) return
-    let cancelled = false
+    if (!pairCode || !status?.signedIn || status.isVerified) return
+    const abort = new AbortController()
     let inFlight = false
     const poll = async () => {
-      if (inFlight || cancelled) return
+      if (inFlight) return
       inFlight = true
       try {
         const next = await getTelegramStatus()
-        if (cancelled) return
+        if (abort.signal.aborted) return
         if (next.isVerified) {
           applyStatus(next)
           setPairCode(null)
@@ -340,10 +339,9 @@ function TelegramManageContent({
     }
     const timer = window.setInterval(() => void poll(), 6000)
     return () => {
-      cancelled = true
+      abort.abort()
       window.clearInterval(timer)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pairCode, status?.signedIn, status?.isVerified])
 
   const copyPairCode = async () => {

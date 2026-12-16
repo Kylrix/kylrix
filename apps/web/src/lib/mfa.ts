@@ -53,8 +53,8 @@ export async function createTotpAuthenticator(
     password: password || undefined,
     issuer: 'Kylrix',
   })
-  if (result?.error) throw clientError(result.error, 'Could not start 2FA setup.')
-  const data = result?.data as { totpURI?: string; backupCodes?: string[] } | undefined
+  if (result.error) throw clientError(result.error, 'Could not start 2FA setup.')
+  const data = result.data as { totpURI?: string; backupCodes?: string[] } | undefined
   const uri = data?.totpURI || ''
   if (!uri) throw new Error('Could not generate a 2FA secret.')
   let secret = uri
@@ -75,15 +75,15 @@ export async function verifyTotpAuthenticator(code: string): Promise<void> {
     code: code.trim(),
     trustDevice: true,
   })
-  if (result?.error) throw clientError(result.error, 'That code did not match.')
+  if (result.error) throw clientError(result.error, 'That code did not match.')
 }
 
 export async function generateMfaRecoveryCodes(password?: string): Promise<string[]> {
   const result = await authClient.twoFactor.generateBackupCodes({
     password: password || undefined,
   })
-  if (result?.error) throw clientError(result.error, 'Could not generate recovery codes.')
-  const data = result?.data as { backupCodes?: string[] } | undefined
+  if (result.error) throw clientError(result.error, 'Could not generate recovery codes.')
+  const data = result.data as { backupCodes?: string[] } | undefined
   const codes = Array.isArray(data?.backupCodes)
     ? data.backupCodes.filter((code): code is string => typeof code === 'string' && code.length > 0)
     : []
@@ -95,5 +95,5 @@ export async function disableAllMfaFactors(password?: string): Promise<void> {
   const result = await authClient.twoFactor.disable({
     password: password || undefined,
   })
-  if (result?.error) throw clientError(result.error, 'Could not turn off 2FA.')
+  if (result.error) throw clientError(result.error, 'Could not turn off 2FA.')
 }

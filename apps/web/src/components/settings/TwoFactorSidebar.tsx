@@ -258,7 +258,7 @@ function TwoFactorContent({
       const { secret, uri, backupCodes } = await createTotpAuthenticator(pwd)
       setTotpSecret(secret)
       setTotpUri(uri)
-      pendingCodesRef.current = backupCodes || []
+      pendingCodesRef.current = backupCodes
       try {
         const mod = await import('qrcode')
         const QRCode = (mod as unknown as { default?: typeof mod }).default ?? mod

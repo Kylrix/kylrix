@@ -51,7 +51,7 @@ function ProfileEditContent({
   profile: ProfileDetails | null
 }) {
   const router = useRouter()
-  const [name, setName] = useState(user.name ?? '')
+  const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username ?? '')
   const [bio, setBio] = useState(profile?.bio ?? '')
   const [website, setWebsite] = useState(profile?.website ?? '')
@@ -66,11 +66,11 @@ function ProfileEditContent({
     }
   }, [])
 
-  const accountChanged = name.trim() !== (user.name ?? '') || username.trim() !== (user.username ?? '')
+  const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
   const detailsChanged =
     bio.trim() !== (profile?.bio ?? '') ||
     website.trim() !== (profile?.website ?? '') ||
-    name.trim() !== (profile?.displayName ?? user.name ?? '')
+    name.trim() !== (profile?.displayName ?? user.name)
   const dirty = accountChanged || detailsChanged
 
   const markDirty = () => {
@@ -87,7 +87,7 @@ function ProfileEditContent({
     try {
       if (accountChanged) {
         const payload: { name?: string; username?: string } = {}
-        if (name.trim() && name.trim() !== (user.name ?? '')) payload.name = name.trim()
+        if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
         const nextUsername = username.trim()
         if (nextUsername && nextUsername !== (user.username ?? '')) {
           payload.username = nextUsername

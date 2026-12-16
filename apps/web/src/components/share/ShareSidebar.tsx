@@ -133,7 +133,6 @@ export function ShareSidebar({
       cancelled = true
     }
     // The panel is mounted per share request and owns its own lifecycle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const retry = async () => {
