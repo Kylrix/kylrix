@@ -84,7 +84,6 @@ async function runTransitionPurgeIfNeeded(): Promise<void> {
   }
   memoryCache.clear()
   for (const records of storeMemories.values()) records.clear()
-  storeMemories.clear()
   await deleteLocalDatabase()
 }
 
@@ -104,7 +103,6 @@ export async function purgeLocalAccountData(): Promise<void> {
   }
   memoryCache.clear()
   for (const records of storeMemories.values()) records.clear()
-  storeMemories.clear()
   const existing = dbPromise
   dbPromise = null
   if (existing) {
@@ -390,4 +388,66 @@ export async function listCacheKeys(prefix: string): Promise<string[]> {
     }
     request.onerror = () => resolve([])
   })
+}
+
+const HYDRATED_LOCAL_STORES = [
+  'ideas',
+  'goals',
+  'events',
+  'forms',
+  'flows',
+  'vault',
+  'totp',
+  'agentSessions',
+] as const
+
+function readStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readonly')
+      const request = tx.objectStore(storeName).getAll()
+      request.onsuccess = () => resolve(request.result as T[])
+      request.onerror = () => resolve([])
+    } catch {
+      resolve([])
+    }
+  })
+}
+
+let hydrationPromise: Promise<void> | null = null
+
+// Load Disk-backed rows into RAM once at app boot so route components can read
+// their first render synchronously without waiting on IndexedDB per page.
+export function hydrateOfflineMemory(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  if (hydrationPromise) return hydrationPromise
+  hydrationPromise = (async () => {
+    const db = await openDb()
+    if (!db) return
+    const [cacheEntries, ...storeRows] = await Promise.all([
+      readStoreRows<CacheEntry<unknown>>(db, 'cache'),
+      ...HYDRATED_LOCAL_STORES.map((storeName) =>
+        readStoreRows<LocalRecord>(db, storeName),
+      ),
+    ])
+    for (const entry of cacheEntries) {
+      if (!entry || typeof entry.name !== 'string') continue
+      if (!memoryCache.has(entry.name)) memoryCache.set(entry.name, entry)
+    }
+    HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
+      const rows = storeRows[index] ?? []
+      const records =
+        (storeMemories.get(storeName) as Map<string, LocalRecord> | undefined) ??
+        new Map<string, LocalRecord>()
+      storeMemories.set(storeName, records)
+      for (const record of rows) {
+        if (record && typeof record.id === 'string' && !records.has(record.id)) {
+          records.set(record.id, record)
+        }
+      }
+    })
+  })().catch(() => {
+    hydrationPromise = null
+  })
+  return hydrationPromise
 }

@@ -5,7 +5,7 @@ import {
   subscribeLocalChanges,
   writeCache,
 } from '../offline/store'
-import { LOCAL_FIRST_TTL_MS } from './freshness'
+import { LOCAL_FIRST_RETRY_MS, LOCAL_FIRST_TTL_MS } from './freshness'
 
 export type LocalFirstCollectionOptions<T> = {
   cacheName: string
@@ -56,6 +56,8 @@ function kindsForCache(cacheName: string): string[] {
   if (cacheName.startsWith('search_')) return ['*']
   return CACHE_KIND_MAP[cacheName] ?? []
 }
+
+const lastRefreshFailures = new Map<string, number>()
 
 export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<T>): LocalFirstCollectionResult<T> {
   const {
@@ -200,10 +202,22 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       }
       const cachedEntry = await readCacheEntry<T>(cacheName).catch(() => null)
       if (isCancelled() || seq !== requestSeqRef.current) return
-      if (!retry.force && cachedEntry && cachedEntry.items.length > 0 && isFreshEntry(cachedEntry)) {
+      if (!retry.force && cachedEntry && isFreshEntry(cachedEntry)) {
         setRows(cachedEntry.items)
         setOffline(false)
         setError(null)
+        setLoaded(true)
+        return
+      }
+      const failedAt = lastRefreshFailures.get(cacheName)
+      if (
+        !retry.force &&
+        cachedEntry &&
+        failedAt &&
+        Date.now() - failedAt < LOCAL_FIRST_RETRY_MS
+      ) {
+        setRows(cachedEntry.items)
+        setOffline(true)
         setLoaded(true)
         return
       }
@@ -214,6 +228,16 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         const existingEntry = await readCacheEntry<T>(cacheName).catch(() => null)
         if (isCancelled() || seq !== requestSeqRef.current) return
         const existing = existingEntry?.items ?? []
+        if (remote.length === 0 && existing.length > 0) {
+          setRows(existing)
+          await persist(existing, cacheName)
+          lastRefreshFailures.delete(cacheName)
+          setOffline(false)
+          setError(null)
+          setLoaded(true)
+          optionsRef.current.onFetched?.(existing)
+          return
+        }
         const existingById = new Map(
           existing
             .filter((row): row is T & { id: string } =>
@@ -242,12 +266,14 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         }
         setRows(merged)
         await persist(merged, cacheName)
+        lastRefreshFailures.delete(cacheName)
         setOffline(false)
         setError(null)
         setLoaded(true)
         optionsRef.current.onFetched?.(merged)
       } catch (caught) {
         if (isCancelled() || seq !== requestSeqRef.current) return
+        lastRefreshFailures.set(cacheName, Date.now())
         const fallbackEntry = await readCacheEntry<T>(cacheName).catch(() => null)
         if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
         setOffline(true)
@@ -260,6 +286,24 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       cancelled = true
     }
   }, [cacheName, fallbackName, enabled, revalidateKey, retry.tick, retry.force, initialFromServer, initialRows, persist, setRows])
+
+  useEffect(() => {
+    if (!enabled || !optionsRef.current.fetchRemote) return
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      refresh(false)
+    }
+    const onOnline = () => {
+      lastRefreshFailures.delete(cacheName)
+      refresh(false)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [cacheName, enabled, refresh])
 
   return { rows, setRows, offline, error, loaded, refresh }
 }

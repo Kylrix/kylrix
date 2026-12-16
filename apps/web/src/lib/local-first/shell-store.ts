@@ -5,6 +5,7 @@ import { getCurrentSession } from '../../server/session'
 import type { SessionUser } from '../../server/session'
 import { listWorkspaces } from '../../server/workspaces'
 import type { Workspace } from '../../server/workspaces'
+import { LOCAL_FIRST_TTL_MS } from './freshness'
 
 export type ShellSnapshot = {
   user: SessionUser | null
@@ -20,6 +21,7 @@ type Listener = () => void
 let currentShell: ShellState | null = null
 let inflightRefresh: Promise<void> | null = null
 let lastRefreshAt = 0
+let shellSyncedAt = 0
 const listeners = new Set<Listener>()
 
 function emitShell(): void {
@@ -46,7 +48,7 @@ export function getShellState(): ShellState | null {
 }
 
 export function getShellUser(): SessionUser | null {
-  return currentShell?.user ?? null
+  return getShellState()?.user ?? null
 }
 
 export function subscribeShell(listener: Listener): () => void {
@@ -56,8 +58,11 @@ export function subscribeShell(listener: Listener): () => void {
   }
 }
 
-export function seedShell(state: ShellState): void {
+export function seedShell(state: ShellState, syncedAt?: number): void {
   if (typeof window === 'undefined') return
+  if (typeof syncedAt === 'number' && Number.isFinite(syncedAt) && syncedAt > 0) {
+    shellSyncedAt = syncedAt
+  }
   if (currentShell && sameShell(currentShell, state)) {
     currentShell = { ...currentShell, ...state }
     return
@@ -112,6 +117,7 @@ export async function refreshShell(options?: {
   if (typeof window === 'undefined') return
   const force = options?.force ?? false
   const throttleMs = options?.throttleMs ?? 0
+  if (!force && shellSyncedAt > 0 && Date.now() - shellSyncedAt < LOCAL_FIRST_TTL_MS) return
   if (!force && lastRefreshAt > 0 && Date.now() - lastRefreshAt < throttleMs) return
   if (inflightRefresh) return inflightRefresh
 
@@ -153,9 +159,12 @@ export async function refreshShell(options?: {
         workspaces = []
         notifications = []
       }
-      lastRefreshAt = Date.now()
+      if (!sessionFailed) {
+        shellSyncedAt = Date.now()
+        lastRefreshAt = shellSyncedAt
+      }
       updateShell({ user, workspaces, notifications })
-      await persistShellCache({ user, workspaces, notifications })
+      await persistShellCache(currentShell ?? { user, workspaces, notifications })
       if (sessionFailed) return
     } else {
       const cached = await readShellCache()

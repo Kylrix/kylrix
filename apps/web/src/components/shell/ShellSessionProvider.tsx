@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 import type { ReactNode } from 'react'
 import {
   getShellState,
-  persistShellCache,
   refreshShell,
   seedShell,
   subscribeShell,
@@ -47,7 +46,6 @@ export function ShellSessionProvider({
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (!getShellState()) seedShell(initialRef.current)
-    void persistShellCache(getShellState() ?? initialRef.current)
     void refreshShell({ throttleMs: 5_000 })
     const forceRefresh = () => {
       void refreshShell({ force: true })
