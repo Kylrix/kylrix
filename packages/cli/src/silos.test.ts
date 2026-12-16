@@ -62,12 +62,24 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
     it('prepends https if protocol is missing', () => {
       expect(normalizeBaseUrl('kylrix.tech')).toBe('https://kylrix.tech');
     });
+
+    it('treats .space and .tech cloud hosts as the same canonical server', () => {
+      expect(normalizeBaseUrl('https://kylrix.space')).toBe(DEFAULT_API_URL);
+      expect(normalizeBaseUrl('https://www.kylrix.space/api/v1')).toBe(DEFAULT_API_URL);
+      expect(normalizeBaseUrl('https://www.kylrix.tech/')).toBe(DEFAULT_API_URL);
+      expect(normalizeBaseUrl('http://kylrix.tech')).toBe(DEFAULT_API_URL);
+      expect(normalizeBaseUrl('kylrix.space')).toBe(DEFAULT_API_URL);
+      expect(normalizeBaseUrl('https://kylrix.tech')).toBe(DEFAULT_API_URL);
+    });
   });
 
   describe('getBaseUriPartitionKey', () => {
     it('maps default cloud URL to "default"', () => {
       expect(getBaseUriPartitionKey('https://kylrix.tech')).toBe('default');
       expect(getBaseUriPartitionKey('https://kylrix.tech')).toBe('default');
+      expect(getBaseUriPartitionKey('https://kylrix.space')).toBe('default');
+      expect(getBaseUriPartitionKey('https://www.kylrix.space')).toBe('default');
+      expect(getBaseUriPartitionKey('https://www.kylrix.tech')).toBe('default');
     });
 
     it('creates safe filesystem slugs for custom servers and ports', () => {
@@ -92,6 +104,78 @@ describe('CLI Base URI Partitioning and Multi-Account Silos', () => {
   });
 
   describe('Multi-Account Configuration per Base URI', () => {
+    it('merges legacy .space and .tech server entries into one default partition', () => {
+      const configPath = path.join(process.env.KYLRIX_HOME as string, 'config.json');
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({
+          currentServer: 'https://kylrix.tech',
+          apiUrl: 'https://www.kylrix.space',
+          pendingWarning:
+            'Offline local data resides in default partition, but active server (https://kylrix.tech) uses a custom partition "https_kylrix_tech".',
+          servers: {
+            'https://www.kylrix.space': {
+              baseUrl: 'https://www.kylrix.space',
+              partitionKey: 'default',
+              activeAccountId: 'usr_legacy',
+              accounts: {
+                usr_legacy: {
+                  userId: 'usr_legacy',
+                  email: 'legacy@example.com',
+                  token: 'legacy_token',
+                },
+              },
+            },
+            'https://kylrix.tech': {
+              baseUrl: 'https://kylrix.tech',
+              partitionKey: 'https_kylrix_tech',
+              activeAccountId: 'usr_legacy',
+              accounts: {
+                usr_legacy: {
+                  userId: 'usr_legacy',
+                  email: 'legacy@example.com',
+                  token: 'legacy_token',
+                },
+              },
+            },
+          },
+        }),
+      );
+
+      const config = loadConfig();
+      expect(config.currentServer).toBe(DEFAULT_API_URL);
+      expect(config.apiUrl).toBe(DEFAULT_API_URL);
+      expect(config.pendingWarning).toBeUndefined();
+      expect(Object.keys(config.servers)).toEqual([DEFAULT_API_URL]);
+      expect(config.servers[DEFAULT_API_URL].partitionKey).toBe('default');
+      expect(config.servers[DEFAULT_API_URL].accounts.usr_legacy.token).toBe('legacy_token');
+
+      const env = resolveEnvironment();
+      expect(env.apiUrl).toBe('https://kylrix.tech');
+      expect(env.partitionKey).toBe('default');
+      expect(env.siloDir).toContain(path.join('silos', 'default', 'usr_legacy'));
+    });
+
+    it('stores alias logins under the canonical server and default partition', () => {
+      saveConfig({
+        apiUrl: 'https://www.kylrix.space',
+        userId: 'usr_space',
+        email: 'space@example.com',
+        token: 'space_pat',
+      });
+
+      const config = loadConfig();
+      expect(config.currentServer).toBe(DEFAULT_API_URL);
+      expect(Object.keys(config.servers)).toEqual([DEFAULT_API_URL]);
+      expect(config.servers[DEFAULT_API_URL].partitionKey).toBe('default');
+
+      const env = resolveEnvironment();
+      expect(env.apiUrl).toBe('https://kylrix.tech');
+      expect(env.partitionKey).toBe('default');
+      expect(env.userId).toBe('usr_space');
+    });
+
     it('stores and switches multiple accounts under the same base URI', () => {
       saveConfig({
         apiUrl: 'https://kylrix.tech',

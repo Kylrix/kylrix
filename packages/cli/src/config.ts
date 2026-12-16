@@ -5,7 +5,12 @@ import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-kno
 
 export const DEFAULT_API_URL = 'https://kylrix.tech';
 
-const CANONICAL_HOST_ALIASES = new Set(['kylrix.space', 'www.kylrix.space', 'www.kylrix.tech']);
+const CANONICAL_HOST_ALIASES = new Set([
+  'kylrix.tech',
+  'www.kylrix.tech',
+  'kylrix.space',
+  'www.kylrix.space',
+]);
 
 export interface CliAccountRecord {
   userId: string;
@@ -240,12 +245,21 @@ function canonicalizeServers(parsed: any): CliMasterConfig {
   config.servers = servers;
   const currentServer = normalizeBaseUrl(config.currentServer || DEFAULT_API_URL);
   config.currentServer = currentServer;
+  if (config.apiUrl) {
+    config.apiUrl = normalizeBaseUrl(config.apiUrl);
+  }
   if (!config.servers[currentServer]) {
     config.servers[currentServer] = {
       baseUrl: currentServer,
       partitionKey: getBaseUriPartitionKey(currentServer),
       accounts: {},
     };
+  }
+  if (
+    config.pendingWarning?.startsWith('Offline local data resides in default partition, but active server') &&
+    getBaseUriPartitionKey(currentServer) === 'default'
+  ) {
+    delete config.pendingWarning;
   }
   return config;
 }
