@@ -140,7 +140,7 @@ export function useLocalRows<T extends LocalRow>(kind: ObjectKind) {
 function findInCache<T extends { id?: string }>(name: string, id: string): T | null {
   const entry = readCacheSync<T>(name)
   const items = cacheItems<T>(entry)
-  return items.find((row) => row?.id === id) ?? null
+  return items.find((row) => row.id === id) ?? null
 }
 
 export function useLiveObjectRow<T extends LocalRow>(

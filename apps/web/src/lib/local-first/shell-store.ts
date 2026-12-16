@@ -51,7 +51,7 @@ function arrayOr<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : []
 }
 
-function normalizeShell(state: ShellState): ShellState {
+function normalizeShell(state: ShellState | null | undefined): ShellState {
   return {
     user: state?.user ?? null,
     workspaces: arrayOr<Workspace>(state?.workspaces),

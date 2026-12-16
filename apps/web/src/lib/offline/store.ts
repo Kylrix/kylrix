@@ -457,7 +457,6 @@ export function hydrateOfflineMemory(): Promise<void> {
       storeMemories.set(storeName, records)
       for (const record of rows) {
         if (
-          record &&
           typeof record === 'object' &&
           typeof record.id === 'string' &&
           record.id &&

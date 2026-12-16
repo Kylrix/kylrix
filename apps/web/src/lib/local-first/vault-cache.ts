@@ -34,7 +34,10 @@ export function vaultTotpFallbackKey(userId: string): string {
   return `${TOTP_CACHE_PREFIX}${userId}`
 }
 
-export function vaultItemMatchesScope(row: ScopeableRow, scope?: string | null): boolean {
+export function vaultItemMatchesScope(
+  row: ScopeableRow | null | undefined,
+  scope?: string | null,
+): boolean {
   if (!row || typeof row !== 'object') return false
   const workspaceIds = new Set<string>()
   if (typeof row.workspaceId === 'string' && row.workspaceId) workspaceIds.add(row.workspaceId)
