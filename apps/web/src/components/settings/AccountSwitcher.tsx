@@ -281,7 +281,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
                         type="button"
                         disabled={isSwitching}
                         onClick={() => void handleSwitch(primaryToken)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)] hover:text-[var(--ob-on-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isSwitching ? (
                           <Loader2 size={11} className="animate-spin" />
@@ -316,7 +316,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
                             mode: 'add-account',
                           })
                         }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)] hover:text-white"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)] hover:text-[var(--ob-on-primary)]"
                       >
                         <ArrowRightLeft size={11} />
                         <span>Activate</span>
