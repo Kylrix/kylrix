@@ -3,7 +3,7 @@ import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
-import { bearer, emailOTP, genericOAuth, jwt, multiSession, username } from 'better-auth/plugins'
+import { bearer, emailOTP, genericOAuth, jwt, multiSession, twoFactor, username } from 'better-auth/plugins'
 import { agentid } from '@agentmail/agentid-better-auth'
 import { eq } from 'drizzle-orm'
 import { db, schema } from './db/client'
@@ -234,6 +234,7 @@ function createAuth() {
         account: schema.account,
         verification: schema.verification,
         passkey: schema.passkey,
+        twoFactor: schema.twoFactor,
         jwks: schema.jwks,
         oauthClient: schema.oauthClient,
         oauthResource: schema.oauthResource,
@@ -279,6 +280,21 @@ function createAuth() {
               ? 'Your Kylrix password reset code'
               : 'Your Kylrix login code',
           )
+        },
+      }),
+      twoFactor({
+        issuer: 'Kylrix',
+        allowPasswordless: true,
+        otpOptions: {
+          async sendOTP({ user, otp }, ctx) {
+            const channel = readOtpChannel(ctx)
+            const telegramDelivered =
+              channel !== 'email'
+                ? await sendOtpToTelegram(user.id, otp, 'Kylrix two-factor code').catch(() => false)
+                : false
+            if (telegramDelivered) return
+            await sendOtpEmail(user.email, otp, 'Your Kylrix two-factor code')
+          },
         },
       }),
       bearer(),

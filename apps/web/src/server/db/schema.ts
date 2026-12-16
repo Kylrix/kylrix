@@ -859,6 +859,18 @@ export const passkey = sqliteTable(
   ],
 )
 
+export const twoFactor = sqliteTable('two_factor', {
+  id: text('id').primaryKey(),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  verified: integer('verified', { mode: 'boolean' }).default(true),
+  failedVerificationCount: integer('failed_verification_count').default(0),
+  lockedUntil: integer('locked_until', { mode: 'timestamp' }),
+})
+
 export const tags = sqliteTable(
   'tags',
   {

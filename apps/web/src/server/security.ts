@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
+import { getMasterpassSyncStatus } from './auth-status'
 
 export type ActiveSession = {
   id: string
@@ -47,6 +48,25 @@ export const revokeOtherSessions = createServerFn({ method: 'POST' }).handler(as
   await auth.api.revokeOtherSessions({ headers: getRequestHeaders() })
   return { ok: true }
 })
+
+export type AccountPasswordSyncStatus = {
+  hasVault: boolean
+  hasCredential: boolean
+  synced: boolean
+}
+
+export const getAccountPasswordSyncStatus = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<AccountPasswordSyncStatus> => {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    const userId = session?.user.id ?? null
+    if (!userId) return { hasVault: false, hasCredential: false, synced: false }
+    try {
+      return await getMasterpassSyncStatus(userId)
+    } catch {
+      return { hasVault: false, hasCredential: false, synced: false }
+    }
+  },
+)
 
 export const changeAccountPassword = createServerFn({ method: 'POST' })
   .validator((input: { currentPassword: string; newPassword: string }) => ({

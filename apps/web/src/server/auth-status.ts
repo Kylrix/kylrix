@@ -42,7 +42,7 @@ function authSyncFingerprint(
     .digest('hex')
 }
 
-async function getMasterpassSyncStatus(userId: string) {
+export async function getMasterpassSyncStatus(userId: string) {
   const [credentialRows, keychainRows] = await Promise.all([
     db
       .select({ password: account.password })
