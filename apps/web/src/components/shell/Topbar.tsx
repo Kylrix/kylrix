@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { Bell, Bot, Heart, Inbox, Menu, Search, User, Wallet, X } from 'lucide-react'
+import { Bell, Bot, Heart, Menu, Search, User, X } from 'lucide-react'
 import { LogoMark } from '../brand/Logo'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 
@@ -32,8 +32,6 @@ type TopbarProps = {
   onLogoClick?: () => void
   onOpenSearch?: () => void
   onOpenNotifications?: () => void
-  onOpenInbox?: () => void
-  onOpenWallet?: () => void
   onOpenProfile?: () => void
   onOpenAgent?: () => void
 }
@@ -46,8 +44,6 @@ export function Topbar({
   onLogoClick,
   onOpenSearch,
   onOpenNotifications,
-  onOpenInbox,
-  onOpenWallet,
   onOpenProfile,
   onOpenAgent,
 }: TopbarProps) {
@@ -150,26 +146,6 @@ export function Topbar({
                     {unreadCount > 0 && (
                       <span className="absolute right-2 top-2 h-[7px] w-[7px] rounded-full border-[1.5px] border-black bg-[#6366F1]" />
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenInbox}
-                    aria-label="Inbox"
-                    aria-haspopup="dialog"
-                    title="Inbox"
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[#161412] text-white transition-colors hover:border-white/[0.18] hover:bg-[#1C1917]"
-                  >
-                    <Inbox size={18} strokeWidth={2.2} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenWallet}
-                    aria-label="Wallet"
-                    aria-haspopup="dialog"
-                    title="Wallet"
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[#161412] text-white transition-colors hover:border-white/[0.18] hover:bg-[#1C1917]"
-                  >
-                    <Wallet size={18} strokeWidth={2.2} />
                   </button>
                 </>
               ) : (

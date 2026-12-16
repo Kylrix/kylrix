@@ -15,7 +15,6 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { WorkspaceCopilotPanel } from '../agents/WorkspaceCopilotPanel'
 import { Topbar } from './Topbar'
 import { NotificationsPanel } from './NotificationsPanel'
-import { NulrixComingSoonPanel } from './NulrixComingSoonPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
 import { SponsorPanel } from './SponsorPanel'
@@ -58,8 +57,6 @@ const COLLAPSE_KEY = 'kylrix_sidebar_collapsed'
 type PanelKey =
   | 'search'
   | 'notifications'
-  | 'inbox'
-  | 'wallet'
   | 'profile'
   | 'workspaces'
   | 'ecosystem'
@@ -587,8 +584,6 @@ export function AppShell({
         onLogoClick={onLogoClick}
         onOpenSearch={() => openPanel('search')}
         onOpenNotifications={() => openPanel('notifications')}
-        onOpenInbox={() => openPanel('inbox')}
-        onOpenWallet={() => openPanel('wallet')}
         onOpenProfile={() => openPanel('profile')}
         onOpenAgent={() => openPanel('agent')}
       />
@@ -647,16 +642,6 @@ export function AppShell({
         notifications={notifications}
         online={online}
         user={user}
-      />
-      <NulrixComingSoonPanel
-        open={panel === 'inbox'}
-        onClose={() => setPanel(null)}
-        feature="inbox"
-      />
-      <NulrixComingSoonPanel
-        open={panel === 'wallet'}
-        onClose={() => setPanel(null)}
-        feature="wallet"
       />
       <ProfilePanel
         open={panel === 'profile'}
