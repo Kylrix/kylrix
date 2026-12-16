@@ -17,7 +17,7 @@ export function LoginPanel({
   initialEmail?: string
   isAddAccount?: boolean
 }) {
-  const [step, setStep] = useState<AuthStep>(initialEmail ? 'email' : 'initial')
+  const [step, setStep] = useState<AuthStep>('initial')
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
