@@ -289,7 +289,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     const hasLockedFields = VAULT_ENCRYPTED_FIELDS.some((field) => {
       const raw = rowRecord[field]
       if (typeof raw !== 'string' || !looksEncrypted(raw)) return false
-      return fields === null || fields?.[field] === raw
+      return fields === null || fields[field] === raw
     })
     if (hasLockedFields) {
       setError('Unlock your vault to edit this item')

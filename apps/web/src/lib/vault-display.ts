@@ -67,7 +67,7 @@ function normalizeParsedCustomFields(parsed: unknown): VaultCustomField[] {
 
 export function normalizeCustomFields(raw: unknown): VaultCustomField[] {
   if (raw === null || raw === undefined) return []
-  if (Array.isArray(raw) || (typeof raw === 'object' && raw !== null)) {
+  if (typeof raw === 'object') {
     return normalizeParsedCustomFields(raw)
   }
   if (typeof raw !== 'string') return []
