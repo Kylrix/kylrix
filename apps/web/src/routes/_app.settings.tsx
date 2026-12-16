@@ -59,7 +59,7 @@ import { useThemeChoice } from '../lib/use-theme'
 import type { ImportSummary } from '../server/data-transfer'
 import { exportAccountData, importAccountData } from '../server/data-transfer'
 import type { TokenView } from '../server/pats'
-import { createToken, listTokens, revokeToken } from '../server/pats'
+import { listTokens, revokeToken } from '../server/pats'
 import type { McpClient } from '../server/mcp-clients'
 import { listMcpClients, revokeMcpClient } from '../server/mcp-clients'
 import { SecuritySettings } from '../components/settings/SecuritySettings'
@@ -68,11 +68,7 @@ import { WorkspaceSettings } from '../components/settings/WorkspaceSettings'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import { AuditLogPanel } from '../components/settings/AuditLogPanel'
 import { AccountSwitcher } from '../components/settings/AccountSwitcher'
-import {
-  SidebarChoiceButton,
-  useSidebarChoice,
-} from '../components/settings/SidebarChoiceField'
-import type { ChoiceOption } from '../components/settings/SidebarChoiceField'
+import { useSidebarChoice } from '../components/settings/SidebarChoiceField'
 import { signOutAndReset } from '../lib/multi-account'
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails } from '../server/profiles'
@@ -96,6 +92,7 @@ import {
 } from '../lib/local-first/connection-cache'
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { BillingPanel } from '../components/settings/BillingPanel'
+import { CreateTokenSidebar } from '../components/settings/CreateTokenSidebar'
 import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel'
 import { isCurrentUserAdmin } from '../server/admin'
 
@@ -923,13 +920,12 @@ function SettingsPage() {
                     description="Share Kylrix with others and grow your trusted network."
                   />
                   <div className="mt-4 flex min-w-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] p-1.5 pl-3">
-                    <input
-                      type="text"
-                      readOnly
-                      value={referralLink}
-                      aria-label="Referral link"
-                      className="min-w-0 flex-1 truncate border-none bg-transparent font-mono text-xs text-[var(--ob-link)] outline-none select-all"
-                    />
+                    <span
+                      title={referralLink}
+                      className="min-w-0 flex-1 truncate font-mono text-xs text-[var(--ob-link)] select-all"
+                    >
+                      {referralLink}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void copyReferral()}
@@ -1193,46 +1189,6 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
   )
 }
 
-const TOKEN_SCOPE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'notes:read', label: 'Read ideas' },
-  { value: 'notes:write', label: 'Write ideas' },
-  { value: 'goals:read', label: 'Read goals' },
-  { value: 'goals:write', label: 'Write goals' },
-  { value: 'events:read', label: 'Read events' },
-  { value: 'events:write', label: 'Write events' },
-  { value: 'forms:read', label: 'Read forms' },
-  { value: 'workspaces:read', label: 'Read workspaces' },
-  { value: 'tags:read', label: 'Read tags' },
-  { value: 'objects:read', label: 'Search everything' },
-  { value: 'agents:read', label: 'Read agent sessions' },
-  { value: 'agents:write', label: 'Write agent sessions' },
-  { value: 'profile:read', label: 'Read profile' },
-]
-
-const DEFAULT_SCOPES = [
-  'profile:read',
-  'notes:read',
-  'notes:write',
-  'goals:read',
-  'goals:write',
-  'events:read',
-  'events:write',
-  'workspaces:read',
-  'tags:read',
-  'objects:read',
-]
-
-const EXPIRY_OPTIONS: ChoiceOption[] = [
-  { value: '0', label: 'Never', description: 'The key stays active until you revoke it.' },
-  { value: '30', label: '30 days', description: 'Expires after 30 days.' },
-  { value: '90', label: '90 days', description: 'Expires after 90 days.' },
-  { value: '365', label: '1 year', description: 'Expires after one year.' },
-]
-
-function expiryLabel(value: string): string {
-  return EXPIRY_OPTIONS.find((option) => option.value === value)?.label ?? 'Never'
-}
-
 function AgentsSettingsTab({
   initialTokens,
   initialMcpClients,
@@ -1444,48 +1400,18 @@ function DeveloperTokens({
   onRevoked?: (id: string) => void
 }) {
   const router = useRouter()
-  const openChoice = useSidebarChoice()
   const regularTokens = (list: TokenView[]) =>
     list.filter((token) => token.category !== 'collaborator_token')
   const [tokens, setTokens] = useState(() => regularTokens(initialTokens))
   useEffect(() => {
     setTokens(regularTokens(initialTokens))
   }, [initialTokens])
-  const [name, setName] = useState('')
-  const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES)
-  const [expiry, setExpiry] = useState('0')
-  const [created, setCreated] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const toggleScope = (scope: string) => {
-    setScopes((current) =>
-      current.includes(scope) ? current.filter((value) => value !== scope) : [...current, scope],
-    )
-  }
-
-  const create = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    setCopied(false)
-    try {
-      const result = await createToken({
-        data: { name, scopes, expiresInDays: Number(expiry) },
-      })
-      setCreated(result.token)
-      setName('')
-      setScopes(DEFAULT_SCOPES)
-      setExpiry('0')
-      setTokens(regularTokens(await listTokens()))
-      await router.invalidate()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the token')
-    } finally {
-      setBusy(false)
-    }
+  const reloadTokens = async () => {
+    setTokens(regularTokens(await listTokens()))
   }
 
   const revoke = async (id: string) => {
@@ -1493,7 +1419,7 @@ function DeveloperTokens({
     setError(null)
     try {
       await revokeToken({ data: { id } })
-      setTokens(regularTokens(await listTokens()))
+      await reloadTokens()
       onRevoked?.(id)
       await router.invalidate()
     } catch (caught) {
@@ -1503,18 +1429,29 @@ function DeveloperTokens({
     }
   }
 
-  const copy = async () => {
-    if (!created) return
-    try {
-      await navigator.clipboard.writeText(created)
-      setCopied(true)
-    } catch {
-      // clipboard may be unavailable
-    }
-  }
-
   return (
-    <div className="mt-4 flex flex-col gap-4">
+    <div className="mt-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[var(--ob-text-muted)]">
+          {tokens.length > 0
+            ? `${tokens.length} key${tokens.length === 1 ? '' : 's'}`
+            : 'No agent keys yet'}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null)
+            setCreateOpen(true)
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+        >
+          <KeyRound size={13} />
+          Create key
+        </button>
+      </div>
+
+      {error && <p className="text-xs font-medium text-[var(--ob-danger)]">{error}</p>}
+
       {tokens.length > 0 && (
         <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
           {tokens.map((token) => (
@@ -1550,96 +1487,14 @@ function DeveloperTokens({
         </ul>
       )}
 
-      {created && (
-        <div className="rounded-xl border border-[var(--ob-primary)]/40 bg-[var(--ob-chip)] p-3">
-          <p className="text-xs font-medium text-[var(--ob-text-strong)]">
-            Copy this token now. It will not be shown again.
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--ob-surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ob-text)]">
-              {created}
-            </code>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              className="shrink-0 rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)]"
-            >
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setCreated(null)}
-            className="mt-2 text-[11px] font-medium text-[var(--ob-text-muted)] hover:underline"
-          >
-            I saved it
-          </button>
-        </div>
-      )}
-
-      <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-48 flex-1 flex-col gap-1">
-            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Token name</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Claude Code on my laptop"
-              maxLength={128}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            />
-          </label>
-          <div className="flex min-w-40 flex-col gap-1">
-            <span className="text-xs font-medium text-[var(--ob-text-muted)]">Expires</span>
-            <SidebarChoiceButton
-              value={expiryLabel(expiry)}
-              onClick={() =>
-                openChoice({
-                  title: 'Token expiry',
-                  subtitle: 'Choose how long this token stays valid',
-                  options: EXPIRY_OPTIONS,
-                  value: expiry,
-                  accent: '#6366F1',
-                  onSelect: setExpiry,
-                })
-              }
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-[var(--ob-text-muted)]">Permissions</span>
-          <div className="flex flex-wrap gap-1.5">
-          {TOKEN_SCOPE_OPTIONS.map((option) => {
-            const active = scopes.includes(option.value)
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleScope(option.value)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  active
-                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                    : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
-                }`}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-          </div>
-        </div>
-        {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
-        <div>
-          <button
-            type="submit"
-            disabled={busy || !name.trim() || scopes.length === 0}
-            className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {busy ? 'Working…' : 'Create token'}
-          </button>
-        </div>
-      </form>
+      <CreateTokenSidebar
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={async () => {
+          await reloadTokens()
+          await router.invalidate()
+        }}
+      />
     </div>
   )
 }

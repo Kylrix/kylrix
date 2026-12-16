@@ -18,7 +18,6 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
-import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { formatRelativeTime } from '../lib/format'
 import {
@@ -361,11 +360,7 @@ function TrashSecretPreview({
   }, [item, mek])
 
   if (!mek) {
-    return (
-      <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
-        Unlock your vault to decrypt and view this item on this device.
-      </p>
-    )
+    return <p className="text-xs text-[var(--ob-text-muted)]">Decrypting on this device…</p>
   }
   if (loading) {
     return <p className="text-xs text-[var(--ob-text-muted)]">Decrypting on this device…</p>
@@ -496,7 +491,7 @@ function TrashPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
-  const { mek, isUnlocked, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const { rows: remoteRows, setRows, offline, refresh } = useLocalFirstCollection<TrashItem>({
     cacheName: 'trash',
     initialRows: loaderData.items,
@@ -569,11 +564,6 @@ function TrashPage() {
     for (const item of localItems) merged.set(`${item.kind}-${item.id}`, item)
     return Array.from(merged.values()).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))
   }, [remoteRows, localItems])
-
-  const hasSecrets = useMemo(
-    () => source.some((item) => item.kind === 'vault' || item.kind === 'totp'),
-    [source],
-  )
 
   const counts = useMemo<Record<TrashCategory, number>>(() => {
     const result = {
@@ -685,14 +675,10 @@ function TrashPage() {
       setExpandedKey(null)
       return
     }
-    if (!isUnlocked) {
-      requestSudo({
-        reason: 'Unlock your vault to view trashed vault items and smart codes',
-        onSuccess: () => setExpandedKey(key),
-      })
-      return
-    }
-    setExpandedKey(key)
+    requireVaultUnlocked(
+      'Unlock your vault to view trashed vault items and smart codes',
+      () => setExpandedKey(key),
+    )
   }
 
   const activeCategory = CATEGORIES.find((entry) => entry.key === category) ?? CATEGORIES[0]
@@ -704,12 +690,6 @@ function TrashPage() {
         title="Trash"
         description="Items you remove stay here for 30 days. Restore them anytime, or delete them forever."
       />
-
-      {hasSecrets && !isUnlocked && (
-        <div className="mb-4">
-          <VaultUnlock reason="Unlock your vault to decrypt trashed vault items and smart codes on this device." />
-        </div>
-      )}
 
       <div
         className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -810,7 +790,7 @@ function TrashPage() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                       >
                         {expanded ? <EyeOff size={12} /> : <Eye size={12} />}
-                        {expanded ? 'Hide' : isUnlocked ? 'View' : 'Unlock to view'}
+                        {expanded ? 'Hide' : 'View'}
                       </button>
                     )}
                     <button

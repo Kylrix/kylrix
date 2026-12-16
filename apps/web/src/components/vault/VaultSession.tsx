@@ -57,6 +57,11 @@ type VaultSessionValue = {
   openSudo: (options?: SudoRequest) => void
   closeSudo: () => void
   ensureVaultReadyForUse: () => Promise<Uint8Array<ArrayBuffer> | null>
+  requireVaultUnlocked: (
+    reason: string,
+    run: (mekBytes: Uint8Array<ArrayBuffer>) => Promise<void> | void,
+    onCancel?: () => void,
+  ) => void
   unlockWithPassword: (password: string) => Promise<Uint8Array<ArrayBuffer>>
   unlockWithPasskey: (signal?: AbortSignal) => Promise<boolean>
   usePasskeysByDefault: boolean
@@ -269,6 +274,51 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [applyMek, refreshStatus])
 
+  const requireVaultUnlocked = useCallback(
+    (
+      reason: string,
+      run: (mekBytes: Uint8Array<ArrayBuffer>) => Promise<void> | void,
+      onCancel?: () => void,
+    ) => {
+      void (async () => {
+        let active = mekRef.current
+        if (!active) {
+          try {
+            active = await ensureVaultReadyForUse()
+          } catch {
+            active = null
+          }
+        }
+        if (active) {
+          await run(active)
+          return
+        }
+        requestSudo({
+          reason,
+          onSuccess: () => {
+            void (async () => {
+              let latest = mekRef.current
+              if (!latest) {
+                try {
+                  latest = await ensureVaultReadyForUse()
+                } catch {
+                  latest = null
+                }
+              }
+              if (!latest) {
+                onCancel?.()
+                return
+              }
+              await run(latest)
+            })()
+          },
+          onCancel,
+        })
+      })()
+    },
+    [ensureVaultReadyForUse, requestSudo],
+  )
+
   const unlockWithPassword = useCallback(
     async (password: string): Promise<Uint8Array<ArrayBuffer>> => {
       const rows = await refreshKeychain()
@@ -441,6 +491,8 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       const key = sidebar.push({
         key: 'vault-sudo',
         width: 420,
+        presentation: 'bottom',
+        mobileHeight: 72,
         title: options.intent === 'change-masterpass' ? 'Change master password' : 'Vault access',
         render: (api) => (
           <SudoVaultPanel
@@ -501,6 +553,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       openSudo: requestSudo,
       closeSudo,
       ensureVaultReadyForUse,
+      requireVaultUnlocked,
       unlockWithPassword,
       unlockWithPasskey,
       usePasskeysByDefault,
@@ -520,6 +573,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       requestSudo,
       closeSudo,
       ensureVaultReadyForUse,
+      requireVaultUnlocked,
       unlockWithPassword,
       unlockWithPasskey,
       usePasskeysByDefault,

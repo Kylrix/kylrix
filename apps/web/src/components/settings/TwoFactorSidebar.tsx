@@ -8,7 +8,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
-  Unlock,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -168,8 +167,6 @@ function TwoFactorContent({
   const onChangedRef = useRef(onChanged)
   onChangedRef.current = onChanged
 
-  const vaultReady = Boolean(mek)
-
   const refreshFactors = useCallback(async () => {
     try {
       const factors = await listCurrentMfaFactors()
@@ -254,16 +251,6 @@ function TwoFactorContent({
     },
     [persistCodesBestEffort],
   )
-
-  const tryUnlockVault = async (): Promise<boolean> => {
-    let activeMek = mek
-    if (!activeMek) activeMek = await ensureVaultReadyForUse().catch(() => null)
-    if (activeMek) return true
-    requestSudo({
-      reason: 'Unlock your vault to view or save recovery codes',
-    })
-    return false
-  }
 
   const startTotpSetup = useCallback(() => {
     void runGuarded(async (pwd) => {
@@ -354,7 +341,7 @@ function TwoFactorContent({
           void (async () => {
             const latest = await ensureVaultReadyForUse().catch(() => null)
             if (!latest) {
-              setError('Unlock your vault to view saved recovery codes — or generate new ones.')
+              setError('Vault access is needed to view saved recovery codes — or generate new ones.')
               return
             }
             setLoading(true)
@@ -474,21 +461,6 @@ function TwoFactorContent({
 
         {step === 'manage' && (
           <>
-            {!vaultReady && (
-              <SidebarCard className="flex items-center justify-between gap-3 border-amber-500/20">
-                <p className="text-[11px] leading-5 font-semibold text-amber-200">
-                  Unlock your vault to keep a protected copy of your recovery codes inside Kylrix.
-                </p>
-                <SidebarGhostButton
-                  onClick={() => void tryUnlockVault()}
-                  className="shrink-0 border-amber-500/25 text-amber-200"
-                >
-                  <Unlock size={13} />
-                  Unlock
-                </SidebarGhostButton>
-              </SidebarCard>
-            )}
-
             <div className="flex flex-col gap-2">
               <FactorRow
                 icon={<Smartphone size={16} />}
@@ -650,7 +622,7 @@ function TwoFactorContent({
             <p className="text-[11px] leading-5 font-medium text-white/40">
               {codesSavedToVault
                 ? 'A sealed copy was saved inside your Kylrix vault.'
-                : 'Unlock your vault to keep a sealed copy inside Kylrix — until then, store these somewhere safe.'}
+                : 'No sealed copy was saved inside Kylrix — store these somewhere safe.'}
             </p>
             <div className="flex items-center gap-2">
               <SidebarGhostButton

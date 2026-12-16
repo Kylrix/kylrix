@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   Check,
   CreditCard,
   Gift,
   GitCommit,
-  Loader2,
   Sparkles,
   Tag,
 } from 'lucide-react'
@@ -15,11 +13,11 @@ import type { LucideIcon } from 'lucide-react'
 import type { BillingStatus } from '../../server/api-v1'
 import type { MyCoupon } from '../../server/billing/coupons'
 import { listMyCoupons } from '../../server/billing/coupons'
-import { resolveGiftRecipient } from '../../server/billing'
 import type { ContributorOverview } from '../../server/contributors'
 import { getMyContributorOverview } from '../../server/contributors'
 import { formatDateLabel } from '../../lib/format'
 import { SignInButton } from '../auth/SignInButton'
+import { GiftProSidebar } from './GiftProSidebar'
 
 const DAY_MS = 86_400_000
 
@@ -99,14 +97,11 @@ export function BillingPanel({
   billing: BillingStatus | null
   signedIn: boolean
 }) {
-  const navigate = useNavigate()
   const [contributor, setContributor] = useState<ContributorOverview | null>(null)
   const [contributorLoading, setContributorLoading] = useState(false)
   const [coupons, setCoupons] = useState<MyCoupon[]>([])
   const [couponsLoading, setCouponsLoading] = useState(false)
-  const [giftQuery, setGiftQuery] = useState('')
-  const [giftLoading, setGiftLoading] = useState(false)
-  const [giftError, setGiftError] = useState<string | null>(null)
+  const [giftOpen, setGiftOpen] = useState(false)
 
   const tier = String(billing?.tier ?? 'FREE').toUpperCase()
   const isFree = tier === 'FREE'
@@ -201,34 +196,6 @@ export function BillingPanel({
           : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]'
 
   const label = tierLabel(tier)
-
-  const submitGift = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const query = giftQuery.trim()
-    if (!query || giftLoading) return
-    setGiftLoading(true)
-    setGiftError(null)
-    try {
-      const result = await resolveGiftRecipient({ data: { query } })
-      if (!result.ok) {
-        setGiftError(result.error)
-        return
-      }
-      await navigate({
-        to: '/billing/checkout',
-        search: {
-          planId: 'PRO_MONTH',
-          months: '1',
-          giftRecipientId: result.userId,
-          giftRecipientName: result.name,
-        },
-      })
-    } catch {
-      setGiftError('Could not find that recipient. Please try again.')
-    } finally {
-      setGiftLoading(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-5 pb-12">
@@ -491,40 +458,25 @@ export function BillingPanel({
         title="Gift Pro Access"
         description="Put Pro features on another account for a month."
       >
-        <form onSubmit={(event) => void submitGift(event)} className="flex flex-col gap-3">
-          <div>
-            <label
-              htmlFor="gift-recipient"
-              className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-[var(--ob-text-subtle)]"
-            >
-              Recipient username or user ID
-            </label>
-            <input
-              id="gift-recipient"
-              type="text"
-              value={giftQuery}
-              onChange={(event) => setGiftQuery(event.target.value)}
-              placeholder="e.g. janesmith or user ID"
-              className="h-10 w-full rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 font-mono text-xs text-[var(--ob-text)] outline-none transition-colors placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-            />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3.5">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--ob-text-strong)]">
+              Share a month of Pro with someone
+            </p>
+            <p className="mt-0.5 text-[11px] leading-5 text-[var(--ob-text-muted)]">
+              Find their account by username or user ID, then finish at checkout.
+            </p>
           </div>
-          {giftError && (
-            <p className="font-mono text-xs font-bold text-[var(--ob-danger)]">{giftError}</p>
-          )}
           <button
-            type="submit"
-            disabled={giftLoading || !giftQuery.trim()}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] text-xs font-black text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+            type="button"
+            onClick={() => setGiftOpen(true)}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 py-2 text-xs font-black text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
           >
-            {giftLoading ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Gift size={14} />
-            )}
-            {giftLoading ? 'Finding recipient…' : 'Gift Pro Access'}
-            {!giftLoading && <ArrowRight size={13} />}
+            <Gift size={14} />
+            Gift Pro Access
           </button>
-        </form>
+        </div>
+        <GiftProSidebar open={giftOpen} onClose={() => setGiftOpen(false)} />
       </BillingSection>
 
       {billing.transactions.length > 0 && (

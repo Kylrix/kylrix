@@ -15,7 +15,6 @@ import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-st
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
-import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 
 function TotpComposerContent({
@@ -25,7 +24,7 @@ function TotpComposerContent({
   api: SidebarLayerApi
   onSaved?: () => void
 }) {
-  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const { active } = useWorkspace()
   const [issuer, setIssuer] = useState('')
   const [accountName, setAccountName] = useState('')
@@ -54,12 +53,8 @@ function TotpComposerContent({
     setError(null)
   }
 
-  const submit = async () => {
+  const submit = () => {
     if (busy) return
-    if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to add a Smart Code' })
-      return
-    }
     if (!issuer.trim()) {
       setError('Add the service name')
       return
@@ -87,56 +82,58 @@ function TotpComposerContent({
       setError('Unsupported algorithm')
       return
     }
-    setBusy(true)
-    setError(null)
-    try {
-      const { encryptedFields, wrappedDek } = await sealFields(
-        {
-          issuer,
-          accountName,
-          secretKey: secret.trim().replace(/\s+/g, ''),
-          url,
-        },
-        TOTP_FIELDS,
-        mek,
-      )
-      const account = issuer.trim() || accountName.trim() || 'Authenticator'
-      const metadata = JSON.stringify({
-        issuer: encryptedFields.issuer ?? null,
-        accountName: encryptedFields.accountName ?? null,
-        url: encryptedFields.url ?? null,
-        algorithm: algorithmNorm,
-        digits: digitsNum,
-        period: periodNum,
-        dek: wrappedDek,
-        isPublic: false,
-        isGuest: false,
-        isShared: false,
-      })
-      const pending = buildLocalTotpItem({
-        issuer: encryptedFields.issuer ?? null,
-        accountName: encryptedFields.accountName ?? null,
-        encryptedSecret: encryptedFields.secretKey ?? '',
-        dek: wrappedDek,
-        metadata,
-        pendingAccount: account,
-        url: encryptedFields.url ?? null,
-        algorithm: algorithmNorm,
-        digits: digitsNum,
-        period: periodNum,
-        workspaceId: active?.id ?? null,
-      })
-      await saveLocalTotpItem(pending)
-      await enqueuePending('totp', pending.id, 'upsert')
-      nudgeSync()
-      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-      onSaved?.()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
-    } finally {
-      setBusy(false)
-    }
+    requireVaultUnlocked('Unlock your vault to add a Smart Code', async (activeMek) => {
+      setBusy(true)
+      setError(null)
+      try {
+        const { encryptedFields, wrappedDek } = await sealFields(
+          {
+            issuer,
+            accountName,
+            secretKey: secret.trim().replace(/\s+/g, ''),
+            url,
+          },
+          TOTP_FIELDS,
+          activeMek,
+        )
+        const account = issuer.trim() || accountName.trim() || 'Authenticator'
+        const metadata = JSON.stringify({
+          issuer: encryptedFields.issuer ?? null,
+          accountName: encryptedFields.accountName ?? null,
+          url: encryptedFields.url ?? null,
+          algorithm: algorithmNorm,
+          digits: digitsNum,
+          period: periodNum,
+          dek: wrappedDek,
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+        const pending = buildLocalTotpItem({
+          issuer: encryptedFields.issuer ?? null,
+          accountName: encryptedFields.accountName ?? null,
+          encryptedSecret: encryptedFields.secretKey ?? '',
+          dek: wrappedDek,
+          metadata,
+          pendingAccount: account,
+          url: encryptedFields.url ?? null,
+          algorithm: algorithmNorm,
+          digits: digitsNum,
+          period: periodNum,
+          workspaceId: active?.id ?? null,
+        })
+        await saveLocalTotpItem(pending)
+        await enqueuePending('totp', pending.id, 'upsert')
+        nudgeSync()
+        window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+        onSaved?.()
+        api.close()
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
+      } finally {
+        setBusy(false)
+      }
+    })
   }
 
   return (
@@ -152,7 +149,7 @@ function TotpComposerContent({
           <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
           <SidebarPrimaryButton
             accent="#6366F1"
-            onClick={() => void submit()}
+            onClick={submit}
             disabled={busy || !issuer.trim() || !accountName.trim() || !secret.trim()}
             className="px-3.5 py-2 text-xs font-extrabold text-white"
           >
@@ -164,7 +161,7 @@ function TotpComposerContent({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
+          submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -272,12 +269,6 @@ function TotpComposerContent({
             </div>
           )}
         </div>
-
-        {!mek && (
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
-            <VaultUnlock reason="Unlock your vault to add a Smart Code" />
-          </div>
-        )}
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

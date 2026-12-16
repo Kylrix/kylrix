@@ -15,7 +15,6 @@ import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { vaultTypeLabel } from '../../lib/vault-display'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
-import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 
 const VAULT_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
@@ -30,7 +29,7 @@ function VaultComposerContent({
   api: SidebarLayerApi
   onSaved?: () => void
 }) {
-  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const { active } = useWorkspace()
   const [type, setType] = useState<VaultType>('login')
   const [name, setName] = useState('')
@@ -83,77 +82,75 @@ function VaultComposerContent({
     setCustomFields((rows) => rows.filter((row) => row.id !== id))
   }
 
-  const submit = async () => {
+  const submit = () => {
     if (busy) return
-    if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to save a new item' })
-      return
-    }
     if (!name.trim()) {
       setError('Give the item a name')
       return
     }
-    setBusy(true)
-    setError(null)
-    try {
-      const customPayload = customFields
-        .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
-        .filter((field) => field.label || field.value.trim())
-      const { encryptedFields, wrappedDek } = await sealFields(
-        {
-          name,
-          username,
-          password,
-          url,
-          notes,
-          customFields: customPayload.length > 0 ? JSON.stringify(customPayload) : '',
-          cardNumber: type === 'card' ? cardNumber : '',
-          cardholderName: type === 'card' ? cardholderName : '',
-          cardExpiry: type === 'card' ? cardExpiry : '',
-          cardCVV: type === 'card' ? cardCVV : '',
-          cardPIN: type === 'card' ? cardPIN : '',
-        },
-        VAULT_ENCRYPTED_FIELDS,
-        mek,
-      )
-      const metadata = JSON.stringify({
-        itemType: type,
-        dek: wrappedDek,
-        isPublic: false,
-        isGuest: false,
-        isShared: false,
-      })
-      const fields = {
-        username: encryptedFields.username ?? null,
-        password: encryptedFields.password ?? null,
-        url: encryptedFields.url ?? null,
-        notes: encryptedFields.notes ?? null,
-        customFields: encryptedFields.customFields ?? null,
-        cardNumber: encryptedFields.cardNumber ?? null,
-        cardholderName: encryptedFields.cardholderName ?? null,
-        cardExpiry: encryptedFields.cardExpiry ?? null,
-        cardCVV: encryptedFields.cardCVV ?? null,
-        cardPIN: encryptedFields.cardPIN ?? null,
+    requireVaultUnlocked('Unlock your vault to save a new item', async (activeMek) => {
+      setBusy(true)
+      setError(null)
+      try {
+        const customPayload = customFields
+          .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
+          .filter((field) => field.label || field.value.trim())
+        const { encryptedFields, wrappedDek } = await sealFields(
+          {
+            name,
+            username,
+            password,
+            url,
+            notes,
+            customFields: customPayload.length > 0 ? JSON.stringify(customPayload) : '',
+            cardNumber: type === 'card' ? cardNumber : '',
+            cardholderName: type === 'card' ? cardholderName : '',
+            cardExpiry: type === 'card' ? cardExpiry : '',
+            cardCVV: type === 'card' ? cardCVV : '',
+            cardPIN: type === 'card' ? cardPIN : '',
+          },
+          VAULT_ENCRYPTED_FIELDS,
+          activeMek,
+        )
+        const metadata = JSON.stringify({
+          itemType: type,
+          dek: wrappedDek,
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+        const fields = {
+          username: encryptedFields.username ?? null,
+          password: encryptedFields.password ?? null,
+          url: encryptedFields.url ?? null,
+          notes: encryptedFields.notes ?? null,
+          customFields: encryptedFields.customFields ?? null,
+          cardNumber: encryptedFields.cardNumber ?? null,
+          cardholderName: encryptedFields.cardholderName ?? null,
+          cardExpiry: encryptedFields.cardExpiry ?? null,
+          cardCVV: encryptedFields.cardCVV ?? null,
+          cardPIN: encryptedFields.cardPIN ?? null,
+        }
+        const pending = buildLocalVaultItem({
+          type,
+          name: encryptedFields.name ?? name.trim(),
+          fields,
+          metadata,
+          dek: wrappedDek,
+          workspaceId: active?.id ?? null,
+        })
+        await saveLocalVaultItem(pending)
+        await enqueuePending('vault', pending.id, 'upsert')
+        nudgeSync()
+        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+        onSaved?.()
+        api.close()
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Could not save the item')
+      } finally {
+        setBusy(false)
       }
-      const pending = buildLocalVaultItem({
-        type,
-        name: encryptedFields.name ?? name.trim(),
-        fields,
-        metadata,
-        dek: wrappedDek,
-        workspaceId: active?.id ?? null,
-      })
-      await saveLocalVaultItem(pending)
-      await enqueuePending('vault', pending.id, 'upsert')
-      nudgeSync()
-      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      onSaved?.()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the item')
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -178,7 +175,7 @@ function VaultComposerContent({
           <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
           <button
             type="button"
-            onClick={() => void submit()}
+            onClick={submit}
             disabled={busy || !name.trim()}
             className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-extrabold text-white transition-all hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -190,7 +187,7 @@ function VaultComposerContent({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
+          submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -385,12 +382,6 @@ function VaultComposerContent({
             </p>
           )}
         </div>
-
-        {!mek && (
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
-            <VaultUnlock reason="Unlock your vault to save a new item" />
-          </div>
-        )}
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

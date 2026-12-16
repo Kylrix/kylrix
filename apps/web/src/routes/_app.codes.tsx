@@ -5,7 +5,6 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { Check, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
-import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { TotpComposer } from '../components/vault/TotpComposer'
 import { TotpDetailSidebar } from '../components/vault/TotpDetailSidebar'
 import { useVaultSession } from '../components/vault/VaultSession'
@@ -357,7 +356,7 @@ function TotpPage() {
       render: (api) => <TotpDetailSidebar api={api} id={id} />,
     })
   }
-  const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
   const [userId, setUserId] = useState(loaderData.userId)
   const [offline, setOffline] = useState(loaderData.offline)
@@ -531,14 +530,11 @@ function TotpPage() {
     }
   }
 
-  const updateShareState = async (
+  const runShareUpdate = async (
     item: TotpView,
     nextPublic: boolean,
+    activeMek: Uint8Array<ArrayBuffer>,
   ): Promise<string | null> => {
-    if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to manage sharing' })
-      throw new Error('Unlock your vault to manage sharing')
-    }
     const baseMeta = item.pendingMetadata ?? item.metadata
     let wrappedDek = readWrappedDek(item) ?? item.dek
     let metadata = baseMeta
@@ -548,7 +544,7 @@ function TotpPage() {
     if (nextPublic) {
       const prepared = await buildTotpShareLink(
         { id: item.id, dek: wrappedDek, metadata: baseMeta },
-        mek,
+        activeMek,
       )
       if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
       wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -592,6 +588,26 @@ function TotpPage() {
     return nextPublic ? linkUrl : null
   }
 
+  const updateShareState = async (
+    item: TotpView,
+    nextPublic: boolean,
+    reason: string,
+  ): Promise<string | null> => {
+    return new Promise<string | null>((resolve, reject) => {
+      requireVaultUnlocked(
+        reason,
+        async (activeMek) => {
+          try {
+            resolve(await runShareUpdate(item, nextPublic, activeMek))
+          } catch (caught) {
+            reject(caught instanceof Error ? caught : new Error('Could not update sharing'))
+          }
+        },
+        () => reject(new Error('Vault access is needed to manage sharing')),
+      )
+    })
+  }
+
   const shareItem = (item: TotpView, fields: UnsealedVaultItem | undefined) => {
     const title = totpTitle(item, fields)
     openShare({
@@ -602,22 +618,12 @@ function TotpPage() {
       accentColor: '#10B981',
       description:
         'A live link to this authenticator. The unlock key stays in the link itself and never touches the server.',
-      getShareUrl: async () => {
-        if (!mek) {
-          requestSudo({ reason: 'Unlock your vault to open this share link' })
-          throw new Error('Unlock your vault to open the share link')
-        }
-        return updateShareState(item, true)
-      },
-      enableShare: async () => {
-        if (!mek) {
-          requestSudo({ reason: 'Unlock your vault to share this authenticator' })
-          throw new Error('Unlock your vault to share this authenticator')
-        }
-        return updateShareState(item, true)
-      },
+      getShareUrl: async () =>
+        updateShareState(item, true, 'Unlock your vault to open this share link'),
+      enableShare: async () =>
+        updateShareState(item, true, 'Unlock your vault to share this authenticator'),
       disableShare: async () => {
-        await updateShareState(item, false)
+        await updateShareState(item, false, 'Unlock your vault to manage sharing')
       },
     })
   }
@@ -626,42 +632,65 @@ function TotpPage() {
     item: TotpView,
     fields: UnsealedVaultItem | undefined,
   ): Promise<boolean> => {
-    if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to share this authenticator' })
-      return false
-    }
-    const seed = fields?.secretKey
-    if (!seed) throw new Error('Unlock your vault to create a temporary link')
-    const tempUrl = buildTotpTempShareUrl({
-      id: item.id,
-      secretKey: seed,
-      digits: item.digits,
-      period: item.period,
-      algorithm: item.algorithm,
+    return new Promise<boolean>((resolve, reject) => {
+      requireVaultUnlocked(
+        'Unlock your vault to share this authenticator',
+        async (activeMek) => {
+          try {
+            let seed = fields?.secretKey
+            if (!seed) {
+              const fresh = await unsealFields(
+                {
+                  ...item,
+                  secretKey: item.encryptedSecret,
+                  dek: readWrappedDek(item) ?? item.dek,
+                },
+                TOTP_FIELDS,
+                activeMek,
+              )
+              seed = fresh?.secretKey
+            }
+            if (!seed) throw new Error('Could not unlock this code')
+            const tempUrl = buildTotpTempShareUrl({
+              id: item.id,
+              secretKey: seed,
+              digits: item.digits,
+              period: item.period,
+              algorithm: item.algorithm,
+            })
+            const baseMeta = item.pendingMetadata ?? item.metadata
+            const metadata = mergeMetadataJson(baseMeta, {
+              isPublic: true,
+              isGuest: true,
+              isShared: true,
+            })
+            if (!(item.localOnly && item.pendingKind === 'create')) {
+              await setTotpSecretPublic({ data: { id: item.id, isPublic: true } })
+            }
+            const pending = buildPendingTotpUpdate(item, {
+              isPublic: true,
+              isGuest: true,
+              isShared: true,
+              pendingMetadata: metadata,
+              shareChanged: true,
+            })
+            await saveLocalTotpItem(pending)
+            await enqueuePending('totp', item.id, 'upsert')
+            nudgeSync()
+            await navigator.clipboard.writeText(tempUrl)
+            window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+            resolve(true)
+          } catch (caught) {
+            reject(caught instanceof Error ? caught : new Error('Could not create the link'))
+          }
+        },
+        () => resolve(false),
+      )
     })
-    const baseMeta = item.pendingMetadata ?? item.metadata
-    const metadata = mergeMetadataJson(baseMeta, {
-      isPublic: true,
-      isGuest: true,
-      isShared: true,
-    })
-    if (!(item.localOnly && item.pendingKind === 'create')) {
-      await setTotpSecretPublic({ data: { id: item.id, isPublic: true } })
-    }
-    const pending = buildPendingTotpUpdate(item, {
-      isPublic: true,
-      isGuest: true,
-      isShared: true,
-      pendingMetadata: metadata,
-      shareChanged: true,
-    })
-    await saveLocalTotpItem(pending)
-    await enqueuePending('totp', item.id, 'upsert')
-    nudgeSync()
-    await navigator.clipboard.writeText(tempUrl)
-    window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-    return true
   }
+
+  const openTotpDetail = (id: string) =>
+    requireVaultUnlocked('Unlock your vault to open this code', () => openDetail(id))
 
   const codes = useMemo(
     () => scopedItems.map((item) => ({ item, fields: unsealed[item.id] })),
@@ -675,7 +704,7 @@ function TotpPage() {
         description={
           unlocked
             ? 'Codes are generated on this device. Lock when you are done.'
-            : 'Codes are generated on this device, never on a server. Unlock to start.'
+            : 'Codes are generated on this device, never on a server.'
         }
         action={
           unlocked ? (
@@ -711,11 +740,6 @@ function TotpPage() {
         />
       ) : (
         <>
-          {!unlocked && (
-            <div className="mb-4">
-              <VaultUnlock reason="Unlock your vault to read your authenticators" />
-            </div>
-          )}
           <button
             type="button"
             onClick={() => setCreating(true)}
@@ -749,7 +773,7 @@ function TotpPage() {
                   item={item}
                   fields={fields}
                   now={now}
-                  onOpen={() => openDetail(item.id)}
+                  onOpen={() => openTotpDetail(item.id)}
                   onCollaboratorKeys={() =>
                     openCollaboratorKeys('totp', item.id, totpTitle(item, fields))
                   }

@@ -21,13 +21,10 @@ import type { LucideIcon } from 'lucide-react'
 import { readCacheSync, writeCache } from '../../lib/offline/store'
 import type { ActiveSession } from '../../server/security'
 import {
-  changeAccountPassword,
-  getAccountPasswordSyncStatus,
   listActiveSessions,
   revokeActiveSession,
   revokeOtherSessions,
 } from '../../server/security'
-import type { AccountPasswordSyncStatus } from '../../server/security'
 import { useVaultSession } from '../vault/VaultSession'
 import { bytesToBase64 } from '../../lib/vault-crypto'
 import {
@@ -36,25 +33,15 @@ import {
 } from '../../server/vault-security'
 import type { PasskeySummary } from '../../lib/passkey-webauthn-options'
 import { passkeyDeviceKind, passkeyUseLabels } from '../../lib/passkey-webauthn-options'
-import {
-  performPasskeyRegistration,
-  removeCachedPasskeySeed,
-} from '../../lib/passkey-client'
+import { removeCachedPasskeySeed } from '../../lib/passkey-client'
 import { isWebAuthnSupported } from '../../lib/webauthn-utils'
-import {
-  deletePasskey,
-  getPasskeyRegisterFallbackSeed,
-  listPasskeys,
-  registerPasskey,
-  updatePasskey,
-} from '../../server/passkeys'
+import { deletePasskey, listPasskeys, updatePasskey } from '../../server/passkeys'
 import { SettingsSwitch } from './SidebarChoiceField'
 import type { MfaFactors } from '../../lib/mfa'
 import { listCurrentMfaFactors, refreshAuthSession } from '../../lib/mfa'
 import { TwoFactorSidebar } from './TwoFactorSidebar'
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+import { PasskeySidebar } from './PasskeySidebar'
+import type { PasskeySidebarTarget } from './PasskeySidebar'
 
 const SMALL_BUTTON =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50'
@@ -550,157 +537,6 @@ function ManagedUnlockCard() {
   )
 }
 
-function AccountPasswordCard() {
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [syncStatus, setSyncStatus] = useState<AccountPasswordSyncStatus | null>(null)
-
-  const loadSyncStatus = async () => {
-    try {
-      const nextStatus = await getAccountPasswordSyncStatus()
-      setSyncStatus(nextStatus)
-    } catch {
-      setSyncStatus(null)
-    }
-  }
-
-  useEffect(() => {
-    void loadSyncStatus()
-  }, [])
-
-  const changePassword = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy) return
-    setError(null)
-    setNotice(null)
-    if (next.length < 8) {
-      setError('New password must be at least 8 characters')
-      return
-    }
-    if (next !== confirm) {
-      setError('New passwords do not match')
-      return
-    }
-    setBusy(true)
-    try {
-      await changeAccountPassword({ data: { currentPassword: current, newPassword: next } })
-      setCurrent('')
-      setNext('')
-      setConfirm('')
-      setNotice('Password updated. Other devices were signed out.')
-      void loadSyncStatus()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not change your password')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const syncMessage =
-    syncStatus === null
-      ? 'Checking how your sign-in password relates to your vault…'
-      : !syncStatus.hasVault
-        ? 'Your vault is not set up yet. Set up vault protection above to keep your secrets encrypted on this device.'
-        : syncStatus.synced
-          ? 'Your sign-in password and vault master password are linked.'
-          : 'Your sign-in password and vault master password are managed separately.'
-
-  return (
-    <SecurityCard variant="surface">
-      <SecurityHeading
-        tone="amber"
-        icon={Lock}
-        title="Account password"
-        description="The password you use to sign in to Kylrix on the web and in apps."
-      />
-
-      <div className="mt-5 flex flex-col gap-4">
-        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
-            <KeyRound size={14} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Password & vault</p>
-            <p className="mt-0.5 text-xs leading-5 text-[var(--ob-text-muted)]">{syncMessage}</p>
-          </div>
-        </div>
-
-        <form onSubmit={(event) => void changePassword(event)} className="flex flex-col gap-3">
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            <input
-              type="password"
-              value={current}
-              onChange={(event) => {
-                setCurrent(event.target.value)
-                setNotice(null)
-              }}
-              placeholder="Current password"
-              autoComplete="current-password"
-              className={INPUT_CLASS}
-            />
-            <input
-              type="password"
-              value={next}
-              onChange={(event) => {
-                setNext(event.target.value)
-                setNotice(null)
-              }}
-              placeholder="New password"
-              autoComplete="new-password"
-              className={INPUT_CLASS}
-            />
-            <input
-              type="password"
-              value={confirm}
-              onChange={(event) => {
-                setConfirm(event.target.value)
-                setNotice(null)
-              }}
-              placeholder="Confirm new password"
-              autoComplete="new-password"
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              disabled={busy || !current || !next || !confirm}
-              className={PRIMARY_BUTTON}
-            >
-              {busy && <Loader2 size={13} className="animate-spin" />}
-              {busy ? 'Updating…' : 'Update password'}
-            </button>
-            <span className="text-[11px] text-[var(--ob-text-subtle)]">
-              Changing your password signs out other devices.
-            </span>
-          </div>
-          {notice && <p className="text-xs font-medium text-[var(--ob-success)]">{notice}</p>}
-          {error && <p className="text-xs font-medium text-[var(--ob-danger)]">{error}</p>}
-        </form>
-      </div>
-    </SecurityCard>
-  )
-}
-
-function isPasskeyPromptCancelled(error: unknown): boolean {
-  if (
-    error instanceof DOMException &&
-    (error.name === 'AbortError' || error.name === 'NotAllowedError')
-  ) {
-    return true
-  }
-  const record = error as { name?: unknown; message?: unknown } | null
-  const text = [record?.name, record?.message]
-    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
-    .join(' ')
-    .toLowerCase()
-  return /cancel|not allowed|notallowed|dismiss|abort|not completed/.test(text)
-}
-
 function PasskeysCard({ userId }: { userId: string }) {
   const { ensureVaultReadyForUse, requestSudo, refreshKeychain } = useVaultSession()
 
@@ -710,14 +546,11 @@ function PasskeysCard({ userId }: { userId: string }) {
   )
   const [passkeysRefresh, setPasskeysRefresh] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const [passkeyFormOpen, setPasskeyFormOpen] = useState(false)
-  const [passkeyName, setPasskeyName] = useState('')
-  const [passkeyUseForLogin, setPasskeyUseForLogin] = useState(true)
   const [passkeyBusy, setPasskeyBusy] = useState<string | null>(null)
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null)
   const [passkeyError, setPasskeyError] = useState<string | null>(null)
-  const [editingPasskeyId, setEditingPasskeyId] = useState<string | null>(null)
-  const [editingPasskeyName, setEditingPasskeyName] = useState('')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarTarget, setSidebarTarget] = useState<PasskeySidebarTarget | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [confirmDisableLoginId, setConfirmDisableLoginId] = useState<string | null>(null)
   const [webAuthnSupported, setWebAuthnSupported] = useState(true)
@@ -788,109 +621,26 @@ function PasskeysCard({ userId }: { userId: string }) {
     })
   }
 
-  const togglePasskeyForm = () => {
-    setPasskeyError(null)
-    setPasskeyNotice(null)
-    if (!passkeyFormOpen && !passkeyName.trim()) setPasskeyName('This device')
-    setPasskeyFormOpen((open) => !open)
-  }
-
-  const submitAddPasskey = async () => {
-    if (passkeyBusy) return
-    const name = passkeyName.trim()
-    if (!name) {
-      setPasskeyError('Give your passkey a name.')
-      return
-    }
-    if (!webAuthnSupported) {
-      setPasskeyError('Passkeys are not supported in this browser.')
-      return
-    }
-    setPasskeyError(null)
-    setPasskeyNotice(null)
-    setPasskeyBusy('add')
-
-    const complete = async (mekBytes: Uint8Array<ArrayBuffer>) => {
-      try {
-        const registration = await performPasskeyRegistration({
-          userId,
-          name,
-          useForLogin: passkeyUseForLogin,
-          mek: mekBytes,
-          fetchFallbackSeed: async (credentialId) => {
-            const response = await getPasskeyRegisterFallbackSeed({
-              data: { credentialId },
-            }).catch(() => null)
-            return response && response.success && typeof response.seed === 'string'
-              ? response.seed
-              : null
-          },
-        })
-        await registerPasskey({
-          data: {
-            registrationResponse: registration.registrationResponse,
-            expectedChallenge: registration.expectedChallenge,
-            hostname: window.location.hostname,
-            hostHeader: window.location.host,
-            name,
-            useForLogin: passkeyUseForLogin,
-            wrappedKey: registration.wrappedKey,
-            prf: registration.prfEnabled,
-          },
-        })
-        await refreshKeychain().catch(() => [])
-        setPasskeyFormOpen(false)
-        setPasskeyName('')
-        setPasskeyUseForLogin(true)
-        setPasskeyNotice('Passkey added.')
-        setPasskeysRefresh((count) => count + 1)
-      } catch (caught) {
-        if (isPasskeyPromptCancelled(caught)) return
-        setPasskeyError(caught instanceof Error ? caught.message : 'Could not add your passkey.')
-      } finally {
-        setPasskeyBusy(null)
-      }
-    }
-
-    await ensureVaultUnlocked('Unlock your vault to add a passkey', complete)
-  }
-
-  const startRenamePasskey = (row: PasskeySummary) => {
+  const openAddPasskey = () => {
     setPasskeyError(null)
     setPasskeyNotice(null)
     setConfirmDeleteId(null)
     setConfirmDisableLoginId(null)
-    setEditingPasskeyId(row.credentialId)
-    setEditingPasskeyName(row.name ?? '')
+    setSidebarTarget({ mode: 'add' })
+    setSidebarOpen(true)
   }
 
-  const cancelRenamePasskey = () => {
-    setEditingPasskeyId(null)
-    setEditingPasskeyName('')
-  }
-
-  const submitRenamePasskey = async (row: PasskeySummary) => {
-    if (passkeyBusy) return
-    const name = editingPasskeyName.trim()
-    if (!name) {
-      setPasskeyError('Passkey name cannot be empty.')
-      return
-    }
+  const openRenamePasskey = (row: PasskeySummary) => {
     setPasskeyError(null)
     setPasskeyNotice(null)
-    setPasskeyBusy(`rename:${row.credentialId}`)
-    try {
-      await updatePasskey({ data: { credentialId: row.credentialId, name } })
-      setEditingPasskeyId(null)
-      setEditingPasskeyName('')
-      setPasskeyNotice('Passkey renamed.')
-      setPasskeysRefresh((count) => count + 1)
-      void refreshKeychain().catch(() => [])
-    } catch (caught) {
-      setPasskeyError(caught instanceof Error ? caught.message : 'Could not rename the passkey.')
-    } finally {
-      setPasskeyBusy(null)
-    }
+    setConfirmDeleteId(null)
+    setConfirmDisableLoginId(null)
+    setSidebarTarget({
+      mode: 'rename',
+      credentialId: row.credentialId,
+      currentName: row.name ?? '',
+    })
+    setSidebarOpen(true)
   }
 
   const submitLoginChange = async (row: PasskeySummary, enabled: boolean) => {
@@ -922,8 +672,6 @@ function PasskeysCard({ userId }: { userId: string }) {
   const requestDeletePasskey = (row: PasskeySummary) => {
     setPasskeyError(null)
     setPasskeyNotice(null)
-    setEditingPasskeyId(null)
-    setEditingPasskeyName('')
     setConfirmDisableLoginId(null)
     setConfirmDeleteId(row.credentialId)
   }
@@ -975,11 +723,11 @@ function PasskeysCard({ userId }: { userId: string }) {
             {webAuthnSupported && (
               <button
                 type="button"
-                onClick={togglePasskeyForm}
+                onClick={openAddPasskey}
                 disabled={passkeyBusy !== null}
                 className={SMALL_BUTTON}
               >
-                {passkeyFormOpen ? 'Close' : 'Add a passkey'}
+                Add a passkey
               </button>
             )}
             <RefreshButton
@@ -1000,53 +748,6 @@ function PasskeysCard({ userId }: { userId: string }) {
           </p>
         )}
 
-        {passkeyFormOpen && webAuthnSupported && (
-          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-[var(--ob-text-muted)]">Passkey name</span>
-              <input
-                value={passkeyName}
-                onChange={(event) => setPasskeyName(event.target.value)}
-                placeholder="e.g. This laptop"
-                maxLength={80}
-                disabled={passkeyBusy === 'add'}
-                autoFocus
-                className={INPUT_CLASS}
-              />
-            </label>
-            <div className="flex items-start gap-2.5 text-xs leading-5 text-[var(--ob-text-muted)]">
-              <SettingsSwitch
-                checked={passkeyUseForLogin}
-                label="Also use this passkey to sign in"
-                onChange={setPasskeyUseForLogin}
-                disabled={passkeyBusy === 'add'}
-              />
-              <span>
-                Also use this passkey to sign in. Turn this off to use it only for unlocking your
-                vault.
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void submitAddPasskey()}
-                disabled={passkeyBusy !== null || !passkeyName.trim()}
-                className={PRIMARY_BUTTON}
-              >
-                {passkeyBusy === 'add' ? 'Waiting for your device…' : 'Create passkey'}
-              </button>
-              <button
-                type="button"
-                onClick={togglePasskeyForm}
-                disabled={passkeyBusy === 'add'}
-                className={SMALL_BUTTON}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
         {passkeyNotice && <p className="text-xs font-medium text-[var(--ob-success)]">{passkeyNotice}</p>}
         {passkeyError && <p className="text-xs font-medium text-[var(--ob-danger)]">{passkeyError}</p>}
 
@@ -1062,10 +763,8 @@ function PasskeysCard({ userId }: { userId: string }) {
         ) : (
           <ul className="flex flex-col gap-2">
             {passkeys.map((row) => {
-              const isEditing = editingPasskeyId === row.credentialId
               const labels = passkeyUseLabels(row)
               const rowBusy = passkeyBusy !== null
-              const rowRenameBusy = passkeyBusy === `rename:${row.credentialId}`
               return (
                 <li
                   key={row.credentialId}
@@ -1073,79 +772,42 @@ function PasskeysCard({ userId }: { userId: string }) {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      {isEditing ? (
-                        <form
-                          onSubmit={(event) => {
-                            event.preventDefault()
-                            void submitRenamePasskey(row)
-                          }}
-                          className="flex flex-wrap items-center gap-1.5"
-                        >
-                          <input
-                            value={editingPasskeyName}
-                            onChange={(event) => setEditingPasskeyName(event.target.value)}
-                            placeholder="Passkey name"
-                            maxLength={80}
-                            disabled={rowRenameBusy}
-                            autoFocus
-                            className={`${INPUT_CLASS} min-w-[180px] flex-1`}
-                          />
-                          <button
-                            type="submit"
-                            disabled={rowBusy || !editingPasskeyName.trim()}
-                            className="rounded-lg bg-[var(--ob-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                          {row.name?.trim() || 'Passkey'}
+                        </p>
+                        {labels.map((label) => (
+                          <span
+                            key={label}
+                            className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase"
                           >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={cancelRenamePasskey}
-                            disabled={rowBusy}
-                            className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
-                          >
-                            Cancel
-                          </button>
-                        </form>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                            {row.name?.trim() || 'Passkey'}
-                          </p>
-                          {labels.map((label) => (
-                            <span
-                              key={label}
-                              className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase"
-                            >
-                              {label}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                            {label}
+                          </span>
+                        ))}
+                      </div>
                       <p className="mt-0.5 text-xs text-[var(--ob-text-muted)]">
                         {passkeyDeviceKind(row.transports)}
                         {row.createdAt ? ` · Added ${row.createdAt.slice(0, 10)}` : ''}
                       </p>
                     </div>
-                    {!isEditing && (
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startRenamePasskey(row)}
-                          disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
-                        >
-                          Rename
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => requestDeletePasskey(row)}
-                          disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openRenamePasskey(row)}
+                        disabled={rowBusy}
+                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestDeletePasskey(row)}
+                        disabled={rowBusy}
+                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
 
                   {row.hasVaultKey ? (
@@ -1232,6 +894,21 @@ function PasskeysCard({ userId }: { userId: string }) {
           </ul>
         )}
       </div>
+      <PasskeySidebar
+        open={sidebarOpen}
+        target={sidebarTarget}
+        userId={userId}
+        onClose={() => {
+          setSidebarOpen(false)
+          setSidebarTarget(null)
+        }}
+        onSaved={(notice) => {
+          setSidebarOpen(false)
+          setSidebarTarget(null)
+          setPasskeyNotice(notice)
+          setPasskeysRefresh((count) => count + 1)
+        }}
+      />
     </SecurityCard>
   )
 }
@@ -1622,7 +1299,6 @@ export function SecuritySettings({
     <div className="flex flex-col gap-5 pb-12">
       <VaultCard />
       <ManagedUnlockCard />
-      <AccountPasswordCard />
       <PasskeysCard userId={userId} />
       <UnlockPreferencesCard />
       <TwoFactorCard />

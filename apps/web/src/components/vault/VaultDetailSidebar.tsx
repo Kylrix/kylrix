@@ -24,7 +24,6 @@ import {
   SidebarIconAction,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
-import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 import { listCacheSync } from '../../lib/offline/store'
 import {
@@ -158,7 +157,7 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
 }
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const { mek, ensureVaultReadyForUse } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
   const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<VaultView>('vault_credentials_')
@@ -174,8 +173,21 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    void ensureVaultReadyForUse().catch(() => undefined)
-  }, [ensureVaultReadyForUse])
+    if (mek) return
+    let cancelled = false
+    const ensure = async () => {
+      const active = await ensureVaultReadyForUse().catch(() => null)
+      if (cancelled || active) return
+      requestSudo({
+        reason: `Unlock your vault to view this ${kind_word}`,
+        onCancel: () => api.close(),
+      })
+    }
+    void ensure()
+    return () => {
+      cancelled = true
+    }
+  }, [mek, ensureVaultReadyForUse, requestSudo, api])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -467,10 +479,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         icon={<Lock size={15} />}
         accent="#10B981"
         title="Vault item"
-        subtitle="Unlock to decrypt on this device"
+        subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <VaultUnlock reason="Unlock your vault to read this item on this device" />
+        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
       </SidebarFrame>
     )
   }

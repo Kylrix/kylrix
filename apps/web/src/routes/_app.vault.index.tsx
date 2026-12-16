@@ -6,7 +6,6 @@ import { FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
-import { VaultUnlock } from '../components/vault/VaultUnlock'
 import { VaultComposer } from '../components/vault/VaultComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -87,7 +86,7 @@ function VaultPage() {
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
-  const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
   const [userId, setUserId] = useState(loaderData.userId)
   const [offline, setOffline] = useState(loaderData.offline)
@@ -253,14 +252,11 @@ function VaultPage() {
     setUnsealed({})
   }
 
-  const updateShareState = async (
+  const runShareUpdate = async (
     item: VaultView,
     nextPublic: boolean,
+    activeMek: Uint8Array<ArrayBuffer>,
   ): Promise<string | null> => {
-    if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to manage sharing' })
-      throw new Error('Unlock your vault to manage sharing')
-    }
     if (shareBusyId) return null
     setShareBusyId(item.id)
     try {
@@ -273,7 +269,7 @@ function VaultPage() {
       if (nextPublic) {
         const prepared = await buildCredentialShareLink(
           { id: item.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          activeMek,
         )
         if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, item.name)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -323,6 +319,26 @@ function VaultPage() {
     }
   }
 
+  const updateShareState = async (
+    item: VaultView,
+    nextPublic: boolean,
+    reason: string,
+  ): Promise<string | null> => {
+    return new Promise<string | null>((resolve, reject) => {
+      requireVaultUnlocked(
+        reason,
+        async (activeMek) => {
+          try {
+            resolve(await runShareUpdate(item, nextPublic, activeMek))
+          } catch (caught) {
+            reject(caught instanceof Error ? caught : new Error('Could not update sharing'))
+          }
+        },
+        () => reject(new Error('Vault access is needed to manage sharing')),
+      )
+    })
+  }
+
   const shareItem = (item: VaultView, title: string) => {
     openShare({
       resourceType: 'vault item',
@@ -332,25 +348,16 @@ function VaultPage() {
       accentColor: '#6366F1',
       description:
         'A link to this encrypted item. The unlock key stays in the link itself and is never stored on the server.',
-      getShareUrl: async () => {
-        if (!mek) {
-          requestSudo({ reason: 'Unlock your vault to open this share link' })
-          throw new Error('Unlock your vault to open the share link')
-        }
-        return updateShareState(item, true)
-      },
-      enableShare: async () => {
-        if (!mek) {
-          requestSudo({ reason: 'Unlock your vault to share this item' })
-          throw new Error('Unlock your vault to share this item')
-        }
-        return updateShareState(item, true)
-      },
+      getShareUrl: async () => updateShareState(item, true, 'Unlock your vault to open this share link'),
+      enableShare: async () => updateShareState(item, true, 'Unlock your vault to share this item'),
       disableShare: async () => {
-        await updateShareState(item, false)
+        await updateShareState(item, false, 'Unlock your vault to manage sharing')
       },
     })
   }
+
+  const openVaultDetail = (id: string) =>
+    requireVaultUnlocked('Unlock your vault to open this item', () => openDetail('vault', id))
 
   const remove = async (item: VaultView) => {
     if (item.localOnly && item.pendingKind === 'create') {
@@ -374,7 +381,7 @@ function VaultPage() {
         kind: 'vault',
         title,
         isPublic: item.isPublic,
-        onOpen: () => openDetail('vault', item.id),
+        onOpen: () => openVaultDetail(item.id),
         onCollaboratorKeys: () => openCollaboratorKeys('vault', item.id, title),
         onPruneEnv: isEnvItem ? () => openEnvPrune(item.id, title) : undefined,
         onCopyText: () => navigator.clipboard.writeText(title),
@@ -397,7 +404,7 @@ function VaultPage() {
         description={
           unlocked
             ? 'Decrypted on this device. Lock when you are done.'
-            : 'Secrets stay encrypted on the server. Unlock here to read them on this device.'
+            : 'Secrets stay encrypted on the server and open on this device when you view them.'
         }
         action={
           unlocked ? (
@@ -433,11 +440,6 @@ function VaultPage() {
         />
       ) : (
         <>
-          {!unlocked && (
-            <div className="mb-4">
-              <VaultUnlock reason="Unlock your vault to read your items" />
-            </div>
-          )}
           <button
             type="button"
             onClick={() => setCreating(true)}
@@ -549,12 +551,12 @@ function VaultPage() {
                       role="button"
                       tabIndex={0}
                       onMenu={() => showVaultMenu(item, title)}
-                      onClick={() => openDetail('vault', item.id)}
+                      onClick={() => openVaultDetail(item.id)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault()
-                          openDetail('vault', item.id)
+                          openVaultDetail(item.id)
                         }
                       }}
                       className="ob-depth-card group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[#000000] px-[18px] py-[14px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1]"

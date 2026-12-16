@@ -38,6 +38,8 @@ export function SudoVaultPanel({
     refreshStatus,
   } = useVaultSession()
   const [mode, setMode] = useState<Mode>('checking')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [requiresCurrent, setRequiresCurrent] = useState(false)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -64,6 +66,7 @@ export function SudoVaultPanel({
       }
       if (intent === 'change-masterpass' || changeAfterUnlock) {
         setChangeAfterUnlock(false)
+        setRequiresCurrent(false)
         setMode('change')
         return
       }
@@ -108,8 +111,12 @@ export function SudoVaultPanel({
         setHasPassword(passwordRow)
         setHasPasskey(canPasskey)
         if (mek) {
-          if (intent === 'change-masterpass') setMode('change')
-          else onSuccess()
+          if (intent === 'change-masterpass') {
+            setRequiresCurrent(passwordRow)
+            setMode('change')
+          } else {
+            onSuccess()
+          }
           return
         }
         try {
@@ -125,6 +132,7 @@ export function SudoVaultPanel({
         if (isCancelled()) return
         if (passwordRow) {
           setChangeAfterUnlock(intent === 'change-masterpass')
+          setRequiresCurrent(false)
           if (canPasskey && usePasskeysByDefault && intent !== 'change-masterpass') {
             setMode('passkey')
             void beginPasskeyUnlock('unlock')
@@ -135,6 +143,7 @@ export function SudoVaultPanel({
         }
         if (canPasskey) {
           setChangeAfterUnlock(intent === 'change-masterpass')
+          setRequiresCurrent(false)
           if (usePasskeysByDefault && intent !== 'change-masterpass') {
             setMode('passkey')
             void beginPasskeyUnlock('passkey')
@@ -184,6 +193,7 @@ export function SudoVaultPanel({
         setPassword('')
         if (changeAfterUnlock) {
           setChangeAfterUnlock(false)
+          setRequiresCurrent(false)
           setMode('change')
           return
         }
@@ -193,6 +203,10 @@ export function SudoVaultPanel({
       } finally {
         setBusy(false)
       }
+      return
+    }
+    if (mode === 'change' && requiresCurrent && !currentPassword) {
+      setError('Enter your current master password')
       return
     }
     if (password.length < VAULT_MIN_PASSWORD_LENGTH) {
@@ -209,8 +223,11 @@ export function SudoVaultPanel({
       if (mode === 'setup') {
         await setupVault(password)
       } else {
+        if (requiresCurrent) await unlockWithPassword(currentPassword)
         await changeMasterPassword(password)
+        setRequiresCurrent(false)
       }
+      setCurrentPassword('')
       setPassword('')
       setConfirm('')
       onSuccess()
@@ -241,7 +258,10 @@ export function SudoVaultPanel({
       ? !password
       : mode === 'passkey'
         ? false
-        : !confirm || password.length < VAULT_MIN_PASSWORD_LENGTH || !password)
+        : !confirm ||
+          password.length < VAULT_MIN_PASSWORD_LENGTH ||
+          !password ||
+          (mode === 'change' && requiresCurrent && !currentPassword))
   const primaryLabel = busy
     ? mode === 'passkey'
       ? 'Waiting for your device…'
@@ -339,43 +359,61 @@ export function SudoVaultPanel({
           </div>
         )}
 
-        {(mode === 'unlock' || mode === 'change') && (
-          <>
-            {mode === 'change' && (
-              <p className="text-xs leading-5 text-white/45">
-                Your saved items stay encrypted with the same vault key. Only the password that
-                unlocks it changes.
-              </p>
-            )}
-            {(mode === 'change' || hasPassword) && (
-              <label className="flex flex-col gap-1.5">
-                <SidebarLabel>
-                  {mode === 'change' ? 'New master password' : 'Master password'}
-                </SidebarLabel>
-                <div className="relative">
-                  <input
-                    type={show ? 'text' : 'password'}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder={
-                      mode === 'change' ? 'New master password' : 'Enter master password'
-                    }
-                    autoFocus
-                    autoComplete={mode === 'change' ? 'new-password' : 'current-password'}
-                    className={`${SIDEBAR_INPUT} pr-10`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShow((value) => !value)}
-                    aria-label={show ? 'Hide password' : 'Show password'}
-                    className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
-                  >
-                    {show ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
-              </label>
-            )}
-          </>
+        {mode === 'change' && (
+          <p className="text-xs leading-5 text-white/45">
+            Your saved items stay encrypted with the same vault key. Only the password that
+            unlocks it changes.
+          </p>
+        )}
+        {mode === 'change' && requiresCurrent && (
+          <label className="flex flex-col gap-1.5">
+            <SidebarLabel>Current master password</SidebarLabel>
+            <div className="relative">
+              <input
+                type={show ? 'text' : 'password'}
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Enter current master password"
+                autoFocus
+                autoComplete="current-password"
+                className={`${SIDEBAR_INPUT} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShow((value) => !value)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+              >
+                {show ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </label>
+        )}
+        {((mode === 'unlock' && hasPassword) || mode === 'change') && (
+          <label className="flex flex-col gap-1.5">
+            <SidebarLabel>
+              {mode === 'change' ? 'New master password' : 'Master password'}
+            </SidebarLabel>
+            <div className="relative">
+              <input
+                type={show ? 'text' : 'password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={mode === 'change' ? 'New master password' : 'Enter master password'}
+                autoFocus={mode === 'unlock'}
+                autoComplete={mode === 'change' ? 'new-password' : 'current-password'}
+                className={`${SIDEBAR_INPUT} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShow((value) => !value)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+              >
+                {show ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </label>
         )}
 
         {mode === 'unlock' && hasPassword && (

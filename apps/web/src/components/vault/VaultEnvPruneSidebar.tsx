@@ -8,7 +8,6 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 import { LOCAL_FIRST_TTL_MS, findCachedVaultSecret } from '../../lib/local-first/vault-cache'
 import {
@@ -50,7 +49,7 @@ export function VaultEnvPruneSidebar({
   id: string
   title?: string
 }) {
-  const { mek, ensureVaultReadyForUse } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
   const [row, setRow] = useState<VaultView | null>(null)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -61,8 +60,21 @@ export function VaultEnvPruneSidebar({
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    void ensureVaultReadyForUse().catch(() => undefined)
-  }, [ensureVaultReadyForUse])
+    if (mek) return
+    let cancelled = false
+    const ensure = async () => {
+      const active = await ensureVaultReadyForUse().catch(() => null)
+      if (cancelled || active) return
+      requestSudo({
+        reason: 'Unlock your vault to prune variables on this device',
+        onCancel: () => api.close(),
+      })
+    }
+    void ensure()
+    return () => {
+      cancelled = true
+    }
+  }, [mek, ensureVaultReadyForUse, requestSudo, api])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -150,10 +162,10 @@ export function VaultEnvPruneSidebar({
         icon={<Filter size={15} />}
         accent="#10B981"
         title="Prune env variables"
-        subtitle="Unlock to reshape this secret"
+        subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <VaultUnlock reason="Unlock your vault to prune variables on this device" />
+        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
       </SidebarFrame>
     )
   }
@@ -195,7 +207,7 @@ export function VaultEnvPruneSidebar({
         onClose={() => api.close()}
       >
         <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/50">
-          Could not decrypt this item on this device. Unlock your vault and try again.
+          Could not decrypt this item on this device. Try opening it again.
         </p>
       </SidebarFrame>
     )

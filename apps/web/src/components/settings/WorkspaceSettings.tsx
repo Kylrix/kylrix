@@ -6,6 +6,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  Pencil,
   RefreshCw,
   Settings2,
   ShieldAlert,
@@ -19,17 +20,13 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {
-  addWorkspaceMember,
   deleteWorkspace,
   getWorkspaceInvite,
   leaveWorkspace,
   listWorkspaceMembers,
   removeWorkspaceMember,
-  updateWorkspace,
 } from '../../server/workspaces'
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+import { AddCollaboratorSidebar, WorkspaceDetailsSidebar } from './WorkspaceSidebars'
 
 const WORKSPACE_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
@@ -107,41 +104,10 @@ function WorkspaceHeading({
 }
 
 function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
-  const router = useRouter()
-  const [nameInput, setNameInput] = useState(workspace.name)
-  const [descriptionInput, setDescriptionInput] = useState(workspace.description)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState(false)
   const isOwner = workspace.role === 'owner'
-
-  useEffect(() => {
-    setNameInput(workspace.name)
-    setDescriptionInput(workspace.description)
-  }, [workspace.id, workspace.name, workspace.description])
-
-  const dirty =
-    nameInput.trim() !== workspace.name || descriptionInput.trim() !== workspace.description
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy || !dirty) return
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      await updateWorkspace({
-        data: { id: workspace.id, name: nameInput, description: descriptionInput },
-      })
-      setNotice('Workspace details updated.')
-      await router.invalidate()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not update the workspace')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const copyId = async () => {
     try {
@@ -161,80 +127,52 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
         title="Workspace details"
         description="The name and description shown to everyone in this workspace."
         action={
-          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
-            {workspace.role}
-          </span>
+          <div className="flex items-center gap-2">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null)
+                  setEditOpen(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+              >
+                <Pencil size={13} />
+                Edit details
+              </button>
+            )}
+            <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+              {workspace.role}
+            </span>
+          </div>
         }
       />
 
       <div className="mt-5">
-        {isOwner ? (
-          <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-[var(--ob-text-muted)]">Workspace name</span>
-              <input
-                value={nameInput}
-                onChange={(event) => {
-                  setNameInput(event.target.value)
-                  setNotice(null)
-                }}
-                placeholder="Workspace name"
-                maxLength={120}
-                className={INPUT_CLASS}
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-[var(--ob-text-muted)]">
-                What is this workspace for?
-              </span>
-              <textarea
-                value={descriptionInput}
-                onChange={(event) => {
-                  setDescriptionInput(event.target.value)
-                  setNotice(null)
-                }}
-                placeholder="Describe the team, project, or shared work."
-                maxLength={500}
-                rows={3}
-                className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-sm leading-6 text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="submit"
-                disabled={busy || !dirty}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
-              >
-                {busy && <Loader2 size={13} className="animate-spin" />}
-                {busy ? 'Saving…' : 'Save changes'}
-              </button>
-              {notice && <span className="text-xs font-medium text-[var(--ob-success)]">{notice}</span>}
-              {error && <span className="text-xs font-medium text-[var(--ob-danger)]">{error}</span>}
-            </div>
-          </form>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-              <p className="text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
-                Name
-              </p>
-              <p className="mt-1 text-sm font-semibold text-[var(--ob-text-strong)]">
-                {workspace.name}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-              <p className="text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
-                Description
-              </p>
-              <p className="mt-1 text-sm leading-6 text-[var(--ob-text-muted)]">
-                {workspace.description || 'No description added yet.'}
-              </p>
-            </div>
+        <div className="flex flex-col gap-4">
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+            <p className="text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+              Name
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[var(--ob-text-strong)]">
+              {workspace.name}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+            <p className="text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+              Description
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[var(--ob-text-muted)]">
+              {workspace.description || 'No description added yet.'}
+            </p>
+          </div>
+          {!isOwner && (
             <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
               Only the workspace owner can change these details.
             </p>
-          </div>
-        )}
+          )}
+          {notice && <p className="text-xs font-medium text-[var(--ob-success)]">{notice}</p>}
+        </div>
 
         <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] px-3.5 py-2.5">
           <div className="min-w-0">
@@ -255,6 +193,18 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
           </button>
         </div>
       </div>
+
+      {isOwner && (
+        <WorkspaceDetailsSidebar
+          open={editOpen}
+          workspace={workspace}
+          onClose={() => setEditOpen(false)}
+          onSaved={(nextNotice) => {
+            setEditOpen(false)
+            setNotice(nextNotice)
+          }}
+        />
+      )}
     </WorkspaceCard>
   )
 }
@@ -269,8 +219,7 @@ function WorkspaceCollaboratorsCard({
   const [members, setMembers] = useState<WorkspaceMemberView[] | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const [identifier, setIdentifier] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
@@ -332,25 +281,6 @@ function WorkspaceCollaboratorsCard({
       cancelled = true
     }
   }, [workspaceId, canManage])
-
-  const addMember = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const value = identifier.trim()
-    if (!value || adding) return
-    setAdding(true)
-    setError(null)
-    setNotice(null)
-    try {
-      await addWorkspaceMember({ data: { workspaceId, identifier: value } })
-      setIdentifier('')
-      setNotice('Collaborator added.')
-      setRefresh((count) => count + 1)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not add that collaborator')
-    } finally {
-      setAdding(false)
-    }
-  }
 
   const removeMember = async (userId: string) => {
     if (removingId) return
@@ -499,26 +429,29 @@ function WorkspaceCollaboratorsCard({
 
       {canManage ? (
         <>
-          <form onSubmit={(event) => void addMember(event)} className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <input
-              value={identifier}
-              onChange={(event) => {
-                setIdentifier(event.target.value)
-                setError(null)
-                setNotice(null)
-              }}
-              placeholder="Add by email or username"
-              className={`${INPUT_CLASS} flex-1`}
-            />
-            <button
-              type="submit"
-              disabled={adding || !identifier.trim()}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {adding ? <Loader2 size={13} className="animate-spin" /> : <UserPlus size={14} />}
-              {adding ? 'Adding…' : 'Add collaborator'}
-            </button>
-          </form>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null)
+              setNotice(null)
+              setAddOpen(true)
+            }}
+            className="mt-4 inline-flex w-fit items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          >
+            <UserPlus size={14} />
+            Add collaborator
+          </button>
+
+          <AddCollaboratorSidebar
+            open={addOpen}
+            workspaceId={workspaceId}
+            onClose={() => setAddOpen(false)}
+            onAdded={(nextNotice) => {
+              setAddOpen(false)
+              setNotice(nextNotice)
+              setRefresh((count) => count + 1)
+            }}
+          />
 
           <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
             <div className="flex items-center gap-2">

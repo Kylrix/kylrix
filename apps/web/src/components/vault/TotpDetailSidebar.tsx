@@ -17,7 +17,6 @@ import {
   SidebarIconAction,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
-import { VaultUnlock } from './VaultUnlock'
 import { useVaultSession } from './VaultSession'
 import { listCacheSync } from '../../lib/offline/store'
 import {
@@ -64,7 +63,7 @@ type TotpView = TotpSecretRow & {
 const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const { mek, ensureVaultReadyForUse } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
   const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<TotpView>('vault_totp_')
@@ -89,8 +88,21 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    void ensureVaultReadyForUse().catch(() => undefined)
-  }, [ensureVaultReadyForUse])
+    if (mek) return
+    let cancelled = false
+    const ensure = async () => {
+      const active = await ensureVaultReadyForUse().catch(() => null)
+      if (cancelled || active) return
+      requestSudo({
+        reason: `Unlock your vault to view this ${kind_word}`,
+        onCancel: () => api.close(),
+      })
+    }
+    void ensure()
+    return () => {
+      cancelled = true
+    }
+  }, [mek, ensureVaultReadyForUse, requestSudo, api])
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -428,10 +440,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         icon={<ShieldCheck size={15} />}
         accent="#10B981"
         title="Smart Code"
-        subtitle="Unlock to decrypt on this device"
+        subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <VaultUnlock reason="Unlock your vault to read this authenticator on this device" />
+        <p className="py-10 text-center text-xs text-white/40">Decrypting authenticator…</p>
       </SidebarFrame>
     )
   }
