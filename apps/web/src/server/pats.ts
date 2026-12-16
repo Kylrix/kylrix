@@ -475,6 +475,47 @@ export async function updateTokenScopesForUser(
   return { pat, scopes: pat.scopes, hint: TOKEN_REFRESH_HINT }
 }
 
+export async function updateCollaboratorGrantForUser(
+  userId: string,
+  tokenId: string,
+  permission: TokenGrantPermission,
+  scopes: readonly PatScope[],
+): Promise<TokenView> {
+  await ensureTokenSchema()
+  const rows = await db.select().from(apiKeys).where(eq(apiKeys.id, tokenId)).limit(1)
+  const row = rows.at(0)
+  if (!row) throw tokenError('Token not found', 404)
+  if (row.referenceId !== userId) throw tokenError('Forbidden', 403)
+  if (!row.enabled) throw tokenError('Token is revoked', 400)
+  const meta = parseMeta(row.metadata)
+  const grant = await getTokenGrantByTokenId(tokenId)
+  if (meta.category !== 'collaborator_token' || !grant) {
+    throw tokenError('Collaborator token not found', 404)
+  }
+  if (!isGrantActive(grant)) {
+    throw tokenError('This collaborator key is no longer active', 400)
+  }
+  if (scopes.length === 0) throw tokenError('Access must be read, write, or admin', 400)
+  try {
+    await auth.api.updateApiKey({
+      body: {
+        keyId: tokenId,
+        userId,
+        permissions: scopesToPermissions(scopes),
+      },
+    })
+  } catch (error) {
+    throw pluginError(error, 'Could not update collaborator key access')
+  }
+  await db
+    .update(tokenGrants)
+    .set({ permission })
+    .where(eq(tokenGrants.tokenId, tokenId))
+  const updated = await getOwnedToken(userId, tokenId)
+  if (!updated) throw tokenError('Token not found', 404)
+  return updated
+}
+
 export const listTokens = createServerFn({ method: 'GET' }).handler(
   async (): Promise<TokenView[]> => {
     const userId = await currentUserId()

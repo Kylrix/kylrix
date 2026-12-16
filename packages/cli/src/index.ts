@@ -79,6 +79,7 @@ import {
   createCollaboratorKeyCommand,
   listCollaboratorKeysCommand,
   revokeCollaboratorKeyCommand,
+  updateCollaboratorKeyCommand,
 } from './commands/collaborators';
 import { listObjectsCommand, listIdentitiesCommand } from './commands/graph';
 import { listThreadsCommand, listThreadMessagesCommand, sendThreadMessageCommand } from './commands/threads';
@@ -97,6 +98,7 @@ import {
   runEnvCommand,
   pushEnvCommand,
   listEnvsCommand,
+  pruneEnvCommand,
 } from './commands/envs';
 import { execCommand, resolveExecArgs } from './commands/exec';
 import {
@@ -567,6 +569,15 @@ envCmd
   .action((idOrUrl, cmdOpts) => getEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
 
 envCmd
+  .command('prune [idOrUrl]')
+  .description('Prune variables in an env secret that are absent from a sample env list (dry run unless --apply)')
+  .option('-s, --sample <filepath>', 'Sample env file or names list', 'env.example')
+  .option('--apply', 'Apply the prune (default is a dry-run preview)')
+  .option('--dry-run', 'Preview only (default)')
+  .option('--json', 'Output summary as JSON')
+  .action((idOrUrl, cmdOpts) => pruneEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
+
+envCmd
   .command('pull [idOrUrl]')
   .description('Pull environment variables directly into a local .env file')
   .option('-f, --file <filepath>', 'Target output file path', '.env')
@@ -1015,6 +1026,20 @@ collaborators
   .option('-t, --type <resourceType>', 'Filter by object type')
   .option('-i, --item <itemId>', 'Filter by item id')
   .action((cmdOpts) => listCollaboratorKeysCommand({ ...program.opts(), ...cmdOpts }));
+
+collaborators
+  .command('update-key <tokenId> [access]')
+  .alias('update-token')
+  .description('Change a collaborator key permission (read, write, or admin)')
+  .option('-p, --permission <level>', 'Access level: read, write, or admin')
+  .option('--scope <level>', 'Alias for --permission')
+  .action((tokenId, access, cmdOpts) =>
+    updateCollaboratorKeyCommand(tokenId, {
+      ...program.opts(),
+      ...cmdOpts,
+      permission: access || cmdOpts.scope || cmdOpts.permission,
+    })
+  );
 
 collaborators
   .command('revoke-key <tokenId>')

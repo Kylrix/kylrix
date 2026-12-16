@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Filter,
   Globe,
   GlobeLock,
   Lock,
@@ -53,6 +54,13 @@ import {
   sealedVaultFieldPatch,
 } from '../../lib/vault-share'
 import { getVaultSecrets, setVaultSecretPublic } from '../../server/vault'
+import { recordVaultPruneAudit } from '../../server/access'
+import {
+  collectEnvPairs,
+  filterEnvNotes,
+  parseEnvSampleKeys,
+  pruneEnvPairs,
+} from '../../lib/env-prune'
 import type { VaultSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
@@ -171,6 +179,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
+  const [pruneOpen, setPruneOpen] = useState(false)
+  const [pruneSample, setPruneSample] = useState('')
+  const [pruneBusy, setPruneBusy] = useState(false)
+  const [pruneError, setPruneError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -371,6 +383,115 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
+  const applyPrune = async () => {
+    if (!row || !mek || !fields || pruneBusy) return
+    if (!pruneSampleKeys.length) {
+      setPruneError('Add a sample env list or variable names first')
+      return
+    }
+    if (!envCollection || envCollection.pairs.length === 0) {
+      setPruneError('This item has no environment variables to prune')
+      return
+    }
+    if (!prunePreview) {
+      setPruneError('Nothing to prune with this sample')
+      return
+    }
+    setPruneBusy(true)
+    setPruneError(null)
+    try {
+      const customPayload = prunePreview.kept.map((pair, index) => ({
+        id: pair.id || `cf-${index}`,
+        label: pair.label,
+        value: pair.value,
+      }))
+      const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
+      const nextNotes = envCollection.sources.notes
+        ? filterEnvNotes(fields.notes ?? '', pruneSampleKeys)
+        : fields.notes ?? null
+      const nextPassword = envCollection.sources.password ? '' : fields.password ?? null
+      const existingDek = readWrappedDek(row)
+      const { encryptedFields, wrappedDek } = await sealFields(
+        {
+          name: fields.name || row.name || '',
+          username: fields.username ?? '',
+          password: nextPassword ?? '',
+          url: fields.url ?? '',
+          notes: nextNotes ?? '',
+          customFields: customJson,
+          cardNumber: fields.cardNumber ?? '',
+          cardholderName: fields.cardholderName ?? '',
+          cardExpiry: fields.cardExpiry ?? '',
+          cardCVV: fields.cardCVV ?? '',
+          cardPIN: fields.cardPIN ?? '',
+        },
+        VAULT_ENCRYPTED_FIELDS,
+        mek,
+        existingDek,
+      )
+      const encryptedFieldsPayload = {
+        username: encryptedFields.username ?? null,
+        password: encryptedFields.password ?? null,
+        url: encryptedFields.url ?? null,
+        notes: encryptedFields.notes ?? null,
+        customFields: encryptedFields.customFields ?? null,
+        cardNumber: encryptedFields.cardNumber ?? null,
+        cardholderName: encryptedFields.cardholderName ?? null,
+        cardExpiry: encryptedFields.cardExpiry ?? null,
+        cardCVV: encryptedFields.cardCVV ?? null,
+        cardPIN: encryptedFields.cardPIN ?? null,
+      }
+      const nextName = encryptedFields.name || fields.name || row.name || ''
+      const baseMeta = row.pendingMetadata ?? row.metadata
+      const pendingMetadata = mergeMetadataJson(baseMeta, {
+        itemType: row.itemType || row.type || 'env',
+        isEnv: true,
+        dek: wrappedDek,
+      })
+      const pending = buildPendingVaultUpdate(row, {
+        name: nextName,
+        ...encryptedFieldsPayload,
+        isEnv: true,
+        dek: wrappedDek,
+        pendingMetadata,
+      })
+      await saveLocalVaultItem(pending)
+      await enqueuePending('vault', row.id, 'upsert')
+      nudgeSync()
+      setRow(pending)
+      setFields({
+        name: fields.name ?? nextName,
+        username: fields.username ?? '',
+        password: nextPassword ?? '',
+        url: fields.url ?? '',
+        notes: nextNotes,
+        customFields: customJson || null,
+        cardNumber: fields.cardNumber ?? '',
+        cardholderName: fields.cardholderName ?? '',
+        cardExpiry: fields.cardExpiry ?? '',
+        cardCVV: fields.cardCVV ?? '',
+        cardPIN: fields.cardPIN ?? '',
+      })
+      setPruneSample('')
+      setPruneOpen(false)
+      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      void recordVaultPruneAudit({
+        data: {
+          id: row.id,
+          name: title,
+          keptCount: prunePreview.kept.length,
+          removedCount: prunePreview.removed.length,
+          removed: prunePreview.removed,
+          dryRun: false,
+        },
+      }).catch(() => undefined)
+    } catch (caught) {
+      setPruneError(caught instanceof Error ? caught.message : 'Could not prune variables')
+    } finally {
+      setPruneBusy(false)
+    }
+  }
+
   const updateShareState = async (nextPublic: boolean, copied: boolean) => {
     if (!row || !mek || shareBusy) return
     setShareBusy(true)
@@ -560,6 +681,14 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     (row.itemType || row.type || '').toLowerCase() === 'env' ||
     Boolean((row as { isEnv?: boolean | null }).isEnv)
   const namesOnlyText = pairs.map((pair) => `${pair.label}=`).join('\n')
+  const envCollection = fields
+    ? collectEnvPairs(fields, fields.name || row.name)
+    : null
+  const pruneSampleKeys = pruneOpen ? parseEnvSampleKeys(pruneSample) : []
+  const prunePreview =
+    pruneOpen && envCollection && pruneSampleKeys.length > 0 && envCollection.pairs.length > 0
+      ? pruneEnvPairs(envCollection.pairs, pruneSampleKeys)
+      : null
   const hasPreviewFields = Boolean(
     (preview &&
       (preview.username ||
@@ -854,22 +983,111 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         {preview?.cardCVV && <FieldRow label="CVV" value={preview.cardCVV} secret />}
         {preview?.cardPIN && <FieldRow label="PIN" value={preview.cardPIN} secret />}
         {isEnvItem && pairs.length > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2">
-            <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold tracking-widest text-[#A5B4FC] uppercase">
-                Environment variable names
-              </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] text-white/70">
-                {pairs.map((pair) => pair.label).join(', ')}
-              </p>
+          <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] font-bold tracking-widest text-[#A5B4FC] uppercase">
+                  Environment variable names
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-white/70">
+                  {pairs.map((pair) => pair.label).join(', ')}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(namesOnlyText).catch(() => undefined)
+                  }
+                  className="rounded-lg border border-[#6366F1]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#6366F1]/20"
+                >
+                  Copy names only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPruneOpen((open) => !open)
+                    setPruneError(null)
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-[#10B981]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#10B981]/20"
+                >
+                  <Filter size={11} />
+                  <span>Prune</span>
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void navigator.clipboard.writeText(namesOnlyText).catch(() => undefined)}
-              className="shrink-0 rounded-lg border border-[#6366F1]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#6366F1]/20"
-            >
-              Copy names only
-            </button>
+            {pruneOpen && (
+              <div className="mt-3 flex flex-col gap-2.5 border-t border-white/[0.08] pt-3">
+                <p className="text-[11px] leading-5 text-white/50">
+                  Paste a sample list like env.example. Variables in this secret that are not in
+                  the sample will be removed. Kept values stay encrypted.
+                </p>
+                <textarea
+                  value={pruneSample}
+                  onChange={(event) => {
+                    setPruneSample(event.target.value)
+                    setPruneError(null)
+                  }}
+                  placeholder={'# env.example\nPORT=\nDATABASE_URL=\n...'}
+                  rows={5}
+                  className={`${SIDEBAR_INPUT} resize-y font-mono text-[11px]`}
+                />
+                {pruneSampleKeys.length > 0 && prunePreview && (
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-2.5 py-2">
+                      <div className="font-bold text-emerald-300">
+                        Keep {prunePreview.kept.length}
+                      </div>
+                      <div className="mt-1 max-h-24 overflow-y-auto font-mono text-[10px] text-white/55">
+                        {prunePreview.kept.map((pair) => pair.label).join(', ') || 'None'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-2.5 py-2">
+                      <div className="font-bold text-red-300">
+                        Remove {prunePreview.removed.length}
+                      </div>
+                      <div className="mt-1 max-h-24 overflow-y-auto font-mono text-[10px] text-white/55">
+                        {prunePreview.removed.join(', ') || 'None'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {pruneSample.trim().length > 0 && pruneSampleKeys.length === 0 && (
+                  <p className="text-[11px] text-amber-300">
+                    No valid variable names found in the sample.
+                  </p>
+                )}
+                {pruneError && (
+                  <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
+                    {pruneError}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <SidebarGhostButton
+                    onClick={() => {
+                      setPruneOpen(false)
+                      setPruneError(null)
+                    }}
+                    disabled={pruneBusy}
+                  >
+                    Cancel
+                  </SidebarGhostButton>
+                  <button
+                    type="button"
+                    disabled={
+                      pruneBusy ||
+                      pruneSampleKeys.length === 0 ||
+                      !prunePreview ||
+                      prunePreview.removed.length === 0
+                    }
+                    onClick={() => void applyPrune()}
+                    className="rounded-xl border border-[#10B981]/40 bg-[#10B981]/15 px-3 py-2 text-xs font-extrabold text-[#6EE7B7] transition-colors hover:bg-[#10B981]/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {pruneBusy ? 'Pruning…' : 'Prune variables'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
         {pairs.map((pair) => (

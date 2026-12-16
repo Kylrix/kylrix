@@ -82,7 +82,7 @@ function VaultPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
@@ -352,6 +352,8 @@ function VaultPage() {
         title: item.name || 'Untitled',
         isPublic: item.isPublic,
         onOpen: () => openDetail('vault', item.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('vault', item.id, item.name || 'Untitled'),
         onCopyText: () => navigator.clipboard.writeText(item.name || 'Untitled'),
         onToggleShare: () => {
           if (!signedIn) {

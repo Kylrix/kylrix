@@ -10,6 +10,7 @@ import { TotpComposer } from '../components/vault/TotpComposer'
 import { TotpDetailSidebar } from '../components/vault/TotpDetailSidebar'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useNativeSidebar } from '../components/sidebar/NativeSidebar'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useLongPress } from '../components/context-menu/useLongPress'
@@ -88,6 +89,7 @@ function TotpCard({
   fields,
   now,
   onOpen,
+  onCollaboratorKeys,
   onToggleShare,
   onCopyLink,
   onTempLink,
@@ -97,6 +99,7 @@ function TotpCard({
   fields: UnsealedVaultItem | undefined
   now: number
   onOpen: () => void
+  onCollaboratorKeys: () => void
   onToggleShare: () => Promise<boolean>
   onCopyLink: () => Promise<boolean>
   onTempLink: () => Promise<boolean>
@@ -213,6 +216,7 @@ function TotpCard({
         title: issuerTitle,
         isPublic: item.isPublic,
         onOpen,
+        onCollaboratorKeys,
         onCopyText: code ? () => navigator.clipboard.writeText(code) : undefined,
         onToggleShare: share,
         onCopyLink: copyLink,
@@ -368,6 +372,7 @@ function TotpPage() {
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
   const sidebar = useNativeSidebar()
+  const { openCollaboratorKeys } = useObjectSidebar()
   const openDetail = (id: string) => {
     sidebar.open({
       key: `totp-detail-${id}`,
@@ -749,6 +754,13 @@ function TotpPage() {
                   fields={fields}
                   now={now}
                   onOpen={() => openDetail(item.id)}
+                  onCollaboratorKeys={() =>
+                    openCollaboratorKeys(
+                      'totp',
+                      item.id,
+                      item.issuer || item.accountName || item.account || 'Smart code',
+                    )
+                  }
                   onToggleShare={() => toggleShare(item)}
                   onCopyLink={() => copyTotpLink(item)}
                   onTempLink={() => copyTempLink(item, fields)}

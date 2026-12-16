@@ -208,6 +208,31 @@ export async function listCollaboratorKeysCommand(
   }
 }
 
+export async function updateCollaboratorKeyCommand(
+  tokenId: string,
+  opts: CollabOpts & { permission?: string }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const permission = normalizeKeyPermission(opts.permission);
+    const res = await client.collaborators.updateToken(tokenId, { permission });
+
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+
+    const view = res?.view || res || {};
+    const grant = view.grant || {};
+    printSuccess(`Updated collaborator key ${pc.bold(tokenId)}`);
+    printInfo(`Access: ${keyAccessLabel(grant.permission || permission)}`);
+    if (view.name) printInfo(`Name: ${view.name}`);
+  } catch (err: any) {
+    printError('Failed to update collaborator key', err);
+    process.exit(1);
+  }
+}
+
 export async function revokeCollaboratorKeyCommand(tokenId: string, opts: CollabOpts) {
   try {
     const client = requireAuthClient(opts);

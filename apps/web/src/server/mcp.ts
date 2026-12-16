@@ -72,6 +72,7 @@ import {
   apiUpdateIdea,
   apiUnlockVault,
   apiUpdateVaultItem,
+  apiPruneVaultEnvItem,
   apiUpdateWorkspace,
   resolveMek,
   scopeOk,
@@ -80,6 +81,7 @@ import {
   apiCreateCollaboratorToken,
   apiListCollaboratorTokens,
   apiRevokeCollaboratorToken,
+  apiUpdateCollaboratorToken,
   assertBoundMcpTool,
 } from './access'
 import { exportAccountDataForUser } from './data-transfer'
@@ -1029,6 +1031,31 @@ const TOOLS: ToolDef[] = [
       }),
   },
   {
+    name: 'prune_vault_env',
+    description:
+      'Prune environment variables from a vault env secret that are absent from a sample list (env.example). Dry-run preview by default; pass apply=true or dryRun=false to prune. Values are never returned.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Vault secret id'),
+        sample: stringProp('Sample env list contents (dotenv, names, or JSON)'),
+        keys: { type: 'array', items: { type: 'string' }, description: 'Sample variable names' },
+        dryRun: { type: 'boolean', description: 'Preview only (default true)' },
+        apply: { type: 'boolean', description: 'Apply the prune' },
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiPruneVaultEnvItem(auth.userId, String(args.id), args, {
+        mek: resolveMek(args.mek),
+        actor: auth,
+        source: 'mcp',
+      }),
+  },
+  {
     name: 'delete_vault_item',
     description: 'Move a vault item to trash.',
     resource: 'vault',
@@ -1243,7 +1270,29 @@ const TOOLS: ToolDef[] = [
       },
       required: ['resourceId'],
     },
-    run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args),
+    run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args, { source: 'mcp' }),
+  },
+  {
+    name: 'update_collaborator_token',
+    description:
+      'Change the permission level of a granular collaborator key (read, write, or admin).',
+    resource: 'collaborators',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Collaborator token id'),
+        permission: { type: 'string', enum: ['read', 'write', 'admin'] },
+      },
+      required: ['id', 'permission'],
+    },
+    run: (auth, args) =>
+      apiUpdateCollaboratorToken(
+        auth.userId,
+        String(args.id),
+        { permission: args.permission },
+        { source: 'mcp' },
+      ),
   },
   {
     name: 'revoke_collaborator_token',
@@ -1256,7 +1305,8 @@ const TOOLS: ToolDef[] = [
       properties: { id: stringProp('Collaborator token id') },
       required: ['id'],
     },
-    run: (auth, args) => apiRevokeCollaboratorToken(auth.userId, String(args.id)),
+    run: (auth, args) =>
+      apiRevokeCollaboratorToken(auth.userId, String(args.id), { source: 'mcp' }),
   },
   {
     name: 'get_security_manager',
@@ -1912,7 +1962,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on every plan. Teams plans unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on every plan, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     return new Response(JSON.stringify(rpcResult(id, result)), { headers })
   }

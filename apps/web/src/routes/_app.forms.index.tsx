@@ -80,7 +80,7 @@ function FormsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -166,6 +166,8 @@ function FormsPage() {
         title: form.title || 'Untitled',
         isPublic: form.isPublished,
         onOpen: () => openDetail('form', form.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('form', form.id, form.title || 'Untitled'),
         onCopyText: () =>
           navigator.clipboard.writeText(
             form.description ? `${form.title}\n\n${form.description}` : form.title,

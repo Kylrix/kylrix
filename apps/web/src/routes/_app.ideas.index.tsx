@@ -78,7 +78,7 @@ function IdeasPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
   const cachedIdeas = useCachedRows<Idea>('ideas')
@@ -185,6 +185,8 @@ function IdeasPage() {
         isPinned: idea.isPinned,
         signedIn,
         onOpen: () => openDetail('idea', idea.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('idea', idea.id, idea.title || 'Untitled'),
         onCopyText: () =>
           navigator.clipboard.writeText(
             idea.isEncrypted || idea.isLocked ? idea.title : `${idea.title}\n\n${idea.content}`,

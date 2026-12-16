@@ -92,7 +92,7 @@ function EventsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedEvents = useCachedRows<EventItem>('events')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -164,6 +164,8 @@ function EventsPage() {
         title: event.title || 'Untitled',
         isPublic: event.isPublic,
         onOpen: () => openDetail('event', event.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('event', event.id, event.title || 'Untitled'),
         onCopyText: () =>
           navigator.clipboard.writeText(
             [event.title, event.description, event.location, event.startTime]

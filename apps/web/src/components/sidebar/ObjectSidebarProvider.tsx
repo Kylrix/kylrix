@@ -9,6 +9,7 @@ import { FlowDetailSidebar } from '../flows/FlowDetailSidebar'
 import { AgentDetailSidebar } from '../agents/AgentDetailSidebar'
 import { VaultDetailSidebar } from '../vault/VaultDetailSidebar'
 import { TotpDetailSidebar } from '../vault/TotpDetailSidebar'
+import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
 
 export type ObjectKind =
   | 'idea'
@@ -33,6 +34,7 @@ const DETAIL_WIDTHS: Record<ObjectKind, number> = {
 
 type ObjectSidebarContextValue = {
   openDetail: (kind: ObjectKind, id: string) => void
+  openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
 }
 
 const ObjectSidebarContext = createContext<ObjectSidebarContextValue | null>(null)
@@ -70,7 +72,29 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
-  const value = useMemo(() => ({ openDetail }), [openDetail])
+  const openCollaboratorKeys = useCallback(
+    (resourceType: string, resourceId: string, title?: string) => {
+      const key = `collaborator-keys-${resourceType}-${resourceId}`
+      sidebar.open({
+        key,
+        width: 520,
+        render: (api) => (
+          <CollaboratorKeysSidebar
+            api={api}
+            resourceType={resourceType}
+            resourceId={resourceId}
+            title={title}
+          />
+        ),
+      })
+    },
+    [sidebar],
+  )
+
+  const value = useMemo(
+    () => ({ openDetail, openCollaboratorKeys }),
+    [openDetail, openCollaboratorKeys],
+  )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>
 }

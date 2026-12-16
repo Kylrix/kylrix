@@ -84,6 +84,57 @@ export function parseEnvContent(raw: string): Record<string, string> {
   return result;
 }
 
+export function parseEnvSampleKeys(raw: string): string[] {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: unknown) => {
+    const key = String(value ?? '').trim().replace(/=.*$/, '');
+    if (!key || key === 'SECRETS_ID' || key.startsWith('#') || seen.has(key)) return;
+    seen.add(key);
+    keys.push(key);
+  };
+  const text = String(raw ?? '').trim();
+  if (!text) return keys;
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (typeof entry === 'string') push(entry);
+        else if (entry && typeof entry === 'object') {
+          const row = entry as Record<string, unknown>;
+          push(row.label ?? row.key ?? row.name);
+        }
+      }
+      return keys;
+    }
+    if (parsed && typeof parsed === 'object') {
+      for (const key of Object.keys(parsed as Record<string, unknown>)) push(key);
+      return keys;
+    }
+  } catch {}
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const withoutExport = trimmed.replace(/^export\s+/, '');
+    const eq = withoutExport.indexOf('=');
+    if (eq >= 0) push(withoutExport.slice(0, eq));
+    else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(withoutExport)) push(withoutExport);
+  }
+  return keys;
+}
+
+function targetIdFromReference(raw: string): string {
+  let target = String(raw || '').trim();
+  if (target.includes('/vault/public/')) {
+    target = target.split('/vault/public/')[1].split(/[#/?]/)[0];
+  } else if (target.includes('/public/vault/')) {
+    target = target.split('/public/vault/')[1].split(/[#/?]/)[0];
+  } else if (target.includes('#')) {
+    target = target.split('#')[0];
+  }
+  return target.trim();
+}
+
 export function resolveProjectName(cwd: string = process.cwd()): string {
   let dir = path.resolve(cwd);
   for (;;) {
@@ -764,6 +815,121 @@ export async function pushEnvCommand(
     }
   } catch (err: any) {
     printError('Failed to push environment variables to vault', err);
+    process.exit(1);
+  }
+}
+
+export async function pruneEnvCommand(
+  idOrUrl: string | undefined,
+  opts: {
+    url?: string;
+    token?: string;
+    workspace?: string;
+    sample?: string;
+    apply?: boolean;
+    dryRun?: boolean;
+    json?: boolean;
+  }
+) {
+  try {
+    const samplePath = path.resolve(process.cwd(), opts.sample || 'env.example');
+    if (!fs.existsSync(samplePath)) {
+      throw new Error(`Sample file not found: ${samplePath}`);
+    }
+    const sampleRaw = fs.readFileSync(samplePath, 'utf-8');
+    const sampleKeys = parseEnvSampleKeys(sampleRaw);
+    if (sampleKeys.length === 0) {
+      throw new Error(`Sample file has no environment variable names: ${samplePath}`);
+    }
+
+    const isAuthed = hasAuth(opts);
+    const session = getVaultSession();
+    const identity = resolveRepoIdentity();
+    let target = idOrUrl ? targetIdFromReference(idOrUrl) : (resolveSecretsId() || '').trim();
+
+    if (!target) {
+      const items = isAuthed
+        ? await getClient(opts)
+            .vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex })
+            .then((listed: any) => listed?.items || (Array.isArray(listed) ? listed : []))
+            .catch(() => [])
+        : LocalStore.listVault();
+      const match = matchEnvSyncTarget(items, identity);
+      if (match) target = match.item.id;
+    }
+    if (!target) {
+      throw new Error(
+        'No secret specified. Pass an id or public link, or keep SECRETS_ID in .env.local.',
+      );
+    }
+
+    const dryRun = !opts.apply;
+    if (isAuthed) {
+      const result = await getClient(opts).vault.prune(
+        target,
+        { sample: sampleRaw, keys: sampleKeys, dryRun },
+        { mek: session?.mekHex },
+      );
+      if (opts.json) {
+        printJson(result);
+        return;
+      }
+      printSuccess(
+        `${dryRun ? 'Preview' : 'Pruned'} "${pc.bold(result.name || target)}": keep ${result.keptCount}, remove ${result.removedCount} of ${result.totalBefore}`,
+      );
+      console.log(pc.dim(`Sample keys: ${result.sampleCount} from ${path.basename(samplePath)}`));
+      console.log(pc.dim(`Keep: ${(result.kept || []).join(', ') || 'none'}`));
+      console.log(pc.dim(`Remove: ${(result.removed || []).join(', ') || 'none'}`));
+      if (dryRun) {
+        printInfo('Dry run only. Re-run with --apply to prune these variables.');
+      }
+      return;
+    }
+
+    const local = LocalStore.getVault(target);
+    if (!local) {
+      throw new Error(`Could not resolve environment secret "${target}".`);
+    }
+    const vars = parseEnvContent(envTextOf(local));
+    const allowed = new Set(sampleKeys);
+    const allKeys = Object.keys(vars);
+    const keptEntries = Object.entries(vars).filter(([key]) => key === 'SECRETS_ID' || allowed.has(key));
+    const removed = allKeys.filter((key) => key !== 'SECRETS_ID' && !allowed.has(key));
+    const result = {
+      id: local.id,
+      name: local.name || local.id,
+      dryRun,
+      applied: !dryRun,
+      kept: keptEntries.map(([key]) => key),
+      removed,
+      keptCount: keptEntries.length,
+      removedCount: removed.length,
+      sampleCount: sampleKeys.length,
+      totalBefore: allKeys.filter((key) => key !== 'SECRETS_ID').length,
+    };
+    if (!dryRun) {
+      LocalStore.updateVault(local.id, {
+        name: local.name,
+        customFields: formatEnvCustomFields(Object.fromEntries(keptEntries)),
+        isEnv: true,
+        itemType: 'env',
+      });
+    }
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(
+      `${dryRun ? 'Preview' : 'Pruned'} "${pc.bold(result.name)}": keep ${result.keptCount}, remove ${result.removedCount} of ${result.totalBefore}`,
+    );
+    console.log(pc.dim(`Sample keys: ${result.sampleCount} from ${path.basename(samplePath)}`));
+    console.log(pc.dim(`Keep: ${result.kept.join(', ') || 'none'}`));
+    console.log(pc.dim(`Remove: ${result.removed.join(', ') || 'none'}`));
+    if (dryRun) {
+      printInfo('Dry run only. Re-run with --apply to prune these variables.');
+    }
+  } catch (err: any) {
+    printError('Failed to prune environment variables', err);
     process.exit(1);
   }
 }

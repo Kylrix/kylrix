@@ -580,6 +580,12 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
   const ip = requestIp(request)
   const userAgent = request.headers.get('user-agent')
 
+  await db
+    .update(apiKeys)
+    .set({ lastRequest: now, updatedAt: now })
+    .where(eq(apiKeys.id, bearerAuth.tokenId))
+    .catch(() => undefined)
+
   state.firstSeenAt = state.firstSeenAt ?? nowIso
   state.lastSeenAt = nowIso
   state.lastIp = ip ?? state.lastIp

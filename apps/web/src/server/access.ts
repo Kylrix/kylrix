@@ -22,8 +22,10 @@ import {
   listTokensForUser,
   mintScopedTokenForUser,
   revokeTokenForUser,
+  updateCollaboratorGrantForUser,
 } from './pats'
-import type { BearerAuth, CreatedToken, PatScope, TokenView } from './pats'
+import type { BearerAuth, CreatedToken, PatScope, TokenGrantPermission, TokenView } from './pats'
+import { recordAuditEvent } from './audit'
 
 export class AccessError extends Error {
   status: number
@@ -376,9 +378,37 @@ function scopesForGrant(resourceType: string, permission: ResourcePermission): P
 
 const GRANT_RESOURCE_TYPES = Object.keys(RESOURCE_SCOPE)
 
+type CollaboratorAuditOptions = { source?: string }
+
+async function auditCollaboratorAction(
+  userId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown>,
+  opts?: CollaboratorAuditOptions,
+): Promise<void> {
+  await recordAuditEvent({
+    accountUserId: userId,
+    actorUserId: userId,
+    actorEmail: null,
+    actorType: 'user',
+    actorId: null,
+    onBehalfOfUserId: userId,
+    workspaceId: null,
+    action,
+    resourceType,
+    resourceId,
+    status: 'success',
+    source: opts?.source ?? 'web',
+    metadata,
+  })
+}
+
 export async function apiCreateCollaboratorToken(
   userId: string,
   body: Record<string, unknown>,
+  opts: CollaboratorAuditOptions = {},
 ): Promise<CreatedToken> {
   const requestedType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
@@ -423,7 +453,7 @@ export async function apiCreateCollaboratorToken(
     String(body.name ?? '').trim().slice(0, 160) ||
     `Collaborator key for ${resource.title || resourceId}`.slice(0, 160)
   const scopes = scopesForGrant(resourceType, permission)
-  return mintScopedTokenForUser(
+  const created = await mintScopedTokenForUser(
     userId,
     {
       name,
@@ -434,6 +464,20 @@ export async function apiCreateCollaboratorToken(
     },
     { resourceType, resourceId: resource.canonicalId ?? resourceId, permission },
   )
+  await auditCollaboratorAction(
+    userId,
+    'collaborator.key.create',
+    resourceType,
+    resource.canonicalId ?? resourceId,
+    {
+      tokenId: created.view.id,
+      name,
+      permission,
+      expiresAt: created.view.expiresAt,
+    },
+    opts,
+  )
+  return created
 }
 
 export type CollaboratorObjectOption = {
@@ -583,12 +627,62 @@ export async function apiGetCollaboratorToken(
   return token
 }
 
-export async function apiRevokeCollaboratorToken(userId: string, tokenId: string) {
+export async function apiRevokeCollaboratorToken(
+  userId: string,
+  tokenId: string,
+  opts: CollaboratorAuditOptions = {},
+) {
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
     throw new AccessError(404, 'Collaborator token not found')
   }
-  return revokeTokenForUser(userId, tokenId)
+  const result = await revokeTokenForUser(userId, tokenId)
+  await auditCollaboratorAction(
+    userId,
+    'collaborator.key.revoke',
+    canonicalCollaboratorType(token.grant.resourceType),
+    token.grant.resourceId,
+    { tokenId, name: token.name, permission: token.grant.permission },
+    opts,
+  )
+  return result
+}
+
+export async function apiUpdateCollaboratorToken(
+  userId: string,
+  tokenId: string,
+  body: Record<string, unknown>,
+  opts: CollaboratorAuditOptions = {},
+): Promise<TokenView> {
+  const token = await getOwnedToken(userId, tokenId)
+  if (!token || token.category !== 'collaborator_token' || !token.grant) {
+    throw new AccessError(404, 'Collaborator token not found')
+  }
+  if (token.status === 'revoked') {
+    throw new AccessError(400, 'This collaborator key is revoked')
+  }
+  if (!isGrantActive(token.grant)) {
+    throw new AccessError(400, 'This collaborator key is no longer active')
+  }
+  const permission = normalizeTokenPermission(
+    body.permission ?? body.access ?? body.role,
+  )
+  const scopes = scopesForGrant(token.grant.resourceType, permission)
+  const updated = await updateCollaboratorGrantForUser(userId, tokenId, permission, scopes)
+  await auditCollaboratorAction(
+    userId,
+    'collaborator.key.update',
+    canonicalCollaboratorType(token.grant.resourceType),
+    token.grant.resourceId,
+    {
+      tokenId,
+      name: updated.name,
+      previousPermission: token.grant.permission,
+      permission,
+    },
+    opts,
+  )
+  return updated
 }
 
 type RouteTarget = { resourceType: string; resourceId: string; operation: 'read' | 'write' }
@@ -620,6 +714,9 @@ function mapRequestTarget(
     return { resourceType: DIRECT_TYPES[resource], resourceId: id, operation: isRead ? 'read' : 'write' }
   }
   if (resource === 'vault') {
+    if (sub === 'prune' && !leaf && method === 'POST') {
+      return { resourceType: 'vault', resourceId: id, operation: 'write' }
+    }
     if (sub || ['unlock', 'mek', 'keychain', 'public'].includes(id)) return null
     if (!['GET', 'PATCH', 'PUT', 'DELETE'].includes(method)) return null
     return { resourceType: 'vault', resourceId: id, operation: isRead ? 'read' : 'write' }
@@ -739,6 +836,7 @@ const MCP_TOOL_TARGETS: Record<string, McpToolTarget> = {
   },
   get_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'read' },
   update_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'write' },
+  prune_vault_env: { resourceType: 'vault', idArg: 'id', operation: 'write' },
   delete_vault_item: { resourceType: 'vault', idArg: 'id', operation: 'write' },
   get_workspace: { resourceType: 'workspace', idArg: 'id', operation: 'read' },
   update_workspace: { resourceType: 'workspace', idArg: 'id', operation: 'write' },
@@ -822,5 +920,72 @@ export const revokeCollaboratorToken = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new AccessError(401, 'Sign in to revoke collaborator tokens')
-    return apiRevokeCollaboratorToken(userId, data.id)
+    return apiRevokeCollaboratorToken(userId, data.id, { source: 'web' })
+  })
+
+export const updateCollaboratorToken = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; permission: string }) => ({
+    id: String(input.id),
+    permission: String(input.permission),
+  }))
+  .handler(async ({ data }): Promise<TokenView> => {
+    const userId = await currentUserId()
+    if (!userId) throw new AccessError(401, 'Sign in to update collaborator tokens')
+    return apiUpdateCollaboratorToken(
+      userId,
+      data.id,
+      { permission: data.permission },
+      { source: 'web' },
+    )
+  })
+
+export const listCollaboratorTokensForObject = createServerFn({ method: 'GET' })
+  .validator((input: { resourceType: string; resourceId: string }) => ({
+    resourceType: String(input.resourceType),
+    resourceId: String(input.resourceId).trim().slice(0, 200),
+  }))
+  .handler(async ({ data }): Promise<TokenView[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    return (await apiListCollaboratorTokens(userId, data)).tokens
+  })
+
+export const recordVaultPruneAudit = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id: string
+      name?: string
+      keptCount: number
+      removedCount: number
+      removed?: string[]
+      dryRun?: boolean
+    }) => ({
+      id: String(input.id).trim().slice(0, 200),
+      name: String(input.name ?? '').trim().slice(0, 160),
+      keptCount: Math.max(0, Number(input.keptCount) || 0),
+      removedCount: Math.max(0, Number(input.removedCount) || 0),
+      removed: Array.isArray(input.removed)
+        ? input.removed.map((key) => String(key).slice(0, 160)).slice(0, 200)
+        : [],
+      dryRun: input.dryRun === true,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await currentUserId()
+    if (!userId || !data.id) return { ok: false }
+    await auditCollaboratorAction(
+      userId,
+      'vault.prune',
+      'vault',
+      data.id,
+      {
+        name: data.name,
+        keptCount: data.keptCount,
+        removedCount: data.removedCount,
+        removed: data.removed,
+        dryRun: data.dryRun,
+      },
+      { source: 'web' },
+    )
+    return { ok: true }
   })

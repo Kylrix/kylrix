@@ -156,7 +156,7 @@ function GoalDetailPage() {
       ),
       onMessage: (payload) => {
         const message = payload as DatePickerMessage
-        if (message.type === 'date-picked') onSelect(message.value ?? '')
+        onSelect(message.value ?? '')
       },
     })
   }

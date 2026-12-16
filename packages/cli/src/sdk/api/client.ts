@@ -476,6 +476,15 @@ export class KylrixClient {
         body: data,
         headers: opts.mek ? { 'x-mek': opts.mek } : undefined,
       }),
+    prune: (
+      id: string,
+      data: { sample?: string; keys?: string[]; dryRun?: boolean; apply?: boolean },
+      opts: { mek?: string } = {},
+    ) =>
+      this.request<any>('POST', `/vault/${id}/prune`, {
+        body: data,
+        headers: opts.mek ? { 'x-mek': opts.mek } : undefined,
+      }),
     delete: (id: string) => this.request('DELETE', `/vault/${id}`),
     unlockUserMek: (masterPassword?: string) =>
       this.request<{ mek: string; rawBlob?: string }>('POST', '/vault/unlock', {
@@ -640,6 +649,8 @@ export class KylrixClient {
       return toListResult<any>(raw?.tokens ?? raw);
     },
     getToken: (tokenId: string) => this.request<any>('GET', `/collaborators/tokens/${tokenId}`),
+    updateToken: (tokenId: string, data: { permission: string; name?: string }) =>
+      this.request<any>('PATCH', `/collaborators/tokens/${tokenId}`, { body: data }),
     revokeToken: (tokenId: string) =>
       this.request<any>('DELETE', `/collaborators/tokens/${tokenId}`),
   };

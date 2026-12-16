@@ -89,7 +89,7 @@ function GoalsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
   const cachedGoals = useCachedRows<Goal>('goals')
@@ -167,6 +167,8 @@ function GoalsPage() {
         title: goal.title || 'Untitled',
         isPublic: goal.isPublic,
         onOpen: () => openDetail('goal', goal.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('goal', goal.id, goal.title || 'Untitled'),
         onCopyText: () =>
           navigator.clipboard.writeText(
             goal.description ? `${goal.title}\n\n${goal.description}` : goal.title,

@@ -112,7 +112,7 @@ function FlowsPage() {
   const { rows: discover } = discoverCollection
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const cachedFlows = useCachedRows<Flow>('flows')
@@ -214,6 +214,8 @@ function FlowsPage() {
         title: flow.name || 'Untitled',
         isPublic: flow.isPublic,
         onOpen: () => openDetail('flow', flow.id),
+        onCollaboratorKeys: () =>
+          openCollaboratorKeys('flow', flow.id, flow.name || 'Untitled'),
         onCopyText: () =>
           navigator.clipboard.writeText(
             flow.description ? `${flow.name}\n\n${flow.description}` : flow.name,

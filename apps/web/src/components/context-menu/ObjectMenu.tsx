@@ -1,6 +1,7 @@
 import {
   Copy,
   ExternalLink,
+  KeyRound,
   Link2,
   Lock,
   Pin,
@@ -21,6 +22,7 @@ export type ObjectMenuOptions = {
   signedIn?: boolean
   onOpen?: () => void
   onCopyText?: () => void | Promise<void>
+  onCollaboratorKeys?: () => void | Promise<void>
   onToggleShare?: () => void | Promise<void>
   onCopyLink?: () => void | Promise<void>
   onTogglePin?: () => void | Promise<void>
@@ -57,6 +59,14 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
       label: options.kind === 'totp' ? 'Copy Code' : 'Copy Content',
       icon: <Copy size={16} />,
       onClick: options.onCopyText,
+    })
+  }
+
+  if (options.onCollaboratorKeys) {
+    items.push({
+      label: 'Collaborator keys',
+      icon: <KeyRound size={16} />,
+      onClick: options.onCollaboratorKeys,
     })
   }
 

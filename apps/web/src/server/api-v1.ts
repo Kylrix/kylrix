@@ -88,6 +88,13 @@ import {
   unsealFields,
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
+import {
+  collectEnvPairs,
+  filterEnvNotes,
+  normalizeEnvSampleKeys,
+  pruneEnvPairs,
+} from '../lib/env-prune'
+import { auditActorFromBearer, recordAuditEvent } from './audit'
 
 const LIST_LIMIT = 200
 
@@ -4621,6 +4628,142 @@ export async function apiUpdateVaultItem(
 
   await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
   return apiGetVaultItem(userId, row.id, { mek: resolvedMek, actor: opts?.actor })
+}
+
+export async function apiPruneVaultEnvItem(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    actor?: BearerAuth | null
+    source?: string
+  },
+) {
+  const row = await loadVaultItem(userId, id, opts?.actor, true)
+  if (!opts?.actor && row.userId !== userId && row.workspaceId) {
+    const writable = await canWriteToWorkspace(userId, row.workspaceId)
+    if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
+  }
+  const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
+  let mek = opts?.mek ?? resolveMek(body.mek)
+  if (!mek && isOwner) {
+    mek = await resolveMekForActor(userId, opts?.actor, {
+      allowProvision: true,
+      workspaceId: row.workspaceId,
+    })
+  } else if (!mek) {
+    mek = await resolveOwnerEscrowMek(opts?.actor, row.userId)
+  }
+  if (!mek) {
+    if (!isOwner) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    throw new ApiError(
+      400,
+      'Pruning secret fields requires an unlocked vault key (X-MEK)',
+      'mek_required',
+    )
+  }
+
+  const fields = vaultRowFields(row)
+  const wasV2 = Number(row.storageVersion) >= 2
+  const plain: Record<string, string | null> = wasV2
+    ? await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, mek)
+    : fields
+  if (wasV2) {
+    for (const field of VAULT_ENCRYPTED_FIELDS) {
+      const raw = fields[field]
+      if (
+        typeof raw === 'string' &&
+        raw.trim() &&
+        looksEncrypted(raw) &&
+        plain[field] === raw
+      ) {
+        throw new ApiError(
+          400,
+          'Could not unlock this item with the current vault key',
+          'vault_locked',
+        )
+      }
+    }
+  }
+
+  const env = collectEnvPairs(plain, row.title)
+  if (env.pairs.length === 0) {
+    throw new ApiError(400, 'This secret has no environment variables to prune')
+  }
+  const sampleKeys = normalizeEnvSampleKeys(
+    body.keys ?? body.sampleKeys ?? body.sample,
+  )
+  if (sampleKeys.length === 0) {
+    throw new ApiError(400, 'Provide a sample environment variable list (dryRun sample or keys)')
+  }
+  const { kept, removed } = pruneEnvPairs(env.pairs, sampleKeys)
+  const dryRun = !(body.dryRun === false || body.apply === true)
+  const preview = {
+    id: row.id,
+    name: row.title || 'Untitled',
+    dryRun,
+    applied: !dryRun,
+    kept: kept.map((pair) => pair.label),
+    removed,
+    keptCount: kept.length,
+    removedCount: removed.length,
+    sampleCount: sampleKeys.length,
+    totalBefore: env.pairs.length,
+  }
+
+  if (dryRun) {
+    return preview
+  }
+
+  const customJson =
+    kept.length > 0
+      ? JSON.stringify(
+          kept.map((pair, index) => ({
+            id: pair.id || `cf-${index}`,
+            label: pair.label,
+            value: pair.value,
+          })),
+        )
+      : ''
+  const updateBody: Record<string, unknown> = {
+    customFields: customJson,
+    isEnv: true,
+    itemType:
+      metaString(parseJsonMeta(row.metadata), 'itemType') ??
+      (row.type || 'env'),
+  }
+  if (env.sources.notes) {
+    updateBody.notes = filterEnvNotes(String(plain.notes ?? ''), sampleKeys)
+  }
+  if (env.sources.password) updateBody.password = ''
+  await apiUpdateVaultItem(userId, row.id, updateBody, {
+    mek,
+    actor: opts?.actor,
+  })
+
+  const actorFields = auditActorFromBearer(opts?.actor)
+  await recordAuditEvent({
+    accountUserId: userId,
+    actorUserId: actorFields.actorUserId ?? userId,
+    actorEmail: actorFields.actorEmail,
+    actorType: actorFields.actorType || 'user',
+    actorId: actorFields.actorId,
+    onBehalfOfUserId: actorFields.onBehalfOfUserId ?? userId,
+    workspaceId: row.workspaceId ?? null,
+    action: 'vault.prune',
+    resourceType: 'vault',
+    resourceId: row.id,
+    status: 'success',
+    source: opts?.source ?? (opts?.actor ? 'api' : 'web'),
+    metadata: {
+      dryRun: false,
+      keptCount: kept.length,
+      removedCount: removed.length,
+      removed: removed.slice(0, 100),
+    },
+  })
+  return preview
 }
 
 export async function apiDeleteVaultItem(

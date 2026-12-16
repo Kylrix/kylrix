@@ -88,6 +88,7 @@ import {
   apiListVaultItems,
   apiUnlockVault,
   apiUpdateVaultItem,
+  apiPruneVaultEnvItem,
   apiVaultKeychainStatus,
   apiSignIn,
   apiSignUp,
@@ -116,6 +117,7 @@ import {
   apiGetCollaboratorToken,
   apiListCollaboratorTokens,
   apiRevokeCollaboratorToken,
+  apiUpdateCollaboratorToken,
   assertBoundTokenRequest,
 } from '../../../server/access'
 import {
@@ -662,12 +664,25 @@ async function handle(request: Request, method: string, splat: string): Promise<
     (resource === 'workspaces' && id ? id : null)
   const auditApiCall = async (response: Response, caught?: unknown) => {
     try {
+      const isVaultPrune = resource === 'vault' && segments[2] === 'prune' && method === 'POST'
+      const isCollabToken = resource === 'collaborators' && id === 'tokens' && Boolean(segments[2])
+      const auditAction = isVaultPrune
+        ? 'vault.prune'
+        : isCollabToken
+          ? method === 'DELETE'
+            ? 'collaborator.key.revoke'
+            : method === 'PATCH' || method === 'PUT'
+              ? 'collaborator.key.update'
+              : method === 'POST'
+                ? 'collaborator.key.create'
+                : 'collaborator.key.read'
+          : auditActionForApi(resource, id, method)
       await recordAuditEvent({
         ...actor,
         workspaceId: auditWorkspaceId ?? null,
-        action: auditActionForApi(resource, id, method),
+        action: auditAction,
         resourceType: resource || 'api',
-        resourceId: id || extractResourceId(bodyPeek),
+        resourceId: isCollabToken ? segments[2] : id || extractResourceId(bodyPeek),
         status: caught ? 'error' : response.status >= 400 ? 'error' : 'success',
         source: 'api',
         method,
@@ -836,16 +851,34 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
         if (method === 'POST') {
           requireScope(auth, 'collaborators', 'write')
-          return json(await apiCreateCollaboratorToken(auth.userId, await bodyOf(request)), 201)
+          return json(
+            await apiCreateCollaboratorToken(auth.userId, await bodyOf(request), {
+              source: 'api',
+            }),
+            201,
+          )
         }
       } else {
         if (method === 'GET') {
           requireScope(auth, 'collaborators', 'read')
           return json(await apiGetCollaboratorToken(auth.userId, tokenId))
         }
+        if (method === 'PATCH' || method === 'PUT' || method === 'POST') {
+          requireScope(auth, 'collaborators', 'write')
+          return json(
+            await apiUpdateCollaboratorToken(
+              auth.userId,
+              tokenId,
+              await bodyOf(request),
+              { source: 'api' },
+            ),
+          )
+        }
         if (method === 'DELETE') {
           requireScope(auth, 'collaborators', 'write')
-          return json(await apiRevokeCollaboratorToken(auth.userId, tokenId))
+          return json(
+            await apiRevokeCollaboratorToken(auth.userId, tokenId, { source: 'api' }),
+          )
         }
       }
     }
@@ -1470,6 +1503,16 @@ async function handle(request: Request, method: string, splat: string): Promise<
             201,
           )
         }
+      }
+      if (id && segments[2] === 'prune' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'vault', 'write')
+        return json(
+          await apiPruneVaultEnvItem(auth.userId, id, await bodyOf(request), {
+            mek,
+            actor: auth,
+            source: 'api',
+          }),
+        )
       }
       if (id && id !== 'unlock' && id !== 'mek' && id !== 'keychain' && !segments[2]) {
         if (method === 'GET') {
