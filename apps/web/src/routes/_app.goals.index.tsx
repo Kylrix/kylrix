@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Check, Plus, Target } from 'lucide-react'
+import { Plus, Target } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { GoalComposer } from '../components/goals/GoalComposer'
@@ -61,13 +61,6 @@ type GoalView = Goal & {
   localOnly?: boolean
   cachedOnly?: boolean
   pendingAction?: 'create' | 'update'
-}
-
-const STATUS_META: Record<GoalStatus, { label: string; className: string }> = {
-  todo: { label: 'To do', className: 'text-[var(--ob-text-muted)]' },
-  in_progress: { label: 'In progress', className: 'text-[var(--ob-warning)]' },
-  done: { label: 'Done', className: 'text-[var(--ob-success)]' },
-  blocked: { label: 'Blocked', className: 'text-[var(--ob-danger)]' },
 }
 
 const FILTERS: { value: GoalStatus | 'all'; label: string }[] = [
@@ -133,18 +126,6 @@ function GoalsPage() {
     [scoped, filter],
   )
 
-  const changeStatus = async (goal: GoalView, status: GoalStatus) => {
-    setBusyId(goal.id)
-    try {
-      const updated = buildPendingGoalUpdate(goal, { status })
-      await saveLocalGoal(updated)
-      await enqueuePending('goal', goal.id, 'upsert')
-      nudgeSync()
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
   const copyGoalLink = async (goal: GoalView) => {
@@ -192,8 +173,6 @@ function GoalsPage() {
           ),
         onToggleShare: () => toggleShare(goal),
         onCopyLink: () => copyGoalLink(goal),
-        onToggleStatus: () => changeStatus(goal, goal.status === 'done' ? 'todo' : 'done'),
-        statusLabel: goal.status === 'done' ? 'Mark as to do' : 'Mark as done',
         onDelete: () => remove(goal),
       }),
     })
@@ -309,25 +288,6 @@ function GoalsPage() {
                     showGoalMenu(goal)
                   }}
                   onLongPress={() => showGoalMenu(goal)}
-                  leading={
-                    <button
-                      type="button"
-                      disabled={busyId === goal.id}
-                      aria-label={
-                        goal.status === 'done' ? 'Mark goal as to do' : 'Mark goal as done'
-                      }
-                      onClick={() =>
-                        void changeStatus(goal, goal.status === 'done' ? 'todo' : 'done')
-                      }
-                      className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0908] disabled:opacity-50 ${
-                        goal.status === 'done'
-                          ? 'border-[#A855F7] bg-[#A855F7] text-[#0A0908]'
-                          : 'border-[#4A4744] text-transparent hover:border-[#A855F7]'
-                      }`}
-                    >
-                      <Check className="h-3 w-3 stroke-[3]" />
-                    </button>
-                  }
                   title={goal.title || 'Untitled goal'}
                   titleClassName={
                     goal.status === 'done'
@@ -338,32 +298,14 @@ function GoalsPage() {
                   syncId={goal.id}
                   subtitle={description || undefined}
                   trailing={
-                    <>
-                      <ShareStatusButton
-                        isPublic={goal.isPublic}
-                        accentColor="#A855F7"
-                        busy={shareBusyId === goal.id}
-                        copied={shareCopiedId === goal.id}
-                        onClick={() => toggleShare(goal)}
-                        label={goal.isPublic ? 'Stop sharing goal' : 'Share goal'}
-                      />
-                      <select
-                        value={goal.status}
-                        disabled={busyId === goal.id}
-                        onChange={(event) =>
-                          void changeStatus(goal, event.target.value as GoalStatus)
-                        }
-                        aria-label="Goal status"
-                        title="Goal status"
-                        className="cursor-pointer rounded-lg border border-white/15 bg-black px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white/70 outline-none transition-colors hover:border-white/35 disabled:opacity-40"
-                      >
-                        {(Object.keys(STATUS_META) as GoalStatus[]).map((status) => (
-                          <option key={status} value={status} className="bg-black text-white">
-                            {STATUS_META[status].label}
-                          </option>
-                        ))}
-                      </select>
-                    </>
+                    <ShareStatusButton
+                      isPublic={goal.isPublic}
+                      accentColor="#A855F7"
+                      busy={shareBusyId === goal.id}
+                      copied={shareCopiedId === goal.id}
+                      onClick={() => toggleShare(goal)}
+                      label={goal.isPublic ? 'Stop sharing goal' : 'Share goal'}
+                    />
                   }
                   footer={
                     <div className="flex items-center justify-between gap-2">

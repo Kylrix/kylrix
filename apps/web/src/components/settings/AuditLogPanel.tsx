@@ -3,6 +3,25 @@ import { Activity, ChevronDown, Loader2, RefreshCw, Search, UserRound } from 'lu
 import { getAdminAuditLogs } from '../../server/admin'
 import type { AdminAuditEntry } from '../../server/admin'
 import { getMyAuditLogs } from '../../server/audit-actions'
+import { SidebarChoiceButton, useSidebarChoice } from './SidebarChoiceField'
+
+const AUDIT_SOURCE_OPTIONS = [
+  { value: '', label: 'All sources', description: 'Do not filter by request source.' },
+  { value: 'web', label: 'web', description: 'Requests from the web application.' },
+  { value: 'api', label: 'api', description: 'Requests from the HTTP API.' },
+  { value: 'mcp', label: 'mcp', description: 'Requests from MCP tools.' },
+  { value: 'auth', label: 'auth', description: 'Authentication and session events.' },
+  { value: 'worker', label: 'worker', description: 'Background worker activity.' },
+  { value: 'system', label: 'system', description: 'System-initiated events.' },
+  { value: 'public', label: 'public', description: 'Public unauthenticated endpoints.' },
+]
+
+const AUDIT_STATUS_OPTIONS = [
+  { value: '', label: 'All statuses', description: 'Do not filter by outcome.' },
+  { value: 'success', label: 'success', description: 'Completed successfully.' },
+  { value: 'error', label: 'error', description: 'Failed with an error.' },
+  { value: 'denied', label: 'denied', description: 'Blocked by permissions.' },
+]
 
 type AuditFilters = {
   action: string
@@ -74,6 +93,7 @@ function compactFilters(filters: AuditFilters) {
 }
 
 export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
+  const openChoice = useSidebarChoice()
   const [draft, setDraft] = useState<AuditFilters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<AuditFilters>(EMPTY_FILTERS)
   const [entries, setEntries] = useState<AdminAuditEntry[]>([])
@@ -227,23 +247,22 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
             className={INPUT_CLASS}
           />
         </label>
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className={LABEL_CLASS}>Source</span>
-          <select
-            value={draft.source}
-            onChange={(event) => update('source', event.target.value)}
-            className={INPUT_CLASS}
-          >
-            <option value="">All sources</option>
-            <option value="web">web</option>
-            <option value="api">api</option>
-            <option value="mcp">mcp</option>
-            <option value="auth">auth</option>
-            <option value="worker">worker</option>
-            <option value="system">system</option>
-            <option value="public">public</option>
-          </select>
-        </label>
+          <SidebarChoiceButton
+            value={draft.source || 'All sources'}
+            onClick={() =>
+              openChoice({
+                title: 'Audit source',
+                subtitle: 'Filter events by request source',
+                options: AUDIT_SOURCE_OPTIONS,
+                value: draft.source,
+                accent: '#6366F1',
+                onSelect: (value) => update('source', value),
+              })
+            }
+          />
+        </div>
         <label className="flex flex-col gap-1">
           <span className={LABEL_CLASS}>Actor user ID</span>
           <input
@@ -280,19 +299,22 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
             className={INPUT_CLASS}
           />
         </label>
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className={LABEL_CLASS}>Status</span>
-          <select
-            value={draft.status}
-            onChange={(event) => update('status', event.target.value)}
-            className={INPUT_CLASS}
-          >
-            <option value="">All statuses</option>
-            <option value="success">success</option>
-            <option value="error">error</option>
-            <option value="denied">denied</option>
-          </select>
-        </label>
+          <SidebarChoiceButton
+            value={draft.status || 'All statuses'}
+            onClick={() =>
+              openChoice({
+                title: 'Audit status',
+                subtitle: 'Filter events by outcome',
+                options: AUDIT_STATUS_OPTIONS,
+                value: draft.status,
+                accent: '#6366F1',
+                onSelect: (value) => update('status', value),
+              })
+            }
+          />
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-2">

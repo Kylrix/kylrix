@@ -1,0 +1,124 @@
+import type { ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
+import { ChoicePickerLayer } from '../sidebar/SidebarPickers'
+import type { ChoiceOption } from '../sidebar/SidebarPickers'
+
+export type { ChoiceOption }
+
+export function useSidebarChoice() {
+  const sidebar = useNativeSidebar()
+
+  return ({
+    title,
+    subtitle,
+    options,
+    value,
+    accent = '#6366F1',
+    searchable,
+    searchPlaceholder,
+    onSelect,
+  }: {
+    title: string
+    subtitle?: string
+    options: ChoiceOption[]
+    value: string
+    accent?: string
+    searchable?: boolean
+    searchPlaceholder?: string
+    onSelect: (value: string) => void
+  }) => {
+    sidebar.push({
+      key: 'choice-picker',
+      width: 440,
+      title,
+      render: (api) => (
+        <ChoicePickerLayer
+          api={api}
+          title={title}
+          subtitle={subtitle}
+          options={options}
+          value={value}
+          accent={accent}
+          searchable={searchable}
+          searchPlaceholder={searchPlaceholder}
+        />
+      ),
+      onResult: (result) => {
+        if (typeof result === 'string') onSelect(result)
+      },
+    })
+  }
+}
+
+export function SettingsSwitch({
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled?: boolean
+  label?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked
+          ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]'
+          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-[22px]' : 'translate-x-[3px]'
+        }`}
+      />
+    </button>
+  )
+}
+
+export function SidebarChoiceButton({
+  value,
+  placeholder = 'Select an option',
+  onClick,
+  icon,
+  disabled,
+  className = '',
+}: {
+  value: string
+  placeholder?: string
+  onClick: () => void
+  icon?: ReactNode
+  disabled?: boolean
+  className?: string
+}) {
+  const empty = !value
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-left text-sm transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-hover)] focus-visible:border-[var(--ob-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        {icon && <span className="shrink-0 text-[var(--ob-text-subtle)]">{icon}</span>}
+        <span
+          className={`truncate font-medium ${
+            empty ? 'text-[var(--ob-text-subtle)]' : 'text-[var(--ob-text-strong)]'
+          }`}
+        >
+          {empty ? placeholder : value}
+        </span>
+      </span>
+      <ChevronRight size={14} className="shrink-0 text-[var(--ob-text-subtle)]" />
+    </button>
+  )
+}

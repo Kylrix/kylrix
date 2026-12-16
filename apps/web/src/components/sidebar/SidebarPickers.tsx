@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Calendar,
+  Check,
   Clock,
   MapPin,
   Plus,
+  Search,
   Tag as TagIcon,
   Trash2,
   Video,
@@ -30,6 +33,131 @@ export type LocationPickerMessage = {
   meetingUrl: string
 }
 export type TagPickerMessage = { type: 'tags-picked'; tags: string[] }
+
+export type ChoiceOption = {
+  value: string
+  label: string
+  description?: string
+  meta?: string
+  icon?: ReactNode
+}
+
+export function ChoicePickerLayer({
+  api,
+  title,
+  subtitle,
+  options,
+  value,
+  accent = '#6366F1',
+  searchable = false,
+  searchPlaceholder = 'Search options',
+}: {
+  api: SidebarLayerApi
+  title: string
+  subtitle?: string
+  options: ChoiceOption[]
+  value: string
+  accent?: string
+  searchable?: boolean
+  searchPlaceholder?: string
+}) {
+  const [query, setQuery] = useState('')
+  const tone = resolveAccent(accent)
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return options
+    return options.filter((option) =>
+      `${option.label} ${option.description ?? ''} ${option.meta ?? ''}`
+        .toLowerCase()
+        .includes(needle),
+    )
+  }, [options, query])
+
+  return (
+    <SidebarFrame
+      icon={<Check size={15} />}
+      accent={accent}
+      title={title}
+      subtitle={subtitle}
+      onClose={() => api.close()}
+    >
+      <div className="flex flex-col gap-3">
+        {(searchable || options.length > 8) && (
+          <div className="relative">
+            <Search
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/35"
+            />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={searchPlaceholder}
+              className={`${SIDEBAR_INPUT} pl-8`}
+            />
+          </div>
+        )}
+        {visible.length === 0 ? (
+          <p className="py-10 text-center text-xs text-white/35">No matching options.</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {visible.map((option) => {
+              const active = option.value === value
+              return (
+                <button
+                  key={option.value || '__empty__'}
+                  type="button"
+                  onClick={() => api.close(option.value)}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    active
+                      ? 'border-white/20 bg-white/[0.07] text-white'
+                      : 'border-transparent text-white/65 hover:border-white/10 hover:bg-white/[0.03] hover:text-white'
+                  }`}
+                >
+                  {option.icon && (
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                      style={{
+                        borderColor: `color-mix(in srgb, ${tone} 22%, transparent)`,
+                        backgroundColor: `color-mix(in srgb, ${tone} 12%, transparent)`,
+                        color: tone,
+                      }}
+                    >
+                      {option.icon}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-xs font-bold">{option.label}</span>
+                      {option.meta && (
+                        <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/40 uppercase">
+                          {option.meta}
+                        </span>
+                      )}
+                    </span>
+                    {option.description && (
+                      <span className="mt-0.5 block truncate text-[11px] text-white/40">
+                        {option.description}
+                      </span>
+                    )}
+                  </span>
+                  {active && (
+                    <span
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                      style={{ backgroundColor: `color-mix(in srgb, ${tone} 22%, transparent)`, color: tone }}
+                    >
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </SidebarFrame>
+  )
+}
 
 function dateInputFrom(value: string | null | undefined): string {
   if (!value) return ''

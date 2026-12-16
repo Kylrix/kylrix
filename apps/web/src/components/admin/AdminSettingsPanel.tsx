@@ -27,6 +27,12 @@ import {
   sendAdminEmails,
 } from '../../server/admin'
 import { AuditLogPanel } from '../settings/AuditLogPanel'
+import {
+  SettingsSwitch,
+  SidebarChoiceButton,
+  useSidebarChoice,
+} from '../settings/SidebarChoiceField'
+import type { ChoiceOption } from '../settings/SidebarChoiceField'
 import type {
   AdminCouponRow,
   AdminStats,
@@ -52,6 +58,12 @@ const EMAIL_TEMPLATES = [
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'subscription-update', label: 'Subscription Update' },
   { id: 'gift-coupon', label: 'Gift Coupon' },
+]
+
+const COUPON_PLAN_OPTIONS: ChoiceOption[] = [
+  { value: 'PRO_MONTH', label: 'Pro monthly', description: 'Monthly Pro subscription.' },
+  { value: 'PRO_YEAR', label: 'Pro yearly', description: 'Yearly Pro subscription.' },
+  { value: 'LIFETIME', label: 'Lifetime', description: 'Lifetime access, no renewal.' },
 ]
 
 const CARD_CLASS =
@@ -82,10 +94,13 @@ function errorMessage(caught: unknown, fallback: string): string {
 }
 
 export function AdminSettingsPanel() {
+  const openChoice = useSidebarChoice()
   const [subTab, setSubTab] = useState<AdminSubTab>('dashboard')
   const [stats, setStats] = useState<AdminStats | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const activeSubTab = ADMIN_SUBTABS.find((entry) => entry.key === subTab) ?? ADMIN_SUBTABS[0]
+  const ActiveSubTabIcon = activeSubTab.icon
 
   const refreshStats = async () => {
     setLoadingStats(true)
@@ -134,26 +149,40 @@ export function AdminSettingsPanel() {
             Refresh
           </button>
         </div>
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {ADMIN_SUBTABS.map(({ key, label, icon: Icon }) => {
-            const active = subTab === key
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSubTab(key)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
-                  active
-                    ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-white'
-                    : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
-                }`}
-              >
-                <Icon size={13} />
-                {label}
-              </button>
-            )
-          })}
-        </div>
+        <button
+          type="button"
+          onClick={() =>
+            openChoice({
+              title: 'Admin sections',
+              subtitle: 'Jump to an operator area',
+              options: ADMIN_SUBTABS.map((entry) => {
+                const Icon = entry.icon
+                return {
+                  value: entry.key,
+                  label: entry.label,
+                  icon: <Icon size={15} />,
+                }
+              }),
+              value: subTab,
+              accent: '#6366F1',
+              onSelect: (value) => setSubTab(value as AdminSubTab),
+            })
+          }
+          className="mt-4 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--ob-border-strong)] lg:hidden"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <ActiveSubTabIcon size={15} className="shrink-0 text-[var(--ob-primary)]" />
+            <span className="min-w-0">
+              <span className="block font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                Admin section
+              </span>
+              <span className="block truncate text-xs font-black text-[var(--ob-text-strong)]">
+                {activeSubTab.label}
+              </span>
+            </span>
+          </span>
+          <span className="text-[10px] font-bold text-[var(--ob-text-subtle)]">Change</span>
+        </button>
       </div>
 
       {error && (
@@ -162,12 +191,48 @@ export function AdminSettingsPanel() {
         </p>
       )}
 
-      {subTab === 'dashboard' && <AdminDashboard stats={stats} loading={loadingStats} />}
-      {subTab === 'users' && <AdminUsers />}
-      {subTab === 'email' && <AdminEmailOrchestrator />}
-      {subTab === 'coupons' && <AdminCoupons />}
-      {subTab === 'audit' && <AuditLogPanel mode="admin" />}
-      {subTab === 'seal' && <AdminSealKeys />}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[224px_minmax(0,1fr)]">
+        <aside className="sticky top-[104px] hidden self-start lg:block">
+          <div className="flex flex-col gap-1 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] p-2.5 shadow-xl">
+            <span className="px-2.5 pt-1 pb-2 font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+              Admin Console
+            </span>
+            {ADMIN_SUBTABS.map(({ key, label, icon: Icon }) => {
+              const active = subTab === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSubTab(key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-colors ${
+                    active
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                      : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon
+                      size={14}
+                      className={`shrink-0 ${active ? 'text-[var(--ob-primary)]' : 'text-[var(--ob-text-subtle)]'}`}
+                    />
+                    <span className="truncate">{label}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </aside>
+
+        <div className="flex min-w-0 flex-col gap-5">
+          {subTab === 'dashboard' && <AdminDashboard stats={stats} loading={loadingStats} />}
+          {subTab === 'users' && <AdminUsers />}
+          {subTab === 'email' && <AdminEmailOrchestrator />}
+          {subTab === 'coupons' && <AdminCoupons />}
+          {subTab === 'audit' && <AuditLogPanel mode="admin" />}
+          {subTab === 'seal' && <AdminSealKeys />}
+        </div>
+      </div>
     </div>
   )
 }
@@ -337,17 +402,17 @@ function AdminUsers() {
             />
           </div>
         </label>
-        <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-[var(--ob-text-muted)]">
-          <input
-            type="checkbox"
+        <div className="flex items-center gap-2 pb-2 text-xs font-semibold text-[var(--ob-text-muted)]">
+          <SettingsSwitch
             checked={verifiedOnly}
-            onChange={(event) => {
-              setVerifiedOnly(event.target.checked)
-              void load(search, event.target.checked)
+            label="Verified only"
+            onChange={(next) => {
+              setVerifiedOnly(next)
+              void load(search, next)
             }}
           />
-          Verified only
-        </label>
+          <span>Verified only</span>
+        </div>
         <button type="button" onClick={() => void load()} disabled={loading} className={BTN_PRIMARY}>
           {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
           Search
@@ -391,16 +456,15 @@ function AdminUsers() {
               <tr key={user.id} className="hover:bg-[var(--ob-hover)]">
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
+                    <SettingsSwitch
                       checked={Boolean(selected[user.id])}
-                      onChange={(event) =>
+                      label={`Select ${user.email}`}
+                      onChange={(next) =>
                         setSelected((current) => ({
                           ...current,
-                          [user.id]: event.target.checked,
+                          [user.id]: next,
                         }))
                       }
-                      aria-label={`Select ${user.email}`}
                     />
                     <div className="min-w-0">
                       <p className="truncate font-bold text-[var(--ob-text-strong)]">
@@ -455,6 +519,7 @@ function AdminUsers() {
 }
 
 function AdminEmailOrchestrator() {
+  const openChoice = useSidebarChoice()
   const [search, setSearch] = useState('')
   const [users, setUsers] = useState<AdminUserRow[]>([])
   const [recipientIds, setRecipientIds] = useState<Record<string, boolean>>({})
@@ -541,14 +606,14 @@ function AdminEmailOrchestrator() {
             <ul className="divide-y divide-[var(--ob-border)]">
               {users.map((user) => (
                 <li key={user.id}>
-                  <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-[var(--ob-hover)]">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--ob-hover)]">
+                    <SettingsSwitch
                       checked={Boolean(recipientIds[user.id])}
-                      onChange={(event) =>
+                      label={`Send to ${user.email}`}
+                      onChange={(next) =>
                         setRecipientIds((current) => ({
                           ...current,
-                          [user.id]: event.target.checked,
+                          [user.id]: next,
                         }))
                       }
                     />
@@ -560,7 +625,7 @@ function AdminEmailOrchestrator() {
                         {user.email}
                       </span>
                     </span>
-                  </label>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -571,20 +636,25 @@ function AdminEmailOrchestrator() {
       <div className={CARD_CLASS}>
         <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)]">Compose</h3>
         <div className="mt-3 flex flex-col gap-3">
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">Template</span>
-            <select
-              value={templateId}
-              onChange={(event) => setTemplateId(event.target.value)}
-              className={INPUT_CLASS}
-            >
-              {EMAIL_TEMPLATES.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <SidebarChoiceButton
+              value={EMAIL_TEMPLATES.find((template) => template.id === templateId)?.label ?? 'Welcome'}
+              onClick={() =>
+                openChoice({
+                  title: 'Email template',
+                  subtitle: 'Choose the email content to send',
+                  options: EMAIL_TEMPLATES.map((template) => ({
+                    value: template.id,
+                    label: template.label,
+                  })),
+                  value: templateId,
+                  accent: '#6366F1',
+                  onSelect: setTemplateId,
+                })
+              }
+            />
+          </div>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">
               Subject override
@@ -657,6 +727,7 @@ function AdminEmailOrchestrator() {
 }
 
 function AdminCoupons() {
+  const openChoice = useSidebarChoice()
   const [coupons, setCoupons] = useState<AdminCouponRow[]>([])
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -765,14 +836,22 @@ function AdminCoupons() {
               className={INPUT_CLASS}
             />
           </label>
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">Plan</span>
-            <select value={planId} onChange={(event) => setPlanId(event.target.value)} className={INPUT_CLASS}>
-              <option value="PRO_MONTH">Pro monthly</option>
-              <option value="PRO_YEAR">Pro yearly</option>
-              <option value="LIFETIME">Lifetime</option>
-            </select>
-          </label>
+            <SidebarChoiceButton
+              value={COUPON_PLAN_OPTIONS.find((option) => option.value === planId)?.label ?? 'Pro monthly'}
+              onClick={() =>
+                openChoice({
+                  title: 'Coupon plan',
+                  subtitle: 'Choose which plan this coupon applies to',
+                  options: COUPON_PLAN_OPTIONS,
+                  value: planId,
+                  accent: '#6366F1',
+                  onSelect: setPlanId,
+                })
+              }
+            />
+          </div>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">Months</span>
             <input

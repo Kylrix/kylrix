@@ -25,6 +25,13 @@ import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
 import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
+import { useNativeSidebar } from '../components/sidebar/NativeSidebar'
+import { DatePickerLayer } from '../components/sidebar/SidebarPickers'
+import type { DatePickerMessage } from '../components/sidebar/SidebarPickers'
+import {
+  SidebarChoiceButton,
+  useSidebarChoice,
+} from '../components/settings/SidebarChoiceField'
 
 type LiveGoal = Goal & {
   localOnly?: true
@@ -70,6 +77,8 @@ function GoalDetailPage() {
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
+  const sidebar = useNativeSidebar()
+  const openChoice = useSidebarChoice()
   const initialCached = readCacheSync<Goal>('goals')?.items.find((row) => row.id === id) ?? null
   const initialGoal = loaderGoal ?? initialCached
 
@@ -98,6 +107,59 @@ function GoalDetailPage() {
   const [offlineDueDate, setOfflineDueDate] = useState(initialCached?.dueDate?.slice(0, 10) ?? '')
   const localMode = offline || !signedIn
   const liveGoal = useLiveObjectRow<LiveGoal>('goal', id)
+
+  const statusLabel = (value: GoalStatus) =>
+    STATUS_OPTIONS.find((option) => option.value === value)?.label ?? value
+
+  const openStatusChoice = (value: GoalStatus, onSelect: (next: GoalStatus) => void) => {
+    openChoice({
+      title: 'Goal status',
+      subtitle: 'Track where this goal stands',
+      options: STATUS_OPTIONS.map((option) => ({
+        value: option.value,
+        label: option.label,
+      })),
+      value,
+      accent: '#A855F7',
+      onSelect: (next) => onSelect(next as GoalStatus),
+    })
+  }
+
+  const openPriorityChoice = (value: string, onSelect: (next: string) => void) => {
+    openChoice({
+      title: 'Goal priority',
+      subtitle: 'Choose how urgent this goal is',
+      options: PRIORITIES.map((option) => ({
+        value: option,
+        label: option.charAt(0).toUpperCase() + option.slice(1),
+      })),
+      value,
+      accent: '#A855F7',
+      onSelect,
+    })
+  }
+
+  const openDueDatePicker = (value: string, onSelect: (next: string) => void) => {
+    const key = `goal-due-date-${Date.now()}`
+    sidebar.push({
+      key,
+      width: 460,
+      title: 'Due date',
+      render: (pickerApi) => (
+        <DatePickerLayer
+          api={pickerApi}
+          parentKey={key}
+          value={value || null}
+          title="Due date"
+          accent="#A855F7"
+        />
+      ),
+      onMessage: (payload) => {
+        const message = payload as DatePickerMessage
+        if (message.type === 'date-picked') onSelect(message.value ?? '')
+      },
+    })
+  }
 
   useEffect(() => {
     if (!liveGoal) return
@@ -307,43 +369,27 @@ function GoalDetailPage() {
             className="mt-3 text-sm leading-7 text-[var(--ob-text)]"
           />
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-              Status
-              <select
-                value={offlineStatus}
-                onChange={(event) => setOfflineStatus(event.target.value as GoalStatus)}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-              >
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-              Priority
-              <select
-                value={offlinePriority}
-                onChange={(event) => setOfflinePriority(event.target.value)}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] capitalize outline-none focus:border-[var(--ob-primary)]"
-              >
-                {PRIORITIES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-              Due date
-              <input
-                type="date"
-                value={offlineDueDate}
-                onChange={(event) => setOfflineDueDate(event.target.value)}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              <span>Status</span>
+              <SidebarChoiceButton
+                value={statusLabel(offlineStatus)}
+                onClick={() => openStatusChoice(offlineStatus, setOfflineStatus)}
               />
-            </label>
+            </div>
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              <span>Priority</span>
+              <SidebarChoiceButton
+                value={offlinePriority.charAt(0).toUpperCase() + offlinePriority.slice(1)}
+                onClick={() => openPriorityChoice(offlinePriority, setOfflinePriority)}
+              />
+            </div>
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+              <span>Due date</span>
+              <SidebarChoiceButton
+                value={offlineDueDate ? formatDateLabel(offlineDueDate) : 'No due date'}
+                onClick={() => openDueDatePicker(offlineDueDate, setOfflineDueDate)}
+              />
+            </div>
           </div>
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
             <button
@@ -472,9 +518,6 @@ function GoalDetailPage() {
     }
   }
 
-  const selectClass =
-    'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
-
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -575,52 +618,42 @@ function GoalDetailPage() {
         />
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-            Status
-            <select
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as GoalStatus)
-                setSaved(false)
-              }}
-              className={selectClass}
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-            Priority
-            <select
-              value={priority}
-              onChange={(event) => {
-                setPriority(event.target.value)
-                setSaved(false)
-              }}
-              className={`${selectClass} capitalize`}
-            >
-              {PRIORITIES.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-            Due date
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(event) => {
-                setDueDate(event.target.value)
-                setSaved(false)
-              }}
-              className={selectClass}
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <span>Status</span>
+            <SidebarChoiceButton
+              value={statusLabel(status)}
+              onClick={() =>
+                openStatusChoice(status, (next) => {
+                  setStatus(next)
+                  setSaved(false)
+                })
+              }
             />
-          </label>
+          </div>
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <span>Priority</span>
+            <SidebarChoiceButton
+              value={priority.charAt(0).toUpperCase() + priority.slice(1)}
+              onClick={() =>
+                openPriorityChoice(priority, (next) => {
+                  setPriority(next)
+                  setSaved(false)
+                })
+              }
+            />
+          </div>
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <span>Due date</span>
+            <SidebarChoiceButton
+              value={dueDate ? formatDateLabel(dueDate) : 'No due date'}
+              onClick={() =>
+                openDueDatePicker(dueDate, (next) => {
+                  setDueDate(next)
+                  setSaved(false)
+                })
+              }
+            />
+          </div>
         </div>
 
         {error && (

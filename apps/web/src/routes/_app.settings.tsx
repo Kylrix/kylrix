@@ -77,6 +77,12 @@ import type { CollaboratorObjectOption } from '../server/access'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import { AuditLogPanel } from '../components/settings/AuditLogPanel'
 import { AccountSwitcher } from '../components/settings/AccountSwitcher'
+import {
+  SettingsSwitch,
+  SidebarChoiceButton,
+  useSidebarChoice,
+} from '../components/settings/SidebarChoiceField'
+import type { ChoiceOption } from '../components/settings/SidebarChoiceField'
 import { signOutAndReset } from '../lib/multi-account'
 import type { WorkspaceMemberView } from '../server/workspaces'
 import {
@@ -132,17 +138,79 @@ function downloadJson(payload: unknown, filename: string) {
 }
 
 const SETTINGS_TABS = [
-  { key: 'general', label: 'General', icon: Settings2 },
-  { key: 'security', label: 'Security & 2FA', icon: ShieldCheck },
-  { key: 'identities', label: 'Connected Apps', icon: Fingerprint },
-  { key: 'workspace', label: 'Agent Workspace', icon: Users },
-  { key: 'audit', label: 'Audit Logs', icon: Activity },
-  { key: 'security-manager', label: 'Security Manager', icon: ShieldAlert },
-  { key: 'agents', label: 'Smart Agents', icon: Bot },
-  { key: 'developers', label: 'Agent Keys', icon: KeyRound },
-  { key: 'billing', label: 'Billing & Plans', icon: CreditCard },
-  { key: 'admin', label: 'Admin', icon: ShieldAlert },
+  {
+    key: 'general',
+    label: 'General',
+    icon: Settings2,
+    section: 'Account',
+    description: 'Profile, appearance, connections, and data tools.',
+  },
+  {
+    key: 'security',
+    label: 'Security & 2FA',
+    icon: ShieldCheck,
+    section: 'Account',
+    description: 'Password, passkeys, and signed-in devices.',
+  },
+  {
+    key: 'identities',
+    label: 'Connected Apps',
+    icon: Fingerprint,
+    section: 'Account',
+    description: 'Linked sign-in providers and authorized apps.',
+  },
+  {
+    key: 'workspace',
+    label: 'Agent Workspace',
+    icon: Users,
+    section: 'Workspace',
+    description: 'Workspace details, members, and invite links.',
+  },
+  {
+    key: 'agents',
+    label: 'Smart Agents',
+    icon: Bot,
+    section: 'Workspace',
+    description: 'Shared agent sessions and autonomous assistants.',
+  },
+  {
+    key: 'developers',
+    label: 'Agent Keys',
+    icon: KeyRound,
+    section: 'Workspace',
+    description: 'Personal tokens and object-level collaborator keys.',
+  },
+  {
+    key: 'audit',
+    label: 'Audit Logs',
+    icon: Activity,
+    section: 'Trust & Safety',
+    description: 'Trace account and workspace activity.',
+  },
+  {
+    key: 'security-manager',
+    label: 'Security Manager',
+    icon: ShieldAlert,
+    section: 'Trust & Safety',
+    description: 'Leak detection, scope limits, and key revocation.',
+  },
+  {
+    key: 'billing',
+    label: 'Billing & Plans',
+    icon: CreditCard,
+    section: 'Subscription',
+    description: 'Current plan, upgrades, and recent transactions.',
+  },
+  {
+    key: 'admin',
+    label: 'Admin',
+    icon: ShieldAlert,
+    section: 'Operator',
+    description: 'Deployment-wide metrics, users, email, and coupons.',
+  },
 ] as const
+
+const NAV_SECTION_ORDER = ['Account', 'Workspace', 'Trust & Safety', 'Subscription', 'Operator'] as const
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
 
@@ -368,6 +436,7 @@ function SettingsPage() {
   const { tab } = Route.useSearch()
   const { workspaces, active, defaultWorkspaceName } = useWorkspace()
   const router = useRouter()
+  const openChoice = useSidebarChoice()
   const [theme, setTheme] = useThemeChoice()
   const activeTab: SettingsTab = tab ?? 'general'
   const [origin, setOrigin] = useState('')
@@ -542,67 +611,104 @@ function SettingsPage() {
         </p>
       </header>
 
-      <div className="grid w-full min-w-0 grid-cols-1 items-start gap-6 md:gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid w-full min-w-0 grid-cols-1 items-start gap-6 md:gap-8 lg:grid-cols-[248px_minmax(0,1fr)]">
         <aside className="sticky top-[104px] z-10 hidden self-start lg:block">
           <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] p-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--ob-border)] px-2 pt-1 pb-2">
               <span className="font-mono text-[10px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
-                Navigation
+                Settings
               </span>
-              <span className="rounded border border-[var(--ob-primary)]/20 bg-[var(--ob-primary)]/10 px-2 py-0.5 font-mono text-[9px] font-bold text-[var(--ob-tone-indigo-soft)]">
-                OpenBricks
+              <span className="rounded border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold text-[var(--ob-text-subtle)]">
+                {visibleTabs.length} sections
               </span>
             </div>
-            <nav aria-label="Settings" className="flex flex-col gap-1.5">
-              {visibleTabs.map(({ key, label, icon: Icon }) => {
-                const isActive = key === activeTab
+            <nav aria-label="Settings" className="flex max-h-[calc(100dvh-220px)] flex-col gap-4 overflow-y-auto pr-0.5">
+              {NAV_SECTION_ORDER.map((section) => {
+                const tabs = visibleTabs.filter((entry) => entry.section === section)
+                if (tabs.length === 0) return null
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => pick(key)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3.5 py-2.5 text-left text-xs font-bold transition-all ${
-                      isActive
-                        ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] font-extrabold text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]'
-                        : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <Icon
-                        size={16}
-                        className={`shrink-0 ${isActive ? 'text-white' : 'text-[var(--ob-text-subtle)]'}`}
-                      />
-                      <span className="truncate">{label}</span>
+                  <div key={section} className="flex flex-col gap-1">
+                    <span className="px-2.5 pb-1 font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                      {section}
                     </span>
-                    {isActive && <ChevronRight size={14} className="shrink-0 text-white" />}
-                  </button>
+                    {tabs.map(({ key, label, icon: Icon, description }) => {
+                      const isActive = key === activeTab
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => pick(key)}
+                          aria-current={isActive ? 'page' : undefined}
+                          title={description}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-colors ${
+                            isActive
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                              : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon
+                              size={15}
+                              className={`shrink-0 ${isActive ? 'text-[var(--ob-primary)]' : 'text-[var(--ob-text-subtle)]'}`}
+                            />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          {isActive && (
+                            <ChevronRight size={13} className="shrink-0 text-[var(--ob-primary)]" />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )
               })}
             </nav>
           </div>
         </aside>
 
-        <div className="-mx-4 flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto border-b-2 border-[var(--ob-border)] px-4 pb-3 select-none [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:hidden [&::-webkit-scrollbar]:hidden">
-          {visibleTabs.map(({ key, label, icon: Icon }) => {
-            const isActive = key === activeTab
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => pick(key)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex flex-shrink-0 snap-start items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-xs font-bold transition-all ${
-                  isActive
-                    ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-white shadow-[0_0_12px_rgba(99,102,241,0.35)]'
-                    : 'border-[var(--ob-border)] bg-[var(--ob-panel)] text-[var(--ob-text-muted)] hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
-                }`}
-              >
-                <Icon size={14} />
-                <span>{label}</span>
-              </button>
-            )
-          })}
+        <div className="min-w-0 lg:hidden">
+          <button
+            type="button"
+            onClick={() =>
+              openChoice({
+                title: 'Settings sections',
+                subtitle: 'Jump to a settings area',
+                options: visibleTabs.map((entry) => {
+                  const Icon = entry.icon
+                  return {
+                    value: entry.key,
+                    label: entry.label,
+                    description: entry.description,
+                    meta: entry.section,
+                    icon: <Icon size={15} />,
+                  }
+                }),
+                value: activeTab,
+                accent: '#6366F1',
+                onSelect: (value) => pick(value as SettingsTab),
+              })
+            }
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] px-4 py-3 text-left transition-colors hover:border-[var(--ob-border-strong)]"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+                {(() => {
+                  const ActiveIcon =
+                    visibleTabs.find((entry) => entry.key === activeTab)?.icon ?? Settings2
+                  return <ActiveIcon size={15} />
+                })()}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                  Settings section
+                </span>
+                <span className="block truncate text-sm font-black text-[var(--ob-text-strong)]">
+                  {visibleTabs.find((entry) => entry.key === activeTab)?.label ?? 'General'}
+                </span>
+              </span>
+            </span>
+            <ChevronRight size={16} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          </button>
         </div>
 
         <div className="relative min-h-[400px] w-full min-w-0 overflow-x-hidden">
@@ -1335,8 +1441,45 @@ const DEFAULT_SCOPES = [
   'objects:read',
 ]
 
+const EXPIRY_OPTIONS: ChoiceOption[] = [
+  { value: '0', label: 'Never', description: 'The key stays active until you revoke it.' },
+  { value: '30', label: '30 days', description: 'Expires after 30 days.' },
+  { value: '90', label: '90 days', description: 'Expires after 90 days.' },
+  { value: '365', label: '1 year', description: 'Expires after one year.' },
+]
+
+function expiryLabel(value: string): string {
+  return EXPIRY_OPTIONS.find((option) => option.value === value)?.label ?? 'Never'
+}
+
+const KEY_ACCESS_OPTIONS: ChoiceOption[] = [
+  {
+    value: 'read',
+    label: 'View only',
+    description: 'Read the object without changing it.',
+    meta: 'read',
+  },
+  {
+    value: 'write',
+    label: 'View and edit',
+    description: 'Read and update the object.',
+    meta: 'write',
+  },
+  {
+    value: 'admin',
+    label: 'Full control',
+    description: 'Read, update, and manage sharing for the object.',
+    meta: 'admin',
+  },
+]
+
+function keyAccessOptionLabel(value: string): string {
+  return KEY_ACCESS_OPTIONS.find((option) => option.value === value)?.label ?? 'View only'
+}
+
 function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
+  const openChoice = useSidebarChoice()
   const regularTokens = (list: TokenView[]) =>
     list.filter((token) => token.category !== 'collaborator_token')
   const [tokens, setTokens] = useState(() => regularTokens(initialTokens))
@@ -1478,21 +1621,26 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
               className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
             />
           </label>
-          <label className="flex flex-col gap-1">
+          <div className="flex min-w-40 flex-col gap-1">
             <span className="text-xs font-medium text-[var(--ob-text-muted)]">Expires</span>
-            <select
-              value={expiry}
-              onChange={(event) => setExpiry(event.target.value)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            >
-              <option value="0">Never</option>
-              <option value="30">30 days</option>
-              <option value="90">90 days</option>
-              <option value="365">1 year</option>
-            </select>
-          </label>
+            <SidebarChoiceButton
+              value={expiryLabel(expiry)}
+              onClick={() =>
+                openChoice({
+                  title: 'Token expiry',
+                  subtitle: 'Choose how long this token stays valid',
+                  options: EXPIRY_OPTIONS,
+                  value: expiry,
+                  accent: '#6366F1',
+                  onSelect: setExpiry,
+                })
+              }
+            />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-[var(--ob-text-muted)]">Permissions</span>
+          <div className="flex flex-wrap gap-1.5">
           {TOKEN_SCOPE_OPTIONS.map((option) => {
             const active = scopes.includes(option.value)
             return (
@@ -1511,6 +1659,7 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
               </button>
             )
           })}
+          </div>
         </div>
         {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
         <div>
@@ -1553,6 +1702,7 @@ function keyAccessLabel(permission: string): string {
 
 function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
+  const openChoice = useSidebarChoice()
   const [tokens, setTokens] = useState(initialTokens)
   useEffect(() => {
     setTokens(initialTokens)
@@ -1652,6 +1802,12 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
     }
   }
 
+  const selectedObject =
+    filteredObjects.find((entry) => entry.resourceId === resourceId) ?? null
+  const selectedObjectLabel = selectedObject
+    ? `${selectedObject.title}${selectedObject.subtitle ? ` · ${selectedObject.subtitle}` : ''}`
+    : resourceId
+
   return (
     <div className="mt-4 flex flex-col gap-4">
       {tokens.length > 0 && (
@@ -1728,50 +1884,66 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
               className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
             />
           </label>
-          <label className="flex flex-col gap-1">
+          <div className="flex min-w-40 flex-col gap-1">
             <span className="text-xs font-medium text-[var(--ob-text-muted)]">Object type</span>
-            <select
-              value={resourceType}
-              onChange={(event) => {
-                setResourceType(event.target.value)
-                setResourceId('')
-              }}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            >
-              {ITEM_KEY_TYPES.map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
+            <SidebarChoiceButton
+              value={itemTypeLabel(resourceType)}
+              onClick={() =>
+                openChoice({
+                  title: 'Object type',
+                  subtitle: 'Choose the kind of item this key can access',
+                  options: ITEM_KEY_TYPES.map((entry) => ({
+                    value: entry.value,
+                    label: entry.label,
+                  })),
+                  value: resourceType,
+                  accent: '#6366F1',
+                  onSelect: (next) => {
+                    setResourceType(next)
+                    setResourceId('')
+                  },
+                })
+              }
+            />
+          </div>
+          <div className="flex min-w-36 flex-col gap-1">
             <span className="text-xs font-medium text-[var(--ob-text-muted)]">Access</span>
-            <select
-              value={permission}
-              onChange={(event) => setPermission(event.target.value)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            >
-              <option value="read">View only (read)</option>
-              <option value="write">View and edit (write)</option>
-              <option value="admin">Full control (admin)</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
+            <SidebarChoiceButton
+              value={keyAccessOptionLabel(permission)}
+              onClick={() =>
+                openChoice({
+                  title: 'Key access',
+                  subtitle: 'Decide what this key can do with the object',
+                  options: KEY_ACCESS_OPTIONS.map((option) => ({
+                    ...option,
+                    label: `${option.label} (${option.meta})`,
+                    meta: undefined,
+                  })),
+                  value: permission,
+                  accent: '#6366F1',
+                  onSelect: setPermission,
+                })
+              }
+            />
+          </div>
+          <div className="flex min-w-32 flex-col gap-1">
             <span className="text-xs font-medium text-[var(--ob-text-muted)]">Expires</span>
-            <select
-              value={expiry}
-              onChange={(event) => setExpiry(event.target.value)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            >
-              <option value="0">Never</option>
-              <option value="30">30 days</option>
-              <option value="90">90 days</option>
-              <option value="365">1 year</option>
-            </select>
-          </label>
+            <SidebarChoiceButton
+              value={expiryLabel(expiry)}
+              onClick={() =>
+                openChoice({
+                  title: 'Key expiry',
+                  subtitle: 'Choose how long this collaborator key stays valid',
+                  options: EXPIRY_OPTIONS,
+                  value: expiry,
+                  accent: '#6366F1',
+                  onSelect: setExpiry,
+                })
+              }
+            />
+          </div>
         </div>
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-[var(--ob-text-muted)]">
             Object this key can access
             <span className="ml-1 font-normal text-[var(--ob-text-subtle)]">
@@ -1779,25 +1951,31 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
             </span>
           </span>
           {loadingObjects ? (
-            <input
-              disabled
-              value="Loading your objects…"
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text-muted)]"
-            />
+            <div className="flex h-9 items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-[var(--ob-text-muted)]">
+              Loading your objects…
+            </div>
           ) : filteredObjects.length > 0 ? (
-            <select
-              value={resourceId}
-              onChange={(event) => setResourceId(event.target.value)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
-            >
-              <option value="">Select an object…</option>
-              {filteredObjects.map((entry) => (
-                <option key={`${entry.resourceType}:${entry.resourceId}`} value={entry.resourceId}>
-                  {entry.title}
-                  {entry.subtitle ? ` · ${entry.subtitle}` : ''}
-                </option>
-              ))}
-            </select>
+            <SidebarChoiceButton
+              value={selectedObjectLabel}
+              placeholder="Select an object"
+              onClick={() =>
+                openChoice({
+                  title: `Choose ${itemTypeLabel(resourceType).toLowerCase()}`,
+                  subtitle: 'Only the selected object will be reachable by this key',
+                  searchable: true,
+                  searchPlaceholder: 'Search your objects',
+                  options: filteredObjects.map((entry) => ({
+                    value: entry.resourceId,
+                    label: entry.title,
+                    description: entry.subtitle || undefined,
+                    meta: entry.resourceId.slice(0, 8),
+                  })),
+                  value: resourceId,
+                  accent: '#6366F1',
+                  onSelect: setResourceId,
+                })
+              }
+            />
           ) : (
             <input
               value={resourceId}
@@ -1807,7 +1985,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
               className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
             />
           )}
-        </label>
+        </div>
         {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
         <div>
           <button
@@ -3141,19 +3319,18 @@ function AccountSecurity({ userId }: { userId: string }) {
                 className={inputClass}
               />
             </label>
-            <label className="flex items-start gap-2 text-xs leading-5 text-[var(--ob-text-muted)]">
-              <input
-                type="checkbox"
+            <div className="flex items-start gap-2.5 text-xs leading-5 text-[var(--ob-text-muted)]">
+              <SettingsSwitch
                 checked={passkeyUseForLogin}
-                onChange={(event) => setPasskeyUseForLogin(event.target.checked)}
+                label="Also use this passkey to sign in"
+                onChange={setPasskeyUseForLogin}
                 disabled={passkeyBusy === 'add'}
-                className="mt-0.5 h-4 w-4 accent-[var(--ob-primary)]"
               />
               <span>
-                Also use this passkey to sign in. Leave unchecked to use it only for unlocking your
+                Also use this passkey to sign in. Turn this off to use it only for unlocking your
                 vault.
               </span>
-            </label>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -3189,12 +3366,10 @@ function AccountSecurity({ userId }: { userId: string }) {
               When unlocking your vault, try a passkey before asking for your master password.
             </p>
           </div>
-          <input
-            type="checkbox"
-            aria-label="Ask for a passkey first when unlocking your vault"
+          <SettingsSwitch
             checked={usePasskeysByDefault}
-            onChange={(event) => setUsePasskeysByDefault(event.target.checked)}
-            className="mt-1 h-4 w-4 shrink-0 accent-[var(--ob-primary)]"
+            label="Ask for a passkey first when unlocking your vault"
+            onChange={setUsePasskeysByDefault}
           />
         </div>
 
@@ -3292,22 +3467,21 @@ function AccountSecurity({ userId }: { userId: string }) {
                   </div>
 
                   {row.hasVaultKey ? (
-                    <label className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
-                      <input
-                        type="checkbox"
+                    <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
+                      <SettingsSwitch
                         checked={row.authPasskey}
                         disabled={rowBusy}
-                        onChange={(event) => {
-                          if (event.target.checked) {
+                        label="Use this passkey to sign in"
+                        onChange={(next) => {
+                          if (next) {
                             void submitLoginChange(row, true)
                           } else {
                             setConfirmDisableLoginId(row.credentialId)
                           }
                         }}
-                        className="h-4 w-4 accent-[var(--ob-primary)]"
                       />
                       <span>Use this passkey to sign in</span>
-                    </label>
+                    </div>
                   ) : (
                     <p className="text-xs text-[var(--ob-text-muted)]">
                       Sign in only. This passkey cannot unlock your vault.
