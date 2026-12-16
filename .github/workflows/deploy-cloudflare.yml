@@ -50,20 +50,24 @@ jobs:
         env:
           SECRET_KEY: ${{ secrets.KYLRIX_SECRET_KEY || secrets.SECRET_KEY }}
           SECRETS_ID: ${{ secrets.KYLRIX_SECRETS_ID || secrets.SECRETS_ID }}
-          WORKER_SECRETS_JSON: ${{ secrets.CLOUDFLARE_WORKER_SECRETS }}
           APP_ORIGIN: ${{ vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
           SECRETS_API_URL: ${{ vars.KYLRIX_SECRETS_API_URL || vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
         run: |
           set -euo pipefail
           umask 077
+          if [ -z "${SECRET_KEY:-}" ] || [ -z "${SECRETS_ID:-}" ]; then
+            echo "KYLRIX_SECRET_KEY and KYLRIX_SECRETS_ID must be configured to load live vault env" >&2
+            exit 1
+          fi
           API_URL="${SECRETS_API_URL%/}"
           LIVE_READY=0
-          if [ -n "${SECRET_KEY:-}" ] && [ -n "${SECRETS_ID:-}" ] && curl -fsS --retry 3 --retry-delay 2 \
-            -H "Authorization: Bearer ${SECRET_KEY}" \
-            -H "Accept: application/json" \
-            "${API_URL}/api/v1/vault/${SECRETS_ID}?format=env" \
-            -o "$RUNNER_TEMP/live-vault-env.json"; then
-            if node -e '
+          for attempt in 1 2 3 4 5; do
+            rm -f "$RUNNER_TEMP/live-vault-env.json"
+            if curl -fsS --retry 2 --retry-delay 2 \
+              -H "Authorization: Bearer ${SECRET_KEY}" \
+              -H "Accept: application/json" \
+              "${API_URL}/api/v1/vault/${SECRETS_ID}?format=env" \
+              -o "$RUNNER_TEMP/live-vault-env.json" && node -e '
             const fs = require("node:fs");
             const [inputFile, outputFile, originRaw] = process.argv.slice(1);
             const doc = JSON.parse(fs.readFileSync(inputFile, "utf8"));
@@ -137,33 +141,15 @@ jobs:
             console.log(`Prepared ${Object.keys(env).length} live worker env variables`);
           ' "$RUNNER_TEMP/live-vault-env.json" "$RUNNER_TEMP/worker-secrets.json" "$APP_ORIGIN"; then
               LIVE_READY=1
-            else
-              echo "Live vault env fetch could not be parsed; falling back to legacy worker secrets" >&2
+              break
             fi
-          else
-            echo "Live vault env fetch unavailable; falling back to legacy worker secrets" >&2
-          fi
-          rm -f "$RUNNER_TEMP/live-vault-env.json"
+            echo "Live vault env fetch attempt ${attempt} failed; retrying" >&2
+            sleep 4
+          done
+          rm -f "$RUNNER_TEMP/live-vault-env.json" "$RUNNER_TEMP/worker-secrets.json"
           if [ "$LIVE_READY" != "1" ]; then
-            if [ -z "${WORKER_SECRETS_JSON:-}" ]; then
-              echo "Could not load live worker env vars and CLOUDFLARE_WORKER_SECRETS fallback is missing" >&2
-              exit 1
-            fi
-            printf '%s' "$WORKER_SECRETS_JSON" > "$RUNNER_TEMP/worker-secrets.json"
-            node -e '
-              const fs = require("node:fs");
-              const [file, originRaw] = process.argv.slice(1);
-              const secrets = JSON.parse(fs.readFileSync(file, "utf8"));
-              if (!secrets || typeof secrets !== "object" || Array.isArray(secrets)) {
-                throw new Error("CLOUDFLARE_WORKER_SECRETS must be a JSON object");
-              }
-              const origin = (originRaw || "https://kylrix.tech").replace(/\/+$/, "");
-              for (const key of ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URI", "NEXT_PUBLIC_ORIGIN"]) {
-                secrets[key] = origin;
-              }
-              fs.writeFileSync(file, JSON.stringify(secrets));
-              console.log(`Prepared ${Object.keys(secrets).length} legacy worker env variables`);
-            ' "$RUNNER_TEMP/worker-secrets.json" "$APP_ORIGIN"
+            echo "Could not load live worker env vars from Kylrix vault" >&2
+            exit 1
           fi
 
       - name: Sync kylrix.space redirect rule
