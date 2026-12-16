@@ -210,7 +210,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       patch.status !== goal.status ||
       patch.priority !== goal.priority ||
       dueInput !== goalDueInput ||
-      !sameTags(tags, goal.tags ?? [])
+      !sameTags(tags, goal.tags)
     if (!changed) {
       dirtyRef.current = false
       pendingPatchRef.current = null

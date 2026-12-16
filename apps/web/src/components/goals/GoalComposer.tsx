@@ -124,7 +124,7 @@ function GoalComposerContent({
     const draft: LocalGoal = {
       ...base,
       title: titleValue,
-      description: String(v.description ?? '').slice(0, 20_000),
+      description: String(v.description).slice(0, 20_000),
       priority: v.priority,
       dueDate: v.dueDate || null,
       tags: v.tags,

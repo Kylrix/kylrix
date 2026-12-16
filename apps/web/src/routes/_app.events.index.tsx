@@ -120,7 +120,7 @@ function EventsPage() {
         .filter((event) =>
           activeWorkspaceId ? event.workspaceId === activeWorkspaceId : !event.workspaceId,
         )
-        .sort((a, b) => String(a.startTime ?? '').localeCompare(String(b.startTime ?? ''))),
+        .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime))),
     [allEvents, activeWorkspaceId],
   )
 

@@ -304,8 +304,8 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
               mergedIndex.set(record.id, merged.length - 1)
               continue
             }
-            const current = merged[index] as T & { updatedAt?: string | null }
-            if (String(record.updatedAt ?? '') > String(current.updatedAt ?? '')) {
+            const mergedRow = merged[index] as T & { updatedAt?: string | null }
+            if (String(record.updatedAt ?? '') > String(mergedRow.updatedAt ?? '')) {
               merged[index] = row
             }
           }

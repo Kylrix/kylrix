@@ -107,7 +107,7 @@ function IdeasPage() {
         .filter((idea) =>
           activeWorkspaceId ? idea.workspaceId === activeWorkspaceId : !idea.workspaceId,
         )
-        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
     [allIdeas, activeWorkspaceId],
   )
 

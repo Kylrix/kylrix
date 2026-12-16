@@ -112,7 +112,7 @@ function IdeaComposerContent({
     const draft: LocalIdea = {
       ...base,
       title: titleValue,
-      content: String(v.content ?? ''),
+      content: String(v.content),
       tags: v.tags,
       isPublic: v.isPublic,
       workspaceId: v.workspaceId,

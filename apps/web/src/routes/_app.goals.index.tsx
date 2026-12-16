@@ -119,7 +119,7 @@ function GoalsPage() {
         .filter((goal) =>
           activeWorkspaceId ? goal.workspaceId === activeWorkspaceId : !goal.workspaceId,
         )
-        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
     [allGoals, activeWorkspaceId],
   )
 

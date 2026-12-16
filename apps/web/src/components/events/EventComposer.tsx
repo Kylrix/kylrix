@@ -170,7 +170,7 @@ function EventComposerContent({
     const draft: LocalEvent = {
       ...base,
       title: v.title.trim().slice(0, 206),
-      description: String(v.description ?? '').slice(0, 20_000),
+      description: String(v.description).slice(0, 20_000),
       location: v.location.trim() || null,
       meetingUrl: v.meetingUrl.trim() || null,
       startTime: start,

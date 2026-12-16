@@ -108,7 +108,7 @@ function FormsPage() {
         .filter((form) =>
           activeWorkspaceId ? form.workspaceId === activeWorkspaceId : !form.workspaceId,
         )
-        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
     [allForms, activeWorkspaceId],
   )
 

@@ -97,7 +97,7 @@ function FormComposerContent({
     const draft: LocalForm = {
       ...base,
       title: v.title.trim().slice(0, 200),
-      description: String(v.description ?? '').slice(0, 20_000),
+      description: String(v.description).slice(0, 20_000),
       fields: nextFields,
       fieldCount: nextFields.length,
       workspaceId: v.workspaceId,
