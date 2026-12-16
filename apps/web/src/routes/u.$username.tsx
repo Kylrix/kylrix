@@ -65,38 +65,16 @@ function PublicProfilePage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setNulrixPanel('inbox')}
-              aria-label="Inbox"
-              aria-haspopup="dialog"
-              title="Inbox"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          {signedIn ? (
+            <Link
+              to="/settings"
+              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
-              <Inbox size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setNulrixPanel('wallet')}
-              aria-label="Wallet"
-              aria-haspopup="dialog"
-              title="Wallet"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              <Wallet size={16} />
-            </button>
-            {signedIn ? (
-              <Link
-                to="/settings"
-                className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-              >
-                Settings
-              </Link>
-            ) : (
-              <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
-            )}
-          </div>
+              Settings
+            </Link>
+          ) : (
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+          )}
         </div>
       </header>
 
@@ -143,15 +121,37 @@ function PublicProfilePage() {
                     borderRadius={16}
                     className="border-4 border-[var(--ob-surface)]"
                   />
-                  {profile.isSelf && viewer && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setEditingProfile(true)}
-                      className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      onClick={() => setNulrixPanel('inbox')}
+                      aria-label="Inbox"
+                      aria-haspopup="dialog"
+                      title="Inbox"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                     >
-                      Edit profile
+                      <Inbox size={16} />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => setNulrixPanel('wallet')}
+                      aria-label="Wallet"
+                      aria-haspopup="dialog"
+                      title="Wallet"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                    >
+                      <Wallet size={16} />
+                    </button>
+                    {profile.isSelf && viewer && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(true)}
+                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      >
+                        Edit profile
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <h1 className="mt-3 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
