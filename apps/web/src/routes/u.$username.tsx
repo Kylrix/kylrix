@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, GitCommit, Globe, Link2, Sparkles, UserRound } from 'lucide-react'
+import { CalendarDays, GitCommit, Globe, Link2, Palette, Sparkles, UserRound } from 'lucide-react'
 import { formatDateLabel } from '../lib/format'
+import { bannerBackground } from '../lib/profile-banner'
 import { getPublicProfileForUsername } from '../server/profiles'
 import type { ContributorOverview } from '../server/contributors'
 import { getContributorOverviewForUsername } from '../server/contributors'
@@ -8,11 +10,12 @@ import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { IdentityAvatar } from '../components/common/IdentityAvatar'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { ProfileSidebar } from '../components/settings/ProfileSidebar'
 
 export const Route = createFileRoute('/u/$username')({
   head: () => ({ meta: [{ title: 'Profile · Kylrix' }] }),
   loader: async ({ params }) => {
-    const { signedIn, profile } = await getPublicProfileForUsername({
+    const { signedIn, profile, viewer, ownProfile } = await getPublicProfileForUsername({
       data: { username: params.username },
     })
     const contributor: ContributorOverview | null = profile
@@ -20,7 +23,7 @@ export const Route = createFileRoute('/u/$username')({
           () => null,
         )
       : null
-    return { signedIn, profile, contributor }
+    return { signedIn, profile, contributor, viewer, ownProfile }
   },
   component: PublicProfilePage,
 })
@@ -36,7 +39,8 @@ function safeUrl(raw: string | null): string | null {
 }
 
 function PublicProfilePage() {
-  const { signedIn, profile, contributor } = Route.useLoaderData()
+  const { signedIn, profile, contributor, viewer, ownProfile } = Route.useLoaderData()
+  const [editingProfile, setEditingProfile] = useState(false)
   const website = safeUrl(profile?.website ?? null)
   const socials = Object.entries(profile?.socialLinks ?? {})
     .map(([label, href]) => ({ label, href: safeUrl(href) }))
@@ -44,6 +48,15 @@ function PublicProfilePage() {
   const showContributorCard = Boolean(
     contributor && (contributor.isContributor || contributor.recentCommits.length > 0),
   )
+  const ownDetails =
+    profile && viewer && profile.isSelf
+      ? (ownProfile ?? {
+          displayName: profile.displayName,
+          bio: profile.bio,
+          website: profile.website,
+          banner: profile.banner,
+        })
+      : null
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -77,7 +90,23 @@ function PublicProfilePage() {
         ) : (
           <>
             <article className="overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
-              <div className="h-24 bg-[var(--ob-canvas)]" />
+              <div className="relative">
+                <div
+                  className="h-24"
+                  style={{ background: bannerBackground(profile.banner) }}
+                  aria-hidden="true"
+                />
+                {profile.isSelf && viewer && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(true)}
+                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text)] shadow-sm transition-colors hover:bg-[var(--ob-hover)]"
+                  >
+                    <Palette size={12} />
+                    Customize banner
+                  </button>
+                )}
+              </div>
               <div className="px-5 pb-5 sm:px-7 sm:pb-7">
                 <div className="-mt-9 flex items-end justify-between gap-3">
                   <IdentityAvatar
@@ -90,13 +119,14 @@ function PublicProfilePage() {
                     borderRadius={16}
                     className="border-4 border-[var(--ob-surface)]"
                   />
-                  {profile.isSelf && (
-                    <Link
-                      to="/settings"
+                  {profile.isSelf && viewer && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(true)}
                       className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                     >
                       Edit profile
-                    </Link>
+                    </button>
                   )}
                 </div>
 
@@ -219,6 +249,15 @@ function PublicProfilePage() {
           </>
         )}
       </main>
+
+      {viewer && ownDetails && (
+        <ProfileSidebar
+          open={editingProfile}
+          onClose={() => setEditingProfile(false)}
+          user={viewer}
+          profile={ownDetails}
+        />
+      )}
     </div>
   )
 }

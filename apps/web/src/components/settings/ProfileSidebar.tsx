@@ -9,7 +9,10 @@ import {
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
 import { IdentityAvatar } from '../common/IdentityAvatar'
+import { ProfileBannerEditor } from './ProfileBannerEditor'
 import { authClient } from '../../lib/auth-client'
+import { DEFAULT_PROFILE_BANNER, sameProfileBanner } from '../../lib/profile-banner'
+import type { ProfileBannerStyle } from '../../lib/profile-banner'
 import type { ProfileDetails } from '../../server/profiles'
 import { updateProfileDetails } from '../../server/profiles'
 import type { SessionUser } from '../../server/session'
@@ -55,6 +58,9 @@ function ProfileEditContent({
   const [username, setUsername] = useState(user.username ?? '')
   const [bio, setBio] = useState(profile?.bio ?? '')
   const [website, setWebsite] = useState(profile?.website ?? '')
+  const [banner, setBanner] = useState<ProfileBannerStyle>(
+    profile?.banner ?? DEFAULT_PROFILE_BANNER,
+  )
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -67,10 +73,12 @@ function ProfileEditContent({
   }, [])
 
   const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
+  const bannerChanged = !sameProfileBanner(banner, profile?.banner ?? DEFAULT_PROFILE_BANNER)
   const detailsChanged =
     bio.trim() !== (profile?.bio ?? '') ||
     website.trim() !== (profile?.website ?? '') ||
-    name.trim() !== (profile?.displayName ?? user.name)
+    name.trim() !== (profile?.displayName ?? user.name) ||
+    bannerChanged
   const dirty = accountChanged || detailsChanged
 
   const markDirty = () => {
@@ -102,13 +110,18 @@ function ProfileEditContent({
         }
       }
       if (detailsChanged) {
-        await updateProfileDetails({
-          data: {
-            displayName: name.trim(),
-            bio: bio.trim(),
-            website: website.trim(),
-          },
-        })
+        const payload: {
+          displayName: string
+          bio: string
+          website: string
+          banner?: ProfileBannerStyle
+        } = {
+          displayName: name.trim(),
+          bio: bio.trim(),
+          website: website.trim(),
+        }
+        if (bannerChanged) payload.banner = banner
+        await updateProfileDetails({ data: payload })
       }
       await router.invalidate()
       setSaved(true)
@@ -175,6 +188,14 @@ function ProfileEditContent({
             </p>
           </div>
         </div>
+
+        <ProfileBannerEditor
+          value={banner}
+          onChange={(next) => {
+            setBanner(next)
+            markDirty()
+          }}
+        />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">

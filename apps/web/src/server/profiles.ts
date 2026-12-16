@@ -4,6 +4,9 @@ import { eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
+import type { ProfileBannerStyle } from '../lib/profile-banner'
+import { sanitizeProfileBanner } from '../lib/profile-banner'
+import type { SessionUser } from './session'
 
 export type PublicProfile = {
   userId: string
@@ -13,6 +16,7 @@ export type PublicProfile = {
   avatarUrl: string | null
   website: string | null
   socialLinks: Record<string, string> | null
+  banner: ProfileBannerStyle | null
   joinedAt: string | null
   isSelf: boolean
 }
@@ -42,6 +46,23 @@ function parseSocialLinks(raw: string | null): Record<string, string> | null {
   } catch {
     return null
   }
+}
+
+function parseMetadataRecord(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return { ...(value as Record<string, unknown>) }
+    }
+  } catch {
+    // ignore malformed metadata
+  }
+  return {}
+}
+
+function bannerFromMetadata(raw: string | null): ProfileBannerStyle | null {
+  return sanitizeProfileBanner(parseMetadataRecord(raw).banner)
 }
 
 async function handleTaken(handle: string, exceptUserId: string): Promise<boolean> {
@@ -153,6 +174,7 @@ export async function getPublicProfile(
         avatarUrl: profiles.avatarUrl,
         website: profiles.website,
         socialLinks: profiles.socialLinks,
+        metadata: profiles.metadata,
         createdAt: profiles.createdAt,
         accountName: user.name,
         accountUsername: user.username,
@@ -172,6 +194,7 @@ export async function getPublicProfile(
       avatarUrl: row.avatarUrl || row.avatar,
       website: row.website,
       socialLinks: parseSocialLinks(row.socialLinks),
+      banner: bannerFromMetadata(row.metadata),
       joinedAt: row.createdAt,
       isSelf: Boolean(viewerId && viewerId === row.userId),
     }
@@ -214,6 +237,7 @@ export async function getPublicProfile(
     avatarUrl: account.image ?? null,
     website: null,
     socialLinks: null,
+    banner: null,
     joinedAt: new Date(account.createdAt).toISOString(),
     isSelf: Boolean(viewerId && viewerId === account.id),
   }
@@ -223,11 +247,17 @@ export type ProfileDetails = {
   displayName: string | null
   bio: string | null
   website: string | null
+  banner: ProfileBannerStyle | null
 }
 
 export async function updateProfileForUser(
   userId: string,
-  patch: { displayName?: string; bio?: string; website?: string },
+  patch: {
+    displayName?: string
+    bio?: string
+    website?: string
+    banner?: ProfileBannerStyle | null
+  },
 ): Promise<void> {
   await ensureProfileForUser(userId)
   const now = new Date().toISOString()
@@ -237,7 +267,43 @@ export async function updateProfileForUser(
   }
   if (patch.bio !== undefined) next.bio = patch.bio.trim().slice(0, 500) || null
   if (patch.website !== undefined) next.website = patch.website.trim().slice(0, 300) || null
+  if (patch.banner !== undefined) {
+    const existing = (
+      await db
+        .select({ metadata: profiles.metadata })
+        .from(profiles)
+        .where(eq(profiles.userId, userId))
+        .limit(1)
+    ).at(0)
+    const metadata = parseMetadataRecord(existing?.metadata ?? null)
+    const banner = sanitizeProfileBanner(patch.banner)
+    if (banner) metadata.banner = banner
+    else delete metadata.banner
+    next.metadata = Object.keys(metadata).length > 0 ? JSON.stringify(metadata) : null
+  }
   await db.update(profiles).set(next).where(eq(profiles.userId, userId))
+}
+
+async function loadProfileDetails(userId: string): Promise<ProfileDetails | null> {
+  const row = (
+    await db
+      .select({
+        displayName: profiles.displayName,
+        bio: profiles.bio,
+        website: profiles.website,
+        metadata: profiles.metadata,
+      })
+      .from(profiles)
+      .where(eq(profiles.userId, userId))
+      .limit(1)
+  ).at(0)
+  if (!row) return null
+  return {
+    displayName: row.displayName,
+    bio: row.bio,
+    website: row.website,
+    banner: bannerFromMetadata(row.metadata),
+  }
 }
 
 export const getMyProfileDetails = createServerFn({ method: 'GET' }).handler(
@@ -245,18 +311,7 @@ export const getMyProfileDetails = createServerFn({ method: 'GET' }).handler(
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
     if (!session) return null
     await ensureProfileForUser(session.user.id)
-    const row = (
-      await db
-        .select({
-          displayName: profiles.displayName,
-          bio: profiles.bio,
-          website: profiles.website,
-        })
-        .from(profiles)
-        .where(eq(profiles.userId, session.user.id))
-        .limit(1)
-    ).at(0)
-    return row ?? null
+    return loadProfileDetails(session.user.id)
   },
 )
 
@@ -270,20 +325,47 @@ export const getPublicProfileForUsername = createServerFn({ method: 'GET' })
   .handler(
     async ({
       data,
-    }): Promise<{ signedIn: boolean; profile: PublicProfile | null }> => {
+    }): Promise<{
+      signedIn: boolean
+      profile: PublicProfile | null
+      viewer: SessionUser | null
+      ownProfile: ProfileDetails | null
+    }> => {
       const session = await auth.api.getSession({ headers: getRequestHeaders() })
       if (session) await ensureProfileForUser(session.user.id)
       const profile = await getPublicProfile(data.username, session?.user.id ?? null)
-      return { signedIn: Boolean(session), profile }
+      const viewer: SessionUser | null = session
+        ? {
+            id: session.user.id,
+            name: session.user.name,
+            email: session.user.email,
+            username:
+              'username' in session.user && typeof session.user.username === 'string'
+                ? session.user.username
+                : null,
+            image: session.user.image ?? null,
+          }
+        : null
+      const ownProfile =
+        viewer && profile?.isSelf ? await loadProfileDetails(viewer.id) : null
+      return { signedIn: Boolean(session), profile, viewer, ownProfile }
     },
   )
 
 export const updateProfileDetails = createServerFn({ method: 'POST' })
-  .validator((input: { displayName?: string; bio?: string; website?: string }) => ({
-    displayName: typeof input.displayName === 'string' ? input.displayName : undefined,
-    bio: typeof input.bio === 'string' ? input.bio : undefined,
-    website: typeof input.website === 'string' ? input.website : undefined,
-  }))
+  .validator(
+    (input: {
+      displayName?: string
+      bio?: string
+      website?: string
+      banner?: unknown
+    }) => ({
+      displayName: typeof input.displayName === 'string' ? input.displayName : undefined,
+      bio: typeof input.bio === 'string' ? input.bio : undefined,
+      website: typeof input.website === 'string' ? input.website : undefined,
+      banner: input.banner === undefined ? undefined : sanitizeProfileBanner(input.banner),
+    }),
+  )
   .handler(async ({ data }) => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
     if (!session) throw new Error('Sign in to edit your profile')
