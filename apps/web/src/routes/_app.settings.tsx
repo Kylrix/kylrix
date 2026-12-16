@@ -92,12 +92,9 @@ import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
 import type { AuthorizedApp, LinkedIdentity } from '../server/identities'
 import { listIdentities, revokeAuthorizedApp, unlinkIdentity } from '../server/identities'
 import { getBillingStatus } from '../server/billing'
-import {
-  disconnectTelegram,
-  getTelegramStatus,
-  initializeTelegramConnection,
-} from '../server/telegram'
+import { getTelegramStatus } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
+import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { useVaultSession } from '../components/vault/VaultSession'
 import {
   passkeyDeviceKind,
@@ -3230,9 +3227,7 @@ function AccountSecurity({ userId }: { userId: string }) {
 
 function TelegramConnectionCard() {
   const [status, setStatus] = useState<TelegramStatus | null>(null)
-  const [deepLink, setDeepLink] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [manageOpen, setManageOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -3246,99 +3241,40 @@ function TelegramConnectionCard() {
     }
   }, [])
 
-  const start = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await initializeTelegramConnection()
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      setDeepLink(result.deepLink)
-      setStatus((current) =>
-        current
-          ? { ...current, isVerified: result.isVerified, tgUsername: result.tgUsername }
-          : current,
-      )
-    } catch {
-      setError('Could not start Telegram pairing. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const disconnect = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await disconnectTelegram()
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      setDeepLink(null)
-      setStatus((current) =>
-        current
-          ? { ...current, isVerified: false, tgUsername: null, pairCode: null }
-          : current,
-      )
-    } catch {
-      setError('Could not disconnect Telegram. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-[#0088cc]">
-          <Send size={15} />
-        </span>
-        <div>
-          <p className="text-sm font-medium text-[var(--ob-text-strong)]">Telegram</p>
-          <p className="text-xs text-[var(--ob-text-muted)]">
-            {status?.isVerified
-              ? `Connected${status.tgUsername ? ` as @${status.tgUsername}` : ''}.`
-              : status && !status.configured
-                ? 'This deployment has not enabled the Telegram bot yet.'
-                : 'Pair once, then chat with your workspace.'}
-          </p>
+    <>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-[#0088cc]">
+            <Send size={15} />
+          </span>
+          <div>
+            <p className="text-sm font-medium text-[var(--ob-text-strong)]">Telegram</p>
+            <p className="text-xs text-[var(--ob-text-muted)]">
+              {!status
+                ? 'Checking connection…'
+                : status.isVerified
+                  ? `Connected${status.tgUsername ? ` as @${status.tgUsername}` : ''}.`
+                  : !status.configured
+                    ? 'This deployment has not enabled the Telegram bot yet.'
+                    : 'Pair once, then chat with your workspace.'}
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="flex items-center gap-2">
-        {status?.isVerified ? (
-          <button
-            type="button"
-            onClick={() => void disconnect()}
-            disabled={busy}
-            className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-60"
-          >
-            Disconnect
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={busy || !status?.configured}
-            className="rounded-lg bg-[#0088cc] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-60"
-          >
-            {busy ? 'Starting…' : 'Connect'}
-          </button>
-        )}
-      </div>
-      {deepLink && !status?.isVerified && (
-        <a
-          href={deepLink}
-          target="_blank"
-          rel="noreferrer"
-          className="w-full text-xs font-medium text-[#0088cc] hover:underline"
+        <button
+          type="button"
+          onClick={() => setManageOpen(true)}
+          disabled={!status}
+          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)] disabled:opacity-60"
         >
-          Open the bot and send the pairing command — this link expires in 3 minutes.
-        </a>
-      )}
-      {error && <p className="w-full text-xs text-[var(--ob-danger)]">{error}</p>}
-    </div>
+          Manage
+        </button>
+      </div>
+      <TelegramManageSidebar
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        onStatusChange={setStatus}
+      />
+    </>
   )
 }

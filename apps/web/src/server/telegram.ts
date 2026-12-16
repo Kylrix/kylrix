@@ -3,6 +3,16 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { runAgentTask } from './agent-runner'
+import type {
+  TelegramNotificationAction,
+  TelegramNotificationPreferences,
+} from '../lib/telegram-preferences'
+import {
+  TELEGRAM_PREFS_KEY,
+  parseTelegramNotificationPreferences,
+  resolveTelegramAction,
+  shouldDeliverTelegramNotification,
+} from '../lib/telegram-preferences'
 import { db, schema } from './db/client'
 import {
   apiBillingStatus,
@@ -178,6 +188,32 @@ export type TelegramDispatchContext = {
   title?: string
   ctaUrl?: string | null
   ctaText?: string | null
+  notificationType?: string
+  resourceType?: string | null
+  resourceId?: string | null
+}
+
+function parseOuterPreferences(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+async function readTelegramPreferences(
+  userId: string,
+): Promise<TelegramNotificationPreferences> {
+  const rows = await db
+    .select({ preferences: schema.userSettings.preferences })
+    .from(schema.userSettings)
+    .where(eq(schema.userSettings.userId, userId))
+    .limit(1)
+  const outer = parseOuterPreferences(rows.at(0)?.preferences)
+  return parseTelegramNotificationPreferences(outer[TELEGRAM_PREFS_KEY])
 }
 
 export async function dispatchTelegramNotification(
@@ -188,6 +224,21 @@ export async function dispatchTelegramNotification(
   try {
     const token = botToken()
     if (!token) return false
+    const prefs = await readTelegramPreferences(targetUserId)
+    const action: TelegramNotificationAction = resolveTelegramAction({
+      type: context?.notificationType === 'invite' ? 'invite' : 'standard',
+      title: context?.title,
+      resourceType: context?.resourceType ?? undefined,
+    })
+    if (
+      !shouldDeliverTelegramNotification(prefs, {
+        action,
+        resourceType: context?.resourceType,
+        resourceId: context?.resourceId,
+      })
+    ) {
+      return false
+    }
     const rows = await db
       .select()
       .from(schema.telegramConnections)
@@ -1141,6 +1192,7 @@ export type TelegramStatus = {
   tgUsername: string | null
   pairCode: string | null
   deepLink: string | null
+  createdAt: string | null
 }
 
 export const getTelegramStatus = createServerFn({ method: 'GET' }).handler(
@@ -1154,6 +1206,7 @@ export const getTelegramStatus = createServerFn({ method: 'GET' }).handler(
         tgUsername: null,
         pairCode: null,
         deepLink: null,
+        createdAt: null,
       }
     }
     const rows = await db
@@ -1171,16 +1224,31 @@ export const getTelegramStatus = createServerFn({ method: 'GET' }).handler(
       deepLink: connection?.pairCode
         ? `https://t.me/${botUsername()}?start=${userId}_${connection.pairCode}`
         : null,
+      createdAt: connection?.createdAt ?? null,
     }
   },
 )
 
 export type InitializeTelegramResult =
-  | { ok: true; pairCode: string; deepLink: string; isVerified: boolean; tgUsername: string | null }
+  | {
+      ok: true
+      pairCode: string
+      deepLink: string
+      isVerified: boolean
+      tgUsername: string | null
+      createdAt: string | null
+    }
   | { ok: false; error: string }
 
-export const initializeTelegramConnection = createServerFn({ method: 'POST' }).handler(
-  async (): Promise<InitializeTelegramResult> => {
+export const initializeTelegramConnection = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => {
+    const record =
+      input && typeof input === 'object' && !Array.isArray(input)
+        ? (input as Record<string, unknown>)
+        : {}
+    return { force: Boolean(record.force) }
+  })
+  .handler(async ({ data }): Promise<InitializeTelegramResult> => {
     const userId = await currentUserId()
     if (!userId) return { ok: false, error: 'Sign in first.' }
 
@@ -1197,10 +1265,11 @@ export const initializeTelegramConnection = createServerFn({ method: 'POST' }).h
         deepLink: `https://t.me/${botUsername()}`,
         isVerified: true,
         tgUsername: existing.tgUsername,
+        createdAt: existing.createdAt,
       }
     }
 
-    if (existing?.pairCode && existing.createdAt) {
+    if (!data.force && existing?.pairCode && existing.createdAt) {
       const issued = new Date(existing.createdAt).getTime()
       if (Number.isFinite(issued) && Date.now() - issued < PAIR_CODE_TTL_MS) {
         return {
@@ -1209,6 +1278,7 @@ export const initializeTelegramConnection = createServerFn({ method: 'POST' }).h
           deepLink: `https://t.me/${botUsername()}?start=${userId}_${existing.pairCode}`,
           isVerified: false,
           tgUsername: null,
+          createdAt: existing.createdAt,
         }
       }
     }
@@ -1243,9 +1313,9 @@ export const initializeTelegramConnection = createServerFn({ method: 'POST' }).h
       deepLink: `https://t.me/${botUsername()}?start=${userId}_${pairCode}`,
       isVerified: false,
       tgUsername: null,
+      createdAt: now,
     }
-  },
-)
+  })
 
 export const disconnectTelegram = createServerFn({ method: 'POST' }).handler(async () => {
   const userId = await currentUserId()
@@ -1253,3 +1323,76 @@ export const disconnectTelegram = createServerFn({ method: 'POST' }).handler(asy
   await db.delete(schema.telegramConnections).where(eq(schema.telegramConnections.id, userId))
   return { ok: true as const }
 })
+
+export const syncTelegramBotCommands = createServerFn({ method: 'POST' }).handler(async () => {
+  const userId = await currentUserId()
+  if (!userId) return { ok: false as const, error: 'Sign in first.' }
+  const result = await syncTelegramBot()
+  return { ok: Boolean(result.success), ...result }
+})
+
+export type TelegramNotificationPreferencesResult =
+  | { ok: true; preferences: TelegramNotificationPreferences }
+  | { ok: false; error: string }
+
+export const getTelegramNotificationPreferences = createServerFn({
+  method: 'GET',
+}).handler(async (): Promise<TelegramNotificationPreferencesResult> => {
+  const userId = await currentUserId()
+  if (!userId) return { ok: false, error: 'Sign in first.' }
+  try {
+    const preferences = await readTelegramPreferences(userId)
+    return { ok: true, preferences }
+  } catch (error) {
+    console.error('[telegram] Failed to load notification preferences:', error)
+    return { ok: false, error: 'Could not load notification rules.' }
+  }
+})
+
+export const updateTelegramNotificationPreferences = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => {
+    const record =
+      input && typeof input === 'object' && !Array.isArray(input)
+        ? (input as Record<string, unknown>)
+        : {}
+    const raw = 'preferences' in record ? record.preferences : record
+    return { preferences: parseTelegramNotificationPreferences(raw) }
+  })
+  .handler(async ({ data }): Promise<TelegramNotificationPreferencesResult> => {
+    const userId = await currentUserId()
+    if (!userId) return { ok: false, error: 'Sign in first.' }
+    try {
+      const now = new Date().toISOString()
+      const row = (
+        await db
+          .select({ preferences: schema.userSettings.preferences })
+          .from(schema.userSettings)
+          .where(eq(schema.userSettings.userId, userId))
+          .limit(1)
+      ).at(0)
+      const outer = parseOuterPreferences(row?.preferences)
+      const preferencesJson = JSON.stringify({
+        ...outer,
+        [TELEGRAM_PREFS_KEY]: data.preferences,
+      })
+      if (row) {
+        await db
+          .update(schema.userSettings)
+          .set({ preferences: preferencesJson, updatedAt: now })
+          .where(eq(schema.userSettings.userId, userId))
+      } else {
+        await db.insert(schema.userSettings).values({
+          id: `settings-${userId}`,
+          userId,
+          preferences: preferencesJson,
+          securityFlags: '{}',
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+      return { ok: true, preferences: data.preferences }
+    } catch (error) {
+      console.error('[telegram] Failed to save notification preferences:', error)
+      return { ok: false, error: 'Could not save notification rules.' }
+    }
+  })
