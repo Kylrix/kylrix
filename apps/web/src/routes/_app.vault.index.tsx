@@ -344,23 +344,20 @@ function VaultPage() {
     window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
   }
 
-  const showVaultMenu = (item: VaultView) => {
+  const showVaultMenu = (item: VaultView, title: string) => {
     const isEnvItem =
       (item.itemType || item.type || '').toLowerCase() === 'env' ||
       Boolean((item as { isEnv?: boolean | null }).isEnv)
     openMenu({
-      title: `Vault: ${item.name || 'Untitled'}`,
+      title: `Vault: ${title}`,
       items: buildObjectMenuItems({
         kind: 'vault',
-        title: item.name || 'Untitled',
+        title,
         isPublic: item.isPublic,
         onOpen: () => openDetail('vault', item.id),
-        onCollaboratorKeys: () =>
-          openCollaboratorKeys('vault', item.id, item.name || 'Untitled'),
-        onPruneEnv: isEnvItem
-          ? () => openEnvPrune(item.id, item.name || 'Untitled')
-          : undefined,
-        onCopyText: () => navigator.clipboard.writeText(item.name || 'Untitled'),
+        onCollaboratorKeys: () => openCollaboratorKeys('vault', item.id, title),
+        onPruneEnv: isEnvItem ? () => openEnvPrune(item.id, title) : undefined,
+        onCopyText: () => navigator.clipboard.writeText(title),
         onToggleShare: () => {
           if (!signedIn) {
             openLogin()
@@ -369,7 +366,7 @@ function VaultPage() {
           return toggleShare(item)
         },
         onCopyLink: () => copyVaultLink(item),
-        onDelete: () => confirmDelete({ kind: 'vault', id: item.id, title: item.name || 'Untitled', onConfirm: () => remove(item) }),
+        onDelete: () => confirmDelete({ kind: 'vault', id: item.id, title, onConfirm: () => remove(item) }),
       }),
     })
   }
@@ -539,7 +536,7 @@ function VaultPage() {
                       key={item.id}
                       role="button"
                       tabIndex={0}
-                      onMenu={() => showVaultMenu(item)}
+                      onMenu={() => showVaultMenu(item, title)}
                       onClick={() => openDetail('vault', item.id)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return

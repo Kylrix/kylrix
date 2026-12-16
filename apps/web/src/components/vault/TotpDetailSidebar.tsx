@@ -500,8 +500,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     )
   }
 
-  const title = fields?.issuer || 'Authenticator'
-  const subtitle = fields?.accountName || `Added ${formatDateLabel(row.createdAt)}`
+  const cleanText = (value: string | null | undefined) =>
+    value && !looksEncrypted(value) ? value : ''
+  const title = cleanText(fields?.issuer) || cleanText(row.issuer) || 'Authenticator'
+  const subtitle =
+    cleanText(fields?.accountName) ||
+    cleanText(row.accountName) ||
+    `Added ${formatDateLabel(row.createdAt)}`
 
   if (editing) {
     return (
@@ -621,7 +626,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     )
   }
 
-  const secretValue = fields?.secretKey ?? null
+  const secretValue = cleanText(fields?.secretKey) || null
   const readable =
     Boolean(secretValue) &&
     (secretValue !== row.encryptedSecret || !looksEncrypted(row.encryptedSecret))
@@ -740,11 +745,11 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div>
               <dt className="text-white/35">Service</dt>
-              <dd className="mt-0.5 truncate text-white">{fields?.issuer || '—'}</dd>
+              <dd className="mt-0.5 truncate text-white">{cleanText(fields?.issuer) || '—'}</dd>
             </div>
             <div>
               <dt className="text-white/35">Account</dt>
-              <dd className="mt-0.5 truncate text-white">{fields?.accountName || '—'}</dd>
+              <dd className="mt-0.5 truncate text-white">{cleanText(fields?.accountName) || '—'}</dd>
             </div>
             <div>
               <dt className="text-white/35">Format</dt>
@@ -756,10 +761,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <dt className="text-white/35">Added</dt>
               <dd className="mt-0.5 text-white">{formatDateLabel(row.createdAt)}</dd>
             </div>
-            {fields?.url && (
+            {cleanText(fields?.url) && (
               <div className="col-span-2">
                 <dt className="text-white/35">Link</dt>
-                <dd className="mt-0.5 truncate text-white">{fields.url}</dd>
+                <dd className="mt-0.5 truncate text-white">{cleanText(fields?.url)}</dd>
               </div>
             )}
           </dl>

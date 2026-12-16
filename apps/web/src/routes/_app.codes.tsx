@@ -84,6 +84,14 @@ type TotpView = TotpSecretRow & {
   pendingMetadata?: string | null
 }
 
+function totpTitle(item: TotpView, fields: UnsealedVaultItem | undefined): string {
+  const candidates = [fields?.issuer, fields?.accountName, item.issuer, item.accountName, item.account]
+  for (const candidate of candidates) {
+    if (candidate && !looksEncrypted(candidate)) return candidate
+  }
+  return 'Smart code'
+}
+
 function TotpCard({
   item,
   fields,
@@ -755,16 +763,12 @@ function TotpPage() {
                   now={now}
                   onOpen={() => openDetail(item.id)}
                   onCollaboratorKeys={() =>
-                    openCollaboratorKeys(
-                      'totp',
-                      item.id,
-                      item.issuer || item.accountName || item.account || 'Smart code',
-                    )
+                    openCollaboratorKeys('totp', item.id, totpTitle(item, fields))
                   }
                   onToggleShare={() => toggleShare(item)}
                   onCopyLink={() => copyTotpLink(item)}
                   onTempLink={() => copyTempLink(item, fields)}
-                  onDelete={() => void confirmDelete({ kind: 'totp', id: item.id, title: 'Smart code', onConfirm: () => removeItem(item.id) })}
+                  onDelete={() => void confirmDelete({ kind: 'totp', id: item.id, title: totpTitle(item, fields), onConfirm: () => removeItem(item.id) })}
                 />
               ))}
             </ul>

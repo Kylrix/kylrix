@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react'
-import type { KeyboardEvent, MouseEvent, ReactNode, TouchEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import type { ObjectKind } from '../../lib/local-first/queue'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useLongPress } from '../context-menu/useLongPress'
 
 export function ObjectCard({
   variant = 'idea',
@@ -56,35 +56,10 @@ export function ObjectCard({
       }`
     : 'line-clamp-2 text-[0.8125rem] font-medium leading-snug text-white'
 
-  const longPressTimer = useRef<number | null>(null)
-  const longPressFired = useRef(false)
-
-  const clearLongPress = useCallback(() => {
-    if (longPressTimer.current !== null) {
-      window.clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
-    }
-  }, [])
-
-  useEffect(() => clearLongPress, [clearLongPress])
-
-  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (!onLongPress) return
-    clearLongPress()
-    longPressFired.current = false
-    const touch: Touch | undefined = event.touches[0]
-    if (!touch) return
-    longPressTimer.current = window.setTimeout(() => {
-      longPressFired.current = true
-      onLongPress()
-    }, 480)
-  }
+  const { longPressHandlers, consumeClick } = useLongPress(onLongPress)
 
   const handleClick = () => {
-    if (longPressFired.current) {
-      longPressFired.current = false
-      return
-    }
+    if (consumeClick()) return
     onClick?.()
   }
 
@@ -104,10 +79,7 @@ export function ObjectCard({
       onClick={handleClick}
       onKeyDown={handleKey}
       onContextMenu={onContextMenu}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={clearLongPress}
-      onTouchMove={clearLongPress}
-      onTouchCancel={clearLongPress}
+      {...longPressHandlers}
       className={rootClass}
     >
       {!isIdea && railColor ? (

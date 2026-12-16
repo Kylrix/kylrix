@@ -540,21 +540,26 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     )
   }
 
-  const title = fields?.name || vaultTypeLabel(row)
+  const cleanText = (value: string | null | undefined) =>
+    value && !looksEncrypted(value) ? value : ''
+  const title = cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
   const preview = fields
     ? {
-        username: fields.username ?? '',
-        password: fields.password ?? '',
-        url: fields.url ?? '',
-        cardNumber: fields.cardNumber ?? '',
-        cardholderName: fields.cardholderName ?? '',
-        cardExpiry: fields.cardExpiry ?? '',
-        cardCVV: fields.cardCVV ?? '',
-        cardPIN: fields.cardPIN ?? '',
-        notes: fields.notes ?? '',
+        username: cleanText(fields.username),
+        password: cleanText(fields.password),
+        url: cleanText(fields.url),
+        cardNumber: cleanText(fields.cardNumber),
+        cardholderName: cleanText(fields.cardholderName),
+        cardExpiry: cleanText(fields.cardExpiry),
+        cardCVV: cleanText(fields.cardCVV),
+        cardPIN: cleanText(fields.cardPIN),
+        notes: cleanText(fields.notes),
       }
     : null
-  const pairs = customFieldPairs(fields?.customFields)
+  const pairs =
+    fields?.customFields && !looksEncrypted(fields.customFields)
+      ? customFieldPairs(fields.customFields)
+      : []
   const isEnvItem =
     (row.itemType || row.type || '').toLowerCase() === 'env' ||
     Boolean((row as { isEnv?: boolean | null }).isEnv)

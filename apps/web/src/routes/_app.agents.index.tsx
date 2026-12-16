@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Bot, Pin, Plus } from 'lucide-react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
+import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
+import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
+import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { AgentComposer } from '../components/agents/AgentComposer'
@@ -69,7 +72,8 @@ function AgentSessionsPage() {
     fetchRemote: () => listAgentSessions(),
   })
   const { active } = useWorkspace()
-  const { openDetail } = useObjectSidebar()
+  const { openDetail, confirmDelete } = useObjectSidebar()
+  const { openMenu } = useContextMenu()
   const [composerOpen, setComposerOpen] = useState(false)
   const [chosenScope, setChosenScope] = useState<AgentSessionScope | null>(null)
   const { rows: localSessions } = useLocalRows<LocalAgentSession>('agent')
@@ -108,6 +112,27 @@ function AgentSessionsPage() {
     await saveLocalAgentSession(buildPendingAgentDelete(session)).catch(() => {})
     await enqueuePending('agent', session.id, 'delete')
     nudgeSync()
+  }
+
+  const showSessionMenu = (session: SessionView) => {
+    const title = session.title || 'Untitled session'
+    openMenu({
+      title: `Session: ${title}`,
+      items: buildObjectMenuItems({
+        kind: 'agent',
+        title,
+        isPinned: session.isPinned,
+        onOpen: () => openDetail('agent', session.id),
+        onCopyText: () => navigator.clipboard.writeText(title),
+        onDelete: () =>
+          confirmDelete({
+            kind: 'agent',
+            id: session.id,
+            title,
+            onConfirm: () => removeSession(session),
+          }),
+      }),
+    })
   }
 
   return (
@@ -208,24 +233,26 @@ function AgentSessionsPage() {
               </>
             )
             return (
-              <li
-                key={session.id}
-                className={`${cardClass} group`}
-              >
-                <button
-                  type="button"
-                  onClick={() => openDetail('agent', session.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              <li key={session.id}>
+                <ContextMenuTarget
+                  onMenu={() => showSessionMenu(session)}
+                  className={`${cardClass} group`}
                 >
-                  {body}
-                </button>
-                <ObjectOverflowButton
-                  kind="agent"
-                  id={session.id}
-                  title={session.title || 'Untitled session'}
-                  onDelete={() => removeSession(session)}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--ob-text-subtle)] transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-                />
+                  <button
+                    type="button"
+                    onClick={() => openDetail('agent', session.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    {body}
+                  </button>
+                  <ObjectOverflowButton
+                    kind="agent"
+                    id={session.id}
+                    title={session.title || 'Untitled session'}
+                    onDelete={() => removeSession(session)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--ob-text-subtle)] transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  />
+                </ContextMenuTarget>
               </li>
             )
           })}
